@@ -101,6 +101,21 @@ nonisolated package enum SlashCommandParser {
         }
     }
 
+    /// Whether `visible`, a draft's visible text, is a `/kick`, `/ban` or `/unban` with a reason typed after the person
+    /// it names: the reason goes into the membership event, which is never encrypted (DC 9.4), so the strip under the
+    /// composer says so in an encrypted conversation (DESIGN 3.11.11).
+    package static func carriesModerationReason(_ visible: String) -> Bool {
+        guard visible.hasPrefix("/"), !visible.hasPrefix("//") else {
+            return false
+        }
+        let name = visible.dropFirst().prefix { !$0.isWhitespace }
+        guard ["ban", "kick", "unban"].contains(String(name)) else {
+            return false
+        }
+        let argument = visible.dropFirst(name.count + 1).drop { $0.isWhitespace }
+        return !argument.drop { !$0.isWhitespace }.drop { $0.isWhitespace }.isEmpty
+    }
+
     /// A one-paragraph document of `text`, read literally (no Markdown shortcuts apply).
     private static func plain(_ text: String) -> RichDocument {
         RichDocument(blocks: [.paragraph([.text(UserText(text))])])

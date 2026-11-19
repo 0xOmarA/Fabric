@@ -210,6 +210,8 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
     case markRoomRead
     /// An approved agent-access client's `mark_as_read` (agent access 6.6); the client is the command's origin.
     case agentAccess
+    /// A reply sent from a Threads tab card (DESIGN.md C54).
+    case threadReply
 
     /// The reason of `evidence`.
     init(_ evidence: ReadEvidence) {
@@ -218,6 +220,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case .userAction(.notificationAction): self = .notificationAction
         case .userAction(.markRoomRead): self = .markRoomRead
         case .userAction(.agentAccess): self = .agentAccess
+        case .userAction(.threadReply): self = .threadReply
         }
     }
 
@@ -228,6 +231,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case "notificationAction": self = .notificationAction
         case "markRoomRead": self = .markRoomRead
         case "agentAccess": self = .agentAccess
+        case "threadReply": self = .threadReply
         default: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.readReason.unknown")))
         }
     }
@@ -239,6 +243,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case .notificationAction: "notificationAction"
         case .markRoomRead: "markRoomRead"
         case .agentAccess: "agentAccess"
+        case .threadReply: "threadReply"
         }
     }
 }

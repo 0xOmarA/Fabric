@@ -11,6 +11,7 @@ internal import FabricProtocol
 /// | describe | `pack[field]` already holds the value (or is absent when cleared) | the pack exists |
 /// | addImage | the shortcode holds this very image | the pack exists; the shortcode is free |
 /// | renameImage | the old shortcode is gone and the new one is present | the pack exists, the old shortcode is present, the new one free |
+/// | describeImage | the image's `body` already holds the value (or is absent when cleared) | the pack and the image exist |
 /// | removeImage | the shortcode is gone (or the pack is) | none |
 /// | delete | the content is absent or `{}` | none |
 ///
@@ -39,6 +40,11 @@ extension ImagePackPatch: DocumentRule {
                 return false
             }
             return !images.contains(JSONKey(from)) && images.contains(JSONKey(to.rawValue))
+        case .describeImage(let shortcode, let body):
+            guard case .present(let images) = object.objectMember(Self.imagesKey), case .object(let image)? = images[JSONKey(shortcode)] else {
+                return false
+            }
+            return body.map { JSONValue.string($0).isSameValue(as: image[JSONKey("body")]) } ?? !image.contains(JSONKey("body"))
         case .removeImage(let shortcode):
             switch object.objectMember(Self.imagesKey) {
             case .present(let images): return !images.contains(JSONKey(shortcode))
@@ -85,6 +91,13 @@ extension ImagePackPatch: DocumentRule {
                     return nil
                 }
                 return JSONObject(members: images.members.map { $0.key == JSONKey(from) ? JSONObject.Member(key: JSONKey(to.rawValue), value: $0.value) : $0 })
+            }
+        case .describeImage(let shortcode, let body):
+            return Self.editImages(of: object, policy: policy) { images in
+                guard case .object(let image)? = images[JSONKey(shortcode)] else {
+                    return nil
+                }
+                return images.setting(JSONKey(shortcode), .object(image.setting(JSONKey("body"), body.map(JSONValue.string))))
             }
         case .removeImage(let shortcode):
             return Self.editImages(of: object, policy: policy) { images in images.setting(JSONKey(shortcode), nil) }
