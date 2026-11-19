@@ -120,12 +120,9 @@ struct ActivityLineKindTests {
 
     /// The lines 3.8.8.2 never hides, one per item.
     static let kept: [Kept] = [
-        Kept(says: "You joined", content: membership(.joined, of: me, by: me)),
-        Kept(says: "You left", content: membership(.left, of: me, by: me)),
         Kept(says: "You were invited", content: membership(.invited, of: me)),
         Kept(says: "Bob removed you", content: membership(.kicked, of: me)),
         Kept(says: "Bob banned you", content: membership(.banned, of: me)),
-        Kept(says: "your own name or picture", content: membership(.profileChanged(ProfileChange(name: .set(UserText("Me"), previous: nil), avatar: .unchanged)), of: me, by: me)),
         Kept(says: "turned on encryption", content: change(.encryptionEnabled)),
         Kept(says: "created the room", content: change(.created)),
         Kept(says: "the conversation was replaced (tombstone)", content: change(.tombstone(nil))),

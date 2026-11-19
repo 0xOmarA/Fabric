@@ -8,9 +8,8 @@ import FabricWork
 import Testing
 
 /// The room-list preview follows the account's activity line choices (DESIGN 3.8.8.7, DC 10.3): a line the conversation
-/// hides is never the preview, the newest shown line is. Of the preview's candidates two are activity lines, another
-/// person's invitation (joins and leaves) and a candidate whose content does not decode (unsupported); the account's own
-/// membership is never hidden. The documents are stored by the production paths, the account's through
+/// hides is never the preview, the newest shown line is. Its candidates include joins-and-leaves activity and events
+/// whose content does not decode. The documents are stored by the production paths, the account's through
 /// `GlobalAccountData.write` and the room's through `RoomAccountDataIngest`, each read follows exactly one commit, and
 /// the audit compares the incremental pointer with a rebuild from primary data.
 @Suite(.scratchDirectory)
@@ -96,8 +95,7 @@ struct ActivityLinesPreviewTests {
         #expect(audit.isEmpty, "\(audit)")
     }
 
-    /// The account's own membership is never hidden: an invitation of the account's own user stays the preview while
-    /// joins are hidden.
+    /// An incoming invitation of the account stays the preview while joins are hidden.
     @Test func theAccountsOwnInvitationIsNeverHidden() async throws {
         // Arrange
         let fixture = try await SummaryFixture.make()

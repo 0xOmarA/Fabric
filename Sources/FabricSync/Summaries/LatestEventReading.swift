@@ -104,14 +104,14 @@ struct LatestEventReading {
         let envelope: StateEnvelope =
             switch event.category {
             case .message: .message
-            case .state: StateEnvelope(raw: event.raw)
+            case .state: StateEnvelope(raw: event.raw, account: ownUser)
             }
         let sender: LatestSender = try store.query(IgnoredSenderQuery.ofUser, event.sender).isEmpty ? .shown : .ignored
         return LatestEventHead(
             redaction: event.redaction == .none ? .none : .redacted, timeline: timeline, stateKey: envelope.stateKey,
             payload: try payload(of: event, in: store), relation: relation, previousMembership: envelope.previousMembership,
             sender: sender, ownUser: ownUser, serverNotices: try ServerNoticeRoom.of(event.room, in: store),
-            activity: try PreviewActivityLines.of(event.room, in: store))
+            activity: try PreviewActivityLines.of(event.room, in: store), sentByAccount: envelope.sentByAccount)
     }
 
     /// The readable type and content of an event, decrypted when it is encrypted.
@@ -193,23 +193,23 @@ private enum StateEnvelope {
     /// A message event.
     case message
     /// A state event with its state key and `unsigned.prev_content.membership`, when readable.
-    case state(key: String?, previousMembership: MembershipState?)
+    case state(key: String?, previousMembership: MembershipState?, sentByAccount: Bool)
 
     /// The envelope read from a state event's stored bytes.
-    init(raw: [UInt8]) {
+    init(raw: [UInt8], account: UserId) {
         let root = try? JSONDocument.parse(raw).root
         self = .state(
             key: try? root?.member("state_key").string(),
             previousMembership: (try? root?.member("unsigned").member("prev_content").member("membership")).flatMap {
                 try? MembershipState(json: $0)
-            })
+            }, sentByAccount: (try? root?.member("sender").string()) == account.rawValue)
     }
 
     /// The state key; nil for a message event.
     var stateKey: String? {
         switch self {
         case .message: nil
-        case .state(let key, _): key
+        case .state(let key, _, _): key
         }
     }
 
@@ -217,7 +217,15 @@ private enum StateEnvelope {
     var previousMembership: MembershipState? {
         switch self {
         case .message: nil
-        case .state(_, let previous): previous
+        case .state(_, let previous, _): previous
+        }
+    }
+
+    /// Whether this state event was sent by the account.
+    var sentByAccount: Bool {
+        switch self {
+        case .message: false
+        case .state(_, _, let own): own
         }
     }
 }

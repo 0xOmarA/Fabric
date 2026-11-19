@@ -3927,7 +3927,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
     window's live query adds the account's `accountData` changes for the account scope and for the room, so a choice
     saved here or arriving from another device rebuilds the window from the rows it holds (an anchored update, no
     request).
-  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLineKind.of(_:account:)`, which
+  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLines.kind(of:account:)`, which
     answers a kind or `nil` (never hidden), and turns an entry of a hidden kind into `.hidden` before the run, the day
     separators and the read marker are placed: a run then counts only shown changes and is not broken by a hidden
     standalone line, a day with no shown item gets no separator, and the read marker's "someone else's item follows"
@@ -3942,7 +3942,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
     | Line (`TimelineItemContent`, `StateChange`, `MembershipChangeKind`) | Kind | Why |
     |---|---|---|
-    | membership whose `subject` is the account's user (any kind, also inside a run) | never hidden | it happened to the person (invited, removed, banned, own join, leave, profile); the held room's last row |
+    | incoming membership notices about the account, including invitations, removals and bans | never hidden | the person's access changed, including the held room's last row |
     | membership `.joined`, `.left`, `.invited`, `.declinedInvite`, `.inviteWithdrawn`, `.thirdPartyInviteBound`, `.other` | `joinsAndLeaves` | people arriving and going |
     | membership `.knocked`, `.knockedAgain`, `.knockAccepted`, `.knockWithdrawn`, `.knockDeclined` | `joinsAndLeaves` | a request to join; the row has no button, and waiting requests stay in the header's count and the Members tab |
     | `stateChange(.thirdPartyInvite)`, `.thirdPartyInviteRevoked` | `joinsAndLeaves` | an invitation sent or cancelled |
