@@ -786,8 +786,9 @@ package final class SearchResultsPageController: NSViewController {
         for other in cards {
             other.chosen = other === card
         }
-        document.scrollToVisible(card.frame)
         opened(card.result)
+        view.layoutSubtreeIfNeeded()
+        document.scrollToVisible(card.frame)
     }
 
     /// Where the page is scrolled to, which Back and Forward keep (3.6.8.3).
@@ -813,16 +814,23 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
-    /// Chooses the next (`step` 1) or previous (-1) card, or the first.
-    package func step(_ step: Int) {
+    /// Chooses and announces the next (`step` 1) or previous (-1) card. Find wraps around the listed results.
+    package func step(_ step: Int, wrapping: Bool = false) {
         guard !cards.isEmpty else {
             return
         }
-        let index = cards.firstIndex { $0.result.record.event == chosen }.map { $0 + step } ?? (step > 0 ? 0 : cards.count - 1)
+        var index = cards.firstIndex { $0.result.record.event == chosen }.map { $0 + step } ?? (step > 0 ? 0 : cards.count - 1)
+        if wrapping, !cards.indices.contains(index) {
+            index = step > 0 ? 0 : cards.count - 1
+        }
         guard cards.indices.contains(index) else {
             return
         }
-        choose(cards[index].result.record.event)
+        let card = cards[index]
+        choose(card.result.record.event)
+        if case .running = screenReader?.state {
+            poster?.announce(card.spoken, priority: .medium, from: card)
+        }
     }
 
     /// Opens the chosen card's message as the window's conversation (Return).

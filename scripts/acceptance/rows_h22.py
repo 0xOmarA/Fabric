@@ -3,13 +3,13 @@ the focus (search-page-find-by-menu; DESIGN.md S20, O11: chosen with the mouse a
 
 bob writes one message holding a word in each of three conversations with alice. alice searches the word; the results
 page lists the three, one card a conversation. With the keyboard in the toolbar's search field, where the search left
-it (the page has no message box: it takes the conversation's place), the row chooses Edit › Find › Find Next twice and
-Find Previous once, each as a menu item through Accessibility (the menu is never shown; the copy never comes forward).
+it (the page has no message box: it takes the conversation's place), the row chooses Edit › Find › Find Next and
+Find Previous through Accessibility (the menu stays closed and the copy stays in the background).
 The judgement, after each choice:
 
 1. the choice is taken (an item that is not enabled refuses the press, and the row fails with the driver's words);
-2. exactly one card reads selected (AXSelected, read with `axdrive audit`), in turn the page's first, its second and
-   its first again;
+2. exactly one card reads selected (AXSelected, read with `axdrive audit`), in turn the page's first, second, first,
+   last and first card, including the wrap in each direction;
 3. that card's conversation is shown beside the results: its message in a transcript outside the page.
 
 Then, with the results page closed, Find Next shows no result: the window stays on the conversation it shows.
@@ -26,6 +26,7 @@ from typing import Any, Dict, List
 
 import kit
 import rows_a10_b20 as b20
+import rows_b8 as reading
 import rows_h as h
 import steps
 from kit import Fail, Row, row
@@ -78,9 +79,11 @@ def h22(t: Row) -> None:
     tag = secrets.token_hex(2)
     word = f"findstep{tag}"
     said: Dict[str, str] = {}
+    rooms: Dict[str, str] = {}
     for n in (1, 2, 3):
         name = f"Step room {n} {tag}"
         room = bob.create_room(name, invite=[alice.user_id])
+        rooms[name] = room
         alice.join(room)
         said[name] = f"the {word} in room {n}"
         bob.send_text(room, said[name])
@@ -95,9 +98,17 @@ def h22(t: Row) -> None:
     order = t.wait("the results page to list the three conversations' messages",
                    lambda: (lambda o: o if len(o) == 3 else None)(card_rooms(app.tree(), said)), 30)
     t.note(f"the results page lists, in order: {order}")
+    previews = {room: reading.RoomView(alice, room) for name, room in rooms.items() if name != first_room}
+
+    def reading_state() -> Dict[str, Any]:
+        return {room: (view.receipts_of(alice.user_id), reading.fully_read(alice, room)) for room, view in previews.items()}
+
+    before_reading = reading_state()
     problems: List[str] = []
     menu = "Edit/Find/{}"
-    for step, (item, wanted) in enumerate((("Find Next", order[0]), ("Find Next", order[1]), ("Find Previous", order[0])), 1):
+    choices = (("Find Next", order[0]), ("Find Next", order[1]), ("Find Previous", order[0]),
+               ("Find Previous", order[-1]), ("Find Next", order[0]))
+    for step, (item, wanted) in enumerate(choices, 1):
         try:
             b20.act(app, "menu", menu.format(item))
         except Fail as failure:
@@ -117,6 +128,10 @@ def h22(t: Row) -> None:
         except Fail:
             problems.append(f"choice {step}, {item}: the window shows {shown_beside(app.tree(), said) or 'no result'} beside "
                             f"the results, not “{wanted}” (the page's order {order})")
+    if reading_state() != before_reading:
+        problems.append("stepping changed a previewed room's server receipt or read marker")
+    else:
+        t.note("stepping left both previewed rooms' server receipts and read markers as they were")
     # The page closed: Find Next is the box's own again and steps no result.
     for _ in range(4):
         if h.results(app) is None:

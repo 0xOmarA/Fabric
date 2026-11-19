@@ -10880,7 +10880,9 @@ This is the window's summary of the spec; the statements are the requirement.
 - Keyboard (S20, O11): ⌘F focuses the field; ⌥⌘F focuses it scoped to the open conversation. In the field: ↑ ↓ move in
   the panel, Return acts, Tab completes, Escape closes the panel and a second Escape clears the field. The results list is in the key-view loop; ↑ ↓ move
   through cards and rows and choose them; Return opens; ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous) choose the
-  next and previous result from anywhere in the window while results are open; Tab moves among field, the filter row's
+  next and previous listed message result from anywhere in the window while results are open. Find wraps at either end
+  of the list, scrolls the chosen result into view, and previews it without sending a receipt or moving the read marker.
+  Tab moves among field, the filter row's
   chips, the sort, the list and the card beside it; Space on a menu chip or the sort opens its menu or popover, and on
   a toggle switches it. ⌘1 to ⌘9 stay Go to Favourite (3.3). Slack starts a search with ⌘G and searches the conversation
   with ⌘F (Help: Shortcuts, documented); Fabric follows the Mac's Find keys (1.3).
@@ -10889,7 +10891,7 @@ This is the window's summary of the spec; the statements are the requirement.
   The results are a list with group headings; "25 results" is announced when the card opens, and the new count when a
   filter or the sort changes it. Filter chips are pop-up buttons that read their value ("From, Ava Chen"); the sort is a
   pop-up button. A message card reads context, sender, time, body, "4 replies", then "on server" where it applies. The
-  coverage note is static text read before the first result.
+  coverage note is static text read before the first result. Stepping announces the chosen card while VoiceOver runs.
 - Motion: the panel uses the system's presentation; the results card and the card beside it crossfade in over `quick`
   (0.15 s), instantly under Reduce Motion.
 
