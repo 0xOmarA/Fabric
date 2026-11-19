@@ -35,6 +35,8 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     /// How many ends were thrown away because their attempt was stale (tests and diagnostics): a late value after a
     /// timeout, a cancel or a newer attempt.
     package private(set) var discarded = 0
+    /// The running attempt's deadline: its number, its limit and what passing it does, so a pause can count it again.
+    private var deadline: AttemptDeadline<Value>?
 
     /// A runner whose deadlines are measured on the continuous clock of `time`, its tasks counted in `census`.
     ///
@@ -66,28 +68,97 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     package func start(
         limit: Duration, operation: @escaping @Sendable () async -> Value, ended: @escaping @MainActor (RunEnd<Value>) -> Void
     ) {
+        begin(operation, deadline: { mine in AttemptDeadline(attempt: mine, limit: limit, passed: .ends(ended)) }, ended: ended)
+    }
+
+    /// Starts `operation`, which only its own answer ends: when `limit` passes first, `slow` is called once and the
+    /// operation goes on, for work that must not be left behind half done (an account operation whose request may have
+    /// reached the server, or that may still ask the person to authenticate). The form says it is still waiting and may
+    /// offer `stopWork()`. `ended` is called once, with the operation's value, unless a newer attempt or `cancel()` came
+    /// first.
+    package func start(
+        slowAfter limit: Duration, operation: @escaping @Sendable () async -> Value, slow: @escaping @MainActor () -> Void,
+        ended: @escaping @MainActor (RunEnd<Value>) -> Void
+    ) {
+        begin(operation, deadline: { mine in AttemptDeadline(attempt: mine, limit: limit, passed: .tells(slow)) }, ended: ended)
+    }
+
+    /// Starts the attempt and its deadline.
+    private func begin(
+        _ operation: @escaping @Sendable () async -> Value, deadline made: (Int) -> AttemptDeadline<Value>,
+        ended: @escaping @MainActor (RunEnd<Value>) -> Void
+    ) {
         attempt += 1
         let mine = attempt
         work.cancelAll()
         timer.cancelAll()
-        let clock = clock
         work.spawn { [weak self] in
             let value = await operation()
             self?.end(.finished(value), attempt: mine, ended)
         }
+        let counted = made(mine)
+        deadline = counted
+        count(counted)
+    }
+
+    /// Cancels the running operation and keeps its attempt: the operation's own answer, read after the cancellation
+    /// (an account operation withdrawn before anything was sent, or one whose request may have left), still ends it, so
+    /// the form says what the stop achieved rather than guessing.
+    package func stopWork() {
+        timer.cancelAll()
+        deadline = nil
+        work.cancelAll()
+    }
+
+    /// Stops counting the running attempt's deadline while `prompt` runs (an authentication prompt the person answers),
+    /// then counts its full limit again from the answer, as `SecurityActionModel`'s deadline does: time spent typing a
+    /// password or signing in on the server's page never ends an attempt under the person. An attempt that ended, was
+    /// stopped or was replaced meanwhile is left alone.
+    package func pausingDeadline<Answer>(_ prompt: () async -> Answer) async -> Answer {
+        let mine = attempt
+        if deadline?.attempt == mine {
+            timer.cancelAll()
+        }
+        let answer = await prompt()
+        if mine == attempt, let deadline, deadline.attempt == mine {
+            count(deadline)
+        }
+        return answer
+    }
+
+    /// Counts `deadline` from now.
+    private func count(_ deadline: AttemptDeadline<Value>) {
+        timer.cancelAll()
+        let clock = clock
         timer.spawn(tracked: activity, "form.attemptDeadline") { [weak self] in
             do throws(CancellationError) {
-                try await clock.sleep(for: limit)
+                try await clock.sleep(for: deadline.limit)
             } catch {
                 return
             }
-            self?.end(.timedOut, attempt: mine, ended)
+            self?.passed(deadline)
+        }
+    }
+
+    /// The deadline of the current attempt passed: it ends the attempt, or tells the form once.
+    private func passed(_ counted: AttemptDeadline<Value>) {
+        guard counted.attempt == attempt else {
+            discarded += 1
+            return
+        }
+        switch counted.passed {
+        case .ends(let ended):
+            end(.timedOut, attempt: counted.attempt, ended)
+        case .tells(let slow):
+            deadline = nil
+            slow()
         }
     }
 
     /// Makes the running attempt stale: nothing of it reaches the form any more.
     package func cancel() {
         attempt += 1
+        deadline = nil
         work.cancelAll()
         timer.cancelAll()
     }
@@ -105,8 +176,27 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
             return
         }
         attempt += 1
+        deadline = nil
         work.cancelAll()
         timer.cancelAll()
         ended(end)
     }
+}
+
+/// One attempt's deadline: which attempt it bounds, how long, and what passing it does.
+private struct AttemptDeadline<Value: Sendable & Equatable> {
+    /// The attempt's number.
+    let attempt: Int
+    /// Its limit.
+    let limit: Duration
+    /// What passing it does.
+    let passed: DeadlinePassing<Value>
+}
+
+/// What passing an attempt's deadline does.
+private enum DeadlinePassing<Value: Sendable & Equatable> {
+    /// The attempt ends `timedOut` (through its end) and its operation is cancelled.
+    case ends(@MainActor (RunEnd<Value>) -> Void)
+    /// The form is told the attempt is slow; the operation goes on.
+    case tells(@MainActor () -> Void)
 }

@@ -119,6 +119,9 @@ struct RoomSettingsAdminCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
         open.scene.transport.answer(
             .put, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 409, body: #"{"errcode":"M_ROOM_IN_USE","error":"Room alias already taken"}"#)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 200,
+            body: #"{"room_id":"!other:fabric.test","servers":["fabric.test"]}"#)
         let admin = open.session.surface.admin.roomSettings
         let room = open.rooms[0]
 

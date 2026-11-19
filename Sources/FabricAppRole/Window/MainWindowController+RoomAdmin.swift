@@ -19,6 +19,14 @@ internal import os
 /// the cards' handlers (`RoomAdminActions`), so a handler holds the tab and the session weakly: a strong one would keep
 /// both, and the session's model tasks, alive after the window closed.
 extension MainWindowController {
+    /// The window a Room Settings question or message opens on: the details sheet, or the sheet on top of it (Server
+    /// Administration's), where the person is. A sheet begun on the main window while the details are attached to it is
+    /// queued behind them by AppKit and comes up only once they close (row B11, 2026-11-17); with no details open, the
+    /// main window.
+    var detailsQuestionWindow: NSWindow? {
+        Self.topmostSheet(of: details.sheetWindow ?? window)
+    }
+
     /// Reads the room's permissions and addresses and shows their cards under `tab`'s. Each load is numbered and only the
     /// newest draws (the once-and-order audit's T-14): loads overlap (a change of the room's state, an edit's answer, Show
     /// More), and one that ends after a newer one would show what the room held earlier.
@@ -163,7 +171,7 @@ extension MainWindowController {
         let question = Confirmation(message: title, detail: detail, confirmTitle: FormsCopy.saveChanges)
         let selected = choices.firstIndex { $0.level == current }
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.chooseOption(question, options: choices.map(\.title), selected: selected, on: window, answer: $0)
+            session.ui.chooseOption(question, options: choices.map(\.title), selected: selected, on: detailsQuestionWindow, answer: $0)
         } answer: { [weak self, weak tab, weak session] answer in
             guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self, let tab, let session
             else {
@@ -174,7 +182,7 @@ extension MainWindowController {
                 self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
                 return
             }
-            self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.window) { [weak self, weak tab, weak session] in
+            self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.detailsQuestionWindow) { [weak self, weak tab, weak session] in
                 guard let self, let tab, let session else {
                     return
                 }
@@ -187,13 +195,13 @@ extension MainWindowController {
     private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: window, answer: $0)
+            session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow, answer: $0)
         } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self else {
                 return
             }
             guard let user = try? UserId(text) else {
-                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.window)
+                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.detailsQuestionWindow)
                 return
             }
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
@@ -270,13 +278,13 @@ extension MainWindowController {
             message: main ? L10n.roomAdminPublishedAddress() : L10n.roomAdminAddAlternativeQuestion(), detail: L10n.roomAdminAddressDetail(),
             confirmTitle: FormsCopy.saveChanges)
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: window, answer: $0)
+            session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow, answer: $0)
         } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self, text != current else {
                 return
             }
             guard let alias = try? RoomAlias(text) else {
-                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.window)
+                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.detailsQuestionWindow)
                 return
             }
             let admin = session.surface.admin.roomSettings
@@ -315,7 +323,7 @@ extension MainWindowController {
         let question = Confirmation(
             message: L10n.roomAdminRemoveAddressQuestion(address: alias.rawValue), detail: L10n.roomAdminRemoveAddressDetail(),
             confirmTitle: L10n.roomAdminRemove(), destructive: true)
-        ask(about: room, of: session.surface.key, details: true) { session.ui.confirm(question, on: window, answer: $0) } answer: { [weak self] answer in
+        ask(about: room, of: session.surface.key, details: true) { session.ui.confirm(question, on: detailsQuestionWindow, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed = answer, let self else {
                 return
             }
@@ -463,10 +471,10 @@ extension MainWindowController {
         case .failed(let failure): end = .failed(failure)
         }
         switch (outcome, end) {
-        case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: window)
-        case (.refused(.addresses(.invalidAlias)), _): ui.inform(RoomAdminCopy.invalidAddress, on: window)
-        case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: window)
-        case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: window)
+        case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: detailsQuestionWindow)
+        case (.refused(.addresses(.invalidAlias)), _): ui.inform(RoomAdminCopy.invalidAddress, on: detailsQuestionWindow)
+        case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: detailsQuestionWindow)
+        case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: detailsQuestionWindow)
         case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
         }
     }
@@ -493,7 +501,7 @@ extension MainWindowController {
                 message: L10n.roomAdminLowerOwnQuestion(), detail: L10n.roomAdminLowerOwnDetail(role: choice.title),
                 confirmTitle: L10n.roomAdminLowerOwnConfirm())
         }
-        session.ui.confirm(question, on: window) { answer in
+        session.ui.confirm(question, on: detailsQuestionWindow) { answer in
             guard case .confirmed = answer else {
                 return
             }

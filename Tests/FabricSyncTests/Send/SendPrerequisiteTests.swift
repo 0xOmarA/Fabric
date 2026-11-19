@@ -96,7 +96,8 @@ struct SendPrerequisiteTests {
             Issue.record("the staged file is not kept: \(before)")
             return
         }
-        #expect(kept == staged)
+        #expect(kept.staged == staged)
+        #expect(kept.mode == .plaintext)
         guard case .confirmedAbsent = after else {
             Issue.record("the imported file still answers: \(after)")
             return

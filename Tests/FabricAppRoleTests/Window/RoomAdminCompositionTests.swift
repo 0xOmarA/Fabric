@@ -68,7 +68,8 @@ struct RoomAdminCompositionTests {
             [SceneState(type: "m.room.history_visibility", content: #"{"history_visibility":"\#(word)"}"#)]
         }
         let open = try await OpenWindow.launch(rooms: 6, state: Dictionary(uniqueKeysWithValues: stored.enumerated().map { ($0.offset, $0.element) }))
-        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
+        let room = open.rooms[5]
+        let transport = open.scene.transport
         let forms = open.session.surface.forms
 
         // Act
@@ -79,8 +80,19 @@ struct RoomAdminCompositionTests {
             }
         }
         var outcomes: [RoomSettingOutcome] = []
-        for history in [RoomHistory.invited, .joined, .shared, .worldReadable] {
-            outcomes.append(await open.scene.settled { await forms.settings.apply(.history(history), in: open.rooms[5]) })
+        let choices: [(RoomHistory, String)] = [(.invited, "invited"), (.joined, "joined"), (.shared, "shared"), (.worldReadable, "world_readable")]
+        let path = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.history_visibility/"
+        for (index, choice) in choices.enumerated() {
+            let (history, wireWord) = choice
+            let event = "$history-\(index):fabric.test"
+            let content = #"{"history_visibility":"\#(wireWord)"}"#
+            let echo = #"{"event_id":"\#(event)","type":"m.room.history_visibility","state_key":"","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(content)}"#
+            transport.answer(.put, path, status: 200, body: #"{"event_id":"\#(event)"}"#)
+            transport.answer(
+                .get, "/_matrix/client/v3/sync", status: 200,
+                body: #"{"next_batch":"s-history-\#(index)","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(echo)],"limited":false}}}}}"#,
+                onceStarted: .put, path)
+            outcomes.append(await open.scene.settled { await forms.settings.apply(.history(history), in: room) })
         }
         try await open.untilEveryRecordedCommandIsImported()
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)

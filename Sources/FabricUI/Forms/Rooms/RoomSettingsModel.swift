@@ -393,9 +393,13 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     }
 
     /// Shows the settings the room has now, with this form's changes no reading has shown yet laid over them; the form
-    /// moves only while it edits, and the Settings tab redraws in every state (`settingsShown` is observable).
-    package func update(_ settings: RoomSettings) {
-        current = laid(over: settings)
+    /// moves only while it edits, and the Settings tab redraws in every state (`settingsShown` is observable). With
+    /// `changesStuck` (a change of the room's settings is held, or waits behind a message not sent, DESIGN 3.12.3) it shows
+    /// the room's settings as the server has them: the unseen changes stay unseen, and show again if they are still unseen
+    /// once nothing is stuck.
+    package func update(_ settings: RoomSettings, changesStuck: Bool = false) {
+        let laid = laid(over: settings)
+        current = changesStuck ? settings : laid
         if case .editing = state {
             move(to: .editing(current))
         }

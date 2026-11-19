@@ -230,7 +230,7 @@ final class EchoingTransfers: TransferSender, Sendable {
 /// Fabric's own staged uploads: none.
 struct NoStagedUploads: OutgoingMediaReader {
     /// Nothing is staged.
-    func stagedFile(for uri: MxcUri) async -> Knowledge<StagedCiphertext> {
+    func stagedFile(for uri: MxcUri) async -> Knowledge<OwnUpload> {
         .confirmedAbsent
     }
 
