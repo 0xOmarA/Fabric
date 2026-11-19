@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricMedia
 import FabricPresentation
 import FabricProtocol
 import FabricStore
@@ -48,6 +49,53 @@ struct MediaViewerWindowTests {
         #expect(beforeOriginal == (true, false, "beach.png"))
         #expect(afterOriginal == .shown)
         #expect(quickLooks == 0)
+    }
+
+    /// More's Open in Preview hands Preview a copy of the original named as Save… names it, with the received-file mark,
+    /// `0600` in a `0700` folder of the account's private temporary area; the copy stays while Fabric runs, since Preview reads it, and is deleted
+    /// when the account's media close at quit. No app of this Mac starts: the window's opener is the scene's stand-in.
+    @Test func openInPreviewHandsPreviewAMarkedCopyThatGoesAtQuit() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
+        open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/beach", status: 200, bytes: Self.png)
+        open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/beach", status: 200, bytes: Self.png)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let index = try #require(Self.row("$beach:fabric.test", in: open.window))
+        await open.scene.settle { Self.drawsPicture(at: index, in: open.window) }
+        try Self.click(at: index, in: open.window)
+        await open.scene.settle { MediaViewer.showing(in: window)?.view.showsOriginal == true }
+        let viewer = try #require(MediaViewer.showing(in: window))
+
+        // Act
+        let menu = viewer.moreMenu()
+        let item = try #require(menu.items.firstIndex { $0.title == L10n.mediaViewerOpenInPreview() }, "More offers Open in Preview: \(menu.items.map(\.title))")
+        let enabled = menu.items[item].isEnabled
+        menu.performActionForItem(at: item)
+        await open.scene.settle { !open.scene.links.files.isEmpty }
+        let handed = open.scene.links.files
+        let file = try #require(handed.first?.file)
+        let bytes = try Data(contentsOf: file)
+        let agent = ReceivedFileSafetyCompositionTests.quarantineAgent(of: file)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.posixPermissions] as? Int
+        let folderMode = try FileManager.default.attributesOfItem(atPath: file.deletingLastPathComponent().path(percentEncoded: false))[.posixPermissions] as? Int
+        let temporary = open.session.surface.media.temporary.directory.path(percentEncoded: false)
+        viewer.close()
+        let keptAfterClosing = FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+        await open.close()
+        let keptAfterQuit = FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+
+        // Assert
+        #expect(enabled)
+        #expect(handed.map(\.application) == [ViewerApplication.preview])
+        #expect(file.lastPathComponent == "beach.png")
+        #expect(Array(bytes) == Self.png)
+        #expect(agent == "Fabric", "the copy carries the received-file mark")
+        #expect(mode == 0o600 && folderMode == 0o700, "only this user reads the copy: file \(String(describing: mode)), folder \(String(describing: folderMode))")
+        #expect(file.path(percentEncoded: false).hasPrefix(temporary), "\(file.path) is in the account's temporary area \(temporary)")
+        #expect(open.scene.links.links.isEmpty)
+        #expect(keptAfterClosing, "Preview reads the copy while it shows it")
+        #expect(!keptAfterQuit, "the copy goes when the account's media close")
     }
 
     /// Return and Space on a selected picture open the viewer; closing it with Escape gives the keyboard back to the

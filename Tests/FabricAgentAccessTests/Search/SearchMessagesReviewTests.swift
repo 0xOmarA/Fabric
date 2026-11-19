@@ -64,20 +64,25 @@ struct SearchMessagesReviewTests {
         #expect(Self.summary(typedRight)?[member: "understood"]?[member: "corrected"] == nil)
     }
 
-    /// Every word corrected is named (SP7), in typed order, on the first page and on the next one, whose cursor keeps
-    /// the correction. Mistake it catches: only the first word corrected named, or the next page losing the second.
+    /// Which words are corrected is spelling help's (T1, T8, SP7): a query holding a phrase asks no correction, a word
+    /// under five letters is never asked, and every word corrected is named, in typed order, on this page and the next.
+    /// Mistake it catches: the tool choosing the words itself, or naming only the first word it corrected.
     @Test func everyCorrectedWordIsNamedOnThisPageAndTheNext() async throws {
         // Arrange
         let standIn = try Self.world()
         let server = try SearchWorld.server(standIn)
 
         // Act
+        let phrase = try await SearchWorld.search(server, "{\"query\":\"seach \\\"item 9\\\"\",\"server\":\"never\"}")
+        let short = try await SearchWorld.search(server, #"{"query":"seach itm","server":"never"}"#)
         let both = try await SearchWorld.search(server, #"{"query":"seach iteem","limit":2,"server":"never"}"#)
         let cursor = try #require(both.structured?[member: "next_cursor"]?.text)
         let next = try await SearchWorld.search(server, #"{"query":"seach iteem","limit":2,"server":"never","cursor":"\#(cursor)"}"#)
 
         // Assert
-        #expect(standIn.log.correctionsAsked == [["seach", "iteem"]])
+        #expect(standIn.log.correctionsAsked == [["seach"], ["seach", "iteem"]])
+        #expect(Self.summary(phrase)?[member: "understood"]?[member: "corrected"] == nil)
+        #expect(Self.summary(short)?[member: "understood"]?[member: "corrected"] == nil)
         let corrected = Self.summary(both)?[member: "understood"]?[member: "corrected"]
         #expect(corrected?[member: "from"]?.text == "seach iteem")
         #expect(corrected?[member: "to"]?.text == "search item")

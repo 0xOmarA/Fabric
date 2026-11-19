@@ -78,6 +78,8 @@ extension MainWindowController {
                     ui.inform(L10n.pollNotRecorded(), on: self?.window)
                 }
             }
+        case .pollDetails:
+            showPollDetails(of: item, event: event, in: timeline, anchor: anchor)
         }
     }
 
@@ -158,7 +160,7 @@ extension MainWindowController {
     }
 
     /// Opens the thread of `root` and brings `event` into view once the card shows.
-    private func openThreadEvent(_ event: EventId, root: EventId, in conversation: TimelineKey, flash: Bool = false) {
+    func openThreadEvent(_ event: EventId, root: EventId, in conversation: TimelineKey, flash: Bool = false) {
         openThread(root, in: conversation, jump: ThreadCardJump(event: event, flash: flash))
     }
 

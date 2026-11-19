@@ -79,6 +79,68 @@ struct SetupStagePagesTests {
         #expect(sheet.footer.leading?.action == .cancel && sheet.footer.leading?.title == SetupCopy.cancelButton)
     }
 
+    /// A refused password stage says what the server said (fourth audit S-C2): only `M_FORBIDDEN` reads as a wrong
+    /// password and shakes the field; too many tries, a deactivated, locked or suspended account and any other code each
+    /// have their own sentence and leave the field still.
+    @Test func aRefusedPasswordSaysTheServersReason() throws {
+        // Arrange
+        let kinds: [MatrixErrorKind] = [.forbidden, .limitExceeded(retryAfter: .notGiven), .userDeactivated, .userLocked, .userSuspended, .unknown]
+        let context = SetupContext(serverName: "example.org")
+
+        // Act
+        let pages = kinds.map { kind in
+            SetupStagePages.page(
+                UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .rejected(kind)), accepted: [], busy: false,
+                form: .sheet(Self.server), problem: nil, context: context)
+        }
+        let said = pages.map { page in
+            page.parts.compactMap { part -> String? in if case .notice(.refusal(let text)) = part { text } else { nil } }
+        }
+
+        // Assert
+        #expect(
+            said == [
+                [SetupCopy.wrongPassword], [SetupCopy.tooManyPasswordTries], [SetupCopy.accountDeactivated], [SetupCopy.accountLocked],
+                [SetupCopy.accountSuspended], [SetupCopy.passwordNotAccepted],
+            ])
+        #expect(pages.map(\.refusalShakes) == [true, false, false, false, false, false])
+    }
+
+    /// A browser step says what the browser is for (DESIGN 3.22.12): on an account operation's sheet single sign-on asks
+    /// the person to confirm it is them (the owner's account has no password: this is his Remove, Deactivate and Reset
+    /// Identity); during registration the same stage is a step for the server; the check that a person is there, an
+    /// unknown stage and the account page's reset each say theirs; once the page is open, Done finishes.
+    @Test func aBrowserStepSaysWhatTheBrowserIsFor() throws {
+        // Arrange
+        let fallback = try #require(URL(string: "https://example.org/fallback"))
+
+        // Act
+        let reauthenticating = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback)
+        let registering = Self.browserBody(.fallback(.sso), .registration(Self.server), at: fallback)
+        let captcha = Self.browserBody(.fallback(.recaptcha), .registration(Self.server), at: fallback)
+        let unknown = Self.browserBody(.fallback(.unknown("org.example.custom")), .sheet(Self.server), at: fallback)
+        let accountPage = Self.browserBody(.accountManagement, .sheet(Self.server), at: fallback)
+        let open = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback, opened: true)
+
+        // Assert
+        #expect(reauthenticating == SetupBody.plain("Confirm it's you in your browser."))
+        #expect(registering == SetupBody.plain("Complete this step for example.org in your browser."))
+        #expect(captcha == SetupBody.plain("Complete the check in your browser."))
+        #expect(unknown == SetupBody.plain("Complete this step for example.org in your browser."))
+        #expect(accountPage == SetupBody.plain("To reset your identity, confirm the reset on example.org's account page."))
+        #expect(open == SetupBody.plain("Finish in your browser, then click Done."))
+        #expect(AuthCopy.stage(UIAStageRequest(session: nil, step: .completeInBrowser(fallback, .fallback(.sso)), previousAttempt: .none))
+            == "Confirm it's you in your browser.")
+    }
+
+    /// Draws the instructions for a browser stage in the given form.
+    private static func browserBody(_ stage: BrowserStage, _ form: SetupStageForm, at url: URL, opened: Bool = false) -> SetupBody? {
+        let request = UIAStageRequest(
+            session: nil, step: .completeInBrowser(url, stage), previousAttempt: .none, browser: opened ? .opened : .toOpen)
+        let context = SetupContext(serverName: "example.org")
+        return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: nil, context: context).body
+    }
+
     /// The registration token stage of the sign-in window is the page view itself, shown on the page's white card, with
     /// every line of it readable there (k02: the stage was a stock SwiftUI form over the window's aubergine field, its
     /// near-black text at 1.3:1).

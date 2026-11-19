@@ -36,7 +36,8 @@ extension RoomFacts {
             create: try PowerRowVersion.read(StateTypes.create, of: nid, coverage: meta.stateCoverage, in: txn),
             powerLevels: try PowerRowVersion.read(StateTypes.powerLevels, of: nid, coverage: meta.stateCoverage, in: txn))
         let power = try memo.reading(of: room, rows: rows)
-        return RoomCapabilities(user: account, powerReading: power, membership: membership, encryption: encryption, linkPreviews: previews)
+        let upgrade: RoomUpgradeFact = try RoomUpgradeLinks.read(room, account: account, in: txn).successor == nil ? .notUpgraded : .upgraded
+        return RoomCapabilities(user: account, powerReading: power, membership: membership, encryption: encryption, upgrade: upgrade, linkPreviews: previews)
     }
 }
 

@@ -181,6 +181,22 @@ extension DecryptionService {
             for: target.event, room: target.room, session: session, ciphertext: ciphertext, held: held, sources: sources,
             in: txn)
         var reason = UTDClassifier.classify(facts)
+        // A message of history fetched for search waits its turn in the bounded queue instead of asking now, unless its
+        // conversation is on screen; it reads as asked for meanwhile, and the queue's job asks through this same path
+        // later (`HistoryKeyRequests`).
+        if HistoryKeyRequests.isHistoryPage(txn.origin), case .noUsableBackup = facts.backup, Self.backupCanHelp(reason),
+            try priority(of: target, in: txn) != .focused
+        {
+            let wouldRequest = if try BackupFetches(creator: requests.creator).wouldStart(session, in: txn) {
+                true
+            } else {
+                try requests.wouldAsk(session, in: txn)
+            }
+            if wouldRequest {
+                try HistoryKeyRequests.queue(session, sentAt: target.event.originServerTimestamp, in: &txn)
+                return try record(reason, session: session, for: target, in: &txn)
+            }
+        }
         // The backup may hold the key the restore did not bring (its room was restored before, or another device added
         // the key since): one on-demand fetch per session and backup version asks, and the message waits for it.
         if case .noUsableBackup = facts.backup, Self.backupCanHelp(reason),

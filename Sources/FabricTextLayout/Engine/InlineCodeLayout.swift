@@ -63,6 +63,8 @@ struct InlineCodeTypesetting {
         let characters = original.string as NSString
         /// The object character's width comes from its delegate, like an inline image.
         let blank = NSMutableAttributedString(string: "\u{FFFC}")
+        // CTLineDraw visits blank runs too. Leave the drawing context's fill intact for the following glyphs.
+        blank.addAttribute(NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String), value: true, range: NSRange(location: 0, length: 1))
         if let delegate = CoreTextBridge.runDelegate(width: InlineCodeLayout.advance, ascent: 0, descent: 0) {
             CFAttributedStringSetAttribute(blank as CFMutableAttributedString, CFRange(location: 0, length: 1), kCTRunDelegateAttributeName, delegate)
         }

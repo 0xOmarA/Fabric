@@ -42,12 +42,15 @@ nonisolated package enum RoomAdminCopy {
         }
     }
 
+    /// An address that is not a valid room address.
+    package static let invalidAddress = "That address is not valid."
+
     /// What the server's refusal says in the context of a room form.
     private static func refusal(_ kind: MatrixErrorKind) -> String {
         switch kind {
         case .forbidden, .unauthorized: "You are not allowed to do that here."
         case .roomInUse: "That address is already taken."
-        case .badAlias: "That address is not valid."
+        case .badAlias: invalidAddress
         case .inviteBlocked: "That person does not accept invitations from you."
         case .notFound: "That does not exist, or you cannot see it."
         case .tooLarge: "That is too large for this server."

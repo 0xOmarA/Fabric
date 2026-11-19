@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -92,7 +93,7 @@ struct DamagedUIStateTests {
         let damagedDigest = try await UIStateFiles.digest(of: paths.uiStore)
         let registryDigest = try await UIStateFiles.digest(of: paths.registry)
         let restorer = ScriptedDraftRestorer()
-        let model = StorageSettingsModel(access: FileDamagedUIStateAccess(root: paths.root), drafts: restorer)
+        let model = StorageSettingsModel(access: FileDamagedUIStateAccess(root: paths.root), drafts: restorer, time: ManualTimeSource().timeSource)
 
         // Act
         let opening = try await Self.openUIState(paths)
@@ -143,7 +144,7 @@ struct DamagedUIStateTests {
         let kept = paths.root.appending(path: "ui.sqlite.corrupt-1", directoryHint: .notDirectory)
         try await UIStateFiles.createUIState(at: kept, drafts: Self.seeded)
         let before = try await UIStateFiles.digest(of: kept)
-        let model = StorageSettingsModel(access: FileDamagedUIStateAccess(root: paths.root), drafts: ScriptedDraftRestorer())
+        let model = StorageSettingsModel(access: FileDamagedUIStateAccess(root: paths.root), drafts: ScriptedDraftRestorer(), time: ManualTimeSource().timeSource)
         model.load()
         await model.settled()
         let file = try #require(model.state.files.first)
@@ -174,7 +175,7 @@ struct DamagedUIStateTests {
         let paths = try Self.root()
         try await UIStateFiles.createUIState(at: paths.root.appending(path: "ui.sqlite.corrupt-2", directoryHint: .notDirectory), drafts: Self.seeded)
         let restorer = ScriptedDraftRestorer(answers: [.restored, .couldNotUnseal, .couldNotStore])
-        let model = StorageSettingsModel(access: FileDamagedUIStateAccess(root: paths.root), drafts: restorer)
+        let model = StorageSettingsModel(access: FileDamagedUIStateAccess(root: paths.root), drafts: restorer, time: ManualTimeSource().timeSource)
         model.load()
         await model.settled()
         let file = try #require(model.state.files.first)

@@ -27,23 +27,34 @@ struct ThreadCardCompositionTests {
     static let cancel = #selector(NSResponder.cancelOperation(_:))
 
     /// Launches over two rooms, the first holding Alice's root (saying `rootBody`) and `replies` thread replies (the first
-    /// `$reply`), placed in the thread's order as the sync engine places live thread replies.
+    /// `$reply`), placed in the thread's order as the sync engine places live thread replies. `inlineCode` gives each a chip.
+    /// `streaming` records an earlier owner's sync position for threads that need to fetch their history on first open.
     static func launch(
-        replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0
+        replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0, inlineCode: Bool = false,
+        streaming: Bool = false
     ) async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
-        let thread = [SceneMessage.text(root.rawValue, in: room, body: rootBody, at: 1_700_000_100_000)]
+        /// The optional formatted body, common to the root and replies in the appearance test.
+        let formatted = inlineCode ? #","format":"org.matrix.custom.html","formatted_body":"<code>code</code> after""# : ""
+        let thread = [
+            SceneMessage(
+                room: room, id: root.rawValue, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(rootBody)"\#(formatted)}"#,
+                timestamp: 1_700_000_100_000)
+        ]
             + ids.enumerated().map { index, id in
                 SceneMessage(
                     room: room, id: id.rawValue, type: "m.room.message",
-                    content: #"{"msgtype":"m.text","body":"reply \#(index)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
+                    content: #"{"msgtype":"m.text","body":"reply \#(index)"\#(formatted),"m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
                     timestamp: 1_700_000_200_000 + Int64(index) * 1_000)
             }
             + (0..<laterMessages).map { index in
                 SceneMessage.text("$later\(index):fabric.test", in: room, body: "later message \(index)", at: 1_700_000_300_000 + Int64(index) * 1_000)
             }
         return try await OpenWindow.launch(rooms: 2, extra: thread) { scene, account in
+            if streaming {
+                try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{}}"#, in: account.key)
+            }
             if direct {
                 try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["\#(room.rawValue)"]}"#, in: account.key)
             }

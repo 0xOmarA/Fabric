@@ -128,7 +128,7 @@ struct ThreadCardFramesCompositionTests {
     /// the new card immediately. Its reply is added after the separate history request completes.
     @Test func switchingThreadsWaitsForTheRootAndShowsItBeforeTheReplies() async throws {
         // Arrange
-        let open = try await ThreadCardCompositionTests.launch(replies: 3)
+        let open = try await ThreadCardCompositionTests.launch(replies: 3, streaming: true)
         let room = open.rooms[0]
         let root = try EventId("$next:fabric.test")
         let reply = try EventId("$next-reply:fabric.test")
@@ -155,6 +155,8 @@ struct ThreadCardFramesCompositionTests {
         let first = Self.frame(of: window)
         let firstRows = window.threadCard.timeline.displayed.map(\.id)
         let newComposer = window.threadCard.composer.map { $0 !== oldComposer } == true
+        await open.scene.settle { open.scene.transport.count(.get, repliesPath) == 1 }
+        let historyRequests = open.scene.transport.count(.get, repliesPath)
         let history = #"{"chunk":[{"event_id":"\#(reply.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000400000,"content":{"msgtype":"m.text","body":"A reply","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}}]}"#
         open.scene.transport.answerOnce(.get, repliesPath, status: 200, body: history)
         await open.scene.settle { window.threadCard.timeline.displayed.contains { $0.shownEvent == reply } }
@@ -168,6 +170,7 @@ struct ThreadCardFramesCompositionTests {
         #expect(newComposer)
         #expect(first.hasSuffix("card with its header and 1 rows"), "\(first)")
         #expect(firstRows == [.item(.event(root))])
+        #expect(historyRequests == 1)
         #expect(finalRows == [root, reply])
     }
 }
