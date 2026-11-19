@@ -125,7 +125,7 @@ nonisolated package final class FollowedEdits: Sendable {
     /// No pane follows `intent` any more.
     package func release(_ intent: IntentID, mayHaveRefused: Bool = false) {
         _ = intents.withLock { $0.remove(intent) }
-        if mayHaveRefused { releaseEvents.continuation.yield() }
+        if mayHaveRefused { releaseEvents.continuation.yield(()) }
     }
 
     /// Whether a pane follows `intent`.
