@@ -194,10 +194,9 @@ enum SearchMessages: PagedTool {
             return PageResult(entries: [], summary: summary, continuation: .end)
         }
         // T4: a query that finds nothing as typed answers with the corrected query's results when the correction finds
-        // some, and says so; later pages keep the correction in their cursor. The words asked are the query's typed
-        // words until spelling help's own choice (T1, T8: `SpellingHelp.correctableWords`, on search-spelling-help)
-        // lands; no engine offers corrections yet, so no program sees a correction before then.
-        let correctable = query.typedTerms
+        // some, and says so; later pages keep the correction in their cursor. Which words are looked at is
+        // `SpellingHelp`'s (T1, T8: none in a query with a phrase or a filter).
+        let correctable = SpellingHelp.correctableWords(in: parsed).map(\.word)
         let foundNothing = position == nil && result.answer.hits.isEmpty && result.answer.next == nil
         let found = foundNothing && !correctable.isEmpty ? await source.corrections(of: correctable, visible: conversations.visibility) : []
         if !found.isEmpty {

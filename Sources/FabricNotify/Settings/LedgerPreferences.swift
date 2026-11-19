@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricStore
 
 /// The account's local notification preferences (`notify_prefs`, PN 1.12): "Notifications on this Mac", the
@@ -6,6 +7,7 @@ package import FabricStore
 ///
 /// ```swift
 /// try LedgerPreferences.setDeviceDelivery(.off, in: &txn)
+/// try LedgerPreferences.setPrivacy(.hidden, account: user, in: &txn)
 /// let current = try LedgerPreferences.read(in: snapshot)
 /// ```
 package enum LedgerPreferences {
@@ -20,10 +22,30 @@ package enum LedgerPreferences {
         try txn.execute(PrefsWrite.delivery, delivery.rawValue, effect: effect)
     }
 
-    /// Sets the privacy level.
-    package static func setPrivacy(_ privacy: NotificationPrivacy, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Sets the privacy level of `account`'s notifications. A stricter level also takes back what the notifications
+    /// already shown say beyond it (hostile-input B19): each live row (`pending` or `delivered`) whose text says more
+    /// than the new level allows is revised, in the same transaction, to the text the ledger would build now
+    /// (`NotificationText.shown(at:account:)`), a silent update the reconciler gives the operating system under the same
+    /// identifier, so the banner and Notification Center show only that. A level that shows more changes nothing
+    /// already shown: content a stricter level never stored cannot come back.
+    package static func setPrivacy(_ privacy: NotificationPrivacy, account: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let before = try txn.query(PrefsQuery.current, NoBindings()).first?.privacy ?? NotificationPreferences.defaults.privacy
         try txn.execute(LedgerPrefsCreate.defaults, NoBindings(), effect: .bookkeeping)
         try txn.execute(PrefsWrite.privacy, privacy.rawValue, effect: effect)
+        guard privacy.rawValue > before.rawValue, let state = try txn.query(LedgerStateQuery.current, NoBindings()).first else {
+            return
+        }
+        var decisions = PresentedDecisions(next: state.nextDecisionSeq)
+        for row in try txn.query(PresentedLiveQuery.all, NoBindings()) {
+            guard let request = try PresentedPayload.request(of: row, in: txn) else {
+                continue
+            }
+            let lowered = request.text.shown(at: privacy, account: AccountLabel(user: account))
+            if lowered != request.text {
+                try decisions.update(request.with(text: lowered), in: &txn)
+            }
+        }
+        try decisions.finish(in: &txn)
     }
 
     /// Sets the receipt visibility.

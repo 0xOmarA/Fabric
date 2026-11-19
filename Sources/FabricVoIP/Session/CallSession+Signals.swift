@@ -198,18 +198,22 @@ extension CallSession {
     /// A remote `m.call.negotiate`: an offer is answered with an `m.call.negotiate` answer (spec lines 28-30), and its
     /// directions decide the peer's side of the hold and whether it sends video; in a collision only the polite callee
     /// answers, giving up a change of its own first (spec "Politeness", WebRTC perfect negotiation). An answer completes
-    /// this device's own negotiation, unless the server says it was sent before that negotiation began: then it answers
-    /// an earlier offer of this device's, given up since, and is not applied.
+    /// this device's own negotiation. Only after this device gave up an offer of its own unanswered can an answer belong
+    /// to another one: then an answer the server says was sent more than 30 s before this negotiation began (a margin for
+    /// two servers' clocks) answers the offer given up, and is not applied. A call that gave up no offer takes every
+    /// answer, however its age reads.
     private mutating func negotiated(
         _ description: SignallingPayload<SessionDescription>, _ arrival: SignalArrival, at now: ClockReading, _ out: inout EffectList
     ) {
         switch (description.descriptionType, phase) {
         case (.offer, .connecting(let party, let since)):
             enter(.connecting(party.offered(description), since: since))
+            batcher.answering()
             plainAnswers += 1
             out.append(.answer(party.session, description))
         case (.offer, .connected(let party, let media)):
             enter(.connected(party.offered(description), media.linking(media.link.answeredPeer(at: now))))
+            batcher.answering()
             plainAnswers += 1
             out.append(.answer(party.session, description))
         case (.offer, .renegotiating(let party, let negotiation)):
@@ -219,13 +223,18 @@ extension CallSession {
             switch negotiation.purpose {
             case .iceRestart:
                 enter(.renegotiating(party.offered(description), negotiation.advancing(to: .answeringRemote)))
+                batcher.restart()
                 out.append(.answer(party.session, description))
             case .hold, .resume, .addVideo, .removeStream:
                 abandon(party, negotiation, rollingBack: false, &out)
                 negotiated(description, arrival, at: now, &out)
             }
         case (.answer, .renegotiating(let party, let negotiation)):
-            guard case .awaitingAnswer = negotiation.progress, !arrival.sent(before: negotiation.started, now: now) else {
+            guard case .awaitingAnswer = negotiation.progress else {
+                return
+            }
+            if givenUpOffers > 0, arrival.sent(before: negotiation.started.advanced(by: .zero - Self.staleAnswerMargin), now: now) {
+                givenUpOffers -= 1
                 return
             }
             out.append(.accept(party.session, description))

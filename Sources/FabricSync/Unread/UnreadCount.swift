@@ -70,8 +70,9 @@ package struct ScopeCounts: Sendable, Equatable {
 
 /// Which count a `room_unread` row covers (`room_unread.thread`, DC 3.5, 11.3).
 package enum UnreadScope: Sendable, Hashable {
-    /// The room total: the main timeline plus every thread the user follows (U3, the owner's report R18): a reply in a
-    /// thread the user does not follow counts nowhere, so reading the main timeline to its end clears the conversation.
+    /// The room total: the main timeline plus the replies that mention the user in any thread (U3, the owner's report
+    /// R18, `RoomTotal`): a plain reply in a thread counts nowhere in it, so reading the main timeline to its end clears
+    /// the conversation.
     case roomTotal
     /// The threads the user follows, summed: what a Threads place outside the conversation reads; stored only while it
     /// counts something, as a thread's row.

@@ -139,6 +139,45 @@ extension HarnessSessionsTests {
 }
 
 extension HarnessSessionsTests {
+    /// Fresh POST sessions share one limit even when their client shapes differ. The server joins the creator to
+    /// exactly the rooms returned by the burst. Each creation event carries a distinct value because room v12 hashes
+    /// that event into the room ID and writes the room name in a later event.
+    @Test func roomCreationBurstSharesOneWriteLimit() async throws {
+        // Arrange
+        let tenant = try await ServerFarm.shared.tenant(ServerConfiguration(serverName: "room-burst.test"))
+        let creator = try await tenant.registerUser(prefix: "creator")
+        let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 4) { .zero }
+        let count = 32
+
+        // Act
+        let created = try await withThrowingTaskGroup(of: String.self) { group in
+            for index in 0..<count {
+                group.addTask {
+                    let http = HarnessHTTP(
+                        baseURL: tenant.serverURL, timeout: .seconds(10), userAgent: "room-burst-\(index)", sessions: sessions)
+                    let path = "/_matrix/client/v3/createRoom"
+                    let name = tenant.name("room-\(index)")
+                    let request = RawAdminRequest(
+                        method: .post, path: path, body: ["name": .string(name), "creation_content": ["app.fabric.test.room": .string(name)]])
+                    return try await http.send(request, bearer: creator.accessToken)
+                        .requiring(status: 200..<300, path: path).document().root.decode(String.self, at: "room_id")
+                }
+            }
+            return try await group.reduce(into: Set<String>()) { $0.insert($1) }
+        }
+
+        let peak = sessions.peakConcurrentWrites
+        let joined = try await tenant.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/joined_rooms"), as: creator)
+            .document().root.decode([String].self, at: "joined_rooms")
+
+        // Assert
+        #expect(peak == 4)
+        #expect(sessions.requestsSent == count)
+        #expect(sessions.connectionsOpened == count)
+        #expect(created.count == count)
+        #expect(Set(joined) == created)
+    }
+
     /// Every request but a `GET` opens a connection of its own, one after the other on one client: ten each of `POST`,
     /// `PUT` and `DELETE` open thirty, and ten reads after them one to three (one, unless the system opened another for
     /// a read sent before the last connection went back to its pool; never ten).

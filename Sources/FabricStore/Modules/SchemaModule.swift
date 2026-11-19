@@ -121,7 +121,8 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// sender, so where a conversation's unread messages start is one indexed read, R10).
     package static let sixteenth = SchemaVersion(validated: 16)
 
-    /// The version after a module's sixteenth migration step.
+    /// The version after a module's sixteenth migration step. The sync module adds the two not-sent reasons for refused
+    /// or kept unencrypted messages (DC 9.4). The e2ee module tracks delivery of answers to key and secret requests.
     package static let seventeenth = SchemaVersion(validated: 17)
 
     /// The version before this one (the first version for the first), which a module's newest step upgrades from.

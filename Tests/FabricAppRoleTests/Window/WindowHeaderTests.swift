@@ -328,30 +328,44 @@ struct WindowHeaderTests {
         #expect(readings.first?.header.isEmpty == false)
     }
 
-    /// Where the placing fact holds (two joined members) the header shows the call split button, ready, its segment the
-    /// phone and its chevron's menu Video Call, Voice Call, a separator and Share My Screen…, each enabled exactly as the
-    /// Conversation menu's call item is; with three members there is no button.
+    /// The pending header hides the call split button. Once the two-member conversation's facts arrive, the same
+    /// header shows it with Video Call, Voice Call, a separator and Share My Screen…, with the Conversation menu's
+    /// enablement. A conversation with three members hides it again.
+    /// Lay out the header before sampling visibility because the call state can update before AppKit updates the box.
     @Test func callButtonOnlyWhereACallCanBePlaced() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
         let bar = try open.conversationMenu()
+        let header = open.window.header
+        let room = open.rooms[0]
+        let held = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
 
         // Act
-        try await open.showHeader(of: open.rooms[0])
-        await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
-        let pair = open.window.header.content?.call
-        let pairHidden = open.window.header.callBox.isHidden
+        open.session.open(room, origin: .keyboard)
+        header.layoutSubtreeIfNeeded()
+        let pending = header.content
+        let pendingFacts = open.window.headerFacts
+        let pendingHidden = header.callBox.isHidden
+        await held.release()
+        await open.scene.settle { open.window.headerFacts != nil && header.content?.call == .menu(.enabled) }
+        header.layoutSubtreeIfNeeded()
+        let pair = header.content?.call
+        let pairHidden = header.callBox.isHidden
         let menu = open.window.callMenu()
         let reading = open.items(of: bar)
         let enabled = menu.items.filter { !$0.isSeparatorItem }.map { open.window.router.validateMenuItem($0) }
         let barEnabled = ["Start Video Call", "Start Voice Call", "Share My Screen…"].map { reading.enabled($0) }
         try await open.showHeader(of: open.rooms[1])
-        let three = open.window.header.content?.call
-        open.window.header.layoutSubtreeIfNeeded()
-        let threeHidden = open.window.header.callBox.isHidden
+        let three = header.content?.call
+        header.layoutSubtreeIfNeeded()
+        let threeHidden = header.callBox.isHidden
         await open.close()
 
         // Assert
+        #expect(pending?.conversation == room.rawValue)
+        #expect(pendingFacts == nil)
+        #expect(pending?.call == .hidden)
+        #expect(pendingHidden)
         #expect(pair == .menu(.enabled))
         #expect(pairHidden == false)
         #expect(menu.items.map { $0.isSeparatorItem ? "-" : $0.title } == ["Video Call", "Voice Call", "-", "Share My Screen…"])
@@ -599,9 +613,8 @@ struct WindowHeaderTests {
         #expect(running.2)
     }
 
-    /// While a call rings for the user (its invite arriving in an incremental `/sync` after the stored position) the
-    /// header's call segment reads Join and answers it through the call's own path: the microphone is prepared and the
-    /// answer sent.
+    /// An empty `/sync` lets the running stream observe a receipt before the next poll brings the invite. While the
+    /// live invite rings, the header's Join button prepares the test microphone and sends the answer.
     @Test func headerJoinAnswersTheRingingCall() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -611,12 +624,16 @@ struct WindowHeaderTests {
         await open.waitUntilOwned()
         let window = open.window
         try await open.showHeader(of: room)
+        let transport = open.scene.transport
+        let syncPath = "/_matrix/client/v3/sync"
+        transport.answerOnce(.get, syncPath, status: 200, body: #"{"next_batch":"before-ring"}"#)
+        await open.scene.settle { transport.requests(.get, syncPath).contains { $0.query("since") == "before-ring" } }
         let invite = SceneMessage.callInvite("$ring:fabric.test", call: "ringing-call", in: room, at: 1_700_000_100_000).json()
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v3/sync", status: 200,
+        transport.answerOnce(
+            .get, syncPath, status: 200,
             body: #"{"next_batch":"ring1","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[\#(invite)],"limited":false}}}}}"#)
         await open.scene.settle {
-            if case .join(let join) = window.header.content?.call { join.purpose == .answer } else { false }
+            if case .join(let join) = window.header.content?.call { join.purpose == .answer && join.enablement == .enabled } else { false }
         }
 
         // Act

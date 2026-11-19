@@ -63,6 +63,8 @@ package struct SendPipeline: Sendable {
         try handlers.register(RetryOutgoingHandler(queue: queue))
         try handlers.register(RedactHandler(queue: queue))
         try handlers.register(SetStateHandler(creator: creator))
+        try handlers.register(RetryEncryptionChangeHandler(control: IntentControl(kinds: kinds)))
+        try handlers.register(KeepUnencryptedHandler(control: IntentControl(kinds: kinds)))
         try handlers.register(SetRoomPhotoHandler(creator: creator))
         try handlers.register(
             MembershipHandler(

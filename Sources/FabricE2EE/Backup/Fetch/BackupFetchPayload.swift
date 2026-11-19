@@ -7,7 +7,8 @@ package import FabricWork
 /// fetched from and, once answered, what the backup held.
 ///
 /// JSON form `{"session": id, "room": id, "version": v, "stage": "planned"}`, or with `"stage": "answered"`
-/// and `"answer": {"copy": {...key backup data...}}` or `"answer": {"absent": true}`.
+/// and `"answer": {"copy": {...key backup data...}}`, `"answer": {"absent": true}` or, when the version was no longer
+/// current, `"answer": {"absent": true, "wrongVersion": true}`, which a build before that answer reads as absent.
 package struct BackupFetchPayload: IntentPayload {
     /// The session.
     package let session: MegolmSessionId
@@ -36,7 +37,13 @@ package struct BackupFetchPayload: IntentPayload {
             stage = .planned
         case "answered":
             let answer = try json.member("answer")
-            stage = .answered(answer["copy"] == nil ? .notInBackup : .copy(try answer.decode(KeyBackupData.self, at: "copy")))
+            if answer["copy"] != nil {
+                stage = .answered(.copy(try answer.decode(KeyBackupData.self, at: "copy")))
+            } else if answer["wrongVersion"] != nil, try answer.decode(Bool.self, at: "wrongVersion") {
+                stage = .answered(.wrongVersion)
+            } else {
+                stage = .answered(.notInBackup)
+            }
         default:
             throw PayloadIDs.violation("e2ee.backupFetch.stage")
         }
@@ -57,6 +64,9 @@ package struct BackupFetchPayload: IntentPayload {
         case .answered(.notInBackup):
             object["stage"] = "answered"
             object["answer"] = ["absent": true]
+        case .answered(.wrongVersion):
+            object["stage"] = "answered"
+            object["answer"] = ["absent": true, "wrongVersion": true]
         }
         return .object(object)
     }
@@ -79,8 +89,10 @@ package enum BackupFetchStage: Sendable, Equatable {
 package enum BackupFetchAnswer: Sendable, Equatable {
     /// The encrypted copy.
     case copy(KeyBackupData)
-    /// No copy (`M_NOT_FOUND`, or the version is no longer current).
+    /// No copy (`M_NOT_FOUND`).
     case notInBackup
+    /// The version fetched from is no longer the current one (`M_WRONG_ROOM_KEYS_VERSION`).
+    case wrongVersion
 }
 
 /// The steps of `e2ee.backupFetch`.

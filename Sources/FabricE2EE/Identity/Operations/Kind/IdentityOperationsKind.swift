@@ -192,12 +192,16 @@ package struct IdentityOperationContext: Sendable {
     /// How long and how often `enableBackup` looks for a concurrent winner's key before it ends
     /// `backupKeyUnavailable` (EI 1.27).
     package let winnerKeyWait: WinnerKeyWait
+    /// Where a confirmed `m.key_backup` toggle is marked, so a sync answer issued before it does not turn it back; the
+    /// same object the account's `BackupPreferences` reads.
+    package let backupToggles: BackupToggleConfirmations
 
     /// A context from its parts; the winner's key is awaited with `winnerKeyWait`, `.standard` unless a test
     /// shortens it.
     package init(
         device: OwnDevice, sender: any RequestSender, editing: any SecretStorageEditing, backupJobs: any BackupVersionRecording,
-        progress: any BackupProgressWaiting, creator: IntentCreator, winnerKeyWait: WinnerKeyWait = .standard
+        progress: any BackupProgressWaiting, creator: IntentCreator, winnerKeyWait: WinnerKeyWait = .standard,
+        backupToggles: BackupToggleConfirmations = BackupToggleConfirmations()
     ) {
         self.device = device
         self.sender = sender
@@ -206,6 +210,7 @@ package struct IdentityOperationContext: Sendable {
         self.progress = progress
         self.creator = creator
         self.winnerKeyWait = winnerKeyWait
+        self.backupToggles = backupToggles
     }
 }
 

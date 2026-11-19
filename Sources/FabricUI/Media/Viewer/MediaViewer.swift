@@ -30,6 +30,13 @@ package protocol MediaViewerSource: AnyObject {
     /// Whether this process may play through the Mac's speakers at all: only the shipping app (`SystemDeviceGate`); a test
     /// process or a suite bundle never does, so its videos stay paused.
     var speakersAllowed: Bool { get }
+    /// Whether Reduce Motion is on, so an animated picture shows its first frame with Play (C71, as C42 inline).
+    var reducesMotion: Bool { get }
+    /// Whether Reduce Transparency is on, so the glass controls take their opaque form (C71, DESIGN.md 2.9.9).
+    var reducesTransparency: Bool { get }
+    /// Whether Increase Contrast is on, which the controls' symbols and the opaque shapes' edge follow (DESIGN.md 2.6);
+    /// offscreen no appearance reports it, so it is given as the field's `DisplayOptions` give it.
+    var increasesContrast: Bool { get }
 }
 
 extension MediaViewerSource {
@@ -46,6 +53,21 @@ extension MediaViewerSource {
     /// The process's standing: the shipping app only.
     package var speakersAllowed: Bool {
         SystemDeviceGate.standing(of: .main) == .allowed
+    }
+
+    /// The system's Reduce Motion setting now.
+    package var reducesMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// The system's Reduce Transparency setting now.
+    package var reducesTransparency: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    }
+
+    /// The system's Increase Contrast setting now.
+    package var increasesContrast: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
     }
 }
 
@@ -115,6 +137,8 @@ package final class MediaViewer {
     }
     /// Whether the viewer still shows.
     package private(set) var isShown = false
+    /// What fades the viewer's views (`LayerFading`; tests record).
+    private var fader: any MediaViewerFading = LayerFading()
     /// Hears the close, once.
     private var onClose: () -> Void
     /// The account's avatar source and the conversation whose media is shown.
@@ -136,17 +160,33 @@ package final class MediaViewer {
         self.onClose = onClose
     }
 
+    /// The key of the viewer's fades on a layer.
+    package static let fadeKey = LayerFading.key
+
+    /// Fades what `target` draws next (C71): the viewer coming in or going, a page crossfading, no zoom from the
+    /// thumbnail. Nothing when `reducesMotion` (the lead, 2026-11-17: no fade under Reduce Motion).
+    private func fade(_ target: NSView, unless reducesMotion: Bool) {
+        guard !reducesMotion else {
+            return
+        }
+        fader.fade(target)
+    }
+
     /// The viewer showing in `window`, if one shows.
     package static func showing(in window: NSWindow?) -> MediaViewer? {
         window.flatMap { shown[ObjectIdentifier($0)] }
     }
 
     /// Shows `sequence` over `window`'s content, its shown picture first; `onClose` hears the close. Nil without a
-    /// content view. A viewer already showing in the window closes first.
+    /// content view. A viewer already showing in the window closes first. VoiceOver's announcements go to `poster` while
+    /// `screenReader` runs (tests record them).
     @discardableResult
     package static func show(
-        _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource, avatars: (any RoomAvatarImages)? = nil,
-        room: RoomId? = nil, onClose: @escaping () -> Void = {}
+        _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource,
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil,
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
+        fader: any MediaViewerFading = LayerFading(),
+        onClose: @escaping () -> Void = {}
     ) -> MediaViewer? {
         guard let content = window.contentView else {
             return nil
@@ -154,8 +194,13 @@ package final class MediaViewer {
         showing(in: window)?.close()
         let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
+        viewer.fader = fader
+        viewer.view.fader = fader
+        viewer.view.poster = poster
+        viewer.view.screenReader = screenReader
         viewer.view.frame = content.bounds
         viewer.view.autoresizingMask = [.width, .height]
+        viewer.fade(content, unless: source.reducesMotion)
         content.addSubview(viewer.view, positioned: .above, relativeTo: nil)
         viewer.isShown = true
         shown[ObjectIdentifier(window)] = viewer
@@ -171,6 +216,8 @@ package final class MediaViewer {
         viewer.showCurrent()
         window.makeFirstResponder(viewer.view)
         AccessibilityNotificationIsland.post(.created, for: viewer.view)
+        poster.moveScreenReader(to: viewer.view.picture.imageView)
+        viewer.view.announcePlace(paging: false)
         return viewer
     }
 
@@ -223,8 +270,10 @@ package final class MediaViewer {
             return
         }
         sequence = moved
+        fade(view, unless: source?.reducesMotion ?? false)
         showCurrent()
         AccessibilityNotificationIsland.post(.layoutChanged, for: view)
+        view.announcePlace(paging: true)
     }
 
     /// The conversation's pictures read again (`MediaViewerSequence.replacing`): the shown picture stays shown at its new
@@ -314,6 +363,8 @@ package final class MediaViewer {
     private func showCurrent() {
         releasePlayer()
         let item = sequence.current
+        view.transparency = source?.reducesTransparency == true ? .reduced : .standard
+        view.contrast = source?.increasesContrast == true ? .increased : .standard
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
@@ -380,8 +431,11 @@ package final class MediaViewer {
                 let input = file.plaintext.imageInput
                 loading = tasks.spawnCancellable { [weak self] in
                     let decoded = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(input) }
+                    // A picture of several frames that decoded within the bounds is shown from its own bytes, so it
+                    // moves (C71: an animated picture plays, or under Reduce Motion shows its first frame and Play).
+                    let moving = (try? decoded.get()) != nil ? Self.animatedOriginal(input) : nil
                     file.close()
-                    self?.decodedOriginal(decoded, generation: load)
+                    self?.decodedOriginal(decoded, animated: moving, generation: load)
                 }
                 decoding = true
             case .video:
@@ -396,15 +450,28 @@ package final class MediaViewer {
         }
     }
 
+    /// The picture of `input` as AppKit draws it with its frames, when it has more than one; nil for a still picture.
+    private static func animatedOriginal(_ input: ImageInput) -> NSImage? {
+        let data: Data?
+        switch input {
+        case .data(let bytes): data = bytes
+        case .file(let url): data = try? Data(contentsOf: url)
+        }
+        guard let data, let image = NSImage(data: data), MediaViewerView.isAnimated(image) else {
+            return nil
+        }
+        return image
+    }
+
     /// The original of load `generation` was decoded, or refused: shown, or said, while that load is the shown picture's.
-    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, generation load: Int) {
+    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, animated: NSImage?, generation load: Int) {
         defer { onArrival() }
         guard generation == load, isShown else {
             return
         }
         switch result {
         case .success(let picture):
-            view.showOriginal(NSImage(cgImage: picture, size: .zero))
+            view.showOriginal(animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
         case .failure(.tooManyPixels):
             view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false))
         case .failure:
@@ -577,6 +644,9 @@ package final class MediaViewer {
         loading = nil
         tasks.cancelAll()
         releasePlayer()
+        if let content = window?.contentView {
+            fade(content, unless: source?.reducesMotion ?? false)
+        }
         view.removeFromSuperview()
         if let monitor {
             NSEvent.removeMonitor(monitor)
