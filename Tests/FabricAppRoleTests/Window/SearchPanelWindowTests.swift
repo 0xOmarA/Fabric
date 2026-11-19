@@ -497,10 +497,11 @@ extension SearchPanelWindowTests {
     /// The visible rectangle of a row in the assembled window, including its scroll view's clipping.
     private static func visibleFrame(_ key: SearchPanelRowView.Key, in panel: SearchPanelView) -> CGRect? {
         guard let row = panel.rowViews.first(where: { SearchPanelRowView.key(of: $0.row) == key }),
-              row.isDescendant(of: panel), !row.isHiddenOrHasHiddenAncestor, !row.visibleRect.isEmpty else {
+              row.isDescendant(of: panel), !row.isHiddenOrHasHiddenAncestor else {
             return nil
         }
-        return row.convert(row.visibleRect, to: nil)
+        let visible = row.bounds.intersection(row.visibleRect)
+        return visible.isEmpty ? nil : row.convert(visible, to: nil)
     }
 
     /// The owner's report of 2026-11-18 (the panel flickered with every letter), for the new panel: a letter that keeps a
