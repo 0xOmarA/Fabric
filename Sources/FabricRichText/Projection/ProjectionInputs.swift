@@ -122,7 +122,7 @@ package enum ProjectionPurpose: Sendable, Hashable {
     /// preview, its lines shortened.
     var readsAsDrawn: Bool {
         switch self {
-        case .accessibility, .notification, .preview: true
+        case .accessibility, .notification, .preview, .searchResult: true
         case .searchIndex, .export, .outgoingBody: false
         }
     }
