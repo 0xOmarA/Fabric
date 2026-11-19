@@ -12152,6 +12152,9 @@ there is no pop-up and the section simply follows Media.
 
 ##### 3.8.8.5 Where a conversation holds them (its details)
 
+View › Show Joins and Leaves turns Settings' choice for people joining and leaving; a conversation's own choices are
+made in its Activity sheet.
+
 A conversation's own choices are personal, like its Send read receipts switch, and every member must be able to set
 them. The details' Settings tab (3.13.9, 3.18.1) is absent for a member who cannot change the room's state, and a
 one-to-one conversation's details are the profile panel, which has no Settings tab (3.13.1). So the row sits where a
@@ -12247,11 +12250,18 @@ people, and nothing here is sent into a conversation.
   shown item follows), no run broken by a hidden line (a hidden line between two joins does not split them).
 - Nothing is sent differently: the read position the list reports when the person reads to the end, and every read
   receipt, are what they would be with every kind shown (the newest event of the room the person did not send, DC
-  11.5), so another device's and other people's view of what was read does not depend on this choice.
+  11.5), so another device's and other people's view of what was read does not depend on this choice. Not yet built:
+  when the newest events of a conversation are hidden lines, the receipt names the last shown row, not the hidden
+  line after it (the window names that event, `TimelineOutput.newestLeftOutEvent`; the attention facts do not carry
+  it yet). The person's unread count is not affected, since no activity line counts.
 - No unread, no badge, no move: none of these lines counts as unread or bumps a conversation in the list (DC 11.2,
   10.4: state events, membership and redacted or unsupported events never count, and only the account's own membership
   is a candidate, which is never hidden), and a hidden kind adds nothing to the sidebar, the Dock badge or the jump
   pills. Notifications follow the account's push rules as today; the choice changes no rule.
+- The sidebar's last line is never a hidden line; the newest shown one is (DC 10.3). Of what the last line can show, two
+  are activity lines: another person's invitation (People joining and leaving) and a message whose content does not
+  decode (Unsupported events); the account's own invitation always shows. It follows a choice once the server has
+  stored it (the open list follows at once).
 - A stretch of history with no shown line: the list keeps fetching older history until it has a screen of shown rows,
   reaches the start of history, or reaches a gap, within the pagination's bounds, and never shows an empty window.
 - Changing a choice (here or on the other Mac) rebuilds the open lists from what they hold, keeping the row the person
@@ -13628,7 +13638,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   above the foot. The card shows the presence, profile and time zone Fabric already holds and asks the server nothing
   but the photo its member event names, which the media repository fetches as every avatar (MEDIA-05); View Profile
   opens the person page in the profile panel, which asks. On the user's own card Message is absent. Return presses
-  Message where present, else View Profile; Escape closes.
+  Message where present, else View Profile; Escape closes. The display name and Matrix ID can be selected and copied.
 - Checks: `personPageFromTheMemberListHoldsOnlyPersonRows` (kept: clicking Bob in "Design Review"'s Members tab pushes
   his page inside the sheet holding the identity with presence and status, Local Time, Verify, Shared conversations,
   Block and Report… in the overflow and Server Administration where each gate holds, and no notification level,

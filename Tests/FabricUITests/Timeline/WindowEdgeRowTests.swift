@@ -104,7 +104,9 @@ struct WindowEdgeRowTests {
     }
 
     /// A message arriving while the window is behind the cap moves nothing and changes no row: it raises the
-    /// new-messages pill with one message, and the window stays where it is.
+    /// new-messages pill with one message, and the window stays where it is. The pill is judged once the window's read
+    /// carries the message (`newestBeyond`): `settle` lets the query's loop hold the commit's wakeup before it asks for
+    /// that read, so a loaded Mac once judged the pill before the read (1118-232249-a7ce).
     @Test func aMessageArrivingBehindTheCapRaisesThePillAndMovesNothing() async throws {
         // Arrange
         let (store, window, model) = try await Self.open()
@@ -116,6 +118,8 @@ struct WindowEdgeRowTests {
 
         // Act
         try await store.sync([ListsMessage("$late", in: FoldedNewestStretchTests.room, from: ListsStore.alice, body: "late", at: 1_900_000_000_000)])
+        let late = TimelineRowID.item(.event(try EventId("$late")))
+        await window.run { model.newestBeyond.contains { $0.id == late } }
         let run = await window.settle(model)
 
         // Assert
