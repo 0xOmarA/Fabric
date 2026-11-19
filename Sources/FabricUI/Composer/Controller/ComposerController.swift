@@ -209,6 +209,7 @@ package final class ComposerController: NSObject {
         editor.window = window
         // The edit draws the message's custom emoji with the images its composer reads (DESIGN.md C57, C61).
         editor.textView.emoteImages = textView.emoteImages
+        editor.configureAvatars(autocomplete.popup.avatars)
         editor.beginEdit(of: message)
         editors.add(editor)
         return editor
@@ -297,6 +298,12 @@ package final class ComposerController: NSObject {
     /// The autocomplete popup, whose rows tests and renders read.
     package var autocompletePopup: AutocompletePopup {
         autocomplete.popup
+    }
+
+    /// Gives the mention picker the account's media and the conversation's local member records.
+    package func configureAvatars(_ avatars: (any RoomAvatarImages)?) {
+        autocomplete.popup.avatars = avatars
+        autocomplete.popup.room = model.room
     }
 
     /// Hides the autocomplete popup and forgets its query, and closes the emoji picker, and so does every edit in place

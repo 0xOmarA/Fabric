@@ -13,7 +13,7 @@ import Testing
 /// The fourth sharing choice and the catch-up of refused devices (EI 1.18) against tuwunel and nio. Bob publishes a
 /// cross-signing identity with the EI trust extension and signs his laptop, not his phone; alice's device shares under
 /// the choice stored on it (`StoredSharingPolicy`), and an answered device query wakes the late shares as the account
-/// runtime's does (the test device registers `DeferredShareWake`). Under the default the phone is refused every message; the cases change what may let it in.
+/// runtime's does (the test device registers `DeferredShareWake`). Under the explicit strict choice the phone is refused every message; the cases change what may let it in.
 @Suite(.scratchDirectory)
 struct ShareCatchUpIntegrationTests {
     /// With every device chosen, bob's unsigned phone decrypts the message and receives no withheld notice.
@@ -40,13 +40,14 @@ struct ShareCatchUpIntegrationTests {
         }
     }
 
-    /// Three messages go under the default, the room's key replaced after the second, so the phone was refused two
+    /// Three messages go under the strict choice, the room's key replaced after the second, so the phone was refused two
     /// sessions; then alice chooses every device. The next syncs catch the phone up: one `m.room_key` per session, each
     /// from the first message it was refused, and nio decrypts all three messages.
     @Test
     func wideningTheChoiceAfterThreeMessagesMakesAllThreeReadable() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
             // Arrange
+            try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
 
@@ -78,6 +79,7 @@ struct ShareCatchUpIntegrationTests {
     func signingThePhoneAfterThreeMessagesMakesAllThreeReadable() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
             // Arrange
+            try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
 
@@ -108,6 +110,7 @@ struct ShareCatchUpIntegrationTests {
     func aDeviceWhoseOwnerLeftTheRoomGetsNothing() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
             // Arrange
+            try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
 
@@ -144,6 +147,7 @@ struct ShareCatchUpIntegrationTests {
     func aMemberWhoLeftAndRejoinedIsCaughtUpOnWhatTheyWereRefusedWhileInAndNothingSentWhileOut() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
             // Arrange
+            try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let device = scenario.device
 
@@ -177,7 +181,7 @@ struct ShareCatchUpIntegrationTests {
     }
 
     /// Bob's phone first sends a message, so alice's device already has an encrypted channel to it and nothing about a
-    /// channel opening wakes a late share later. Two messages go under the default, refusing bob's phone and carol's
+    /// channel opening wakes a late share later. Two messages go under the strict choice, refusing bob's phone and carol's
     /// identityless laptop; carol then leaves, which
     /// marks the room's key for replacement without replacing it; alice chooses every device while the key is only
     /// marked, and the next send replaces it. The phone then reads both messages from the replaced key and the third from
@@ -187,6 +191,7 @@ struct ShareCatchUpIntegrationTests {
     func aDeviceThatQualifiesWhileTheKeyIsMarkedForReplacementIsCaughtUpOnceItIsReplaced() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
             // Arrange
+            try await Self.choose(.crossSignedOnly, in: scenario)
             let people = try await Self.people(in: scenario)
             let carol = try await scenario.register("carol")
             let carolsNio = try await scenario.nio(carol)

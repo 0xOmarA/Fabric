@@ -15,10 +15,12 @@ internal import FabricWork
 /// the join's first message (`MembershipCommand` version 2), a dependent send queued once the server accepted the join,
 /// so it is sent once and never when the join fails, and, under a grant that leaves encrypted conversations out,
 /// confined to an unencrypted room (`SendConfinement`): a room that turns out encrypted once joined gets nothing, and
-/// the operation ends `first_message_withheld`; otherwise the person's profile is looked up (`M_NOT_FOUND` is
-/// `person_not_found` before anything is created; an unreachable server does not block) and `OpenDMCommand` version 2
-/// creates the chat with the message as its first message, a dependent send queued in the transaction that records the
-/// room, so it is sent once even when the process stops before the room exists, and never when the creation fails.
+/// the operation ends `first_message_withheld`; otherwise `OpenDMCommand` version 3 creates the chat with the message as
+/// its first message, a dependent send queued in the transaction that records the room, so it is sent once even when
+/// the process stops before the room exists, and never when the creation fails. The person's profile is read only by the
+/// creation itself, after the person's Allow (`checks_person`; the review of programs and links, 2026-11-17, row 7):
+/// `M_NOT_FOUND` ends the operation `person_not_found` before anything is created, and an unreachable server does not
+/// block. The plan reads only the store.
 /// Creating charges `newConversation` (12.1). The operation ends once the message has its event.
 ///
 /// The chat is created, and the person invited, only together with the first message, as the user's own New Message
@@ -170,11 +172,10 @@ enum MessagePerson: CommandTool {
             guard case .everyRoom = account.grant.rooms else {
                 throw .encryptedConversationsExcluded
             }
-            if case .notFound = try await account.profile(of: input.person) {
-                throw .personNotFound
-            }
             let creation = try context.drafts.prepare(
-                OpenDMCommand(user: input.person, firstMessage: try firstMessage(markdown, person: input.person, own: account.user, confinement: .anyRoom)), in: nil)
+                OpenDMCommand(
+                    user: input.person, firstMessage: try firstMessage(markdown, person: input.person, own: account.user, confinement: .anyRoom),
+                    checksPerson: true), in: nil)
             guard account.grant.asks.asks(.newPeople, .creating) else {
                 return .submit(creation, charges: [.newConversation])
             }

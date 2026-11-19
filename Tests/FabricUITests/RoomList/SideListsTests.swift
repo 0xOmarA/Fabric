@@ -458,8 +458,7 @@ struct SideListsTests {
         let duringLive = rail.scrollOffset
         NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: region)
         let afterLive = rail.scrollOffset
-        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
-        region.scrollWheel(with: wheel)
+        rail.wheel(scrollingDeltaY: -1)
         let afterWheel = rail.scrollOffset
         clip.scroll(to: NSPoint(x: 0, y: 0))
         rail.tiles[6].scrollToVisible(rail.tiles[6].bounds)
@@ -476,6 +475,38 @@ struct SideListsTests {
         #expect(afterWheel == 132)
         #expect(whole(afterFocus) && focused)
         #expect(whole(afterChoosing) && chosen && afterChoosing == 6 * 44)
+        window.close()
+        await store.release()
+    }
+
+    /// A mouse wheel's notch that moves nothing up or down (a delta of 0, as a one-line notch reads under some of the
+    /// Mac's scroll settings) leaves the space region as it was and still resting on whole tiles after the scrolls that
+    /// follow. Found 2026-11-18: the region handed such a notch to AppKit, which began a live scroll that never ended, and
+    /// from then on a tile scrolled into view for keyboard focus rested cut in half.
+    @Test func aWheelNotchThatMovesNothingLeavesTheSpaceRegionOnWholeTiles() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let spaces = try (0..<10).map { try RoomId("!space\($0):example.org") }
+        try await store.joinAll(spaces.enumerated().map { ListsRoom(room: $1, name: "Space \($0)", kind: .space) })
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let rail = SpacesRailViewController(scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { _ in })
+        let window = Self.window(for: rail, size: NSSize(width: 72, height: 176))
+        await frames.run { rail.displayed.count == 10 && scheduler.state == .paused }
+        window.layoutIfNeeded()
+        let nothing = try #require(
+            CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
+
+        // Act
+        rail.scrollingView.scrollWheel(with: nothing)
+        let afterNothing = rail.scrollOffset
+        rail.tiles[6].scrollToVisible(rail.tiles[6].bounds)
+        let afterFocus = rail.scrollOffset
+
+        // Assert
+        #expect(nothing.scrollingDeltaY == 0 && !nothing.hasPreciseScrollingDeltas)
+        #expect(afterNothing == 0)
+        #expect(afterFocus.truncatingRemainder(dividingBy: 44) == 0 && afterFocus > 0, "rests at \(afterFocus)")
         window.close()
         await store.release()
     }
