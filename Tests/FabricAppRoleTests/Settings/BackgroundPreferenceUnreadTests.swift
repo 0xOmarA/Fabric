@@ -29,10 +29,14 @@ struct BackgroundPreferenceUnreadTests {
 
     /// The banner: an unreadable preference is judged as on, a read one as read, a newer build's code as off.
     @Test func theBannerJudgesAnUnreadablePreferenceAsTheDefault() {
+        // Arrange
+        let knownOff = PreferenceReading.known(.off)
+        let unrecognized = PreferenceReading.unrecognized(9)
+
         // Act
         let unread = AccountHealthBanner.backgroundPreference(nil)
-        let off = AccountHealthBanner.backgroundPreference(.known(.off))
-        let newer = AccountHealthBanner.backgroundPreference(.unrecognized(9))
+        let off = AccountHealthBanner.backgroundPreference(knownOff)
+        let newer = AccountHealthBanner.backgroundPreference(unrecognized)
 
         // Assert
         #expect(unread == .on)
