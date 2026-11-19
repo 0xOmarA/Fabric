@@ -92,7 +92,7 @@ struct AlertDemands {
     private static func room(of lane: LaneKey) -> RoomId? {
         switch lane {
         case .room(let room), .call(let room, _), .verification(let room): room
-        case .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: nil
+        case .sharedDocument, .accountSecurity, .profile, .identityGate, .signatureUploads: nil
         }
     }
 }

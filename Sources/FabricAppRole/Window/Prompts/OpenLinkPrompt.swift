@@ -58,8 +58,11 @@ extension SheetPrompts {
     }
 
     /// What the sheet says for `text`, and the link it reads as: the sentence before anything is typed, the kind of a
-    /// link, or that the text is not a link Fabric opens.
+    /// link, or that the text is not a link Fabric opens (a text longer than any link is refused so before it is read).
     package static func reading(of text: String) -> (line: String, link: PastedLink?) {
+        guard !PastedLink.isTooLong(text) else {
+            return (L10n.openLinkUnreadable(), nil)
+        }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return (L10n.openLinkDetail(), nil)
         }
