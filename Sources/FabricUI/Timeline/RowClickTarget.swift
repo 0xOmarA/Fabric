@@ -140,10 +140,10 @@ package final class TimeTipView: NSView {
     /// The hand and the click on release.
     private let click = RowClickTarget()
 
-    /// Built clear and silent to VoiceOver, which reads the time in the message's label.
+    /// Built clear, over the time drawn by the row.
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        setAccessibilityElement(false)
+        setAccessibilityRole(.link)
         click.acts = { [weak self] in self?.onClick != nil }
         click.attach(to: self)
     }
@@ -151,6 +151,45 @@ package final class TimeTipView: NSView {
     /// Built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// VoiceOver can reach the time where it links to the message.
+    package override func isAccessibilityElement() -> Bool {
+        !isHidden && onClick != nil
+    }
+
+    /// Only a visible time link offers Press.
+    package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(accessibilityPerformPress) {
+            return isAccessibilityElement()
+        }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+
+    /// Lists the timestamp's action when AppKit asks for the actions on this link.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's action names")
+    nonisolated package override func accessibilityActionNames() -> [NSAccessibility.Action] {
+        let names = super.accessibilityActionNames()
+        let offersPress = MainActor.assumeIsolated { isAccessibilityElement() }
+        return offersPress && !names.contains(.press) ? names + [.press] : names
+    }
+
+    /// Handles a client's press on the link.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request")
+    nonisolated package override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        if action == .press && MainActor.assumeIsolated({ accessibilityPerformPress() }) {
+            return
+        }
+        super.accessibilityPerformAction(action)
+    }
+
+    /// Goes to the message after the assistive client's request has been answered.
+    package override func accessibilityPerformPress() -> Bool {
+        guard !isHidden, let onClick else {
+            return false
+        }
+        TimelineMessageElement.afterAnswering { onClick() }
+        return true
     }
 
     /// The target of a click only where the time is a link.
