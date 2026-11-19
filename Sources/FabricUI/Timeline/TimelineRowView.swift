@@ -54,6 +54,11 @@ package final class TimelineRowView: NSTableRowView {
     let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
+    /// The Why? popover's content while it shows (tests read it).
+    package private(set) var shownWhy: UnreadableWhyController?
+    /// The Why? popover while it shows: the row closes it when it is reused for another item or leaves its window (an
+    /// account leaving takes its timeline, and so the row, away).
+    private var whyCard: CardPopover?
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
@@ -229,6 +234,16 @@ package final class TimelineRowView: NSTableRowView {
         pills.onAdd = { [weak self] anchor in
             self?.interact(.addReaction, anchor: anchor)
         }
+        pills.onViewReactions = { [weak self] in
+            self?.perform(.viewReactions)
+        }
+        pills.onHoverCard = { [weak self] content, view in
+            guard let handler = self?.configuration?.handler else {
+                HoverCards.immediate(content, view)
+                return
+            }
+            handler.hoverCard(content, over: view)
+        }
         repliesBar.onActivate = { [weak self] in
             self?.interact(.openThread, anchor: self?.repliesBar)
         }
@@ -305,21 +320,19 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
-    /// flashing, at its resting share without the bar after.
+    /// flashing, nothing at all after.
     private func applyJump() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let tint = FabricColor.color(.jumpFlashTint)
             switch jumpFlash {
             case .flashing:
                 jumpTint.layer?.backgroundColor = tint.cgColor
-            case .resting:
-                jumpTint.layer?.backgroundColor = tint.withAlphaComponent(tint.alphaComponent * FabricMotion.jumpFlashRestingShare).cgColor
-            case .waiting, nil:
+            case .ended, .waiting, nil:
                 jumpTint.layer?.backgroundColor = nil
             }
             jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
         }
-        jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
+        jumpTint.isHidden = jumpFlash != .flashing
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
@@ -500,6 +513,21 @@ package final class TimelineRowView: NSTableRowView {
         lines.shownMarks
     }
 
+    /// The message's text and its reactions, each as a frame in the window while it shows (the in-app driver's `rows`
+    /// read, `SuiteRows`): a row can tell that the reactions sit under their own message's text at every frame of a
+    /// resize (the owner's report of 2026-11-17: reactions jumped to wrong places during a live resize).
+    package var partsInWindow: [(name: String, frame: NSRect)] {
+        /// The parts shown, by name.
+        var parts: [(name: String, frame: NSRect)] = []
+        if !messageText.isHidden {
+            parts.append((name: "text", frame: messageText.convert(messageText.bounds, to: nil)))
+        }
+        if !pills.isHidden {
+            parts.append((name: "reactions", frame: pills.convert(pills.bounds, to: nil)))
+        }
+        return parts
+    }
+
     /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
     /// (the in-app driver's `rows` read, `SuiteRows`).
     package var drawnInWindow: (lines: [(text: String, frame: NSRect)], marks: [(shape: String, frame: NSRect)]) {
@@ -552,9 +580,8 @@ package final class TimelineRowView: NSTableRowView {
         return pills.pills.map { convert($0.bounds, from: $0) }
     }
 
-    /// The tooltip the pointer finds resting at `point` (window coordinates): the one the reaction pill whose rectangle
-    /// holds the point answers, as AppKit finds a tooltip by the views' tooltip rectangles, not by the hit test (the
-    /// table takes the hit test of its rows' parts); nil where no pill of this row lies.
+    /// The words the pointer finds resting at `point` (window coordinates): those of the hover card of the reaction pill
+    /// whose rectangle holds the point (`HoverCard`); nil where no pill of this row lies.
     package func pillToolTip(at point: CGPoint) -> String? {
         guard !pills.isHidden else {
             return nil
@@ -580,12 +607,40 @@ package final class TimelineRowView: NSTableRowView {
     /// The row's parts with a hover look of their own (`ListPointerLight`): the one under a still pointer after a scroll
     /// is found among these, so no other row is looked at.
     package var pointerParts: [any PointerFollowing] {
-        [senderNameTarget, repliesBar, profileButton] + previewCards
+        [senderNameTarget, repliesBar, profileButton] + previewCards + (pills.isHidden ? [] : pills.pointerParts)
+    }
+
+    /// Takes `context` as the row's context without configuring it again, laying it out or drawing it: the row's menu
+    /// and its actions for assistive applications read the context when they are asked for (`messageMenu`,
+    /// `accessibilityCustomActions`), so a change of what the row offers (the room's rules read after the rows, a
+    /// capability changed) needs nothing more. A row whose drawing follows what it offers (`drawsWhatItOffers`) is
+    /// configured instead.
+    package func take(_ context: TimelineRowContext) {
+        configuration = configuration?.with(context: context)
+    }
+
+    /// Whether `item`'s row draws something that follows what it offers in `context` and not in `other`: its reaction
+    /// pills, whose gating follows the room's rules; a poll's voting; a picture, file or location that opens on a click;
+    /// and every row when the list moves to another thread (a root draws its replies as a divider in its own card).
+    package static func drawsWhatItOffers(_ item: TimelineItem, changedFrom other: TimelineRowContext, to context: TimelineRowContext) -> Bool {
+        if other.thread != context.thread {
+            return true
+        }
+        if case .poll(let poll) = item.content, PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context) {
+            return true
+        }
+        if let reactions = TimelineRowHeader.header(of: item.content)?.reactions, !reactions.isEmpty,
+            ReactionGating.of(other) != ReactionGating.of(context)
+        {
+            return true
+        }
+        return TimelineRowAction.available(for: item, in: other).contains(.open) != TimelineRowAction.available(for: item, in: context).contains(.open)
     }
 
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
         configurationCount &+= 1
+        let sameRow = self.configuration?.item == configuration.item
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -594,9 +649,20 @@ package final class TimelineRowView: NSTableRowView {
         messageText.keywords = Self.keywords(in: configuration.item)
         // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
         messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
-        messageText.show(configuration.prepared)
+        // The same row, unchanged, laid out again (a resize) keeps the text view's selection and pictures; another row,
+        // or a changed one, starts afresh.
+        if sameRow {
+            messageText.reflow(configuration.prepared)
+        } else {
+            messageText.show(configuration.prepared)
+        }
         if case .media(let box) = kind {
             media.isHidden = false
+            if case .media(let item) = configuration.item.content, item.kind == .video {
+                media.setVideo(true, info: item.media.info)
+            } else {
+                media.setVideo(false, info: nil)
+            }
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
         } else {
             media.isHidden = true
@@ -691,7 +757,7 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The file's name a picture tile shows while it has no picture.
-    private static func fileName(of item: TimelineItem) -> String {
+    static func fileName(of item: TimelineItem) -> String {
         guard case .media(let media) = item.content else {
             return ""
         }
@@ -810,6 +876,8 @@ package final class TimelineRowView: NSTableRowView {
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
             gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
+        } else if case .windowEdge(let edge) = item.content {
+            gapButton.frame = TimelineRowLines.edgePill(edge, width: width, height: bounds.height).button
         }
         if let frame = drawing.spinner {
             spinner.frame = frame
@@ -945,11 +1013,21 @@ package final class TimelineRowView: NSTableRowView {
             switch control.action {
             case .showMessage: L10n.timelineShowMessageHelp()
             case .openInMaps: L10n.timelineOpenInMapsHelp()
+            case .explainUnreadable: L10n.timelineUndecryptableWhyHelp()
+            case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac: control.title
             default: L10n.timelineEncryptionSettingsHelp()
             }
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
         inlineActionButton.frame = control.frame
+        if let baseline = control.baseline, let cell = inlineActionButton.cell {
+            // AppKit centres the title rect in the button and measures its baseline from the title's top.
+            let titleTop = cell.titleRect(forBounds: inlineActionButton.bounds).minY
+            let titleBaseline = control.frame.minY + titleTop + inlineActionButton.firstBaselineOffsetFromTop
+            var backing = convertToBacking(NSPoint(x: control.frame.minX, y: baseline))
+            backing.y = backing.y.rounded()
+            inlineActionButton.setFrameOrigin(NSPoint(x: control.frame.minX, y: control.frame.minY + convertFromBacking(backing).y - titleBaseline))
+        }
         inlineActionButton.isHidden = false
     }
 
@@ -963,6 +1041,7 @@ package final class TimelineRowView: NSTableRowView {
     /// released here with the text.
     package override func prepareForReuse() {
         super.prepareForReuse()
+        closeWhy()
         configuration = nil
         inlineEditor = nil
         dividerPillHidden = false
@@ -1313,7 +1392,11 @@ package final class TimelineRowView: NSTableRowView {
     /// The table placed the row's cell: its message element answers from this row.
     package override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        (subview as? TimelineRowCell)?.element.row = self
+        if let cell = subview as? TimelineRowCell {
+            cell.element.row = self
+            cell.element.standIn = nil
+            cell.placedIn = self
+        }
     }
 
     /// The table took the row's cell away: its element no longer answers from this row.
@@ -1321,6 +1404,9 @@ package final class TimelineRowView: NSTableRowView {
         super.willRemoveSubview(subview)
         if let cell = subview as? TimelineRowCell, cell.element.row === self {
             cell.element.row = nil
+        }
+        if let cell = subview as? TimelineRowCell, cell.placedIn === self {
+            cell.placedIn = nil
         }
     }
 
@@ -1343,11 +1429,68 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return
         }
+        if action == .explainUnreadable {
+            showWhy(configuration)
+            return
+        }
         configuration.handler?.perform(action, on: configuration.item)
+    }
+
+    /// Why? on an unreadable message: the popover over the row's link (over the row when VoiceOver chose it) with the
+    /// full sentence and the one fix, which goes to the window as Encryption Settings… does (DESIGN 3.8.3, [C66]).
+    private func showWhy(_ configuration: TimelineRowConfiguration) {
+        guard let why = UnreadableWhy(configuration.item, context: configuration.context) else {
+            return
+        }
+        let item = configuration.item
+        let handler = configuration.handler
+        let content = UnreadableWhyController(why) { fix in handler?.perform(fix.action, on: item) }
+        shownWhy = content
+        guard FormKit.window(of: self) != nil else {
+            return
+        }
+        let card = CardPopover(content: content)
+        content.dismiss = { [weak card] in card?.close() }
+        card.onClose = { [weak self, weak content] in
+            if let self, self.shownWhy === content {
+                self.shownWhy = nil
+                self.whyCard = nil
+            }
+        }
+        closeWhy()
+        whyCard = card
+        let anchor: NSView = inlineActionButton.isHidden ? self : inlineActionButton
+        card.show(relativeTo: anchor.bounds, of: anchor, placement: .below)
+    }
+
+    /// Closes the Why? popover, if it shows.
+    private func closeWhy() {
+        let card = whyCard
+        whyCard = nil
+        shownWhy = nil
+        card?.close()
+    }
+
+    /// A row that leaves its window closes its Why? popover.
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if FormKit.window(of: self) == nil {
+            closeWhy()
+        }
     }
 
     /// The gap row's button and spinner: the spinner spins beside "Loading…" while the gap's history loads (DESIGN 3.8.1).
     private func configureGap(_ configuration: TimelineRowConfiguration) {
+        if case .windowEdge(let edge) = configuration.item.content {
+            spinner.stopAnimation(nil)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            gapButton.attributedTitle = NSAttributedString(
+                string: TimelineRowLines.edgeButtonTitle(edge),
+                attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+            gapButton.isHidden = false
+            return
+        }
         guard case .gap(let gap) = configuration.item.content else {
             gapButton.isHidden = true
             spinner.stopAnimation(nil)
@@ -1553,12 +1696,12 @@ package struct TimelineRowConfiguration {
     }
 
     /// `base` with `prepared` lines, `image` and `tile`, sending to `base`'s handler while it lives.
-    private init(_ base: TimelineRowConfiguration, prepared: PreparedText?, image: CGImage?, tile: MediaTileShown?) {
+    private init(_ base: TimelineRowConfiguration, prepared: PreparedText?, image: CGImage?, tile: MediaTileShown?, context: TimelineRowContext? = nil) {
         item = base.item
         self.prepared = prepared
         textHeight = base.textHeight
         self.image = image
-        context = base.context
+        self.context = context ?? base.context
         handler = base.handler
         photos = base.photos
         previews = base.previews
@@ -1570,6 +1713,11 @@ package struct TimelineRowConfiguration {
     /// The configuration with other prepared lines.
     func with(prepared: PreparedText?) -> TimelineRowConfiguration {
         TimelineRowConfiguration(self, prepared: prepared, image: image, tile: tile)
+    }
+
+    /// This configuration in `context`: the same item, text, picture and tile.
+    func with(context: TimelineRowContext) -> TimelineRowConfiguration {
+        TimelineRowConfiguration(self, prepared: prepared, image: image, tile: tile, context: context)
     }
 
     /// The configuration with another image.
@@ -1626,6 +1774,8 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
+    /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
+    func hoverCard(_ content: HoverCardContent?, over view: NSView)
 }
 
 /// Whether a row holds focus.

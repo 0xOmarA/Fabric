@@ -21,9 +21,10 @@ extension MainWindowController {
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
         offerEmailInvitations(in: model, of: session)
         let title = inviteTitle(of: room, in: session)
+        let photos = SuggestionPhotoSource(readers: session.surface.readers, images: session.avatars)
         present(
             .invite(model), titled: title.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, in: session.ui,
-            controller: FormHosting.invite(model, title: title, server: server.rawValue) { [weak self] in self?.closeForm() })
+            controller: FormHosting.invite(model, title: title, server: server.rawValue, photos: photos, avatars: session.avatars) { [weak self] in self?.closeForm() })
     }
 
     /// Lets Add People take email addresses (DESIGN 3.17.4) while the account's identity server is chosen and its terms
@@ -89,6 +90,18 @@ extension MainWindowController {
         }
         let model = ReportModel(target: target, reporter: session.surface.admin.reporter, time: parts.time)
         present(.report(model), titled: RoomCopy.reportTitle, in: session.ui, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
+        // The form does not name what it reports: it belongs to the conversation of its message, or to the details it was
+        // opened from, and closes when the window leaves them.
+        switch target {
+        case .event(let room, _):
+            keepForm(about: room, of: session.surface.key, details: false)
+        case .room(let room):
+            keepForm(about: room, of: session.surface.key, details: true)
+        case .user:
+            if let room = details.room, details.account == session.surface.key {
+                keepForm(about: room, of: session.surface.key, details: true)
+            }
+        }
     }
 
     /// Room Info › Explore Space: the explorer of `space`, loading its first page, titled with the space's name and its

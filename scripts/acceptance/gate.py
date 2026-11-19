@@ -2,12 +2,16 @@
 order, each run exactly as the lead runs a row (`scripts/acceptance.sh --only ROW --instance N`, `--no-build` after
 the first, the environment untouched), one row per call so the run can stop cleanly between two rows.
 
+- It runs the plan's LAST group after everything (A14, launched as the Finder launches the app, without the suite's
+  launch arguments: a stop there costs no other row).
 - It runs the plan's FIRST group before everything: K11's password part alone (`FABRIC_PARTS="K11:Create Identity"`),
   whose first assertion is that no AutoFill list is beside the copy. A row of the plan with a PART runs only that part
   and reads in the report as "K11 (Create Identity alone)"; the same row runs whole where it stands again.
-- It stops the whole run at the first row whose output names the system's password AutoFill list (the kit's guard,
-  `kit.AUTOFILL_STOP`, or an element named "Auto-Complete", "1Password" or "Passwords…" in what the row printed):
-  nothing more runs beside it.
+- It stops the whole run at the first row whose output shows the system's password AutoFill list (`scan`): the kit's
+  guard (`kit.AUTOFILL_STOP`), the kit's refusal (`kit.refuse_autofill`, "the system's AutoFill list is up"), or one of
+  the list's own elements quoted as a read shows it ("Auto-Complete 2 Results", "1Password…"); nothing more runs
+  beside it. A row's all-clear (`kit.AUTOFILL_CLEAR`) is never a sighting, nor is a sentence that only names the list's
+  texts to say they are absent (the gate's first run, 2026-11-17 20:15, stopped on K11's all-clear, which did).
 - It never passes `--may-come-forward`: the plan's three "front" rows run without it, and their front parts read NOT
   RUN; the lead runs them again by hand with the flag.
 - It skips the plan's notification rows unless `--with-notifications` is given.
@@ -38,7 +42,13 @@ PLAN = HERE / "gate-plan.txt"
 ACCEPTANCE = HERE.parent / "acceptance.sh"
 # What a row's output names when the system's password list is up beside the copy (kit.AUTOFILL_STOP and the list's own
 # element names, kit.AUTOFILL_NAMES); kept here as text so the gate reads them even from a runner that has no guard.
-AUTOFILL_MARKS = ("A SYSTEM AUTOFILL LIST IS UP BESIDE THE COPY", "“Auto-Complete", "“1Password", "“Passwords…")
+AUTOFILL_STOP = "A SYSTEM AUTOFILL LIST IS UP BESIDE THE COPY"
+AUTOFILL_UP = "the system's AutoFill list is up"
+AUTOFILL_CLEAR = "no element of the system's password AutoFill list is in the copy's window tree"
+# One of the list's own elements as a read quotes it: its heading "Auto-Complete <n> Result(s)", or "1Password…" with the
+# list's ellipsis. A sentence that names the bare words to say they are absent ("“Auto-Complete”, “1Password” or …")
+# matches neither.
+AUTOFILL_ELEMENT = re.compile(r"[“'\"](?:Auto-Complete\s+\d+\s+Results?|1Password…)")
 RESULT = re.compile(r"^(PASS|FAIL|SKIP) ([A-Z][0-9A-Z]*)\b")
 # The owner's reports, each as he reported it (from each row's own record of the report).
 OWNER_REPORTS: Dict[str, str] = {
@@ -61,8 +71,9 @@ OWNER_REPORTS: Dict[str, str] = {
 
 # The variable that runs only some parts of a row (rows_reach_others.PARTS_SETTING).
 PARTS_SETTING = "FABRIC_PARTS"
-# The FIRST group's number in the plan's order: before group 1.
+# The FIRST group's number in the plan's order: before group 1; the LAST group's: after every other.
 FIRST = -1
+LAST = 1000
 
 
 class PlanRow:
@@ -92,9 +103,9 @@ def read_plan(text: str) -> List[PlanRow]:
     seen = set()
     group = 0
     for line in text.splitlines():
-        heading = re.match(r"^## (\d+|FIRST)\.", line)
+        heading = re.match(r"^## (\d+|FIRST|LAST)\.", line)
         if heading:
-            group = FIRST if heading.group(1) == "FIRST" else int(heading.group(1))
+            group = {"FIRST": FIRST, "LAST": LAST}.get(heading.group(1)) or int(heading.group(1))
             continue
         if group == 0 or line.startswith("#") or "|" not in line:
             continue
@@ -111,6 +122,13 @@ def read_plan(text: str) -> List[PlanRow]:
     return rows
 
 
+def sighting(line: str) -> bool:
+    """Whether `line` shows the system's AutoFill list beside the copy (never a row's all-clear)."""
+    if AUTOFILL_CLEAR in line:
+        return False
+    return AUTOFILL_STOP in line or AUTOFILL_UP in line or AUTOFILL_ELEMENT.search(line) is not None
+
+
 def scan(lines: Iterable[str], row: str) -> Tuple[Optional[str], Optional[str]]:
     """What one row's output says: its result (PASS, FAIL or SKIP; None when the runner printed none) and the line that
     names the system's password list (None when no line does)."""
@@ -119,7 +137,7 @@ def scan(lines: Iterable[str], row: str) -> Tuple[Optional[str], Optional[str]]:
         found = RESULT.match(line)
         if found and found.group(2) == row:
             result = found.group(1)
-        if autofill is None and any(mark in line for mark in AUTOFILL_MARKS):
+        if autofill is None and sighting(line):
             autofill = line.strip()
     return result, autofill
 
@@ -213,7 +231,7 @@ def main(argv: List[str]) -> int:
             print("would run: " + shown_call + ("   # front part reads NOT RUN" if plan_row.front else ""))
             first = False
             continue
-        group = "FIRST" if plan_row.group == FIRST else f"group {plan_row.group}"
+        group = {FIRST: "FIRST", LAST: "LAST"}.get(plan_row.group, f"group {plan_row.group}")
         print(f"== {plan_row.key} ({group}): {shown_call}", flush=True)
         process = subprocess.Popen(argv_row, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
                                    env={**os.environ, **added})

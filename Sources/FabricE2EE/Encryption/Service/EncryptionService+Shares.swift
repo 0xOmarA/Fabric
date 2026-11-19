@@ -93,7 +93,9 @@ extension EncryptionService {
         let newDeferred = try ShareReconciler.reconcile(
             share, plan: plan, rows: try KeyShareStore.rows(of: share.session, in: txn),
             deferred: try DeferredRecipientStore.recipients(of: share.session, in: txn), in: &txn)
-        try sharing.noticeDeferred(newDeferred, context: share, ownCurve: inputs.own.curve25519, in: &txn)
+        let knownUsers = Set(plan.devices.map { $0.user.nid })
+        let unlisted = newDeferred.filter { !knownUsers.contains($0.nid) && $0.id != context.device.user }
+        try sharing.noticeDeferred(unlisted, context: share, ownCurve: inputs.own.curve25519, in: &txn)
         if !newDeferred.isEmpty {
             try sharing.scheduleCompletion(
                 room: room, session: share.session, purpose: purpose, after: [try sharing.queryLoop(in: &txn)], in: &txn)
@@ -106,6 +108,9 @@ extension EncryptionService {
         }
         try ShareDistribution(creator: creator).distribute(
             ensured.session, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
+        // The devices their server listed wrongly get no key under any choice; the message names them (EI 1.14).
+        try WithheldShareRecord.listedWrongly(
+            inputs.users.map(\.nid), session: share.session, fromIndex: share.nextIndex, in: &txn)
         try sharing.logTally(of: share, in: txn)
         return .ready(
             session: OutboundSessionRef(sessionId: share.session), dependencies: try sharing.dependencies(of: share.session, in: txn),

@@ -1,3 +1,4 @@
+package import FabricCore
 internal import FabricPresentation
 
 /// The colours of Slack's default avatar (DESIGN.md C28, 2.6.11, [D35]): Slack's 26 background and figure pairs, in the
@@ -32,7 +33,7 @@ nonisolated package enum DefaultAvatarPalette {
 
     /// The pair of a person's Matrix user ID: the ID's FNV-1a hash scaled to 26 (`MonogramHue.index(for:among:)`), so
     /// the same person has the same pair on every launch, Mac and account.
-    package static func pair(for userID: String) -> Pair {
-        pairs[MonogramHue.index(for: userID, among: pairs.count)]
+    package static func pair(for userID: UserId) -> Pair {
+        pairs[MonogramHue.index(for: userID.rawValue, among: pairs.count)]
     }
 }

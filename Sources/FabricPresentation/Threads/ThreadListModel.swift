@@ -40,6 +40,10 @@ package final class ThreadListModel: Observable {
     private let query: LiveQuery<ThreadListDefinition>
     /// The fetches of the roots the store lacks.
     private let fetches: MissingEventFetches
+    /// The loader of missing roots and of mentioned people.
+    private let events: any EventFetching
+    /// The mentioned people asked for, each once (`resolveMentioned`).
+    private var askedMentioned: Set<UserId> = []
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The server thread-list fetch.
@@ -53,14 +57,16 @@ package final class ThreadListModel: Observable {
     /// waiting between a failed root fetch's tries on `clock`.
     package init(
         room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
-        history: any ThreadHistoryRequesting, events: any EventFetching, clock: any Clock<Duration>
+        history: any ThreadHistoryRequesting, events: any EventFetching, clock: any Clock<Duration>, cardReplies: Int = 0
     ) {
         tasks = ModelTasks(census: feed.census)
         self.room = room
         fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
+        self.events = events
         query = LiveQuery(
             definition: ThreadListDefinition(own: own),
-            parameters: ThreadListParameters(room: room, rows: PageRows(clamping: Self.pageRows), formatter: formatter), reader: reader,
+            parameters: ThreadListParameters(room: room, rows: PageRows(clamping: Self.pageRows), formatter: formatter, cardReplies: cardReplies),
+            reader: reader,
             feed: feed, scheduler: scheduler)
         query.start { [weak self] application in
             self?.applied(application)
@@ -101,6 +107,25 @@ package final class ThreadListModel: Observable {
     /// The store version the shown threads were read at (tests wait for the read a commit asked for).
     package var shownVersion: ShownVersion {
         query.shownVersion
+    }
+
+    /// The replies a Threads tab card adds each time its "Show N more replies" is pressed.
+    package static let expansionStep = 50
+
+    /// "Show N more replies" on `root`'s card (R8, as Slack's Threads view expands a thread in place): the card shows up
+    /// to `expansionStep` more of the thread's replies, older ones above those it shows, read from the store; nothing is
+    /// asked of the server, sent or marked read. Answers whether the card expands: not when the list does not show the
+    /// thread, its card shows every reply, or the thread has no stored order yet (never opened; its card shows its newest
+    /// reply read by ID), where only the thread card's seeding can bring the older replies.
+    @discardableResult
+    package func showMoreReplies(of root: EventId) -> Bool {
+        let parameters = query.parameters
+        guard parameters.cardReplies > 0, let card = storedThreads.cards.first(where: { $0.id == root }), card.hidden > 0, card.ordered else {
+            return false
+        }
+        let shown = parameters.replies(of: root)
+        query.update(parameters.showing(shown + Self.expansionStep, repliesOf: root))
+        return true
     }
 
     /// Fetches the server's thread list of `room` from its most recently active thread, one page at a time, until a
@@ -146,6 +171,20 @@ package final class ThreadListModel: Observable {
         }
         if case .loaded(let output) = next {
             fetchMissingRoots(of: output.items)
+            resolveMentioned(output.unknownMentioned)
+        }
+    }
+
+    /// Asks the loader, once per person, for the people the cards mention of whom the store holds nothing.
+    private func resolveMentioned(_ people: [UserId]) {
+        let fresh = people.filter { askedMentioned.insert($0).inserted }
+        guard !fresh.isEmpty else {
+            return
+        }
+        let events = self.events
+        let room = room
+        tasks.spawn {
+            await events.resolveMentioned(fresh, in: room)
         }
     }
 
@@ -230,13 +269,43 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         }
         var names = SenderNames()
         var roots: [ThreadRoot] = []
+        var unreadReplies: [EventId: Int64] = [:]
         for root in Self.newestFirst(shown).prefix(limit) {
             let read = try SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(parameters.room, in: snapshot), names: names).referenced(root.id, in: snapshot)
             names = read.names
             let unread = try ThreadUnreadRead.mark(of: root.nid, inRoom: nid.value, snapshot: snapshot)
             roots.append(ThreadRoot(id: root.id, root: read.source, summary: root.summary, unread: unread))
+            if parameters.cardReplies > 0 {
+                unreadReplies[root.id] = try ThreadUnreadRead.count(of: root.nid, inRoom: nid.value, snapshot: snapshot)
+            }
         }
-        return ThreadListPage(roots: roots, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot))
+        var page = ThreadListPage(roots: roots, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot))
+        if parameters.cardReplies > 0 {
+            page.unreadReplies = unreadReplies
+            let timelines = TimelineSnapshot(own: own)
+            for root in roots {
+                let thread = try timelines.read(parameters.cardTimeline(of: root.id), in: snapshot)
+                page.threads[root.id] = thread
+                let holdsReplies = thread.rows.contains { if case .event = $0.content { true } else { false } }
+                if !holdsReplies, let latest = try timelines.eventRow(root.summary.latest, room: parameters.room, in: snapshot) {
+                    page.latest[root.id] = latest
+                }
+                var people: [ThreadReplier] = []
+                for user in try ThreadParticipants.of(root: root.id, own: account, in: snapshot) {
+                    let name: UserText? =
+                        switch try names.name(of: user, in: parameters.room, snapshot: snapshot) {
+                        case .named(let named): named
+                        case .notNamed: nil
+                        }
+                    people.append(ThreadReplier(user: user, name: name))
+                }
+                page.people[root.id] = people
+            }
+            let events = roots.compactMap { root -> SourceEvent? in if case .stored(let event) = root.root { event } else { nil } }
+                + page.latest.values + page.threads.values.flatMap { MentionedPeople.events(of: $0.rows) }
+            (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
+        }
+        return page
     }
 
     /// `roots` by their shown activity, newest first; equal activities keep the stored order.
@@ -257,7 +326,34 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             case .nothingShown: .inserting(count: items.count)
             case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
             }
-        return ThreadListOutput(items: items, diff: diff)
+        guard parameters.cardReplies > 0 else {
+            return ThreadListOutput(items: items, diff: diff)
+        }
+        let timelines = TimelineDefinition(own: own)
+        let cards = items.map { item -> ThreadsTabCard in
+            guard let thread = page.threads[item.id] else {
+                return ThreadsTabCard(thread: item, root: nil, replies: [])
+            }
+            let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id), prior: .nothingShown)
+            var replies = output.items.filter(ThreadsTabCard.showsInCard)
+            var ordered = true
+            if replies.isEmpty, let latest = page.latest[item.id] {
+                let builder = TimelineBuilder(
+                    classifier: EventClassifier(account: account, thread: .thread(root: item.id), serverNotices: page.serverNotices, formatter: parameters.formatter),
+                    formatter: parameters.formatter)
+                replies = builder.item(of: latest).map { [$0] } ?? []
+                ordered = false
+            }
+            let people = page.people[item.id] ?? []
+            return ThreadsTabCard(
+                thread: item, root: output.threadRoot?.withoutThreadMark, replies: replies, people: people.filter { $0.user != account },
+                withYou: people.contains { $0.user == account }, ordered: ordered,
+                unreadReplies: page.unreadReplies[item.id] ?? 0)
+        }
+        var output = ThreadListOutput(items: items, diff: diff, cards: cards)
+        output.mentionedNames = page.mentionedNames
+        output.unknownMentioned = page.unknownMentioned
+        return output
     }
 }
 
@@ -269,12 +365,38 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
     package let rows: PageRows
     /// The formatter of times.
     package let formatter: TimeFormatter
+    /// How many of each thread's newest replies the Threads tab's cards show as rows (`ThreadsTabCard`); none reads no
+    /// thread's rows, only the list.
+    package let cardReplies: Int
+    /// The threads whose cards were expanded in place, with the rows each reads instead of `cardReplies`
+    /// (`ThreadListModel.showMoreReplies(of:)`).
+    package private(set) var expanded: [EventId: Int] = [:]
 
-    /// The first `rows` threads of `room`, their times formatted by `formatter`.
-    package init(room: RoomId, rows: PageRows, formatter: TimeFormatter) {
+    /// The first `rows` threads of `room`, their times formatted by `formatter`, each with its `cardReplies` newest
+    /// replies as rows when that is above zero.
+    package init(room: RoomId, rows: PageRows, formatter: TimeFormatter, cardReplies: Int = 0) {
         self.room = room
         self.rows = rows
         self.formatter = formatter
+        self.cardReplies = max(cardReplies, 0)
+    }
+
+    /// The parameters of `root`'s thread read at its live end for its card: its newest `cardReplies` stored rows, and
+    /// its root beside them (`TimelineOutput.threadRoot`).
+    package func cardTimeline(of root: EventId) -> TimelineParameters {
+        TimelineParameters(room: room, thread: .thread(root: root), anchor: .liveEnd, rows: TimelineRows(clamping: replies(of: root)), formatter: formatter)
+    }
+
+    /// The rows `root`'s card reads: its expansion, else `cardReplies`.
+    package func replies(of root: EventId) -> Int {
+        expanded[root] ?? cardReplies
+    }
+
+    /// These parameters with `root`'s card reading `count` rows.
+    package func showing(_ count: Int, repliesOf root: EventId) -> ThreadListParameters {
+        var changed = self
+        changed.expanded[root] = max(count, cardReplies)
+        return changed
     }
 }
 
@@ -284,6 +406,21 @@ nonisolated package struct ThreadListPage: Sendable {
     package let roots: [ThreadRoot]
     /// Whether the room is the server-notices room, read in the same snapshot as the roots (DC 9.9).
     package let serverNotices: ServerNoticeRoom
+    /// Each listed thread's newest rows and root, read in the same snapshot, when the parameters ask for cards.
+    package var threads: [EventId: TimelinePage] = [:]
+    /// Each listed thread's people (`ThreadParticipants`) with their names in the room, read in the same snapshot, when the
+    /// parameters ask for cards.
+    package var people: [EventId: [ThreadReplier]] = [:]
+    /// The newest reply of each listed thread that has no stored order (never opened), read as a row by its ID, so its
+    /// card shows it all the same.
+    package var latest: [EventId: SourceEvent] = [:]
+    /// How many replies of each listed thread the user has not read, when the parameters ask for cards.
+    package var unreadReplies: [EventId: Int64] = [:]
+    /// The names of the people the cards' messages mention, as the store holds them (`MentionedPeople`), and the people
+    /// of whom it holds nothing, whom the model asks the loader for (owner report R14).
+    package var mentionedNames: [UserId: UserText] = [:]
+    /// The mentioned people of whom the store holds nothing.
+    package var unknownMentioned: [UserId] = []
 }
 
 /// A root whose thread shows, with its summary without ignored users and the place it was read at.
@@ -332,6 +469,12 @@ nonisolated package struct ThreadListOutput: Sendable {
     package let items: [ThreadListItem]
     /// The change from the threads shown before.
     package let diff: ListDiff
+    /// The Threads tab's cards, one per thread in the order of `items`, when the parameters asked for cards.
+    package var cards: [ThreadsTabCard] = []
+    /// The names of the people the cards' messages mention (`ThreadListPage.mentionedNames`).
+    package var mentionedNames: [UserId: UserText] = [:]
+    /// The mentioned people of whom the store holds nothing.
+    package var unknownMentioned: [UserId] = []
 }
 
 /// The thread roots of a room, most recently active first by the stored newest reply (`thread_summary_room`), stored or
@@ -407,4 +550,12 @@ package enum ThreadListContent {
     case failedKeeping(ThreadListOutput, StoreFailure)
     /// The first read failed.
     case failed(StoreFailure)
+
+    /// The Threads tab's cards shown now; none while nothing is shown.
+    package var cards: [ThreadsTabCard] {
+        switch self {
+        case .loaded(let output), .failedKeeping(let output, _): output.cards
+        case .loading, .failed: []
+        }
+    }
 }

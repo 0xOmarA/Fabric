@@ -130,15 +130,21 @@ struct DetailsActionsCompositionTests {
     }
 
     /// Send Read Receipts reads on, and turning it off keeps it off, also after the sheet opens again: the room then sends
-    /// no typing notification. The Show Joins and Leaves command (View › Show Joins and Leaves, until the message list
-    /// follows the activity line choices) hides Carol's join, which shows again once it is turned back on; the sheet shows
-    /// the Activity row in its place (DESIGN 3.8.8.5).
+    /// no typing notification. The Show Joins and Leaves command (as View › Show Joins and Leaves gives it) sets the
+    /// conversation's own choice, so Carol's join hides once the server took it and sync brought its copy, and shows
+    /// again once it is turned back on; the sheet shows the Activity row, not a switch (DESIGN 3.8.8.5). The scene's sync
+    /// never echoes account data by itself, so the test answers a `/sync` with the server's copy of each write.
     @Test func switchesKeepWhatTheUserTurnedAndAct() async throws {
         // Arrange
         let join = SceneMessage(
             room: try RoomId("!room0:fabric.test"), id: "$carol-join:fabric.test", type: "m.room.member", content: #"{"membership":"join"}"#,
             timestamp: 1_700_000_200_000, sender: Self.carol, stateKey: Self.carol.rawValue)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [join])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [join]) { scene, _ in
+            scene.parts.conversationActivityOffered = true
+            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
+        }
+        await open.waitUntilOwned()
         let room = open.rooms[0]
         let window = open.window
         try await open.showRoomWithRows(room)
@@ -146,6 +152,7 @@ struct DetailsActionsCompositionTests {
         let showsJoin = { window.timeline.displayed.contains { if case .stateChange = $0.content { true } else { false } } }
         await open.scene.settle { showsJoin() }
         let joinBefore = showsJoin()
+        open.scene.transport.hold(.get, Self.syncPath)
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let sheet = try #require(window.details.sheet)
@@ -156,13 +163,18 @@ struct DetailsActionsCompositionTests {
         sheet.handle(.toggle(.showJoinsAndLeaves, false))
         let after = Self.switches(in: sheet.content.about)
         let typing = open.session.composing.sendsTyping(room)
+        await open.scene.settle { open.scene.transport.paths(.put, prefix: Self.roomDocument).count == 1 }
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.echo(room, joins: "always_hide", next: "s9"))
         await open.scene.settle { !showsJoin() }
         let joinHidden = !showsJoin()
+        let intents = await open.scene.intentReport(of: open.account.key)
         window.perform(.toggleInspector)
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let reopened = Self.switches(in: window.details.sheet?.content.about ?? [])
         window.details.sheet?.handle(.toggle(.showJoinsAndLeaves, true))
+        await open.scene.settle { open.scene.transport.paths(.put, prefix: Self.roomDocument).count == 2 }
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.echo(room, joins: "always_show", next: "s10"))
         await open.scene.settle { showsJoin() }
         let joinAgain = showsJoin()
         await open.close()
@@ -172,9 +184,23 @@ struct DetailsActionsCompositionTests {
         #expect(before == [true])
         #expect(after == [false])
         #expect(typing == false)
-        #expect(joinHidden)
+        #expect(joinHidden, "intents: \(intents)")
         #expect(reopened == [false])
         #expect(joinAgain)
+    }
+
+    /// Every account-data path of the account.
+    nonisolated static let accountData = "/_matrix/client/v3/user/@me:fabric.test/"
+    /// The first conversation's activity line document.
+    nonisolated static let roomDocument = accountData + "rooms/!room0:fabric.test/account_data/app.fabric.activity_lines"
+    /// The path of every `/sync` request.
+    nonisolated static let syncPath = "/_matrix/client/v3/sync"
+
+    /// A `/sync` answer moving to `next` whose account data for `room` is the server's copy of its activity line
+    /// document choosing `joins` for people joining and leaving.
+    nonisolated static func echo(_ room: RoomId, joins: String, next: String) -> String {
+        let document = #"{"type":"app.fabric.activity_lines","content":{"v":1,"kinds":{"joins_and_leaves":"\#(joins)"}}}"#
+        return #"{"next_batch":"\#(next)","rooms":{"join":{""# + room.rawValue + #"":{"account_data":{"events":["# + document + "]}}}}}"
     }
 
     /// The switches of an account leave this Mac with the account: when the registry changes, an account it no longer
@@ -276,7 +302,7 @@ struct DetailsActionsCompositionTests {
             (L10n.detailsKeysEveryone(), .overrides(.allDevices)), (L10n.detailsKeysVerifiedDevices(), .overrides(.crossSignedOnly)),
             (L10n.detailsKeysUnverifiedPeople(), .overrides(.crossSignedOrIdentityless)),
             (L10n.detailsKeysVerifiedPeople(), .overrides(.verifiedUsersOnly)),
-            (L10n.detailsKeysUseDefault(policy: L10n.detailsKeysVerifiedDevices()), .inheritsAccount),
+            (L10n.detailsKeysUseDefault(policy: L10n.detailsKeysEveryone()), .inheritsAccount),
         ]
         let key = open.account.key
 
@@ -831,6 +857,52 @@ struct ProfileCardCompositionTests {
         #expect(page.photos == [second, first, global])
     }
 
+    /// View Profile on the card in a conversation opens the person page with the name and picture that conversation shows
+    /// for Alice (hers for that room), and the page keeps them after her profile answers with others; opened outside any
+    /// conversation, the page shows her profile's (the lead's decision of 2026-11-18: inside a conversation a person looks
+    /// the same everywhere).
+    @Test func thePageOpenedFromAConversationKeepsTheConversationsNameAndPicture() async throws {
+        // Arrange
+        let (open, second, global) = try await Self.aliceInTwoRooms()
+        let window = open.window
+        let profile = "/_matrix/client/v3/profile/@alice:fabric.test"
+
+        // Act
+        try await open.showRoomWithRows(open.rooms[1])
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        window.details.card?.press(.viewProfile)
+        await open.scene.settle { open.scene.transport.count(.get, profile) > 0 && window.details.panel?.content.name != AppScene.alice.rawValue }
+        await open.commandsSettled()
+        let fromConversation = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel?.content.name == "Alice Global" }
+        let outside = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        await open.close()
+
+        // Assert
+        #expect(fromConversation.name == "Alice Two")
+        #expect(fromConversation.photos.last == second, "the page asked \(fromConversation.photos)")
+        #expect(!fromConversation.photos.contains(global), "the page swapped her picture for her profile's")
+        #expect(outside.name == "Alice Global")
+        #expect(outside.photos.last == global)
+    }
+
+    /// Alice named "Alice One" with one picture in the first room and "Alice Two" with another in the second; her profile
+    /// answers "Alice Global" with a third.
+    static func aliceInTwoRooms() async throws -> (OpenWindow, MxcUri, MxcUri) {
+        let first = try MxcUri("mxc://fabric.test/alice-one")
+        let second = try MxcUri("mxc://fabric.test/alice-two")
+        let global = try MxcUri("mxc://fabric.test/alice-global")
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice One", avatar: first.rawValue, in: try RoomId("!room0:fabric.test"), of: account.key)
+            try await scene.name(AppScene.alice, "Alice Two", avatar: second.rawValue, in: try RoomId("!room1:fabric.test"), of: account.key)
+        }
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Global","avatar_url":"\#(global.rawValue)"}"#)
+        return (open, second, global)
+    }
+
     /// A profile card its popover card closed (a click outside, Escape) is released at once with its popover and its
     /// photo subscription, not kept until the next card or panel opens, through the account scope's one close path: the
     /// scope forgets the card as it closes, and a second closing finds nothing to close. The card is Slack's own popover
@@ -1127,7 +1199,8 @@ struct ProfileCardCompositionTests {
 
     /// Each account fetches the photos of the people it shows (3.13.3, MEDIA-05): once the first account's card of Alice
     /// fetched her photo, the window switches to the second account, whose card of Bob and person page of Dana fetch
-    /// their photos with the second account's credential; the first account's credential carries only Alice's.
+    /// their photos with the second account's credential; the first account's credential carries only Alice's. A photo is
+    /// the server's thumbnail at the size drawn (R15), so the thumbnail requests carry the credentials.
     @Test func profilePhotosAreFetchedByTheAccountThatShowsThePerson() async throws {
         // Arrange
         let others = [try RoomId("!other0:fabric.test"), try RoomId("!other1:fabric.test")]
@@ -1144,7 +1217,7 @@ struct ProfileCardCompositionTests {
         let window = open.window
         let transport = open.scene.transport
         func credentials(of media: String) -> [RequestAuthorization] {
-            transport.requests(.get, "/_matrix/client/v1/media/download/fabric.test/\(media)").map(\.authorization)
+            transport.requests(.get, under: "/_matrix/client/v1/media/thumbnail/fabric.test/\(media)").map(\.authorization)
         }
         try await open.showRoomWithRows(open.rooms[0])
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))

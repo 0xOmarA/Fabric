@@ -15,6 +15,8 @@ package import FabricStore
 package protocol SummaryReading: RelationsReading, RoomStateQuerying, ~Copyable {
     /// The user ID behind an integer.
     func identifier(of user: UserNid) throws(StoreFailure) -> InternLookup<UserId>
+    /// Whether the user ID is interned.
+    func lookup(_ user: UserId) throws(StoreFailure) -> InternLookup<UserNid>
     /// A room named by state (a predecessor or a tombstone's replacement): interned when the store may
     /// write, looked up otherwise.
     func roomReference(_ room: RoomId) throws(StoreFailure) -> RoomReference

@@ -26,6 +26,11 @@ from kit import Fail, Row, row
 
 AGENT_ACCESS = Path("Sources/FabricAgentAccess")
 TOOLS_DIR = AGENT_ACCESS / "Tools"
+# Where a finished tool waits, out of the catalog, until the engine behind it is composed (`search_messages` until the
+# search seam's engine is): shipping it is moving its file into Tools/ and adding its scenario file, so the rule "a tool
+# is its definition and its test" holds the day it ships. A held file is checked as a tool file is, and the catalog
+# index must not list it.
+HELD_DIR = AGENT_ACCESS / "Held"
 INDEX_FILE = AGENT_ACCESS / "Catalog" / "Generated" / "ProductionCatalogIndex.swift"
 SCENARIOS = Path("Tests/FabricSystemTests/AgentAccess")
 TOOL_PROTOCOLS = {"QueryTool", "PagedTool", "CommandTool", "OperationTool"}
@@ -92,10 +97,25 @@ def production_tools(root: Path) -> Tuple[List[Tool], List[str]]:
             problems.append(f"{TOOLS_DIR / name} gives {len(wires)} wire names ({wires})")
             continue
         tools.append(Tool(type_name, wires[0], str(TOOLS_DIR / name), kind))
+    index_text = (root / INDEX_FILE).read_text() if (root / INDEX_FILE).exists() else ""
+    for name, types in declared_tools(root / HELD_DIR).items():
+        if len(types) != 1:
+            problems.append(f"{HELD_DIR / name} declares {len(types)} tool types ({[t for t, _ in types]}); one file "
+                            f"holds one tool")
+            continue
+        (type_name, _), = types
+        if f"{type_name}.swift" != name:
+            problems.append(f"{HELD_DIR / name} declares the tool {type_name}; its file must be named {type_name}.swift")
+        if len(WIRE_NAME.findall((root / HELD_DIR / name).read_text())) != 1:
+            problems.append(f"{HELD_DIR / name} must give exactly one wire name")
+        if re.search(rf"\b{re.escape(type_name)}\b", index_text):
+            problems.append(f"the held tool {type_name} is listed in the catalog index; a held tool is out of the catalog")
+        if (root / TOOLS_DIR / name).exists():
+            problems.append(f"{name} is both held and in Tools/")
     elsewhere = []
     for path in sorted((root / "Sources").rglob("*.swift")):
         rel = str(path.relative_to(root))
-        if rel.startswith(str(TOOLS_DIR) + "/") or "/Generated/" in rel:
+        if rel.startswith(str(TOOLS_DIR) + "/") or rel.startswith(str(HELD_DIR) + "/") or "/Generated/" in rel:
             continue
         for match in DECLARATION.finditer(path.read_text()):
             if TOOL_PROTOCOLS & set(re.findall(r"[A-Za-z_]\w*", match.group(2))):
@@ -103,7 +123,7 @@ def production_tools(root: Path) -> Tuple[List[Tool], List[str]]:
     shipped_elsewhere = [f"{rel} ({name})" for rel, name in elsewhere
                          if not rel.startswith("Sources/FabricAgentAccessFixtures/")]
     if shipped_elsewhere:
-        problems.append("tool types declared outside Tools/ in shipped code: " + ", ".join(shipped_elsewhere))
+        problems.append("tool types declared outside Tools/ and Held/ in shipped code: " + ", ".join(shipped_elsewhere))
     wires = [t.wire for t in tools]
     doubled = sorted({w for w in wires if wires.count(w) > 1})
     if doubled:
@@ -501,6 +521,14 @@ def planted_f7(t: Row) -> None:
         path = root / TOOLS_DIR / "GetMyProfile.swift"
         path.write_text(path.read_text() + "\nenum PlantedTool: QueryTool {}\n")
 
+    def second_held_type(root: Path) -> None:
+        path = root / HELD_DIR / "SearchMessages.swift"
+        path.write_text(path.read_text() + "\nenum PlantedHeldTool: QueryTool {}\n")
+
+    def tool_outside(root: Path) -> None:
+        path = root / AGENT_ACCESS / "Search" / "MessageSearchSource.swift"
+        path.write_text(path.read_text() + "\nenum PlantedStrayTool: QueryTool {}\n")
+
     def scenarios(root: Path) -> List[str]:
         return scenario_problems(root, production_tools(root)[0])[0]
 
@@ -526,6 +554,10 @@ def planted_f7(t: Row) -> None:
          "names the tool's type ListAccounts"),
         ("a second tool type in GetMyProfile.swift", ["Sources/FabricAgentAccessFixtures"], second_type,
          one_file_one_tool, "declares 2 tool types"),
+        ("a second tool type in the held SearchMessages.swift", [str(HELD_DIR)], second_held_type, one_file_one_tool,
+         "Held/SearchMessages.swift declares 2 tool types"),
+        ("a tool type beside the search seam, outside Tools/ and Held/", [str(AGENT_ACCESS / "Search")], tool_outside,
+         one_file_one_tool, "tool types declared outside Tools/ and Held/"),
     ]
     for what, parts, change, inspect, expected in cases:
         root = tree(re.sub(r"\W+", "-", what)[:40], parts, change)

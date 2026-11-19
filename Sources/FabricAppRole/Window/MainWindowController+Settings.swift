@@ -9,6 +9,7 @@ internal import FabricVoIP
 internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricSearch
 package import FabricStore
 package import FabricUI
 internal import os
@@ -43,6 +44,8 @@ extension MainWindowController {
         }
         let controller = settings ?? SettingsWindowController(model: settingsModel, panes: SettingsPanes(window: settingsParts(process), settings: settingsModel))
         settings = controller
+        // Edit › Spelling and Grammar changes the same choice as Messages & Media › Typing: the row follows it.
+        parts.formatting.spelling.observe(controller) { [weak self] in self?.settingsValuesChanged() }
         controller.showAccounts()
         controller.opened(pane)
         statistics.settingsOpened += 1
@@ -249,6 +252,7 @@ extension MainWindowController {
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
+            themes: themes.model,
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
             cameras: parts.capture.cameras, captureAccess: parts.capture.access, systemSettings: parts.systemSettings, prompts: parts.prompts,
@@ -288,11 +292,12 @@ extension MainWindowController {
         let points = textLayout.style.textSize.points
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
         return SettingsPreferenceValues(
-            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings)
+            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
+            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, searchEngine: parts.preferences.searchEngine)
     }
 
-    /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
-    /// of another row never moves a text size set by View › Bigger to Settings' nearest step.
+    /// Keeps changes to the app-wide rows. The search engine takes effect at the next launch. Writing only changed
+    /// rows keeps the text size set by View › Bigger when someone changes another setting.
     private func keepSettingsValues(from previous: SettingsPreferenceValues, to next: SettingsPreferenceValues) {
         if previous.textScale != next.textScale, let size = try? TextSize(points: Double(next.textScale.bodyPointSize)) {
             applyTextSize(size)
@@ -306,6 +311,13 @@ extension MainWindowController {
             parts.preferences.linkPreviewSettings = next.linkPreviews
             timeline.linkPreviewSettingsChanged()
             threadCard.timeline.linkPreviewSettingsChanged()
+        }
+        if previous.correctsSpelling != next.correctsSpelling {
+            // Every box follows the one choice at once, and the choice keeps itself (`InterfaceParts.formatting`).
+            parts.formatting.spelling.choices.correctsAutomatically = next.correctsSpelling
+        }
+        if previous.searchEngine != next.searchEngine {
+            parts.preferences.searchEngine = next.searchEngine
         }
         if previous.camera != next.camera {
             parts.preferences.pinnedCamera = next.camera
