@@ -2599,6 +2599,13 @@ package enum LaneKey: Sendable, Hashable {
     /// change or a device's removal: an identity upload that waits for the person (a sign-in by SSO whose upload asks
     /// for authentication) or that the server keeps refusing held every Settings edit with no word (K11, 2026-11-18).
     case profile
+    /// Renames of this account's devices, in the order they were made (userInteractive). A lane of its own: a rename asks
+    /// for no authentication and touches no identity, so it never waits behind an identity operation, a password change
+    /// or a device's removal.
+    case deviceRenames
+    /// A server administrator's locks and suspensions of other users, in the order they were made (userInteractive). A
+    /// lane of its own, for the same reason.
+    case administration
     /// The identity gate: the rollback-marker confirmation only (automatic, EI 1.7).
     case identityGate
     /// Cross-signing signature uploads after verification (automatic, EI 1.24).
