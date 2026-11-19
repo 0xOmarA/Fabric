@@ -17,6 +17,9 @@ internal import Foundation
 /// thread dictionary: a lookup it answers never touches another thread or takes a lock. Every lookup reads the current
 /// thread's table, so a caller that suspends between two lookups and resumes on another thread stays correct.
 enum LayoutResources {
+    /// Marks a run whose ink the message view resolves from the inline code role.
+    static let inlineCodeInkAttribute = "app.fabric.textLayout.inlineCodeInk"
+
     /// The font for `key`: the one this thread was given before, else `Typeface`'s table's, a font the table made for
     /// this call counting as a font creation of the layout's metering.
     ///
@@ -87,6 +90,9 @@ enum LayoutResources {
         let dictionary = NSMutableDictionary()
         dictionary[kCTFontAttributeName] = font(for: attributes.font)
         dictionary[kCTForegroundColorFromContextAttributeName] = true
+        if case .inlineCode = attributes.color {
+            dictionary[Self.inlineCodeInkAttribute] = true
+        }
         switch ink(of: attributes.color, metrics: metrics) {
         case .context:
             break
@@ -127,7 +133,7 @@ enum LayoutResources {
             .explicit(metrics.linkColor)
         case .mention:
             .explicit(metrics.mentionColor)
-        case .resolved(let ink):
+        case .inlineCode(let ink):
             .explicit(StyleMetrics.color(ink))
         case .declared(let color):
             .explicit(CGColor(srgbRed: Double(color.red) / 255, green: Double(color.green) / 255, blue: Double(color.blue) / 255, alpha: 1))
