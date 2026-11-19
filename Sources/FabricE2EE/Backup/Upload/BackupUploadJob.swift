@@ -44,14 +44,27 @@ package struct BackupUploadJob: DeferredJob {
     private let reads: BackupVersionReads
     /// How many sessions one chunk uploads.
     package let limits: BackupUploadLimits
+    /// Encrypts one session's copy for the version's key.
+    private let cipher: SessionBackupCipher
 
     /// A job uploading for `device` through `sender`, `limits.sessionsPerChunk` sessions per chunk; `creator`'s registry
     /// holds `ReadBackupVersionKind`.
     package init(device: OwnDevice, sender: any RequestSender, creator: IntentCreator, limits: BackupUploadLimits = .standard) {
+        self.init(device: device, sender: sender, creator: creator, limits: limits, cipher: Self.standardCipher)
+    }
+
+    /// A job whose sessions are encrypted by `cipher` (a test's, which may fail some).
+    init(device: OwnDevice, sender: any RequestSender, creator: IntentCreator, limits: BackupUploadLimits, cipher: @escaping SessionBackupCipher) {
         self.device = device
         self.sender = sender
         reads = BackupVersionReads(creator: creator)
         self.limits = limits
+        self.cipher = cipher
+    }
+
+    /// The production encryption of one session's copy (`BackupCipher` over its exported key).
+    static let standardCipher: SessionBackupCipher = { item, key in
+        try BackupCipher.encrypt(try SessionKeyCoding.backupPlaintext(of: item.stored), for: key)
     }
 
     /// The next chunk: a trust to rewrite, or the next sessions to upload.
@@ -90,13 +103,17 @@ package struct BackupUploadJob: DeferredJob {
         case .refreshTrust(let refresh):
             return .trust(refresh)
         case .upload(let batch):
-            let request = try await Self.encrypt(batch)
+            let encrypted = try await Self.encrypt(batch, cipher: cipher)
+            guard !encrypted.sessions.isEmpty else {
+                Log.backup.fault("no session of an upload chunk could be encrypted for the backup; the chunk is tried again later")
+                throw .classified(.localFault)
+            }
             guard let version = try? BackupVersionID(batch.version.rawValue) else {
                 throw .classified(.localFault)
             }
             do {
                 _ = try await sender.send(
-                    PutRoomKeys(version: version, request: request), scope: device.scope,
+                    PutRoomKeys(version: version, request: encrypted.request), scope: device.scope,
                     options: SendOptions(priority: .maintenance, trace: TraceID.random()))
             } catch {
                 switch error {
@@ -105,10 +122,7 @@ package struct BackupUploadJob: DeferredJob {
                 default: throw .classified(error.failureClass ?? .outcomeUnknown)
                 }
             }
-            return .uploaded(
-                BackupUploadReceipt(
-                    version: batch.version, generation: batch.generation,
-                    sessions: batch.items.map { UploadedSession(session: $0.eligible.session, rowVersion: $0.eligible.rowVersion) }))
+            return .uploaded(BackupUploadReceipt(version: batch.version, generation: batch.generation, sessions: encrypted.sessions))
         }
     }
 
@@ -160,13 +174,16 @@ package struct BackupUploadJob: DeferredJob {
         }
     }
 
-    /// The request body of a batch, encrypted off the caller's executor.
-    @concurrent private static func encrypt(_ batch: BackupUploadBatch) async throws(JobFailure) -> PutRoomKeysRequest {
+    /// The request body of a batch, encrypted off the caller's executor, with the sessions it holds: a session that could
+    /// not be encrypted is neither sent nor recorded as uploaded, so it stays eligible for the next chunk (the audit's
+    /// C-5: before, the receipt named every session of the batch).
+    @concurrent private static func encrypt(_ batch: BackupUploadBatch, cipher: SessionBackupCipher) async throws(JobFailure) -> EncryptedUpload {
         var rooms: [JSONKey: [JSONKey: KeyBackupData]] = [:]
+        var sessions: [UploadedSession] = []
         for item in batch.items {
             let ciphertext: BackupCiphertext
             do {
-                ciphertext = try BackupCipher.encrypt(try SessionKeyCoding.backupPlaintext(of: item.stored), for: batch.publicKey)
+                ciphertext = try cipher(item, batch.publicKey)
             } catch {
                 Log.backup.fault("a session could not be encrypted for the backup; left for the next chunk")
                 continue
@@ -178,9 +195,22 @@ package struct BackupUploadJob: DeferredJob {
             rooms[JSONKey(item.eligible.room.rawValue), default: [:]][JSONKey(item.eligible.session.rawValue)] = KeyBackupData(
                 firstMessageIndex: Int64(item.stored.state.firstKnownIndex.value), forwardedCount: item.forwardedCount,
                 isVerified: item.verified, sessionData: sessionData)
+            sessions.append(UploadedSession(session: item.eligible.session, rowVersion: item.eligible.rowVersion))
         }
-        return PutRoomKeysRequest(rooms: JSONMap(rooms.mapValues { PutRoomKeysRequestRoomsValue(sessions: JSONMap($0)) }))
+        return EncryptedUpload(
+            request: PutRoomKeysRequest(rooms: JSONMap(rooms.mapValues { PutRoomKeysRequestRoomsValue(sessions: JSONMap($0)) })), sessions: sessions)
     }
+}
+
+/// Encrypts one session's backup copy for a version's public key.
+typealias SessionBackupCipher = @Sendable (BackupUploadItem, Curve25519PublicKey) throws -> BackupCiphertext
+
+/// An upload chunk's request body and the sessions it holds.
+struct EncryptedUpload: Sendable {
+    /// The body.
+    let request: PutRoomKeysRequest
+    /// The sessions encrypted into it, with the row versions they were read at.
+    let sessions: [UploadedSession]
 }
 
 /// What one upload chunk does.
