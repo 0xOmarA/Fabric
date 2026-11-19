@@ -1,4 +1,3 @@
-internal import Darwin
 internal import FabricTestBeeps
 package import Foundation
 internal import Testing
@@ -331,20 +330,20 @@ func watchForStalls() {
     StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)?.run()
 }
 
-/// Reports an unfinished run from the thread that called exit, before a success status can reach the runner.
+/// Reports an unfinished run from the thread that called exit and tells the bootstrap to fail the process.
 /// Swift Testing's exit-test children inherit their parent's stream argument. Only the parent owns that run.
-@_cdecl("fabric_test_check_run_ended")
-nonisolated func checkTestRunEnded() {
-    guard ExitTest.current == nil else { return }
-    guard let stream = StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: [:])?.stream else { return }
+@_cdecl("fabric_test_report_unfinished_run")
+nonisolated func reportUnfinishedTestRun() -> Bool {
+    guard let stream = StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: [:])?.stream,
+        ExitTest.current == nil else { return false }
     var tail = StreamTail(file: stream)
     var ledger = StallLedger(bound: .zero)
     for line in tail.newLines() {
         ledger.record(line, at: .zero)
     }
-    guard let message = ledger.unfinishedRunMessage else { return }
+    guard let message = ledger.unfinishedRunMessage else { return false }
     try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
-    _exit(EX_SOFTWARE)
+    return true
 }
 
 /// The font warm-up every test process makes as its bundle loads (FabricTestBeeps' `FabricTestStall.h`): the process's

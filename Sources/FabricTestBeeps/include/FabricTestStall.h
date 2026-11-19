@@ -27,14 +27,15 @@
 #ifndef FABRIC_TEST_STALL_H
 #define FABRIC_TEST_STALL_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /// Follows the process's test events and dumps the stacks of a stall; called once, on a thread of its own, as the
 /// bundle loads. FabricTestScratchTesting defines it; the weak default, used when nothing else does, returns at once.
 void fabric_test_stall_watch(void);
 
-/// Checks at process exit that Swift Testing finished its run. FabricTestScratchTesting defines it.
-void fabric_test_check_run_ended(void);
+/// Reports an unfinished test run at exit and returns whether it interrupted a run. FabricTestScratchTesting defines it.
+bool fabric_test_report_unfinished_run(void);
 
 /// Registers the calling thread for `fabric_test_stall_dump` and returns its number, or -1 when every place is taken.
 /// The main thread is number 0, registered as the bundle loads (or, when the bundle loads on another thread, once the
