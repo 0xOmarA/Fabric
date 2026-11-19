@@ -4,8 +4,13 @@ package import AppKit
 /// once on each of 2.9.4's four triggers and always line up.
 @MainActor
 package final class FieldState {
-    /// The theme drawn.
-    package let theme: FabricTheme
+    /// The theme drawn: the one the state was made with, else the theme views draw with now, so a change of the running
+    /// theme (`RunningTheme`) reaches the field at its next draw.
+    package var theme: FabricTheme {
+        pinned ?? .current
+    }
+    /// The theme the state was made with, when one was given.
+    private let pinned: FabricTheme?
     /// The reading direction.
     package var direction: FieldDirection {
         didSet { if direction != oldValue { changed() } }
@@ -20,8 +25,8 @@ package final class FieldState {
     private var registration: DisplayOptionsRegistration?
 
     /// A state for one window: `options` is observed, so a change of the person's settings redraws once.
-    package init(theme: FabricTheme = .current, options: DisplayOptionsSource, keyState: WindowKeyState = .key, direction: FieldDirection = .leftToRight) {
-        self.theme = theme
+    package init(theme: FabricTheme? = nil, options: DisplayOptionsSource, keyState: WindowKeyState = .key, direction: FieldDirection = .leftToRight) {
+        pinned = theme
         self.options = options.options
         self.keyState = keyState
         self.direction = direction
@@ -102,6 +107,17 @@ package final class FieldView: NSView, FieldDrawer {
     package private(set) var drawCount = 0
     /// The page over the field's content, told of every view added to the field.
     weak var cover: FieldCover?
+    /// The main window's dropped links (`LinkDrop`): a drag no view inside takes comes to the field, which hands it here;
+    /// nil takes none.
+    package var linkDrop: LinkDrop? {
+        didSet {
+            if linkDrop == nil {
+                unregisterDraggedTypes()
+            } else {
+                registerForDraggedTypes(LinkDrop.draggedTypes)
+            }
+        }
+    }
 
     /// A field drawing from `state`.
     package init(state: FieldState, frame: CGRect = .zero) {
@@ -116,6 +132,50 @@ package final class FieldView: NSView, FieldDrawer {
     /// Fields are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    // MARK: NSDraggingDestination
+
+    /// A drag came over the field.
+    override package func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        linkOperation(for: sender)
+    }
+
+    /// A drag moved over the field.
+    override package func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        linkOperation(for: sender)
+    }
+
+    /// The drag left the field.
+    override package func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        linkDrop?.end()
+    }
+
+    /// A drop is taken only when it carries a link the window can open now.
+    override package func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        !linkOperation(for: sender).isEmpty
+    }
+
+    /// The drop: its link opens, unless an in-window modal shows (it is what the person works in).
+    override package func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard !showsModal, let linkDrop else {
+            linkDrop?.end()
+            return false
+        }
+        return linkDrop.drop(sender)
+    }
+
+    /// The operation for a drag of a link: none while an in-window modal shows over the field.
+    private func linkOperation(for drag: any NSDraggingInfo) -> NSDragOperation {
+        guard !showsModal, let linkDrop else {
+            return []
+        }
+        return linkDrop.operation(for: drag)
+    }
+
+    /// Whether an in-window modal (Delete Message's dim layer, the media viewer) shows over the field.
+    private var showsModal: Bool {
+        subviews.contains { $0 is ModalScrimView || $0 is MediaViewerView }
     }
 
     /// What assistive applications reach in the field: only the dim layer of an in-window modal while one shows over it

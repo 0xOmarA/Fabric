@@ -21,9 +21,10 @@ extension MainWindowController {
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
         offerEmailInvitations(in: model, of: session)
         let title = inviteTitle(of: room, in: session)
+        let photos = SuggestionPhotoSource(readers: session.surface.readers, images: session.avatars)
         present(
             .invite(model), titled: title.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, in: session.ui,
-            controller: FormHosting.invite(model, title: title, server: server.rawValue) { [weak self] in self?.closeForm() })
+            controller: FormHosting.invite(model, title: title, server: server.rawValue, photos: photos, avatars: session.avatars) { [weak self] in self?.closeForm() })
     }
 
     /// Lets Add People take email addresses (DESIGN 3.17.4) while the account's identity server is chosen and its terms
