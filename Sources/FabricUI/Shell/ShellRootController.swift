@@ -131,6 +131,7 @@ package final class ShellRootController: NSViewController {
         // One column: the rail holds the spaces under its tabs, and nothing lies before it (the owner's word, 2026-11-13).
         rail.frame = CGRect(x: rightToLeft ? bounds.width - railWidth : 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
         let leading = railWidth
+        split.trailingGutter = gutter
         split.fitPanes(width: max(bounds.width - leading, 0))
         split.view.frame = CGRect(
             x: rightToLeft ? 0 : leading, y: band, width: max(bounds.width - leading, 0), height: max(bounds.height - band - gutter - bar - banner, 0))

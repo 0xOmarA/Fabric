@@ -28,6 +28,8 @@ package final class DetailsMembersView: NSView {
     package let findField = DetailsFindField()
     /// Asks for the members the find field's text finds; empty text lists every member.
     package var onFind: (@MainActor (String) -> Void)?
+    /// The filter line's click while the tab lists only the people with devices that are not verified: list everyone.
+    package var onShowEveryone: (@MainActor () -> Void)?
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The member table.
@@ -133,11 +135,49 @@ package final class DetailsMembersView: NSView {
             return
         }
         askedForMore = false
-        hoveredRow = nil
-        table.reloadData()
+        if let change = Self.keptInOrder(old, next) {
+            // People came or went (Find members narrowed or widened, someone joined or left) and everyone else kept their
+            // place: only their rows are taken out or put in, so every other row keeps its view, its photo and its pixels
+            // in every frame (the owner, 18 November: "the app seems to be full of these flickers").
+            // The hovered row keeps its look in its kept view: the hover follows it to its new place, so the pointer's
+            // next reading moves it from there.
+            let hovered = hoveredRow.flatMap { old.indices.contains($0) ? DetailsMemberListSlot(old[$0]) : nil }
+            table.beginUpdates()
+            table.removeRows(at: change.removed, withAnimation: [])
+            table.insertRows(at: change.inserted, withAnimation: [])
+            table.endUpdates()
+            hoveredRow = hovered.flatMap { slot in next.indices.first { DetailsMemberListSlot(next[$0]) == slot } }
+            for index in change.changed {
+                redraw(row: index)
+            }
+        } else {
+            hoveredRow = nil
+            table.reloadData()
+        }
         if let pointer {
             hover(at: pointer)
         }
+    }
+
+    /// What turns `old` into `next` when the rows both hold keep their order: the rows of `old` to take out, the rows of
+    /// `next` to put in, and the rows of `next` that both hold with new content (presence, status, a group's count).
+    /// Nil when a kept row moved past another, or a row is listed twice, which the table then reloads.
+    static func keptInOrder(_ old: [DetailsMemberListRow], _ next: [DetailsMemberListRow]) -> (removed: IndexSet, inserted: IndexSet, changed: [Int])? {
+        let oldSlots = old.map(DetailsMemberListSlot.init)
+        let nextSlots = next.map(DetailsMemberListSlot.init)
+        let oldSet = Set(oldSlots)
+        let nextSet = Set(nextSlots)
+        guard oldSet.count == oldSlots.count, nextSet.count == nextSlots.count,
+            oldSlots.filter(nextSet.contains) == nextSlots.filter(oldSet.contains)
+        else {
+            return nil
+        }
+        let oldRows = Dictionary(uniqueKeysWithValues: zip(oldSlots, old))
+        return (
+            removed: IndexSet(oldSlots.indices.filter { !nextSet.contains(oldSlots[$0]) }),
+            inserted: IndexSet(nextSlots.indices.filter { !oldSet.contains(nextSlots[$0]) }),
+            changed: next.indices.filter { index in oldRows[nextSlots[index]].map { $0 != next[index] } ?? false }
+        )
     }
 
     /// Whether `old` and `next` hold the same people and lines in the same places, whatever their presence, status,
@@ -148,7 +188,7 @@ package final class DetailsMembersView: NSView {
                 switch pair {
                 case (.member(let before), .member(let after)): before.id == after.id
                 case (.header(let before, _), .header(let after, _)): before == after
-                case (.addPeople, .addPeople), (.loadingAll, .loadingAll): true
+                case (.addPeople, .addPeople), (.loadingAll, .loadingAll), (.filterLine, .filterLine): true
                 case (.pendingInvite(let before), .pendingInvite(let after)): before == after
                 default: false
                 }
@@ -220,7 +260,7 @@ package final class DetailsMembersView: NSView {
             return
         }
         switch rows[row] {
-        case .member, .addPeople:
+        case .member, .addPeople, .filterLine:
             showHover(atRow: row)
             cursor.follow(.pointingHand)
         case .header, .loadingAll, .pendingInvite:
@@ -339,6 +379,7 @@ package final class DetailsMembersView: NSView {
         switch rows[row] {
         case .addPeople: command(.invitePeople)
         case .member(let member): command(.member(member.id))
+        case .filterLine: onShowEveryone?()
         case .header, .loadingAll, .pendingInvite: break
         }
     }
@@ -373,7 +414,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             return false
         }
         switch rows[row] {
-        case .addPeople, .member: return true
+        case .addPeople, .member, .filterLine: return true
         case .header, .loadingAll, .pendingInvite: return false
         }
     }
@@ -408,6 +449,11 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             }
             return cell
         case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
+        case .filterLine:
+            let line = DetailsLineCell(text: L10n.trustMembersFilterLine(), font: DetailsType.meta, top: 2)
+            line.setAccessibilityRole(.button)
+            line.setAccessibilityLabel(L10n.trustMembersFilterLine())
+            return line
         case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
         case .pendingInvite(let invite):
             return DetailsPendingInviteCell(invite: invite) { [weak self] in
@@ -637,6 +683,9 @@ final class DetailsLineCell: NSView {
 final class DetailsMemberCell: NSView {
     /// The member.
     private(set) var member: DetailsMember
+    /// How many times the cell was given a member: once when made, once more for each `update(_:)` (tests count the rows
+    /// a change drew again).
+    private(set) var configurationCount = 1
     /// The avatar.
     private let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
     /// The name, "(you)", the seal and the presence.
@@ -699,6 +748,7 @@ final class DetailsMemberCell: NSView {
     func update(_ next: DetailsMember) {
         let old = member
         member = next
+        configurationCount += 1
         if next.avatar != old.avatar || next.photo != old.photo {
             avatar.show(next.avatar)
         }
@@ -714,7 +764,8 @@ final class DetailsMemberCell: NSView {
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         sealTip.toolTip = member.isVerified ? L10n.trustPersonVerified(name: UserText(member.name)) : nil
-        spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : []) + member.spokenDetail
+        spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : [])
+            + (member.hasDeviceWithoutKeys ? [L10n.trustMemberHasUnverifiedDevice()] : []) + member.spokenDetail
             + [member.role].compactMap { $0 }).joined(separator: ", ")
     }
 

@@ -95,7 +95,7 @@ extension MediaRepository {
     /// cannot be written never makes the machine spin between the cache and the decoder.
     func finishDecode(_ order: DecodeOrder, outcome: DecodeOutcome) {
         let key = order.media.key
-        let target = MediaTarget.image(order.target)
+        let target = order.target
         guard var record = records[key], case .decoding(let token) = record.targets[target], token == order.token else {
             return
         }
@@ -167,7 +167,7 @@ extension MediaRepository {
         case .storage, .notYetUploaded:
             .failed(failure, .at(record.budget.retryInstant(after: awake.now)))
         case .network, .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels,
-            .awaitingUserAction:
+            .awaitingUserAction, .largerThanAllowed:
             .failed(failure, .onUserAction)
         }
     }

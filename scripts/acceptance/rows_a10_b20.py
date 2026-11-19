@@ -10,6 +10,7 @@ import secrets
 import threading
 import time
 import urllib.parse
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -79,6 +80,9 @@ class TokenProxy:
         self.url = f"http://127.0.0.1:{port}"
         self.requests: List[Dict[str, Any]] = []
         self.issued: List[Dict[str, Any]] = []
+        # Requests forwarded and not yet answered, by a number of their own: what a process still waits on.
+        self.open: Dict[int, Dict[str, Any]] = {}
+        self.opened = 0
         self.lock = threading.Lock()
         proxy = self
 
@@ -111,6 +115,11 @@ class TokenProxy:
         token = auth[7:] if auth.startswith("Bearer ") else None
         if token is None and "access_token=" in handler.path:
             token = urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query).get("access_token", [None])[0]
+        with self.lock:
+            self.opened += 1
+            ticket = self.opened
+            self.open[ticket] = {"at": arrived, "method": handler.command, "path": urllib.parse.urlsplit(handler.path).path,
+                                 "target": handler.path, "token": token}
         connection = http.client.HTTPConnection("127.0.0.1", self.upstream.port, timeout=300)
         try:
             # A `Host` among the headers replaces the one http.client would write (the upstream's).
@@ -133,6 +142,7 @@ class TokenProxy:
                 self.drops.remove(armed)
                 record["dropped"] = True
             self.requests.append(record)
+            self.open.pop(ticket, None)
             if status == 200 and handler.command == "POST" and (path.endswith("/login") or path.endswith("/refresh")):
                 try:
                     issued = json.loads(payload)
@@ -282,6 +292,27 @@ def first_token_after(proxy: TokenProxy, after: float) -> Optional[str]:
     return next((r["token"] for r in proxy.seen(after) if r["token"]), None)
 
 
+def agent_gone(t: Any, pid: int) -> Optional[str]:
+    """Words for an agent that no longer serves the account, None while it does: its job no longer loaded, or the job
+    running another process than `pid`, or none (2026-11-17 21:25: another folder's tests booted the real job out in the
+    middle of the row, and the row read only "no finished request")."""
+    state = t.agent()
+    if state is None:
+        return f"THE AGENT IS GONE: its job is no longer loaded (it ran as pid {pid})"
+    running = state.get("pid", "")
+    if not running.isdigit():
+        return f"THE AGENT IS GONE: its job is loaded but runs no process (it ran as pid {pid})"
+    if int(running) != pid:
+        return f"THE AGENT WAS REPLACED: its job now runs pid {running}, not pid {pid}"
+    return None
+
+
+def agent_log(t: Row, pid: int, since: datetime) -> List[str]:
+    """The last 30 lines process `pid` logged since `since` (its category and message), for a failed wait: ownership,
+    sync and refresh say there whether the agent's runtime ended, yielded or waits."""
+    return [f"{e.get('category', '')}: {e['eventMessage']}" for e in t.log(f"processID == {pid}", since=since)][-30:]
+
+
 def first_request_after(proxy: TokenProxy, after: float) -> Optional[Dict[str, Any]]:
     """The first request that carried an access token and arrived after `after`."""
     return next((r for r in proxy.seen(after) if r["token"]), None)
@@ -339,6 +370,64 @@ def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
     """Whether a sync request with `token` that arrived after `after` was answered with `event_id`."""
     return any(r["path"].endswith("/sync") and r["token"] == token and r["status"] == 200
                and event_id.encode() in r["body"] for r in proxy.seen(after))
+
+
+def message_reached(records: List[Dict[str, Any]], event_id: str, refreshed: List[str], replaced: str,
+                    refreshed_at: float, grace: float = 3.0) -> Optional[Dict[str, Any]]:
+    """The sync answer that brought `event_id` to the app across a refresh: one on a refreshed token that began after
+    the refresh, or the long poll the app began on the `replaced` token before the refresh (within `grace`), which the
+    server answers at its end. On 2026-11-19 a relaunch late in the agent's token's life (10.9 and 12.4 s, then 11.5 and
+    12.1 s with the relaunch held) put the app's 30 s poll across the refresh, and bob's message came in it 0.2 s after
+    he sent it; the next poll used the refreshed token. A request begun on the replaced token after the refresh is
+    judged by `stale_use`, never here."""
+    syncs = [r for r in records if r["path"].endswith("/sync") and r["status"] == 200 and event_id.encode() in r["body"]]
+    late = next((r for r in syncs if r["token"] in refreshed and r["at"] > refreshed_at), None)
+    if late is not None:
+        return late
+    return next((r for r in syncs if r["token"] == replaced and r["at"] <= refreshed_at + grace), None)
+
+
+def open_requests(proxy: TokenProxy, since: float) -> List[str]:
+    """The requests that arrived after `since` and are not answered yet: start, method, path and token."""
+    with proxy.lock:
+        waiting = sorted(proxy.open.values(), key=lambda r: r["at"])
+    return [f"+{r['at'] - since:.1f} s {r['method']} {r['path']} {short(r['token'] or '')}" for r in waiting if r["at"] > since]
+
+
+def since_of(target: str) -> Optional[str]:
+    """The `since` a sync request target names, if any."""
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(target).query).get("since", [None])[0]
+
+
+def next_batch_of(body: bytes) -> Optional[str]:
+    """The `next_batch` of a sync answer's body, if it reads."""
+    try:
+        return json.loads(body).get("next_batch")
+    except (ValueError, AttributeError):
+        return None
+
+
+def sync_story(proxy: TokenProxy, since: float, event_id: str) -> str:
+    """What the agent's last answered sync after `since` returned (its `next_batch`, whether it held `event_id`) against
+    the next sync it asked for: answered, still open (with its `since`), or none at all."""
+    syncs = [r for r in proxy.seen(since) if r["path"].endswith("/sync")]
+    answered = [r for r in syncs if r["status"] == 200]
+    if not answered:
+        return "no sync of the agent was answered 200 after the quit"
+    last = max(answered, key=lambda r: r["done"])
+    told = (f"the last answered sync (+{last['at'] - since:.1f}..{last['done'] - since:.1f} s, {short(last['token'] or '')}) "
+            f"returned next_batch {next_batch_of(last['body'])} and {'held' if event_id.encode() in last['body'] else 'did not hold'} "
+            f"the message")
+    later = [r for r in syncs if r["at"] >= last["done"]]
+    with proxy.lock:
+        waiting = [r for r in proxy.open.values() if r["path"].endswith("/sync") and r["at"] >= last["done"]]
+    if later:
+        nxt = min(later, key=lambda r: r["at"])
+        return f"{told}; the next sync arrived at +{nxt['at'] - since:.1f} s with since {since_of(nxt['target'])}"
+    if waiting:
+        nxt = min(waiting, key=lambda r: r["at"])
+        return f"{told}; the next sync is still open since +{nxt['at'] - since:.1f} s with since {since_of(nxt['target'])}"
+    return f"{told}; THE AGENT ASKED FOR NO SYNC AFTER IT"
 
 
 def exchanges_since(proxy: TokenProxy, since: float, event_id: str) -> str:
@@ -529,9 +618,14 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     heard = f"bob after the refresh {secrets.token_hex(3)}"
     texts.append(heard)
     event = bob.send_text(t.room, heard)
-    t.wait("a sync answer with bob's message to the app's refreshed token",
-           lambda: any(synced(proxy, g["access"], event, refreshed["at"]) for g in proxy.grants("refresh", after=began)), 30)
-    t.note(f"the app's sync with a refreshed token received bob's {event}")
+    sent_bob = time.monotonic()
+    reached = t.wait("a sync answer with bob's message to the app, on its refreshed token or in the poll it began before "
+                     "the refresh", lambda: message_reached(proxy.seen(held["at"]), event,
+                                                            [g["access"] for g in proxy.grants("refresh", after=began)],
+                                                            held["access"], refreshed["at"]), 30)
+    how = ("a sync on its refreshed token" if reached["token"] != held["access"] else
+           f"the poll it began on the replaced token {reached['at'] - refreshed['at']:+.1f} s from the refresh")
+    t.note(f"the app received bob's {event} {max(0.0, reached['done'] - sent_bob):.1f} s after he sent it, in {how}")
     steps.wait_transcript_shows(t, app, name, heard, timeout=20)
     said = f"alice after the refresh {secrets.token_hex(3)}"
     texts.append(said)
@@ -549,6 +643,7 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
     app.quit()
     quit_at = time.monotonic()
+    quit_wall = datetime.now()
     takeovers.append(quit_at)
     agent = t.wait("the agent launchd runs to hold the account store",
                    lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
@@ -573,6 +668,7 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
             f"the server now refuses the app's last access token {short(handed['access'])}")
     background = f"bob while only the agent runs {secrets.token_hex(3)}"
     texts.append(background)
+    bob_sent = time.monotonic()
     event = bob.send_text(t.room, background)
     # A long poll keeps the token it was sent with, so the message may come on a poll that began before the agent's
     # refresh (2026-11-17 gate: "+2.0..24.4 s GET /sync 200 d1d35f6f holds the message"): any of the agent's syncs
@@ -581,7 +677,12 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
         t.wait("a sync answer with bob's message to the agent", lambda: synced_any(proxy, event, quit_at), 60)
         t.wait("a sync answer on a token the agent refreshed after the quit", lambda: synced_on_refreshed(proxy, quit_at), 60)
     except Fail as failure:
-        raise Fail(f"{failure}; {exchanges_since(proxy, quit_at, event)}") from failure
+        gone = agent_gone(t, agent)
+        raise Fail(f"{gone + '; ' if gone else ''}{failure}; bob's message was sent at +{bob_sent - quit_at:.1f} s and the wait gave up at "
+                   f"+{time.monotonic() - quit_at:.1f} s; requests of the agent still open: {open_requests(proxy, quit_at) or 'none'}; "
+                   f"{sync_story(proxy, quit_at, event)}; the agent (pid {agent}) {'serves the account' if gone is None else 'is gone'} and the "
+                   f"store's writers are {sorted(t.store_writers())}; {exchanges_since(proxy, quit_at, event)}; the agent's log since "
+                   f"the quit, last 30: {agent_log(t, agent, quit_wall)}") from failure
     t.note(f"the agent's sync received bob's {event}, and the agent synced on a token it refreshed after the quit")
     note_agent()
 

@@ -37,7 +37,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     /// Records `report` from `source` for `account`; publishes when the account's health changed.
     package func report(_ report: SourceReport, from source: HealthSource, account: AccountKey) {
         let before = published(account)
-        let detail = details(of: account)
+        let detail = publishedDetails(account)
         reported.insert(account)
         switch report {
         case .clear: problems[account, default: [:]][source] = nil
@@ -50,7 +50,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     /// Records whether `account`'s sync is catching up.
     package func reportCatchUp(_ report: CatchUpReport, account: AccountKey) {
         let before = published(account)
-        let detail = details(of: account)
+        let detail = publishedDetails(account)
         reported.insert(account)
         switch report {
         case .notCatchingUp: progress[account] = nil
@@ -188,6 +188,15 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
             "delivery health changed: \(cases: after) for account \(account.rawValue, privacy: .private(mask: .hash))")
         Signposts.emit(.notifyHealthChanged)
         broadcast.publish(HealthSnapshot(account: account, health: after))
+    }
+
+    /// The problems and catch-up `detailChanges()` subscribers last heard of for `account`: none until a source first
+    /// reports on it, since no change was announced for it before. A permission read as denied before the account's
+    /// first report already lists `notificationsNotAuthorized` among its problems, and comparing with that would never
+    /// announce it: a window whose banner read the account before the permission was read would never draw the
+    /// permission's line (corpus row 19; the same as `published(_:)` for `changes()`, PN-S13).
+    private func publishedDetails(_ account: AccountKey) -> HealthDetails {
+        reported.contains(account) ? details(of: account) : HealthDetails(problems: [], catchUp: nil)
     }
 
     /// `account`'s problems and catch-up together.

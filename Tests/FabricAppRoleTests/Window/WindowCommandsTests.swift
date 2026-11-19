@@ -284,7 +284,7 @@ struct WindowCommandsTests {
         transport.answer(
             .get, "/_matrix/client/v3/rooms/!notices:fabric.test/state/m.room.member/@me:fabric.test", status: 200, body: #"{"membership":"invite"}"#)
         open.session.show(invited, anchor: .liveEnd, thread: .main)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
 
         // Act
         open.window.pane.standingBar?.decline(nil)
@@ -299,7 +299,7 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(told == ["You can't decline this invitation. Your server uses this conversation for notices about your account."])
-        #expect(bar?.buttons == [.accept, .decline])
+        #expect(bar?.buttons == [.accept, .decline, .block])
         #expect(memberships == [])
         guard case .known(.invited) = membership else {
             Issue.record("the account is no longer invited: \(membership)")
@@ -690,7 +690,7 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(open.window.statistics.helpOpened == 1)
-        #expect(lines.contains { $0.hasSuffix("⌘K") })
+        #expect(lines.contains { $0.hasSuffix("⇧⌘U") })
         #expect(lines.contains { $0.hasSuffix("⌥⌘F") })
     }
 
@@ -858,9 +858,10 @@ struct OpenWindow {
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued,
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
-        registration: RegistrationSetup = .skipped, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, registration: registration)
+        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, search: search)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")

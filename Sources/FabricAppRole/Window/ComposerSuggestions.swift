@@ -1,12 +1,18 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricUI
+package import Foundation
+internal import FabricProtocol
+internal import FabricStore
+internal import FabricSync
 internal import FabricRichText
 internal import Synchronization
 
 /// The composer's suggestions of one room (ES 1.8.6 rule 4; R027): `/` commands from `SlashCommandSuggestions`; `@` the
 /// room's members, and `@room` when the account may notify the room; `#` the account's joined rooms by alias; `:` the
-/// emoji whose short names hold the typed text (`EmojiTable`), inserted as the emoji itself. Choosing
+/// emoji whose short names hold the typed text (`EmojiTable`), inserted as the emoji itself, and the custom emoji of the
+/// image packs the room offers whose shortcode starts with it (`ImagePackSuggestions`, DESIGN.md C58), each with its
+/// pack's name, inserted as an emote attachment; an equal name comes first, a custom emoji before an emoji. Choosing
 /// a member, `@room` or a room inserts a pill, so the sent message's `m.mentions` names the member (or sets `room`)
 /// and its formatted body links them, which is what notifies (push rules `.m.rule.is_user_mention` and
 /// `.m.rule.is_room_mention`; the body-matching rules were removed in v1.17). Members and rooms come from the account's
@@ -33,13 +39,21 @@ nonisolated package struct ComposerSuggestions: AutocompleteSource {
     private let commands = SlashCommandSuggestions()
     /// Whether this composer asked for the member list yet.
     private let asked: MentionStart
+    /// Whether this composer asked for the state of the rooms whose packs the store may lack.
+    private let askedPacks = MentionStart()
+    /// The image packs the room offers.
+    private let packs: ImagePackPreferences?
+    /// The locale a pack named after its room is named in.
+    private let locale: Locale
 
     /// The suggestions of a composer in `room`, asking `loading` for its members when a mention completion starts and
     /// offering what `candidates` read.
-    package init(room: RoomId, loading: any MemberListLoading, candidates: MentionCandidates) {
+    package init(room: RoomId, loading: any MemberListLoading, candidates: MentionCandidates, packs: ImagePackPreferences? = nil, locale: Locale = .current) {
         self.room = room
         self.loading = loading
         self.candidates = candidates
+        self.packs = packs
+        self.locale = locale
         asked = MentionStart()
     }
 
@@ -70,9 +84,39 @@ nonisolated package struct ComposerSuggestions: AutocompleteSource {
                     leading: .room(roomID: room.room.rawValue, name: room.alias.rawValue))
             }
         case .emoji:
-            return EmojiTable.search(query.text, limit: limit).map { entry in
-                AutocompleteSuggestion(title: entry.shortcode, insertion: .text(entry.emoji), leading: .emoji(entry.emoji))
+            let emoji = EmojiTable.search(query.text, limit: limit).map { entry in
+                (equal: entry.shortNames.contains(query.text.lowercased()),
+                 suggestion: AutocompleteSuggestion(title: entry.shortcode, insertion: .text(entry.emoji), leading: .emoji(entry.emoji)))
             }
+            let emotes = await emotes(matching: query.text, limit: limit)
+            let ranked = emotes.filter(\.equal) + emoji.filter(\.equal) + emotes.filter { !$0.equal } + emoji.filter { !$0.equal }
+            return Array(ranked.map(\.suggestion).prefix(max(limit, 0)))
+        }
+    }
+
+    /// The custom emoji of the room's packs whose shortcode starts with `text`, in the packs' order, each marked whether
+    /// its shortcode equals the text (DESIGN.md C58). Two packs sharing a shortcode give two rows, told apart by the
+    /// `shortcode/pack` title and the pack's name; nothing is resolved on its own.
+    private func emotes(matching text: String, limit: Int) async -> [(equal: Bool, suggestion: AutocompleteSuggestion)] {
+        guard let packs else {
+            return []
+        }
+        let set: ImagePackSet
+        do throws(StoreFailure) {
+            set = try await packs.available(in: room)
+        } catch {
+            return []
+        }
+        // A room loaded with only part of its state may hold packs the store lacks: asked for once per composer.
+        if !set.incompleteRooms.isEmpty, askedPacks.claim() {
+            await packs.requestFullState(of: set.incompleteRooms)
+        }
+        let available = set.packs
+        let names = Dictionary(available.map { ($0.id, StickerPickerContent.name(of: $0, locale: locale)) }, uniquingKeysWith: { first, _ in first })
+        return ImagePackSuggestions.matching(text, in: available, as: .emoticon).prefix(max(limit, 0)).map { found in
+            (equal: found.shortcode.lowercased() == text.lowercased(),
+             suggestion: AutocompleteSuggestion(
+                title: ":\(found.displayText):", insertion: .emote(found.image), leading: .packImage(found.image.url), detail: names[found.pack]))
         }
     }
 }

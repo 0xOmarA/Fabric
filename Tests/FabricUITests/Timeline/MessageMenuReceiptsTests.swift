@@ -117,11 +117,11 @@ struct MessageMenuReceiptsTests {
         #expect(mineSection.map { Self.withoutIsolates($0.title) } == ["Delivered \(sent)", "Seen by 2"])
         #expect(mineSection.map(\.isEnabled) == [false, true])
         let list = try #require(mineSection.last?.submenu)
-        #expect(list.items.map(\.title) == ["Alice\t\(alice)", "Bob\t\(bob)"])
+        #expect(list.items.map { Self.withoutIsolates($0.title) } == ["Alice\tby \(alice)", "Bob\tat \(bob)"])
         #expect(list.items.allSatisfy { $0.image != nil && $0.isEnabled && $0.action != nil })
-        #expect(list.items.first?.accessibilityLabel().map(Self.withoutIsolates) == "Alice, \(alice)")
+        #expect(list.items.first?.accessibilityLabel().map(Self.withoutIsolates) == "Alice, by \(alice)")
         #expect(Self.lastSection(of: theirs).map(\.title) == ["Seen by 1"])
-        #expect(Self.lastSection(of: theirs).last?.submenu?.items.map(\.title) == ["Bob\t\(bob)"])
+        #expect(Self.lastSection(of: theirs).last?.submenu?.items.map { Self.withoutIsolates($0.title) } == ["Bob\tby \(bob)"])
         #expect(Self.lastSection(of: card).map(\.title) == mineSection.map(\.title))
         window.close()
         await store.release()
@@ -154,8 +154,9 @@ struct MessageMenuReceiptsTests {
         await store.release()
     }
 
-    /// The list names at most 20 people, newest first, then counts the rest in a quiet row that is not clickable.
-    @Test func seenByNamesTwentyThenCountsTheRest() throws {
+    /// The list names at most 20 people, newest first, then offers "Show All 23", which can be chosen and carries what
+    /// opens the Seen by sheet (owner R4: it used to be "and 3 more", a row that led nowhere).
+    @Test func seenByNamesTwentyThenOffersShowAll() throws {
         // Arrange
         let readers = try (0..<23).map { index in
             NamedReader(
@@ -164,14 +165,19 @@ struct MessageMenuReceiptsTests {
         }
 
         // Act
-        let list = MessageMenuReceipts.list(of: readers, times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
+        let target = NSObject()
+        let showAll = SeenByShowAll(event: try EventId("$m1"), sender: nil, action: #selector(NSObject.copy), target: target)
+        let list = MessageMenuReceipts.list(
+            of: readers, times: Self.listsTimes, today: .unknown, target: target, selector: #selector(NSObject.copy), showAll: showAll)
 
         // Assert
-        #expect(list.items.count == 21)
+        #expect(list.items.count == 22)
         #expect(list.items.prefix(20).allSatisfy { $0.isEnabled })
         #expect(list.items.first?.title.hasPrefix("Reader 0\t") == true)
-        #expect(list.items.last?.title == "and 3 more")
-        #expect(list.items.last?.isEnabled == false)
+        #expect(try checked(20, of: list.items, "the Seen by list's items").isSeparatorItem)
+        #expect(Self.withoutIsolates(list.items.last?.title ?? "") == "Show All 23")
+        #expect(list.items.last?.isEnabled == true && list.items.last?.action == #selector(NSObject.copy))
+        #expect(list.items.last?.representedObject as? SeenByShowAll === showAll)
     }
 
     /// While the read runs the row says "Seen by", not clickable; nobody having read the message makes it "Not seen
@@ -220,10 +226,10 @@ struct MessageMenuReceiptsTests {
 
         // Assert
         #expect(quiet.items.map(\.isSeparatorItem) == [false, true, false])
-        #expect(quiet.items[1].isHidden)
+        #expect(try checked(1, of: quiet.items, "the message menu").isHidden)
         #expect(quiet.items.first { !$0.isHidden }?.title == "Sending…")
         #expect(mine.items.map(\.isSeparatorItem) == [false, true, false])
-        #expect(!mine.items[1].isHidden)
+        #expect(try !checked(1, of: mine.items, "the message menu").isHidden)
         #expect(mine.items.map(\.title).map(Self.withoutIsolates) == ["Copy", "", "Delivered 9:00 AM"])
         #expect(mineSection.seenBy == nil)
     }

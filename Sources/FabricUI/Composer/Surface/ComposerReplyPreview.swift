@@ -56,14 +56,14 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
         case .fromUnverifiedDevice(let header):
             let sender = TimelineText.sender(header.senderLabel)
             self.init(sender: sender, quote: L10n.actionsQuoteUnverified(name: sender))
-        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return nil
         }
     }
 
     /// The preview of `event` as `items` (the card's transcript) show it, or the waiting state while they don't.
     package static func of(_ event: EventId, in items: [TimelineItem]) -> ComposerReplyPreview {
-        guard let item = items.row(.item(.event(event))) else {
+        guard let item = TimelineItem.row(.item(.event(event)), in: items) else {
             return .waiting
         }
         return ComposerReplyPreview(item: item) ?? .waiting

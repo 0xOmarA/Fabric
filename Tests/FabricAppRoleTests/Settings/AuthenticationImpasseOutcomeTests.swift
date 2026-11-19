@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
+import FabricPresentation
 import FabricRuntime
 import FabricUI
 import Testing
