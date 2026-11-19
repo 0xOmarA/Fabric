@@ -30,7 +30,8 @@ struct ShowOriginalFailedReadTests {
     /// until `done` holds or nothing asks for a frame any more.
     static func settle(_ window: TimelineWindow, _ model: TimelineModel, until done: () -> Bool) async {
         while !done() {
-            await window.untilQuiet()
+            await model.untilQueryRunning(atMost: 1)
+            await window.timeline.tasks.untilRunning(atMost: 0)
             guard window.scheduler.state == .running else {
                 return
             }

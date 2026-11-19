@@ -99,7 +99,7 @@ struct PoisonCorpusRenderTests {
     /// ends in the model's application, whose change asks the view for a frame, and the view's off-main measuring of new
     /// rows asks for the frame that applies them, so every wait here ends on a frame the production code requested.
     private static func settle(_ window: TimelineWindow, _ model: TimelineModel) async {
-        await window.untilQuiet()
+        await model.untilQueryRunning(atMost: 1)
         await window.run { showsTheModel(window, model) && window.scheduler.state == .paused }
     }
 

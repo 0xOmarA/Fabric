@@ -219,7 +219,7 @@ struct MediaFitsTheColumnTests {
     /// Runs the window's refreshes until it asks for none, each followed by a layout pass, at most a hundred.
     static func settle(_ window: TimelineWindow) async {
         for _ in 0..<100 {
-            await window.untilQuiet()
+            await window.timeline.tasks.untilRunning(atMost: 0)
             guard window.scheduler.state != .paused else {
                 break
             }

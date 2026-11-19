@@ -60,27 +60,20 @@ final class TimelineWindow {
     /// The timeline's text layout, which a test restyles as the window does on a change of text size or appearance.
     let textLayout: TimelineTextLayout
 
-    /// Called by `untilQuiet()` each time it finds the window's work busy, before it waits: a test of the rig releases
-    /// a read it holds here, so the release provably comes while a settle waits for it.
-    var whileBusy: (@MainActor () -> Void)?
-
-    /// A window over `store` whose publisher publishes into `sink`, timed by `time` (the store's own by default), with
-    /// media interest registered through `media` and inline images asked for through `inlineImages` when given, whose
-    /// models read through `reader` when given and the store's readers otherwise, whose text layout counts its work on
-    /// `meter`, and whose timeline counts its tasks in `census` (the store's feed's, whose activity `settle` waits on, by
-    /// default). With `holding: .threadCard` the window's content is a thread card (`ThreadCardController`, as the main
-    /// window's right card holds it) whose timeline is built over the same services.
+    /// A window over `store` whose publisher publishes into `sink`, timed by `time`, with media interest registered
+    /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
+    /// `reader` when given and the store's readers otherwise, whose text layout counts its work on `meter`, and whose
+    /// timeline counts its tasks in `census`. With `holding: .threadCard` the window's content is a thread card
+    /// (`ThreadCardController`, as the main window's right card holds it) whose timeline is built over the same services.
     init(
-        store: ListsStore, time: ManualTimeSource? = nil, sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
+        store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
-        today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus? = nil, holding: TimelineWindowContent = .timeline,
+        today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone(), holding: TimelineWindowContent = .timeline,
         previews: TimelineLinkPreviews? = nil
     ) {
         _ = NSApplication.shared
         self.store = store
         self.reader = reader ?? store.readers
-        let time = time ?? store.time
-        let census = census ?? store.feed.census
         self.time = time
         let clock = TimeSourceInstantClock(time.timeSource)
         self.clock = clock
@@ -137,40 +130,13 @@ final class TimelineWindow {
         return TimelineModel(context: context, room: room, thread: thread, anchor: anchor, visibility: visibility)
     }
 
-    /// Shows `room`'s timeline, runs frames until its rows are on the table, and settles: it returns once every read the
-    /// window makes on opening has landed (the rows, the room's rules, the echoes), so no test measures a frame in which
-    /// an opening read arrives.
+    /// Shows `room`'s timeline and runs frames until its rows are on the table.
     func show(_ room: RoomId) async -> TimelineModel {
         let model = model(of: room)
         timeline.show(model, history: pagination)
         await frames.run { !timeline.displayed.isEmpty }
-        _ = await settle(model)
         layout()
         return model
-    }
-
-    /// Returns once none of the window's work is busy: every listener of every model over the store has parked (a
-    /// commit's record keeps the one it woke busy until it has asked for its frame), every read job has handed its
-    /// result back, and the list's own tasks have returned. Reads a test holds on purpose park as external waits
-    /// (`GatedReader`) and do not count. Calls `whileBusy` first when there is work to wait for.
-    func untilQuiet() async {
-        let activity = trackedActivity()
-        if (activity.snapshot?.busy ?? 0) > 0 {
-            whileBusy?()
-        }
-        await activity.quiescent()
-        await timeline.tasks.untilRunning(atMost: 0)
-    }
-
-    /// The activity the window's models count their tasks in: the store's feed's. A feed built outside
-    /// `ListsStore.make(time:)` counts nothing, so `settle` could not see a commit or an opening read; that records an
-    /// issue at once instead of letting a test read early under load.
-    private func trackedActivity() -> Activity {
-        let activity = store.feed.census.activity
-        if activity.snapshot == nil {
-            Issue.record("the store's change feed is not tracked: the window cannot wait for its models' work (build the store with ListsStore.make)")
-        }
-        return activity
     }
 
     /// Runs frames until `done` holds.
@@ -197,11 +163,10 @@ final class TimelineWindow {
     }
 
     /// Gives the list the frames it asks for, up to `bound`, and records every update it applies: its set of rows and
-    /// where the rows on screen sat. Settled when it asks for no frame and none of the window's work is busy
-    /// (`untilQuiet()`): no commit on its way to a model's listener, no read of any model running (the rows, the room's
-    /// rules, the echoes), no task of the list running. A list that keeps swapping windows with nothing arriving never
-    /// settles. Any test that opens or moves a conversation can call it and check `TimelineSettling.problems` (the
-    /// standing guard against a list that keeps changing without input).
+    /// where the rows on screen sat. Settled when it asks for no frame with no read of `model`'s window and no task of the
+    /// list running; a list that keeps swapping windows with nothing arriving never settles. Any test that opens or
+    /// moves a conversation can call it and check `TimelineSettling.problems` (the standing guard against a list that
+    /// keeps changing without input).
     func settle(_ model: TimelineModel, bound: Int = 80) async -> TimelineSettling {
         var updates: [TimelineSettling.Update] = []
         var applications = timeline.statistics.applications
@@ -209,7 +174,8 @@ final class TimelineWindow {
         var pinnedBefore = timeline.isPinnedToLiveEdge
         var newestBefore = timeline.displayed.last?.id
         for _ in 0..<bound {
-            await untilQuiet()
+            await model.untilQueryRunning(atMost: 1)
+            await timeline.tasks.untilRunning(atMost: 0)
             if scheduler.state == .paused {
                 return TimelineSettling(settled: true, updates: updates)
             }
