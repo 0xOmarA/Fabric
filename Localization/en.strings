@@ -3293,6 +3293,12 @@
 /* Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3). */
 "timelineNotSentNoConnection" = "Not sent. There was no connection for over an hour.";
 
+/* The failure line of a message, reaction, edit or deletion an older version of Fabric queued (or another build), which Fabric held instead of sending: it may be days old (U-A-1). */
+"timelineNotSentOlderVersion" = "Not sent: it was written in an older version of Fabric.";
+
+/* The failure line of a room act (an invitation, a join, a setting) an older version of Fabric queued, which Fabric held instead of doing (U-A-1). */
+"timelineNotDoneOlderVersion" = "Not done: it was written in an older version of Fabric.";
+
 /* Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3). */
 "timelineNotDoneNoConnection" = "Not done. There was no connection for over an hour.";
 
@@ -3374,6 +3380,15 @@
 
 /* Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineReactionNotSentNoConnection" = "Reaction not sent. There was no connection for over an hour.";
+
+/* The failure line under a message whose reaction an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineReactionNotSentOlderVersion" = "Reaction not sent: it was written in an older version of Fabric.";
+
+/* The failure line under a message whose edit an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineEditNotSentOlderVersion" = "Edit not sent: it was written in an older version of Fabric.";
+
+/* The failure line under a message whose deletion an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineDeletionNotSentOlderVersion" = "Deletion not sent: it was written in an older version of Fabric.";
 
 /* Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineEditNotSentNoConnection" = "Edit not sent. There was no connection for over an hour.";
@@ -3657,6 +3672,12 @@
 "timelineReasonServerNotAnswering" = "Your server isn't answering, so this message wasn't sent. Nothing left this Mac.";
 /* First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3). */
 "timelineReasonNoConnection" = "Fabric held this message. It goes only if you choose Send Now.";
+
+/* The fix menu's reason on a message an older version of Fabric queued, which Fabric held (U-A-1). */
+"timelineReasonOlderVersion" = "An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now.";
+
+/* The fix menu's reason on a room act an older version of Fabric queued, which Fabric held (U-A-1). */
+"timelineReasonActOlderVersion" = "An older version of Fabric queued this, perhaps long ago, so Fabric held it. It's done only if you choose Try Again.";
 /* First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3). */
 "timelineReasonReactionNoConnection" = "Fabric held this reaction. It goes only if you choose Send Now.";
 /* First, disabled item of the fix menu of an edit held after an hour without a connection (DESIGN 3.12.3). */

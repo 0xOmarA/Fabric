@@ -1714,6 +1714,7 @@ package final class TimelineModel: Observable {
             echo.media = EchoMedia.of(kind: item.kind, content: item.content)
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
+            echo.writtenInOlderVersion = item.writtenInOlderVersion
             return echo
         case .stateChange:
             // A room act held for want of a connection: its line in the conversation where it was made.

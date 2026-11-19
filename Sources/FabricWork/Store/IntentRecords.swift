@@ -30,6 +30,12 @@ package enum IntentRecords {
         try snapshot.query(IntentLastFailureQuery.byID, id.bytes).first.flatMap(FailureClassName.init(rawValue:))
     }
 
+    /// Whether the act of the intent `id` was written by an older or another build (its bound's mark has no act instant,
+    /// `IntentBoundMark.isWrittenInOlderVersion`, U-A-1): its held row says so.
+    package static func writtenInOlderVersion(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try IntentBound.mark(of: id, in: snapshot)?.isWrittenInOlderVersion ?? false
+    }
+
     /// Whether the command whose intent is `id` was imported, by its `imported_command` tombstone (backbone 4.2): the
     /// evidence the engine's own waits read for an intent without a row, since a succeeded row may be deleted in its
     /// recording transaction. The tombstone stays until the next import pass after the one that imported the command.

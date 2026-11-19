@@ -291,6 +291,8 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// The held room act this row stands for (an invitation, a setting, a join made offline that waited an hour), nil
     /// for a send: its row says what it was and that it was not done (DESIGN 3.12.3).
     package var heldAct: HeldAct?
+    /// Whether an older or another build wrote it (U-A-1): held, its line says so instead of the hour without a connection.
+    package var writtenInOlderVersion = false
 }
 
 /// Whether a Delete of a waiting message was refused.

@@ -197,11 +197,13 @@ struct OwnerParts: Sendable {
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, time: environment.time),
             refresher: refresher,
             stagedSweep: StagedMediaSweep(readers: readers, staging: context.store.paths.staging, inbox: inbox),
-            submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
+            submitter: InboxCommandSubmitter(
+                inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger,
+                stamping: environment.commandStamping),
             importer: CommandImporter(
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
                 context: environment.attention.workContexts, wallClock: environment.boundClock,
-                agentGate: agentGate, account: context.key),
+                agentGate: agentGate, account: context.key, build: environment.build.bytes),
             importTrigger: trigger, importWakeups: TrackedFanOut(buffering: .bufferingNewest(1)),
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), drainRecoveries: RecoveryRequests(), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
