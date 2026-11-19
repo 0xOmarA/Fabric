@@ -200,6 +200,29 @@ struct ComposerSurfaceBehaviourTests {
         #expect(!surface.placeholderField.isHidden)
     }
 
+    /// An empty box that holds a block hides its placeholder at once and through a layout pass, and shows it again once
+    /// Backspace takes the block away. Mistake: the placeholder decided by the text being empty alone.
+    @Test(arguments: [ComposerFormat.quote, .bulletedList, .numberedList, .codeBlock])
+    func placeholderHidesUnderAnEmptyBlock(_ format: ComposerFormat) {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let view = fixture.controller.textView
+
+        // Act
+        view.applyFormat(format, sender: nil)
+        let hiddenAtOnce = surface.placeholderField.isHidden
+        ComposerSurfaceTests.lay(surface)
+        let hiddenAfterLayout = surface.placeholderField.isHidden
+        view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        let shownAgain = !surface.placeholderField.isHidden
+
+        // Assert
+        #expect(hiddenAtOnce)
+        #expect(hiddenAfterLayout)
+        #expect(shownAgain)
+    }
+
     /// The notice row goes as soon as the text it refers to is edited.
     @Test func noticeRowGoesWhenTheTextIsEdited() async {
         // Arrange

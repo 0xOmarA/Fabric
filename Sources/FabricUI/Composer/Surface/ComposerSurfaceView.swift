@@ -347,7 +347,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         composer.observer = self
         let view = composer.textView
         view.spelling = formatting.spelling
-        view.formatsChanged = { [weak self] in self?.refreshFormatting() }
+        view.formatsChanged = { [weak self] in
+            self?.refreshPlaceholderVisibility()
+            self?.refreshFormatting()
+        }
         view.drawsBackground = false
         view.textContainerInset = .zero
         view.isVerticallyResizable = true
@@ -606,9 +609,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         commandsButton.tint = empty ? .composerGlyph : .composerGlyphIdle
     }
 
-    /// The placeholder hides as soon as the storage holds anything, a composition's marked text included.
+    /// The placeholder hides under text, including marked text, or a block on the empty first paragraph.
     private func refreshPlaceholderVisibility() {
-        placeholderField.isHidden = !(composer?.textView.string.isEmpty ?? true)
+        let view = composer?.textView
+        placeholderField.isHidden = replacement != nil || view?.string.isEmpty == false || view?.paragraphBlock(at: 0) != nil
     }
 
     /// Rebuilds the chips for the attachments, which changed: a chip already shown for the same attachment is kept with
@@ -860,8 +864,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The placeholder over the empty text area's first line, cut to its width.
     /// It is fitted again only when the conversation, the purpose or the width changed, never on a keystroke.
     private func layoutPlaceholder(in textFrame: CGRect) {
-        let empty = (composer?.textView.storage?.length ?? 0) == 0
-        placeholderField.isHidden = !empty
+        refreshPlaceholderVisibility()
         let purpose = purpose
         if let fitted = fittedPlaceholder, fitted.subject == subject, fitted.purpose == purpose, fitted.width == textFrame.width {
             placeholder = fitted.value
