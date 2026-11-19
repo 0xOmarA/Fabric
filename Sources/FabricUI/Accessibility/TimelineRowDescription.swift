@@ -119,9 +119,14 @@ package struct TimelineRowDescription {
         if let first = reactions.first {
             parts.append(reactions.dropFirst().reduce(first) { L10n.a11yReactionsJoined(first: $0, rest: $1) })
         }
+        // The replies bar's own words while the thread has replies the person has not read ("3 new replies", R18), so
+        // VoiceOver hears what the bar shows; the number of replies in the thread otherwise, and always in the thread's own
+        // card, where the bar is a divider that says no "new".
         if case .root(let replies, _) = header.thread {
+            let unread = context.thread == .thread(root: header.event) ? 0 : header.replies?.unread.count ?? 0
             let count = Int(clamping: replies.shownCount)
-            parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
+            parts.append(
+                unread > 0 ? L10n.actionsNewReplies(count: unread) : count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
         }
         if let held = heldLabel(of: item) {
             parts.append(held)
