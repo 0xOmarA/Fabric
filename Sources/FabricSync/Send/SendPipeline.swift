@@ -49,6 +49,7 @@ package struct SendPipeline: Sendable {
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
         try kinds.register(SetRoomPhotoKind(context: context, creator: IntentCreator(kinds: kinds)))
         try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds, route: profile.membership, versions: context.versions))
+        try kinds.register(JoinAddressKind(device: context.device, sender: context.sender, versions: context.versions))
         try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds, identity: context.identity))
         try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds, verification: context.verification))
     }
@@ -71,5 +72,6 @@ package struct SendPipeline: Sendable {
                 creator: creator, control: IntentControl(kinds: kinds), account: context.device.user, history: profile.inviteHistory, queue: queue))
         try handlers.register(CreateRoomHandler(creator: creator))
         try handlers.register(OpenDMHandler(creator: creator))
+        try handlers.register(JoinAddressHandler(creator: creator))
     }
 }

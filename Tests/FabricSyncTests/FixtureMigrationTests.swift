@@ -64,7 +64,8 @@ struct FixtureMigrationTests {
 
     /// Each account-store fixture, grown to 1,000 and then to 10,000 events, migrates in the same units, and only the
     /// units `growingUnits` names have SQLite steps that grow with the events, each by at most its steps per added
-    /// event: the `sync` 4 to 5 step's one pass over `event` and the `sync` 6 to 7 step's build of `event_member_key`
+    /// event: the `sync` 4 to 5 step's one pass over `event`, the `sync` 6 to 7 step's build of `event_member_key` and the
+    /// `sync` 14 to 15 step's build of `event_room_sender` (measured 10 steps an event: one pass, a wider key than 6 to 7's)
     /// (`SyncModule.steps`, DC 17). Every other unit runs the same steps at both sizes within one for a deeper index, as
     /// a schema step or a module creation leaves row work to chunked data jobs (backbone 3.8; DC 2.6). A named unit that
     /// walked the events twice, or any other unit that walked them at all, fails.
@@ -101,6 +102,7 @@ struct FixtureMigrationTests {
     static let growingUnits = [
         GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .fourth, .schemaOnly)), stepsPerEvent: 12),
         GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .sixth, .schemaOnly)), stepsPerEvent: 4),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.unreadIndexVersion.previous, .schemaOnly)), stepsPerEvent: 10),
     ]
 
     /// Every checked-in fixture holds exactly the objects its modules create at the versions its catalog
@@ -304,9 +306,9 @@ struct FixtureGrowth: Sendable {
     let payloadBytes: Int64
 
     /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
-    /// versions 2 to 16 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
-    /// refused-knock, unignored-user, expected-encryption, redacted-relation and own-emoji-use tables, add two outgoing kinds, change only the room list's sort key, add the presence choice's status, index tombstone successors and
-    /// gaps by sequence, and index member events by room and state key), and a fixture of a later `sync` version needs its own
+    /// versions 2 to 17 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
+    /// refused-knock, unignored-user, expected-encryption redacted-relation and own-emoji-use tables, add two outgoing kinds, change only the room list's sort key, add the presence choice's status, index tombstone successors and
+    /// gaps by sequence, index member events by room and state key, and index events by room and sender), and a fixture of a later `sync` version needs its own
     /// growth statements here.
     ///
     /// The rows take the event numbers after the store's highest and IDs that sort in that order, so every insert
@@ -314,7 +316,7 @@ struct FixtureGrowth: Sendable {
     /// test's setup and the store's writer, opened afterwards, applies its own durability.
     func grow(_ store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
-        guard (1...16).contains(syncVersion) else {
+        guard (1...SyncModule.currentVersion.value).contains(syncVersion) else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
         let missing = events - (try RawStore.integer("SELECT count(*) FROM event", on: store))

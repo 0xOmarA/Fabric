@@ -1,7 +1,7 @@
 internal import FabricJSON
 package import FabricStore
 
-/// This Mac's own uses of emoji (`own_emoji_use`, sync version 16, DC 13.3): the emoji the account sent from here, each
+/// This Mac's own uses of emoji (`own_emoji_use`, sync version 17, DC 13.3): the emoji the account sent from here, each
 /// with the commit of its last use, whether that use stayed on this Mac, and how many of its uses did.
 ///
 /// A use stays on this Mac when it is text sent into a room that is not known unencrypted: its emoji never reach the

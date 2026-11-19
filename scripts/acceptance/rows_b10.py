@@ -126,7 +126,7 @@ def composer_words(app: kit.App) -> str:
 
 
 def open_conversation(t: Row, app: kit.App, list_name: str) -> str:
-    steps.wait_shows_anywhere(t, app, list_name, timeout=60)
+    steps.wait_listed(t, app, list_name, timeout=60)
     app.select(f"role=AXCell;label={list_name}")
     return t.wait(f"the composer of “{list_name}”", lambda: list_name in composer_words(app) and composer_words(app), 30)
 

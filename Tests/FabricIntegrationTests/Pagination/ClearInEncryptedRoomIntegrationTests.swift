@@ -66,7 +66,7 @@ struct ClearInEncryptedRoomIntegrationTests {
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
             account: fixture.net.account, ownUser: fixture.alice, ownDevice: try DeviceId("CLEARMARK"), reader: fixture.readers, feed: fixture.feed,
-            scheduler: frames, pagination: fixture.controller, events: fixture.loader, retryClock: fixture.time.continuous, echoes: MarkNoEchoes(),
+            scheduler: frames, pagination: PaginationSource(fixture.controller), events: fixture.loader, retryClock: fixture.time.continuous, echoes: MarkNoEchoes(),
             freshness: FreshnessBoard(),
             warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         let timeline = TimelineModel(context: context, room: room, thread: .main)
