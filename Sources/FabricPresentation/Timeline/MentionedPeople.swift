@@ -27,10 +27,11 @@ nonisolated enum MentionedPeople {
         }
     }
 
-    /// The names of the people `events` mention in `room`, by person; a person without a name other than their user ID
-    /// is left out.
+    /// The names of the people `events` mention in `room`, by person (a person without a name other than their user ID
+    /// is left out), and the people of whom the store holds nothing at all: no member of the room, no stored member
+    /// event, whom the loader asks the server for once (`EventFetching.resolveMentioned`).
     static func names(in events: [SourceEvent], room: RoomId, names: inout SenderNames, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> [UserId: UserText]
+        -> (named: [UserId: UserText], unknown: [UserId])
     {
         var people: [UserId] = []
         var seen: Set<UserId> = []
@@ -43,13 +44,15 @@ nonisolated enum MentionedPeople {
             }
         }
         var named: [UserId: UserText] = [:]
+        var unknown: [UserId] = []
         for user in people.prefix(limit) {
-            let lookup = try names.name(of: user, in: room, snapshot: snapshot)
-            if case .named(let name) = lookup, name != UserText(user.rawValue) {
-                named[user] = name
+            switch try names.name(of: user, in: room, snapshot: snapshot) {
+            case .named(let name) where name != UserText(user.rawValue): named[user] = name
+            case .named: break
+            case .notNamed: unknown.append(user)
             }
         }
-        return named
+        return (named, unknown)
     }
 
     /// The people `event`'s shown content mentions: of its original and of its edit's new content.

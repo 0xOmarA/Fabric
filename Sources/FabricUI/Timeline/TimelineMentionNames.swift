@@ -43,15 +43,20 @@ package final class TimelineMentionNames: MentionNameLookup {
         return .known(name)
     }
 
-    /// Learns people's names (a shown conversation's senders, by their member names there).
-    package func learn(people: [UserId: UserText]) {
+    /// Learns people's names (a shown conversation's senders, by their member names there, and the people its messages
+    /// mention); returns the people whose name it did not know or knew otherwise, whose pills read anew.
+    @discardableResult
+    package func learn(people: [UserId: UserText]) -> Set<UserId> {
         guard !people.isEmpty else {
-            return
+            return []
         }
-        known.withLock { table in
-            for (user, name) in people where !name.revealForDisplay().isEmpty {
+        return known.withLock { table in
+            var changed: Set<UserId> = []
+            for (user, name) in people where !name.revealForDisplay().isEmpty && table[user.rawValue] != name {
                 table[user.rawValue] = name
+                changed.insert(user)
             }
+            return changed
         }
     }
 

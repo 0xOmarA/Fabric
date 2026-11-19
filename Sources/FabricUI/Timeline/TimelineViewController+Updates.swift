@@ -21,6 +21,36 @@ extension TimelineViewController {
         return names
     }
 
+    /// Measures and configures again, in place, the shown rows whose pills name one of `renamed`, people whose name
+    /// the pills just learned.
+    func relayRenamed(_ renamed: Set<UserId>, width: LayoutWidth, model: TimelineModel) {
+        guard !renamed.isEmpty, !displayed.isEmpty else {
+            return
+        }
+        let mentioning = Self.rows(mentioning: renamed, in: displayed)
+        guard !mentioning.isEmpty else {
+            return
+        }
+        let before = captureAnchor(model: model)
+        for index in mentioning {
+            heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+        }
+        table.noteHeightOfRows(withIndexesChanged: mentioning)
+        reconfigure(rows: mentioning)
+        restore(before, keeping: .unchangedRow)
+    }
+
+    /// The positions among `items` of the messages whose pills name one of `people`.
+    static func rows(mentioning people: Set<UserId>, in items: [TimelineItem]) -> IndexSet {
+        IndexSet(
+            items.indices.filter { index in
+                guard case .message(let message) = items[index].content else {
+                    return false
+                }
+                return TimelineTextLayout.pillUsers(of: message).contains(where: people.contains)
+            })
+    }
+
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
     ///
     /// The rule every update keeps (owner 2026-11-17: on each send the app seemed to clear what it drew and draw it
@@ -31,7 +61,8 @@ extension TimelineViewController {
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
-        environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender })
+        let renamed = renamedPending
+        renamedPending = []
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
@@ -82,6 +113,13 @@ extension TimelineViewController {
         let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
         reconfigure(rows: IndexSet(plan.updates).union(moved))
         table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates).union(moved))
+        if !wasEmpty, !renamed.isEmpty {
+            // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them read
+            // anew, in place, where the reader left them (owner report R14).
+            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(IndexSet(plan.updates).union(moved))
+            reconfigure(rows: mentioning)
+            table.noteHeightOfRows(withIndexesChanged: mentioning)
+        }
         if restyled {
             // Every kept row was measured and typeset in the old style: each takes its new height and lines.
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))

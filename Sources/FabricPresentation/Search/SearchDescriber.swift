@@ -3,6 +3,7 @@ package import FabricE2EE
 package import FabricSearch
 package import FabricStore
 internal import FabricProtocol
+internal import FabricRichText
 internal import FabricSync
 package import Foundation
 
@@ -125,10 +126,11 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                                 date: style.resultTime(of: TimeFormatter.date(of: event.timestamp), now: now), media: media, thread: thread))
                         continue
                     }
+                    let shownHit = try Self.withPills(named: hit, classified: classifier.referenced(.stored(event)), in: snapshot)
                     cards.append(
                         SearchMessageCard(
-                            hit: hit, context: Self.context(of: room, assignment: event.assignment), sender: sender, time: time,
-                            onServer: sources[hit.event] == .server, marks: SearchMessageCard.marks(of: hit, query: query), thread: thread))
+                            hit: shownHit, context: Self.context(of: room, assignment: event.assignment), sender: sender, time: time,
+                            onServer: sources[hit.event] == .server, marks: SearchMessageCard.marks(of: shownHit, query: query), thread: thread))
                 }
                 let encrypted: Bool
                 switch scope {
@@ -172,6 +174,29 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
         } catch {
             return []
         }
+    }
+
+    /// `hit` with the text of `classified`, a message whose pills name people, as the card shows it: each pill as the
+    /// drawn pill reads it, the name the store holds for its person or else their localpart, never its link text or
+    /// its ID, which the index's text holds (owner report R14). Any other hit keeps the index's text.
+    static func withPills(named hit: SearchHit, classified: ReferencedEvent, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> SearchHit
+    {
+        guard case .shown(.message(let message)) = classified else {
+            return hit
+        }
+        let people = MentionExtractor.mentions(in: message.document).users
+        guard !people.isEmpty else {
+            return hit
+        }
+        var names: [String: UserText] = [:]
+        for user in people.prefix(MentionedPeople.limit) {
+            if case .named(let name) = try RoomSummaryRead.memberName(of: user, in: hit.room, snapshot: snapshot), name != UserText(user.rawValue) {
+                names[user.rawValue] = name
+            }
+        }
+        let text = PlainProjection.text(of: message.document, for: .searchResult, names: SearchCardNames(people: names))
+        return SearchHit(event: hit.event, room: hit.room, key: hit.key, text: text, kind: hit.kind, emphasis: hit.emphasis)
     }
 
     /// The sender's name in the room, or their user ID.
@@ -331,4 +356,18 @@ nonisolated enum EncryptedSummaryQuery: StoreQuery {
     var sql: StaticString { "SELECT 1 FROM room_summary WHERE encryption IN (3, 4) LIMIT 1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// The names a search card's pills read: its message's people, named as the store holds them.
+nonisolated struct SearchCardNames: MentionNameLookup {
+    /// The names, by user ID text.
+    let people: [String: UserText]
+
+    /// The name of a person the table holds; anything else is unknown.
+    func name(for target: MentionTarget) -> MentionName {
+        guard case .user(let user) = target, let name = people[user.rawValue] else {
+            return .unknown
+        }
+        return .known(name)
+    }
 }

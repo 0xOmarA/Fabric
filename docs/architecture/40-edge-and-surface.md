@@ -3383,9 +3383,18 @@ package indirect enum RichInline: Sendable, Hashable {
   room's members, then member events stored from pages, searches and lookups), a room by its name in the
   account's room list. A target this Mac does not know shows its identifier
   (`@user:server`, `!room:server`, `#alias:server`), never the link text the
-  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
-  row laid out before a name is learned keeps the identifier until it is laid
-  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". For
+  a person a shown row mentions of whom the store holds nothing in the room, the
+  timeline asks `EventFetching.resolveMentioned` once, which queues the
+  resolution of unknown senders (`SenderLookups`, `ResolveSendersKind`: the
+  room's member list for a room of at most 500, else the person's member state,
+  from the account's own homeserver only, never a profile; the outcome is kept,
+  so no draw or scroll asks again). A name learned after a row was laid out
+  changes the row's layout key (`ContentRevision`'s pill texts), so only the rows
+  naming that person are measured, typeset and configured again, in place. The
+  Threads tab's cards, the conversation list's preview (the summary projection
+  names the latest message's pills from the store), search cards
+  (`ProjectionPurpose.searchResult`) and notifications read pills the same way. `@room` is drawn as a pill but is no link: no interactive region,
   the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they

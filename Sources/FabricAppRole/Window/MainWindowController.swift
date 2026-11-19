@@ -334,7 +334,7 @@ package final class MainWindowController: NSWindowController {
     /// The sticker picker open from a composer of the window (DESIGN.md C57), until it closes.
     package internal(set) var stickerPicker: StickerPickerController?
     /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
-    let mentionNames = TimelineMentionNames()
+    package let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
     /// being handled: nil reads that event (the app); a test gives the point its click would have.
     package var personClick: (@MainActor () -> CGPoint?)?

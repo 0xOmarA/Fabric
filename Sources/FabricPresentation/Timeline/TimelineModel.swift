@@ -110,6 +110,8 @@ package final class TimelineModel: Observable {
     private var recordedEchoes: [OutgoingEchoItem] = []
     /// The items whose Delete the queue refused (`noteRefusedDelete(_:)`), kept while they are in the queue.
     private var refusedDeletes: Set<TransactionId> = []
+    /// The mentioned people this timeline asked the loader for, each once (`resolveMentioned`).
+    private var askedMentioned: Set<UserId> = []
     /// Sends that left the outgoing rows because the store placed their event, kept as sent until a window read of the
     /// version that placed them shows the event (`refreshEchoes`): the send queue's read and the window's read of one
     /// sync commit land in either order, and a message must never leave the list between them.
@@ -1326,6 +1328,7 @@ package final class TimelineModel: Observable {
         }
         if case .loaded(let loaded) = next {
             fetchMissingTargets(of: loaded.output.items)
+            resolveMentioned(loaded.output.unknownMentioned)
             placeFocusedEvent(in: loaded.output)
             startThread(of: loaded.output)
         }
@@ -1358,6 +1361,20 @@ package final class TimelineModel: Observable {
         placedEchoes = kept
         recordedEchoes.removeAll { gone.contains($0.transaction) }
         showEchoes()
+    }
+
+    /// Asks the loader, once per person in this timeline, for the people its messages mention of whom the store holds
+    /// nothing; the answer lands in the store, and the next read names their pills (owner report R14).
+    private func resolveMentioned(_ people: [UserId]) {
+        let fresh = people.filter { askedMentioned.insert($0).inserted }
+        guard !fresh.isEmpty else {
+            return
+        }
+        let events = self.events
+        let room = room
+        tasks.spawn {
+            await events.resolveMentioned(fresh, in: room)
+        }
     }
 
     /// Hands the reply targets the rows quote as missing and still to be fetched to `replyTargets`, which starts what is
