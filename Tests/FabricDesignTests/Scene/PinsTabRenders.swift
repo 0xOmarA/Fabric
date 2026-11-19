@@ -41,7 +41,7 @@ struct PinsTabRenders {
             let room = try #require(corpus.manifest.rooms[.designReview])
             await scene.show(room, in: session)
             let window = try #require(scene.composition.window)
-            try await scene.settle("the Design Review header") { window.header.content?.conversation == room.rawValue }
+            try await scene.settle("the Design Review header") { window.shownFacts?.room == room }
             window.header.select(.pins)
             try await scene.settle("the two pinned messages drawn") {
                 window.pinsTab?.shownCards.count == 2 && window.pinsTab?.shownCards.allSatisfy { !$0.row.drawnLines.isEmpty } == true
@@ -92,7 +92,7 @@ struct PinsTabRenders {
             world.server.hold(Self.eventFetch) { $0.path.contains("/event/") }
             await scene.show(room, in: session)
             let window = try #require(scene.composition.window)
-            try await scene.settle("the Design Review header") { window.header.content?.conversation == room.rawValue }
+            try await scene.settle("the Design Review header") { window.shownFacts?.room == room }
             window.header.select(.pins)
             try await scene.settle("the two pinned messages drawn") { window.pinsTab?.shownCards.count == 2 }
             let pinned = [try corpus.event("ben-toolbar"), pending, try corpus.event("priya-code")]

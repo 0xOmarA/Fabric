@@ -116,6 +116,35 @@ struct ProfilePhotoKindTests {
         #expect(exact.transfers.uploads.count == 1)
     }
 
+    /// The recording of a refusal whose commit is refused (every commit of the first engine fails) leaves the intent
+    /// at `prepare` with its staged picture, so a later run that the server lets through still has the bytes to upload;
+    /// the picture goes only once the failure's own transaction committed (C-17).
+    @Test func aRefusedCommitOfTheRecordingKeepsThePicture() async throws {
+        // Arrange
+        let fixture = try await PhotoFixture.make(limit: .bytes(Int64(Self.picture.count - 1)))
+        let id = try await fixture.insert(Self.picture)
+        let rule = CrashScopeRule(name: "store.beforeCommit", match: .every, action: .fail)
+        let first = fixture.engine()
+        try await CrashPoints.withRules([rule], world: fixture.root) { _ async throws in
+            _ = try await first.runUntilQuiescent()
+            await first.stop()
+        }
+        let between = (header: try await fixture.header(of: id), names: fixture.staging.names())
+
+        // Act
+        let next = fixture.engine()
+        _ = try await next.runUntilQuiescent()
+        await next.stop()
+        let header = try await fixture.header(of: id)
+
+        // Assert
+        #expect(between.header?.step == ProfilePhotoStep.prepare.rawValue)
+        #expect(between.header?.state != .failed)
+        #expect(between.names == [id.description])
+        #expect(header?.terminalReason == .known(ProfilePhotoKind.tooLarge))
+        #expect(fixture.staging.names().isEmpty)
+    }
+
     /// The process dies after the upload was recorded and before `avatar_url` was written (`profilePhoto.afterUpload`,
     /// armed to fail in the first process): the next process's engine resumes from the committed payload, sets
     /// `avatar_url` to the same created URI, and the picture was uploaded exactly once.

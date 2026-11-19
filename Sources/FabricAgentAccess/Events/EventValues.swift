@@ -196,12 +196,18 @@ package struct ArrivalFacts: Sendable, Hashable {
     package let relation: EventRelation?
     /// An `m.room.message` event's `msgtype`.
     package let msgtype: String?
+    /// Whether the event is the `m.room.encryption` that turns encryption on in its room (4.10 "Mid-session"): the one
+    /// the store's sticky encryption state took the room's settings from (`ArrivalEventParts.turnsEncryptionOn`, DC
+    /// 9.4). Any later one, sent again in a room already encrypted or after the first was redacted, is not, whatever
+    /// its `unsigned.prev_content` says or leaves out, so it hides nothing a grant showed.
+    package let turnsEncryptionOn: Bool
 
     /// Facts of their parts.
-    package init(memberChange: MemberChange? = nil, relation: EventRelation? = nil, msgtype: String? = nil) {
+    package init(memberChange: MemberChange? = nil, relation: EventRelation? = nil, msgtype: String? = nil, turnsEncryptionOn: Bool = false) {
         self.memberChange = memberChange
         self.relation = relation
         self.msgtype = msgtype
+        self.turnsEncryptionOn = turnsEncryptionOn
     }
 
     /// Nothing established.
@@ -218,12 +224,13 @@ package struct ArrivalFacts: Sendable, Hashable {
         guard source == .ownMembership, facts.memberChange == .membership, parts.contentText("membership") == "invite" else {
             return facts
         }
-        return ArrivalFacts(memberChange: .invitation, relation: facts.relation, msgtype: facts.msgtype)
+        return ArrivalFacts(memberChange: .invitation, relation: facts.relation, msgtype: facts.msgtype, turnsEncryptionOn: facts.turnsEncryptionOn)
     }
 
     /// The facts of a stored event's parts: what an `m.room.member` event changed against the content it replaced
     /// (the membership, else the display name, else the avatar; a first member event changes the membership), the
-    /// relation (`none` without `m.relates_to`, `nil` for a relation the closed set does not name) and the `msgtype`.
+    /// relation (`none` without `m.relates_to`, `nil` for a relation the closed set does not name), the `msgtype`, and
+    /// whether the store recorded the event as the one that turned encryption on in its room.
     package init(parts: ArrivalEventParts) {
         var change: MemberChange?
         if parts.type == "m.room.member" {
@@ -244,7 +251,7 @@ package struct ArrivalFacts: Sendable, Hashable {
             case "m.reference": .reference
             case .some: nil
             }
-        self.init(memberChange: change, relation: relation, msgtype: parts.msgtype)
+        self.init(memberChange: change, relation: relation, msgtype: parts.msgtype, turnsEncryptionOn: parts.turnsEncryptionOn)
     }
 }
 
