@@ -306,8 +306,8 @@ struct FixtureGrowth: Sendable {
     let payloadBytes: Int64
 
     /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
-    /// versions 2 to 15 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
-    /// refused-knock, unignored-user, expected-encryption and redacted-relation tables, add two outgoing kinds, change only the room list's sort key, add the presence choice's status, index tombstone successors and
+    /// versions 2 to 17 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
+    /// refused-knock, unignored-user, expected-encryption and redacted-relation tables, add two outgoing kinds and two not-sent reasons, change only the room list's sort key, add the presence choice's status, index tombstone successors and
     /// gaps by sequence, index member events by room and state key, and index events by room and sender), and a fixture of a later `sync` version needs its own
     /// growth statements here.
     ///

@@ -176,7 +176,7 @@ struct UnitBackup {
     /// Applies `data`, the backup's answer for `session` of `room`, as the on-demand fetch settles it: through the import
     /// the full restore uses too.
     func applyFetched(_ data: KeyBackupData, session: FabricCore.MegolmSessionId, room: RoomId, on unit: DecryptionUnit) async throws {
-        let kind = BackupFetchKind(device: unit.unit.own, sender: UnreachableServer(), decryption: unit.decryption)
+        let kind = BackupFetchKind(device: unit.unit.own, sender: UnreachableServer(), decryption: unit.decryption, creator: unit.creator)
         let payload = BackupFetchPayload(session: session, room: room, version: version, stage: .answered(.copy(data)))
         _ = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.settle, payload, in: &txn) }
     }

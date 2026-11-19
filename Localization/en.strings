@@ -972,6 +972,9 @@
 /* The text when the encrypted file cannot be decrypted. */
 "mediaOpenCannotDecrypt" = "The file could not be decrypted";
 
+/* The button that fetches a file again after its download failed. */
+"mediaOpenTryAgain" = "Try Again";
+
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 
@@ -1647,6 +1650,35 @@
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
 
+/* The Encryption row's value, and the line of the bar in the composer's place, when this account's change turning encryption on failed at the server. */
+"encryptionChangeFailed" = "Couldn't turn on encryption.";
+
+/* The line under the Encryption row when turning encryption on failed: the conversation is held. */
+"encryptionChangeFailedLine" = "Nothing is sent until you try again or keep it unencrypted.";
+
+/* The button that sends a failed change turning encryption on again. */
+"encryptionChangeTryAgain" = "Try Again";
+
+/* The button that keeps the conversation unencrypted after turning encryption on failed: what is sent afterwards goes unencrypted; what was held stays not sent. */
+"encryptionChangeKeepUnencrypted" = "Keep Unencrypted";
+
+/* The line under a message held while turning encryption on failed and kept unencrypted. */
+"timelineNotSentKeptUnencrypted" = "Not sent. This conversation is not encrypted.";
+
+/* The line under a message the last check refused to send in clear in an encrypted conversation. */
+"timelineNotSentCouldNotEncrypt" = "Not sent. This conversation is encrypted and the message could not be encrypted.";
+
+/* The fix of a message held while turning encryption on failed and kept unencrypted: it asks first, then sends. */
+"timelineFixSendUnencrypted" = "Send…";
+
+/* The question before sending a message that was held while turning encryption on failed. */
+"sendUnencryptedQuestion" = "Send without encryption?";
+
+/* What sending a held message into an unencrypted conversation means. */
+"sendUnencryptedDetail" = "This conversation is not encrypted. The server and everyone in it can read this message.";
+
+/* The confirming button of the question before sending a held message without encryption. */
+"sendUnencryptedConfirm" = "Send";
 /* Title of the Server Administration page and its menu item, for a server administrator. */
 "serverAdminTitle" = "Server Administration";
 
@@ -3159,6 +3191,9 @@
 
 /* Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08). */
 "timelineSending" = "Sending…";
+
+/* The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted. */
+"timelineWaitingBehindNotSent" = "Waiting for the messages above that weren't sent. Send or delete them first.";
 
 /* Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08). */
 "timelineDelivered" = "Delivered";
@@ -6216,12 +6251,6 @@
 
 /* Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom. */
 "settingsShowLinkPreviewsHelp" = "Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it.";
-
-/* Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations. */
-"settingsEncryptedLinkPreviews" = "Also in encrypted conversations";
-
-/* Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares. */
-"settingsEncryptedLinkPreviewsHelp" = "Your server sees every link it previews, so with this on it learns the links in your encrypted messages.";
 
 /* Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews. */
 "settingsLinkPreviewsNotOffered" = "Your server doesn't offer link previews.";

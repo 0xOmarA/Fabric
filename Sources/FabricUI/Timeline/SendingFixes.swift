@@ -83,6 +83,12 @@ nonisolated package struct SendingFixes: Equatable {
             self.init(reasons: [L10n.timelineReasonIdentityUnconfirmed()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.encryptionUnsupported):
             self.init(reasons: [L10n.timelineReasonEncryption()], fixes: [], then: [.deleteUnsent] + copy)
+        case .failed(.keptUnencrypted):
+            // Held while turning encryption on failed, then kept unencrypted (DC 9.4): it goes only if the person sends it,
+            // asked first whether to send it unencrypted.
+            self.init(reasons: [L10n.timelineNotSentKeptUnencrypted()], fixes: [.sendUnencrypted], then: [.deleteUnsent] + copy)
+        case .failed(.couldNotEncrypt):
+            self.init(reasons: [L10n.timelineNotSentCouldNotEncrypt()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.notJoined), .failed(.targetGone):
             self.init(reasons: [L10n.timelineReasonLeft()], fixes: [], then: [.deleteUnsent] + copy)
         case .failed(.attachmentUnreadable):

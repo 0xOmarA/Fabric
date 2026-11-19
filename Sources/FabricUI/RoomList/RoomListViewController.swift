@@ -196,12 +196,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.target = self
         table.action = #selector(rowClicked(_:))
         table.setAccessibilityLabel(L10n.roomListLabel())
-        table.setAccessibilityCustomActions([
-            NSAccessibilityCustomAction(name: L10n.roomListUpdate()) { [weak self] in
-                self?.refreshOrder()
-                return true
-            }
-        ])
+        table.onUpdateOrder = { [weak self] in
+            self?.refreshOrder()
+        }
         table.onKeyboardFocus = { [weak self] focus in
             self?.policy.keyboard = focus
             self?.focusChanged()

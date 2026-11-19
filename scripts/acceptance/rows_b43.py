@@ -65,7 +65,8 @@ def in_thread(root: str, words: str) -> Dict[str, Any]:
 def b43(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    # Reading moves the count only for a person in front of the copy (`ReceiptGate`): a stand-in is (kit.py).
+    app = t.launch(agent=False, attention="attended")
     steps.sign_in(t, app, server, alice)
     tag = secrets.token_hex(2)
     other, name = f"Other room {tag}", f"The counted room {tag}"

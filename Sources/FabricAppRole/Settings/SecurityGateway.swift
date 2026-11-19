@@ -647,12 +647,19 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return .failed(.storage(.ownershipLost))
         }
         let ticket = runtime.importKeys(request)
-        switch await Self.outcome(of: ticket, in: runtime.keyImports) {
-        case .some(.imported(let counts)): return .completed(.imported(counts))
-        case .some(.failed(.file, _)): return .failed(.file)
-        case .some(.failed(.notAnIntactExport, _)): return .refused(.keyFileRejected)
-        case .some(.failed): return .failed(.internalFault)
-        case .none: return .timedOut
+        return Self.result(of: await Self.outcome(of: ticket, in: runtime.keyImports))
+    }
+
+    /// What an import's outcome tells the pane; nil while it did not end. An import that stopped after merging some
+    /// sessions says so with its counts (second audit F9): never "Something went wrong inside Fabric", which hid them.
+    package static func result(of outcome: KeyImportOutcome?) -> SecurityResult {
+        switch outcome {
+        case .some(.imported(let counts)): .completed(.imported(counts))
+        case .some(.failed(.file, let before)) where before == KeyImportCounts(): .failed(.file)
+        case .some(.failed(.file, let before)): .failed(.importStopped(.fileUnreadable, importedBefore: before))
+        case .some(.failed(.notAnIntactExport, _)): .refused(.keyFileRejected)
+        case .some(.failed(.fileChanged, let before)): .failed(.importStopped(.fileChanged, importedBefore: before))
+        case .none: .timedOut
         }
     }
 

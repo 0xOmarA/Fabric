@@ -74,7 +74,9 @@ struct UnreadScript {
     /// The counts the model expects, as shapes.
     func expectedShapes() -> ShapeSet {
         let expected = model.expected()
-        let total = expected.threads.filter { expected.followed.contains($0.key) }.values.reduce(expected.main) { $0.adding($1) }
+        // The room's total: the main timeline and, of every thread, the replies that mention the user (R18, as Slack counts
+        // a channel): a plain reply counts in no total, followed or not.
+        let total = expected.threads.values.filter { $0.highlight > 0 }.map(\.mentionsOnly).reduce(expected.main) { $0.adding($1) }
         return ShapeSet(
             total: total.shape, main: expected.main.shape, threads: expected.threads.mapValues(\.shape), threadCount: expected.threads.count)
     }
