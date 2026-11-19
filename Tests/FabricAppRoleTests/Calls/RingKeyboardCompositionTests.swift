@@ -115,10 +115,12 @@ struct RingKeyboardCompositionTests {
         let decline = try #require(windowMenu.items.first { $0.action == FabricMenuAction.declineCall.selector })
         let transport = open.scene.transport
         let engine = open.scene.callMedia.engine
-        let answerPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.answer/"
-        let hangupPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/"
+        let sendPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/"
+        let answerPrefix = sendPrefix + "m.call.answer/"
+        let hangupPrefix = sendPrefix + "m.call.hangup/"
         let heldHangup = { transport.heldKeys.first { $0.hasPrefix("\(HTTPMethod.put) \(hangupPrefix)") } }
         transport.answer(.put, pathPrefix: answerPrefix, status: 200, body: #"{"event_id":"$answer:fabric.test"}"#)
+        transport.answer(.put, pathPrefix: sendPrefix + "m.call.candidates/", status: 200, body: #"{"event_id":"$candidates:fabric.test"}"#)
         transport.hold(.put, under: hangupPrefix)
         await calls.registry.receive(
             try CallShellCompositionTests.aliceInvite(call: "first-call"), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
