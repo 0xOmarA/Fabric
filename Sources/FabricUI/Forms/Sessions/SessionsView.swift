@@ -27,6 +27,8 @@ nonisolated package enum SessionsCopy {
     package static let retry = "Try Again"
     /// Label of the new-name field.
     package static let nameField = "Session name"
+    /// Shown for a session without a name in the sign-out confirmation.
+    package static let unnamed = "Unnamed session"
     /// The rename sheet's title (3.24.3).
     package static let renameTitle = "Rename Device"
     /// The rename sheet's help line: a device's name reaches others (`device_management.md`, security considerations).
