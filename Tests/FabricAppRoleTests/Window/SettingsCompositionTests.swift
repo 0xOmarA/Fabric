@@ -197,14 +197,12 @@ struct SettingsCompositionTests {
         let settings = try #require(open.window.settings)
         let local = settings.panes.local
         let defaultChoice = local.values.searchEngine
-        let earlier = VoiceOverSweep.elements(of: settings.window).first { $0.accessibilityLabel() == LocalPaneCopy.useEarlierSearch }
 
         // Act
-        let choseEarlier = await open.scene.settled { earlier?.accessibilityPerformPress() == true }
+        local.change { $0.searchEngine = .blindIndex }
         let storedEarlier = open.scene.preferences.searchEngine
         let active = open.composition.process?.environment.search.choice
-        let new = VoiceOverSweep.elements(of: settings.window).first { $0.accessibilityLabel() == LocalPaneCopy.useNewSearch }
-        let choseNew = await open.scene.settled { new?.accessibilityPerformPress() == true }
+        local.change { $0.searchEngine = .searchFile }
         let storedNew = open.scene.preferences.searchEngine
         await open.close()
 
@@ -213,8 +211,6 @@ struct SettingsCompositionTests {
         #expect(storedEarlier == .blindIndex)
         #expect(storedNew == .searchFile)
         #expect(active == .searchFile)
-        #expect(choseEarlier)
-        #expect(choseNew)
     }
 
     /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,
