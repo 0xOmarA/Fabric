@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricUI
 
 /// The target of Find Next and Find Previous (Edit › Find) while the results page is open in the key window: they step
 /// its results (S20, O11) whatever text view has the focus, chosen with the mouse as ⌘G already does from the keyboard
