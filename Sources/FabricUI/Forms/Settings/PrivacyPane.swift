@@ -69,6 +69,13 @@ nonisolated package enum PrivacyCopy {
     package static let macUnverifiedNoVerifier = "This Mac isn't verified, and none of your other devices can verify it."
     /// Verify This Mac….
     package static let verifyMac = "Verify This Mac…"
+    /// This Mac's row while its encryption setup waits for the person: the server asked them to confirm it is them
+    /// (their password, or signing in again with single sign-on) before the setup's first upload.
+    package static let identitySetupNeedsYou = "Encryption setup needs you: your server asks you to confirm it's you."
+    /// The same, when the server asks for a way of confirming that Fabric cannot offer: no button.
+    package static let identitySetupNeedsUnsupported = "Encryption setup needs you, but your server asks for a way of confirming it's you that Fabric can't offer."
+    /// The button that answers it: the password sheet, or the single sign-on page, as the account signs in.
+    package static let continueIdentitySetup = "Continue…"
     /// Set Up Recovery….
     package static let setUpRecovery = "Set Up Recovery…"
     /// Recovery's line while this Mac keeps the key it made because the person has not confirmed they saved it.
@@ -335,6 +342,8 @@ struct PrivacyPane: View {
     let accountPicker: AnyView?
     /// The save and open panels of the key sheets.
     let chooser: any FileChoosing
+    /// The account whose stored member data can identify blocked people.
+    let avatars: (any RoomAvatarImages)?
 
     /// The pane.
     var body: some View {
@@ -361,7 +370,7 @@ struct PrivacyPane: View {
                             label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
                         add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
                     ) { id in
-                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil))
+                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil), avatars: avatars)
                     }
                     .padding(.bottom, 8)
                     if card == .failed {
@@ -440,21 +449,43 @@ struct PrivacyPane: View {
 private struct BlockedRow: View {
     /// The person.
     let person: BlockedPerson
+    /// Source for the blocked person's photo.
+    let avatars: (any RoomAvatarImages)?
 
     /// The row.
     var body: some View {
         HStack(spacing: 10) {
-            Image(
-                nsImage: ((try? UserId(person.userId)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
-            )
-            .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
-            .accessibilityHidden(true)
+            SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars).frame(width: 28, height: 28).accessibilityHidden(true)
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
             if person.name != nil {
                 PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The shared avatar view in a SwiftUI Settings row.
+struct SettingsPersonAvatar: NSViewRepresentable {
+    /// The person the row names.
+    let user: UserId?
+    /// The profile's known picture, when the row has one.
+    let photo: MxcUri?
+    /// The account's media source.
+    let avatars: (any RoomAvatarImages)?
+
+    /// Builds the same avatar as an AppKit row uses.
+    func makeNSView(context: Context) -> AvatarView {
+        AvatarView(side: 28, surface: .card)
+    }
+
+    /// Applies the row's identity and photo source.
+    func updateNSView(_ view: AvatarView, context: Context) {
+        if let user {
+            view.show(person: user, photo: photo, from: avatars)
+        } else {
+            view.show(.personNotKnown)
+        }
     }
 }
 
@@ -600,13 +631,23 @@ package enum EncryptionRows {
     /// This Mac's row. While this Mac publishes an identity it has not confirmed (the silent bootstrap after sign-in), the
     /// row says the identity is being set up, with the progress mark and no control (row K11): Create Identity would only
     /// wait for it, and what the identity state reads meanwhile is about to change. Past the bound
-    /// (`IdentityPublishing.overdue`) the row shows the identity state as it reads, with its control.
+    /// (`IdentityPublishing.overdue`) the row shows the identity state as it reads, with its control. While that setup
+    /// waits for the person's password or single sign-on (`IdentityPublishing.waitingForYou`), the row says so, with
+    /// Continue… when Fabric can answer what the server asks.
     package static func thisMac(_ overview: SecurityOverview?) -> EncryptionRow {
         guard let overview else {
             return EncryptionRow(line: SecurityPaneCopy.loading)
         }
         if overview.identityPublishing == .publishing {
             return EncryptionRow(line: SecurityPaneCopy.settingUpIdentity, busy: true)
+        }
+        if case .waitingForYou(let answerable) = overview.identityPublishing {
+            // The setup started after sign-in waits for the password or single sign-on the server asked for: Continue…
+            // answers it (Create Identity's action, which follows the waiting setup), offered only when Fabric can.
+            guard answerable else {
+                return EncryptionRow(line: PrivacyCopy.identitySetupNeedsUnsupported)
+            }
+            return EncryptionRow(line: PrivacyCopy.identitySetupNeedsYou, button: .action(PrivacyCopy.continueIdentitySetup, .bootstrapCrossSigning))
         }
         let reset = EncryptionControl.action(SecurityCopy.resetIdentity, .resetIdentity)
         switch overview.identity {
@@ -1120,7 +1161,10 @@ struct ResetBackupSheet: View {
 
 extension SettingsPaneViews {
     /// Privacy & Security for the chosen account, with the Account pop-up when two or more accounts are signed in.
-    package static func privacy(_ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing) -> AnyView {
-        AnyView(PrivacyPane(model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser))
+    package static func privacy(
+        _ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing, avatars: (any RoomAvatarImages)? = nil
+    ) -> AnyView {
+        AnyView(PrivacyPane(
+            model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser, avatars: avatars))
     }
 }

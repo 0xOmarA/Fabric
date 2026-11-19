@@ -141,6 +141,6 @@ struct MathsFallbackTests {
         #expect(string.hasPrefix("a\tx2\t\\hbox{z_1}"))
         #expect(!string.contains("x^2"))
         #expect(prepared.decorations.filter { $0.kind == .inlineCode }.count == 1)
-        #expect(code.rects.contains { abs($0.x - sourceRect.x) < 0.5 })
+        #expect(code.rects.contains { abs(sourceRect.x - $0.x - 4) < 0.5 })
     }
 }
