@@ -36,7 +36,7 @@ package enum PlainProjection {
                 GraphemeTruncation.truncate(oneLine(lines), to: notificationLimit)
             case .preview:
                 GraphemeTruncation.truncate(oneLine(Array(nonEmpty(lines).prefix(2))), to: previewLimit)
-            case .accessibility, .searchIndex, .export, .outgoingBody:
+            case .accessibility, .searchIndex, .searchResult, .export, .outgoingBody:
                 lines.joined(separator: "\n")
             }
         return UserText(text)
@@ -91,14 +91,14 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return switch purpose {
             case .export, .outgoingBody: inner.map { $0.isEmpty ? ">" : "> " + $0 }
             case .accessibility(let words): [words.quote] + inner
-            case .notification, .preview, .searchIndex: inner
+            case .notification, .preview, .searchIndex, .searchResult: inner
             }
         case .codeBlock(let language, let code):
             let codeLines = split(code.revealForDisplay())
             return switch purpose {
             case .export, .outgoingBody: ["```" + Self.fenceLabel(language)] + codeLines + ["```"]
             case .accessibility(let words): [words.codeBlock] + codeLines
-            case .notification, .preview, .searchIndex: codeLines
+            case .notification, .preview, .searchIndex, .searchResult: codeLines
             }
         case .list(let style, let items):
             return items.enumerated().flatMap { offset, item in listItem(item, style: style, offset: offset) }
@@ -142,7 +142,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
             }.ifEmpty([String(marker.dropLast())])
         case .accessibility(let words):
             return [words.listItem] + inner
-        case .notification, .preview, .searchIndex:
+        case .notification, .preview, .searchIndex, .searchResult:
             return inner
         }
     }
@@ -167,7 +167,17 @@ private struct LineRenderer<Names: MentionNameLookup> {
             }
             return visible.isEmpty ? target.url.rawValue : "\(visible) (\(target.url.rawValue))"
         case .mention(let target, let children, _):
-            return mention(target, visible: text(of: children))
+            let visible = text(of: children)
+            // The row draws the sender's words, then the message's pill: the label reads both (owner's decision,
+            // 2026-11-18), and the notification and the preview, which are the label's lines shortened, read the same.
+            // A lookup that knows no name for the message (no window's names) reads the words alone.
+            guard purpose.readsAsDrawn, MentionShape.of(target, words: MentionShape.words(of: children)) == .wordsAndPill else {
+                return mention(target, visible: visible)
+            }
+            guard case .known(let pill) = names.name(for: target) else {
+                return visible
+            }
+            return "\(visible), \(pill.revealForDisplay())"
         case .spoiler(let reason, let children):
             return switch purpose {
             case .notification(let words), .preview(let words): words.spoiler
@@ -176,7 +186,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
                 case .hidden: words.hiddenSpoiler
                 case .revealed: words.spoiler + ", " + text(of: children)
                 }
-            case .searchIndex, .export: text(of: children)
+            case .searchIndex, .searchResult, .export: text(of: children)
             case .outgoingBody: SpoilerFallback.text(for: reason)
             }
         case .inlineImage(_, _, .customEmote(.some(let title))) where purpose.isOutgoingBody:
@@ -197,13 +207,22 @@ private struct LineRenderer<Names: MentionNameLookup> {
         }
     }
 
-    /// A pill as text: the display name when known, else its link text, else its identifier; the search
-    /// index adds the identifier after a known name.
+    /// A pill as text: the display name when known. Else, where a person reads it (a notification, a preview, a
+    /// VoiceOver label, a search result), what the drawn pill reads: the identifier, never the text the sender wrapped
+    /// the link in (DESIGN.md "Pills"); the search index, an export and an outgoing body keep the link text, the index
+    /// with the identifier after it, as after a known name.
     private func mention(_ target: MentionTarget, visible: String) -> String {
         let identifier = Self.identifier(of: target)
         let fallback = visible.isEmpty ? identifier : visible
         guard case .known(let name) = names.name(for: target) else {
-            return purpose == .searchIndex && fallback != identifier ? "\(fallback) \(identifier)" : fallback
+            switch purpose {
+            case .notification, .preview, .accessibility, .searchResult:
+                return identifier
+            case .searchIndex:
+                return fallback != identifier ? "\(fallback) \(identifier)" : fallback
+            case .export, .outgoingBody:
+                return fallback
+            }
         }
         let displayName = name.revealForDisplay()
         return purpose == .searchIndex ? "\(displayName) \(identifier)" : displayName

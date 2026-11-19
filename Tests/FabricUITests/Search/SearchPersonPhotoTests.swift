@@ -13,6 +13,13 @@ struct SearchPersonPhotoTests {
     final class LateAvatars: RoomAvatarImages {
         /// The deliveries waiting, by the photo they asked for.
         private(set) var waiting: [(uri: MxcUri, deliver: (CGImage) -> Void)] = []
+        /// The pictures already available to the window.
+        var kept: [MxcUri: CGImage] = [:]
+
+        /// Returns an already decoded picture.
+        func keptPhoto(_ uri: MxcUri) -> CGImage? {
+            kept[uri]
+        }
 
         /// Records the subscription; delivers nothing yet.
         func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {

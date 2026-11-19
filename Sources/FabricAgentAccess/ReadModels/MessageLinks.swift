@@ -69,9 +69,9 @@ enum MessageLink {
     }
 }
 
-/// What `get_message` reads of the store before it reads or asks for a linked message (agent access 15.18): the room an
-/// address names, from the addresses the account's own rooms publish and never from a server; whether the store holds
-/// the event in that room; whether the room is encrypted; and whether the account ignores a sender.
+/// What `get_message` reads of the store before it reads or asks for a linked message (agent access 15.18): whether the
+/// store holds the event in the room; whether the room is encrypted; and whether the account ignores a sender. The room
+/// an address names comes from the grant's resolver, which reads it from the store alone.
 package struct LinkedMessageFacts: AgentReadable {
     /// The account's readers, migrations and the grant's room filter.
     private let scope: AccountReadScope
@@ -79,14 +79,6 @@ package struct LinkedMessageFacts: AgentReadable {
     /// The facts over `scope`.
     package init(scope: AccountReadScope) {
         self.scope = scope
-    }
-
-    /// The one room the store holds whose `m.room.canonical_alias` publishes `alias` (`KnownRoomAddresses`), `nil` for
-    /// none or for several: a link's address is never looked up on a server, so a program's link cannot make one hear
-    /// of it.
-    package func room(publishing alias: RoomAlias) async throws(StoreFailure) -> RoomId? {
-        let rooms = try await scope.readers.read { snapshot throws(StoreFailure) in try KnownRoomAddresses.rooms(publishing: alias, in: snapshot) }.value
-        return rooms.count == 1 ? rooms.first : nil
     }
 
     /// Whether the store holds `event` as an event of `room` (shown or not), and whether `room` is encrypted.

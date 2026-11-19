@@ -109,7 +109,7 @@ extension OwnerParts {
                 stop.retrySoon()
                 drainRecoveries.request()
                 drainWakeups.publish(())
-            case .path(.unsatisfied), .credentials:
+            case .path(.unsatisfied), .credentials, .retryNow:
                 break
             }
         }

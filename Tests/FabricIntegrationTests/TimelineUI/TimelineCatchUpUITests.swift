@@ -97,7 +97,7 @@ enum CatchUpUIRun {
     /// messages unfetched).
     static func run(fixture: HistoryFixture, room: RoomId) async throws -> CatchUpObservation {
         let harness = TimelineUIHarness(
-            readers: fixture.readers, feed: fixture.feed, pagination: fixture.controller, account: fixture.net.account, me: fixture.alice, room: room)
+            readers: fixture.readers, feed: fixture.feed, pagination: PaginationSource(fixture.controller), account: fixture.net.account, me: fixture.alice, room: room)
         defer { harness.close() }
         await harness.run { !harness.shownEvents.isEmpty && harness.scheduler.state == .paused }
         let first = shown(harness)

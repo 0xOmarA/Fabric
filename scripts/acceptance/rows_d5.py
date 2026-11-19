@@ -466,7 +466,8 @@ def d5_steps(t: Row) -> None:
 
     # Secret storage: Set Up Recovery…, the key shown once, judged against the server's account data.
     open_encryption(t, app)
-    press_titled(t, app, "Set Up Recovery…", 120, role="AXButton")
+    # Settings' own button: the window's foot may show one of the same name, which opens its sheet over the main window.
+    press_titled(t, app, "Set Up Recovery…", 120, role="AXButton", within="settings")
     t.wait("the Set up recovery sheet", lambda: sheet_path(app), 30)
     t.check(steps.shows_anywhere(app, "Set up recovery") and steps.shows_anywhere(app, "Make a recovery key for me"),
             "Set Up Recovery… opened the sheet “Set up recovery” offering “Make a recovery key for me”")

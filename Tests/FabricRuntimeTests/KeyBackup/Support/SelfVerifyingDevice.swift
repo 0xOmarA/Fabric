@@ -1,4 +1,3 @@
-import FabricAPI
 import FabricCore
 import FabricCrypto
 @testable import FabricE2EE
@@ -12,9 +11,8 @@ import FabricWork
 
 /// A new device of `@alice:fabric.test` that verifies itself with her trusted device `OLDDEV` through EI's production
 /// verification service (EI 1.24), over a store that has never read the server's backup version (EI 1.27): its Olm
-/// account, Alice's published identity with `OLDDEV` cross-signed, the service with the to-device outbox, and the
-/// production `m.secret.send` consumer. Nothing runs the intents the service creates; the test reads the queued
-/// to-device messages back and answers them as `OLDDEV` would.
+/// account, Alice's published identity with `OLDDEV` cross-signed, and the service with the to-device outbox.
+/// The tests read the queued to-device messages without sending them.
 struct SelfVerifyingDevice {
     /// The trusted device.
     static let trustedDevice = try! DeviceId("OLDDEV")
@@ -27,8 +25,6 @@ struct SelfVerifyingDevice {
     let identity: UnitCrossSigning
     /// The service under test.
     let service: VerificationService
-    /// The consumer of `m.secret.send` the account's ingest runs.
-    let consumer: VerificationToDeviceConsumer
 
     /// A fresh device with its Olm account, Alice's identity published and `OLDDEV` listed and cross-signed.
     static func make() async throws -> SelfVerifyingDevice {
@@ -50,8 +46,7 @@ struct SelfVerifyingDevice {
                 time: time.timeSource),
             kinds: core.kinds)
         let service = VerificationService(device: own, creator: core.creator, clock: clock, room: UnavailableRoomTransport(), release: release)
-        let consumer = VerificationToDeviceConsumer(service: service, receipt: SecretReceipt(device: own, creator: core.creator))
-        return SelfVerifyingDevice(core: core, identity: identity, service: service, consumer: consumer)
+        return SelfVerifyingDevice(core: core, identity: identity, service: service)
     }
 
     /// Verifies this device with `OLDDEV` by QR (spec "QR codes" mode 0x01): this device asks `OLDDEV`, which answers ready
@@ -94,34 +89,6 @@ struct SelfVerifyingDevice {
         }
     }
 
-    /// `OLDDEV` answers request `requestId` with `key`, Olm-encrypted, as the account's ingest hands the event over.
-    func receiveBackupKey(_ key: BackupPrivateKey, answering requestId: String) async throws {
-        let secret = String(decoding: ConstantTime.encodeBase64(key.key.secret).revealedForTest, as: UTF8.self)
-        let event = IngestedToDevice(
-            type: try EventType("m.secret.send"), sender: core.own.user, content: SecretSendContent(requestId: requestId, secret: secret).jsonValue(),
-            channel: .olm(
-                .device(Self.trustedDevice, curve25519: try Curve25519PrivateKey.generate().publicKey, ed25519: try Ed25519PrivateKey.generate().publicKey)))
-        let consumer = consumer
-        try await core.write { txn throws(StoreFailure) in try consumer.consume(event, in: &txn) }
-    }
-
-    /// The production version read lands with `answer`.
-    func versionReadLands(_ answer: BackupVersionAnswer) async throws {
-        let kind = ReadBackupVersionKind(device: core.own, sender: UnreachableServer())
-        _ = try await core.write { txn throws(StoreFailure) in try kind.record(.read, answer, ReadBackupVersionPayload(), in: &txn) }
-    }
-
-    /// The held backup key's source, when one is held, and the version's trust.
-    func backup() async throws -> HeldBackupKey {
-        try await core.read { snapshot throws(StoreFailure) in
-            var source: KeySource?
-            if case .found(let held) = try PrivateKeyStore.key(.backupDecryption, in: snapshot) {
-                source = held.source
-            }
-            return HeldBackupKey(source: source, trust: try BackupStateStore.current(in: snapshot).trust)
-        }
-    }
-
     /// The flow's phase.
     func phase(_ id: FlowID) async throws -> VerificationPhase? {
         let reader = VerificationFlowReader(device: core.own)
@@ -145,14 +112,6 @@ struct SelfVerifyingDevice {
         let secret: [UInt8] = [0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58]
         return Array("MATRIX".utf8) + [0x02, 0x01] + length + flow + identity.master.publicKey.bytes + ownKey.bytes + secret
     }
-}
-
-/// The held backup key's source and the version's trust.
-struct HeldBackupKey: Sendable, Equatable {
-    /// Where the held key came from; nil when none is held.
-    let source: KeySource?
-    /// The version's trust.
-    let trust: BackupTrustCode
 }
 
 /// Why the device could not act.

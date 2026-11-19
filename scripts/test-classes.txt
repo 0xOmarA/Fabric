@@ -40,6 +40,7 @@ FabricMCPTests                           unit
 FabricMediaTests                         unit
 FabricNetTests                           unit
 FabricNotifyTests                        unit
+FabricOrderingTests                      unit
 FabricPlatformTests                      unit
 FabricPresentationTests                  unit
 FabricProtocolTests                      unit

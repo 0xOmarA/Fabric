@@ -1216,6 +1216,8 @@ package struct SettingsWindowParts {
     package let linkPreviewReach: () -> LinkPreviewReach
     /// The app-wide rows' values now.
     package let preferences: () -> SettingsPreferenceValues
+    /// Appearance › Theme's model (DESIGN.md 2.7.6), which the window's themes keep.
+    package let themes: ThemeSettingsModel
     /// Applies and keeps a change of the app-wide rows, from the values before it to the values after it: only the rows
     /// that changed are applied.
     package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
@@ -1232,7 +1234,7 @@ package struct SettingsWindowParts {
     /// The Settings window, which the panes' questions are asked on.
     package let settingsWindow: () -> NSWindow?
     /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
-    package var activityLinesOffered = false
+    package var activityLinesOffered = true
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.

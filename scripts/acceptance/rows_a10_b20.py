@@ -372,6 +372,21 @@ def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
                and event_id.encode() in r["body"] for r in proxy.seen(after))
 
 
+def message_reached(records: List[Dict[str, Any]], event_id: str, refreshed: List[str], replaced: str,
+                    refreshed_at: float, grace: float = 3.0) -> Optional[Dict[str, Any]]:
+    """The sync answer that brought `event_id` to the app across a refresh: one on a refreshed token that began after
+    the refresh, or the long poll the app began on the `replaced` token before the refresh (within `grace`), which the
+    server answers at its end. On 2026-11-19 a relaunch late in the agent's token's life (10.9 and 12.4 s, then 11.5 and
+    12.1 s with the relaunch held) put the app's 30 s poll across the refresh, and bob's message came in it 0.2 s after
+    he sent it; the next poll used the refreshed token. A request begun on the replaced token after the refresh is
+    judged by `stale_use`, never here."""
+    syncs = [r for r in records if r["path"].endswith("/sync") and r["status"] == 200 and event_id.encode() in r["body"]]
+    late = next((r for r in syncs if r["token"] in refreshed and r["at"] > refreshed_at), None)
+    if late is not None:
+        return late
+    return next((r for r in syncs if r["token"] == replaced and r["at"] <= refreshed_at + grace), None)
+
+
 def open_requests(proxy: TokenProxy, since: float) -> List[str]:
     """The requests that arrived after `since` and are not answered yet: start, method, path and token."""
     with proxy.lock:
@@ -603,9 +618,14 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     heard = f"bob after the refresh {secrets.token_hex(3)}"
     texts.append(heard)
     event = bob.send_text(t.room, heard)
-    t.wait("a sync answer with bob's message to the app's refreshed token",
-           lambda: any(synced(proxy, g["access"], event, refreshed["at"]) for g in proxy.grants("refresh", after=began)), 30)
-    t.note(f"the app's sync with a refreshed token received bob's {event}")
+    sent_bob = time.monotonic()
+    reached = t.wait("a sync answer with bob's message to the app, on its refreshed token or in the poll it began before "
+                     "the refresh", lambda: message_reached(proxy.seen(held["at"]), event,
+                                                            [g["access"] for g in proxy.grants("refresh", after=began)],
+                                                            held["access"], refreshed["at"]), 30)
+    how = ("a sync on its refreshed token" if reached["token"] != held["access"] else
+           f"the poll it began on the replaced token {reached['at'] - refreshed['at']:+.1f} s from the refresh")
+    t.note(f"the app received bob's {event} {max(0.0, reached['done'] - sent_bob):.1f} s after he sent it, in {how}")
     steps.wait_transcript_shows(t, app, name, heard, timeout=20)
     said = f"alice after the refresh {secrets.token_hex(3)}"
     texts.append(said)
