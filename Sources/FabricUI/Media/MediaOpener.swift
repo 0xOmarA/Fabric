@@ -1,6 +1,7 @@
 package import Foundation
 package import FabricMedia
 package import FabricPresentation
+internal import FabricAPI
 internal import FabricCore
 package import FabricProtocol
 
@@ -133,11 +134,14 @@ package struct MediaOpener: Sendable {
     private let files: any MediaFiles
     /// The mark every handed-out file carries.
     package let mark: ReceivedFileMark
+    /// Where the byte counts of an original's download come from, for the viewer's bar.
+    private let downloads: any DownloadProgressSource
 
-    /// An opener over `files` whose files carry `mark`.
-    package init(files: any MediaFiles, mark: ReceivedFileMark) {
+    /// An opener over `files` whose files carry `mark`, its downloads' byte counts read from `downloads`.
+    package init(files: any MediaFiles, mark: ReceivedFileMark, downloads: any DownloadProgressSource = NoDownloadProgress()) {
         self.files = files
         self.mark = mark
+        self.downloads = downloads
     }
 
     /// The local file of `entry`'s original for a viewer (Quick Look, the player): `open(_:)`, refusing web content
@@ -161,7 +165,19 @@ package struct MediaOpener: Sendable {
         case .undecryptable(let failure): throw .undecryptable(failure)
         }
         let subscription = await files.subscribe(request, for: MediaConsumer())
-        let cached = await settle(subscription, key: request.key, progress: progress)
+        // While the bytes arrive, their count goes to `progress` as a fraction of the size (C71): the repository names the
+        // transfer when it starts, and a follower reads the transfer's counts until the subscription settles.
+        let transfers = TrackedStream<TransferID>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let downloads = downloads
+        let cached: Result<CachedMedia, MediaOpenFailure> = await withTrackedTaskGroup(in: .current, of: Void.self) { group in
+            group.addTask("media.open.progress") {
+                await Self.follow(transfers.stream, in: downloads, progress: progress)
+            }
+            let settled = await settle(subscription, key: request.key, progress: progress, transfers: transfers.continuation)
+            transfers.continuation.finish()
+            group.cancelAll()
+            return settled
+        }
         await files.release(subscription)
         let media: CachedMedia
         switch cached {
@@ -198,7 +214,8 @@ package struct MediaOpener: Sendable {
     /// for the user is the user's request already, so the opener asks for its bytes the first time it reports
     /// waiting, which is the order the repository's state machine expects: the request follows the waiting state.
     private func settle(
-        _ subscription: MediaSubscription, key: MediaResourceKey, progress: @escaping @MainActor (MediaViewerProgress) -> Void
+        _ subscription: MediaSubscription, key: MediaResourceKey, progress: @escaping @MainActor (MediaViewerProgress) -> Void,
+        transfers: TrackedStream<TransferID>.Continuation
     ) async -> Result<CachedMedia, MediaOpenFailure> {
         var asked = false
         // Whether this open has seen the fetch move: a failure before it is one the repository kept from an earlier
@@ -223,10 +240,10 @@ package struct MediaOpener: Sendable {
             case .idle, .queued:
                 moved = true
                 progress(.waiting)
-            case .downloading:
+            case .downloading(let transfer):
                 moved = true
-                // The bytes' count is on the transfer coordinator's board, which the repository does not hand out yet.
                 progress(.downloading(nil))
+                _ = transfers.yield(transfer)
             case .verifying, .decoding:
                 moved = true
                 progress(.finishing)
@@ -235,5 +252,19 @@ package struct MediaOpener: Sendable {
             }
         }
         return .failure(.interrupted)
+    }
+
+    /// Follows the byte counts of the first transfer `transfers` names, handing each to `progress` as a fraction, until
+    /// cancelled; the repository names one transfer per original, so a later name is the same.
+    private static func follow(
+        _ transfers: TrackedStream<TransferID>, in downloads: any DownloadProgressSource,
+        progress: @escaping @MainActor (MediaViewerProgress) -> Void
+    ) async {
+        for await transfer in transfers {
+            await downloads.forwardReceivedBytes(of: transfer) { received, expected in
+                progress(downloadFraction(received: received, expected: expected))
+            }
+            return
+        }
     }
 }

@@ -94,9 +94,7 @@ static void awaitWarmUp(void *unused) {
         "test process: the font server did not answer the process's first font request in %ld s; the stack of the "
         "requesting thread:\n",
         seconds);
-    if (fabric_test_stall_dump(atomic_load(&requester), STDERR_FILENO, FabricFontStackMilliseconds) == 1) {
-        fabric_test_stall_write_images(STDERR_FILENO);
-    }
+    (void)fabric_test_stall_dump(atomic_load(&requester), STDERR_FILENO, FabricFontStackMilliseconds);
     (void)fabric_test_stall_dump_threads(STDERR_FILENO);
     _exit(70);
 }

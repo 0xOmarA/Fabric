@@ -51,7 +51,7 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
     case olderServer = "test_older_server"
     /// `test_upstream.py`: a connection the server turned away (refused or reset at its connect) asked again once another
     /// exchange with that server ends, failing at once as before when none is underway, and a virtual long poll's long
-    /// ask not counted as underway.
+    /// ask not counted as underway, and FIFO write admission shared across listeners to one upstream.
     case upstream = "test_upstream"
 
     /// The number of checks the module holds.
@@ -62,7 +62,7 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
         case .virtualLongPoll: 52
         case .refusal: 3
         case .olderServer: 6
-        case .upstream: 9
+        case .upstream: 10
         }
     }
 }

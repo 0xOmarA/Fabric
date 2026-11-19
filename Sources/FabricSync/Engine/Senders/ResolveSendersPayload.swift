@@ -41,6 +41,8 @@ package enum SenderProgress: Sendable, Hashable, JSONCodable {
     case members(MemberFetchPlan)
     /// `fetchSender` comes next.
     case sender(SenderFetchPlan)
+    /// A same-server nonmember mentioned in a synced message.
+    case localProfile(UserId)
 
     /// Decodes the tagged form.
     package init(json: JSONView) throws(JSONDecodingError) {
@@ -48,6 +50,7 @@ package enum SenderProgress: Sendable, Hashable, JSONCodable {
         switch (tagged.tag, tagged.parts.count) {
         case ("planning", 0): self = .planning
         case ("members", 1): self = .members(try MemberFetchPlan(json: tagged.parts[0]))
+        case ("localProfile", 1): self = .localProfile(try UserId(json: tagged.parts[0]))
         case ("sender", 1): self = .sender(try SenderFetchPlan(json: tagged.parts[0]))
         default: throw tagged.unknown()
         }
@@ -59,6 +62,7 @@ package enum SenderProgress: Sendable, Hashable, JSONCodable {
         case .planning: ["planning"]
         case .members(let plan): ["members", plan.jsonValue()]
         case .sender(let plan): ["sender", plan.jsonValue()]
+        case .localProfile(let user): ["localProfile", user.jsonValue()]
         }
     }
 }

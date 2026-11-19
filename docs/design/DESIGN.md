@@ -4574,9 +4574,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   room or its preview [S15]. A pill reads the person's or room's name as this
   Mac knows it, else its identifier, never the text the sender wrapped the link
   in. For a person in a shown row of whom the Mac holds nothing in that room,
-  the app asks the account's own homeserver once for their member state there
-  (never a profile) and the pill takes the name in place, without moving the
-  line. A link to a message is a pill too, reading "Message in" and its
+  the app can ask the account's own homeserver once for their member state
+  there. On receipt of a clear message in an unencrypted room, it can also ask
+  that server for a mentioned nonmember's name if their user ID belongs to that
+  server. Opening the conversation or searching never triggers a profile
+  lookup. A pill takes the name in place when it arrives. A link to a message is a pill too, reading "Message in" and its
   conversation's name (its address when no name is known); when its sender wrote
   words of their own over it, the words stay as ordinary link text that opens
   the message, and the pill follows them, so the true target is always on
@@ -10880,7 +10882,9 @@ This is the window's summary of the spec; the statements are the requirement.
 - Keyboard (S20, O11): ⌘F focuses the field; ⌥⌘F focuses it scoped to the open conversation. In the field: ↑ ↓ move in
   the panel, Return acts, Tab completes, Escape closes the panel and a second Escape clears the field. The results list is in the key-view loop; ↑ ↓ move
   through cards and rows and choose them; Return opens; ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous) choose the
-  next and previous result from anywhere in the window while results are open; Tab moves among field, the filter row's
+  next and previous listed message result from anywhere in the window while results are open. Find wraps at either end
+  of the list, scrolls the chosen result into view, and previews it without sending a receipt or moving the read marker.
+  Tab moves among field, the filter row's
   chips, the sort, the list and the card beside it; Space on a menu chip or the sort opens its menu or popover, and on
   a toggle switches it. ⌘1 to ⌘9 stay Go to Favourite (3.3). Slack starts a search with ⌘G and searches the conversation
   with ⌘F (Help: Shortcuts, documented); Fabric follows the Mac's Find keys (1.3).
@@ -10889,7 +10893,7 @@ This is the window's summary of the spec; the statements are the requirement.
   The results are a list with group headings; "25 results" is announced when the card opens, and the new count when a
   filter or the sort changes it. Filter chips are pop-up buttons that read their value ("From, Ava Chen"); the sort is a
   pop-up button. A message card reads context, sender, time, body, "4 replies", then "on server" where it applies. The
-  coverage note is static text read before the first result.
+  coverage note is static text read before the first result. Stepping announces the chosen card while VoiceOver runs.
 - Motion: the panel uses the system's presentation; the results card and the card beside it crossfade in over `quick`
   (0.15 s), instantly under Reduce Motion.
 
@@ -14979,7 +14983,9 @@ sheet, Get Sign-In Code… and the old session data row).
 - States: loading (two skeleton rows [C38 Empty, loading and locked states]); a read failure (3.21's idiom with Try Again under the card).
 
 Checks: renders of the list with This Mac, a verified phone and an unverified laptop, a selected row in a key and a
-non-key window (the same blue in both), light and dark; 3.24.3's checks for rename and sign-out.
+non-key window (the same blue in both), light and dark; 3.24.3's checks for rename and sign-out;
+`theSealShowsOnlyForADeviceTheAccountCrossSigned` (Settings › Devices against tuwunel: the seal on This Mac once its
+identity signed it, none on a phone that was never cross-signed); `devicesRowsCarryTheOldSessionNoteAndTheListingsSeal`.
 
 #### 3.14.14 Sign-In Code
 
@@ -19059,6 +19065,14 @@ Per-account sections (under the Account pop-up of 3.24 when two or more accounts
   default and the remove button delete the rule).
 - Other apps: 3.24.5.1 below.
 - A guest chosen: the guest line of 3.24 where "What to notify you about" would be.
+- A change that does not take effect: a push-rule change counts as made only once the server took it (each edit is
+  followed to the server's answer; a refusal keeps the server's code), a local one once the store took it. While a
+  change is in flight the rows wait; when it fails, or no answer comes within 30 seconds, the row shows the value read
+  back and the inline error line (2.11 part 1) says why under that row (under the conversation's row in its card, under
+  the keywords' area, under the banner for Turn Everything Back On), with Try Again, which makes the same change again.
+  Only a change the pane has no row for says so under the pane. A refused edit is taken off its rule's lane once read,
+  so the next change of the rule goes out. Checks: `aRefusedChangeIsSaidUnderItsRowAndTryAgainAppliesItAgain`;
+  `aRefusedRuleChangeIsSaidAndTheNextChangeOfTheRuleGoesOut`.
 
 ##### 3.24.5.1 Other apps
 

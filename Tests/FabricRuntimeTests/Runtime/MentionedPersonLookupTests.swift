@@ -6,9 +6,8 @@ import FabricTestScratchTesting
 import FabricTestTime
 import Testing
 
-/// The lookup of a mentioned person the store knows nothing of asks only the account's own homeserver, and only for
-/// the person's member state in the room (owner report R14; the lead's rule of 2026-11-18): a person of another server
-/// is never asked for by profile, which would have the account's server ask theirs because someone looked at a message.
+/// The lookup stays on the account's homeserver. A remote user may be read by room state, which requires no
+/// federation lookup. Even a queued profile lookup can only ask for a local user.
 @Suite(.scratchDirectory)
 struct MentionedPersonLookupTests {
     /// The room.
@@ -32,6 +31,24 @@ struct MentionedPersonLookupTests {
         #expect(!sender.targets.contains { $0.contains("/profile") })
         guard case .notMember = response else {
             Issue.record("the refusal is not kept as not a member: \(response)")
+            return
+        }
+    }
+
+    @Test func profileLookupRefusesARemoteUserEvenIfQueued() async throws {
+        // Arrange
+        let remote = try UserId("@remote:other.example")
+        let server = try ServerName("example.org")
+        let sender = AnsweringSearchSender(answer: .failure(.rejected(.unrecognized, status: 404)), receivedAt: ManualTimeSource().timeSource.continuousNow)
+        let kind = ResolveSendersKind(sender: sender, account: CompactionStore.account, ownServer: server)
+
+        // Act
+        let response = try await kind.runRemote(.fetchProfile, ResolveSendersPayload(room: Self.room, progress: .localProfile(remote)), trace: .random())
+
+        // Assert
+        #expect(sender.targets.isEmpty)
+        guard case .localProfile(nil) = response else {
+            Issue.record("a remote user returned a local profile")
             return
         }
     }

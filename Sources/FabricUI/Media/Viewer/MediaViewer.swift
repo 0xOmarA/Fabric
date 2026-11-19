@@ -37,6 +37,12 @@ package protocol MediaViewerSource: AnyObject {
     /// Whether Increase Contrast is on, which the controls' symbols and the opaque shapes' edge follow (DESIGN.md 2.6);
     /// offscreen no appearance reports it, so it is given as the field's `DisplayOptions` give it.
     var increasesContrast: Bool { get }
+    /// The viewer shows `item` now, or nothing once it closed: the window keeps the picture of the row that draws it while
+    /// it shows it (`TimelineMediaInterest.keep(_:)`), and lets it go after.
+    func showing(_ item: MediaViewerItem?)
+    /// A viewer-size picture of `item`, for a picture no row or tile draws, asked at the person's priority and handed to
+    /// `deliver` once decoded; nil when there is none to ask for. The viewer cancels it when it moves on.
+    func viewerPicture(of item: MediaViewerItem, deliver: @escaping @MainActor (CGImage) -> Void) -> ModelTask?
 }
 
 extension MediaViewerSource {
@@ -63,6 +69,14 @@ extension MediaViewerSource {
     /// The system's Reduce Transparency setting now.
     package var reducesTransparency: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    }
+
+    /// No row to keep.
+    package func showing(_ item: MediaViewerItem?) {}
+
+    /// No viewer-size picture.
+    package func viewerPicture(of item: MediaViewerItem, deliver: @escaping @MainActor (CGImage) -> Void) -> ModelTask? {
+        nil
     }
 
     /// The system's Increase Contrast setting now.
@@ -137,6 +151,8 @@ package final class MediaViewer {
     }
     /// Whether the viewer still shows.
     package private(set) var isShown = false
+    /// The viewer-size picture asked for the shown item while no row draws it.
+    private var lateView: ModelTask?
     /// What fades the viewer's views (`LayerFading`; tests record).
     private var fader: any MediaViewerFading = LayerFading()
     /// Hears the close, once.
@@ -363,12 +379,25 @@ package final class MediaViewer {
     private func showCurrent() {
         releasePlayer()
         let item = sequence.current
+        lateView?.cancel()
+        lateView = nil
+        source?.showing(item)
         view.transparency = source?.reducesTransparency == true ? .reduced : .standard
         view.contrast = source?.increasesContrast == true ? .increased : .standard
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
             hasNext: sequence.hasNext, avatars: avatars, room: room)
+        if !view.showsPicture {
+            // No row or tile draws it (a picture the viewer paged to): a viewer-size picture is asked for while the
+            // original comes, and shown unless the original came first.
+            lateView = source?.viewerPicture(of: item) { [weak self] image in
+                guard let self, self.isShown, self.sequence.current.id == item.id else {
+                    return
+                }
+                self.view.showLatePreview(image)
+            }
+        }
         load()
     }
 
@@ -639,6 +668,9 @@ package final class MediaViewer {
             return
         }
         isShown = false
+        lateView?.cancel()
+        lateView = nil
+        source?.showing(nil)
         restoreCloseTitle()
         loading?.cancel()
         loading = nil

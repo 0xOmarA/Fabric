@@ -1,9 +1,11 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -120,5 +122,55 @@ struct ThreadCardFramesCompositionTests {
 
         // Assert
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") || $0.hasSuffix("no card") }, "\(frames)")
+    }
+
+    /// The old header, rows and composer stay together while the next root is held. Releasing only that root opens
+    /// the new card immediately. Its reply is added after the separate history request completes.
+    @Test func switchingThreadsWaitsForTheRootAndShowsItBeforeTheReplies() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 3, streaming: true)
+        let room = open.rooms[0]
+        let root = try EventId("$next:fabric.test")
+        let reply = try EventId("$next-reply:fabric.test")
+        let rootPath = "/_matrix/client/v3/rooms/\(room.rawValue)/event/\(root.rawValue)"
+        let repliesPath = "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(root.rawValue)"
+        open.scene.transport.hold(.get, rootPath)
+        open.scene.transport.hold(.get, repliesPath)
+        await open.waitUntilOwned()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 4)
+        let window = open.window
+        let oldRows = window.threadCard.timeline.displayed.map(\.id)
+        let oldComposer = try #require(window.threadCard.composer)
+
+        // Act
+        window.openThread(root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.scene.settle { open.scene.transport.count(.get, rootPath) == 1 }
+        await open.scene.time.advance(by: .seconds(1))
+        let keptCard = window.split.isRightCardShown && window.threadCard.content?.root == ThreadCardCompositionTests.root
+        let keptRows = window.threadCard.timeline.displayed.map(\.id)
+        let keptComposer = window.threadCard.composer === oldComposer
+        let rootEvent = #"{"event_id":"\#(root.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.text","body":"Another thread"}}"#
+        open.scene.transport.answerOnce(.get, rootPath, status: 200, body: rootEvent)
+        await open.scene.settle { window.threadCard.content?.root == root }
+        let first = Self.frame(of: window)
+        let firstRows = window.threadCard.timeline.displayed.map(\.id)
+        let newComposer = window.threadCard.composer.map { $0 !== oldComposer } == true
+        await open.scene.settle { open.scene.transport.count(.get, repliesPath) == 1 }
+        let historyRequests = open.scene.transport.count(.get, repliesPath)
+        let history = #"{"chunk":[{"event_id":"\#(reply.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000400000,"content":{"msgtype":"m.text","body":"A reply","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}}]}"#
+        open.scene.transport.answerOnce(.get, repliesPath, status: 200, body: history)
+        await open.scene.settle { window.threadCard.timeline.displayed.contains { $0.shownEvent == reply } }
+        let finalRows = window.threadCard.timeline.displayed.compactMap(\.shownEvent)
+        await open.close()
+
+        // Assert
+        #expect(keptCard)
+        #expect(keptRows == oldRows)
+        #expect(keptComposer)
+        #expect(newComposer)
+        #expect(first.hasSuffix("card with its header and 1 rows"), "\(first)")
+        #expect(firstRows == [.item(.event(root))])
+        #expect(historyRequests == 1)
+        #expect(finalRows == [root, reply])
     }
 }

@@ -113,7 +113,7 @@ struct AccountLeavingCompositionTests {
         let room = open.rooms[0]
         try await open.showRoomWithRows(room)
         window.openThread(Self.root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
-        await open.scene.settle { window.threadCard.composer != nil }
+        await open.scene.settle { window.threadCard.composer != nil && window.split.isRightCardShown }
         let main = try await MentionSuggestionCompositionTests.type("@Ali", in: open)
         let thread = try #require(window.threadCard.composer)
         thread.textView.insertText("@Ali", replacementRange: NSRange(location: NSNotFound, length: 0))
