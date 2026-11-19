@@ -111,7 +111,7 @@ struct ConversationPromptsCompositionTests {
 
         // Act
         window.navigate(to: .room(open.account.key, .room(open.rooms[1]), via: []))
-        await open.scene.settle { window.header.content?.conversation == open.rooms[1].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
         let openAfterMove = sheet.isOpen
         sheet.answer(.confirmed)
         _ = await open.scene.rest()

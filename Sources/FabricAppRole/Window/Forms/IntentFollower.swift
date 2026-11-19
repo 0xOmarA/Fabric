@@ -504,7 +504,9 @@ package enum HeldActChoice: Sendable, Equatable {
 /// Try Again and Delete of a room act held for want of a connection (DESIGN 3.12.3), written by the account's owner as
 /// `FailedIntentDismissal` writes: only an intent still held is touched. Try Again reopens it (`IntentControl.reopen`, its
 /// hour starting again when the engine next looks); Delete removes it (`IntentControl.dismiss`), so it is never done.
-/// While another process owns the account the answer is logged and the act stays held.
+/// Delete of an act still waiting behind something of its room not sent takes it back (`IntentControl.withdraw`, which
+/// removes only a pending intent with a live one ahead of it). While another process owns the account the answer is
+/// logged and the act stays.
 nonisolated package struct HeldActAnswers: Sendable {
     /// The account's owner, when this process owns it.
     private let owner: OwnerAccess
@@ -523,7 +525,14 @@ nonisolated package struct HeldActAnswers: Sendable {
         let control = IntentControl(kinds: runtime.kinds)
         do throws(OwnerWriteFailure) {
             try await owner.write { txn throws(StoreFailure) in
-                guard case .found(let header) = try IntentRecords.header(of: intent, in: txn), OutgoingHeld.isHeld(header) else {
+                guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
+                    return
+                }
+                guard OutgoingHeld.isHeld(header) else {
+                    // A room act still waiting behind something not sent: Delete takes it back while it is pending.
+                    if case .drop = choice, header.state == .pending {
+                        _ = try control.withdraw(intent, in: &txn)
+                    }
                     return
                 }
                 switch choice {

@@ -294,6 +294,25 @@ struct SearchPageViewTests {
         #expect(written == .with)
     }
 
+    /// The real window's check (2026-11-19: Find Next changed nothing an assistive application could read). Mistake: the
+    /// chosen result only drawn, never the selected cell VoiceOver reads, or the one chosen before left selected.
+    @Test func theChosenResultIsTheSelectedCellForVoiceOver() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+
+        // Act
+        page.step(1)
+        let first = page.cards.map { $0.isAccessibilitySelected() }
+        page.step(1)
+        let second = page.cards.map { $0.isAccessibilitySelected() }
+
+        // Assert
+        #expect(Array(first.prefix(2)) == [true, false])
+        #expect(Array(second.prefix(2)) == [false, true])
+        #expect(second.filter { $0 }.count == 1)
+    }
+
     /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
     @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
         // Arrange
