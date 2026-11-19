@@ -30,7 +30,7 @@ package final class RefusedSettingEdits {
     /// Removes a refused edit once said.
     private let dismissal: FailedIntentDismissal
     /// The reads.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The refused edits already said.
     private var said: Set<IntentID> = []
     /// Whether `start()` ran.
@@ -49,6 +49,7 @@ package final class RefusedSettingEdits {
         self.feed = feed
         self.followed = followed
         self.dismissal = dismissal
+        tasks = ModelTasks(census: feed.census)
     }
 
     /// Reads the refused edits now and at every commit; calling it again changes nothing.
@@ -86,6 +87,7 @@ package final class RefusedSettingEdits {
             return
         }
         for edit in read where !said.contains(edit.intent) && !followed.contains(edit.intent) {
+            guard !Task.isCancelled else { return }
             said.insert(edit.intent)
             refused(RefusedChange(edit))
             await dismissal.dismiss(edit.intent)
@@ -106,9 +108,9 @@ nonisolated package final class FollowedEdits: Sendable {
     /// The intents followed.
     private let intents = Mutex<Set<IntentID>>([])
     /// Wakes the footer when a pane leaves a change whose refusal may already be in the store.
-    private let releaseEvents = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    private let releaseEvents = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     /// A wake to look for refused edits again.
-    package var releases: AsyncStream<Void> { releaseEvents.stream }
+    var releases: TrackedStream<Void> { releaseEvents.stream }
 
     /// None followed.
     package init() {}
