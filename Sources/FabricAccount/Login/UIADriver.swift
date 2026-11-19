@@ -1,5 +1,6 @@
 internal import FabricAPI
 internal import FabricCore
+internal import Foundation
 
 /// Runs one protected request of a sign-in flow through the UIA engine (EI 1.9): registration and login-token
 /// generation, which the user waits for in the sign-in sheet, so no intent parks them.
