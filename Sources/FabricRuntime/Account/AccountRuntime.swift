@@ -25,7 +25,9 @@ internal import os
 /// Teardown (`requestTeardown`), in order: the sync engine's stop (a yield finishes a response that is receiving
 /// bytes and cancels a request that has none; `terminating`, `loggingOut` and `fenced` cancel it), the lease's
 /// attachments end (`leaseScoped`) as soon as the run sees the request, then at most 5 s for an in-flight token
-/// refresh to commit (EI 1.10), then the reconciler's loop stops together with the background work (the intent
+/// refresh to commit (EI 1.10), for a retirement at most 5 s for the intent engine's requests already on the wire to
+/// record their answers, no request starting meanwhile (EI 1.34), then the reconciler's loop stops together with the
+/// background work (the intent
 /// engine, the job drain and the app's bootstrap finish the step or chunk in hand and start nothing, so a catch-up's
 /// backlog never delays the last pass: backbone 3.3, 9.1), then the reconciler's last pass bounded at 1 s (skipped
 /// for `loggingOut` and a fenced writer, PN 1.8.5; a `loggingOut` yield waits instead, within the same bound, until
@@ -41,6 +43,9 @@ internal import os
 package actor AccountRuntime {
     /// How long the teardown waits for an in-flight token refresh (EI 1.10).
     package static let refreshSettleBound: Duration = .seconds(5)
+    /// How long a retirement's teardown lets the intent engine's requests already on the wire record their answers
+    /// (EI 1.34): a session-ending operation's 2xx can arrive just after another request had the device's end recorded.
+    package static let wireSettleBound: Duration = .seconds(5)
 
     /// The account.
     package nonisolated let account: AccountKey
@@ -424,6 +429,9 @@ package actor AccountRuntime {
                 }
             }
             await settleRefresh()
+            if case .retired = request.reason {
+                await settleRequestsOnTheWire()
+            }
             reconcilerStop.notify()
             workStop.notify()
             while !reconcilerEnded, let end = await group.next() {

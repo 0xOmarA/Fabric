@@ -134,11 +134,13 @@ extension RegistryJournalRunner: LogoutJournalEntry {
 /// through the sheet); when it succeeded the account enters the journal, whose steps then run in either process.
 ///
 /// The success itself may never be recorded (EI 1.34): the server's 2xx kills the token the request carried, so an
-/// owner that yields, or a store the coordinator retires on the dead token, between the response and the recording
-/// transaction leaves the intent pending, and its resend in the next owner finds the token dead and parks
-/// `signedOut`. So while the operation runs, the departure also watches the registry, and when the session ended it
+/// owner that yields between the response and the recording transaction leaves the intent pending, and its resend in
+/// the next owner finds the token dead and parks `signedOut`. (A retirement on the dead token first lets the requests
+/// already on the wire record their answers, within `AccountRuntime.wireSettleBound`.) So while the operation runs, the departure also watches the registry, and when the session ended it
 /// asks how far the operation got (the runner, cancelled, answers from the intent's row read after the session
-/// ended). The server destroying this device (`retired(.deviceRevoked)`) or the account entering the journal counts
+/// ended). A run whose request is out when the server destroys the device or the journal is entered is first given
+/// `answerGrace` to answer by itself: its success is what ended the session, and the owner records it in the
+/// transaction after the response, which can come after another request had the end recorded. The server destroying this device (`retired(.deviceRevoked)`) or the account entering the journal counts
 /// as the departure only when a request that can take effect may have left: the intent heads its lane with a request
 /// the engine may have sent, or it ended in a way that follows a send (a park for something other than the user, a
 /// failure other than the server's refusal, an unreadable store). Such a departure is `journalEnteredUnconfirmed`:
@@ -161,7 +163,7 @@ extension RegistryJournalRunner: LogoutJournalEntry {
 /// already ended while it was queued or parked (the outcome sheet's Cancel Request).
 ///
 /// ```swift
-/// let departure = AccountDeparture(account: account, runner: operations, journal: process.journal, session: watch)
+/// let departure = AccountDeparture(account: account, runner: operations, journal: process.journal, session: watch, time: time)
 /// switch await departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: sheet) {
 /// case .journalEntered: close()
 /// case .journalEnteredUnconfirmed: showUnconfirmed()
@@ -179,16 +181,25 @@ package final class AccountDeparture: Sendable {
     private let journal: any LogoutJournalEntry
     /// Whether this device's session still exists.
     private let session: any SessionWatch
+    /// The process's clocks, on which a run whose request is out is given `answerGrace` to answer after the session
+    /// ended.
+    private let time: TimeSource
     /// The current or last run and the user's cancel of it.
     private let state = Mutex(DepartureState.idle)
 
-    /// The departure of `account`, running its operation through `runner`, watching its session through `session` and
-    /// entering `journal`.
-    package init(account: AccountKey, runner: any DepartureRunner, journal: any LogoutJournalEntry, session: any SessionWatch) {
+    /// How long a run whose request is out may still answer once the session ended as its own success ends it: the
+    /// owner records the success in the transaction after the response, which a loaded Mac can delay by seconds, while
+    /// another request carrying the dead token already had the session's end recorded in the registry.
+    package static let answerGrace = Duration.seconds(15)
+
+    /// The departure of `account`, running its operation through `runner`, watching its session through `session`,
+    /// entering `journal` and timing on `time`.
+    package init(account: AccountKey, runner: any DepartureRunner, journal: any LogoutJournalEntry, session: any SessionWatch, time: TimeSource) {
         self.account = account
         self.runner = runner
         self.journal = journal
         self.session = session
+        self.time = time
     }
 
     /// Where the current run stands, or the last one stood (`notWritten` before any run).
@@ -392,13 +403,16 @@ package final class AccountDeparture: Sendable {
 
     /// The operation's end and the session's standing then. When the session ends first the runner is cancelled and
     /// its answer awaited: it reads the intent after the session ended, so a request it reports as not sent was not
-    /// sent before the end either. When the runner ends first the session is read again.
+    /// sent before the end either. A run whose request is out when the session ends as its success would end it is
+    /// first given `answerGrace` to answer by itself, so a success recorded just after the end is confirmed. When the
+    /// runner ends first the session is read again.
     private func race<Operation: SessionEndingOperation>(
         _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
     ) async -> DepartureRun {
         let runner = runner
         let session = session
         let account = account
+        let time = time
         return await withTrackedTaskGroup(in: .current, of: DepartureRace.self) { group in
             group.addTask("departure.operation") {
                 .operation(await runner.run(operation, ticket: ticket, responder: responder, progress: progress))
@@ -415,6 +429,19 @@ package final class AccountDeparture: Sendable {
                     return DepartureRun(end: run.end, session: .ended(ended), receipt: run.receipt)
                 case .sessionEnded(let end?):
                     ended = end
+                    // An end the operation's own success makes, while its request is out: the success kills the token, so
+                    // another request may have had the end recorded before the owner records the success. The run's
+                    // own answer confirms it however the two arrive, so it is awaited for `answerGrace`; a success that
+                    // is never recorded (EI 1.34) is then cancelled and answers how far its request got.
+                    guard end.isDeparture, self.progress == .inFlight else {
+                        group.cancelAll()
+                        continue
+                    }
+                    group.addTask("departure.answerGrace") {
+                        try? await time.continuous.sleep(for: Self.answerGrace)
+                        return .graceEnded
+                    }
+                case .graceEnded:
                     group.cancelAll()
                 case .sessionEnded(.none):
                     continue
@@ -447,6 +474,8 @@ private enum DepartureRace: Sendable {
     case operation(TicketedRun)
     /// The registry showed the session ended; none when the watch was cancelled first.
     case sessionEnded(DeviceSessionEnd?)
+    /// The run whose request was out when the session ended had `answerGrace` to answer (or the wait was cancelled).
+    case graceEnded
 }
 
 /// How a departure's operation ended, and where the session stood then.
