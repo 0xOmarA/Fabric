@@ -317,8 +317,47 @@ struct KeySharingTests {
         #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == claims)
     }
 
+    /// The own list's state is being read again (`device_lists.changed` named the own user, as when another device reset
+    /// the identity or signed a device out) when a request of the trusted device arrives: nothing is answered until the
+    /// list's answer is applied, and then the request is answered from it (the audit's S-2: before, it was answered at
+    /// once, from the list as it was).
+    @Test func aRequestWaitsWhileTheOwnListIsReadAgain() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices()
+        let initial = try Megolm.newOutbound()
+        let bob = try UserId("@bob:fabric.test")
+        _ = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
+        let held = try MegolmSessionIdText.of(initial)
+        let own = unit.unit.own.user
+        try await unit.write { txn throws(StoreFailure) in _ = try TrackedUserStore.markDirty(own, nid: try txn.intern(own), in: &txn) }
+        _ = try await DecryptionServiceTests.applyToDevice(
+            [Self.incoming(from: own, device: "TRUSTED", id: "r1", session: held.rawValue, room: unit.room)], in: unit)
+        let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
+        let toDevice = try await unit.unit.intents(of: SendToDeviceKind.id)
+
+        // Act
+        let whileRead = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        try await Self.ownListAnswered(in: unit)
+        let planned = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let plan) = planned else {
+            Issue.record("the request stayed unanswered after the own list was read")
+            return
+        }
+        let output = try await job.compute(plan)
+        let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
+
+        // Assert
+        guard case .drained = whileRead else {
+            Issue.record("a request was answerable while the own list was being read again")
+            return
+        }
+        #expect(outcome == .progressed(processed: 1))
+        #expect(try await unit.read { txn throws(StoreFailure) in try IncomingRequestStore.count(in: .answered, in: txn) } == 1)
+        #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == toDevice + 1)
+    }
+
     /// A unit store whose own user has a cross-signed device `TRUSTED` and an unsigned device `UNTRUSTED`, with the
-    /// identity's master key verified by this device unless `masterVerified` is false.
+    /// identity's master key verified by this device unless `masterVerified` is false, and the own list answered.
     static func ownDevices(masterVerified: Bool = true) async throws -> DecryptionUnit {
         let unit = try await DecryptionUnit.make()
         let identity = try UnitCrossSigning.create(for: unit.unit.own.user)
@@ -331,7 +370,19 @@ struct KeySharingTests {
                 try identity.markVerifiedHere(in: &txn)
             }
         }
+        try await ownListAnswered(in: unit)
         return unit
+    }
+
+    /// Records the own user's list as answered now (`fresh`), as an applied `/keys/query` leaves it.
+    static func ownListAnswered(in unit: DecryptionUnit) async throws {
+        let own = unit.unit.own.user
+        try await unit.write { txn throws(StoreFailure) in
+            _ = try TrackedUserStore.track(own, nid: try txn.intern(own), in: &txn)
+            for query in try TrackedUserStore.pendingQueries(limit: 10, in: txn) where query.user == own {
+                _ = try TrackedUserStore.recordQueried(query, validation: .never, in: &txn)
+            }
+        }
     }
 
     /// Records an undecryptable event of a new session from `@bob`, which opens a key request.

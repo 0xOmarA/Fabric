@@ -1009,7 +1009,8 @@ package final class SearchPanelRowView: NSView {
             text = plain(conversation.name)
         case .conversation(let conversation, let query):
             conversationLead(conversation)
-            text = SearchMarking.marked(conversation.name, marks: [query], attributes: [.font: regular], bold: regular)
+            text = SearchMarking.conversationName(
+                conversation, query: query, attributes: [.font: regular], bold: regular, addressColour: FabricColor.color(.metaText))
         case .address(.openLink(let link)):
             glyph.image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
             text = plain(SearchWords.goTo(link))

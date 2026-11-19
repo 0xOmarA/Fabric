@@ -169,6 +169,28 @@ package actor Timeline {
         try await move(by: duration, asleep: true)
     }
 
+    /// The earliest deadline of any running host or listener as the last settle read them, and whose it is; `nil` when
+    /// nothing anywhere is due. A wait whose condition needs another member's time to pass (the background part's
+    /// hand-over of an account, a long poll's end on its listener's clock) moves to it, not only to its own host's.
+    package var nextDue: TimelineDue? {
+        dues.min { $0.after < $1.after }
+    }
+
+    /// Every running host's and listener's next deadline as the last settle read them, earliest first: what a wait's
+    /// report names when it stops.
+    package var dues: [TimelineDue] {
+        var dues: [TimelineDue] = []
+        for (index, member) in members.enumerated() where member.phase == .running {
+            if let deadline = member.reading?.nextDeadline {
+                dues.append(TimelineDue(after: deadline.after, owner: member.host.name))
+            }
+            if member.listenerOwner == nil, let deadline = member.listenerReading?.nextDeadline {
+                dues.append(TimelineDue(after: deadline, owner: listenerName(of: index)))
+            }
+        }
+        return dues.sorted { $0.after < $1.after }
+    }
+
     // MARK: Settling
 
     /// One settle round: whether it showed the whole settled.
@@ -445,6 +467,19 @@ package actor Timeline {
         guard members.indices.contains(member.index) else {
             throw .unknownMember
         }
+    }
+}
+
+/// The next deadline of one member of a `Timeline`: how far off it is, and whose clock it is on.
+package struct TimelineDue: Sendable, Equatable, CustomStringConvertible {
+    /// How far from the timeline's now.
+    package let after: Duration
+    /// The host, or the listener, whose deadline it is.
+    package let owner: String
+
+    /// The deadline and whose it is, as a report line names it.
+    package var description: String {
+        "\(owner) in \(after)"
     }
 }
 

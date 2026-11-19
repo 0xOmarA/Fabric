@@ -8,17 +8,17 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The `e2ee` module's step from version 15 to 16, which adds `incoming_request.answer_batch` (an answer to another own
-/// device's request counts as given only once it left, the audit's S-5): the checked-in version 15 fixture, given an open
+/// The `e2ee` module's step from version 16 to 17, which adds `incoming_request.answer_batch` (an answer to another own
+/// device's request counts as given only once it left, the audit's S-5): the checked-in version 16 fixture, given an open
 /// and an answered request, migrates with both kept as they were and no answer on its way. And what an older build does
-/// with a store this build moved to version 16.
+/// with a store this build moved to version 17.
 @Suite(.serialized, .scratchDirectory)
 struct IncomingAnswersMigrationTests {
-    /// The version 15 fixture (made by the build that took the store to 15), given an open and an answered request, is
-    /// migrated by the owner: both keep their state, neither has an answer on its way, and the version is 16.
-    @Test func versionFifteenKeepsEveryRequestAsItWas() async throws {
+    /// The version 16 fixture (made by the build that took the store to 16), given an open and an answered request, is
+    /// migrated by the owner: both keep their state, neither has an answer on its way, and the version is 17.
+    @Test func versionSixteenKeepsEveryRequestAsItWas() async throws {
         // Arrange
-        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fifteenth)
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .sixteenth)
         let file = store.store.paths.store
         try RawFile.execute(
             "INSERT INTO incoming_request (requester, request_id, kind, subject, state) VALUES ('PHONE', 'r1', 1, x'73', 1), ('PHONE', 'r2', 1, x'73', 2)",
@@ -34,17 +34,17 @@ struct IncomingAnswersMigrationTests {
 
         // Assert
         #expect(version == E2EEModule.currentVersion.value)
-        #expect(E2EEModule.currentVersion.value >= 16)
+        #expect(E2EEModule.currentVersion.value >= 17)
         #expect(open == 1)
         #expect(answered == 1)
     }
 
-    /// A build whose `e2ee` module knows version 15 meets a store this build took to version 16: its owner refuses the store
-    /// (`schemaTooNew(16)`), its readers open the store read-only at version 16, and the file keeps its exact bytes.
-    @Test func aBuildThatKnowsVersionFifteenRefusesTheStoreAndLeavesItUnchanged() async throws {
+    /// A build whose `e2ee` module knows version 16 meets a store this build took to version 17: its owner refuses the store
+    /// (`schemaTooNew(17)`), its readers open the store read-only at version 17, and the file keeps its exact bytes.
+    @Test func aBuildThatKnowsVersionSixteenRefusesTheStoreAndLeavesItUnchanged() async throws {
         // Arrange
-        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .sixteenth)
-        let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionFifteenE2EEModule.self])
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .seventeenth)
+        let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionSixteenE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
         // Act
@@ -60,26 +60,26 @@ struct IncomingAnswersMigrationTests {
         let after = try RawFile.digest(store.store.paths.store)
 
         // Assert
-        #expect(acquisition == .schemaTooNew(.sixteenth))
-        #expect(opening == .readOnly(.sixteenth))
+        #expect(acquisition == .schemaTooNew(.seventeenth))
+        #expect(opening == .readOnly(.seventeenth))
         #expect(after == before)
     }
 }
 
-/// The `e2ee` module as the build before answers on their way declared it: version 15, with the steps to 15.
-private enum VersionFifteenE2EEModule: SchemaModule {
+/// The `e2ee` module as the build before answers on their way declared it: version 16, with the steps to 16.
+private enum VersionSixteenE2EEModule: SchemaModule {
     /// `e2ee`.
     static let id = E2EEModule.id
-    /// Version 15.
-    static let currentVersion = SchemaVersion.fifteenth
+    /// Version 16.
+    static let currentVersion = SchemaVersion.sixteenth
     /// Every build reads it.
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes it.
     static let minWriterBuild = BuildFloor.anyBuild
     /// Never run here: the store exists.
     static let creation = E2EEModule.creation
-    /// The steps to version 15.
-    static let steps = Array(E2EEModule.steps.prefix(14))
+    /// The steps to version 16.
+    static let steps = Array(E2EEModule.steps.prefix(15))
     /// As the module requires.
     static let requires = E2EEModule.requires
 }
