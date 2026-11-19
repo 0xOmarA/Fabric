@@ -16,14 +16,23 @@ nonisolated package struct DeviceSession: Sendable, Equatable {
     package let isCurrent: Bool
     /// Whether it is an old session of this Mac offered for removal (EI 1.12 `retiredSessionsOffered`, ES 1.8.11).
     package let origin: SessionOrigin
+    /// Whether the account cross-signed it under an identity this Mac trusts (`DeviceTrust.verified`): its row shows the
+    /// seal (3.14.13).
+    package let isVerified: Bool
 
     /// A session of its parts.
-    package init(id: DeviceId, name: UserText?, lastSeen: Date?, isCurrent: Bool, origin: SessionOrigin = .listed) {
+    package init(id: DeviceId, name: UserText?, lastSeen: Date?, isCurrent: Bool, origin: SessionOrigin = .listed, isVerified: Bool = false) {
         self.id = id
         self.name = name
         self.lastSeen = lastSeen
         self.isCurrent = isCurrent
         self.origin = origin
+        self.isVerified = isVerified
+    }
+
+    /// This session, verified or not as `verified` says.
+    package func verified(_ verified: Bool) -> DeviceSession {
+        DeviceSession(id: id, name: name, lastSeen: lastSeen, isCurrent: isCurrent, origin: origin, isVerified: verified)
     }
 }
 
@@ -219,6 +228,10 @@ package final class SessionsModel: StateModel<SessionsState> {
     private let stops: AttemptRunner<OperationWithdrawal>
     /// What the account may do: a guest renames this Mac but signs out no other session (ES 1.4.7).
     private let capabilities: LiveCapabilities
+    /// The Mac's clock.
+    private let mac: MacClock
+    /// The device whose rename sheet is open. Settings clears this when the account leaves.
+    package let renameSheetDevice = ObservedValue<DeviceId?>(nil)
 
     /// A pane over `manager`, with `stages` for authentication prompts, for an account of `capabilities` (a full
     /// account's unless said otherwise), its work counted in `census` (the account's composition's when the composition
@@ -230,6 +243,7 @@ package final class SessionsModel: StateModel<SessionsState> {
         self.manager = manager
         self.capabilities = capabilities
         self.stages = stages
+        mac = time.mac
         loads = AttemptRunner(time: time, census: census)
         actions = AttemptRunner(time: time, census: census)
         renames = AttemptRunner(time: time, census: census)
@@ -244,6 +258,11 @@ package final class SessionsModel: StateModel<SessionsState> {
     /// The number of tasks still running (tests and diagnostics).
     package var runningTasks: Int {
         loads.runningTasks + actions.runningTasks + renames.runningTasks + stops.runningTasks
+    }
+
+    /// The Mac's time now, which the rows' "Last seen" lines count from.
+    package var now: Date {
+        Date(timeIntervalSince1970: TimeInterval(mac.now().milliseconds) / 1_000)
     }
 
     /// Requests the list, and what the server allows.
@@ -335,7 +354,9 @@ package final class SessionsModel: StateModel<SessionsState> {
                 guard session.id == device else {
                     return session
                 }
-                return DeviceSession(id: session.id, name: name, lastSeen: lastSeen ?? session.lastSeen, isCurrent: session.isCurrent, origin: session.origin)
+                return DeviceSession(
+                    id: session.id, name: name, lastSeen: lastSeen ?? session.lastSeen, isCurrent: session.isCurrent, origin: session.origin,
+                    isVerified: session.isVerified)
             })
     }
 
@@ -529,7 +550,9 @@ private enum OldSessionsOfferStanding {
                 switch session.origin {
                 case .listed: session
                 case .oldSessionOfThisMac(serverListsIt: true):
-                    DeviceSession(id: session.id, name: session.name, lastSeen: session.lastSeen, isCurrent: session.isCurrent, origin: .listed)
+                    DeviceSession(
+                        id: session.id, name: session.name, lastSeen: session.lastSeen, isCurrent: session.isCurrent, origin: .listed,
+                        isVerified: session.isVerified)
                 case .oldSessionOfThisMac(serverListsIt: false): nil
                 }
             }

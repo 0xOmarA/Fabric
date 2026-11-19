@@ -292,11 +292,14 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     /// What the account's store said of it: a left conversation's hit stays findable and says so; an evicted event's
     /// card is drawn from the record alone (the engine's `ShownHit`).
     package let standing: SearchHitStanding
+    /// What the store knows of the message's encryption and sender verification, if the event is available.
+    package let authenticity: AuthenticityMark?
 
     /// A message hit of these parts.
     package init(
         record: SearchPageRecord, score: Double, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext, edited: Bool = false,
-        files: [SearchAttachment] = [], replies: SearchReplies? = nil, found: SearchFoundWhere = .thisMac, standing: SearchHitStanding = .current
+        files: [SearchAttachment] = [], replies: SearchReplies? = nil, found: SearchFoundWhere = .thisMac, standing: SearchHitStanding = .current,
+        authenticity: AuthenticityMark? = nil
     ) {
         self.record = record
         self.score = score
@@ -308,6 +311,7 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
         self.replies = replies
         self.found = found
         self.standing = standing
+        self.authenticity = authenticity
     }
 
     /// The sender as a card names them.

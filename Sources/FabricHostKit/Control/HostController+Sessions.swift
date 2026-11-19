@@ -105,7 +105,8 @@ extension HostController {
                 sender: environment.network.sender, account: account, user: registered.userId, homeserver: registered.homeserver, facts: facts))
         return DeviceSessions(
             device: own, sender: environment.network.sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: owner,
-            permissions: ServerAccountPermissions(stored: facts, sender: environment.network.sender, scope: .account(account)), reads: reads)
+            permissions: ServerAccountPermissions(stored: facts, sender: environment.network.sender, scope: .account(account)), reads: reads,
+            readers: owned.readers)
     }
 }
 
