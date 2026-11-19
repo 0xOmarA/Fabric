@@ -861,7 +861,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report: true
-        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication: false
+        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption: false
         }
     }
 
