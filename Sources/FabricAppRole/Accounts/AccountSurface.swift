@@ -210,7 +210,8 @@ nonisolated package struct AccountSurface: Sendable {
                 owner: owner, searches: searches, messageSearch: messageSearch, searchDamage: searchDamage, serverFacts: facts,
                 ephemeral: environment.ephemeral.relay(for: account.key),
                 presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
-                notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
+                notifications: RoomNotificationBackend(
+                    user: account.userId, readers: readers, feed: feed, commands: commands, owner: owner, inbox: inbox),
                 memberLoading: AccountMemberLoading(commands: commands),
                 pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events),
                 imagePacks: ImagePackPreferences(readers: readers, commands: commands),

@@ -1,4 +1,6 @@
 import FabricAPI
+import FabricAccount
+import FabricCore
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
@@ -75,6 +77,56 @@ struct NotificationSettingsModelTests {
         // Assert
         #expect(state.notice == .failed(.backgroundDelivery(.on), .registration(.failed(code: 1))))
         #expect(state.pending == nil)
+    }
+
+    /// Each change's notice is said at its own row, and only a change the pane draws no row of, or an action the account
+    /// is not offered, under the pane (third audit NO2).
+    @Test func eachChangesNoticeIsSaidAtItsOwnRow() throws {
+        // Arrange
+        let room = try RoomId("!plans:example.org")
+        let changes: [NotificationSettingsChange] = [
+            .backgroundDelivery(.on), .deviceDelivery(.off), .privacy(.hidden), .receipts(.privateReceipt), .rule(.room(room, .mute)),
+            .rule(.groupRooms(.everyMessage)), .rule(.directChats(.off)), .rule(.calls(.off)), .rule(.invites(.off)), .rule(.addKeyword("deploy")),
+            .rule(.removeKeyword("deploy")), .rule(.disableEverythingOff),
+        ]
+
+        // Act
+        let places = changes.map { NotificationSettingsNotice.failed($0, .storage).place }
+        let timedOut = NotificationSettingsNotice.timedOut(.rule(.calls(.off))).place
+        let guest = NotificationSettingsNotice.needsFullAccount(.pushRules).place
+
+        // Assert
+        #expect(
+            places == [
+                .backgroundDelivery, .deviceDelivery, .privacy, .pane, .room(room), .groupRooms, .directChats, .calls, .invites, .keywords, .keywords,
+                .everythingOff,
+            ])
+        #expect(timedOut == .calls)
+        #expect(guest == .pane)
+    }
+
+    /// Try Again applies the failed change again and clears the notice once it is taken; a notice about an action the
+    /// account is not offered has nothing to try again.
+    @Test func tryAgainAppliesTheFailedChangeAgain() async {
+        // Arrange
+        let answers = AnswerQueue([false, true])
+        let controller = ScriptedNotificationController {
+            await answers.next() ? .applied : .failed(.connection(.refused(.forbidden)))
+        }
+        let model = Self.model(controller)
+        model.apply(.rule(.directChats(.off)))
+        await model.settled()
+        let failed = model.state.notice
+
+        // Act
+        model.tryAgain()
+        await model.settled()
+
+        // Assert
+        #expect(failed == .failed(.rule(.directChats(.off)), .connection(.refused(.forbidden))))
+        #expect(controller.changes == [.rule(.directChats(.off)), .rule(.directChats(.off))])
+        #expect(model.state.notice == nil)
+        #expect(NotificationSettingsNotice.needsFullAccount(.pushRules).retried == nil)
     }
 
     /// A change nobody answers ends as timed out at the limit, and its late answer changes nothing.

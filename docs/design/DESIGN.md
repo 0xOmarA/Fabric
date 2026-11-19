@@ -19060,6 +19060,14 @@ Per-account sections (under the Account pop-up of 3.24 when two or more accounts
   default and the remove button delete the rule).
 - Other apps: 3.24.5.1 below.
 - A guest chosen: the guest line of 3.24 where "What to notify you about" would be.
+- A change that does not take effect: a push-rule change counts as made only once the server took it (each edit is
+  followed to the server's answer; a refusal keeps the server's code), a local one once the store took it. While a
+  change is in flight the rows wait; when it fails, or no answer comes within 30 seconds, the row shows the value read
+  back and the inline error line (2.11 part 1) says why under that row (under the conversation's row in its card, under
+  the keywords' area, under the banner for Turn Everything Back On), with Try Again, which makes the same change again.
+  Only a change the pane has no row for says so under the pane. A refused edit is taken off its rule's lane once read,
+  so the next change of the rule goes out. Checks: `aRefusedChangeIsSaidUnderItsRowAndTryAgainAppliesItAgain`;
+  `aRefusedRuleChangeIsSaidAndTheNextChangeOfTheRuleGoesOut`.
 
 ##### 3.24.5.1 Other apps
 
