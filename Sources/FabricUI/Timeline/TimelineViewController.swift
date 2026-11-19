@@ -32,7 +32,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let environment: TimelineEnvironment
     /// What the rows' animated pictures play by: the system's clocks and windows, and the display options of the
     /// environment (a test replaces it before the rows are made, with a manual clock and fixed surroundings).
-    package lazy var animations = TileAnimationContext(time: .system, options: environment.options, surroundings: .system)
+    package lazy var tileAnimations = TileAnimationContext(time: .system, options: environment.options, surroundings: .system)
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -1401,7 +1401,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
         view.textView.inlineImages = environment.inlineImages
-        view.mediaBox.animations = animations
+        view.mediaBox.tileAnimations = tileAnimations
         view.configure(configuration)
         view.dividerPillHidden = configuration.item.id == stuckSeparator
         view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed

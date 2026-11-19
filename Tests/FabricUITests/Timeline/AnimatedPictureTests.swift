@@ -67,7 +67,7 @@ struct AnimatedPictureTests {
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             box = MediaBoxView(frame: NSRect(x: 20, y: 20, width: 200, height: 150))
-            box.animations = context
+            box.tileAnimations = context
             window.contentView?.addSubview(box)
         }
 
@@ -281,7 +281,7 @@ struct AnimatedPictureTests {
         try await store.join(Self.room, name: "Moving", members: [ListsStore.alice])
         try await store.sync(Self.messages())
         let window = TimelineWindow(store: store, media: TimelineMediaInterest(source: media))
-        window.timeline.animations = TileAnimationContext(time: time.timeSource, options: options, surroundings: .fixed(window: .key, app: .active))
+        window.timeline.tileAnimations = TileAnimationContext(time: time.timeSource, options: options, surroundings: .fixed(window: .key, app: .active))
         _ = await window.show(Self.room)
         window.layout()
         let id = TimelineRowID.item(.event(try EventId("$dance")))

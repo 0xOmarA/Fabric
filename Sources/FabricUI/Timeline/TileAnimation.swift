@@ -10,8 +10,8 @@ internal import FabricPresentation
 /// surroundings, so a frame advances when the test moves the clock and the key window is the test's word, not AppKit's.
 ///
 /// ```swift
-/// let animations = TileAnimationContext(time: .system, options: .shared, surroundings: .system)
-/// row.mediaBox.animations = animations
+/// let tileAnimations = TileAnimationContext(time: .system, options: .shared, surroundings: .system)
+/// row.mediaBox.tileAnimations = tileAnimations
 /// ```
 @MainActor
 package final class TileAnimationContext {
@@ -111,7 +111,7 @@ package final class TileAnimationContext {
 /// advances one frame by moving the clock by that frame's delay.
 ///
 /// ```swift
-/// let player = TileAnimationPlayer(animation, context: animations, conditions: { [weak self] in self?.conditions() }) { frame in
+/// let player = TileAnimationPlayer(animation, context: tileAnimations, conditions: { [weak self] in self?.conditions() }) { frame in
 ///     layer.contents = frame
 /// }
 /// ```

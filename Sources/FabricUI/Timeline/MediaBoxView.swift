@@ -43,8 +43,9 @@ package final class MediaBoxView: NSView {
     private let detail = NSTextField(labelWithString: "")
     /// Video's play affordance. The tile's existing click target opens the viewer.
     private let play = NSImageView()
-    /// Video's duration and the file size while it has no picture.
+    /// The duration badge over a video tile.
     private let duration = NSTextField(labelWithString: "")
+    /// The video's file size badge while its picture is missing.
     private let videoSize = NSTextField(labelWithString: "")
     /// Load or Try Again; it fetches, so it refuses the click that only brings Fabric forward.
     package let action = MediaTileButton()
@@ -53,9 +54,9 @@ package final class MediaBoxView: NSView {
     /// The play circle over an animated picture kept still by the person's settings: one press plays it once (C42).
     package let playButton = PicturePlayButton()
     /// What animated pictures play by: the window's clocks, settings and focus.
-    package var animations = TileAnimationContext.system {
+    package var tileAnimations = TileAnimationContext.system {
         didSet {
-            guard animations !== oldValue, let player else {
+            guard tileAnimations !== oldValue, let player else {
                 return
             }
             player.stop()
@@ -187,8 +188,9 @@ package final class MediaBoxView: NSView {
     /// The play control is part of the tile in every video state.
     package var showsPlay: Bool { !play.isHidden && !play.frame.isEmpty && play.image != nil }
 
-    /// The visible duration and size (empty if the event supplied neither).
+    /// The visible duration, empty when the badge is hidden.
     package var videoDurationText: String { duration.isHidden ? "" : duration.stringValue }
+    /// The visible file size, empty when the badge is hidden.
     package var videoSizeText: String { videoSize.isHidden ? "" : videoSize.stringValue }
 
     /// Configures the overlay for the current row, including a video whose event has no info object.
@@ -441,7 +443,7 @@ package final class MediaBoxView: NSView {
     /// Starts a player of `animation` over this box.
     private func startPlaying(_ animation: AnimatedImage) {
         let player = TileAnimationPlayer(
-            animation, context: animations, conditions: { [weak self] in self?.conditions() },
+            animation, context: tileAnimations, conditions: { [weak self] in self?.conditions() },
             show: { [weak self] frame in self?.drawn = frame },
             decided: { [weak self] decision in self?.playButton.isHidden = decision != .still })
         self.player = player
@@ -451,8 +453,9 @@ package final class MediaBoxView: NSView {
 
     /// The conditions of this box now: visible while in a window, not hidden and not scrolled out of its clip view.
     private func conditions() -> AnimationConditions? {
+        let window = FormKit.window(of: self)
         let visible = window != nil && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty
-        return animations.conditions(visibility: visible ? .visible : .hidden, window: window)
+        return tileAnimations.conditions(visibility: visible ? .visible : .hidden, window: window)
     }
 
     /// A box that joined or left a window follows its clip view's scrolling and decides again.
@@ -460,7 +463,7 @@ package final class MediaBoxView: NSView {
         super.viewDidMoveToWindow()
         scrolling?.cancel()
         scrolling = nil
-        if window != nil, let clip = enclosingScrollView?.contentView {
+        if FormKit.window(of: self) != nil, let clip = enclosingScrollView?.contentView {
             scrolling = NotificationObservation(
                 center: .default, names: [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification], object: clip,
                 delivery: .duringPost
