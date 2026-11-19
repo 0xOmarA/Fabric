@@ -2542,6 +2542,11 @@ package protocol IntentKind: Sendable {
     /// does, together with the named intents that have no frozen bytes, and the lane moves on.
     func failing(_ payload: Payload, because reason: TerminalReason, in txn: inout WriteTransaction)
         throws(StoreFailure) -> FailureHandling
+    /// Runs once the transaction in which `record` of `step` ended the intent (succeeded or failed) committed,
+    /// never after one that rolled back (default: nothing). State the intent kept outside the store (the
+    /// profile photo's staged picture) is released here, never inside `record`: a commit refused after a file
+    /// was deleted would leave a live intent without its file (C-17).
+    func recordedEnd(of step: Step, _ payload: Payload)
 }
 
 /// Where an interrupted remote step resumes.
