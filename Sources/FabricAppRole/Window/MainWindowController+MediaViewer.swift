@@ -37,7 +37,7 @@ extension MainWindowController {
         statistics.mediaOpens += 1
         let source = WindowMediaViewerSource(window: self, room: room, account: account, gallery: galleryContext(of: session))
         mediaViewerSource = source
-        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: room) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
@@ -57,7 +57,7 @@ extension MainWindowController {
         statistics.mediaOpens += 1
         let source = WindowMediaViewerSource(window: self, room: timeline.room, account: timeline.account, gallery: nil, drawn: drawn)
         mediaViewerSource = source
-        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: timeline.room) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
@@ -148,7 +148,7 @@ extension MainWindowController {
     func drawnPicture(of event: EventId) -> CGImage? {
         for timeline in [pane.timeline, threadCard.timeline] {
             // An own picture is named by the transaction this device sent it under; the row's own name finds its image.
-            let row = timeline.displayed.row(.item(.event(event)))?.id ?? .item(.event(event))
+            let row = TimelineItem.row(.item(.event(event)), in: timeline.displayed)?.id ?? .item(.event(event))
             if let image = timeline.environment.media?.image(for: row) {
                 return image
             }

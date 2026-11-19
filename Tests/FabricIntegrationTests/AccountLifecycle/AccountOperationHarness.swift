@@ -111,6 +111,35 @@ struct AccountOperationHarness: Sendable {
         return try standing.get()
     }
 
+    /// Runs one engine until every one of `intents` is gone, failed counting as an end, and answers where each stands, in
+    /// order. Intents of different lanes run side by side, so a test that waits for several runs them in one engine:
+    /// stopping the engine when one lane's intent ended would stop another lane's attempt in flight, which the next engine
+    /// then resends (its outcome unknown) or resumes only after a pause on the test clock, which never moves.
+    @discardableResult
+    func run(untilGone intents: [IntentID]) async throws -> [IntentStanding] {
+        let engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let standings: Result<[IntentStanding], any Error>
+        do {
+            _ = try await engine.runUntilQuiescent()
+            standings = .success(
+                try await PendingWaits.shared.awaiting("the intents gone") { () async throws(CommitWaitFailure<any Error>) -> [IntentStanding] in
+                    try await CommitWait.until(feed: store.feed, idle: time.activity) { () async throws -> [IntentStanding]? in
+                        var now: [IntentStanding] = []
+                        for intent in intents {
+                            now.append(try await self.standing(of: intent))
+                        }
+                        return now.allSatisfy { $0 != .running && $0 != .parked } ? now : nil
+                    }
+                })
+        } catch {
+            standings = .failure(error)
+        }
+        await engine.stop()
+        return try standings.get()
+    }
+
     /// Where `intent` stands in the store.
     func standing(of intent: IntentID) async throws -> IntentStanding {
         let header = try await store.read { txn throws(StoreFailure) in try IntentRecords.header(of: intent, in: txn) }

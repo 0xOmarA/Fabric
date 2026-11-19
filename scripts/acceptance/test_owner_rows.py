@@ -23,7 +23,21 @@ class FitTests(unittest.TestCase):
     def test_a_box_past_the_column_fails(self) -> None:
         problems, _ = c6.fit_problems([(110.0, 60.0, 400.0, 100.0)], self.COLUMN, [4.0], "now", "the card")
         self.assertEqual(len(problems), 1)
-        self.assertIn("reaches 90 pt past the card's edge", problems[0])
+        self.assertIn("reaches 90 pt past the card's right edge", problems[0])
+
+    def test_a_box_scrolled_out_of_view_is_judged_across_only(self) -> None:
+        # C6 at 800 by 700 on 2026-11-18: the conversation 468 pt wide at x 332, the picture 360 by 90 at x 396 scrolled
+        # above the transcript's visible part; it fits across, and read as "-44 pt past the conversation's edge".
+        column = (332.0, 300.0, 468.0, 400.0)
+        problems, evidence = c6.fit_problems([(396.0, 120.0, 360.0, 90.0), (396.0, 400.0, 360.0, 202.5)], column,
+                                             [4.0, 1920 / 1080], "the window 800 by 700", "the conversation")
+        self.assertEqual(problems, [])
+        self.assertIn("scrolled out of view (judged across only): 360x90", evidence)
+
+    def test_a_box_past_the_left_edge_fails(self) -> None:
+        problems, _ = c6.fit_problems([(80.0, 60.0, 300.0, 75.0)], self.COLUMN, [4.0], "now", "the card")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("reaches 20 pt past the card's left edge", problems[0])
 
     def test_a_squeezed_box_and_no_box_fail(self) -> None:
         squeezed, _ = c6.fit_problems([(110.0, 60.0, 300.0, 100.0)], self.COLUMN, [4.0], "now", "the card")

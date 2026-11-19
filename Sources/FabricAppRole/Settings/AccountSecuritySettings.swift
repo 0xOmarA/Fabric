@@ -410,9 +410,11 @@ nonisolated private final class CurrentPasswordResponder: UIAResponder {
     }
 }
 
-/// Asks the panes' sheet for each authentication step of a departure, and once the person answered one (not cancelled
-/// it) ends the account's calls before the answer goes back, so the request that carries the answer, the one that acts,
-/// leaves after the hang-ups.
+/// Asks the panes' sheet for each authentication step of a departure, and once the person gave an answer that sends the
+/// request again (`sendsTheRequest`) ends the account's calls before the answer goes back, so the request that carries
+/// it, the one that acts, leaves after the hang-ups. Continue in Browser of a single sign-on step only opens the page (the
+/// owner's account has no password: he confirms in the browser, then Done sends the request), and Resend Code only asks
+/// for another text message; neither ends a call, and the person can still close the sheet.
 nonisolated private final class CallEndingResponder: UIAResponder {
     /// The panes' authentication sheet.
     private let sheet: any UIAResponder
@@ -428,9 +430,20 @@ nonisolated private final class CallEndingResponder: UIAResponder {
     /// The sheet's answer, after the calls ended unless the person cancelled.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         let answer = await sheet.respond(to: request)
-        if answer != .cancel {
+        if Self.sendsTheRequest(answer) {
             await endCalls()
         }
         return answer
+    }
+
+    /// Whether `answer` goes back in the request that acts: every answer but a cancel, Continue in Browser (which opens
+    /// the step's page) and Resend Code (which asks for another text message).
+    static func sendsTheRequest(_ answer: UIAAnswer) -> Bool {
+        switch answer {
+        case .cancel, .openBrowserPage, .resendPhoneCode: false
+        case .password, .registrationToken, .acceptedTerms, .emailAddress, .emailConfirmed, .phoneNumber, .phoneCode, .phoneConfirmed,
+            .browserFinished:
+            true
+        }
     }
 }

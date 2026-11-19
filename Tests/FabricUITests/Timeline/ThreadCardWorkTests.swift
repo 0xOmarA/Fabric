@@ -220,7 +220,8 @@ struct ColdThreadOpen: Equatable {
     let visibleReplies: Int
     /// Those of them whose text has no lines yet.
     let blankVisibleReplies: Int
-    /// Rows measured on the main actor.
+    /// Rows measured on the main actor from the root shown alone to the replies shown (the root itself is typeset in
+    /// the turn the card opens, so its first frame shows it).
     let measuredOnMainActor: Int
     /// Reads started on the main thread.
     let readsOnMainThread: Int
@@ -250,7 +251,7 @@ struct ColdThreadOpen: Equatable {
             rootShownAlone: rootShownAlone, replies: ThreadCardWorkTests.replies(in: window.timeline.displayed.map(\.id)),
             readsBeforeReplies: reader.reads, measured: spent.count(of: .rowMeasured), prepared: spent.count(of: .rowPrepared),
             typesettings: spent.count(of: .typesetting), visibleReplies: visible.shown, blankVisibleReplies: visible.blank,
-            measuredOnMainActor: work.count(of: .rowMeasuredOnMainActor), readsOnMainThread: reader.readsOnMainThread)
+            measuredOnMainActor: spent.count(of: .rowMeasuredOnMainActor), readsOnMainThread: reader.readsOnMainThread)
         await window.timeline.tasks.untilRunning(atMost: 0)
         window.close()
         return run

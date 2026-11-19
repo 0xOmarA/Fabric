@@ -63,9 +63,13 @@ struct WindowShellTests {
 
     /// The window's root is the field holding exactly the rail and the split view; the split's items are the list pane
     /// (a plain item, never the system's sidebar, 260 pt by default, 200 to 420), the conversation card (at least 400 pt)
-    /// and the right card (320 to 520 pt, collapsed), every one without a titlebar separator, and the divider takes no
-    /// width. Nothing of the system's sidebar glass is in the window: no Liquid Glass holds the list pane, as Slack's list
-    /// pane is its own panel (2.9.3).
+    /// and the right card (collapsed; the card 320 to 520 pt, its item that and the trailing gutter after it), every one
+    /// without a titlebar separator, and the divider takes no width. The right card's numbers: DESIGN.md 2.10,
+    /// `rightCardWidth` "400 default, 320 to 520", the width of the card itself (the thread card and the profile in its
+    /// slot); 3.3.1, "the container stops `cardGutter` (4 pt) of field before the window's trailing and bottom edges".
+    /// The card insets itself by that gutter inside its item, so the item's limits are 324 to 524 pt while the cards
+    /// float, 320 to 520 edge to edge. Nothing of the system's sidebar glass is in the window: no Liquid Glass holds the
+    /// list pane, as Slack's list pane is its own panel (2.9.3).
     @Test func splitItemsAreListConversationRightCard() throws {
         // Arrange
         let scene = try AppScene()
@@ -90,8 +94,9 @@ struct WindowShellTests {
         #expect(split.listItem.minimumThickness == 200)
         #expect(split.listItem.maximumThickness == 420)
         #expect(split.conversationItem.minimumThickness == 400)
-        #expect(split.rightCardItem.minimumThickness == 320)
-        #expect(split.rightCardItem.maximumThickness == 520)
+        let gutter: CGFloat = controller.shell.layout == .edgeToEdge ? 0 : 4
+        #expect(split.rightCardItem.minimumThickness == 320 + gutter)
+        #expect(split.rightCardItem.maximumThickness == 520 + gutter)
         #expect(split.rightCardItem.isCollapsed)
         #expect(split.splitView.dividerThickness == 0)
         #expect(split.splitViewItems.allSatisfy { $0.titlebarSeparatorStyle == .none })
@@ -137,6 +142,33 @@ struct WindowShellTests {
         #expect(openRadii == CornerRadii(uniform: 0))
         #expect(rightRadii == CornerRadii(topLeading: 0, topTrailing: 6, bottomLeading: 0, bottomTrailing: 6))
         #expect(controller.shell.listPane.corners == .floating)
+    }
+
+    /// The right card opens `rightCardWidth` (400 pt) wide, measured on the card itself, with the trailing gutter after
+    /// it: 4 pt while the cards float (1440 and 1280 pt), none edge to edge (979 pt, where opening it collapses the
+    /// list pane). K8 read 396 pt at 1280 x 800 on 2026-11-18, when the card's item was 400 pt and the card inset the
+    /// gutter inside it.
+    @Test(arguments: [(CGFloat(1440), CGFloat(900), CGFloat(4)), (1280, 800, 4), (979, 720, 0)])
+    func rightCardOpensAtItsDefaultWidth(width: CGFloat, height: CGFloat, gutter: CGFloat) throws {
+        // Arrange
+        let scene = try AppScene()
+        defer { withExtendedLifetime(scene) {} }
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: width, height: height))
+        window.layoutIfNeeded()
+
+        // Act
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let card = controller.shell.rightCard.card.convert(controller.shell.rightCard.card.bounds, to: nil)
+        let stacked = controller.split.rightCardStacked
+
+        // Assert
+        #expect(!stacked)
+        #expect(abs(card.width - 400) < 0.5, "the right card is \(card.width) pt wide at \(width) x \(height)")
+        #expect(abs(width - card.maxX - gutter) < 0.5, "\(card) in a window \(width) wide")
     }
 
     /// Below 980 pt the shell goes edge to edge: no bottom gutter, the conversation card meets the list pane and the

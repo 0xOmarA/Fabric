@@ -216,8 +216,10 @@ struct GetMessageCompositionTests {
     }
 
     /// A composed world: Alice's plain room with `$held` and her encrypted room with `$hidden`, and a client approved
-    /// Read Only with encrypted conversations left out.
-    static func world(named name: String, encrypted: JSONValue = "excluded") async throws -> (world: CompositionWorld, serving: AccessServing, connection: InProcessClient) {
+    /// with `scope` (Read Only unless given) with encrypted conversations left out.
+    static func world(named name: String, encrypted: JSONValue = "excluded", scope: JSONValue = "read") async throws -> (
+        world: CompositionWorld, serving: AccessServing, connection: InProcessClient
+    ) {
         let world = try await CompositionWorld.start(named: name)
         let serving = try await world.serve()
         let connection = serving.listener.open(clientNamed: CompositionWorld.client)
@@ -225,7 +227,7 @@ struct GetMessageCompositionTests {
         _ = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
         try await world.settle()
         let approved = await world.send(
-            "approveAgentClient", ["client": .string(CompositionWorld.client), "scope": "read", "options": ["encrypted": encrypted]])
+            "approveAgentClient", ["client": .string(CompositionWorld.client), "scope": scope, "options": ["encrypted": encrypted]])
         try #require(approved[member: "ok"] == true)
         try await world.settle()
         try await world.syncs.answerNext(with: Self.rooms(next: "s2"))
