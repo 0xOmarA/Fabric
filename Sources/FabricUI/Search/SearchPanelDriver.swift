@@ -64,6 +64,8 @@ package final class SearchPanelDriver {
     package private(set) var asked: [String] = []
     /// Counts the asks: an answer of an older ask is dropped.
     private var askNumber: UInt64 = 0
+    /// The last complete local answer. The people lookup can finish before or after it.
+    private var answeredNumber: UInt64 = 0
     /// The off-main reads.
     private let tasks: ModelTasks
     /// Whether the panel was closed by Escape while the field kept its text.
@@ -122,7 +124,22 @@ package final class SearchPanelDriver {
     package func textChanged(selectFirst: Bool = true) {
         closedByEscape = false
         let text = field.stringValue
+        let wasEmpty = reading.place == .nothing
         reading = feeds.reader.read(text, caret: caret(in: text))
+        if wasEmpty, reading.isTypingTerms {
+            // A matching recent conversation is already known. Carry it into the first typed frame while the
+            // directory reads the new text so the row does not disappear and then come back.
+            let recents = inputs.recentConversations.map { SearchPanelConversation($0, alias: nil) }
+            let open = feeds.open()?.conversation
+            let candidates = recents + (open.map { [$0] } ?? []).filter { candidate in
+                !recents.contains { $0.conversation.room == candidate.conversation.room }
+            }
+            inputs.conversations = candidates.filter { candidate in
+                !reading.terms.isEmpty && reading.terms.allSatisfy {
+                    SearchPanelRules.beginsAWord(of: candidate.conversation.name, with: $0)
+                }
+            }
+        }
         if reading.place == .nothing {
             inputs.showsFilterList = inputs.showsFilterList && text.isEmpty
         } else {
@@ -135,19 +152,19 @@ package final class SearchPanelDriver {
 
     /// Asks the people lookup for the typed words; any other reading lists no one from it.
     private func askPeople() {
-        switch reading.place {
-        case .words, .modifierName:
+        if reading.isTypingTerms {
             people?.ask(reading.terms.joined(separator: " "))
-        case .nothing, .modifierValue, .missing, .prefixTooShort:
+        } else {
             people?.clear()
         }
     }
 
     /// The lookup's people changed: the open panel draws them; a closed panel stays closed.
     package func peopleChanged() {
-        guard !panel.isHidden else {
+        guard !panel.isHidden, reading.isTypingTerms, answeredNumber == askNumber else {
             return
         }
+        inputs.people = Self.merged(knownPeople, people?.people ?? [])
         show(selection: panel.selection)
     }
 
@@ -255,6 +272,7 @@ package final class SearchPanelDriver {
 
     /// Takes the feeds' answer for the newest text.
     private func answered(_ answer: SearchPanelAnswer) {
+        answeredNumber = askNumber
         let filterList = inputs.showsFilterList
         inputs = SearchPanelInputs(open: feeds.open())
         inputs.showsFilterList = filterList
@@ -262,6 +280,9 @@ package final class SearchPanelDriver {
         inputs.recentConversations = answer.recentConversations
         inputs.conversations = answer.conversations
         knownPeople = answer.people
+        if reading.isTypingTerms {
+            inputs.people = Self.merged(knownPeople, people?.people ?? [])
+        }
         inputs.namedPerson = answer.namedPerson
         inputs.namedConversation = answer.namedConversation
         inputs.messages = answer.messages
@@ -279,7 +300,6 @@ package final class SearchPanelDriver {
         inputs.canMessage = canMessage
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
-        inputs.people = Self.merged(knownPeople, people?.people ?? [])
         let content = SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
         let kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
         panel.show(content, selection: kept)
@@ -506,6 +526,17 @@ package final class SearchPanelDriver {
         tasks.spawn { [weak self] in
             await recents.forgetAll()
             self?.ask()
+        }
+    }
+}
+
+/// The typing states that share the conversation and people feeds.
+extension SearchTextReading {
+    /// Whether the panel offers matching conversations and people for the field's terms.
+    fileprivate var isTypingTerms: Bool {
+        switch place {
+        case .words, .modifierName: true
+        case .nothing, .modifierValue, .missing, .prefixTooShort: false
         }
     }
 }

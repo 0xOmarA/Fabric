@@ -10,7 +10,8 @@ suggestions"). The judgement, at every tick after the first that shows the panel
 letter:
 
 1. the panel shows and holds rows: never a hidden or empty panel between letters;
-2. a row whose label is the same on two ticks in a row stands where it stood (within half a point);
+2. a row whose label is the same on two ticks in a row stands where it stood (within half a point), except when the
+   first letter replaces the empty-focus layout with the query and its results in one frame;
 3. a row shown on two ticks is shown on every tick between them: no row drops out for a frame and comes back.
 
 A row whose words change with the letter (the query row, "Pl, Search messages, conversations and files") is a new row
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import backends
 import kit
@@ -54,7 +55,7 @@ def panel_rows(tick: Dict[str, Any]) -> List[Tuple[str, List[float]]]:
     return [(r.get("label", ""), r.get("frame", [])) for p in tick["panels"] for r in p.get("rows", [])]
 
 
-def judge_typing(ticks: List[Dict[str, Any]]) -> Tuple[List[str], str]:
+def judge_typing(ticks: List[Dict[str, Any]], first_letter: Optional[str] = None) -> Tuple[List[str], str]:
     """The ticks of a word typed letter by letter: from the first tick that shows panel rows, every tick shows some; a
     label on two ticks in a row keeps its frame; a label shown on two ticks is shown on every tick between. Returns the
     problems (at most eight) and a summary."""
@@ -63,6 +64,13 @@ def judge_typing(ticks: List[Dict[str, Any]]) -> Tuple[List[str], str]:
     start = next((i for i, (_, rows) in enumerate(shown) if rows), None)
     if start is None:
         return [f"no tick of {len(ticks)} shows the suggestions panel with a row"], f"{len(ticks)} ticks; no panel rows"
+    first_typed = None
+    if first_letter is not None:
+        first_queries = {f"Search for {first_letter}", f"{first_letter}, Search messages, conversations and files"}
+        first_typed = next((i for i, (_, rows) in enumerate(shown)
+                            if any(label.translate(kit.NAME_MARKS) in first_queries for label, _ in rows)), None)
+        if first_typed is None:
+            problems.append(f"no tick shows the query row for the first letter “{first_letter}”")
     seen_at: Dict[str, List[int]] = {}
     for i in range(start, len(shown)):
         tick, rows = shown[i]
@@ -71,7 +79,7 @@ def judge_typing(ticks: List[Dict[str, Any]]) -> Tuple[List[str], str]:
             problems.append(f"{when}: the panel shows no row (hidden or empty between letters)")
         for label, _ in rows:
             seen_at.setdefault(label, []).append(i)
-        if i > start:
+        if i > start and i != first_typed:
             before = dict(shown[i - 1][1])
             for label, frame in rows:
                 old = before.get(label)
@@ -102,7 +110,7 @@ def h21(t: Row) -> None:
     finally:
         ticks = record(app, "stop")
     (t.folder / "ticks.jsonl").write_text("\n".join(json.dumps(tick) for tick in ticks))
-    problems, summary = judge_typing(ticks)
+    problems, summary = judge_typing(ticks, first_letter=word[0])
     last = next((panel_rows(tick) for tick in reversed(ticks) if panel_rows(tick)), [])
     t.note(f"typing “{word}” letter by letter: {summary}; the panel ends with {[label[:40] for label, _ in last]}; "
            f"ticks kept in {t.folder / 'ticks.jsonl'}")
