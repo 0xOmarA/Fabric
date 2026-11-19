@@ -30,6 +30,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         didSet {
             suggestions.avatars = avatars
             driver.panel.avatars = avatars
+            if oldValue !== avatars {
+                driver.resetConversationBadges()
+            }
         }
     }
     /// The panel a field drives until its window says otherwise: today's. The app's window turns the owner's order's panel
@@ -40,6 +43,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var panelGeneration = SearchFieldController.defaultPanel {
         didSet {
             hidePanel()
+            if panelGeneration == .current {
+                driver.resetConversationBadges()
+            }
             applyScopeLabel()
         }
     }
@@ -336,6 +342,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package func clear() {
         matches = ("", [])
         people?.clear()
+        driver.resetConversationBadges()
         field.stringValue = ""
         hadText = false
         scope = .everywhere

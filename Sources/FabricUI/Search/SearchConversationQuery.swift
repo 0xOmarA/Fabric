@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricCore
 internal import FabricPresentation
 internal import FabricSearch
 internal import FabricStrings
@@ -112,6 +113,14 @@ struct SearchConversationBadge {
     /// The room's sidebar identity.
     let conversation: SearchConversation
 
+    /// The local member photo that this slot can show.
+    var photo: MxcUri? {
+        switch conversation.mark {
+        case .person, .group: conversation.photo
+        default: nil
+        }
+    }
+
     /// Public rooms already have the sidebar's number in their displayed names.
     static func isDrawn(_ mark: SearchRoomMark) -> Bool {
         switch mark {
@@ -121,16 +130,13 @@ struct SearchConversationBadge {
     }
 
     /// The same lock symbol and person picture or fallback the window uses elsewhere.
-    func image(font: NSFont, ink: NSColor, avatars: (any RoomAvatarImages)?) -> NSImage? {
+    func image(font: NSFont, ink: NSColor, photo: CGImage?) -> NSImage? {
         let side = font.pointSize * 0.85
         switch conversation.mark {
         case .privateRoom:
             return FabricSymbol.image(SymbolUse(.lock, side), hierarchicalColour: ink)
         case .person(let user), .group(let user):
-            if let photo = conversation.photo.flatMap({ avatars?.keptPhoto($0) }) {
-                return NSImage(cgImage: photo, size: CGSize(width: side, height: side))
-            }
-            return AvatarContent.defaultAvatar(userID: user).image(side: side)
+            return (photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user)).image(side: side)
         case .personNotKnown:
             return AvatarContent.personNotKnown.image(side: side)
         default:
@@ -139,9 +145,9 @@ struct SearchConversationBadge {
     }
 
     /// Adds the icon to a label without letting an attachment stand in for its spoken text.
-    func attach(to label: NSMutableAttributedString, at offset: Int, font: NSFont, avatars: (any RoomAvatarImages)?) {
+    func attach(to label: NSMutableAttributedString, at offset: Int, font: NSFont, photo: CGImage?) {
         let at = offset + index
-        guard at < label.length, let icon = image(font: font, ink: FabricColor.color(.bodyText), avatars: avatars)
+        guard at < label.length, let icon = image(font: font, ink: FabricColor.color(.bodyText), photo: photo)
         else {
             return
         }
@@ -149,5 +155,48 @@ struct SearchConversationBadge {
         attachment.image = icon
         attachment.bounds = CGRect(x: 0, y: (font.capHeight - icon.size.height) / 2, width: icon.size.width + 3, height: icon.size.height)
         label.replaceCharacters(in: NSRange(location: at, length: 1), with: NSAttributedString(attachment: attachment))
+    }
+}
+
+/// The current query badges' photos, shared by the title and In chip when they display the same conversation.
+@MainActor
+final class SearchConversationBadgePhotos {
+    /// The requested size for both search surfaces.
+    private static let pixels = 32
+    /// Subscriptions tied to the account that resolved the current query.
+    private var people: TimelinePeoplePhotos?
+    /// Refreshes the pictures in place when a decode finishes.
+    var changed: () -> Void = {}
+
+    /// Requests exactly the photos the current projection displays.
+    func follow(_ badges: [SearchConversationBadge], from source: (any RoomAvatarImages)?) {
+        let wanted = Set(badges.compactMap(\.photo).map { PersonPhoto(uri: $0, pixels: Self.pixels) })
+        guard let source, !wanted.isEmpty else {
+            clear()
+            return
+        }
+        if people?.source !== source {
+            clear()
+            let next = TimelinePeoplePhotos(source: source)
+            next.onPhoto = { [weak self] _ in self?.changed() }
+            people = next
+        }
+        people?.want(wanted)
+    }
+
+    /// The decoded photo for a slot in the current projection.
+    func image(for uri: MxcUri?) -> CGImage? {
+        uri.flatMap { people?.images[PersonPhoto(uri: $0, pixels: Self.pixels)] }
+    }
+
+    /// Releases the previous query's photos.
+    func clear() {
+        people?.releaseAll()
+        people = nil
+    }
+
+    /// A discarded search surface gives back any interests it still holds.
+    isolated deinit {
+        clear()
     }
 }

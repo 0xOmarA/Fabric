@@ -104,8 +104,6 @@ package final class SearchFilterChip: NSButton {
     private let spokenName: String
     /// A person in the In chip, using the sidebar's avatar source.
     private var avatar: AvatarView?
-    /// The last person bound to the chip.
-    private var conversation: SearchConversation?
 
     /// A chip of `role` showing `symbol` and `words`, chosen or not; `spokenName` is what VoiceOver names a menu chip.
     package init(role: SearchChipRole, symbol: SymbolName, words: String, chosen: Bool, spokenName: String) {
@@ -142,25 +140,30 @@ package final class SearchFilterChip: NSButton {
     }
 
     /// The chip uses the member's picture for a direct conversation.
-    func showConversation(_ conversation: SearchConversation?, avatars: (any RoomAvatarImages)?) {
-        guard conversation != self.conversation else {
-            return
-        }
-        self.conversation = conversation
+    func showConversation(_ conversation: SearchConversation?, photo: CGImage?) {
         if let conversation, SearchConversationBadge.isDrawn(conversation.mark), conversation.mark != .privateRoom {
             let view = avatar ?? AvatarView(side: 13, surface: .card)
+            let content: AvatarContent
             switch conversation.mark {
             case .person(let user), .group(let user):
-                view.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
-            default: view.show(.personNotKnown)
+                content = photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user)
+            default:
+                content = .personNotKnown
+            }
+            if view.content != content {
+                view.show(content)
             }
             if avatar == nil {
                 avatar = view
                 addSubview(view)
             }
         } else {
-            avatar?.removeFromSuperview()
-            avatar = nil
+            guard let avatar else {
+                return
+            }
+            avatar.show(.personNotKnown)
+            avatar.removeFromSuperview()
+            self.avatar = nil
         }
         needsLayout = true
         needsDisplay = true

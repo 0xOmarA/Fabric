@@ -428,6 +428,17 @@ package final class SearchTokenField: BandSearchField {
         needsDisplay = true
     }
 
+    /// Redraws the conversation images in both modes without editing the query or touching the selection.
+    func refreshBadges() {
+        if currentEditor() === editor {
+            editor.tokenLayout.badges = queryBadges(currentText)
+            editor.needsDisplay = true
+        } else {
+            editor.tokenLayout.badges = [:]
+        }
+        needsDisplay = true
+    }
+
     /// The idle layout of the field's text in `cellFrame`: the editor's metrics, placed where the editor would sit, the
     /// tokens' attributes over the field's font and colour. Built for each drawing, from the plain text.
     func idleLayout(in cellFrame: NSRect) -> (storage: NSTextStorage, layout: SearchTokenLayoutManager, container: NSTextContainer, origin: CGPoint) {

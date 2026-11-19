@@ -1,5 +1,7 @@
 import AppKit
+import FabricCore
 import FabricPlatform
+import FabricPresentation
 import Foundation
 import Testing
 
@@ -12,6 +14,53 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SearchTokenFieldTests {
+    /// Late photos repaint the current editor token, including when two conversations have identical display text.
+    @Test func theCurrentConversationOwnsTheFieldBadge() throws {
+        // Arrange
+        let gull = try SearchPersonPhotoTests.filterConversation("gull")
+        let tern = try SearchPersonPhotoTests.filterConversation("tern")
+        let gullURI = try #require(gull.photo)
+        let ternURI = try #require(tern.photo)
+        let cached = try RoomListAvatarTests.image()
+        let late = try RoomListAvatarTests.image()
+        let source = SearchPersonPhotoTests.LateAvatars()
+        source.kept[gullURI] = cached
+        let (field, editor, window) = try Self.editing()
+        defer { window.close() }
+        let controller = SearchFieldController(field: field)
+        controller.panelGeneration = .ordered
+        controller.avatars = source
+        var feeds = SearchPanelFeeds()
+        feeds.conversation = { room in [gull, tern].first { $0.room == room } }
+        controller.driver.feeds = feeds
+        controller.show(text: "notes in:\(gull.room.rawValue)")
+        let shown = field.currentText
+        let first = try #require(editor.tokenLayout.badges.values.first?.tiffRepresentation)
+
+        // Act
+        controller.show(text: "notes in:\(tern.room.rawValue)")
+        let sameText = field.currentText == shown
+        let fallback = editor.tokenLayout.badges.values.first?.tiffRepresentation
+        let caret = editor.selectedRange()
+        source.waiting.first { $0.uri == gullURI }?.deliver(cached)
+        let afterStale = editor.tokenLayout.badges.values.first?.tiffRepresentation
+        source.waiting.first { $0.uri == ternURI }?.deliver(late)
+        let received = editor.tokenLayout.badges.values.first?.tiffRepresentation
+        let afterCaret = editor.selectedRange()
+        controller.clear()
+        source.waiting.first { $0.uri == ternURI }?.deliver(late)
+
+        // Assert
+        #expect(source.waiting.map(\.uri) == [gullURI, ternURI])
+        #expect(sameText)
+        #expect(fallback != nil && fallback != first)
+        #expect(afterStale == fallback)
+        #expect(received == first)
+        #expect(afterCaret == caret)
+        #expect(editor.tokenLayout.badges.isEmpty)
+        #expect(field.currentText.isEmpty)
+    }
+
     /// The stand-in parser: each `from:`, `with:`, `in:`, `before:`, `after:`, `on:`, `during:`, `has:` or `is:` clause up to
     /// the next space, by its modifier's kind; a value of `@nobody` is not found.
     static func standIn(_ text: String) -> [SearchFieldToken] {

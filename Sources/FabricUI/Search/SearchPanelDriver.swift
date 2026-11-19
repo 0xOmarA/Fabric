@@ -65,13 +65,15 @@ package final class SearchPanelDriver {
             requestedRooms = []
             namedRooms = [:]
             requestedNames = []
-            presentation = SearchConversationQuery("", conversation: { _ in nil })
+            resetConversationBadges()
         }
     }
     /// The field.
     private unowned let field: NSSearchField
     /// The visible field value and the selected IDs behind its displayed names.
     private var presentation = SearchConversationQuery("", conversation: { _ in nil })
+    /// Photos for the conversation slots in the field's current projection.
+    private let conversationPhotos = SearchConversationBadgePhotos()
     /// Names for rooms outside the current sidebar page, including rooms used in older searches.
     private var roomFacts: [RoomId: SearchConversation] = [:]
     /// Rooms already looked up for this account.
@@ -121,6 +123,7 @@ package final class SearchPanelDriver {
         self.field = field
         tasks = ModelTasks(census: census)
         reading = SearchTextReaderStandIn().read("", caret: 0)
+        conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
         panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
         panel.removeRecent = { [weak self] query in self?.forget(query) }
@@ -162,9 +165,13 @@ package final class SearchPanelDriver {
         let updated = SearchConversationQuery(text, conversation: conversation, inlineIcons: true)
         if updated.shown != field.stringValue {
             showQuery(text, caret: read.caret)
-        } else if updated.raw != presentation.raw {
-            presentation = updated
-            readConversations(in: [text])
+        } else {
+            let changed = updated.raw != presentation.raw
+            followConversationBadges(updated)
+            refreshConversationBadges()
+            if changed {
+                readConversations(in: [text])
+            }
         }
         let wasEmpty = reading.place == .nothing
         reading = feeds.reader.read(text, caret: read.caret)
@@ -535,13 +542,31 @@ package final class SearchPanelDriver {
 
     /// Puts a query in the field with selected conversation IDs projected to their visible names.
     package func showQuery(_ text: String, caret: Int? = nil) {
-        presentation = SearchConversationQuery(text, conversation: conversation, inlineIcons: true)
+        followConversationBadges(SearchConversationQuery(text, conversation: conversation, inlineIcons: true))
         field.stringValue = presentation.shown
         if let editor = field.currentEditor() as? NSTextView {
             let location = presentation.shownCaret(min(caret ?? (text as NSString).length, (text as NSString).length))
             editor.setSelectedRange(NSRange(location: location, length: 0))
         }
         readConversations(in: [text])
+    }
+
+    /// A cleared field or a changed account no longer owns the former conversation projection.
+    func resetConversationBadges() {
+        conversationPhotos.clear()
+        presentation = SearchConversationQuery("", conversation: { _ in nil })
+        refreshConversationBadges()
+    }
+
+    /// Binds the picture requests to the currently displayed tokens.
+    private func followConversationBadges(_ updated: SearchConversationQuery) {
+        presentation = updated
+        conversationPhotos.follow(updated.badges, from: panel.avatars)
+    }
+
+    /// Updates inline images without changing text, selection or marked text.
+    private func refreshConversationBadges() {
+        (field as? SearchTokenField)?.refreshBadges()
     }
 
     /// Display name and mark for a selected room, whatever order names arrived in.
@@ -566,7 +591,8 @@ package final class SearchPanelDriver {
         let font = field.font ?? BandSearchField.font
         var images: [Int: NSImage] = [:]
         for badge in presentation.badges {
-            images[badge.index] = badge.image(font: font, ink: FabricColor.color(.searchTokenText), avatars: panel.avatars)
+            images[badge.index] = badge.image(
+                font: font, ink: FabricColor.color(.searchTokenText), photo: conversationPhotos.image(for: badge.photo))
         }
         return images
     }
@@ -611,9 +637,12 @@ package final class SearchPanelDriver {
             }
             self.namedRooms.merge(named) { _, new in new }
             let query = self.queryInField()
-            let display = SearchConversationQuery(query.text, conversation: self.conversation, inlineIcons: true).shown
-            if display != self.field.stringValue {
+            let updated = SearchConversationQuery(query.text, conversation: self.conversation, inlineIcons: true)
+            if updated.shown != self.field.stringValue {
                 self.showQuery(query.text, caret: query.caret)
+            } else {
+                self.followConversationBadges(updated)
+                self.refreshConversationBadges()
             }
             self.panel.refreshQueryNames()
             self.conversationNamesChanged()
