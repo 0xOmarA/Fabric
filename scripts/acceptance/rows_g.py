@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 import hmac
 import secrets
@@ -21,8 +22,9 @@ import socket
 import struct
 import threading
 import time
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
+import backends
 import callpeer
 import kit
 import matrix
@@ -326,20 +328,24 @@ def g5(t: Row) -> None:
     place_from_header(t, app)
     call = callpeer.wait_phase(t, peer, "connected", 30)
     t.wait("aiortc to hear Fabric", lambda: peer.matching("audio_heard"), 30)
-    # More pops its menu up in a menu-tracking loop, so the press is answered with kAXErrorCannotComplete although it
-    # opened the menu; the menu item found next is the check.
-    more = app.ax("press", "role=AXButton;id=more", check=False)
+    # More builds its menu in its action; a test copy keeps that menu instead of popping it up (a copy is never
+    # frontmost, so a pop-up would track for good), and the in-app driver reads and picks what the press built.
+    app.press("role=AXButton;id=more")
+    built: List[Dict[str, Any]] = []
+
+    def keypad_offered() -> bool:
+        # A plain read, so the wait adds no step to the evidence; the step below is the one recorded.
+        read = app.ax("popup-items", "role=AXButton;id=more", check=False, backend=backends.IN_APP)
+        built[:] = [json.loads(line) for line in read.stdout.splitlines() if line.startswith("{")] if read.returncode == 0 else []
+        return any(item.get("title") == "Show Keypad" and item.get("enabled") for item in built)
+
     try:
-        app.wait_for("Show Keypad in the more menu", 10, role="AXMenuItem", exact="Show Keypad")
+        t.wait("Show Keypad, enabled, in the More menu the press built", keypad_offered, 10)
     except Fail as failure:
-        # What the call window showed instead, for the write-up: the press's answer, the More button, the menu's items.
-        tree = app.tree()
-        items = [n.get("title") for n in tree if n["role"] == "AXMenuItem" and n.get("title")]
-        button = next((n for n in tree if n["role"] == "AXButton" and n.get("identifier") == "more"), None)
-        raise Fail(f"{failure}; the More press answered {more.returncode} ({more.stderr.strip()[:160]!r}); the More button: "
-                   f"{'none' if button is None else 'enabled' if button.get('enabled') else 'disabled'}; menu items shown: "
-                   f"{items or 'none'}") from None
-    app.press("role=AXMenuItem;exact=Show Keypad")
+        raise Fail(f"{failure}; the menu built: {[(i.get('title'), i.get('enabled')) for i in built] or 'none'}") from None
+    items = app.in_app_menu_items("role=AXButton;id=more", "the More menu the press built")
+    t.note(f"the More press built a menu of {[i.get('title') for i in items if not i.get('separator')]}")
+    app.in_app_menu("role=AXButton;id=more", "Show Keypad", "the More menu the press built")
     app.wait_for("the keypad", 10, role="AXGroup", label="keypad")
     for key in "1#5":
         app.press(f"role=AXButton;id=keypad.{key}")

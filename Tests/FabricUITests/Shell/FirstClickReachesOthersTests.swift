@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricProtocol
 import FabricSync
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricVoIP
 import SwiftUI
@@ -336,7 +337,8 @@ struct FirstClickReachesOthersTests {
     /// something, or touch only what never left this Mac, take it; an act added later refuses until it is decided.
     @Test func theFixesRuleReadsTheAct() {
         // Arrange
-        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings]
+        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+        ]
 
         // Act
         let answers = Dictionary(uniqueKeysWithValues: TimelineRowAction.allCases.map { ($0, $0.takesFirstClick) })
@@ -393,9 +395,10 @@ struct FirstClickReachesOthersTests {
         let cells = bar.cellButtons
 
         // Act
-        let reactFirst = InactiveWindowClick.first("👍", on: cells[0])
+        let thumbsUp = try checked(0, of: cells, "the hover bar's quick reactions")
+        let reactFirst = InactiveWindowClick.first("👍", on: thumbsUp)
         let afterFirst = pressed
-        let reactSecond = InactiveWindowClick.second("👍", on: cells[0])
+        let reactSecond = InactiveWindowClick.second("👍", on: thumbsUp)
         let afterSecond = pressed
         let others = cells.dropFirst().map { InactiveWindowClick.first($0.accessibilityLabel() ?? "cell", on: $0) }
         window.close()

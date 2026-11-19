@@ -40,7 +40,7 @@ struct MegolmEncryptStep {
             throw .sessionReplaced
         }
         switch try store({ () throws(StoreFailure) in
-            try PreparedSessionCheck(context: context).standing(of: stored, room: room, purpose: purpose, in: txn)
+            try PreparedSessionCheck(context: context).standing(of: stored, room: room, purpose: purpose, in: &txn)
         }) {
         case .usable:
             break

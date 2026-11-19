@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricUI
 import Testing
+import FabricTestScratchTesting
 
 /// The Members tab's table (DESIGN.md 3.13.5) as the pointer and the scroll drive it: the hover follows the pointer over
 /// member rows, and a paged list asks for its next page once a row near its end appears.
@@ -18,10 +19,10 @@ struct DetailsMembersViewTests {
     static func content(members count: Int, invited: Int = 0, more: Bool = false) throws -> DetailsMembersContent {
         let members = try (0..<count).map { index in
             DetailsMember(
-                id: try UserId("@m\(index):example.org"), name: "Member \(index)", avatar: .defaultAvatar(userID: "@m\(index):example.org"))
+                id: try UserId("@m\(index):example.org"), name: "Member \(index)", avatar: .person("@m\(index):example.org"))
         }
         let invitedMembers = try (0..<invited).map { index in
-            DetailsMember(id: try UserId("@i\(index):example.org"), name: "Invitee \(index)", avatar: .defaultAvatar(userID: "@i\(index):example.org"))
+            DetailsMember(id: try UserId("@i\(index):example.org"), name: "Invitee \(index)", avatar: .person("@i\(index):example.org"))
         }
         return DetailsMembersContent(
             addPeople: true, partial: false,
@@ -107,7 +108,7 @@ struct DetailsMembersViewTests {
         // Act
         view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 3, of: view, in: window))
         let overMember = view.hoveredRow
-        let cell = view.table.view(atColumn: 0, row: 3, makeIfNecessary: false)
+        let cell = view.table.view(atColumn: 0, row: try checkedRow(3, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false)
         cell?.layoutSubtreeIfNeeded()
         let more = cell?.subviews.compactMap { $0 as? DetailsPillButton }.first
         view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 1, of: view, in: window))
@@ -118,7 +119,7 @@ struct DetailsMembersViewTests {
         view.updateTrackingAreas()
 
         // Assert
-        #expect(view.rows[1] == .header(.joined, count: 5))
+        #expect(try checked(1, of: view.rows, "the member list's rows") == .header(.joined, count: 5))
         #expect(overMember == 3)
         #expect(more?.isHidden == false)
         #expect(overHeader == nil)
@@ -153,7 +154,7 @@ struct DetailsMembersViewTests {
         hoveredCell?.layoutSubtreeIfNeeded()
         let more = hoveredCell?.subviews.compactMap { $0 as? DetailsPillButton }.first
         let changed = after[5].flatMap(Self.spoken)
-        let newcomer = DetailsMember(id: try UserId("@new:example.org"), name: "Newcomer", avatar: .defaultAvatar(userID: "@new:example.org"))
+        let newcomer = DetailsMember(id: try UserId("@new:example.org"), name: "Newcomer", avatar: .person("@new:example.org"))
         view.show(
             DetailsMembersContent(
                 addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: reported + [newcomer]), content.groups[1]]))
@@ -175,12 +176,12 @@ struct DetailsMembersViewTests {
         // Arrange
         let view = DetailsMembersView { _ in }
         let ava = DetailsMember(
-            id: try UserId("@ava:example.org"), name: "Ava", avatar: .defaultAvatar(userID: "@ava:example.org"), presence: .online, status: "In a meeting")
+            id: try UserId("@ava:example.org"), name: "Ava", avatar: .person("@ava:example.org"), presence: .online, status: "In a meeting")
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: [ava])]))
 
         // Act
         _ = Self.shown(view, height: 300)
-        let cell = try #require(view.table.view(atColumn: 0, row: 0, makeIfNecessary: false))
+        let cell = try #require(view.table.view(atColumn: 0, row: try checkedRow(0, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false))
         cell.layoutSubtreeIfNeeded()
         let shown = cell.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
         let name = try #require(shown.first { $0.attributedStringValue.string.hasPrefix("Ava") })
@@ -240,8 +241,8 @@ struct DetailsMembersViewTests {
         let view = DetailsMembersView { _ in }
         view.avatars = photos
         let uri = try MxcUri("mxc://example.org/ben")
-        let ben = DetailsMember(id: try UserId("@ben:example.org"), name: "Ben", avatar: .defaultAvatar(userID: "@ben:example.org"), photo: uri)
-        let ivy = DetailsMember(id: try UserId("@ivy:example.org"), name: "Ivy", avatar: .defaultAvatar(userID: "@ivy:example.org"))
+        let ben = DetailsMember(id: try UserId("@ben:example.org"), name: "Ben", avatar: .person("@ben:example.org"), photo: uri)
+        let ivy = DetailsMember(id: try UserId("@ivy:example.org"), name: "Ivy", avatar: .person("@ivy:example.org"))
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: [ben, ivy])]))
 
         // Act
@@ -256,7 +257,7 @@ struct DetailsMembersViewTests {
         #expect(photos.asked.map(\.uri) == [uri])
         #expect(photos.asked.first.map { $0.pixels >= 36 } == true)
         #expect(faces.first == .photo(photos.image))
-        #expect(faces.last == .defaultAvatar(userID: "@ivy:example.org"))
+        #expect(faces.last == .person("@ivy:example.org"))
         #expect(photos.released.count == 1)
     }
 
@@ -269,7 +270,7 @@ struct DetailsMembersViewTests {
         view.avatars = photos
         let members = try (0..<3).map { index in
             DetailsMember(
-                id: try UserId("@p\(index):example.org"), name: "P\(index)", avatar: .defaultAvatar(userID: "@p\(index):example.org"),
+                id: try UserId("@p\(index):example.org"), name: "P\(index)", avatar: .person("@p\(index):example.org"),
                 photo: try MxcUri("mxc://example.org/p\(index)"))
         }
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: members)]))

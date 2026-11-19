@@ -150,7 +150,7 @@ struct SessionSharing {
             withheld.append(WithheldDevice(user: user, target: .device(row.device), code: code))
         }
         for recipient in try DeferredRecipientStore.recipients(of: session, in: txn) {
-            guard case .interned(let user) = try txn.identifier(of: recipient.user) else {
+            guard case .interned(let user) = try txn.identifier(of: recipient.user), user != context.device.user else {
                 continue
             }
             withheld.append(WithheldDevice(user: user, target: .allDevices, code: .noOlm))
@@ -248,6 +248,7 @@ extension KeyRefusalReason {
         case .noChannelYet: "no encrypted channel"
         case .deviceListPending: "devices still arriving"
         case .serverUnreachable: "server not answering"
+        case .listedWrongly: "listed wrongly by the server"
         }
     }
 }

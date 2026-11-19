@@ -314,9 +314,9 @@ package struct StepDisplaySealer: Sendable {
     }
 
     /// The command's own content as text: a message's or first message's body, a conversation's new name, a profile
-    /// field's new value; empty when the payload holds none of them.
+    /// field's new value, the address a join by address names; empty when the payload holds none of them.
     static func content(of payload: JSONValue) -> String {
-        let paths: [[JSONKey]] = [["content", "body"], ["message", "content", "body"], ["content", "name"], ["value"], ["operation", "value"]]
+        let paths: [[JSONKey]] = [["content", "body"], ["message", "content", "body"], ["content", "name"], ["value"], ["operation", "value"], ["address"]]
         for path in paths {
             var value: JSONValue? = payload
             for key in path {
