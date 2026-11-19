@@ -37,6 +37,9 @@ package protocol AccountOperation: Sendable, Equatable, JSONCodable {
     /// What `M_NOT_FOUND` means for the request: for a deletion, that the thing is already gone; every other
     /// rejection is a failure the user sees.
     static var notFoundMeaning: RejectionMeaning { get }
+    /// The serial lane its intents run in: `.accountSecurity`, unless the operation has a lane of its own (the profile's
+    /// edits run in `.profile`, never behind an identity operation).
+    static var lane: LaneKey { get }
 }
 
 extension AccountOperation {
@@ -51,6 +54,9 @@ extension AccountOperation {
 
     /// Confirmed by the response alone.
     package static var confirmation: OperationConfirmation { .response }
+
+    /// The account-security lane.
+    package static var lane: LaneKey { .accountSecurity }
 
     /// Never asked for operations confirmed by their response.
     package func readBack(in context: OperationContext, trace: TraceID) async -> OperationReadBack {

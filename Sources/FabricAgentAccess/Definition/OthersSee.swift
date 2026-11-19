@@ -101,6 +101,8 @@ package enum OthersSee {
                 effects.insert(.sendsMessage)
             }
             return effects
+        case is JoinAddressCommand:
+            return [.joinsConversation]
         case let membership as MembershipCommand:
             var effects: Set<VisibleEffect> =
                 switch membership.action {

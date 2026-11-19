@@ -23,6 +23,11 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
     /// A source with no account yet: the timelines ask for nothing until one is shown.
     package init() {}
 
+    /// The active account's already decoded picture.
+    package func keptPhoto(_ uri: MxcUri) -> CGImage? {
+        current?.keptPhoto(uri)
+    }
+
     /// Sends later subscriptions to `source` (the newly shown account's avatars).
     package func use(_ source: any RoomAvatarImages) {
         current = source

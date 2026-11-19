@@ -60,6 +60,10 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         }
         followTitle()
         window.delegate = self
+        // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
+        let list = columns.list
+        panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
+        list.showPhotos(panes.shownAccountPhotos)
         model.beforeLeaving = { [weak panes] _ in
             // Another pane or tab takes the place of a shown recovery key: the key's text leaves the window and memory.
             // That is never "I saved it": this Mac keeps the key sealed until the person confirms, the Recovery row
@@ -230,6 +234,16 @@ package final class SettingsPanes {
     private var badgeGeneration = 0
     /// The account names' observation, so only the newest one follows.
     private var nameGeneration = 0
+    /// Each open account's photo subscription: the photo followed, its token, and the session whose avatar source holds it.
+    private var photoFollows: [AccountKey: (photo: MxcUri, token: MediaInterestToken, session: AccountSession)] = [:]
+    /// Each account's photo, once it arrived.
+    private var accountPhotos: [AccountKey: CGImage] = [:]
+    /// Hears every change of the accounts' photos: the window gives them to the pane list's account rows (the owner's R6).
+    package var accountPhotosChanged: @MainActor ([AccountKey: CGImage]) -> Void = { _ in }
+    /// The accounts' photos that arrived so far.
+    package var shownAccountPhotos: [AccountKey: CGImage] {
+        accountPhotos
+    }
     /// The background reads, counted in the window's activity.
     private let tasks: ModelTasks
 
@@ -337,6 +351,43 @@ package final class SettingsPanes {
         settings.showAccounts(rows, complete: self.rows != nil && accountsReadable, readable: accountsReadable)
         followBadges()
         followNames(of: opened)
+        followPhotos(of: opened)
+    }
+
+    /// Follows the own photo (`AccountSession.ownPhoto`) of every open account through its avatar source, as Account
+    /// Information follows it, at the account row's 20 pt (40 pixels): a photo that arrives is handed to the pane list;
+    /// one that changed or went releases its subscription, and an account that is no longer open is let go.
+    private func followPhotos(of sessions: [AccountSession]) {
+        var next: [AccountKey: (photo: MxcUri, token: MediaInterestToken, session: AccountSession)] = [:]
+        for session in sessions {
+            let key = session.surface.key
+            let photo = session.ownPhoto
+            if let follow = photoFollows[key], follow.photo == photo, follow.session === session {
+                next[key] = follow
+                continue
+            }
+            if let follow = photoFollows[key] {
+                follow.session.avatars.release(follow.token)
+                accountPhotos[key] = nil
+            }
+            guard let photo else {
+                continue
+            }
+            let token = session.avatars.subscribe(photo, pixels: Int(SettingsListMetrics.avatarSize * 2)) { [weak self] image in
+                guard let self, self.photoFollows[key]?.photo == photo else {
+                    return
+                }
+                self.accountPhotos[key] = image
+                self.accountPhotosChanged(self.accountPhotos)
+            }
+            next[key] = (photo, token, session)
+        }
+        for (key, follow) in photoFollows where next[key] == nil {
+            follow.session.avatars.release(follow.token)
+            accountPhotos[key] = nil
+        }
+        photoFollows = next
+        accountPhotosChanged(accountPhotos)
     }
 
     /// Publishes the rows again when an open session's own name is read or changes (`AccountSession.ownName`, the
@@ -349,7 +400,7 @@ package final class SettingsPanes {
             session.startFollowingOwnName()
         }
         let names = withObservationTracking {
-            sessions.map(\.ownName)
+            sessions.map { ($0.ownName, $0.ownPhoto) }
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.later {
@@ -430,7 +481,7 @@ package final class SettingsPanes {
             }
             return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
         case .appearance:
-            return SettingsPaneViews.appearance(local)
+            return SettingsPaneViews.appearance(local, themes: window.themes)
         case .messagesAndMedia:
             guard window.activityLinesOffered else {
                 return SettingsPaneViews.messagesAndMedia(local, activity: .notOffered, settings: settings)
@@ -448,15 +499,21 @@ package final class SettingsPanes {
             guard case .ready(let models) = paneState(of: account.key) else {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
-            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser)
+            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser, avatars: models.session.avatars)
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
             return SettingsPaneViews.storage(
                 storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
-                remeasure: { [weak self] key in self?.remeasure(key) })
+                remeasure: { [weak self] key in self?.remeasure(key) },
+                picture: { [weak self] key in
+                    guard let session = self?.openSessions().first(where: { $0.surface.key == key }) else {
+                        return (nil, nil)
+                    }
+                    return (session.ownPhoto, session.avatars)
+                })
         case .advanced:
-            return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
+            return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
     }
 
