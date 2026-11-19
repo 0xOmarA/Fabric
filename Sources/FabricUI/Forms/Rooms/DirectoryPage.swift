@@ -571,6 +571,8 @@ package struct RoomRowContent {
 package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The titles of the row's trailing buttons, leading first (tests and diagnostics).
     package let trailingTitles: [String]
+    /// The trailing buttons VoiceOver offers as the row's actions.
+    private let actionButtons: [NSButton]
     /// What the page's hover knows the row by: its room.
     package let hoverElement: RoomRowsHover.Element
     /// The buttons that turn green while the row is hovered or holds keyboard focus.
@@ -592,6 +594,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// A row showing `content`.
     package init(_ content: RoomRowContent) {
         trailingTitles = content.trailing.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty }
+        actionButtons = content.trailing.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
         hoverElement = .room(content.id)
         litWithRow = content.litWithRow
         super.init(fill: nil, edge: nil, radius: 0)
@@ -639,19 +642,21 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         setAccessibilityRole(.row)
         let kind = content.glyph == .number ? "public room" : "private room"
         setAccessibilityLabel(([content.name, kind, FormsCopy.members(content.memberCount)] + [content.topic, content.caption].compactMap { $0 }).joined(separator: ", "))
-        // VoiceOver offers the row's buttons as its actions (3.16.6), each as its press does, only while enabled.
-        let buttons = content.trailing.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
-        setAccessibilityCustomActions(
-            buttons.map { button in
-                NSAccessibilityCustomAction(name: button.title) { [weak button] in
-                    guard let button, button.isEnabled else {
-                        return false
-                    }
-                    button.performClick(nil)
-                    return true
-                }
-            })
         addSubview(focusRing)
+    }
+
+    /// The row's buttons as its actions (3.16.6), each as its press does, only while enabled. Answered through the
+    /// getter, which is what an outside client (VoiceOver) asks: a list set on the row never reached one (lint L44).
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        actionButtons.map { button in
+            NSAccessibilityCustomAction(name: button.title) { [weak button] in
+                guard let button, button.isEnabled else {
+                    return false
+                }
+                button.performClick(nil)
+                return true
+            }
+        }
     }
 
     /// Places the ring 2 pt inside the row.

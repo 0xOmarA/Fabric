@@ -199,6 +199,7 @@ struct ActivityLinesCompositionTests {
     /// off gets Always Hide for exactly joins and leaves and name and picture changes, which the server takes; one whose
     /// switch was on gets nothing; a second run records nothing; and setting both kinds back to Same as Settings (Reset
     /// to Settings in that conversation's sheet) undoes it at the server.
+    /// Sync stays held so the test proves server read-back. The retry timer can outlast a settle's one-second patience.
     @Test func oldSwitchIsCarriedOnceAndOnlyWhereItWasOff() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, _ in
@@ -208,30 +209,45 @@ struct ActivityLinesCompositionTests {
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
         }
         await open.waitUntilOwned()
-        let (off, on) = (open.rooms[0], open.rooms[1])
+        let off = try checked(0, of: open.rooms, "seeded rooms")
+        let on = try checked(1, of: open.rooms, "seeded rooms")
         let switches = ConversationPreferences.memory()
         switches.set(.joinsAndLeaves, of: off, account: open.account.key, to: false)
         switches.set(.joinsAndLeaves, of: on, account: open.account.key, to: true)
         let backend = open.session.surface.activityLines
+        let path = Self.roomPath(off)
+        let transport = open.scene.transport
+        transport.hold(.get, Self.syncPath)
+        let deadlineLimit = 40
 
         // Act
-        let first = await open.scene.settled {
+        let carry = open.scene.begin("test.carryActivityLines") {
             await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: .member)
         }
-        let write = await open.scene.transport.firstWrite(under: Self.roomPath(off))
+        await open.scene.run(until: { carry.value != nil }, passingAtMost: deadlineLimit)
+        let first = carry.value
+        let firstIntents = await open.scene.intentReport(of: open.account.key)
+        let firstReads = transport.requests(.get, path).count
+        let firstWrites = transport.requests(.put, path).count
+        carry.cancel()
         let second = await open.scene.settled {
             await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: .member)
         }
+        let write = transport.writeStarted(under: path)
+        let writesBeforeReset = transport.requests(.put, path).count
+        let readsBeforeReset = transport.requests(.get, path).count
         let undo = await backend.set([.joinsAndLeaves: ActivityLineOverride?.none, .profileChanges: ActivityLineOverride?.none], in: off, capabilities: .member)
-        await open.scene.transport.waitForRequests(2, .put, prefix: Self.roomPath(off))
-        let undoBody = try open.scene.transport.requests(.put, Self.roomPath(off)).last.map { try JSONDocument.parse($0.body).root.value() }
-        let untouched = open.scene.transport.requests(.put, Self.roomPath(on)).count
+        await open.scene.run(until: { transport.requests(.put, path).count > writesBeforeReset }, passingAtMost: deadlineLimit)
+        let undoBody = transport.requests(.put, path).last?.json
+        let untouched = transport.requests(.put, Self.roomPath(on)).count
         await open.close()
 
         // Assert
-        #expect(first == .carried(rooms: [off]))
+        #expect(first == .carried(rooms: [off]), "\(firstIntents), reads \(firstReads), writes \(firstWrites)")
         #expect(try Self.kinds(of: write) == ["joins_and_leaves": "always_hide", "profile_changes": "always_hide"])
         #expect(second == .alreadyCarried)
+        #expect(writesBeforeReset == 1)
+        #expect(readsBeforeReset >= 2)
         if case .queued = undo {} else {
             Issue.record("the undo was not recorded: \(undo)")
         }
@@ -241,6 +257,44 @@ struct ActivityLinesCompositionTests {
             Issue.record("the undo sent no document: \(String(describing: undoBody))")
         }
         #expect(untouched == 0)
+    }
+
+    /// A later edit's import can prune the first edit's tombstone before any follower reads it. With sync held,
+    /// the first edit's completed read-back and its absence from the inbox are enough to finish the follow.
+    @Test func completedEditCanBeFollowedAfterItsImportMarkerIsPruned() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
+        }
+        await open.waitUntilOwned()
+        let surface = open.session.surface
+        let backend = surface.activityLines
+        let transport = open.scene.transport
+        let room = try checked(0, of: open.rooms, "seeded rooms")
+        let path = Self.roomPath(room)
+        transport.hold(.get, Self.syncPath)
+        let recorded = await backend.set([.joinsAndLeaves: .alwaysHide, .profileChanges: .alwaysHide], in: room, capabilities: .member)
+        guard case .queued(let change) = recorded else {
+            await open.close()
+            Issue.record("carry-over choices were not queued: \(recorded)")
+            return
+        }
+        await open.scene.run(until: { transport.requests(.get, path).count >= 2 }, passingAtMost: 40)
+        _ = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: surface.feed) { $0.isEmpty }
+        _ = await backend.set(.pins, to: .hide, capabilities: .member)
+        await open.scene.run(until: { !transport.requests(.put, Self.globalPath).isEmpty }, passingAtMost: 40)
+        let stillImported = try await surface.readers.read { snapshot throws(StoreFailure) in
+            try IntentRecords.wasImported(change.intent, in: snapshot)
+        }.value
+
+        // Act
+        let end = await open.scene.settled { await backend.follow(change) }
+        await open.close()
+
+        // Assert
+        #expect(!stillImported)
+        #expect(end == .accepted)
     }
 
     /// A `/sync` answer with next batch `next` whose global account data is the account's activity document `content`.

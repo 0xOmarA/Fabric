@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricMedia
 package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
@@ -119,9 +120,14 @@ package struct TimelineRowDescription {
         if let first = reactions.first {
             parts.append(reactions.dropFirst().reduce(first) { L10n.a11yReactionsJoined(first: $0, rest: $1) })
         }
+        // The replies bar's own words while the thread has replies the person has not read ("3 new replies", R18), so
+        // VoiceOver hears what the bar shows; the number of replies in the thread otherwise, and always in the thread's own
+        // card, where the bar is a divider that says no "new".
         if case .root(let replies, _) = header.thread {
+            let unread = context.thread == .thread(root: header.event) ? 0 : header.replies?.unread.count ?? 0
             let count = Int(clamping: replies.shownCount)
-            parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
+            parts.append(
+                unread > 0 ? L10n.actionsNewReplies(count: unread) : count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
         }
         if let held = heldLabel(of: item) {
             parts.append(held)
@@ -163,6 +169,9 @@ package struct TimelineRowDescription {
                 return reason
             }
             if case .behindHeld = echo.queue {
+                return words
+            }
+            if case .behindNotSent = echo.queue {
                 return words
             }
             if case .slowedByServer = echo.queue {
@@ -365,6 +374,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case tryAgain
     /// Send a message held after an hour without a connection (Send Now, DESIGN 3.12.3): the same route as Try Again.
     case sendNow
+    /// Asks for consent before sending a message that was held and then kept unencrypted.
+    case sendUnencrypted
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
@@ -430,6 +441,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
         case .sendNow: L10n.timelineFixSendNow()
+        case .sendUnencrypted: L10n.timelineFixSendUnencrypted()
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
@@ -525,7 +537,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .endPoll: .account(.poll)
-        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
@@ -662,6 +674,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     /// The shown room's rules.
     case read(RoomCapabilities)
 
+    /// Whether the room lets the timeline ask for link previews: not once its state says it turned them off
+    /// (`RoomLinkPreviews`); allowed while nothing was read, where the room's encryption is unknown and nothing is asked.
+    package var previewSetting: RoomPreviewSetting {
+        switch self {
+        case .read(let capabilities) where capabilities.linkPreviews == .turnedOff: .turnedOff
+        case .read, .notRead: .allowed
+        }
+    }
+
     /// The room's encryption, which decides a guest's sends (ES 1.4.7); unknown while no rules were read.
     var encryption: CapabilityEncryption {
         switch self {
@@ -687,7 +708,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
             (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true

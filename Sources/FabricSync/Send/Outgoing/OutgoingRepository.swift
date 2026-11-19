@@ -50,8 +50,11 @@ package struct OutgoingRepository: Sendable {
         let inboxItems = inboxed.filter { !storedIDs.contains($0.transaction) }
         let known = storedIDs.union(inboxItems.map(\.transaction))
         let held = acts.map { OutgoingItem(held: $0, room: room) }
-        return Self.queuedBehindHeld(stored + inboxItems + submitted.filter { !known.contains($0.transaction) }, actAt: acts.compactMap(\.lanePosition).min())
-            + held
+        let heldAt = acts.filter { $0.wait == .held }.compactMap(\.lanePosition).min()
+        let ordered = Self.queuedBehindHeld(stored + inboxItems + submitted.filter { !known.contains($0.transaction) }, actAt: heldAt)
+        // What waits behind a message not sent for another reason than the connection (failed, kept unencrypted) says so
+        // too; one already behind a held item keeps that word.
+        return OutgoingItem.markingWaitsBehindNotSent(ordered) + held
     }
 
     /// `items` in display order, every item of the room's lane still waiting after one held for want of a connection
@@ -83,7 +86,7 @@ package struct OutgoingRepository: Sendable {
                 var behind = item
                 behind.queue = .behindHeld(.message)
                 return behind
-            case .parked, .failed, .finished, .behindHeld:
+            case .parked, .failed, .finished, .behindHeld, .behindNotSent:
                 return item
             }
         }
@@ -92,21 +95,22 @@ package struct OutgoingRepository: Sendable {
     /// How many of the account's outgoing items, in every room, have not reached the server: messages, edits, files,
     /// reactions and removals still queued, waiting, uploading, sending, held or refused. An item the server took (sent,
     /// waiting only for its placed event) or withdrawn is not counted. The three sources are read as `items(in:)` reads
-    /// them and merged by transaction ID, so an item moving between them is counted once. A first message to someone
-    /// new whose conversation was held for want of a connection (DESIGN 3.12.3) counts too: it is in no room's queue
-    /// yet, since the conversation was never made. Sign Out says this count, since signing out discards every such
-    /// item (H-2).
+    /// them and merged by transaction ID, so an item moving between them is counted once. The first message of a new
+    /// conversation not made yet (waiting, held for want of a connection, DESIGN 3.12.3, or failed) counts too: it is in
+    /// no room's queue until the room exists, and then its row carries the same transaction, so it is counted once.
+    /// Sign Out says this count, since signing out discards every such item (H-2).
     package func unsentCount() async throws(StoreFailure) -> Int {
         let submitted = submissions.all().map { OutgoingItem(submitted: $0.command, source: .submitted) }
         let inboxed = try await inboxSends()
-        let (stored, heldConversations) = try await readers.read { snapshot throws(StoreFailure) in
+        let (stored, firstMessages) = try await readers.read { snapshot throws(StoreFailure) in
             (
                 try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) },
-                try HeldConversations.all(in: snapshot).count
+                try HeldConversations.unsentFirstMessages(in: snapshot)
             )
         }.value
         var seen = Set<TransactionId>()
-        return (stored + inboxed + submitted).filter { seen.insert($0.transaction).inserted && $0.isUnsent }.count + heldConversations
+        let queued = (stored + inboxed + submitted).filter { seen.insert($0.transaction).inserted && $0.isUnsent }.count
+        return queued + firstMessages.filter { seen.insert($0).inserted }.count
     }
 
     /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed. Redactions are not
@@ -177,7 +181,7 @@ package struct OutgoingItem: Sendable, Equatable {
     var isQueued: Bool {
         switch queue {
         case .waiting, .running, .slowedByServer: true
-        case .parked, .failed, .finished, .behindHeld: false
+        case .parked, .failed, .finished, .behindHeld, .behindNotSent: false
         }
     }
 
@@ -190,7 +194,10 @@ package struct OutgoingItem: Sendable, Equatable {
         target = .none
         thread = .main
         phase = .queued
-        queue = .parked(.noConnection)
+        switch act.wait {
+        case .held: queue = .parked(.noConnection)
+        case .behind(let ahead): queue = .behindHeld(ahead)
+        }
         source = .store
         withdrawal = act.reach == .nothingLeft ? .possible : .tooLate
         heldAct = act
@@ -245,6 +252,31 @@ package struct OutgoingItem: Sendable, Equatable {
         source = .store
     }
 
+    /// `items`, in their room's queue order, with every item still waiting its turn on the room's lane behind one that
+    /// needs the user (a message not sent) marked `behindNotSent`: the room's lane is ordered (C54), so it cannot go
+    /// before that one is sent or deleted. Call and verification items keep lanes of their own and are never behind one.
+    static func markingWaitsBehindNotSent(_ items: [OutgoingItem]) -> [OutgoingItem] {
+        var blocked = false
+        return items.map { item in
+            guard item.kind != .callSignal, item.kind != .verification else {
+                return item
+            }
+            var marked = item
+            switch (item.phase, item.queue) {
+            case (.queued, .waiting), (.waiting, .waiting):
+                if blocked {
+                    marked.queue = .behindNotSent
+                }
+            default:
+                break
+            }
+            if item.needsUser {
+                blocked = true
+            }
+            return marked
+        }
+    }
+
     /// Whether the item has not reached the server: anything but an item the server took or one withdrawn.
     var isUnsent: Bool {
         if case .sent = phase {
@@ -278,6 +310,10 @@ package enum OutgoingQueueState: Sendable, Equatable {
     /// Waiting because the server refused its last attempt for its rate limit (429, `M_LIMIT_EXCEEDED`): it goes again
     /// by itself once the wait the server named has passed, so it is on its way, never a failure.
     case slowedByServer
+    /// Waiting in its room's queue behind a message that was not sent (failed, held, or kept unencrypted after turning
+    /// encryption on failed, DC 9.4, C54): it goes once that message is sent or deleted, never by itself, so its row says
+    /// why it waits and where the way out is, never "Sending…".
+    case behindNotSent
     /// Parked for the user or for repair, with the reason.
     case parked(ParkReason)
     /// Waiting in the room's queue behind an item held for want of a connection (`OutgoingRepository.items(in:)`): it
