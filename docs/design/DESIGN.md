@@ -22497,6 +22497,11 @@ The audit and its helpers, which every package that builds a control uses:
   `hideFromVoiceOver(because:)` (a control that shows) and `hideTreeFromVoiceOver()` (a row's parts that its own label
   reads). `setAccessibilityLabel`, `setAccessibilityRole` and `setAccessibilityElement(false)` called on a control with
   a cell are lint L44 findings. A view that is no control (a row, a card, a group) keeps AppKit's own setters.
+  Custom actions are the exception: an outside client (VoiceOver) asks an element for them through
+  `accessibilityCustomActions()`, a control's through its cell, and never gets a list set on it. So a row, a card or a
+  table answers its actions by overriding that getter, and a control gives itself a cell class whose cell answers them
+  (the room photo's Edit); `setAccessibilityCustomActions(` anywhere, and the getter overridden on a control with no cell
+  class, are lint L44 findings.
 - `VoiceOverGroup`. Controls that share a view with other controls and make one choice (the rail's Views, the header's
   Conversation Views, the search results' tabs, the details' sections) are gathered into a tab group or radio group
   named for what they choose, with no view of its own: the host hands its children through `gather`. A form's radio
