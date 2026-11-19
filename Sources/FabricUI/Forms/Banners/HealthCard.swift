@@ -99,7 +99,7 @@ nonisolated package struct HealthCard: Sendable, Equatable {
                 fact: .health(banner), kind: .warning, title: BannerCopy.text(of: banner), body: "Update Fabric to keep using it.",
                 buttons: [], dismissible: false)
         case .storage, .session, .delivery, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .thisMacUnverified,
-            .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou:
+            .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou, .changeNotSaved:
             let (title, body) = split(BannerCopy.text(of: banner))
             return HealthCard(fact: .health(banner), kind: .warning, title: title, body: body, buttons: content.button.map { [$0] } ?? [], dismissible: false)
         }
@@ -259,6 +259,10 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return HealthLine(
                 glyph: .attention, text: L10n.bannerBackupKeyNotHere(), button: (L10n.bannerRestoreFromRecoveryKey(), .fix(.restoreFromRecoveryKey)),
                 dismissal: .backupKeyNotHere)
+        case .changeNotSaved(let change):
+            return HealthLine(
+                glyph: .attention, text: L10n.bannerChangeNotSaved(setting: BannerCopy.name(of: change.setting)),
+                button: ("Details…", .details(BannerCopy.text(of: banner))), dismissal: banner)
         case .storage, .session, .delivery, .identityChanged:
             let card = HealthCard.of(banner, wording: wording, reason: reason)
             return HealthLine(glyph: .attention, text: card.title, button: card.buttons.first.map { (BannerCopy.label(of: $0), .fix($0)) })

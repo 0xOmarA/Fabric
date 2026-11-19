@@ -56,6 +56,7 @@ struct PushRuleRefusalCompositionTests {
         }
         let afterAgain = try await notifications.state(of: room)
         let puts = open.scene.transport.count(.put, override)
+        let footerRefusals = open.session.health.tiers.lines.filter { if case .changeNotSaved = $0 { true } else { false } }
         await open.close()
 
         // Assert
@@ -65,5 +66,6 @@ struct PushRuleRefusalCompositionTests {
         #expect(puts == 2)
         #expect(!states.contains(IntentState.failed.rawValue), "\(states)")
         #expect(afterAgain.setting == .mute)
+        #expect(footerRefusals.isEmpty)
     }
 }

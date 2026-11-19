@@ -12369,7 +12369,7 @@ people, and nothing here is sent into a conversation.
 | Conversation row, a kind overridden | "Activity", "Set for this conversation" |
 | Conversation sheet, default | seven "Same as Settings (Shown)" pop-ups; Reset to Settings disabled |
 | Conversation sheet, mixed | pop-ups showing their choices; Reset to Settings enabled; Save Changes enabled after a change |
-| Conversation sheet, write refused | the sheet open with the edits and the weather line with Try Again |
+| Conversation sheet, write refused | before the edit is queued: the sheet open with the edits and the weather line with Try Again; once queued the sheet has closed, and the server's refusal is the footer's "Your change to a conversation's activity wasn't saved" (3.20.2) |
 | Message list, a kind hidden | 3.8.8.7 |
 
 Checks (each fails on the mistake named; the builder shows each failing once with that mistake made):
@@ -16938,14 +16938,21 @@ decides which lines exist and in what order:
   "Loading conversations…" during the first sync (3.3.5); "Catching up on 3,204 messages…"; "Updating your messages… 42%" with [C36]'s progress bar, its
   fill equal to the reported fraction; "Can't reach example.org · Fabric will keep trying" when the account's server
   does not answer while the network is up (MAP §21), in place of the offline line; "Offline · Fabric will reconnect" 3
-  s after the network goes, and only then; each lower-ranked tier-3 fact (3.20.4); the own-device verification request of 3.14.8; and
-  each skipped first-run step (3.23). Buttons are labelled as MAP §20 words them (Turn On Notifications…, Open Login
+  s after the network goes, and only then; each lower-ranked tier-3 fact (3.20.4); the own-device verification request of 3.14.8;
+  each skipped first-run step (3.23); and each change of the person's settings the server refused while no pane
+  followed it (Block from a conversation, a conversation's section, the Activity sheet once it closed, an edit a
+  previous launch left), "Your change to Blocked people wasn't saved" with Details… ("The server didn't save your
+  change to Blocked people. It doesn't allow this change. The setting shows what the server holds; make the change
+  again to try once more."), one line per setting, the latest refusal's, tier 2 after the encryption reminders. The
+  refused edit leaves its document's queue once the line is drawn, so the next change of the setting goes out (DC
+  13.2, C54); a change Fabric makes for itself (direct chats, recent emoji, accepted terms) is refused silently and
+  leaves the queue too. Never an alert. Check: `RefusedSettingCompositionTests`, `RefusedDocumentEditTests`. Buttons are labelled as MAP §20 words them (Turn On Notifications…, Open Login
   Items…, Details…, Verify…).
 - Order, highest on top: tier-2 lines before tier-1 lines; within a tier, the order of MAP §20's table, with the lines
   of lower-ranked tier-3 facts first among tier 2 in 3.20.4's ranking. [C36] shows at most two rows and gathers the
   rest under "N more…".
-- Dismissible: only "This Mac isn't verified" (3.14.15). No other line has a close control; each goes when its fact
-  clears.
+- Dismissible: "This Mac isn't verified" (3.14.15) and a refused change's line, which has nothing to clear: closing it
+  is the only way it goes this launch. No other line has a close control; each goes when its fact clears.
 - Notifications off is no line. A notifications permission problem (MAP §20's "Notifications are off for Fabric",
   any `notificationsNotAuthorized` state) is Slack's permission banner along the window's foot (`states/038` light,
   `dark-extra/004` dark), as Slack shows it: a 48 pt band in `footBanner` under the list pane and the cards, from

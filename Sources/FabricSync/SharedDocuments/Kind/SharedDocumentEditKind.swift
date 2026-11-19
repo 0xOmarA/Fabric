@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricStore
 package import FabricWork
+internal import os
 
 /// `sync.sharedDocumentEdit` (DC 12.1, 13.2, Law 16): a typed patch of one shared server document, written only
 /// as "latest copy plus our patch".
@@ -140,6 +141,22 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
     /// sees.
     package func interpret(_ rejection: ErrorCode, at step: SharedDocumentStep) -> RejectionMeaning {
         .failure
+    }
+
+    /// A refused edit of a document Fabric writes for itself, never at the person's word (`SharedDocumentEdit.isFabricsOwn`:
+    /// the direct chats, the recent emoji, the accepted terms), leaves the document's lane at once, with its echo, and
+    /// is only logged: nobody asked for it, so nobody is told, and a failed head would hold every later edit of the
+    /// document behind it (C54). Every other refused edit stays failed for the window, which says it at its control or
+    /// in its health footer and then removes it (`RefusedDocumentEdits`).
+    package func failing(_ payload: SharedDocumentEditPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> FailureHandling
+    {
+        guard payload.edit.edit.isFabricsOwn else {
+            return .awaitsUser
+        }
+        try SharedDocumentPending.remove(payload.intent, key: payload.edit.key, in: &txn)
+        Log.sync.notice("an edit of a document Fabric keeps for itself was refused and dropped: \(cases: reason)")
+        return .handledByOwner(discarding: [])
     }
 
     /// Never asked: every remote step is confirmed by its response, and the read-back is the `verify` step.

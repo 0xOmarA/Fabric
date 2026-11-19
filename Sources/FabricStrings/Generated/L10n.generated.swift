@@ -2842,6 +2842,51 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
     case bannerShowRecoveryKey
 
+    /// The health footer's line when the server refused a change of the person's settings while no Settings pane was open to say so; the person closes it.
+    case bannerChangeNotSaved
+
+    /// The whole sentence behind Details… on the line of a refused change of the person's settings: the setting, then why the server refused it (one of the bannerRefusal sentences).
+    case bannerChangeNotSavedDetails
+
+    /// Why the server refused a change of the person's settings: it does not allow it.
+    case bannerRefusalNotAllowed
+
+    /// Why the server refused a change of the person's settings: another device changed the same setting at the same moment.
+    case bannerRefusalChangedElsewhere
+
+    /// Why the server refused a change of the person's settings: the server's error code, such as M_LIMIT_EXCEEDED.
+    case bannerRefusalCode
+
+    /// Why a change of the person's settings was not saved: Fabric tried until its limit without an answer it could use.
+    case bannerRefusalGaveUp
+
+    /// Why a change of the person's settings was not saved, when the reason was written by a newer version of Fabric.
+    case bannerRefusalUnknown
+
+    /// The setting named in the line of a refused change: the people the account blocks.
+    case refusedSettingBlockedPeople
+
+    /// The setting named in the line of a refused change: whether others may invite the account.
+    case refusedSettingInvitations
+
+    /// The setting named in the line of a refused change: the emoji and sticker packs the account uses everywhere.
+    case refusedSettingPacks
+
+    /// The setting named in the line of a refused change: a conversation's section in the list (Favourites, Low Priority).
+    case refusedSettingConversationSection
+
+    /// The setting named in the line of a refused change: the identity server.
+    case refusedSettingIdentityServer
+
+    /// The setting named in the line of a refused change: which activity Settings show in conversations.
+    case refusedSettingActivityLines
+
+    /// The setting named in the line of a refused change: which activity one conversation shows.
+    case refusedSettingConversationActivity
+
+    /// The setting named in the line of a refused change: the account's notification rules.
+    case refusedSettingNotifications
+
     /// The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds.
     case bannerBackupKeyNotHere
 
@@ -10537,6 +10582,74 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerShowRecoveryKey:
             L10nTemplate(segments: [
                 .literal("Show Recovery Key…"),
+            ])
+        case .bannerChangeNotSaved:
+            L10nTemplate(segments: [
+                .literal("Your change to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" wasn't saved"),
+            ])
+        case .bannerChangeNotSavedDetails:
+            L10nTemplate(segments: [
+                .literal("The server didn't save your change to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" The setting shows what the server holds; make the change again to try once more."),
+            ])
+        case .bannerRefusalNotAllowed:
+            L10nTemplate(segments: [
+                .literal("It doesn't allow this change."),
+            ])
+        case .bannerRefusalChangedElsewhere:
+            L10nTemplate(segments: [
+                .literal("Another device changed it at the same moment."),
+            ])
+        case .bannerRefusalCode:
+            L10nTemplate(segments: [
+                .literal("It answered "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .bannerRefusalGaveUp:
+            L10nTemplate(segments: [
+                .literal("Fabric got no answer it could use."),
+            ])
+        case .bannerRefusalUnknown:
+            L10nTemplate(segments: [
+                .literal("It gave no reason Fabric can read."),
+            ])
+        case .refusedSettingBlockedPeople:
+            L10nTemplate(segments: [
+                .literal("Blocked people"),
+            ])
+        case .refusedSettingInvitations:
+            L10nTemplate(segments: [
+                .literal("Invitations"),
+            ])
+        case .refusedSettingPacks:
+            L10nTemplate(segments: [
+                .literal("Emoji and sticker packs"),
+            ])
+        case .refusedSettingConversationSection:
+            L10nTemplate(segments: [
+                .literal("a conversation's section"),
+            ])
+        case .refusedSettingIdentityServer:
+            L10nTemplate(segments: [
+                .literal("Identity server"),
+            ])
+        case .refusedSettingActivityLines:
+            L10nTemplate(segments: [
+                .literal("Activity in conversations"),
+            ])
+        case .refusedSettingConversationActivity:
+            L10nTemplate(segments: [
+                .literal("a conversation's activity"),
+            ])
+        case .refusedSettingNotifications:
+            L10nTemplate(segments: [
+                .literal("Notifications"),
             ])
         case .bannerBackupKeyNotHere:
             L10nTemplate(segments: [
@@ -24258,6 +24371,130 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerShowRecoveryKey(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerShowRecoveryKey, arguments: [])
+    }
+
+    /// The health footer's line when the server refused a change of the person's settings while no Settings pane was open to say so; the person closes it.
+    ///
+    /// - Parameters:
+    ///   - setting: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerChangeNotSaved(setting: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerChangeNotSaved, arguments: [.plain(setting)])
+    }
+
+    /// The whole sentence behind Details… on the line of a refused change of the person's settings: the setting, then why the server refused it (one of the bannerRefusal sentences).
+    ///
+    /// - Parameters:
+    ///   - setting: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reason: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerChangeNotSavedDetails(setting: String, reason: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerChangeNotSavedDetails, arguments: [.plain(setting), .plain(reason)])
+    }
+
+    /// Why the server refused a change of the person's settings: it does not allow it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRefusalNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRefusalNotAllowed, arguments: [])
+    }
+
+    /// Why the server refused a change of the person's settings: another device changed the same setting at the same moment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRefusalChangedElsewhere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRefusalChangedElsewhere, arguments: [])
+    }
+
+    /// Why the server refused a change of the person's settings: the server's error code, such as M_LIMIT_EXCEEDED.
+    ///
+    /// - Parameters:
+    ///   - code: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRefusalCode(code: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRefusalCode, arguments: [.plain(code)])
+    }
+
+    /// Why a change of the person's settings was not saved: Fabric tried until its limit without an answer it could use.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRefusalGaveUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRefusalGaveUp, arguments: [])
+    }
+
+    /// Why a change of the person's settings was not saved, when the reason was written by a newer version of Fabric.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRefusalUnknown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRefusalUnknown, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: the people the account blocks.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingBlockedPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingBlockedPeople, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: whether others may invite the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingInvitations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingInvitations, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: the emoji and sticker packs the account uses everywhere.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingPacks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingPacks, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: a conversation's section in the list (Favourites, Low Priority).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingConversationSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingConversationSection, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: the identity server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingIdentityServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingIdentityServer, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: which activity Settings show in conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingActivityLines(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingActivityLines, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: which activity one conversation shows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingConversationActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingConversationActivity, arguments: [])
+    }
+
+    /// The setting named in the line of a refused change: the account's notification rules.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func refusedSettingNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.refusedSettingNotifications, arguments: [])
     }
 
     /// The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds.

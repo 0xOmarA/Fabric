@@ -44,6 +44,13 @@ final class MemoryDocumentServer: RequestSender {
         state.withLock { $0.overwrites[path] = document }
     }
 
+    /// While true, every `PUT` is refused with 403 `M_FORBIDDEN` and stores nothing: a server that does not let the account
+    /// write its documents.
+    var refusesWrites: Bool {
+        get { state.withLock { $0.refusesWrites } }
+        set { state.withLock { $0.refusesWrites = newValue } }
+    }
+
     /// The documents the server held right after each scripted overwrite, oldest first.
     var overwritten: [JSONObject] {
         state.withLock { $0.overwritten }
@@ -61,6 +68,9 @@ final class MemoryDocumentServer: RequestSender {
             state.requests.append("\(E.method.rawValue) \(path)")
             switch (E.method, endpoint.body) {
             case (.put, .json(let encoded)):
+                guard !state.refusesWrites else {
+                    return .forbidden
+                }
                 guard let root = try? JSONDocument.parse(encoded.bytes).root, let object = try? JSONObject(json: root) else {
                     return .notFound
                 }
@@ -84,6 +94,7 @@ final class MemoryDocumentServer: RequestSender {
         switch answer {
         case .object(let found): object = found
         case .notFound: throw .rejected(.notFound, status: 404)
+        case .forbidden: throw .rejected(.forbidden, status: 403)
         case .lost: throw .outcomeUnknown(.connectionLostAfterSend)
         }
         let value: E.Response
@@ -113,12 +124,16 @@ private struct DocumentServerState {
     var overwrites: [String: JSONObject] = [:]
     /// What the server held after each overwrite.
     var overwritten: [JSONObject] = []
+    /// Whether every `PUT` is refused.
+    var refusesWrites = false
 }
 
 /// What the server makes of one request.
 private enum DocumentAnswer {
     /// A 200 answer of this object.
     case object(JSONObject)
+    /// 403 `M_FORBIDDEN`.
+    case forbidden
     /// 404 `M_NOT_FOUND`.
     case notFound
     /// The write landed and its response was lost.

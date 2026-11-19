@@ -3005,6 +3005,53 @@
 /* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
 "bannerShowRecoveryKey" = "Show Recovery Key…";
 
+/* The health footer's line when the server refused a change of the person's settings while no Settings pane was open to say so; the person closes it. */
+/* @args setting:text */
+"bannerChangeNotSaved" = "Your change to %1$@ wasn't saved";
+
+/* The whole sentence behind Details… on the line of a refused change of the person's settings: the setting, then why the server refused it (one of the bannerRefusal sentences). */
+/* @args setting:text, reason:text */
+"bannerChangeNotSavedDetails" = "The server didn't save your change to %1$@. %2$@ The setting shows what the server holds; make the change again to try once more.";
+
+/* Why the server refused a change of the person's settings: it does not allow it. */
+"bannerRefusalNotAllowed" = "It doesn't allow this change.";
+
+/* Why the server refused a change of the person's settings: another device changed the same setting at the same moment. */
+"bannerRefusalChangedElsewhere" = "Another device changed it at the same moment.";
+
+/* Why the server refused a change of the person's settings: the server's error code, such as M_LIMIT_EXCEEDED. */
+/* @args code:text */
+"bannerRefusalCode" = "It answered %1$@.";
+
+/* Why a change of the person's settings was not saved: Fabric tried until its limit without an answer it could use. */
+"bannerRefusalGaveUp" = "Fabric got no answer it could use.";
+
+/* Why a change of the person's settings was not saved, when the reason was written by a newer version of Fabric. */
+"bannerRefusalUnknown" = "It gave no reason Fabric can read.";
+
+/* The setting named in the line of a refused change: the people the account blocks. */
+"refusedSettingBlockedPeople" = "Blocked people";
+
+/* The setting named in the line of a refused change: whether others may invite the account. */
+"refusedSettingInvitations" = "Invitations";
+
+/* The setting named in the line of a refused change: the emoji and sticker packs the account uses everywhere. */
+"refusedSettingPacks" = "Emoji and sticker packs";
+
+/* The setting named in the line of a refused change: a conversation's section in the list (Favourites, Low Priority). */
+"refusedSettingConversationSection" = "a conversation's section";
+
+/* The setting named in the line of a refused change: the identity server. */
+"refusedSettingIdentityServer" = "Identity server";
+
+/* The setting named in the line of a refused change: which activity Settings show in conversations. */
+"refusedSettingActivityLines" = "Activity in conversations";
+
+/* The setting named in the line of a refused change: which activity one conversation shows. */
+"refusedSettingConversationActivity" = "a conversation's activity";
+
+/* The setting named in the line of a refused change: the account's notification rules. */
+"refusedSettingNotifications" = "Notifications";
 /* The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds. */
 "bannerBackupKeyNotHere" = "Your key backup may have the keys to messages this Mac can't read yet.";
 

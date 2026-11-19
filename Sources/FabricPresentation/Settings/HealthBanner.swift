@@ -2,6 +2,8 @@ package import FabricCore
 internal import FabricAPI
 package import FabricE2EE
 package import FabricRuntime
+package import FabricSync
+package import FabricWork
 
 /// The one banner above the timeline (ES 1.8.11): of everything wrong, the most severe, with exactly one action.
 ///
@@ -42,6 +44,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// backup is never read here and messages from before this Mac wait on other devices one request at a time (the
     /// owner's report of 2026-11-17): the recovery key restores them.
     case backupKeyNotHere
+    /// The server refused a change of the person's settings while no pane followed it (DC 13.2, C54): a tier-2 line the
+    /// person closes, which stays this launch so a refusal is never lost to a closed pane (`RefusedDocumentEdits`).
+    case changeNotSaved(RefusedChange)
 
     /// The banner's one action.
     package var action: BannerAction {
@@ -56,6 +61,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .none
         case .identityChanged, .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou:
             .openSettings(.privacyAndSecurity)
+        case .changeNotSaved: .none
         }
     }
 
@@ -182,7 +188,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
             session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), opening(of: facts),
             identity(of: facts.identity), encryptionSetup(of: facts),
         ]
-        return storage + delivery + others.compactMap { $0 }
+        return storage + delivery + others.compactMap { $0 } + facts.refusals.map(HealthBanner.changeNotSaved)
     }
 
     /// The three tiers of the facts (DESIGN.md 3.20.1, 3.20.4; MAP §20): the highest-ranked tier-3 fact is the
@@ -233,7 +239,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery: .act
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .waiting
         case .identityChanged: .card
-        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou: .act
+        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou, .changeNotSaved: .act
         }
     }
 
@@ -253,6 +259,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .thisMacUnverified: 90
         case .recoveryNotSetUp, .recoveryKeyNotSaved: 91
         case .backupKeyNotHere: 92
+        case .changeNotSaved: 93
         case .offline: 0
         case .ownershipBlocked: 3
         case .sealingKeyWaiting: 4
@@ -314,6 +321,8 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package let opening: Bool
     /// Now, on the clock `connectivity` was observed on.
     package let now: ContinuousClock.Instant
+    /// The changes of the person's settings the server refused while no pane followed them, oldest first.
+    package let refusals: [RefusedChange]
 
     /// Facts from their parts. `problems` defaults to the one problem `delivery` shows and `catchingUp` to its catch-up;
     /// the window passes every problem and the catch-up the health board holds, and whether it shows the opening wait
@@ -321,8 +330,9 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package init(
         session: SessionPresentation, delivery: DeliveryHealth, connectivity: ConnectivityFact, identity: OwnIdentityState,
         now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil, encryption: EncryptionSetup? = nil,
-        opening: Bool = false
+        opening: Bool = false, refusals: [RefusedChange] = []
     ) {
+        self.refusals = refusals
         self.opening = opening
         self.encryption = encryption
         self.session = session
@@ -341,7 +351,51 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package func advanced(by elapsed: Duration) -> BannerFacts {
         BannerFacts(
             session: session, delivery: delivery, connectivity: connectivity, identity: identity, now: now.advanced(by: elapsed), problems: problems,
-            catchingUp: catchingUp, encryption: encryption)
+            catchingUp: catchingUp, encryption: encryption, opening: opening, refusals: refusals)
+    }
+}
+
+/// A change of the person's settings the server refused (DC 13.2): which setting, and why, as the line says it.
+nonisolated package struct RefusedChange: Sendable, Equatable {
+    /// The setting.
+    package let setting: RefusedSetting
+    /// Why it was refused.
+    package let reason: RefusalReason
+
+    /// A refusal of its parts.
+    package init(setting: RefusedSetting, reason: RefusalReason) {
+        self.setting = setting
+        self.reason = reason
+    }
+
+    /// The refusal of `edit`.
+    package init(_ edit: RefusedDocumentEdit) {
+        self.init(setting: edit.setting, reason: RefusalReason(edit.reason))
+    }
+}
+
+/// Why the server refused a change, as the person is told.
+nonisolated package enum RefusalReason: Sendable, Equatable {
+    /// The server does not allow it (`M_FORBIDDEN`, or a server that does not let the account write it).
+    case notAllowed
+    /// Another device changed the setting at the same moment, or changed it so this change no longer applies.
+    case changedElsewhere
+    /// The server refused with this error code.
+    case code(String)
+    /// Fabric tried until its limit without an answer it could use.
+    case gaveUp
+    /// A reason this build cannot read.
+    case unknown
+
+    /// The reason the intent kept.
+    package init(_ reason: TerminalReason?) {
+        switch reason {
+        case .rejected(let code)?: self = code.rawValue == "M_FORBIDDEN" ? .notAllowed : .code(code.rawValue)
+        case .notPermittedByServer?: self = .notAllowed
+        case .concurrentEditing?, .preconditionFailed?: self = .changedElsewhere
+        case .gaveUp?, .notConfirmed?: self = .gaveUp
+        case .cancelled?, .localFault?, nil: self = .unknown
+        }
     }
 }
 

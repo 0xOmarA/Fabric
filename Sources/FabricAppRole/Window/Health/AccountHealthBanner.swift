@@ -72,6 +72,8 @@ package final class AccountHealthBanner {
     private var delivery = DeliveryHealth.healthy
     /// Every delivery problem as last read, the ones `delivery` hides included.
     private var problems: [DeliveryProblem] = []
+    /// The refused changes of the person's settings the footer says, oldest first: one per setting, the latest refusal's.
+    private var refusals: [RefusedChange] = []
     /// The catch-up's progress as last read.
     private var catchingUp: CatchUpProgress?
     /// The network path as last reported.
@@ -252,7 +254,20 @@ package final class AccountHealthBanner {
 
     /// The user closed the card of `banner`: it no longer ranks this launch (3.20.4).
     package func dismiss(_ banner: HealthBanner) {
+        if case .changeNotSaved(let change) = banner {
+            refusals.removeAll { $0 == change }
+            refresh()
+            return
+        }
         model.dismiss(banner)
+    }
+
+    /// The server refused `change` while no pane followed it: the footer says it until the person closes it, in place of
+    /// an earlier refusal of the same setting (`RefusedSettingEdits`).
+    package func refused(_ change: RefusedChange) {
+        refusals.removeAll { $0.setting == change.setting }
+        refusals.append(change)
+        refresh()
     }
 
     /// Reads the account's delivery health and every problem beside it, with the agent's registration problems while
@@ -444,7 +459,7 @@ package final class AccountHealthBanner {
         model.update(
             BannerFacts(
                 session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
-                catchingUp: catchingUp, encryption: encryption, opening: openingHold.shown))
+                catchingUp: catchingUp, encryption: encryption, opening: openingHold.shown, refusals: refusals))
         followSelection()
         tellRingStanding()
         if due != openingDue || openingHold.shown != opening {

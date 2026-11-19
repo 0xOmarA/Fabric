@@ -33,11 +33,12 @@ nonisolated package struct RoomNotificationBackend: Sendable {
 
     /// The backend of `user`'s account over its readers, feed, command submitter, owner and inbox.
     package init(
-        user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, inbox: InboxWriter?
+        user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, inbox: InboxWriter?,
+        followed: FollowedEdits
     ) {
         self.user = user
         self.readers = readers
-        edits = PushRuleEditSubmitter(user: user, readers: readers, feed: feed, commands: commands, owner: owner, inbox: inbox)
+        edits = PushRuleEditSubmitter(user: user, readers: readers, feed: feed, commands: commands, owner: owner, inbox: inbox, followed: followed)
     }
 
     /// `room`'s notification state as the store holds it now.
@@ -76,13 +77,19 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
     private let follower: IntentFollower
     /// Removes a refused edit from its lane once its failure was read.
     private let dismissal: FailedIntentDismissal
+    /// Keeps the footer from claiming an edit whose refusal this caller will say.
+    private let followed: FollowedEdits
 
     /// A submitter of `user`'s push-rule edits over `readers`, `feed`, `commands` and `owner`.
-    init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, inbox: InboxWriter?) {
+    init(
+        user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, inbox: InboxWriter?,
+        followed: FollowedEdits
+    ) {
         self.user = user
         self.readers = readers
         self.commands = commands
         self.inbox = inbox
+        self.followed = followed
         follower = IntentFollower(readers: readers, feed: feed)
         dismissal = FailedIntentDismissal(owner: owner)
     }
@@ -104,9 +111,12 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
         for edit in edits {
             do {
                 let keyed = try KeyedDocumentEdit(edit)
-                let receipt = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
-                submitted.append(receipt.id)
+                let command = try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane)
+                followed.follow(IntentID(command.id))
+                submitted.append(command.id)
+                _ = try await commands.submit(command)
             } catch {
+                release(submitted[...])
                 Log.ui.error("a push-rule edit could not be recorded: \(cases: error)")
                 return .failed(.storage)
             }
@@ -119,17 +129,20 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
     private func follow(_ submitted: [CommandID]) async -> NotificationSettingsOutcome {
         var outcome = NotificationSettingsOutcome.applied
         let kind = InboxCommandKind(EditSharedDocumentCommand.kind.rawValue)
-        for command in submitted {
+        for (index, command) in submitted.enumerated() {
             let intent = IntentID(command)
             let end = await follower.end(
                 of: intent, shownBy: DocumentEditSettled(intent: intent), submittedIn: inbox.map { (command, kind, $0) })
             let failure: NotificationSettingsFailure
             switch end {
             case .accepted:
+                followed.release(intent)
                 continue
             case .stoppedWaiting:
+                release(submitted[index...])
                 return outcome
             case .withdrawn:
+                followed.release(intent)
                 failure = .connection(.cancelled)
             case .failed(let refusal):
                 await dismissal.dismiss(intent)
@@ -141,6 +154,11 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
             }
         }
         return outcome
+    }
+
+    /// Hands back changes whose result this caller will no longer say.
+    private func release(_ commands: ArraySlice<CommandID>) {
+        for command in commands { followed.release(IntentID(command), mayHaveRefused: true) }
     }
 
     /// What the pane says of a followed edit's failure.

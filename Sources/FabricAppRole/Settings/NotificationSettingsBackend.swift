@@ -34,7 +34,7 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
     package init(surface: AccountSurface, preferences: DevicePreferences) {
         rules = PushRuleEditSubmitter(
             user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands,
-            owner: surface.owner, inbox: surface.inbox)
+            owner: surface.owner, inbox: surface.inbox, followed: surface.followedEdits)
         owner = surface.owner
         self.preferences = preferences
         user = surface.account.userId
