@@ -81,6 +81,8 @@ package final class WindowBannerActions: BannerActions {
             window?.openEncryptionReminder(.showRecoveryKey)
         case .restoreFromRecoveryKey:
             window?.openEncryptionReminder(.restoreFromRecoveryKey)
+        case .continueIdentitySetup:
+            window?.openEncryptionReminder(.continueIdentitySetup)
         }
     }
 }

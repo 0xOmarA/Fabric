@@ -1,0 +1,1413 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+package import FabricRuntime
+package import FabricTextLayout
+package import FabricSearch
+internal import FabricStrings
+internal import SwiftUI
+
+/// The results page (DESIGN.md 3.6.3 to 3.6.6, C64; spec S11 to S19), Slack's current search window (`search/022`):
+/// "Results for: <query>", one filter row (the kind chooser, From, In, a divider, the quick toggles, More, Clear
+/// Filters), the sort and count lines, the coverage note, a correction, then the results.
+///
+/// Every filter the row sets is written into the query's text through `SearchPageModel`, which tells the field
+/// (Q9, S14). A click or an arrow chooses a card and `opened` shows its message beside the results; Return or a double
+/// click hands it to `committed`; Escape to `escaped`. The scroll position is the page's own, so Back finds it as it
+/// was. Nothing on the page acts on the click that only brings Fabric forward.
+///
+/// ```swift
+/// let page = SearchResultsPageController(model: SearchPageModel(source: source, today: { clock.now }))
+/// page.opened = { result in window.showBeside(result.record.event) }
+/// page.model.search("pricing")
+/// ```
+package final class SearchResultsPageController: NSViewController {
+    /// The page's state.
+    package let model: SearchPageModel
+    /// Shows a chosen message beside the results (S18).
+    package var opened: (SearchMessageResult) -> Void = { _ in }
+    /// Makes a message the window's conversation (Return, a double click).
+    package var committed: (SearchMessageResult) -> Void = { _ in }
+    /// Escape on the page.
+    package var escaped: () -> Void = {}
+    /// What the cards draw each message with, as its conversation does (the window's text layout, media and the
+    /// people's pictures); none draws each card from its record alone.
+    package var messageRows: SearchPageRows? {
+        didSet {
+            followPhotos()
+        }
+    }
+    /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
+    package var opensRegion: (RegionTarget, TimelineKey) -> Void = { _, _ in }
+    /// Where the result count is announced (DESIGN.md 3.6.8.6); none announces nothing.
+    package var poster: (any AccessibilityPosting)?
+    /// Whether VoiceOver runs, read before each announcement.
+    package var screenReader: (any ScreenReaderStatus)?
+    /// The search whose count was announced last: each search, kind and order is announced once, a next page never.
+    private var announcedRequest: SearchPageRequest?
+    /// The handlers of the cards' rows, held here: a row holds its handler weakly.
+    private var rowHandlers: [EventId: SearchPageRowHandler] = [:]
+    /// Whether the cards' text is being measured and prepared.
+    private var textLayoutRunning = false
+    /// The cards' width laid out last.
+    private var cardWidth: CGFloat = 0
+    /// The clock the 150 ms before skeleton cards is measured on; none shows them at once.
+    package var clock: (any InstantClock)?
+    /// The locale numbers and dates are written in.
+    package var locale = Locale.autoupdatingCurrent
+    /// The scroll view.
+    package let scroll = NSScrollView()
+    /// The page's content.
+    package let document = SearchPageDocumentView()
+    /// The title.
+    package let titleLabel = searchLabel(FabricFont.font(size: 18, weight: .regular, design: .standard))
+    /// The filter row's chips, in order.
+    package private(set) var chips: [SearchFilterChip] = []
+    /// The divider after In.
+    package let divider = SearchFilterDivider()
+    /// Clear Filters.
+    package let clearFilters = SearchPageLink()
+    /// "Sorted by".
+    let sortedBy = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
+    /// The sort's name and chevron, a pop-up button over the sorts.
+    package let sortButton = SearchPageLink()
+    /// The count line.
+    package let countLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
+    /// The spinner before "Searching…".
+    let spinner = SearchArcSpinner()
+    /// The coverage note's shield.
+    let noteGlyph = DecorativeImageView()
+    /// The coverage note's spinner while the server is searched.
+    let noteSpinner = SearchArcSpinner()
+    /// The coverage note.
+    package let note = SearchLinkTextView()
+    /// The correction line.
+    package let correction = SearchLinkTextView()
+    /// The message cards shown, by event.
+    package private(set) var cards: [SearchPageCardView] = []
+    /// The rows of the other kinds.
+    private(set) var rows: [NSView] = []
+    /// The skeleton cards while loading.
+    package private(set) var skeletons: [SearchPageSkeletonCard] = []
+    /// The quiet line after the last result when only the newest matches were ranked.
+    package let rankedLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 2)
+    /// The empty state's title and sentence, the error's sentence.
+    package let emptyTitle = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
+    /// The empty state's sentence.
+    package let emptyHint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard), lines: 3)
+    /// The outline `exclamationmark.triangle` before the error's sentence.
+    package let emptyGlyph = DecorativeImageView()
+    /// An unresolved filter's closest matches, each a link that writes it in the filter's place (S7).
+    package let candidates = SearchLinkTextView()
+    /// The unresolved filter shown, whose candidates the links name.
+    private var unresolvedShown: SearchUnresolvedFilter?
+    /// Clear Filters under an empty result, or Try Again under the error.
+    package let emptyButton = SearchOutlinedButton(title: "", symbol: nil, radius: 6, target: nil, action: nil)
+    /// The chosen card's event.
+    package private(set) var chosen: EventId?
+    /// The From or In popover, while open.
+    package private(set) var popover: SearchFacetPopover?
+    /// Whether the skeletons are due: 150 ms after loading began.
+    private var skeletonsDue = false
+    /// The loading whose skeleton timer runs.
+    private var skeletonTimer: ModelTask?
+    /// The page's own tasks: the skeleton timer.
+    private let tasks = ModelTasks()
+    /// The scroll's observation, which asks for the next page near the end.
+    private var scrollObservation: NotificationObservation?
+    /// Whether the model changed since the page last showed it: the next layout shows it.
+    private var isStale = false
+    /// The cards built, by event, kept while their results are listed so Show More stays.
+    private var built: [EventId: SearchPageCardView] = [:]
+    /// This page's account, used for faces while a result draws from its record alone.
+    private weak var avatars: (any RoomAvatarImages)?
+
+    /// A page over `model`.
+    package init(model: SearchPageModel, avatars: (any RoomAvatarImages)? = nil) {
+        self.model = model
+        self.avatars = avatars
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The scroll view holding the page.
+    override package func loadView() {
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = document
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.scrolled()
+        }
+        document.page = self
+        titleLabel.textColor = FabricColor.color(.bodyText)
+        sortedBy.stringValue = L10n.searchPageSortedBy()
+        sortedBy.textColor = FabricColor.color(.metaText)
+        sortButton.target = self
+        sortButton.action = #selector(sortPressed(_:))
+        sortButton.setVoiceOverRole(.popUpButton)
+        sortButton.spokenName = L10n.searchPageSortedBy()
+        clearFilters.show(L10n.searchPageClearFilters(), size: 13, chevron: false)
+        clearFilters.target = self
+        clearFilters.action = #selector(clearPressed(_:))
+        countLine.textColor = FabricColor.color(.metaText)
+        noteGlyph.image = FabricSymbol.image(SymbolUse(.checkmarkShield, 13))
+        noteGlyph.contentTintColor = FabricColor.color(.metaText)
+        note.followed = { [weak self] link in self?.followNote(link) }
+        correction.followed = { [weak self] link in self?.followCorrection(link) }
+        emptyTitle.textColor = FabricColor.color(.nameText)
+        emptyTitle.alignment = .center
+        emptyHint.textColor = FabricColor.color(.bodyText)
+        emptyHint.alignment = .center
+        emptyButton.target = self
+        emptyButton.action = #selector(emptyButtonPressed(_:))
+        emptyGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
+        emptyGlyph.contentTintColor = FabricColor.color(.metaText)
+        candidates.followed = { [weak self] link in self?.followCandidate(link) }
+        rankedLine.textColor = FabricColor.color(.metaText)
+        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
+            document.addSubview(view)
+        }
+        view = scroll
+        follow()
+    }
+
+    /// Shows what changed in the model, then lays the page out at the scroll view's width.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        followIfStale()
+        document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
+    }
+
+    /// Lays the page out again (a card grew).
+    private func relayout() {
+        document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
+    }
+
+    // MARK: Following the model
+
+    /// Shows the model's state now, and marks the page for the next layout whenever it changes (the model changes on
+    /// the main actor, before its new value is stored, so the page reads it in that layout).
+    private func follow() {
+        withObservationTracking {
+            refresh()
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.isStale = true
+                self?.viewIfLoaded?.needsLayout = true
+                self?.tasks.spawn { [weak self] in
+                    self?.followIfStale()
+                }
+            }
+        }
+    }
+
+    /// Shows the model again if it changed since the page last showed it (the next turn, or the next layout).
+    private func followIfStale() {
+        guard isStale else {
+            return
+        }
+        isStale = false
+        follow()
+    }
+
+    /// Shows what the model holds.
+    package func refresh() {
+        let text = model.text
+        let state = model.state
+        let kind = model.kind
+        titleLabel.attributedStringValue = Self.title(text.text)
+        titleLabel.setVoiceOverLabel(titleLabel.stringValue)
+        let counts: [SearchResultKind: SearchCount]
+        switch state {
+        case .idle: counts = [:]
+        case .loading(_, let known): counts = known
+        case .shown(let shown): counts = shown.counts
+        case .failed: counts = [:]
+        }
+        buildChips(text: text, kind: kind, names: model.names)
+        // A menu only while the engine answering honours more than one order (the owner's report of 2026-11-18).
+        let offered = model.sorts
+        sortButton.show(SearchPageWords.sort(model.sort), size: 12.5, chevron: offered.count > 1)
+        sortButton.isEnabled = offered.count > 1
+        sortButton.setVoiceOverValue(SearchPageWords.sort(model.sort))
+        let showsSort = kind == .messages || kind == .files
+        sortedBy.isHidden = !showsSort
+        sortButton.isHidden = !showsSort
+        switch state {
+        case .loading, .idle:
+            countLine.stringValue = L10n.searchPageSearching()
+            spinner.isHidden = false
+        case .shown(let shown):
+            countLine.stringValue = SearchPageWords.count(shown.counts[kind] ?? .exact(shown.items.count), locale: locale)
+            spinner.isHidden = true
+            announceCount(of: shown)
+        case .failed:
+            countLine.stringValue = ""
+            spinner.isHidden = true
+        }
+        _ = counts
+        refreshNote(state: state)
+        refreshCorrection(state: state)
+        refreshList(state: state, kind: kind)
+        followItems(model.items)
+        document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
+    }
+
+    /// "Results for:" in 18 pt Regular, a space, the whole query in 18 pt Bold.
+    static func title(_ query: String) -> NSAttributedString {
+        let words = L10n.searchResultsTitle(query: UserText(query))
+        let result = NSMutableAttributedString(
+            string: words, attributes: [.font: FabricFont.font(size: 18, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.bodyText)])
+        let range = (words as NSString).range(of: query, options: .backwards)
+        if range.location != NSNotFound {
+            result.addAttribute(.font, value: FabricFont.font(size: 18, weight: .bold, design: .standard), range: range)
+        }
+        return result
+    }
+
+    /// The chips of `kind` for `text`: Conversations and People show only the kind chooser.
+    private func buildChips(text: SearchFilterText, kind: SearchResultKind, names: [String: String]) {
+        var wanted: [(SearchChipRole, SymbolName, String, Bool, String)] = []
+        wanted.append((.kind, Self.symbol(of: kind), SearchPageWords.kind(kind), false, L10n.searchPageKindSpoken()))
+        // Only the filters the engine answering honours are offered (the lead's rule of 2026-11-18 20:45); an engine that
+        // honours none (today's) shows the kind chooser alone, with no filter row after it.
+        let honoured = model.filters
+        let filtering = (kind == .messages || kind == .files) && (!honoured.toggles.isEmpty || !honoured.facets.isEmpty)
+        if filtering {
+            if honoured.facets.contains(.people) {
+                let from = text.values(of: .from)
+                wanted.append((.from, .personFill, SearchPageWords.from(from.map { names[$0] ?? $0 }), !from.isEmpty, L10n.searchPageFrom()))
+            }
+            if honoured.facets.contains(.conversations) {
+                let places = text.values(of: .in)
+                wanted.append((.in, .number, SearchPageWords.in(places.map { names[$0] ?? $0 }), !places.isEmpty, L10n.searchPageIn()))
+            }
+            for toggle in SearchQuickToggle.allCases where honoured.toggles.contains(toggle) {
+                let words = SearchPageWords.toggle(toggle)
+                wanted.append((.toggle(toggle), Self.symbol(of: toggle), words, model.isOn(toggle), words))
+            }
+            wanted.append((.more, .line3HorizontalDecrease, L10n.searchPageMore(), false, L10n.searchPageMore()))
+            for (modifier, words) in chosenThroughMore(text) {
+                wanted.append((.chosen(modifier), Self.symbol(of: modifier), words, true, words))
+            }
+        }
+        if chips.map(\.role) != wanted.map(\.0) {
+            chips.forEach { $0.removeFromSuperview() }
+            chips = wanted.map { role, symbol, words, chosen, spoken in
+                let chip = SearchFilterChip(role: role, symbol: symbol, words: words, chosen: chosen, spokenName: spoken)
+                chip.target = self
+                chip.action = #selector(chipPressed(_:))
+                document.addSubview(chip)
+                return chip
+            }
+        } else {
+            for (chip, want) in zip(chips, wanted) {
+                chip.show(words: want.2, chosen: want.3)
+            }
+        }
+        divider.isHidden = !filtering || honoured.toggles.isEmpty || honoured.facets.isEmpty
+        clearFilters.isHidden = !text.hasFilters
+    }
+
+    /// The filters written in `text` that have no chip of their own, each with its words: they follow More (S13).
+    private func chosenThroughMore(_ text: SearchFilterText) -> [(SearchModifier, String)] {
+        let lastSeven = SearchPageModel.lastSevenDays(from: model.now, calendar: model.calendar)
+        var chosen: [(SearchModifier, String)] = []
+        for clause in text.clauses {
+            guard case .filter(let modifier, let value) = clause.kind else {
+                continue
+            }
+            switch (modifier, value) {
+            case (.from, _), (.in, _), (.mentions, "me"), (.has, "link"), (.is, "thread"): continue
+            case (.after, lastSeven): continue
+            default:
+                if !chosen.contains(where: { $0.0 == modifier }) {
+                    chosen.append((modifier, "\(clause.excluded ? "-" : "")\(modifier.rawValue):\(value)"))
+                }
+            }
+        }
+        return chosen
+    }
+
+    /// The coverage note: the facts given to the page and the page's ranking bound, 3.6.3's words.
+    private func refreshNote(state: SearchPageState) {
+        let sentences = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale)
+        let shows = !sentences.isEmpty
+        note.isHidden = !shows
+        noteGlyph.isHidden = !shows || sentences.contains(where: \.spinner)
+        noteSpinner.isHidden = !shows || !sentences.contains(where: \.spinner)
+        guard shows else {
+            return
+        }
+        let text = NSMutableAttributedString()
+        var links: [SearchTextLink] = []
+        let meta: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)]
+        for (index, sentence) in sentences.enumerated() {
+            text.append(NSAttributedString(string: (index > 0 ? " " : "") + sentence.text, attributes: meta))
+            if let link = sentence.link {
+                text.append(NSAttributedString(string: " ", attributes: meta))
+                links.append(SearchTextLink(range: NSRange(location: text.length, length: (link.words as NSString).length), link: Self.noteLink(link)))
+                text.append(
+                    NSAttributedString(
+                        string: link.words,
+                        attributes: [
+                            .font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link),
+                            .link: Self.noteLink(link),
+                        ]))
+            }
+        }
+        note.show(text, links: links)
+        note.setAccessibilityElement(true)
+        note.setAccessibilityRole(.staticText)
+        note.setAccessibilityLabel(text.string)
+    }
+
+    /// The link string of a note's link.
+    static func noteLink(_ link: SearchCoverageLink) -> String {
+        switch link {
+        case .showConversations: "fabric-search:show-conversations"
+        case .tryAgain: "fabric-search:try-again"
+        }
+    }
+
+    /// The correction line (T4, T5).
+    private func refreshCorrection(state: SearchPageState) {
+        guard case .shown(let shown) = state, let shownCorrection = shown.correction else {
+            correction.isHidden = true
+            return
+        }
+        correction.isHidden = false
+        let body: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.bodyText)]
+        let bold = FabricFont.font(size: 13.5, weight: .bold, design: .standard)
+        let link: (String) -> [NSAttributedString.Key: Any] = { target in
+            [.font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.link), .link: target]
+        }
+        let text: NSMutableAttributedString
+        var links: [SearchTextLink] = []
+        switch shownCorrection {
+        case .showingInstead(let corrected, let typed):
+            let words = L10n.searchPageShowingInstead(corrected: UserText(corrected), typed: UserText(typed))
+            text = NSMutableAttributedString(string: words, attributes: body)
+            let range = (words as NSString).range(of: corrected)
+            if range.location != NSNotFound {
+                text.addAttribute(.font, value: bold, range: range)
+            }
+            text.append(NSAttributedString(string: "\n", attributes: body))
+            let instead = L10n.searchPageSearchInstead(typed: UserText(typed))
+            links = [SearchTextLink(range: NSRange(location: text.length, length: (instead as NSString).length), link: Self.typedLink + typed)]
+            text.append(NSAttributedString(string: instead, attributes: link(Self.typedLink + typed)))
+        case .didYouMean(let word, let suggested):
+            let words = L10n.searchPageDidYouMean(word: UserText(word))
+            text = NSMutableAttributedString(string: words, attributes: body)
+            let range = (words as NSString).range(of: word)
+            if range.location != NSNotFound {
+                links = [SearchTextLink(range: range, link: Self.suggestedLink + suggested)]
+                text.addAttributes(link(Self.suggestedLink + suggested), range: range)
+                text.addAttribute(.font, value: bold, range: range)
+            }
+        }
+        correction.show(text, links: links)
+    }
+
+    /// The results of `state`: cards, rows, skeletons, an empty state or the error.
+    private func refreshList(state: SearchPageState, kind: SearchResultKind) {
+        var items: [SearchResultItem] = []
+        var empty: (title: String, hint: String, button: String?)?
+        var unresolvedNow: SearchUnresolvedFilter?
+        var loading = false
+        switch state {
+        case .idle:
+            break
+        case .loading:
+            loading = true
+            startSkeletonTimer()
+        case .shown(let shown):
+            stopSkeletonTimer()
+            items = shown.items
+            if let unresolved = shown.page.unresolved.first {
+                empty = (Self.unresolved(unresolved), "", nil)
+                unresolvedNow = unresolved
+            } else if items.isEmpty {
+                let downloading = model.coverage.downloading != nil
+                empty = (
+                    downloading ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
+                    downloading ? L10n.searchPageNothingYetHint() : L10n.searchPageNothingHint(),
+                    model.text.hasFilters ? L10n.searchPageClearFilters() : nil
+                )
+            }
+        case .failed:
+            stopSkeletonTimer()
+            empty = (L10n.searchPageUnavailable(), "", L10n.searchTryAgain())
+        }
+        let showSkeletons = loading && (skeletonsDue || clock == nil)
+        if showSkeletons != !skeletons.isEmpty {
+            skeletons.forEach { $0.removeFromSuperview() }
+            skeletons = showSkeletons ? (0..<3).map { _ in SearchPageSkeletonCard() } : []
+            skeletons.forEach(document.addSubview)
+        }
+        emptyTitle.isHidden = empty == nil
+        emptyHint.isHidden = empty?.hint.isEmpty ?? true
+        emptyButton.isHidden = empty?.button == nil
+        let failed = if case .failed = state { true } else { false }
+        emptyGlyph.isHidden = !failed
+        unresolvedShown = unresolvedNow
+        candidates.isHidden = unresolvedNow?.candidates.isEmpty ?? true
+        if let unresolvedNow, !unresolvedNow.candidates.isEmpty {
+            showCandidates(of: unresolvedNow)
+        }
+        if let empty {
+            emptyTitle.stringValue = empty.title
+            emptyHint.stringValue = empty.hint
+            emptyButton.title = empty.button ?? ""
+            if failed {
+                // 3.6.8.6: 13 pt `metaText` after an outline triangle; never red.
+                emptyTitle.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+                emptyTitle.textColor = FabricColor.color(.metaText)
+            } else if unresolvedNow != nil {
+                // S7: the sentence in 15 pt `bodyText` where the title would be.
+                emptyTitle.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
+                emptyTitle.textColor = FabricColor.color(.bodyText)
+            } else {
+                emptyTitle.font = FabricFont.font(size: 17, weight: .bold, design: .standard)
+                emptyTitle.textColor = FabricColor.color(.nameText)
+            }
+        }
+        // Cards: keep the built ones (their Show More), drop the rest.
+        let results = items.compactMap { item -> SearchMessageResult? in
+            if case .message(let result) = item { result } else { nil }
+        }
+        let shownEvents = results.map(\.record.event)
+        if cards.map(\.result.record.event) != shownEvents || cards.map(\.result) != results {
+            cards.forEach { $0.removeFromSuperview() }
+            let now = model.now
+            let formatter = TimeFormatter(calendar: model.calendar, locale: locale)
+            let style = RelativeTimeStyle(formatter: formatter)
+            var kept: [EventId: SearchPageCardView] = [:]
+            cards = results.map { result in
+                let card = built[result.record.event].flatMap { $0.result == result ? $0 : nil }
+                    ?? SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
+                card.showPeople(from: avatars)
+                card.grew = { [weak self] in self?.relayout() }
+                card.clicked = { [weak self, weak card] clicks in
+                    guard let self, let card else {
+                        return
+                    }
+                    self.choose(card.result.record.event)
+                    if clicks > 1 {
+                        self.committed(card.result)
+                    }
+                }
+                card.chosen = result.record.event == chosen
+                kept[result.record.event] = card
+                document.addSubview(card)
+                return card
+            }
+            built = kept
+        }
+        let line: String? = if case .shown(let shown) = state, !items.isEmpty { SearchPageWords.rankedLine(shown.page.ranked, locale: locale) } else { nil }
+        rankedLine.isHidden = line == nil
+        rankedLine.stringValue = line ?? ""
+        rows.forEach { $0.removeFromSuperview() }
+        rows = items.compactMap { item in SearchPageRow.make(item) }
+        rows.forEach(document.addSubview)
+        _ = kind
+    }
+
+    // MARK: Drawing messages as their conversations do
+
+    /// The read items: their people's pictures are asked for and their text is laid out, then the cards draw them.
+    private func followItems(_ items: [EventId: TimelineItem]) {
+        guard let messageRows, !items.isEmpty else {
+            return
+        }
+        let shown = cards.compactMap { items[$0.result.record.event] }
+        // A pill names the person as the conversation does: the senders' member names are learned before the text is
+        // laid out, as a shown conversation teaches them (`TimelineViewController.senderNames(in:)`).
+        messageRows.textLayout.names.learn(people: TimelineViewController.senderNames(in: shown))
+        messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
+        startTextLayout()
+    }
+
+    /// A person's picture arriving lays the page out again.
+    private func followPhotos() {
+        messageRows?.people?.onPhoto = { [weak self] _ in self?.relayout() }
+    }
+
+    /// The layout width of a card's row text, once the cards have a width.
+    private var rowLayoutWidth: LayoutWidth? {
+        guard cardWidth > 0 else {
+            return nil
+        }
+        return try? LayoutWidth(points: Double(SearchPageCardView.rowTextWidth(cardWidth)))
+    }
+
+    /// Measures and prepares the shown messages' text off the main actor, conversation by conversation, then lays the
+    /// page out again.
+    private func startTextLayout() {
+        guard let messageRows, !textLayoutRunning, let width = rowLayoutWidth else {
+            return
+        }
+        let items = model.items
+        var byTimeline: [TimelineKey: [TimelineItem]] = [:]
+        for card in cards {
+            if let item = items[card.result.record.event] {
+                byTimeline[messageRows.timeline(of: card.result.record.room), default: []].append(item)
+            }
+        }
+        let layout = messageRows.textLayout
+        let work = byTimeline.map { key, items in
+            (key, layout.unmeasured(items, in: key, width: width), layout.unprepared(items, in: key, width: width))
+        }.filter { !$0.1.isEmpty || !$0.2.isEmpty }
+        guard !work.isEmpty else {
+            return
+        }
+        textLayoutRunning = true
+        tasks.spawn { [weak self] in
+            for (key, unmeasured, unprepared) in work {
+                await layout.measure(unmeasured, in: key)
+                await layout.prepare(unprepared, in: key)
+            }
+            guard let self else {
+                return
+            }
+            self.textLayoutRunning = false
+            self.relayout()
+            self.startTextLayout()
+        }
+    }
+
+    /// Lays `card` out `width` wide: its message drawn by the timeline's row once its item is read and its text
+    /// measured, three lines unless Show More grew it; the card's own drawing of the record before.
+    func cardHeight(_ card: SearchPageCardView, width: CGFloat) -> CGFloat {
+        cardWidth = width
+        let event = card.result.record.event
+        guard let messageRows, let item = model.items[event], let layoutWidth = rowLayoutWidth else {
+            card.showRow(nil, height: 0, cut: false, marks: [])
+            return card.height(forWidth: width)
+        }
+        let key = messageRows.timeline(of: card.result.record.room)
+        let full = messageRows.textLayout.preparedText(of: item, in: key, width: layoutWidth)
+        guard let measured = full?.size.height ?? messageRows.textLayout.textHeight(of: item, in: key, width: layoutWidth) else {
+            card.showRow(nil, height: 0, cut: false, marks: [])
+            return card.height(forWidth: width)
+        }
+        let shown = card.whole ? full : full?.limited(toLines: SearchPageMetrics.bodyLines)
+        let textHeight = shown?.size.height ?? measured
+        let cut = (full?.size.height ?? 0) > textHeight + 0.5
+        let handler = rowHandlers[event] ?? SearchPageRowHandler(
+            timeline: key, opens: { [weak self] target, timeline in self?.opensRegion(target, timeline) },
+            retry: { item in messageRows.media.retry(item.id) })
+        rowHandlers[event] = handler
+        let rowHeight = TimelineRowMetrics.height(of: item, textHeight: textHeight, textWidth: CGFloat(layoutWidth.points), locale: messageRows.locale)
+        let configuration = TimelineRowConfiguration(
+            item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
+            photos: messageRows.people?.images ?? [:])
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: Self.markedWords(of: card.result))
+        return card.height(forWidth: width)
+    }
+
+    /// The words a result's row marks: its matched spans as the message has them.
+    static func markedWords(of result: SearchMessageResult) -> [String] {
+        let text = result.record.text as NSString
+        var words: [String] = []
+        for span in result.matches where span.range.upperBound <= text.length {
+            let word = text.substring(with: NSRange(location: span.range.lowerBound, length: span.range.count))
+            if !words.contains(word) {
+                words.append(word)
+            }
+        }
+        return words
+    }
+
+    /// The media of the cards' rows follow where they are on the page.
+    func followMedia() {
+        guard let messageRows else {
+            return
+        }
+        let frames = cards.compactMap { card in model.items[card.result.record.event].map { RowFrame(item: $0, rect: card.frame) } }
+        messageRows.media.viewportChanged(frames: frames, viewport: document.visibleRect)
+    }
+
+    /// The link of the candidate at `index`.
+    package static func candidateLink(_ index: Int) -> String {
+        "fabric-search:candidate:\(index)"
+    }
+
+    /// The closest matches of `filter`, centred, each a link, separated by middle dots.
+    private func showCandidates(of filter: SearchUnresolvedFilter) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let plain: [NSAttributedString.Key: Any] = [
+            .font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText), .paragraphStyle: paragraph,
+        ]
+        let text = NSMutableAttributedString()
+        var links: [SearchTextLink] = []
+        for (index, candidate) in filter.candidates.enumerated() {
+            if index > 0 {
+                text.append(NSAttributedString(string: " · ", attributes: plain))
+            }
+            var link = plain
+            link[.foregroundColor] = FabricColor.color(.link)
+            link[.link] = Self.candidateLink(index)
+            links.append(SearchTextLink(range: NSRange(location: text.length, length: (candidate.name as NSString).length), link: Self.candidateLink(index)))
+            text.append(NSAttributedString(string: candidate.name, attributes: link))
+        }
+        candidates.show(text, links: links)
+        candidates.setAccessibilityElement(true)
+        candidates.setAccessibilityRole(.group)
+        candidates.setAccessibilityLabel(text.string)
+    }
+
+    /// A closest match was chosen: it is written in the unresolved filter's place.
+    private func followCandidate(_ link: String) {
+        guard let filter = unresolvedShown else {
+            return
+        }
+        for (index, candidate) in filter.candidates.enumerated() where Self.candidateLink(index) == link {
+            model.resolve(filter.modifier, filter.value, to: candidate.value)
+        }
+    }
+
+    /// An unresolved filter's sentence (S7).
+    private static func unresolved(_ filter: SearchUnresolvedFilter) -> String {
+        switch filter.modifier {
+        case .from, .with, .mentions: L10n.searchPageNoPerson(name: UserText(filter.value))
+        case .in: L10n.searchPageNoConversation(name: UserText(filter.value))
+        default: L10n.searchPageUnreadableDate(value: UserText(filter.value))
+        }
+    }
+
+    /// Starts the 150 ms before skeleton cards (3.6.6).
+    private func startSkeletonTimer() {
+        guard skeletonTimer == nil, let clock else {
+            return
+        }
+        skeletonsDue = false
+        let due = clock.now().advanced(by: .milliseconds(150))
+        skeletonTimer = tasks.spawnCancellable { [weak self] in
+            do {
+                try await clock.sleep(until: due)
+            } catch {
+                return
+            }
+            self?.skeletonsDue = true
+            self?.refresh()
+        }
+    }
+
+    /// Announces the count of `shown` once for its search, kind and order, as soon as that count is known and while
+    /// VoiceOver runs (DESIGN.md 3.6.8.6: "25 results" when the page opens, and the new count when a filter or the
+    /// sort changes it; 3.32.6's medium priority).
+    private func announceCount(of shown: SearchPageShown) {
+        guard shown.request != announcedRequest, let count = shown.counts[shown.request.kind] else {
+            return
+        }
+        announcedRequest = shown.request
+        guard let poster, case .running = screenReader?.state else {
+            return
+        }
+        poster.announce(SearchPageWords.count(count, locale: locale), priority: .medium, from: countLine)
+    }
+
+    /// Returns once the page's own work has returned (the skeleton timer, its text layout, a follow of the model): the
+    /// event-driven wait of a test, as the field's `settled()`.
+    package func settled() async {
+        await tasks.settled()
+    }
+
+    /// Stops the skeleton timer: the page answered.
+    private func stopSkeletonTimer() {
+        skeletonTimer?.cancel()
+        skeletonTimer = nil
+        skeletonsDue = false
+    }
+
+    // MARK: Choosing
+
+    /// Chooses the card of `event` and shows it beside the results (S18).
+    package func choose(_ event: EventId) {
+        guard let card = cards.first(where: { $0.result.record.event == event }) else {
+            return
+        }
+        chosen = event
+        for other in cards {
+            other.chosen = other === card
+        }
+        document.scrollToVisible(card.frame)
+        opened(card.result)
+    }
+
+    /// Where the page is scrolled to, which Back and Forward keep (3.6.8.3).
+    package var scrollOffset: CGPoint {
+        get { scroll.contentView.bounds.origin }
+        set {
+            let clip = scroll.contentView
+            let maximum = max(document.frame.height - clip.bounds.height, 0)
+            clip.scroll(to: CGPoint(x: 0, y: min(max(newValue.y, 0), maximum)))
+            scroll.reflectScrolledClipView(clip)
+        }
+    }
+
+    /// Whether a chosen card's message shows beside the results.
+    package var chosenShown: Bool {
+        chosen != nil
+    }
+
+    /// Shows the chosen card's message beside the results again (Forward).
+    package func reopenChosen() {
+        if let chosen {
+            choose(chosen)
+        }
+    }
+
+    /// Chooses the next (`step` 1) or previous (-1) card, or the first.
+    package func step(_ step: Int) {
+        guard !cards.isEmpty else {
+            return
+        }
+        let index = cards.firstIndex { $0.result.record.event == chosen }.map { $0 + step } ?? (step > 0 ? 0 : cards.count - 1)
+        guard cards.indices.contains(index) else {
+            return
+        }
+        choose(cards[index].result.record.event)
+    }
+
+    /// Opens the chosen card's message as the window's conversation (Return).
+    package func commitChosen() {
+        guard let card = cards.first(where: { $0.result.record.event == chosen }) else {
+            return
+        }
+        committed(card.result)
+    }
+
+    /// The page scrolled: near the end, the next page is asked for.
+    private func scrolled() {
+        let visible = scroll.contentView.bounds
+        if visible.maxY > document.frame.height - 400 {
+            model.loadMore()
+        }
+    }
+
+    // MARK: The row's actions
+
+    /// A chip was pressed.
+    @objc private func chipPressed(_ sender: SearchFilterChip) {
+        switch sender.role {
+        case .kind: pop(kindMenu(), under: sender)
+        case .from: openFacet(.people, under: sender)
+        case .in: openFacet(.conversations, under: sender)
+        case .toggle(let toggle): model.toggle(toggle)
+        case .more: pop(moreMenu(), under: sender)
+        case .chosen(let modifier): model.remove(modifier)
+        }
+    }
+
+    /// The kind chooser's menu: each kind with its count trailing in `metaText`, "…" until known (S16).
+    package func kindMenu() -> NSMenu {
+        let menu = NSMenu()
+        let counts: [SearchResultKind: SearchCount] =
+            switch model.state {
+            case .shown(let shown): shown.counts
+            case .loading(_, let known): known
+            case .idle, .failed: [:]
+            }
+        for kind in SearchResultKind.allCases {
+            let item = NSMenuItem(title: SearchPageWords.kind(kind), action: #selector(kindChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = kind
+            item.state = kind == model.kind ? .on : .off
+            let title = NSMutableAttributedString(string: SearchPageWords.kind(kind), attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard)])
+            title.append(
+                NSAttributedString(
+                    string: "  " + SearchPageWords.menuCount(counts[kind], locale: locale),
+                    attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)]))
+            item.attributedTitle = title
+            item.setAccessibilityLabel(title.string)
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// The sort menu: Most Relevant (default), Newest, Oldest.
+    package func sortMenu() -> NSMenu {
+        let menu = NSMenu()
+        for sort in model.sorts {
+            let item = NSMenuItem(title: SearchPageWords.sort(sort), action: #selector(sortChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = sort
+            item.state = sort == model.sort ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// More's menu (DESIGN.md 3.6.8.3 item 5), each item checked when its filter is on: Date (Any Time, Today,
+    /// Yesterday, Last 30 Days, This Year), Has (each one ANDed), With… and Mentions… (the people popover, writing
+    /// `with:` and `mentions:`), Type while Files is chosen (any one of those checked), and Direct Messages Only.
+    package func moreMenu() -> NSMenu {
+        let menu = NSMenu()
+        let text = model.text
+        let dates = NSMenu()
+        let preset = model.datePreset
+        for (choice, words) in Self.datePresets {
+            let item = NSMenuItem(title: words, action: #selector(dateChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice
+            item.state = preset == choice ? .on : .off
+            dates.addItem(item)
+        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates))
+        let holds = NSMenu()
+        for (value, words) in Self.hasValues {
+            holds.addItem(moreItem(words, MoreChoice(modifier: .has, value: value), on: text.holds(.has, value)))
+        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreHas(), holds))
+        for (modifier, words) in [(SearchModifier.with, L10n.searchPageMoreWith()), (.mentions, L10n.searchPageMoreMentions())] {
+            let item = NSMenuItem(title: words, action: #selector(peopleChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = modifier
+            item.state = text.values(of: modifier).isEmpty ? .off : .on
+            menu.addItem(item)
+        }
+        if model.kind == .files {
+            let types = NSMenu()
+            for (value, words) in Self.fileTypes {
+                types.addItem(moreItem(words, MoreChoice(modifier: .type, value: value), on: text.holds(.type, value)))
+            }
+            menu.addItem(Self.submenu(L10n.searchPageMoreType(), types))
+        }
+        menu.addItem(moreItem(L10n.searchPageMoreDirectOnly(), MoreChoice(modifier: .is, value: "dm"), on: text.holds(.is, "dm")))
+        return menu
+    }
+
+    /// The Date choices, in the menu's order, with their words.
+    static let datePresets: [(SearchDatePreset, String)] = [
+        (.anyTime, L10n.searchPageMoreAnyTime()), (.today, L10n.searchPageMoreToday()), (.yesterday, L10n.searchPageMoreYesterday()),
+        (.last30Days, L10n.searchPageMoreLast30Days()), (.thisYear, L10n.searchPageMoreThisYear()),
+    ]
+
+    /// The `has:` values, in the menu's order, with their words.
+    static let hasValues: [(String, String)] = [
+        ("link", L10n.searchPageMoreHasLink()), ("file", L10n.searchPageMoreHasFile()), ("image", L10n.searchPageMoreHasImage()),
+        ("video", L10n.searchPageMoreHasVideo()), ("audio", L10n.searchPageMoreHasAudio()), ("poll", L10n.searchPageMoreHasPoll()),
+        ("location", L10n.searchPageMoreHasLocation()), ("pin", L10n.searchPageMoreHasPin()), ("reaction", L10n.searchPageMoreHasReaction()),
+    ]
+
+    /// The `type:` values, in the menu's order, with their words.
+    static let fileTypes: [(String, String)] = [
+        ("images", L10n.searchPageMoreTypeImages()), ("videos", L10n.searchPageMoreTypeVideos()), ("audio", L10n.searchPageMoreTypeAudio()),
+        ("documents", L10n.searchPageMoreTypeDocuments()), ("pdfs", L10n.searchPageMoreTypePdfs()),
+        ("spreadsheets", L10n.searchPageMoreTypeSpreadsheets()), ("presentations", L10n.searchPageMoreTypePresentations()),
+        ("archives", L10n.searchPageMoreTypeArchives()), ("code", L10n.searchPageMoreTypeCode()),
+    ]
+
+    /// An item of More switching `choice` on or off, checked when `on`.
+    private func moreItem(_ words: String, _ choice: MoreChoice, on: Bool) -> NSMenuItem {
+        let item = NSMenuItem(title: words, action: #selector(moreChosen(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = choice
+        item.state = on ? .on : .off
+        return item
+    }
+
+    /// An item titled `words` opening `submenu`.
+    private static func submenu(_ words: String, _ submenu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: words, action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
+    }
+
+    /// Pops `menu` up under `chip`.
+    private func pop(_ menu: NSMenu, under view: NSView) {
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+
+    /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
+    /// unless More's With… or Mentions… asks for `with:` or `mentions:`), or closes it when it is open there.
+    package func openFacet(_ facet: SearchFilterFacet, writing written: SearchModifier? = nil, under chip: NSView) {
+        let modifier = written ?? (facet == .people ? .from : .in)
+        let wasOpen = popover.map { ($0.facet, $0.modifier) }
+        closePopover()
+        guard wasOpen?.0 != facet || wasOpen?.1 != modifier else {
+            return
+        }
+        let shown = SearchFacetPopover(facet: facet, modifier: modifier, avatars: avatars)
+        shown.typed = { [weak self, weak shown] text in
+            guard let self, let shown else {
+                return
+            }
+            self.model.offer(facet, typed: text) { [weak shown, weak self] values in
+                shown?.show(values, chosen: Set(self?.model.text.values(of: modifier) ?? []))
+            }
+        }
+        shown.checked = { [weak self] value, on in
+            self?.model.check(modifier, value, on: on)
+        }
+        shown.frame.origin = CGPoint(x: chip.frame.minX, y: chip.frame.maxY + 4)
+        document.addSubview(shown)
+        popover = shown
+        model.offer(facet, typed: "") { [weak shown, weak self] values in
+            shown?.show(values, chosen: Set(self?.model.text.values(of: modifier) ?? []))
+        }
+    }
+
+    /// Closes the open popover.
+    package func closePopover() {
+        popover?.removeFromSuperview()
+        popover = nil
+    }
+
+    /// A kind was chosen in the kind chooser.
+    @objc package func kindChosen(_ sender: NSMenuItem) {
+        guard let kind = sender.representedObject as? SearchResultKind else {
+            return
+        }
+        model.choose(kind)
+    }
+
+    /// A sort was chosen.
+    @objc package func sortChosen(_ sender: NSMenuItem) {
+        guard let sort = sender.representedObject as? SearchPageSort else {
+            return
+        }
+        model.choose(sort)
+    }
+
+    /// A Date choice of More was chosen.
+    @objc package func dateChosen(_ sender: NSMenuItem) {
+        guard let preset = sender.representedObject as? SearchDatePreset else {
+            return
+        }
+        model.choose(preset)
+    }
+
+    /// With… or Mentions… was chosen: the people popover opens under More, writing its modifier.
+    @objc package func peopleChosen(_ sender: NSMenuItem) {
+        guard let modifier = sender.representedObject as? SearchModifier, let more = chips.first(where: { $0.role == .more }) else {
+            return
+        }
+        openFacet(.people, writing: modifier, under: more)
+    }
+
+    /// A filter of More was chosen: switched on or off.
+    @objc package func moreChosen(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? MoreChoice else {
+            return
+        }
+        model.check(choice.modifier, choice.value, on: !model.text.holds(choice.modifier, choice.value))
+    }
+
+    /// The sort's pop-up was pressed.
+    @objc private func sortPressed(_ sender: NSView) {
+        pop(sortMenu(), under: sender)
+    }
+
+    /// Clear Filters.
+    @objc private func clearPressed(_ sender: Any?) {
+        model.clearFilters()
+    }
+
+    /// The empty state's button: Clear Filters, or Try Again under the error.
+    @objc private func emptyButtonPressed(_ sender: Any?) {
+        if case .failed = model.state {
+            model.retry()
+        } else {
+            model.clearFilters()
+        }
+    }
+
+    /// A link of the coverage note.
+    private func followNote(_ link: String) {
+        if link == Self.noteLink(.tryAgain) {
+            model.retry()
+        }
+    }
+
+    /// The link of "Search for “…” instead": the words as typed, chosen.
+    static let typedLink = "fabric-search:typed:"
+    /// The link of "Did you mean …?": the suggestion.
+    static let suggestedLink = "fabric-search:suggested:"
+
+    /// A link of the correction line: searches the words it carries, as typed by choice or the suggestion.
+    package func followCorrection(_ link: String) {
+        let prefix = link.hasPrefix(Self.typedLink) ? Self.typedLink : Self.suggestedLink
+        guard link.hasPrefix(prefix) else {
+            return
+        }
+        model.searchInstead(String(link.dropFirst(prefix.count)), asTyped: link.hasPrefix(Self.typedLink))
+    }
+
+    /// The symbol of a kind.
+    static func symbol(of kind: SearchResultKind) -> SymbolName {
+        switch kind {
+        case .messages: .textBubble
+        case .files: .doc
+        case .conversations: .number
+        case .people: .person2
+        }
+    }
+
+    /// The symbol of a quick toggle.
+    static func symbol(of toggle: SearchQuickToggle) -> SymbolName {
+        switch toggle {
+        case .mentionsMe: .at
+        case .hasLink: .link
+        case .inThread: .textBubble
+        case .lastSevenDays: .calendar
+        }
+    }
+
+    /// The symbol of a filter chosen through More.
+    static func symbol(of modifier: SearchModifier) -> SymbolName {
+        switch modifier {
+        case .from, .with, .mentions: .personFill
+        case .in: .number
+        case .before, .after, .on, .during: .calendar
+        case .has, .hasmy: .link
+        case .is: .textBubble
+        case .type: .doc
+        }
+    }
+}
+
+/// A filter More writes.
+private final class MoreChoice: NSObject {
+    /// The modifier.
+    let modifier: SearchModifier
+    /// Its value.
+    let value: String
+
+    /// A choice of `modifier:value`.
+    init(modifier: SearchModifier, value: String) {
+        self.modifier = modifier
+        self.value = value
+    }
+}
+
+/// The page's content, laid out top to bottom.
+package final class SearchPageDocumentView: NSView {
+    /// The page.
+    weak var page: SearchResultsPageController?
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The list takes the keyboard: arrows, Return, Escape (S20).
+    override package var acceptsFirstResponder: Bool {
+        true
+    }
+
+    /// The click that only brings Fabric forward does nothing.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
+    /// ↑ and ↓ choose; Return opens; Escape closes.
+    override package func keyDown(with event: NSEvent) {
+        interpretKeyEvents([event])
+    }
+
+    /// ↓ chooses the next card.
+    override package func moveDown(_ sender: Any?) {
+        page?.step(1)
+    }
+
+    /// ↑ chooses the previous card.
+    override package func moveUp(_ sender: Any?) {
+        page?.step(-1)
+    }
+
+    /// Return opens the chosen card's message.
+    override package func insertNewline(_ sender: Any?) {
+        page?.commitChosen()
+    }
+
+    /// Escape closes an open popover, else the results.
+    override package func cancelOperation(_ sender: Any?) {
+        if page?.popover != nil {
+            page?.closePopover()
+        } else {
+            page?.escaped()
+        }
+    }
+
+    /// A click on the page outside an open popover closes it.
+    override package func mouseDown(with event: NSEvent) {
+        page?.closePopover()
+    }
+
+    /// Lays the page out `width` wide and sizes the document to its content.
+    func layoutPage(width: CGFloat, visibleHeight: CGFloat) {
+        guard let page, width > 0 else {
+            return
+        }
+        // One centred column at most 1,180 wide with at least 24 each side; everything shares its edges (`search/022`).
+        let column = max(min(width - 2 * SearchPageMetrics.wideMargin, SearchPageMetrics.widest), 1)
+        let left = ((width - column) / 2).rounded()
+        let inset: CGFloat = 0
+        let lineWidth = column
+        page.titleLabel.frame = CGRect(x: left + inset, y: (SearchPageMetrics.titleRow - 24) / 2, width: lineWidth, height: 24)
+        // The filter row, wrapping at the column's width.
+        var x = left + inset
+        var y = SearchPageMetrics.titleRow + SearchPageMetrics.rowTop
+        let place: (NSView, CGFloat, CGFloat) -> Void = { view, viewWidth, height in
+            if x > left + inset, x + viewWidth > left + inset + lineWidth {
+                x = left + inset
+                y += SearchPageMetrics.chipHeight + SearchPageMetrics.chipLineGap
+            }
+            view.frame = CGRect(x: x, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: viewWidth, height: height)
+            x += viewWidth + SearchPageMetrics.chipGap
+        }
+        // The divider follows the last popover chip shown (In, or From when the engine answers no `in:` popover).
+        let lastPopoverChip = page.chips.last { $0.role == .from || $0.role == .in }
+        for chip in page.chips {
+            place(chip, chip.intrinsicContentSize.width, SearchPageMetrics.chipHeight)
+            if chip === lastPopoverChip, !page.divider.isHidden {
+                x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
+                place(page.divider, 1, SearchPageMetrics.divider.height)
+                x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
+            }
+        }
+        if !page.clearFilters.isHidden {
+            place(page.clearFilters, page.clearFilters.intrinsicContentSize.width, 18)
+        }
+        y += SearchPageMetrics.chipHeight
+        if !page.sortButton.isHidden {
+            y += SearchPageMetrics.sortTop
+            page.sortedBy.sizeToFit()
+            page.sortedBy.frame = CGRect(x: left + inset, y: y, width: ceil(page.sortedBy.frame.width), height: SearchPageMetrics.metaLine)
+            let sortWidth = page.sortButton.intrinsicContentSize.width
+            page.sortButton.frame = CGRect(x: page.sortedBy.frame.maxX + 2, y: y, width: sortWidth, height: SearchPageMetrics.metaLine)
+            y += SearchPageMetrics.metaLine
+        }
+        y += SearchPageMetrics.countTop
+        var countX = left + inset
+        if !page.spinner.isHidden {
+            page.spinner.frame = CGRect(x: countX, y: y + 2.5, width: 12, height: 12)
+            countX += 12 + 6
+        }
+        page.countLine.frame = CGRect(x: countX, y: y, width: lineWidth, height: SearchPageMetrics.metaLine)
+        y += SearchPageMetrics.metaLine
+        if !page.note.isHidden {
+            y += SearchPageMetrics.noteTop
+            let glyph: NSView = page.noteGlyph.isHidden ? page.noteSpinner : page.noteGlyph
+            glyph.frame = CGRect(x: left + inset, y: y + 1, width: 13, height: 14)
+            let noteWidth = lineWidth - 19
+            let height = min(page.note.height(forWidth: noteWidth), 3 * 16)
+            page.note.frame = CGRect(x: left + inset + 19, y: y, width: noteWidth, height: max(height, 16))
+            y = page.note.frame.maxY
+        }
+        if !page.correction.isHidden {
+            y += SearchPageMetrics.firstResultTop
+            let height = page.correction.height(forWidth: lineWidth)
+            page.correction.frame = CGRect(x: left + inset, y: y, width: lineWidth, height: height)
+            y += height
+        }
+        y += SearchPageMetrics.firstResultTop
+        let cardX = left
+        let cardWidth = column
+        for skeleton in page.skeletons {
+            skeleton.frame = CGRect(x: cardX, y: y, width: cardWidth, height: SearchPageSkeletonCard.height)
+            y += SearchPageSkeletonCard.height + SearchPageMetrics.cardGap
+        }
+        for card in page.cards {
+            let height = page.cardHeight(card, width: cardWidth)
+            card.frame = CGRect(x: cardX, y: y, width: cardWidth, height: height)
+            card.needsLayout = true
+            y += height + SearchPageMetrics.cardGap
+        }
+        for row in page.rows {
+            row.frame = CGRect(x: left, y: y, width: column, height: 46)
+            y += 46
+        }
+        if !page.rankedLine.isHidden {
+            y += 4
+            page.rankedLine.frame = CGRect(x: left, y: y, width: column, height: 34)
+            y += 34
+        }
+        if !page.emptyTitle.isHidden {
+            y += 48 - SearchPageMetrics.firstResultTop
+            let width = min(460, lineWidth)
+            page.emptyTitle.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 24)
+            if !page.emptyGlyph.isHidden {
+                // The triangle sits before the sentence, the pair centred.
+                let words = ceil(page.emptyTitle.attributedStringValue.size().width)
+                let start = left + (column - words - 19) / 2
+                page.emptyGlyph.frame = CGRect(x: start, y: y + 4, width: 14, height: 14)
+                page.emptyTitle.frame = CGRect(x: start + 19, y: y, width: words + 4, height: 24)
+            }
+            y += 30
+            if !page.candidates.isHidden {
+                let height = page.candidates.height(forWidth: width)
+                page.candidates.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: height)
+                y += height + 6
+            }
+            if !page.emptyHint.isHidden {
+                page.emptyHint.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 66)
+                y += 66
+            }
+            if !page.emptyButton.isHidden {
+                y += 12
+                let size = page.emptyButton.intrinsicContentSize
+                page.emptyButton.frame = CGRect(x: left + (column - size.width) / 2, y: y, width: size.width, height: 28)
+                y += 28
+            }
+        }
+        y += 24
+        page.followMedia()
+        let height = max(y, visibleHeight)
+        if frame.size != CGSize(width: width, height: height) {
+            setFrameSize(CGSize(width: width, height: height))
+        }
+    }
+}
+
+/// A link-coloured button of the page: Clear Filters (13 pt Semibold) and the sort's name with its chevron (12.5 pt).
+package final class SearchPageLink: NSButton {
+    /// The words.
+    private var words = ""
+    /// The size.
+    private var size: CGFloat = 13
+    /// Whether the chevron follows.
+    private var chevron = false
+    /// The link's own name for VoiceOver, which the words it shows never replace (the sort control is "Sorted by",
+    /// its value the order shown); none names it by its words, as a plain link.
+    package var spokenName: String? {
+        didSet {
+            setVoiceOverLabel(spokenName ?? (words.isEmpty ? nil : words))
+        }
+    }
+
+    /// A link.
+    package init() {
+        super.init(frame: .zero)
+        isBordered = false
+        title = ""
+    }
+
+    /// Links are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `words` at `size`, with a chevron or not.
+    package func show(_ words: String, size: CGFloat, chevron: Bool) {
+        self.words = words
+        self.size = size
+        self.chevron = chevron
+        if spokenName == nil, !chevron {
+            setVoiceOverLabel(words)
+        }
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+
+    /// The words shown.
+    package var shownWords: String {
+        words
+    }
+
+    /// The words' attributes.
+    private var attributes: [NSAttributedString.Key: Any] {
+        [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)]
+    }
+
+    /// The words and the chevron.
+    override package var intrinsicContentSize: NSSize {
+        NSSize(width: ceil((words as NSString).size(withAttributes: attributes).width + (chevron ? 5 + 9 : 0)), height: 17)
+    }
+
+    /// Draws the words and the chevron.
+    override package func draw(_ dirtyRect: NSRect) {
+        let size = (words as NSString).size(withAttributes: attributes)
+        (words as NSString).draw(at: CGPoint(x: 0, y: (bounds.height - size.height) / 2), withAttributes: attributes)
+        if chevron, let image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold), hierarchicalColour: FabricColor.color(.link)) {
+            image.draw(in: CGRect(x: size.width + 5, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
+        }
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The click that only brings Fabric forward does nothing.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
+    /// The pointing hand.
+    override package func resetCursorRects() {
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
+}
+
+/// The 12 pt arc spinner before "Searching…" (`spinnerArc`), drawn still: the arc is the state, not a clock.
+package final class SearchArcSpinner: NSView {
+    /// Draws a three-quarter arc.
+    override package func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath()
+        let centre = CGPoint(x: bounds.midX, y: bounds.midY)
+        path.appendArc(withCenter: centre, radius: min(bounds.width, bounds.height) / 2 - 1, startAngle: 90, endAngle: 360)
+        path.lineWidth = 1.5
+        path.lineCapStyle = .round
+        FabricColor.color(.spinnerArc).setStroke()
+        path.stroke()
+    }
+
+    /// Not read by VoiceOver: "Searching…" says it.
+    override package func isAccessibilityElement() -> Bool {
+        false
+    }
+}
+
+/// A skeleton card while results load (C38): a 28 pt rounded block and 8 pt bars at 210 and 420 pt, no shimmer.
+package final class SearchPageSkeletonCard: NSView {
+    /// Its height.
+    static let height: CGFloat = 72
+
+    /// Draws the block and the bars.
+    override package func draw(_ dirtyRect: NSRect) {
+        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: SearchPageMetrics.cardRadius, yRadius: SearchPageMetrics.cardRadius)
+        FabricColor.color(.resultCard).setFill()
+        card.fill()
+        FabricColor.color(.resultCardEdge).setStroke()
+        card.stroke()
+        FabricColor.color(.skeleton).setFill()
+        NSBezierPath(roundedRect: CGRect(x: 16, y: 14, width: 28, height: 28), xRadius: 6, yRadius: 6).fill()
+        NSBezierPath(roundedRect: CGRect(x: 54, y: 18, width: min(210, bounds.width - 70), height: 8), xRadius: 4, yRadius: 4).fill()
+        NSBezierPath(roundedRect: CGRect(x: 54, y: 36, width: min(420, bounds.width - 70), height: 8), xRadius: 4, yRadius: 4).fill()
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+}
+
+/// The rows of the Files, Conversations and People kinds: the next piece of the page draws them as 3.6.3 says.
+enum SearchPageRow {
+    /// A row for `item`, when it is not a message.
+    @MainActor
+    static func make(_ item: SearchResultItem) -> NSView? {
+        let label = searchLabel(FabricFont.font(size: 14, weight: .semibold, design: .standard))
+        switch item {
+        case .message: return nil
+        case .file(let file): label.stringValue = file.file.name
+        case .conversation(let conversation): label.stringValue = conversation.conversation.name
+        case .person(let person): label.stringValue = person.name
+        }
+        label.textColor = FabricColor.color(.bodyText)
+        return label
+    }
+}

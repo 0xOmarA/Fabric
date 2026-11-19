@@ -171,6 +171,42 @@ struct CallsEndOnLeavingCompositionTests {
         #expect(Self.hangUp(in: paths, before: Self.deactivate, from: first), "\(paths)")
     }
 
+    /// Deactivate… during a call on an account that signs in through single sign-on (the owner's Google account, no
+    /// password): the server asks for single sign-on; Continue in Browser opens the page and ends nothing, since the
+    /// person can still close the sheet; once they finished there and clicked Done, the call is hung up and the hang-up
+    /// reaches the server before the `/account/deactivate` that acts.
+    @Test func deactivateThroughSingleSignOnHangsUpAtDoneAndNotAtContinueInBrowser() async throws {
+        // Arrange
+        let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
+        let transport = open.scene.transport
+        transport.answerOnce(.post, Self.deactivate, status: 401, body: Self.singleSignOnChallenge)
+        transport.answer(.post, Self.deactivate, status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
+        let settings = open.session.settings
+        let security = settings.accountSecurity
+        let consent = DestructiveConsent(confirming: .account(open.account.key))
+        let departure = open.scene.begin("test.deactivate") { await security.deactivate(erasure: .keepContent, consent: consent) }
+        await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
+
+        // Act
+        settings.stages.openBrowserPage()
+        await open.scene.settle { if case .asking(let request) = settings.stages.state, case .opened = request.browser { true } else { false } }
+        let afterContinue = transport.requests(.put, under: Self.hangUps).count
+        let live = open.session.calls.live[open.rooms[0]] != nil
+        let first = transport.paths.count
+        settings.stages.finishBrowserStep()
+        _ = await open.scene.result(of: departure)
+        let paths = transport.paths
+        await open.close()
+
+        // Assert
+        #expect(afterContinue == 0)
+        #expect(live)
+        #expect(Self.hangUp(in: paths, before: Self.deactivate, from: first), "\(paths)")
+    }
+
+    /// A server that offers only single sign-on for confirming it is you (Matrix's interactive authentication).
+    static let singleSignOnChallenge = #"{"flows":[{"stages":["m.login.sso"]}],"params":{},"session":"uia-sso-session"}"#
+
     /// Deactivate… cancelled at the password stage ends nothing: no hang-up is sent and the call goes on.
     @Test func deactivateCancelledAtThePasswordLeavesTheCall() async throws {
         // Arrange

@@ -36,7 +36,7 @@ struct SyncEngineDeadlineTests {
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
-            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(1))
+            try await fixture.net.proxy.reached(.blackHoles, 1)
 
             // Act
             await fixture.net.advance(by: .seconds(46), step: .seconds(1))
@@ -76,7 +76,7 @@ struct SyncEngineDeadlineTests {
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
-            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(1))
+            try await fixture.net.proxy.reached(.blackHoles, 1)
             let mark = try await fixture.net.proxy.logMark()
             let swallowed = recorder.syncs
 
@@ -178,7 +178,7 @@ struct SyncEngineDeadlineTests {
             let observer = RecordingSyncObserver()
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(sender: recorder, observer: observer), stop: stop)
-            try await fixture.net.proxy.awaitPending(.holdsNamed("computed"), .exactly(1))
+            try await fixture.net.proxy.reached(.holdsNamed("computed"), 1)
 
             // Act
             await fixture.net.advance(by: .seconds(90), step: .seconds(1))
@@ -213,7 +213,7 @@ struct SyncEngineDeadlineTests {
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .delay(.seconds(90), at: .firstByte), times: 1)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(), stop: stop)
-            try await fixture.net.proxy.awaitPending(.waiting, .exactly(1))
+            try await fixture.net.proxy.reached(.waiting, 1)
 
             // Act
             for _ in 0..<18 {

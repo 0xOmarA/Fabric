@@ -107,7 +107,7 @@ struct SenderDeviceListHoldTests {
             return
         }
         #expect(try await fixture.candidate(Self.room, event.id)?.state == .shown(.individual))
-        #expect(shown == "unverified device")
+        #expect(shown == "message: are you there?")
         #expect(try await fixture.presentedNotification(of: event.id)?.request?.sound == .standard)
         await fixture.release()
     }
@@ -440,7 +440,7 @@ struct SenderDeviceListHoldTests {
         #expect(stillHeld == .awaitingContext)
         #expect(graces == [.contextGrace(room: try #require(try await fixture.roomNid(Self.room)), event: try #require(try await fixture.eventNid(event)))])
         #expect(try await fixture.candidate(Self.room, event)?.state == .shown(.individual))
-        #expect(shown == "unverified device")
+        #expect(shown == "message: are you there?")
         #expect(try await fixture.presentedNotification(of: event)?.request?.sound == .standard)
         await fixture.release()
     }
@@ -544,7 +544,7 @@ struct SenderDeviceListHoldTests {
 
         // Assert
         #expect(try await fixture.candidate(Self.room, event.id)?.state == .shown(.individual))
-        #expect(shown == "unverified device")
+        #expect(shown == "message: secret plans")
         #expect(try await Self.ownerDeadlines(fixture).isEmpty)
         await fixture.release()
     }
@@ -605,7 +605,7 @@ struct SenderDeviceListHoldTests {
         // Assert
         #expect(graces.count == 1)
         #expect(try await fixture.candidate(Self.room, event)?.state == .shown(.individual))
-        #expect(shown == "unverified device")
+        #expect(shown == "message: secret plans")
         #expect(try await Self.ownerDeadlines(fixture).isEmpty)
         await fixture.release()
     }
@@ -624,7 +624,7 @@ struct SenderDeviceListHoldTests {
 
         // Assert
         #expect(try await fixture.candidate(Self.room, event)?.state == .shown(.individual))
-        #expect(shown == "unverified device")
+        #expect(shown == "message: secret plans")
         #expect(try await Self.ownerDeadlines(fixture).isEmpty)
         await fixture.release()
     }
@@ -653,7 +653,7 @@ struct SenderDeviceListHoldTests {
         #expect(before.isEmpty)
         #expect(adopted == [.updateGrace(room: try #require(try await owner.roomNid(Self.room)), event: try #require(try await owner.eventNid(event)))])
         #expect(try await owner.candidate(Self.room, event)?.state == .shown(.individual))
-        #expect(texts.contains { if case .messageFromUnverifiedDevice = $0 { true } else { false } })
+        #expect(texts.contains { if case .message(_, _, .text(let body)) = $0 { body == UserText("secret plans") } else { false } })
         #expect(texts.contains { if case .newMessage = $0 { true } else { false } })
         await owner.release()
     }

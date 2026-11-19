@@ -18,9 +18,10 @@ internal import os
 /// shown, never abandoning the operation (C67). Before every attempt `send` asks the account's
 /// `ServerAccountPermissions` whether the server allows the request (owner decision 15): a withheld request is never
 /// sent and the intent fails `notPermittedByServer`; a fact that could not be read fails the step as its read failed,
-/// so the engine retries it under the kind's policy. Interactive operations use `.serial(.accountSecurity)`, the one
+/// so the engine retries it under the kind's policy. Interactive operations use `.serial(.accountSecurity)`, a
 /// `userInteractive` lane that admits parking kinds (lint L13, attack R1-IC-02); token-only operations use it
-/// too, so the user's account edits apply in the order they were made.
+/// too, so the user's account edits apply in the order they were made, except the profile's edits, which run in
+/// `.serial(.profile)` (`AccountOperation.lane`) and so never wait behind an identity operation.
 ///
 /// ```swift
 /// let context = OperationContext(sender: coordinator, account: account, user: user, homeserver: homeserver, facts: stored)
@@ -40,8 +41,8 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
         case .accessToken: .never
         }
     }
-    /// `.serial(.accountSecurity)` only.
-    package static var permittedLanes: Set<LaneKind> { [.accountSecurity] }
+    /// The operation's lane only (`AccountOperation.lane`).
+    package static var permittedLanes: Set<LaneKind> { [Operation.lane.kind] }
     /// One payload encoding so far.
     package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 
@@ -61,9 +62,9 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
         }
     }
 
-    /// The account-security lane.
+    /// The operation's lane: the account-security lane, or the profile's for the profile's edits.
     package func lane(for payload: AccountOperationPayload<Operation>) -> Lane {
-        .serial(.accountSecurity)
+        .serial(Operation.lane)
     }
 
     /// Parks until the user's reply is in the payload, then goes back to `send`.

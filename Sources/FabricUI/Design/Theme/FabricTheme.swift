@@ -3,10 +3,11 @@ internal import Foundation
 /// The theme as data (DESIGN.md 2.7, owner decision 22): every role 2.6 marks [T] with its four values, the field's
 /// gradient, lifts and veil, the list wash, and the drift limits of 2.6.13.
 ///
-/// One theme ships, `FabricTheme.aubergine`, and `current` returns it; no preference, menu item, Settings row or command
-/// chooses a theme (`noThemeChoiceExists`). A later theme is another value of this type and changes no view, frame or
-/// layout (2.7.4). The record is `Codable` so the fixture `Tests/FabricDesignTests/Fixtures/Theme-aubergine.json`
-/// holds the same values the constant does (`themeRecordMatchesItsFixture`).
+/// One theme ships, `FabricTheme.aubergine`, and it is the default; the only other theme is one the person brought in as
+/// a file (2.7.6), chosen in Settings › Appearance, which the running app draws with (`RunningTheme`). A theme is
+/// another value of this type and changes no view, frame or layout (2.7.4). The record is `Codable` so the fixture
+/// `Tests/FabricDesignTests/Fixtures/Theme-aubergine.json` holds the same values the constant does
+/// (`themeRecordMatchesItsFixture`).
 nonisolated package struct FabricTheme: Codable, Equatable, Sendable {
     /// The theme's name, for logs and the render sidecar; never shown to the person.
     package let name: String
@@ -20,12 +21,42 @@ nonisolated package struct FabricTheme: Codable, Equatable, Sendable {
     package let listMuted: AppearanceValues<Double>
     /// 2.6.13's limits for the field, the list pane, the selected row and dark content.
     package let driftLimits: ThemeDriftLimits
+    /// The content roles of 2.6.6 to 2.6.10 a theme brought in as a file sets (2.7.6), by role name: its colour in light
+    /// and dark, none under Increase Contrast, where Fabric's own values stay. Built-in themes set none, and their records
+    /// leave the key out.
+    package var content: [String: AppearanceValues<ThemeColour?>]? = nil
 
-    /// The theme every view draws with: Aubergine. No setting, menu or person chooses it (2.7, principle 18). A check
-    /// that proves the theme is data (`themeIsDataOnly`, 2.7.5) binds a test theme for one drawing with
-    /// `FabricTheme.$current.withValue(_:operation:)`, so every view built and drawn inside it reads that record, and
-    /// everything outside it still reads Aubergine.
-    @TaskLocal package static var current: FabricTheme = .aubergine
+    /// The theme every view draws with: the theme bound for a drawing (`bound`) when there is one, else the running
+    /// app's (`RunningTheme`), which is Aubergine until the person chooses a theme they brought in (2.7.6).
+    package static var current: FabricTheme {
+        bound ?? RunningTheme.shared.theme
+    }
+
+    /// A theme bound for one drawing: a check that proves the theme is data (`themeIsDataOnly`, 2.7.5) binds a test
+    /// theme with `FabricTheme.$bound.withValue(_:operation:)`, so every view built and drawn inside it reads that
+    /// record, and everything outside it still reads the running theme.
+    @TaskLocal package static var bound: FabricTheme?
+
+    /// The colour the theme gives the content role `role` in `appearance`, or nil where Fabric's own value stays: always
+    /// under Increase Contrast, and for every role the theme leaves out.
+    package func contentColour(_ role: ColourRole, in appearance: DesignAppearance) -> SRGBValue? {
+        guard !appearance.isHighContrast else {
+            return nil
+        }
+        return content?[role.rawValue]?.value(in: appearance)?.value
+    }
+
+    /// The colour the theme views draw with now gives the content role `role` in `appearance`: the bound theme's when a
+    /// drawing binds one, else the running theme's (`RunningTheme`); nil where Fabric's own value stays.
+    package static func contentColour(_ role: ColourRole, in appearance: DesignAppearance) -> SRGBValue? {
+        guard !appearance.isHighContrast else {
+            return nil
+        }
+        if let bound {
+            return bound.contentColour(role, in: appearance)
+        }
+        return RunningTheme.shared.content(role, in: appearance)
+    }
 
     /// The four values of a theme colour role.
     package func colour(_ role: ThemeColourRole) -> AppearanceValues<SRGBValue?> {

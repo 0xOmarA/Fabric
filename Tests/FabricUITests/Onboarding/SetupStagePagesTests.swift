@@ -26,7 +26,7 @@ struct SetupStagePagesTests {
     static func ask(_ model: UIAStageModel, _ request: UIAStageRequest, in activity: Activity) -> StageAnswer {
         let answer = StageAnswer()
         let asking: @MainActor () async -> Void = {
-            answer.value = await model.respond(to: request)
+            answer.value = await model.responder(for: .registration).respond(to: request)
         }
         activity.root("test.setupStage", operation: asking)
         return answer
@@ -85,7 +85,7 @@ struct SetupStagePagesTests {
     @Test func registrationStageIsDrawnOnThePageInReadableInk() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let model = RegistrationModel(
             backend: ScriptedSignInBackend(ScriptedSignInBackend.Script()), accounts: ScriptedAccountCompletion(.success(SetupFlowControllerTests.account)),
             hosts: AuthFixtures.hosts, stages: stages, deviceName: nil)
@@ -123,7 +123,7 @@ struct SetupStagePagesTests {
     @Test func termsContinueWaitsForEveryTick() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         var opened: [URL] = []
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { opened.append($0) }
         let window = SetupFlowHarness.window(showing: controller.view)
@@ -159,7 +159,7 @@ struct SetupStagePagesTests {
     @Test func emptyFieldIsRefusedAndTypedAnswerIsSent() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)
@@ -194,7 +194,7 @@ struct SetupStagePagesTests {
     @Test func continueBeforeTheStagesPageWasWorkedOutKeepsItsRefusalAndItsBusyPage() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let driver = SetupStageDriver(model: stages, form: .sheet(Self.server), region: PhoneRegion(code: "GB")) { _ in }
         let before = driver.page(for: stages.state)
         let phone = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
@@ -224,7 +224,7 @@ struct SetupStagePagesTests {
     @Test func passwordSetThroughAccessibilityAnswersTheStage() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)
@@ -251,7 +251,7 @@ struct SetupStagePagesTests {
     @Test func tokenSetThroughAccessibilityOnAFieldNotBeingEditedAnswersTheStage() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.token, in: activity)
@@ -279,7 +279,7 @@ struct SetupStagePagesTests {
     @Test func phoneNumberGoesWithTheChosenRegion() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: PhoneRegion(code: "US")) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
@@ -374,7 +374,7 @@ struct SetupStagePagesTests {
     @Test func escapeOnTheStageSheetPressesCancel() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)

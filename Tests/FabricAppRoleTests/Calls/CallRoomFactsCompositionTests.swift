@@ -81,7 +81,11 @@ struct CallRoomFactsCompositionTests {
     @Test func ringingCallReadsTheAnsweringFactThePeerAndTheAccount() async throws {
         // Arrange
         let refusing = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100},"events":{"m.call.answer":50}}"#)
-        let open = try await OpenWindow.launch(rooms: 1, state: [0: [refusing, Self.named]])
+        let photo = try MxcUri("mxc://example.org/tern")
+        let member = SceneState(
+            type: "m.room.member", content: #"{"membership":"join","displayname":"\#(Self.aliceName)","avatar_url":"\#(photo.rawValue)"}"#,
+            stateKey: AppScene.alice.rawValue)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [refusing, member]])
         let calls = open.session.calls
         let room = open.rooms[0]
         calls.signedInAccounts = 2
@@ -94,7 +98,9 @@ struct CallRoomFactsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(facts == CallRoomFacts(peerName: UserText(Self.aliceName), placing: true, answering: false, account: UserText(AppScene.me.rawValue)))
+        #expect(facts == CallRoomFacts(
+            peerName: UserText(Self.aliceName), placing: true, answering: false, account: UserText(AppScene.me.rawValue),
+            peer: AppScene.alice, peerPhoto: photo))
     }
 
     /// Alice's member event naming her.

@@ -94,7 +94,7 @@ final class ImageLoadingRig {
     /// What `source` delivered for `media`'s tile, collected from now on.
     func show(_ media: MediaItem, in source: RepositoryMediaInterest) -> DeliveredImages {
         let delivered = DeliveredImages()
-        delivered.token = source.subscribe(media) { tile in delivered.tiles.append(tile) }
+        delivered.token = source.subscribe(media, priority: .visible) { tile in delivered.tiles.append(tile) }
         return delivered
     }
 

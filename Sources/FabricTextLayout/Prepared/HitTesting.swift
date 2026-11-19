@@ -13,7 +13,7 @@ extension PreparedText {
             return boundaries.floor(0)
         }
         let index = CTLineGetStringIndexForPosition(line.line, CGPoint(x: point.x - line.origin.x, y: 0))
-        let inLine = index == kCFNotFound ? line.range.lowerBound.utf16Offset : index
+        let inLine = index == kCFNotFound ? line.range.lowerBound.utf16Offset : line.sourceOffset(at: index)
         let clamped = min(max(inLine, line.range.lowerBound.utf16Offset), line.range.upperBound.utf16Offset)
         return boundaries.floor(clamped)
     }
