@@ -31,10 +31,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             driver.panel.avatars = avatars
         }
     }
-    /// The panel the app ships: the one switch the lead turns when the owner's order's panel replaces today's.
-    package static let shippedPanel = SearchPanelGeneration.current
-    /// Which panel this field drives (tests and renders choose the new one before the switch).
-    package var panelGeneration = SearchFieldController.shippedPanel {
+    /// The panel a field drives until its window says otherwise: today's. The app's window turns the owner's order's panel
+    /// on (`InterfaceParts.searchPanel`); a test's field keeps today's unless the test turns the new one on, as the results
+    /// page's switch does.
+    package static let defaultPanel = SearchPanelGeneration.current
+    /// Which panel this field drives.
+    package var panelGeneration = SearchFieldController.defaultPanel {
         didSet {
             hidePanel()
             applyScopeLabel()

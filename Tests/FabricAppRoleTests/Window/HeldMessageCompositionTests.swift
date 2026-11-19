@@ -43,7 +43,7 @@ struct HeldMessageCompositionTests {
         #expect(offered?.inline == .reviewDevices)
         #expect(offered?.actions == [.reviewDevices, .sendAnyway, .deleteUnsent])
         #expect(window.statistics.heldDeviceReviews == 1)
-        #expect(pin == .changedUnacknowledged)
+        #expect(pin == .verifiedThenChanged)
         #expect(item?.phase == .blocked(.trustPolicy))
     }
 
@@ -83,15 +83,13 @@ struct HeldMessageCompositionTests {
         // Assert
         #expect(offered.contains(.deleteUnsent))
         #expect(gone == .gone)
-        #expect(pin == .changedUnacknowledged)
+        #expect(pin == .verifiedThenChanged)
     }
 
-    /// With Alice's verified identity changed and Carol's pinned one changed, the row names both, Alice first, and Send
-    /// Anyway first warns that Alice's verification goes (the spec's "more aggressive warning" for a verified user's
-    /// change), naming only her; once confirmed it accepts both, which releases the message in one step.
+    /// When both verified identities change, the row names both people and Send Anyway asks before accepting either.
     @Test func sendAnywayWarnsForAVerifiedPersonAndAcceptsEveryoneItsRowNames() async throws {
         // Arrange
-        let (open, send, row) = try await Self.heldMessage(verifiedAlice: true, carol: true)
+        let (open, send, row) = try await Self.heldMessage(carol: true)
         let shown = Self.echo(of: row)?.heldPeople ?? []
 
         // Act
@@ -103,8 +101,8 @@ struct HeldMessageCompositionTests {
 
         // Assert
         #expect(shown.map(\.user) == [AppScene.alice, Self.carol])
-        #expect(shown.map(\.verified) == [true, false])
-        #expect(open.scene.prompts.confirmations.map(\.message) == [MainWindowController.verifiedChangeQuestion(shown.prefix(1).map(\.name))])
+        #expect(shown.map(\.verified) == [true, true])
+        #expect(open.scene.prompts.confirmations.map(\.message) == [MainWindowController.verifiedChangeQuestion(shown.map(\.name))])
         #expect(pins == [.pinned, .pinned])
         #expect(released != nil && released != .gone)
         #expect(open.window.statistics.heldSendsReleased == 1)
@@ -114,7 +112,7 @@ struct HeldMessageCompositionTests {
     /// stay changed, and nothing is recorded.
     @Test func cancellingTheVerifiedWarningAcceptsNoOne() async throws {
         // Arrange
-        let (open, send, row) = try await Self.heldMessage(verifiedAlice: true, carol: true)
+        let (open, send, row) = try await Self.heldMessage(carol: true)
         open.scene.prompts.confirmation = .cancelled
 
         // Act
@@ -128,16 +126,15 @@ struct HeldMessageCompositionTests {
         #expect(open.scene.prompts.confirmations.count == 1)
         #expect(open.window.statistics.heldSendsKept == 1)
         #expect(open.window.statistics.heldSendsReleased == 0)
-        #expect(pins == [.verifiedThenChanged, .changedUnacknowledged])
+        #expect(pins == [.verifiedThenChanged, .verifiedThenChanged])
         #expect(item?.phase == .blocked(.trustPolicy))
     }
 
     /// Send Anyway accepts exactly the people its row named, not those the store holds when it is clicked: a row drawn
-    /// before Alice's verified identity changed names only Carol, so Send Anyway on it accepts Carol alone, with no
-    /// warning, and Alice keeps her changed verified pin. The message stays held, and its row then names Alice.
+    /// before Alice's verified identity changed names only Carol, so Send Anyway on it asks about and accepts Carol alone, and Alice keeps her changed verified pin. The message stays held, and its row then names Alice.
     @Test func sendAnywayAcceptsOnlyThePeopleItsRowNamed() async throws {
         // Arrange
-        let (open, send, row) = try await Self.heldMessage(verifiedAlice: true, carol: true)
+        let (open, send, row) = try await Self.heldMessage(carol: true)
         let drawnEarlier = try #require(Self.row(row, naming: [Self.carol]))
 
         // Act
@@ -153,7 +150,7 @@ struct HeldMessageCompositionTests {
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.prompts.confirmations.count == 1)
         #expect(pins == [.verifiedThenChanged, .pinned])
         #expect(item?.phase == .blocked(.trustPolicy))
         #expect(named.map(\.verified) == [true])
@@ -227,9 +224,9 @@ struct HeldMessageCompositionTests {
     }
 
     /// Launches over the encrypted room 0 of the account and Alice (and Carol with `carol`), each one's master key pinned
-    /// (Alice's then verified with `verifiedAlice`) and then replaced by a new one the account has not accepted, submits
+    /// and verified, then replaced by a new one the account has not accepted, submits
     /// a message and returns it with its row once the row shows it held by everyone changed.
-    static func heldMessage(verifiedAlice: Bool = false, carol: Bool = false) async throws -> (OpenWindow, SendRoomEventCommand, TimelineItem) {
+    static func heldMessage(carol: Bool = false) async throws -> (OpenWindow, SendRoomEventCommand, TimelineItem) {
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
         let people = carol ? [AppScene.alice, Self.carol] : [AppScene.alice]
         let keys = try people.map { user in (user, try masterKey(of: user), try masterKey(of: user)) }
@@ -239,7 +236,7 @@ struct HeldMessageCompositionTests {
                     let nid = try txn.intern(user)
                     try CrossSigningKeys.store(ListedCrossSigningKeys(master: first, selfSigning: nil, userSigning: nil), of: user, nid: nid, in: &txn)
                     _ = try IdentityPins.observe(user, nid: nid, in: &txn)
-                    if verifiedAlice, user == AppScene.alice, case .found(let pin) = try IdentityPins.pin(of: nid, in: txn) {
+                    if case .found(let pin) = try IdentityPins.pin(of: nid, in: txn) {
                         _ = try IdentityPins.adoptVerified(user, master: pin.masterKey, in: &txn)
                     }
                     try CrossSigningKeys.store(ListedCrossSigningKeys(master: second, selfSigning: nil, userSigning: nil), of: user, nid: nid, in: &txn)

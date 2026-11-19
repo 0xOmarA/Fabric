@@ -16,8 +16,9 @@ struct OneLetterTests {
     private static let analyzer = SearchAnalyzer(forms: TableWordForms(table: ["me": "I", "my": "I", "an": "a", "went": "go"]))
 
     /// `i` finds "I" as a word and not "give me" or "my plan"; `a` finds "a plan" and not "an apple"; `x` finds "x-ray"
-    /// and the camelCase part of "xRay", which the index holds as a part only. Mistake caught: a one-letter term keeping
-    /// its forms (every "me", "my" and "an" listed), or losing its compound part.
+    /// and not "xRay", whose camelCase part of one letter the index no longer holds (the short-forms rule: a one- or
+    /// two-letter search never matches inside a longer word). Mistake caught: a one-letter term keeping its forms
+    /// (every "me", "my" and "an" listed).
     @Test func oneLetterFindsTheLetterAsAWordOrPartOnly() throws {
         // Arrange
         let fixture = try ReaderFixture(analyzer: Self.analyzer)
@@ -39,6 +40,23 @@ struct OneLetterTests {
         #expect(i.texts == ["I wrote the plan"])
         #expect(a.texts == ["a plan for friday", "an apple a day"])
         #expect(x.texts == ["the x-ray results"])
+    }
+
+    /// `x` inside "x-ray" is a compound's part and grades as one (M11, R4): Most Relevant ranks the word "x" written
+    /// a day earlier before it. Under the short-forms rule a one-letter part always stands where the same letter is
+    /// also a word, so the part alternative changes the grade, not the set. Mistake caught: a one-letter term losing
+    /// its compound part (the part graded as a whole word, and the newer compound first).
+    @Test func aLetterInsideACompoundGradesAsAPart() throws {
+        // Arrange
+        let fixture = try ReaderFixture(analyzer: Self.analyzer)
+        try fixture.add("the x-ray results", daysAgo: 1)
+        try fixture.add("x marks the spot", daysAgo: 2)
+
+        // Act
+        let page = try fixture.page(Q.words("x"))
+
+        // Assert
+        #expect(page.texts == ["x marks the spot", "the x-ray results"])
     }
 
     /// `go` finds "went" by its form (M17's own example), and Most Relevant ranks "go" itself first. Mistake caught: the

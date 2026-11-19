@@ -230,11 +230,11 @@ package final class RepliesBarView: NSView, PointerFollowing {
 
     /// The widest the hover fill reaches.
     static let hoverLimit: CGFloat = 520
-    /// How far the hover outline reaches before the bar's leading edge.
+    /// How far the hover outline starts before the bar's leading edge.
     private static let hoverLeadingOutset: CGFloat = 3
-    /// The hover outline's padding above and below the bar.
+    /// How far the hover outline reaches above and below the bar.
     private static let hoverVerticalPadding: CGFloat = 3
-    /// The hover outline's padding after the bar's trailing edge.
+    /// The gap between "View thread ›" and the hover outline's trailing end.
     private static let hoverTrailingPadding: CGFloat = 6
 
     /// The hover frame in leading-to-trailing coordinates. The first avatar is already 3 pt inside the button.
@@ -490,30 +490,30 @@ package final class RepliesBarView: NSView, PointerFollowing {
 
     /// Paints in the button's coordinates, including the padding beyond its hit area.
     private final class Drawing: NSView {
-        /// The bar it paints for.
+        /// The bar whose contents this view paints.
         private weak var bar: RepliesBarView?
 
-        /// A surface painting `bar`, which is no element of its own.
+        /// A drawing surface for `bar`, which VoiceOver does not read: the bar is the element.
         init(bar: RepliesBarView) {
             self.bar = bar
             super.init(frame: .zero)
             setAccessibilityElement(false)
         }
 
-        /// Views are built in code only.
+        /// Never made from an archive.
         required init?(coder: NSCoder) {
             nil
         }
 
-        /// Framed from the top, as the bar is.
+        /// Flipped, as the bar is, so both share one coordinate space.
         override var isFlipped: Bool { true }
 
-        /// The bar's contents, outline included.
+        /// Paints the bar's contents, the hover outline included.
         override func draw(_ dirtyRect: NSRect) {
             bar?.drawContents()
         }
 
-        /// Clicks reach the bar.
+        /// Takes no clicks: the bar, with its own bounds, is what a click reaches.
         override func hitTest(_ point: NSPoint) -> NSView? {
             nil
         }

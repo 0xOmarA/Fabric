@@ -1375,6 +1375,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button under the Mentions list's end line that asks the server for older mentions again.
     case mentionsOlderRetry
 
+    /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.
+    case messagePillName
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     case mentionsContext
 
@@ -2914,6 +2917,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported.
     case timelineImportKeys
 
+    /// What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed.
+    case encryptionSheetWaitsForForm
+
     /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
     case timelineSetUpRecovery
 
@@ -4388,6 +4394,93 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Menu chip of the results page holding the other filters.
     case searchPageMore
+
+    /// Submenu of More choosing the dates searched.
+    case searchPageMoreDate
+
+    /// Date choice of More: no date filter.
+    case searchPageMoreAnyTime
+
+    /// Date choice of More: messages sent today.
+    case searchPageMoreToday
+
+    /// Date choice of More: messages sent yesterday.
+    case searchPageMoreYesterday
+
+    /// Date choice of More: messages of today and the 29 days before it.
+    case searchPageMoreLast30Days
+
+    /// Date choice of More: messages sent this year.
+    case searchPageMoreThisYear
+
+    /// Submenu of More: what a message holds (each chosen one is required).
+    case searchPageMoreHas
+
+    /// Has choice of More: a link.
+    case searchPageMoreHasLink
+
+    /// Has choice of More: a file.
+    case searchPageMoreHasFile
+
+    /// Has choice of More: an image.
+    case searchPageMoreHasImage
+
+    /// Has choice of More: a video.
+    case searchPageMoreHasVideo
+
+    /// Has choice of More: audio.
+    case searchPageMoreHasAudio
+
+    /// Has choice of More: a poll.
+    case searchPageMoreHasPoll
+
+    /// Has choice of More: a location.
+    case searchPageMoreHasLocation
+
+    /// Has choice of More: pinned in its conversation.
+    case searchPageMoreHasPin
+
+    /// Has choice of More: a reaction.
+    case searchPageMoreHasReaction
+
+    /// Item of More opening the people list for people in the conversation or thread with you.
+    case searchPageMoreWith
+
+    /// Item of More opening the people list for messages that mention someone.
+    case searchPageMoreMentions
+
+    /// Submenu of More while Files is chosen: the kinds of file (any chosen one).
+    case searchPageMoreType
+
+    /// File type choice of More.
+    case searchPageMoreTypeImages
+
+    /// File type choice of More.
+    case searchPageMoreTypeVideos
+
+    /// File type choice of More.
+    case searchPageMoreTypeAudio
+
+    /// File type choice of More.
+    case searchPageMoreTypeDocuments
+
+    /// File type choice of More.
+    case searchPageMoreTypePdfs
+
+    /// File type choice of More.
+    case searchPageMoreTypeSpreadsheets
+
+    /// File type choice of More.
+    case searchPageMoreTypePresentations
+
+    /// File type choice of More.
+    case searchPageMoreTypeArchives
+
+    /// File type choice of More.
+    case searchPageMoreTypeCode
+
+    /// Item of More: only messages in direct conversations.
+    case searchPageMoreDirectOnly
 
     /// Link after the filter chips removing every filter and keeping the words.
     case searchPageClearFilters
@@ -6164,6 +6257,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Tooltip and VoiceOver help of the End Poll… button in a poll.
     case timelineEndPollHelp
+
+    /// Shield for a cross-signed device whose owner this account has not verified.
+    case a11yAuthenticityUnverifiedIdentity
+
+    /// A message is hidden because its sender or device does not own the session.
+    case timelineUnreadableSenderMismatch
+
+    /// Explanation when the claimed sender and the session owner differ.
+    case timelineUndecryptableSenderMismatch
+
+    /// A message is hidden while a previously verified identity change remains unresolved.
+    case timelineUnreadableSenderIdentityChanged
+
+    /// Explanation when a verified sender changes identity.
+    case timelineUndecryptableSenderIdentityChanged
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -8083,6 +8191,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderRetry:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .messagePillName:
+            L10nTemplate(segments: [
+                .literal("Message in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .mentionsContext:
             L10nTemplate(segments: [
@@ -10289,6 +10402,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineImportKeys:
             L10nTemplate(segments: [
                 .literal("Import Keys…"),
+            ])
+        case .encryptionSheetWaitsForForm:
+            L10nTemplate(segments: [
+                .literal("Finish or close the window that is open, then try again."),
             ])
         case .timelineSetUpRecovery:
             L10nTemplate(segments: [
@@ -12555,6 +12672,122 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageMore:
             L10nTemplate(segments: [
                 .literal("More"),
+            ])
+        case .searchPageMoreDate:
+            L10nTemplate(segments: [
+                .literal("Date"),
+            ])
+        case .searchPageMoreAnyTime:
+            L10nTemplate(segments: [
+                .literal("Any Time"),
+            ])
+        case .searchPageMoreToday:
+            L10nTemplate(segments: [
+                .literal("Today"),
+            ])
+        case .searchPageMoreYesterday:
+            L10nTemplate(segments: [
+                .literal("Yesterday"),
+            ])
+        case .searchPageMoreLast30Days:
+            L10nTemplate(segments: [
+                .literal("Last 30 Days"),
+            ])
+        case .searchPageMoreThisYear:
+            L10nTemplate(segments: [
+                .literal("This Year"),
+            ])
+        case .searchPageMoreHas:
+            L10nTemplate(segments: [
+                .literal("Has"),
+            ])
+        case .searchPageMoreHasLink:
+            L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .searchPageMoreHasFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .searchPageMoreHasImage:
+            L10nTemplate(segments: [
+                .literal("Image"),
+            ])
+        case .searchPageMoreHasVideo:
+            L10nTemplate(segments: [
+                .literal("Video"),
+            ])
+        case .searchPageMoreHasAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .searchPageMoreHasPoll:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .searchPageMoreHasLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .searchPageMoreHasPin:
+            L10nTemplate(segments: [
+                .literal("Pinned"),
+            ])
+        case .searchPageMoreHasReaction:
+            L10nTemplate(segments: [
+                .literal("Reaction"),
+            ])
+        case .searchPageMoreWith:
+            L10nTemplate(segments: [
+                .literal("With…"),
+            ])
+        case .searchPageMoreMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions…"),
+            ])
+        case .searchPageMoreType:
+            L10nTemplate(segments: [
+                .literal("Type"),
+            ])
+        case .searchPageMoreTypeImages:
+            L10nTemplate(segments: [
+                .literal("Images"),
+            ])
+        case .searchPageMoreTypeVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .searchPageMoreTypeAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .searchPageMoreTypeDocuments:
+            L10nTemplate(segments: [
+                .literal("Documents"),
+            ])
+        case .searchPageMoreTypePdfs:
+            L10nTemplate(segments: [
+                .literal("PDFs"),
+            ])
+        case .searchPageMoreTypeSpreadsheets:
+            L10nTemplate(segments: [
+                .literal("Spreadsheets"),
+            ])
+        case .searchPageMoreTypePresentations:
+            L10nTemplate(segments: [
+                .literal("Presentations"),
+            ])
+        case .searchPageMoreTypeArchives:
+            L10nTemplate(segments: [
+                .literal("Archives"),
+            ])
+        case .searchPageMoreTypeCode:
+            L10nTemplate(segments: [
+                .literal("Code"),
+            ])
+        case .searchPageMoreDirectOnly:
+            L10nTemplate(segments: [
+                .literal("Direct Messages Only"),
             ])
         case .searchPageClearFilters:
             L10nTemplate(segments: [
@@ -15188,6 +15421,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineEndPollHelp:
             L10nTemplate(segments: [
                 .literal("Ends the poll for everyone, after you confirm."),
+            ])
+        case .a11yAuthenticityUnverifiedIdentity:
+            L10nTemplate(segments: [
+                .literal("You haven't verified "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity."),
+            ])
+        case .timelineUnreadableSenderMismatch:
+            L10nTemplate(segments: [
+                .literal("Sender could not be confirmed"),
+            ])
+        case .timelineUndecryptableSenderMismatch:
+            L10nTemplate(segments: [
+                .literal("The device that encrypted this message does not match its claimed sender."),
+            ])
+        case .timelineUnreadableSenderIdentityChanged:
+            L10nTemplate(segments: [
+                .literal("Verified identity changed"),
+            ])
+        case .timelineUndecryptableSenderIdentityChanged:
+            L10nTemplate(segments: [
+                .literal("You verified this person's identity before it changed. Verify them again to read their messages."),
             ])
         }
     }
@@ -19416,6 +19671,15 @@ package enum L10n {
         resolver.render(.mentionsOlderRetry, arguments: [])
     }
 
+    /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messagePillName(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.messagePillName, arguments: [.user(conversation)])
+    }
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     ///
     /// - Parameters:
@@ -23626,6 +23890,14 @@ package enum L10n {
         resolver.render(.timelineImportKeys, arguments: [])
     }
 
+    /// What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func encryptionSheetWaitsForForm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.encryptionSheetWaitsForForm, arguments: [])
+    }
+
     /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
     ///
     /// - Parameters:
@@ -27794,6 +28066,238 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageMore(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageMore, arguments: [])
+    }
+
+    /// Submenu of More choosing the dates searched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreDate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreDate, arguments: [])
+    }
+
+    /// Date choice of More: no date filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreAnyTime(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreAnyTime, arguments: [])
+    }
+
+    /// Date choice of More: messages sent today.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreToday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreToday, arguments: [])
+    }
+
+    /// Date choice of More: messages sent yesterday.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreYesterday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreYesterday, arguments: [])
+    }
+
+    /// Date choice of More: messages of today and the 29 days before it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreLast30Days(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreLast30Days, arguments: [])
+    }
+
+    /// Date choice of More: messages sent this year.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreThisYear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreThisYear, arguments: [])
+    }
+
+    /// Submenu of More: what a message holds (each chosen one is required).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHas(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHas, arguments: [])
+    }
+
+    /// Has choice of More: a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasLink, arguments: [])
+    }
+
+    /// Has choice of More: a file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasFile, arguments: [])
+    }
+
+    /// Has choice of More: an image.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasImage, arguments: [])
+    }
+
+    /// Has choice of More: a video.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasVideo, arguments: [])
+    }
+
+    /// Has choice of More: audio.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasAudio, arguments: [])
+    }
+
+    /// Has choice of More: a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasPoll, arguments: [])
+    }
+
+    /// Has choice of More: a location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasLocation, arguments: [])
+    }
+
+    /// Has choice of More: pinned in its conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasPin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasPin, arguments: [])
+    }
+
+    /// Has choice of More: a reaction.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasReaction, arguments: [])
+    }
+
+    /// Item of More opening the people list for people in the conversation or thread with you.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreWith(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreWith, arguments: [])
+    }
+
+    /// Item of More opening the people list for messages that mention someone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreMentions, arguments: [])
+    }
+
+    /// Submenu of More while Files is chosen: the kinds of file (any chosen one).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreType(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreType, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeImages, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeVideos, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeAudio, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeDocuments, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypePdfs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypePdfs, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeSpreadsheets(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeSpreadsheets, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypePresentations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypePresentations, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeArchives(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeArchives, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeCode, arguments: [])
+    }
+
+    /// Item of More: only messages in direct conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreDirectOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreDirectOnly, arguments: [])
     }
 
     /// Link after the filter chips removing every filter and keeping the words.
@@ -32706,5 +33210,46 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineEndPollHelp(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineEndPollHelp, arguments: [])
+    }
+
+    /// Shield for a cross-signed device whose owner this account has not verified.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnverifiedIdentity(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnverifiedIdentity, arguments: [.user(name)])
+    }
+
+    /// A message is hidden because its sender or device does not own the session.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableSenderMismatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableSenderMismatch, arguments: [])
+    }
+
+    /// Explanation when the claimed sender and the session owner differ.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableSenderMismatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableSenderMismatch, arguments: [])
+    }
+
+    /// A message is hidden while a previously verified identity change remains unresolved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableSenderIdentityChanged, arguments: [])
+    }
+
+    /// Explanation when a verified sender changes identity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableSenderIdentityChanged, arguments: [])
     }
 }

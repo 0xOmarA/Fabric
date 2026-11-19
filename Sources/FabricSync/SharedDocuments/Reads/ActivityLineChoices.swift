@@ -127,6 +127,26 @@ nonisolated package enum ActivityLineChoices {
         return ConversationActivityLines(overrides: read.values, origin: read.origin)
     }
 
+    /// Every conversation that has choices, stored or pending, with them; a conversation absent follows Settings.
+    package static func everyConversation<Store: SharedDocumentReading & RoomStateQuerying & ~Copyable>(in store: borrowing Store)
+        throws(StoreFailure) -> [RoomId: ConversationActivityLines]
+    {
+        var rooms = Set(try store.query(ActivityLinesRoomsQuery.stored, ActivityLinesDocument.type).compactMap { try? RoomId($0) })
+        for key in try SharedDocumentPending.liveDocuments(in: store) {
+            if case .roomAccountData(let room, let type) = key, type.rawValue == ActivityLinesDocument.type {
+                rooms.insert(room)
+            }
+        }
+        var choices: [RoomId: ConversationActivityLines] = [:]
+        for room in rooms {
+            let read = try conversation(room, in: store)
+            if !read.overrides.isEmpty || read.origin != .readable {
+                choices[room] = read
+            }
+        }
+        return choices
+    }
+
     /// The values a document states, by kind, and whether this build may change it. A newer version reads as absent;
     /// a `v` or `kinds` this build cannot decode, and a value it does not know, read as the default.
     package static func values<Value: RawRepresentable<String>>(of document: LatestDocument, as _: Value.Type)
@@ -151,7 +171,7 @@ nonisolated package enum ActivityLineChoices {
     }
 
     /// The stored document; content that is not an object reads as absent.
-    private static func document(_ bytes: [UInt8]?) throws(StoreFailure) -> LatestDocument {
+    static func document(_ bytes: [UInt8]?) throws(StoreFailure) -> LatestDocument {
         guard let bytes else {
             return .absent
         }
@@ -185,6 +205,24 @@ private enum ActivityLinesStoredQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT updated_commit FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The rooms whose activity line document is stored.
+private enum ActivityLinesRoomsQuery: StoreQuery {
+    /// By type.
+    case stored
+
+    /// The type.
+    typealias Bindings = String
+    /// The room ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT r.room_id FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = ?1"
+    }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

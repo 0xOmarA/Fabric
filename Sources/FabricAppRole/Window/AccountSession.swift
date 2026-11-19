@@ -160,8 +160,13 @@ package final class AccountSession {
     private let storedOwnName = ObservedValue<UserText?>(nil)
     /// The user's own photo (`avatar_url`) as the server's profile holds it, read with `ownName` and again whenever the
     /// photo the user's own member events state changes (a new photo on another device): the rail's own avatar, the
-    /// account menu and the profile menu show it. Nil while unread or when the profile has none.
-    package private(set) var ownPhoto: MxcUri?
+    /// account menu, the profile menu and Settings' account row show it. Nil while unread or when the profile has none.
+    /// Observable, so Settings' pane list draws the account's photo as soon as the read ends (the owner's R6).
+    package var ownPhoto: MxcUri? {
+        storedOwnPhoto.value
+    }
+    /// The own photo as last read.
+    private let storedOwnPhoto = ObservedValue<MxcUri?>(nil)
     /// Called after `ownName` or `ownPhoto` changed.
     package var ownNameChanged: () -> Void = {}
     /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
@@ -185,6 +190,11 @@ package final class AccountSession {
     private let tasks: ModelTasks
     /// Each conversation's switches of this Mac, which the activity line carry-over reads once.
     private let switches: ConversationPreferences
+    /// Which activity lines each of the account's conversations leaves out (DESIGN 3.8.8), read before a conversation
+    /// opens and again at every change of the account's data.
+    package let activityLines: SessionActivityLines
+    /// The open thread card owns its timeline. Keep a weak reference to update its activity choices.
+    private weak var threadActivityModel: TimelineModel?
     /// Whether the window offers the activity line choices; the carry-over runs only then.
     private let activityLinesOffered: Bool
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
@@ -219,8 +229,12 @@ package final class AccountSession {
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
     /// facts, and are shared with `calls`, so the session keeps both on the row and the stored facts.
-    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext) {
+    package init(
+        surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext,
+        activityLines firstActivityLines: ActivityLinesRead? = nil
+    ) {
         tasks = ModelTasks(census: surface.feed.census)
+        activityLines = SessionActivityLines(readers: surface.readers, feed: surface.feed, tasks: tasks, first: firstActivityLines)
         standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.services = services
@@ -237,7 +251,8 @@ package final class AccountSession {
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         let kept = KeptPictures(following: surface.media.repository.decodedPurges)
         keptPictures = kept
-        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept, readers: surface.readers)
+        calls.coordinator.useAvatars(avatars)
         profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
         list = RoomListViewController(
             environment: RoomListEnvironment(
@@ -563,12 +578,27 @@ package final class AccountSession {
         sweepMediaAfterLaunch()
         verifications.start()
         health.start()
+        // The choices are followed from the start, not only once a conversation opens: the sidebar's View › Show Joins
+        // and Leaves checkmark and every conversation opened later read them.
+        activityLines.changed = { [weak self] in self?.activityLinesChanged() }
+        activityLines.follow()
         serverNotices.start()
         receiptChoice.start()
         followHeldConversations()
         carryActivityLines()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
+        }
+    }
+
+    /// The account's activity line choices changed: the open conversation leaves out what it leaves out now, its window
+    /// read again around the row the person reads (`TimelineModel.showActivity(_:)`), without asking the server.
+    private func activityLinesChanged() {
+        if case .room(let room, let model, _) = shown {
+            model.showActivity(activityLines.visibility(of: room))
+        }
+        if let model = threadActivityModel {
+            model.showActivity(activityLines.visibility(of: model.key.room))
         }
     }
 
@@ -699,7 +729,9 @@ package final class AccountSession {
         guard name != ownName || profile.avatar != ownPhoto else {
             return
         }
-        ownPhoto = profile.avatar
+        if profile.avatar != ownPhoto {
+            storedOwnPhoto.value = profile.avatar
+        }
         if name != ownName {
             storedOwnName.value = name
         }
@@ -895,9 +927,13 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        activityLines.changed = { [weak self] in self?.activityLinesChanged() }
+        activityLines.follow()
+        // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
+        let leaving = services.readingPlaces()
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: services.activity(of: room, account: surface.key))
+            visibility: activityLines.visibility(of: room))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -911,6 +947,7 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
+        composer.configureAvatars(avatars)
         composers.add(composer)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
@@ -952,7 +989,12 @@ package final class AccountSession {
         }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
-        services.visited(HistoryEntry(account: surface.key, room: room))
+        let target: HistoryTarget =
+            switch anchor {
+            case .around(let event): .message(event)
+            case .liveEnd, .readPosition, .before, .after, .threadBefore, .threadAfter: .conversation
+            }
+        services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
         readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
@@ -987,7 +1029,9 @@ package final class AccountSession {
     package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
         let thread = ThreadSelection.thread(root: root)
         let model = TimelineModel(
-            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd)
+            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd,
+            visibility: activityLines.visibility(of: room))
+        threadActivityModel = model
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -1001,6 +1045,7 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
+        composer.configureAvatars(avatars)
         composers.add(composer)
         tasks.spawn {
             await composer.restoreDraft()
@@ -1449,8 +1494,10 @@ package struct SessionServices {
     package let selection: SelectionStore
     /// Where navigation milestones go.
     package let recording: any LaunchRecording
-    /// Hears every room the window shows, for Go › Back and Forward.
-    package let visited: (HistoryEntry) -> Void
+    /// Hears every room the window shows, for Go › Back and Forward, with where the person was reading what it left.
+    package let visited: (HistoryEntry, LeftPlaces) -> Void
+    /// Where the person reads the window now: the conversation and the thread card beside it.
+    package let readingPlaces: () -> LeftPlaces
     /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
     package let scopes: AccountScopes
     /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
@@ -1465,7 +1512,8 @@ package struct SessionServices {
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
     package let typing: TypingAnnouncer?
-    /// Whether the window offers the activity line choices (`InterfaceParts.activityLinesOffered`).
+    /// Whether the window offers a conversation's own activity line choices and carries the old per-conversation
+    /// switches into them (`InterfaceParts.conversationActivityOffered`).
     package let activityLinesOffered: Bool
     /// The window cap of a test copy (`InterfaceParts.storedRowCap`); nil keeps the shipped cap.
     package let storedRowCap: Int?
@@ -1476,7 +1524,8 @@ package struct SessionServices {
         poster: any AccessibilityPosting, screenReader: any ScreenReaderStatus, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard,
         warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry, LeftPlaces) -> Void,
+        readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil
     ) {
@@ -1499,17 +1548,12 @@ package struct SessionServices {
         self.downloadLimit = downloadLimit
         self.presentation = presentation
         self.visited = visited
+        self.readingPlaces = readingPlaces
         self.scopes = scopes
         self.shownSession = shownSession
         self.conversations = conversations
         self.typing = typing
         self.attention = attention
-    }
-
-    /// The activity lines `room` of `account` leaves out: joins, leaves and profile changes where its Show Joins and
-    /// Leaves is off, until the activity line choices replace the switch.
-    func activity(of room: RoomId, account: AccountKey) -> ActivityLineVisibility {
-        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .joinsAndLeavesOff : .everything
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and Forward… as

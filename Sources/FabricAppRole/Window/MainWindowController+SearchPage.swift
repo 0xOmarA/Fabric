@@ -29,9 +29,11 @@ extension MainWindowController {
         // A result's message is read and drawn as its conversation shows it (the owner's report of 2026-11-18).
         model.itemReader = StoreSearchMessageItems(
             readers: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
-        let page = SearchResultsPageController(model: model)
+        let page = SearchResultsPageController(model: model, avatars: session.avatars)
         page.clock = parts.clock
         page.locale = parts.locale
+        page.poster = parts.poster
+        page.screenReader = parts.screenReader
         page.messageRows = SearchPageRows(
             account: account, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest), people: TimelinePeoplePhotos(source: peoplePhotos),
             locale: parts.locale)
@@ -70,6 +72,20 @@ extension MainWindowController {
         default: return .notHandled
         }
         return .handled
+    }
+
+    /// The step Find Next or Find Previous (Edit › Find, `sender`'s tag the text finder's action) takes through the results
+    /// page while it is open in this window, whichever text has the focus (S20, O11, chosen with the mouse as ⌘G is);
+    /// nil while the page is closed or for another finder action, which stay the focused text's.
+    func findStep(of sender: Any?) -> Int? {
+        guard let search, search.isOpen, search.page != nil, let item = sender as? any NSValidatedUserInterfaceItem else {
+            return nil
+        }
+        switch NSTextFinder.Action(rawValue: item.tag) {
+        case .nextMatch?: return 1
+        case .previousMatch?: return -1
+        default: return nil
+        }
     }
 
     /// Where a message hit opens: its conversation at the event, in its thread for a reply.

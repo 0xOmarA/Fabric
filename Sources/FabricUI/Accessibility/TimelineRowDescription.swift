@@ -191,7 +191,8 @@ package struct TimelineRowDescription {
         switch header.authenticity {
         case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
         case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.crossSignedUnverifiedUser): return L10n.a11yAuthenticityUnverifiedIdentity(name: name)
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
         case .decrypted(.unauthenticatedSource): return L10n.a11yAuthenticityUnconfirmedKey()
@@ -389,6 +390,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// Show why a message this Mac cannot decrypt cannot be read, and its one fix (Why?, DESIGN 3.8.3): a popover over the
     /// row's link.
     case explainUnreadable
+    /// Restore from Recovery Key…: the Enter Recovery Key sheet over the window it was pressed in, which restores the key
+    /// backup's keys here (an unreadable message's fix; the lead's decision of 2026-11-18: a control of one name does one
+    /// thing wherever it stands).
+    case restoreFromRecoveryKey
+    /// Import Keys…: the Import Keys sheet over the window, for a key file exported on another device.
+    case importKeys
+    /// Set Up Recovery…: the Set Up Recovery sheet over the window, so the next Mac can restore its history.
+    case setUpRecovery
+    /// Verify This Mac…: Settings › Privacy & Security's verification of this Mac, as the foot's Verify… runs it.
+    case verifyThisMac
     /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
     case saveToFile
     /// Open a picture, video, audio or file in its viewer, as a double click or Space on the selected row does: the
@@ -433,6 +444,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .showMessage: L10n.timelineShowMessage()
         case .openEncryptionSettings: L10n.timelineEncryptionSettings()
         case .explainUnreadable: L10n.timelineUndecryptableWhy()
+        case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
+        case .importKeys: L10n.timelineImportKeys()
+        case .setUpRecovery: L10n.timelineSetUpRecovery()
+        case .verifyThisMac: L10n.timelineVerifyThisMac()
         case .saveToFile: L10n.actionSaveToFile()
         case .open: L10n.actionOpen()
         case .cancelUpload: L10n.actionCancelUpload()
@@ -516,7 +531,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .report: .account(.report)
         case .endPoll: .account(.poll)
         case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -677,7 +693,8 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
+            (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
         case (.endPoll, .notRead): false
         case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed

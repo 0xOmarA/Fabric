@@ -195,6 +195,49 @@ package final class SearchPageModel: Observable {
         edit(storedText.replacing(modifier, with: value))
     }
 
+    /// Sets the search's dates to `preset` (More's Date, DESIGN.md 3.6.8.3 item 5): every date clause goes, and the
+    /// preset's own is written, none for Any Time.
+    package func choose(_ preset: SearchDatePreset) {
+        var edited = storedText
+        for modifier in Self.dateModifiers {
+            edited = edited.removingAll(modifier)
+        }
+        if let clause = clause(of: preset) {
+            edited = edited.adding(clause.modifier, clause.value)
+        }
+        edit(edited)
+    }
+
+    /// The Date preset the search's dates are: Any Time with none, nil for dates no preset writes (typed ones).
+    package var datePreset: SearchDatePreset? {
+        let current = text
+        let dates = Self.dateModifiers.flatMap { modifier in current.values(of: modifier).map { (modifier, $0) } }
+        guard let only = dates.first else {
+            return .anyTime
+        }
+        guard dates.count == 1 else {
+            return nil
+        }
+        return SearchDatePreset.allCases.first { preset in
+            clause(of: preset).map { $0.modifier == only.0 && $0.value == only.1 } ?? false
+        }
+    }
+
+    /// The modifiers of dates.
+    private static let dateModifiers: [SearchModifier] = [.before, .after, .on, .during]
+
+    /// The clause `preset` writes today; none for Any Time.
+    private func clause(of preset: SearchDatePreset) -> (modifier: SearchModifier, value: String)? {
+        let day = today()
+        switch preset {
+        case .anyTime: return nil
+        case .today: return (.on, "today")
+        case .yesterday: return (.on, "yesterday")
+        case .last30Days: return (.after, Self.lastDays(30, from: day, calendar: calendar))
+        case .thisYear: return (.during, String(calendar.component(.year, from: day)))
+        }
+    }
+
     /// Gives the unresolved clause `modifier:value` the value `other` (a closest match the page offers, S7).
     package func resolve(_ modifier: SearchModifier, _ value: String, to other: String) {
         edit(storedText.replacingValue(modifier, value, with: other))
@@ -229,6 +272,12 @@ package final class SearchPageModel: Observable {
         }
     }
 
+    /// Returns once the model's work has returned (its searches, counts and the popover values asked): the event-driven
+    /// wait of a test, as the page's `settled()`.
+    package func settled() async {
+        await tasks.settled()
+    }
+
     /// Runs the shown query again (Try Again).
     package func retry() {
         run()
@@ -258,8 +307,13 @@ package final class SearchPageModel: Observable {
     /// The `after:` value "Last 7 Days" writes on `day`: the day before the seventh day back, so today and the six days
     /// before it are in (O2: `after:` leaves out the date typed).
     package static func lastSevenDays(from day: Date, calendar: Calendar) -> String {
+        lastDays(7, from: day, calendar: calendar)
+    }
+
+    /// The `after:` value of the last `count` days on `day`, today included: the day before the `count`th day back.
+    package static func lastDays(_ count: Int, from day: Date, calendar: Calendar) -> String {
         let start = calendar.startOfDay(for: day)
-        let before = calendar.date(byAdding: .day, value: -7, to: start) ?? start
+        let before = calendar.date(byAdding: .day, value: -count, to: start) ?? start
         return Self.day(before, calendar: calendar)
     }
 
@@ -476,6 +530,20 @@ package final class SearchPageModel: Observable {
     private func mutate<Value>(_ path: KeyPath<SearchPageModel, Value>, _ change: () -> Void) {
         registrar.withMutation(of: self, keyPath: path, change)
     }
+}
+
+/// The Date choices of More (DESIGN.md 3.6.8.3 item 5). Custom Range… (two date pickers in a sheet) is not drawn yet.
+nonisolated package enum SearchDatePreset: Sendable, Hashable, CaseIterable {
+    /// No date clause.
+    case anyTime
+    /// `on:today`.
+    case today
+    /// `on:yesterday`.
+    case yesterday
+    /// `after:` the day before the thirtieth day back.
+    case last30Days
+    /// `during:` this year.
+    case thisYear
 }
 
 /// The quick toggles of the filter row (S13).

@@ -1452,6 +1452,10 @@
 /* The button under the Mentions list's end line that asks the server for older mentions again. */
 "mentionsOlderRetry" = "Try Again";
 
+/* The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name. */
+/* @args conversation:user */
+"messagePillName" = "Message in %1$@";
+
 /* A Mentions row's context line: the conversation's name and the message's time. */
 /* @args room:text, time:text */
 "mentionsContext" = "%1$@ · %2$@";
@@ -3075,6 +3079,9 @@
 
 /* A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported. */
 "timelineImportKeys" = "Import Keys…";
+
+/* What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed. */
+"encryptionSheetWaitsForForm" = "Finish or close the window that is open, then try again.";
 
 /* A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history. */
 "timelineSetUpRecovery" = "Set Up Recovery…";
@@ -4737,6 +4744,93 @@
 
 /* Menu chip of the results page holding the other filters. */
 "searchPageMore" = "More";
+
+/* Submenu of More choosing the dates searched. */
+"searchPageMoreDate" = "Date";
+
+/* Date choice of More: no date filter. */
+"searchPageMoreAnyTime" = "Any Time";
+
+/* Date choice of More: messages sent today. */
+"searchPageMoreToday" = "Today";
+
+/* Date choice of More: messages sent yesterday. */
+"searchPageMoreYesterday" = "Yesterday";
+
+/* Date choice of More: messages of today and the 29 days before it. */
+"searchPageMoreLast30Days" = "Last 30 Days";
+
+/* Date choice of More: messages sent this year. */
+"searchPageMoreThisYear" = "This Year";
+
+/* Submenu of More: what a message holds (each chosen one is required). */
+"searchPageMoreHas" = "Has";
+
+/* Has choice of More: a link. */
+"searchPageMoreHasLink" = "Link";
+
+/* Has choice of More: a file. */
+"searchPageMoreHasFile" = "File";
+
+/* Has choice of More: an image. */
+"searchPageMoreHasImage" = "Image";
+
+/* Has choice of More: a video. */
+"searchPageMoreHasVideo" = "Video";
+
+/* Has choice of More: audio. */
+"searchPageMoreHasAudio" = "Audio";
+
+/* Has choice of More: a poll. */
+"searchPageMoreHasPoll" = "Poll";
+
+/* Has choice of More: a location. */
+"searchPageMoreHasLocation" = "Location";
+
+/* Has choice of More: pinned in its conversation. */
+"searchPageMoreHasPin" = "Pinned";
+
+/* Has choice of More: a reaction. */
+"searchPageMoreHasReaction" = "Reaction";
+
+/* Item of More opening the people list for people in the conversation or thread with you. */
+"searchPageMoreWith" = "With…";
+
+/* Item of More opening the people list for messages that mention someone. */
+"searchPageMoreMentions" = "Mentions…";
+
+/* Submenu of More while Files is chosen: the kinds of file (any chosen one). */
+"searchPageMoreType" = "Type";
+
+/* File type choice of More. */
+"searchPageMoreTypeImages" = "Images";
+
+/* File type choice of More. */
+"searchPageMoreTypeVideos" = "Videos";
+
+/* File type choice of More. */
+"searchPageMoreTypeAudio" = "Audio";
+
+/* File type choice of More. */
+"searchPageMoreTypeDocuments" = "Documents";
+
+/* File type choice of More. */
+"searchPageMoreTypePdfs" = "PDFs";
+
+/* File type choice of More. */
+"searchPageMoreTypeSpreadsheets" = "Spreadsheets";
+
+/* File type choice of More. */
+"searchPageMoreTypePresentations" = "Presentations";
+
+/* File type choice of More. */
+"searchPageMoreTypeArchives" = "Archives";
+
+/* File type choice of More. */
+"searchPageMoreTypeCode" = "Code";
+
+/* Item of More: only messages in direct conversations. */
+"searchPageMoreDirectOnly" = "Direct Messages Only";
 
 /* Link after the filter chips removing every filter and keeping the words. */
 "searchPageClearFilters" = "Clear Filters";
@@ -6650,3 +6744,17 @@
 
 /* Tooltip and VoiceOver help of the End Poll… button in a poll. */
 "timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
+
+/* Shield for a cross-signed device whose owner this account has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedIdentity" = "You haven't verified %1$@'s identity.";
+
+/* A message is hidden because its sender or device does not own the session. */
+"timelineUnreadableSenderMismatch" = "Sender could not be confirmed";
+/* Explanation when the claimed sender and the session owner differ. */
+"timelineUndecryptableSenderMismatch" = "The device that encrypted this message does not match its claimed sender.";
+
+/* A message is hidden while a previously verified identity change remains unresolved. */
+"timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
+/* Explanation when a verified sender changes identity. */
+"timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";
