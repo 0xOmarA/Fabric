@@ -418,6 +418,7 @@ final class SeenByRowView: NSTableCellView {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let timeLabel = FormKit.label(time, font: FormKit.metaFont, ink: .metaText)
+        timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         for view in [avatar, nameLabel, timeLabel] as [NSView] {
             view.setAccessibilityElement(false)
             addSubview(view)
@@ -430,7 +431,7 @@ final class SeenByRowView: NSTableCellView {
             nameLabel.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 10),
             nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             timeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: 12),
-            timeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            timeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8 - FormKit.listScrollerWidth),
             timeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         setAccessibilityElement(true)

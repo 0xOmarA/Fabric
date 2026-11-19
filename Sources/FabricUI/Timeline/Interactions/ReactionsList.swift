@@ -190,7 +190,7 @@ final class ReactionsListRowView: NSView {
         self.row = row
         super.init(frame: CGRect(x: 0, y: 0, width: ReactionsListController.width, height: ReactionsListController.rowHeight))
         let leading: CGFloat = 14
-        let trailing: CGFloat = 14
+        let trailing = 14 + FormKit.listScrollerWidth
         switch row {
         case .header(let key, let name, let count):
             let title = Self.label("\(key)  \(name)", font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard), colour: .bodyText)
