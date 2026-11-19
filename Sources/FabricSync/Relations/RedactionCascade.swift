@@ -103,11 +103,17 @@ package struct RedactionCascade: Sendable {
     }
 
     /// Replaces the unredacted stored event `stored` of `room` by its redacted form under `redaction`,
-    /// erases its decrypted payload and feeds a redacted current `m.room.encryption` to the encryption
-    /// state, all in the caller's transaction.
+    /// erases its decrypted payload, feeds a redacted current `m.room.encryption` to the encryption
+    /// state, marks the removal for the owner's fold of the write-ahead log (`RemovalFold`) and marks the attachments it
+    /// named, read before the rewrite and the erasure, for removal from the media cache (`RedactedMedia`), all in the
+    /// caller's transaction.
     private func redact(
         _ stored: RelationEvent, by redaction: EventNid, room: RoomId, rules: RoomVersionRules, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        var attachments = RedactedMedia.uris(ofEvent: stored.raw, type: stored.type)
+        if let decrypted = try eraser.decryptedContent(of: stored.nid, in: txn) {
+            attachments += RedactedMedia.uris(ofDecrypted: decrypted.content, type: decrypted.type)
+        }
         let redacted = try Self.redactedBytes(of: stored.raw, rules: rules)
         if case .relation(let relation) = stored.link, RelationRowValue.changesAnotherTypes.contains(relation.type.wireValue) {
             // What the relation was, before the redacted bytes forget it (DC 8.2, `redacted_relation`).
@@ -120,6 +126,10 @@ package struct RedactionCascade: Sendable {
             effect: .changes([.redactions: [.event(room, stored.id)]]))
         try eraser.eventRedacted(stored.nid, in: &txn)
         try Self.observeEncryptionRedaction(of: stored, room: room, in: &txn)
+        try RemovalFold.mark(removing: stored.id, in: &txn)
+        for uri in attachments {
+            try RedactedMedia.mark(uri, in: &txn)
+        }
     }
 
     /// Records step 4 when `stored` is the event in effect for the room's `m.room.encryption` key `""`.
@@ -193,6 +203,30 @@ package enum RedactionOutcome: Sendable, Equatable {
 package protocol RedactedPayloadEraser: Sendable {
     /// Erases what EI stores for `event`.
     func eventRedacted(_ event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure)
+    /// The decrypted payload of `event` as stored, read before `eventRedacted` erases it, so the attachments it names
+    /// can be removed from the media cache (`RedactedMedia`); nil when no decrypted payload is stored.
+    func decryptedContent(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RedactedPlaintext?
+}
+
+extension RedactedPayloadEraser {
+    /// None: a store without EI's decryption holds no decrypted payload.
+    package func decryptedContent(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RedactedPlaintext? {
+        nil
+    }
+}
+
+/// The decrypted payload of an event being redacted: its type and the bytes of its `content`.
+package struct RedactedPlaintext: Sendable, Equatable {
+    /// The payload's `type`.
+    package let type: String
+    /// The exact bytes of its `content` object.
+    package let content: [UInt8]
+
+    /// A payload of `type` with `content`.
+    package init(type: String, content: [UInt8]) {
+        self.type = type
+        self.content = content
+    }
 }
 
 /// The payload side of a store without EI's decryption (DC's own tests, whose stores have no `e2ee` module):

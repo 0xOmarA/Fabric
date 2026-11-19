@@ -316,8 +316,9 @@ struct SettingsCompositionTests {
         #expect(fieldAfter == 0)
     }
 
-    /// Settings › Messages & Media › Link previews starts at its defaults (shown, not in encrypted conversations); a
-    /// change is what the window's timelines read from then on, and it is kept in the window's preferences.
+    /// Settings › Messages & Media › Link previews starts at its default (shown); a change is what the window's timelines
+    /// read from then on, and it is kept in the window's preferences. There is no row for encrypted conversations, which
+    /// never preview (fourth audit S-C4).
     @Test func linkPreviewSettingsApplyToTheWindowAndAreKept() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -326,14 +327,14 @@ struct SettingsCompositionTests {
         let shownFirst = local.values.linkPreviews
 
         // Act
-        local.change { $0.linkPreviews.inEncryptedRooms = .on }
+        local.change { $0.linkPreviews.shown = .off }
         let applied = open.window.linkPreviewSettings.settings
         let kept = open.scene.preferences.linkPreviewSettings
         await open.close()
 
         // Assert
         #expect(shownFirst == .standard)
-        #expect(applied == LinkPreviewSettings(shown: .on, inEncryptedRooms: .on))
+        #expect(applied == LinkPreviewSettings(shown: .off))
         #expect(kept == applied)
     }
 

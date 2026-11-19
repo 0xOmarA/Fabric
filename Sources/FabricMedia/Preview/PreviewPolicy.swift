@@ -5,7 +5,7 @@ package import FabricAPI
 /// | Room encryption | Decision |
 /// |-----------------|----------|
 /// | unknown | never request: the room may be encrypted |
-/// | encrypted | request only when the person turned on previews in encrypted rooms as well as previews at all: asking the homeserver for a preview tells it a URL from an encrypted message |
+/// | encrypted | never request, whatever the settings: asking the homeserver for a preview tells it a URL from an encrypted message (DESIGN 3.24.7) |
 /// | unencrypted | request when previews are on (the default) and the room has not turned them off |
 ///
 /// A request covers at most `mostCards` distinct `http` or `https` links outside code and spoilers, in order of
@@ -34,11 +34,11 @@ package enum PreviewPolicy {
         if case .guest = access {
             return .skip(.guestAccount)
         }
-        switch (room, settings.shown, settings.inEncryptedRooms) {
-        case (.unknown, _, _): return .skip(.roomEncryptionUnknown)
-        case (.encrypted, .off, _), (.encrypted, .on, .off): return .skip(.roomEncrypted)
-        case (.unencrypted, .off, _): return .skip(.settingOff)
-        case (.encrypted, .on, .on), (.unencrypted, .on, _): break
+        switch (room, settings.shown) {
+        case (.unknown, _): return .skip(.roomEncryptionUnknown)
+        case (.encrypted, _): return .skip(.roomEncrypted)
+        case (.unencrypted, .off): return .skip(.settingOff)
+        case (.unencrypted, .on): break
         }
         if case .turnedOff = roomSetting {
             return .skip(.roomTurnedOff)
@@ -83,29 +83,25 @@ package enum LinkPreviewSetting: Sendable, Hashable, CaseIterable {
     case off
 }
 
-/// The person's link preview settings (Settings › Messages & Media › Link previews), kept on this Mac.
+/// The person's link preview settings (Settings › Messages & Media › Link previews), kept on this Mac. There is no
+/// setting for encrypted conversations: they never preview (DESIGN 3.24.7), since a preview hands the homeserver an
+/// address out of an encrypted message.
 package struct LinkPreviewSettings: Sendable, Hashable {
     /// "Show link previews": on by default; off, no message anywhere asks for a preview.
     package var shown: LinkPreviewSetting
-    /// "Also in encrypted conversations": off by default; on (with `shown`), messages of encrypted rooms ask the
-    /// homeserver for previews too, which tells it the links of those messages.
-    package var inEncryptedRooms: LinkPreviewSetting
 
-    /// The defaults: previews in unencrypted rooms only.
-    package static let standard = LinkPreviewSettings(shown: .on, inEncryptedRooms: .off)
+    /// The default: previews in unencrypted conversations.
+    package static let standard = LinkPreviewSettings(shown: .on)
 
     /// Settings of their parts.
-    package init(shown: LinkPreviewSetting, inEncryptedRooms: LinkPreviewSetting) {
+    package init(shown: LinkPreviewSetting) {
         self.shown = shown
-        self.inEncryptedRooms = inEncryptedRooms
     }
 
-    /// The settings two stored values stand for, as the app's user defaults hold them: a missing value, or one that is
-    /// not a Boolean, is the default (`standard`), so encrypted conversations stay without previews until the person
-    /// turns that on.
-    package init(storedShown: Any?, storedInEncryptedRooms: Any?) {
+    /// The settings the stored value stands for, as the app's user defaults hold it: a missing value, or one that is not
+    /// a Boolean, is the default (`standard`).
+    package init(storedShown: Any?) {
         shown = ((storedShown as? Bool) ?? true) ? .on : .off
-        inEncryptedRooms = ((storedInEncryptedRooms as? Bool) ?? false) ? .on : .off
     }
 }
 

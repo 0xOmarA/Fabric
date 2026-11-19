@@ -605,7 +605,8 @@ package final class AppComposition {
                     return try? await readers.read { snapshot throws(StoreFailure) in try DockReads.name(of: room, locale: locale, in: snapshot) }.value
                 }),
             accounts: { await process.listedAccounts() },
-            unendedSessions: { await process.unendedSessions() },
+            signOutNotices: { await process.signOutNotices() },
+            signOutNoticeAction: { account, kind in await SignOutNoticeActions.act(on: account, kind: kind, journal: process.runtime.journal) },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in
@@ -887,6 +888,11 @@ package final class AppComposition {
         let writer = AccessGrantWriter(
             registry: registry, anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
             sealing: CustodianAccessSealing(custodian: process.environment.custodian), signals: process.signals)
+        do {
+            try await writer.repairAnchor()
+        } catch {
+            Log.launch.error("an interrupted program approval could not be finished: \(cases: error)")
+        }
         do {
             let rewritten = try await writer.resealFirstForm()
             if rewritten > 0 {

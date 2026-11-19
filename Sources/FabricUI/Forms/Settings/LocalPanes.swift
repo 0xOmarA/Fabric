@@ -26,10 +26,6 @@ nonisolated package enum LocalPaneCopy {
     package static var showLinkPreviews: String { L10n.settingsShowLinkPreviews() }
     /// Its help.
     package static var showLinkPreviewsHelp: String { L10n.settingsShowLinkPreviewsHelp() }
-    /// "Also in encrypted conversations".
-    package static var encryptedLinkPreviews: String { L10n.settingsEncryptedLinkPreviews() }
-    /// Its help.
-    package static var encryptedLinkPreviewsHelp: String { L10n.settingsEncryptedLinkPreviewsHelp() }
     /// The line in place of the rows when no account's server offers previews.
     package static var linkPreviewsNotOffered: String { L10n.settingsLinkPreviewsNotOffered() }
     /// Media.
@@ -169,12 +165,6 @@ struct MessagesAndMediaPane: View {
                     PrefsCheckboxRow(
                         LocalPaneCopy.showLinkPreviews, help: LocalPaneCopy.showLinkPreviewsHelp,
                         isOn: Binding(get: { model.values.linkPreviews.shown == .on }, set: { on in model.change { $0.linkPreviews.shown = on ? .on : .off } }))
-                    PrefsCheckboxRow(
-                        LocalPaneCopy.encryptedLinkPreviews, help: LocalPaneCopy.encryptedLinkPreviewsHelp,
-                        isOn: Binding(
-                            get: { model.values.linkPreviews.inEncryptedRooms == .on },
-                            set: { on in model.change { $0.linkPreviews.inEncryptedRooms = on ? .on : .off } }),
-                        placement: .dependent(parent: values.linkPreviews.shown == .on ? .on : .off))
                 case .guestsOnly:
                     PrefsText(GuestCopy.needsFullAccount(.linkPreviews), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 case .notOfferedByServer:

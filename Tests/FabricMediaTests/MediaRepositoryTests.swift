@@ -244,6 +244,38 @@ struct MediaRepositoryTests {
         }
     }
 
+    /// A plain reference to a file this device sent encrypted (someone posting its `url` in the clear), or sent by an
+    /// older build that did not record how, is downloaded as the server holds it: the staged ciphertext is never
+    /// decrypted into the cache under a plain key, and the staged copy is not released (C-13).
+    @Test(arguments: [OwnUploadForm.ciphertext, .unrecorded])
+    func plainReferenceToAnUploadNotSentInClearIsDownloaded(_ sent: OwnUploadForm) async throws {
+        try await RepositoryHarness.with { harness in
+            // Arrange
+            let fixture = try encryptAttachment(ImageFixtures.png(width: 20, height: 10))
+            let stagedURL = harness.root.appending(path: "staged.bin", directoryHint: .notDirectory)
+            try fixture.ciphertext.write(to: stagedURL)
+            let uri = try RepositoryHarness.uri("sealed")
+            harness.outgoing.stage(
+                StagedCiphertext(file: StagedFile(url: stagedURL, byteCount: UInt64(fixture.ciphertext.count)), encryption: fixture.encryption),
+                for: uri, sent: sent)
+            harness.transfers.answer(RepositoryHarness.downloadPath("sealed"), with: .bytes(fixture.ciphertext))
+            let key = try MediaResourceKey(source: .plain(uri), variant: .original)
+            let request = MediaRequest(key: key, role: .content, target: .file, priority: .visible, demand: .automatic)
+
+            // Act
+            let settled = await firstState(of: await harness.repository.subscribe(request, for: MediaConsumer()), where: isSettled)
+            let cached = try await harness.cache.lookup(key.digest)
+
+            // Assert
+            #expect(harness.transfers.requests == [RepositoryHarness.downloadPath("sealed")])
+            #expect(harness.outgoing.imported == [])
+            #expect(cached.map { (try? Data(contentsOf: $0.url)) == fixture.ciphertext } == true)
+            if case .failed = settled {
+                Issue.record("the download failed: \(String(describing: settled))")
+            }
+        }
+    }
+
     /// `M_NOT_YET_UPLOADED` is shown as such with a retry instant, and the next attempt after that instant
     /// fetches the bytes once the uploader finished.
     @Test
