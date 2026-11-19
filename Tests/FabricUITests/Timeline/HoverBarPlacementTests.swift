@@ -7,19 +7,16 @@ import Testing
 @MainActor
 struct HoverBarPlacementTests {
     /// The bar keeps its raised position where it fits and stays within both list edges.
+    /// The row tops start above the list, near its top, in the middle, and below the bar's bottom limit.
     @Test func topOffsetStaysInsideTheList() {
         // Arrange
-        /// The bar's usual rise above the row.
         let rise = FabricMetric[.hoverBarRise]
-        /// How far the bar can move down before it meets the bottom of the list.
-        let limit: CGFloat = 100
-        /// Row tops above, near the top, in the middle, and near the bottom of the list.
+        let maximumOffset: CGFloat = 100
         let rowTops: [CGFloat] = [-30, 4, 60, 135]
 
         // Act
-        /// The bar positions for a clipped, near-top, middle, and near-bottom row top.
         let offsets = rowTops.map {
-            TimelineViewController.hoverBarTopOffset(rowTopOffset: $0, rise: rise, maximumOffset: limit)
+            TimelineViewController.hoverBarTopOffset(rowTopOffset: $0, rise: rise, maximumOffset: maximumOffset)
         }
 
         // Assert

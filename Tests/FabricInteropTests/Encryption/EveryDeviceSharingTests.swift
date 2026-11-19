@@ -53,6 +53,7 @@ struct EveryDeviceSharingTests {
     @Test(arguments: [false, true])
     func everyEligibleDeviceCanDecryptUnderTheDefault(publishesIdentity: Bool) async throws {
         try await Vodozemac.with { oracle in
+            // Arrange
             let unit = try await EncryptionUnit.create(room: Self.room, members: [Self.bob], policy: OwnerAssembly.sharingPolicy)
             if publishesIdentity {
                 try await unit.publishIdentity(of: Self.bob)
@@ -60,6 +61,7 @@ struct EveryDeviceSharingTests {
             try await unit.addDeviceWithSession(Self.phone, of: Self.bob)
             try await unit.markListsFresh([Self.bob])
 
+            // Act
             let session = try await unit.preparedSession(Self.room, send: IntentID.random())
             let payloads = try await unit.toDevicePayloads()
             let key = try #require(payloads.compactMap(\.message.roomKey).first)
@@ -72,6 +74,8 @@ struct EveryDeviceSharingTests {
 
             let opened = try #require(try await opening.open(ciphertext))
             let plaintext = try JSONDocument.parse(opened.payload.encoded()).root
+
+            // Assert
             #expect(try plaintext.member("content").decode(String.self, at: "body") == "read on the phone")
             #expect(payloads.compactMap(\.message.plaintextTargets).isEmpty)
         }
@@ -80,6 +84,7 @@ struct EveryDeviceSharingTests {
     /// A list that was stale at the send may already have one device. The late device still gets the sent index.
     @Test func aDeviceMissingFromAStaleListCanReadTheFirstMessage() async throws {
         try await Vodozemac.with { oracle in
+            // Arrange
             let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
             try await unit.core.write { txn throws(StoreFailure) in
                 _ = try TrackedUserStore.markDirty(Self.bob, nid: try txn.intern(Self.bob), in: &txn)
@@ -91,11 +96,14 @@ struct EveryDeviceSharingTests {
             }
             let before = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
             let late = try DeviceId("LATE")
+
+            // Act
             try await unit.addDeviceWithSession(late, of: Self.bob)
             try await unit.markListsFresh([Self.bob])
             _ = try await unit.prepare(Self.room, send: IntentID.random())
             let after = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
 
+            // Assert
             #expect(before.count == 1)
             try #require(after.count == 2)
             for key in after {

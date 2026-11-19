@@ -73,7 +73,7 @@ package final class MediaBoxView: NSView {
         play.isHidden = true
         addSubview(play)
         for badge in [duration, videoSize] {
-            badge.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            badge.font = FabricFont.font(.listCountTile)
             badge.textColor = .white
             badge.alignment = .center
             badge.lineBreakMode = .byTruncatingTail
