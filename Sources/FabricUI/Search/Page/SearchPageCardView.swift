@@ -250,7 +250,6 @@ package final class SearchPageCardView: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
-        setAccessibilityLabel(spoken)
         showPeople(from: nil)
     }
 
@@ -274,9 +273,14 @@ package final class SearchPageCardView: NSView {
 
     /// What VoiceOver reads (3.6.6): context, sender, time, body, "4 replies", then "on server" where it applies.
     package var spoken: String {
-        var parts = [context.stringValue, result.senderName, time.stringValue, result.record.text]
-        if let thread = result.replies {
-            parts.append(SearchPageWords.replies(thread.count))
+        var parts = [context.stringValue]
+        if drawsRow, let message = row.accessibilityLabel() {
+            parts.append(message)
+        } else {
+            parts += [result.senderName, time.stringValue, result.record.text]
+            if let thread = result.replies {
+                parts.append(SearchPageWords.replies(thread.count))
+            }
         }
         if result.found == .serverOnly {
             parts.append(L10n.searchOnServerSpoken())
@@ -285,6 +289,11 @@ package final class SearchPageCardView: NSView {
             parts.append(L10n.searchPageLeftSpoken())
         }
         return parts.joined(separator: ", ")
+    }
+
+    /// Reads the same message as the visible row once it is drawn.
+    package override func accessibilityLabel() -> String? {
+        spoken
     }
 
     /// Shows the whole message (Show More).
