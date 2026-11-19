@@ -84,6 +84,7 @@ struct FirstClickInventoryTests {
         "HealthPlateButton": "the footer's \"N more…\", opening the card of every line",
         "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
         "HoverCellButton": "decides: a quick reaction refuses; Add Reaction, Reply, Reply in Thread, Forward and More only open something and take it",
+        "InitiallyFocusedPrefsField": "the Rename Device field, where a click places the caret",
         "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
         "IntroProfileButtonView": "a conversation intro's profile button",
         "KeyStopButton": "a window button that opens, closes, shows or loads something here: the side card's and the search card's close, the search tabs, the unread mentions capsule, a gap row's load, a window end's Show Older Messages and Show Newer Messages, an unsent message's Delete and fix menu, a notice's Show Message and Encryption Settings…, the Files tab's filter",
