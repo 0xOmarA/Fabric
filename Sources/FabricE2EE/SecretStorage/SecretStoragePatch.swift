@@ -181,7 +181,10 @@ package struct SecretEntryExpectation: Sendable, Hashable, JSONCodable {
     package init(json: JSONView) throws(JSONDecodingError) {
         keyId = try json.decode(SecretStorageKeyId.self, at: "key")
         acceptable = try json.member("any").elements().map { view throws(JSONDecodingError) -> JSONValue? in
-            view.isNull ? nil : try JSONValue(json: view)
+            guard !view.isNull else {
+                return Optional<JSONValue>.none
+            }
+            return try JSONValue(json: view)
         }
     }
 
