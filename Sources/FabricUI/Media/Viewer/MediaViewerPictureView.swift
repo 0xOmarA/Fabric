@@ -146,7 +146,13 @@ package final class MediaViewerImageView: NSImageView {
     /// The zoom and paging actions VoiceOver can perform on the picture.
     var viewerActions: [NSAccessibilityCustomAction]?
 
-    /// The actions exposed to an accessibility client asking about the picture.
+    /// AppKit presents the image cell to external accessibility clients.
+    override package class var cellClass: AnyClass? {
+        get { MediaViewerImageCell.self }
+        set {}
+    }
+
+    /// The picture's actions for in-process accessibility clients.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         viewerActions
     }
@@ -161,6 +167,7 @@ package final class MediaViewerImageView: NSImageView {
     /// A picture view that scales its image to its frame and animates an animated image.
     init() {
         super.init(frame: .zero)
+        (cell as? MediaViewerImageCell)?.picture = self
         imageScaling = .scaleAxesIndependently
         animates = true
         isEditable = false
@@ -208,6 +215,17 @@ package final class MediaViewerImageView: NSImageView {
             NSCursor.openHand.set()
         }
         dragLast = nil
+    }
+}
+
+/// The image cell external accessibility clients query for the picture's actions.
+private final class MediaViewerImageCell: NSImageCell {
+    /// The picture whose actions the cell exposes.
+    weak var picture: MediaViewerImageView?
+
+    /// The zoom and paging actions currently available.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        picture?.accessibilityCustomActions()
     }
 }
 
