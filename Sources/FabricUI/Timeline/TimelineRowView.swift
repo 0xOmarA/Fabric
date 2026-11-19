@@ -20,6 +20,8 @@ internal import FabricStrings
 /// no action needs a pointer (C102). A row that gains keyboard or accessibility focus tells the controller, which
 /// re-posts focus to the same item's row view after an update that replaced it (attack R1-P16).
 package final class TimelineRowView: NSTableRowView {
+    /// The growth of the system's context menu this row built last (`menu(for:)`), while it may show.
+    private var contextGrowth: MessageMenuGrowth?
     /// The texts other than the message's own.
     private let lines = RowTextView()
     /// The message's text.
@@ -1196,6 +1198,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let menu = messageMenu() else {
             return nil
         }
+        contextGrowth = messageMenuGrowth(of: menu)
         if fixMenu == nil, !messageText.isHidden, let target = messageText.linkTarget(at: event.locationInWindow) {
             var leading: [NSMenuItem] = []
             let open = NSMenuItem(title: L10n.actionOpenLink(), action: #selector(openLink(_:)), keyEquivalent: "")
@@ -1254,6 +1257,20 @@ package final class TimelineRowView: NSTableRowView {
             ?? NSMenu()
         configuration.handler?.addReceipts(to: menu, for: configuration.item)
         return menu.items.isEmpty ? nil : menu
+    }
+
+    /// The growth of `menu`, this row's message menu (`messageMenu()`): it gains, as its last group, what the room's
+    /// rules allow when they are read while it shows (DESIGN.md C65). Nil for an unsent message's fix menu.
+    package func messageMenuGrowth(of menu: NSMenu) -> MessageMenuGrowth? {
+        guard let configuration, fixMenu == nil else {
+            return nil
+        }
+        let item = configuration.item
+        let timeline = configuration.handler?.shownTimeline
+        return MessageMenuGrowth(
+            item: item.id, menu: menu, offered: TimelineRowAction.available(for: item, in: configuration.context),
+            rulesRead: configuration.context.room.rulesRead, target: self, selector: #selector(menuAction(_:))
+        ) { TimelineMenuAction(action: $0, item: item, timeline: timeline) }
     }
 
     /// Whether the row has a message menu: an unsent message's fix menu, or any action on the item. Asked when an
@@ -1831,6 +1848,11 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerLeft(_ row: TimelineRowView, at point: CGPoint)
     /// The pointer moved to `point` (window coordinates) inside `row`.
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
+    /// The system's context menu of a row opened (`growth` holds it): it gains what the room's rules allow when they
+    /// are read while it shows (DESIGN.md C65).
+    func messageMenuOpened(_ growth: MessageMenuGrowth)
+    /// That menu closed.
+    func messageMenuClosed(_ growth: MessageMenuGrowth)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
     /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
@@ -1885,11 +1907,18 @@ extension TimelineRowView: NSMenuDelegate {
     /// The menu opened over the row.
     package func menuWillOpen(_ menu: NSMenu) {
         setHovering(true)
+        if let contextGrowth, contextGrowth.menu === menu {
+            configuration?.handler?.messageMenuOpened(contextGrowth)
+        }
     }
 
     /// The menu closed.
     package func menuDidClose(_ menu: NSMenu) {
         setHovering(false)
+        if let contextGrowth, contextGrowth.menu === menu {
+            configuration?.handler?.messageMenuClosed(contextGrowth)
+            self.contextGrowth = nil
+        }
     }
 }
 

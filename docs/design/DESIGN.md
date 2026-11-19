@@ -7730,6 +7730,14 @@ Additions of CR-W14-22:
 - The More actions menu ends with [C48]'s section: after a separator, the
   delivery row on the account's own message and Seen by on every stored
   message.
+- The items the room's rules gate (Delete message… on the account's own
+  message and on another person's for a moderator, Pin and Unpin) show only
+  once the rules are read, a read of its own that can land after the menu
+  opened. The menu never waits to open: one open when the rules arrive gains
+  what they allow as its last group, after a separator below everything it
+  shows, in the menu's order, so nothing in it moves; one opened with the
+  rules read, or whose rules refuse, gains nothing (`MessageMenuGrowth`;
+  checks: `MessageMenuGrowthTests`).
 - Other menus here: the failure fix menu [C48] (its fixes, then the
   delivery row with the full reason under it), the Add menu [C57], the media menu [C42], the date divider menu
   [C45], the pack tab menu [C57], the poll editor's pull-down [C44]. None

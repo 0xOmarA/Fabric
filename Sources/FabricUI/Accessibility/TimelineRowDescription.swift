@@ -680,6 +680,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     /// The shown room's rules.
     case read(RoomCapabilities)
 
+    /// Whether the room's rules were read: false before the first read lands (`RoomCapabilitiesModel`), and for a
+    /// context with no timeline model.
+    package var rulesRead: Bool {
+        switch self {
+        case .notRead: false
+        case .read(let capabilities): capabilities != RoomCapabilities.notRead(user: capabilities.user)
+        }
+    }
+
     /// Whether the room lets the timeline ask for link previews: not once its state says it turned them off
     /// (`RoomLinkPreviews`); allowed while nothing was read, where the room's encryption is unknown and nothing is asked.
     package var previewSetting: RoomPreviewSetting {
