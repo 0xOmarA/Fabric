@@ -11,6 +11,9 @@ package import Foundation
 ///     role: .avatar, target: .image(try TargetPixels(96 * 2)), priority: .visible, demand: .automatic)
 /// ```
 package struct MediaRequest: Sendable, Hashable {
+    /// The largest original video fetched to make a poster.
+    package static let videoPosterByteLimit: Int64 = 25_000_000
+
     /// The resource.
     package let key: MediaResourceKey
     /// Why the view shows it, which picks the cache pools.
@@ -59,6 +62,8 @@ package struct MediaRequest: Sendable, Hashable {
 package enum MediaTarget: Sendable, Hashable {
     /// Shows it as an image whose longer side is at most this many pixels.
     case image(TargetPixels)
+    /// A still frame from a small video, at the tile's display size.
+    case videoPoster(TargetPixels)
     /// Uses the file (video, audio, a file row, Quick Look, saving).
     case file
 }

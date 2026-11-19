@@ -29,11 +29,9 @@ struct FirstDirectMessageSystemTests {
         #expect(delivery.withheldCodes.isEmpty)
     }
 
-    /// Under the app's default, `crossSignedOnly` (owner decision 15), carol's device, which no cross-signing identity
-    /// signs, gets no key: one `m.room_key.withheld` with code `m.unverified` arrives instead, and the message stays
-    /// unreadable for her, whether she joins after the send or before it.
+    /// The default shares the first message with a device whose user has no cross-signing identity.
     @Test(arguments: CarolJoins.allCases)
-    func carolsUnsignedDeviceIsToldTheKeyIsWithheldUnderTheDefaultPolicy(join: CarolJoins) async throws {
+    func carolsUnsignedDeviceReadsTheFirstMessageUnderTheDefaultPolicy(join: CarolJoins) async throws {
         // Arrange
         let policy = "default"
 
@@ -41,9 +39,9 @@ struct FirstDirectMessageSystemTests {
         let delivery = try await FirstDirectMessage.send(join: join, sharingPolicy: policy)
 
         // Assert
-        #expect(delivery.decrypted.isEmpty)
-        #expect(delivery.undecryptable == 1)
-        #expect(delivery.withheldCodes == ["m.unverified"])
+        #expect(delivery.decrypted == [true])
+        #expect(delivery.undecryptable == 0)
+        #expect(delivery.withheldCodes.isEmpty)
     }
 }
 

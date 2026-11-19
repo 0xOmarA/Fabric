@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricSearch
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
@@ -23,6 +24,30 @@ struct SettingsRenders {
     /// The window made tall enough to show the whole of Account Information, down to its account-ending buttons, and
     /// the whole of Notifications (its keyword area) and Privacy & security (its encryption groups).
     static let wholeForm = DesignSize(width: 780, height: 1_480)
+
+    /// Each Advanced search button saves its choice through the composed window.
+    @Test func advancedSearchButtonsSaveBothChoices() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+
+        // Act
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, _ in
+            let window = try await Self.open(.advanced, in: scene)
+            let controller = try #require(scene.composition.window)
+            let preferences = controller.parts.preferences
+            window.contentView?.layoutSubtreeIfNeeded()
+            let earlier = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.useEarlierSearch, in: window))
+            await scene.operate("scene.chooseEarlierSearch") { _ = AgentsPanePressTests.press(earlier) }
+            try await scene.settle("the earlier search choice was saved") { preferences.searchEngine == .blindIndex }
+            window.contentView?.layoutSubtreeIfNeeded()
+            let new = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.useNewSearch, in: window))
+            await scene.operate("scene.chooseNewSearch") { _ = AgentsPanePressTests.press(new) }
+            return preferences.searchEngine
+        }
+
+        // Assert
+        #expect(run.value == .searchFile)
+    }
 
     /// Every pane and tab with one account, light and dark, with Account information, Notifications and Privacy &
     /// security also whole: the window is 780 pt wide in every pane, and its title is

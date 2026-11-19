@@ -132,7 +132,8 @@ struct NarrowWindowRightCardTests {
             try await press()
             await open.scene.settle { shown() }
             nsWindow.layoutIfNeeded()
-            let card = split.rightCardItem.viewController.view.frame
+            // The card itself: its item also holds the trailing gutter after it (DESIGN.md 3.3.1).
+            let card = window.shell.rightCard.card.frame
             let conversation = split.conversationItem.viewController.view.frame.width
             let at = "\(Int(width))"
             if !shown() {

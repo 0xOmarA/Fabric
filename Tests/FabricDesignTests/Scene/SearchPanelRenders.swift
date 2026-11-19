@@ -41,7 +41,8 @@ extension SearchRenders {
                     window.perform(.search)
                 }
                 try await scene.settle("the quick filters, recent searches and recent conversations") {
-                    driver.panel.chipRow?.chipViews.count == 6 && driver.panel.headerViews.map(\.header) == [.recentSearches, .recentConversations]
+                    driver.panel.chipRow?.chipViews.map(\.chip) == [.inConversation, .fromMe, .hasLink, .inThread, .more]
+                        && driver.panel.headerViews.map(\.header) == [.recentSearches, .recentConversations]
                 }
                 outputs += try await Self.render("panel-focused", in: scene, into: folder, size: size)
                 await scene.operate("scene.downToRecent") {

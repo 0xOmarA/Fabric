@@ -134,3 +134,31 @@ nonisolated package enum MessageRelation: Sendable, Hashable {
         return JSONObject(members: kept + [JSONObject.Member(key: "m.relates_to", value: .object(relatesTo))])
     }
 }
+
+/// Reading a placement back from an outgoing message's content.
+nonisolated extension MessagePlacement {
+    /// The placement an outgoing message's `content` was sent with, as `MessageRelation` wrote its `m.relates_to`: a
+    /// thread relation answering a message other than its fallback is a reply in the thread, a thread relation falling
+    /// back is a new thread message, `m.in_reply_to` alone is a reply in the main timeline, and anything else the main
+    /// timeline.
+    package static func of(outgoing content: JSONObject) -> MessagePlacement {
+        guard case .object(let relation)? = content["m.relates_to"] else {
+            return .main
+        }
+        let replyTarget: EventId? =
+            if case .object(let reply)? = relation["m.in_reply_to"], case .string(let target)? = reply["event_id"] { try? EventId(target) } else { nil }
+        if relation["rel_type"] == "m.thread" {
+            guard case .string(let rootText)? = relation["event_id"], let root = try? EventId(rootText) else {
+                return .main
+            }
+            guard relation["is_falling_back"] != true, let target = replyTarget else {
+                return .thread(root: root)
+            }
+            return .reply(to: target, .thread(root: root))
+        }
+        if relation["rel_type"] == nil, let target = replyTarget {
+            return .reply(to: target, .main)
+        }
+        return .main
+    }
+}

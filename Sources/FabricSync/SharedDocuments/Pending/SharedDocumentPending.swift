@@ -54,6 +54,16 @@ package enum SharedDocumentPending {
         }
     }
 
+    /// The documents that have live edits, each once.
+    package static func liveDocuments<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [SharedDocumentKey] {
+        try store.query(PendingDocumentsQuery.live, NoBindings()).compactMap { text in
+            guard let root = try? JSONDocument.parse(Array(text.utf8)).root else {
+                return nil
+            }
+            return try? SharedDocumentKey(json: root)
+        }
+    }
+
     /// The document as the user will see it once the pending edits land: the synced copy with every live
     /// edit of `key` applied in lane order (DC 13.2).
     package static func overlaid<Store: SharedDocumentReading & ~Copyable>(
@@ -172,6 +182,27 @@ private enum PendingQuery: StoreQuery {
         """
         SELECT p.intent_id, p.patch FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
         WHERE p.doc_key = ?1 AND i.state IN (1, 2, 3) ORDER BY i.lane_seq, i.created_commit
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The documents with live edits.
+private enum PendingDocumentsQuery: StoreQuery {
+    /// Each document key text once, of the rows whose intents are pending, awaiting observation or parked.
+    case live
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// The document key text.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT DISTINCT p.doc_key FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
+        WHERE i.state IN (1, 2, 3)
         """
     }
     /// `sync`.

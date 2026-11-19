@@ -38,7 +38,11 @@ extension MainWindowController {
             return
         }
         let account = session.surface.key
-        let list = MentionsListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] destination in
+        // The account retains this list across a switch. Keep its source bound to the account whose rows it reads.
+        let source = peoplePhotos.current ?? session.avatars
+        let list = MentionsListViewController(
+            scheduler: scheduler, locale: parts.locale, people: TimelinePeoplePhotos(source: source), keptPictures: session.keptPictures
+        ) { [weak self] destination in
             self?.openMention(destination)
         }
         list.undecryptableRemedies = timeline.undecryptableRemedies

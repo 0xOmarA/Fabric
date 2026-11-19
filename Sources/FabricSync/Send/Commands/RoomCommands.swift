@@ -268,33 +268,43 @@ package enum CreationPlace: Sendable, Hashable {
 package struct OpenDMCommand: CommandPayload {
     /// `sync.openDM`.
     package static let kind = CommandKindID("sync.openDM")
-    /// Version 2 adds the first message; version 1 payloads read unchanged, and a build that knows only version 1 never
-    /// creates the chat without its message (backbone 4.2).
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
+    /// Version 2 adds the first message, version 3 the person's check (`checks_person`); older payloads read unchanged,
+    /// and a build that knows only an older version never creates the chat without its message or its check (backbone
+    /// 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
 
     /// The other user.
     package let user: UserId
     /// The message sent once the chat exists, if any.
     package let firstMessage: FirstMessage?
+    /// Whether the creation first reads the person's profile and ends `M_NOT_FOUND` when the server says they do not
+    /// exist: an agent's `message_person`, whose check runs after the person's Allow, never before it.
+    package let checksPerson: Bool
 
-    /// A command for `user`, sending `firstMessage` into the new chat when given.
-    package init(user: UserId, firstMessage: FirstMessage? = nil) {
+    /// A command for `user`, sending `firstMessage` into the new chat when given, checking the person first when asked.
+    package init(user: UserId, firstMessage: FirstMessage? = nil, checksPerson: Bool = false) {
         self.user = user
         self.firstMessage = firstMessage
+        self.checksPerson = checksPerson
     }
 
-    /// Decodes `{"user", "message"?}`.
+    /// Decodes `{"user", "message"?, "checks_person"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         user = try json.decode(UserId.self, at: "user")
         firstMessage = try json["message"].map { message throws(JSONDecodingError) in try FirstMessage(json: message) }
+        checksPerson = try json.decodeOptional(Bool.self, at: "checks_person") ?? false
     }
 
-    /// Encodes `{"user", "message"?}`.
+    /// Encodes `{"user", "message"?, "checks_person"?}`.
     package func jsonValue() -> JSONValue {
-        guard let firstMessage else {
-            return ["user": user.jsonValue()]
+        var object: JSONObject = ["user": user.jsonValue()]
+        if let firstMessage {
+            object["message"] = firstMessage.jsonValue()
         }
-        return ["user": user.jsonValue(), "message": firstMessage.jsonValue()]
+        if checksPerson {
+            object["checks_person"] = true
+        }
+        return .object(object)
     }
 }
 
