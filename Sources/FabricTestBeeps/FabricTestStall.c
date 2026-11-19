@@ -49,6 +49,10 @@ static atomic_int lastFrameCount = 0;
 __attribute__((weak)) void fabric_test_stall_watch(void) {
 }
 
+/// The default exit check when FabricTestScratchTesting is not linked.
+__attribute__((weak)) void fabric_test_check_run_ended(void) {
+}
+
 /// Captures the signalled thread's frames and wakes the caller, with async-signal-safe calls only.
 static void writeStack(int signal) {
     (void)signal;
@@ -390,6 +394,8 @@ int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds) 
 
 /// Installs the dump as the bundle loads: the pipe, the SIGUSR2 handler, the main thread's place and the watch thread.
 __attribute__((constructor)) static void install(void) {
+    // Swift's async main can call exit(0) when its run loop returns before Swift Testing finishes.
+    atexit(fabric_test_check_run_ended);
     if (pipe(written) != 0) {
         return;
     }

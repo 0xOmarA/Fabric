@@ -1,3 +1,4 @@
+internal import Darwin
 internal import FabricTestBeeps
 package import Foundation
 
@@ -327,6 +328,20 @@ package struct StreamTail {
 @_cdecl("fabric_test_stall_watch")
 func watchForStalls() {
     StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)?.run()
+}
+
+/// Reports an unfinished run from the thread that called exit, before a success status can reach the runner.
+@_cdecl("fabric_test_check_run_ended")
+nonisolated func checkTestRunEnded() {
+    guard let stream = StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: [:])?.stream else { return }
+    var tail = StreamTail(file: stream)
+    var ledger = StallLedger(bound: .zero)
+    for line in tail.newLines() {
+        ledger.record(line, at: .zero)
+    }
+    guard let message = ledger.unfinishedRunMessage else { return }
+    try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
+    _exit(EX_SOFTWARE)
 }
 
 /// The font warm-up every test process makes as its bundle loads (FabricTestBeeps' `FabricTestStall.h`): the process's
