@@ -335,7 +335,7 @@ func watchForStalls() {
 /// Swift Testing's exit-test children inherit their parent's stream argument. Only the parent owns that run.
 @_cdecl("fabric_test_check_run_ended")
 nonisolated func checkTestRunEnded() {
-    guard case .none = ExitTest.current else { return }
+    guard ExitTest.current == nil else { return }
     guard let stream = StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: [:])?.stream else { return }
     var tail = StreamTail(file: stream)
     var ledger = StallLedger(bound: .zero)
