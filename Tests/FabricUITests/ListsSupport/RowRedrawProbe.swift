@@ -32,6 +32,8 @@ final class RowRedrawProbe {
         let height: CGFloat
         /// The drawing.
         let bitmap: NSBitmapImageRep
+        /// The controls floating over the rows (the transcript's unread bar), in the root view's coordinates.
+        var floating: [NSRect] = []
 
         /// The drawing as PNG data, to look at.
         var png: Data? {
@@ -49,17 +51,21 @@ final class RowRedrawProbe {
     private let identify: (NSTableRowView) -> (row: AnyHashable, configurations: Int)?
     /// Rows that draw across the edges of their neighbours (the timeline's New line).
     private let overlays: Set<AnyHashable>
+    /// The frames of the controls floating over the rows, in the root view's coordinates: the transcript's unread bar,
+    /// which comes and goes over whatever row lies under it.
+    private let floats: () -> [NSRect]
 
     /// A probe of `table`, whose rows are `rows`, telling its views apart with `identify`, drawing `root`.
     init(
         table: NSTableView, root: NSView, overlays: Set<AnyHashable> = [], rows: @escaping () -> [AnyHashable],
-        identify: @escaping (NSTableRowView) -> (row: AnyHashable, configurations: Int)?
+        identify: @escaping (NSTableRowView) -> (row: AnyHashable, configurations: Int)?, floats: @escaping () -> [NSRect] = { [] }
     ) {
         self.table = table
         self.root = root
         self.rows = rows
         self.identify = identify
         self.overlays = overlays
+        self.floats = floats
     }
 
     /// A probe of a timeline's rows.
@@ -71,6 +77,14 @@ final class RowRedrawProbe {
                     return nil
                 }
                 return (AnyHashable(id), row.configurationCount)
+            },
+            floats: {
+                let bar = timeline.unreadBar
+                guard !bar.isHidden, bar.isDescendant(of: root) else {
+                    return []
+                }
+                // The glass draws a soft edge past its bounds, which samples what lies beside it.
+                return [bar.convert(bar.bounds, to: root).insetBy(dx: -RowRedrawProbe.glassEdge, dy: -RowRedrawProbe.glassEdge)]
             })
     }
 
@@ -97,7 +111,9 @@ final class RowRedrawProbe {
         let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) ?? NSBitmapImageRep()
         root.cacheDisplay(in: root.bounds, to: bitmap)
         let scale = root.bounds.height > 0 ? CGFloat(bitmap.pixelsHigh) / root.bounds.height : 1
-        return Shot(views: views, configured: configured, shown: shown, order: order, pixels: ProbePixels(bitmap), scale: scale, height: root.bounds.height, bitmap: bitmap)
+        var shot = Shot(views: views, configured: configured, shown: shown, order: order, pixels: ProbePixels(bitmap), scale: scale, height: root.bounds.height, bitmap: bitmap)
+        shot.floating = floats()
+        return shot
     }
 
     /// `changes(from:to:exempt:)` for a timeline's rows.
@@ -110,10 +126,13 @@ final class RowRedrawProbe {
     /// other rows only moved.
     ///
     /// A row that draws across its neighbours' edges (`overlays`: the New line) changes their pixels in a frame where
-    /// it comes or goes while they keep their views: their pixels are not compared then.
+    /// it comes or goes while they keep their views: their pixels are not compared then. Nor are those of a row under
+    /// a floating control (the unread bar) in either frame: the glass draws what lies under it and around it, so the
+    /// row's pixels there change with its neighbours' and with the control coming or going.
     func changes(from before: Shot, to after: Shot, exempt: Set<AnyHashable>) -> [String] {
         let beside = (before: besideOverlays(before), after: besideOverlays(after))
         let overlaysMoved = beside.before != beside.after
+        let floating = before.floating + after.floating
         var found: [String] = []
         for (row, view) in before.views where !exempt.contains(row) {
             guard let now = after.views[row] else {
@@ -136,6 +155,9 @@ final class RowRedrawProbe {
             if overlaysMoved, beside.before.union(beside.after).contains(row) {
                 continue
             }
+            if floating.contains(where: { $0.intersects(rect) || $0.intersects(moved) }) {
+                continue
+            }
             if let difference = Self.difference(of: rect, in: before, and: moved, in: after) {
                 found.append("\(row) drew differently: \(difference)")
             }
@@ -151,6 +173,9 @@ final class RowRedrawProbe {
         }
         return rows
     }
+
+    /// How far past a glass control's bounds its soft edge draws, in points.
+    static let glassEdge: CGFloat = 16
 
     /// The pixels a row may differ by and still be the same drawing: a row moved by a fraction of a point lands its
     /// antialiased edge on another pixel (one pixel of 93,440 in the conversation list's move, 2026-11-17). A row drawn

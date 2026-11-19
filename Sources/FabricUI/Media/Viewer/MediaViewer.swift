@@ -155,13 +155,22 @@ package final class MediaViewer {
     private var lateView: ModelTask?
     /// Hears the close, once.
     private var onClose: () -> Void
+    /// The account's avatar source and the conversation whose media is shown.
+    private weak var avatars: (any RoomAvatarImages)?
+    /// The conversation whose member records name the senders' photos.
+    private let room: RoomId?
 
     /// A viewer of `sequence` in `window`.
-    private init(sequence: MediaViewerSequence, window: NSWindow, source: any MediaViewerSource, onClose: @escaping () -> Void) {
+    private init(
+        sequence: MediaViewerSequence, window: NSWindow, source: any MediaViewerSource, avatars: (any RoomAvatarImages)?, room: RoomId?,
+        onClose: @escaping () -> Void
+    ) {
         view = MediaViewerView()
         self.sequence = sequence
         self.source = source
         self.window = window
+        self.avatars = avatars
+        self.room = room
         self.onClose = onClose
     }
 
@@ -193,6 +202,7 @@ package final class MediaViewer {
     @discardableResult
     package static func show(
         _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource,
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil,
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         onClose: @escaping () -> Void = {}
     ) -> MediaViewer? {
@@ -200,7 +210,7 @@ package final class MediaViewer {
             return nil
         }
         showing(in: window)?.close()
-        let viewer = MediaViewer(sequence: sequence, window: window, source: source, onClose: onClose)
+        let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.view.poster = poster
         viewer.view.screenReader = screenReader
@@ -377,7 +387,7 @@ package final class MediaViewer {
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
-            hasNext: sequence.hasNext)
+            hasNext: sequence.hasNext, avatars: avatars, room: room)
         if !view.showsPicture {
             // No row or tile draws it (a picture the viewer paged to): a viewer-size picture is asked for while the
             // original comes, and shown unless the original came first.
@@ -420,32 +430,40 @@ package final class MediaViewer {
 
     /// Load `generation` ended: shown while it is the shown picture's; a late original is released.
     private func answered(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem, generation load: Int) {
-        defer { onArrival() }
         guard generation == load, isShown else {
             if case .success(let file) = result {
                 file.close()
             }
+            onArrival()
             return
         }
-        arrived(result, for: item)
+        arrived(result, for: item, generation: load)
     }
 
-    /// The original arrived, or did not.
-    private func arrived(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem) {
+    /// The original arrived, or did not; `onArrival` runs once it is shown, said or let go (a picture once decoded).
+    private func arrived(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem, generation load: Int) {
+        var decoding = false
+        defer {
+            if !decoding {
+                onArrival()
+            }
+        }
         switch result {
         case .failure(let failure):
             view.update(.failed(reason: failure.explanation, canRetry: failure.mayHelpToRetry))
         case .success(let file):
             switch item.kind {
             case .image:
-                // The bytes are read now and the file let go: a decrypted copy lives only as long as it is read.
-                let data = file.url.flatMap { try? Data(contentsOf: $0) }
-                file.close()
-                guard let data, let image = NSImage(data: data) else {
-                    view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
-                    return
+                // Decoded off the main thread within the received-media bounds (`ImageDecoder.decodeOriginal`: at most
+                // 50 MP, a larger picture scaled down to it, one past the decode cap or stating no size not decoded),
+                // then the file is let go: a decrypted copy lives only as long as it is read.
+                let input = file.plaintext.imageInput
+                loading = tasks.spawnCancellable { [weak self] in
+                    let decoded = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(input) }
+                    file.close()
+                    self?.decodedOriginal(decoded, generation: load)
                 }
-                view.showOriginal(image, reducesMotion: source?.reducesMotion ?? false)
+                decoding = true
             case .video:
                 guard let url = file.url else {
                     file.close()
@@ -455,6 +473,22 @@ package final class MediaViewer {
                 openFile = file
                 play(url)
             }
+        }
+    }
+
+    /// The original of load `generation` was decoded, or refused: shown, or said, while that load is the shown picture's.
+    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, generation load: Int) {
+        defer { onArrival() }
+        guard generation == load, isShown else {
+            return
+        }
+        switch result {
+        case .success(let picture):
+            view.showOriginal(NSImage(cgImage: picture, size: .zero))
+        case .failure(.tooManyPixels):
+            view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false))
+        case .failure:
+            view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
         }
     }
 
@@ -741,7 +775,7 @@ extension MediaOpenFailure {
         case .unavailable(let failure):
             switch failure {
             case .network, .notYetUploaded, .awaitingUserAction, .storage: true
-            case .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels: false
+            case .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels, .largerThanAllowed: false
             }
         case .interrupted: true
         case .noSource, .undecryptable, .notAFile, .unmarked, .webContent: false

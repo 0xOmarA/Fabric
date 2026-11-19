@@ -79,6 +79,47 @@ nonisolated package struct RoomLinks: Sendable {
         }
     }
 
+    /// Where a link leads for the account from what its store holds alone, asking no server (the owner's rule: nothing
+    /// another party can see happens because someone opened something): a room by its ID, or the one stored room that
+    /// publishes the link's alias (`KnownRoomAddresses`), read as joined, invited, refused or not joined; an alias no
+    /// stored room publishes, or several do, is unknown here, and only a server can say where it leads.
+    package func localState(of link: RoomLink) async -> LocalLinkState {
+        let room: RoomId
+        switch link.room {
+        case .room(let id):
+            room = id
+        case .alias(let alias):
+            let claimed: [RoomId]
+            do {
+                claimed = try await readers.read { snapshot throws(StoreFailure) in try KnownRoomAddresses.rooms(publishing: alias, in: snapshot) }.value
+            } catch {
+                Log.ui.error("a room address could not be read from the store: \(cases: error)")
+                claimed = []
+            }
+            guard claimed.count == 1, let only = claimed.first else {
+                return .unknownAddress(alias)
+            }
+            room = only
+        }
+        switch await ownMembership(of: room) {
+        case .known(.joined): return .joined(room)
+        case .known(.invited): return .invited(room)
+        case .known(.left) where await knockRefused(room): return .requestRefused(room)
+        case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: link.via)
+        }
+    }
+
+    /// Whether the account's store holds a member event of `user`: a person met in a conversation; not when the store
+    /// cannot be read.
+    package func knows(_ user: UserId) async -> Bool {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.isKnown(user, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a person could not be looked up in the store: \(cases: error)")
+            return false
+        }
+    }
+
     /// Whether someone refused the account's request to join `room` (`RoomFacts.knockRefused`); not when the store cannot
     /// be read.
     private func knockRefused(_ room: RoomId) async -> Bool {
@@ -257,4 +298,47 @@ nonisolated package enum LinkJoin: Sendable, Equatable {
     case notRecorded
     /// The join is queued, but nobody waits for it any more.
     case stoppedWaiting
+}
+
+/// Where a link leads for an account from its store alone (`RoomLinks.localState(of:)`), before any server is asked.
+nonisolated package enum LocalLinkState: Sendable, Equatable {
+    /// The account is in the room.
+    case joined(RoomId)
+    /// The account is invited to it.
+    case invited(RoomId)
+    /// Someone refused the account's request to join it.
+    case requestRefused(RoomId)
+    /// The room is known by its ID, and the account is not in it.
+    case notJoined(RoomId, via: [ServerName])
+    /// An address no room this Mac holds publishes: only a server can say where it leads.
+    case unknownAddress(RoomAlias)
+
+    /// The state the window lands on without asking anyone: the account is in the conversation, invited to it, or was
+    /// refused; nil when it is not, and opening it would ask a server.
+    package var held: LinkedRoomState? {
+        switch self {
+        case .joined(let room): .joined(room)
+        case .invited(let room): .invited(room)
+        case .requestRefused(let room): .requestRefused(room)
+        case .notJoined, .unknownAddress: nil
+        }
+    }
+}
+
+/// Where a link came from, as far as Fabric knows: pressed in the window, or opened from another app (`matrix:`).
+nonisolated package enum LinkOrigin: Sendable, Equatable {
+    /// Pressed or chosen in Fabric's window.
+    case window
+    /// Handed to Fabric by macOS from another app (`ActivationQueue.open(urls:)`).
+    case outside
+}
+
+/// What a link would do once the person agreed, as its question says.
+nonisolated package enum LinkAction: Sendable, Equatable {
+    /// Open the conversation.
+    case openConversation
+    /// Open a message in it.
+    case openMessage
+    /// Ask to join it (`action=join`); nothing is joined without its own question.
+    case join
 }

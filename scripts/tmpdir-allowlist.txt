@@ -13,3 +13,6 @@ Tests/FabricToolingTests/LintTemporaryFolderTests.swift
 Tests/FabricToolingTests/BenchTemporaryFolderTests.swift
 # The test command of scripts/mutate.sh records the TMPDIR the runner hands it, which must be inside the repository.
 Tests/FabricToolingTests/Mutation/MutationRunnerTests.swift
+# The stand-in test helper of scripts/test-target.sh records whether the TMPDIR of the run folder the script gives it
+# still exists while it stops.
+Tests/FabricToolingTests/RunnerStopTests.swift

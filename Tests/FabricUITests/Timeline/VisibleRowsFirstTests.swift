@@ -10,9 +10,8 @@ import Testing
 
 /// The pictures a person sees are asked for first (the owner's report of 2026-11-16: pictures came late when a
 /// conversation opened while older pages were placed above it): a row on screen asks at visible priority and a row near
-/// it at prefetch priority, which the media-download gate serves only while no visible download waits; a row asked for
-/// near the screen that comes on screen before its picture arrived asks again at visible priority, and one whose picture
-/// is drawn asks nothing more.
+/// it at prefetch priority, which the media-download gate serves only while no visible download waits; each row asks once,
+/// so a picture is downloaded once (`VisibleRowsWireTests`).
 @MainActor
 struct VisibleRowsFirstTests {
     /// The viewport: rows 8 to 11 of twelve 200-point rows.
@@ -37,18 +36,15 @@ struct VisibleRowsFirstTests {
         #expect(near.allSatisfy { byRow[$0] == .prefetch }, "\(byRow)")
     }
 
-    /// A row near the screen that scrolls on screen before its picture arrived asks again at visible priority; one
-    /// whose picture is drawn asks nothing more.
-    @Test func aRowThatComesOnScreenWaitingAsksAgainAtVisiblePriority() throws {
+    /// A row near the screen that scrolls on screen before its picture arrived asks nothing more: its one ask stands, and
+    /// the repository's fetch of it goes on.
+    @Test func aRowThatComesOnScreenKeepsItsOneAsk() throws {
         // Arrange
         let media = TimelineMediaInterestTests.RecordingMedia()
         let interest = TimelineMediaInterest(source: media)
         let frames = try Self.frames(12)
         interest.viewportChanged(frames: frames, viewport: Self.viewport)
         let waiting = frames[7].item.id
-        let drawn = frames[6].item.id
-        let picture = try #require(ImageLoadingRig.bitmap(width: 2, height: 1, seed: 0))
-        media.deliveries[drawn]?(.picture(picture))
         let before = media.subscribed.count
         let scrolledUp = NSRect(x: 0, y: 1_200, width: 600, height: 800)
 
@@ -56,10 +52,9 @@ struct VisibleRowsFirstTests {
         interest.viewportChanged(frames: frames, viewport: scrolledUp)
 
         // Assert
-        let asked = Array(zip(media.subscribed, media.priorities).dropFirst(before))
-        #expect(asked.contains { $0.0 == waiting && $0.1 == .visible }, "\(asked)")
-        #expect(!asked.contains { $0.0 == drawn }, "a drawn row asked again: \(asked)")
-        #expect(interest.image(for: drawn) != nil)
+        let asked = Array(media.subscribed.dropFirst(before))
+        #expect(!asked.contains(waiting), "the row asked again: \(asked)")
+        #expect(interest.heldRows.contains(waiting))
     }
 
     /// `count` picture rows of 200 points, top to bottom, each its own event.

@@ -99,6 +99,14 @@ final class RecordingTimelineActions: TimelineActionHandling {
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
         interactions.append((interaction, item.id))
     }
+
+    /// Each conversation the timeline asked the app to mark read, in order.
+    private(set) var markedRead: [TimelineKey] = []
+
+    /// Records a Mark as Read.
+    func markRead(_ timeline: TimelineKey) {
+        markedRead.append(timeline)
+    }
 }
 
 /// One recorded action.

@@ -22,6 +22,25 @@ struct ComposerSurfaceBehaviourTests {
         return window
     }
 
+    /// The conversation surface sizes its scrolling field to the wrapped chips that TextKit actually lays out.
+    @Test func wrappedInlineCodeFitsTheComposerViewport() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, width: 155, formatting: false)
+        let view = fixture.controller.textView
+
+        // Act
+        fixture.type("`abcdefghijklmnopqrstuvwxyz`")
+        ComposerSurfaceTests.lay(surface)
+
+        let scroll = try #require(view.enclosingScrollView)
+        let chips = view.currentMarks().filter { $0.kind == .inlineCode }
+        let last = try #require(chips.last)
+        // Assert
+        #expect(chips.count == 4)
+        #expect(scroll.contentView.bounds.height >= last.rect.maxY)
+    }
+
     /// The autocomplete panel sits 6 pt above the composer's glass and shows its rows on the panel: the list fills the
     /// panel edge to edge (Slack's rows have no padding above or below), both 32 pt suggestions are in view and each
     /// row's title starts 16 pt in, where a row without a picture starts it.
@@ -43,7 +62,7 @@ struct ComposerSurfaceBehaviourTests {
         let list = try #require(content.subviews.compactMap { $0 as? NSScrollView }.first)
         let table = try #require(list.documentView as? NSTableView)
         let visible = list.contentView.documentVisibleRect
-        let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: true)
+        let cell = table.view(atColumn: 0, row: try checkedRow(0, of: table.numberOfRows, "the table"), makeIfNecessary: true)
         cell?.layoutSubtreeIfNeeded()
         let title = (cell as? SuggestionCell)?.label
         window.close()
@@ -200,6 +219,29 @@ struct ComposerSurfaceBehaviourTests {
         #expect(!surface.placeholderField.isHidden)
     }
 
+    /// An empty box that holds a block hides its placeholder at once and through a layout pass, and shows it again once
+    /// Backspace takes the block away. Mistake: the placeholder decided by the text being empty alone.
+    @Test(arguments: [ComposerFormat.quote, .bulletedList, .numberedList, .codeBlock])
+    func placeholderHidesUnderAnEmptyBlock(_ format: ComposerFormat) {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let view = fixture.controller.textView
+
+        // Act
+        view.applyFormat(format, sender: nil)
+        let hiddenAtOnce = surface.placeholderField.isHidden
+        ComposerSurfaceTests.lay(surface)
+        let hiddenAfterLayout = surface.placeholderField.isHidden
+        view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        let shownAgain = !surface.placeholderField.isHidden
+
+        // Assert
+        #expect(hiddenAtOnce)
+        #expect(hiddenAfterLayout)
+        #expect(shownAgain)
+    }
+
     /// The notice row goes as soon as the text it refers to is edited.
     @Test func noticeRowGoesWhenTheTextIsEdited() async {
         // Arrange
@@ -255,7 +297,7 @@ struct ComposerSurfaceBehaviourTests {
 
     /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar; with it, a pressed
     /// cell's symbol is in the text colour and the others in the bar's glyph colour.
-    @Test func formattingRowDimsWithoutTheFocus() {
+    @Test func formattingRowDimsWithoutTheFocus() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let window = Self.window()
@@ -277,7 +319,7 @@ struct ComposerSurfaceBehaviourTests {
         // Assert
         #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
         #expect(unfocused == Array(repeating: ColourRole.composerGlyphIdle, count: ComposerFormattingRow.items.count))
-        #expect(surface.formattingRow.cells[0].isOn)
+        #expect(try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn)
     }
 
     /// The Add menu has Photos… (photos and videos) and Files…, whose chosen files become chips; a guest's Add menu

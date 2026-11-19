@@ -1,7 +1,7 @@
 package import FabricAPI
 package import FabricAccount
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import Foundation
 
 /// Where the legacy registration form stands (ES 1.4.3 "Registration").
@@ -293,7 +293,7 @@ nonisolated private struct CheckedRegistrationStages: UIAResponder {
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         var asked = request
         while true {
-            let answer = await stages.respond(to: asked)
+            let answer = await stages.responder(for: .registration).respond(to: asked)
             guard case .registrationToken(let token) = answer, await verdict(on: token) == .invalid else {
                 return answer
             }

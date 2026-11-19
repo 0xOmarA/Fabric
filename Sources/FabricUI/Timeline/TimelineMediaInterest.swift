@@ -9,8 +9,8 @@ package import FabricPresentation
 /// window, so a row far from the viewport has no media interest at all and scrolling through thousands of photos
 /// keeps work and memory proportional to the screen (ES-B14).
 ///
-/// Only images and stickers are fetched ahead; video, audio and files load on the user's action, and a voice
-/// message's waveform comes from its event.
+/// Images, stickers and video previews are fetched ahead. Audio and other files load on the user's action, and a
+/// voice message's waveform comes from its event.
 ///
 /// ```swift
 /// let media = TimelineMediaInterest(source: RepositoryMediaInterest(repository: repository))
@@ -119,21 +119,20 @@ package final class TimelineMediaInterest {
         let prefetch = viewport.insetBy(dx: 0, dy: -viewport.height * Self.prefetchScreens)
         let release = viewport.insetBy(dx: 0, dy: -viewport.height * Self.releaseScreens)
         var inRange: Set<TimelineRowID> = []
-        for frame in frames where frame.rect.intersects(release) {
+        let visible = frames.filter { $0.rect.intersects(viewport) }
+        let nearby = frames.filter { !$0.rect.intersects(viewport) && $0.rect.intersects(release) }
+        for frame in visible + nearby {
             let row = frame.item.id
             inRange.insert(row)
             let wanted: MediaItem? =
                 if case .media(let media) = frame.item.content, Self.fetchesAhead(media.kind) { media } else { nil }
             // An edit that replaced the picture, or a redaction that took it away, gives the old interest, tile and
             // preview back; the new picture is asked for below like any other.
-            if let current = held[row], current.media != wanted?.media {
+            if let current = held[row], current.media != wanted?.media || current.kind != wanted?.kind {
                 releaseInterest(of: row)
             }
-            // A row asked for near the screen that came on screen before its picture arrived asks again at visible
-            // priority; a row whose picture is drawn, or that says why not, asks nothing more.
-            if let current = held[row], current.priority == .prefetch, frame.rect.intersects(viewport), !Self.settled(tiles[row]) {
-                releaseInterest(of: row)
-            }
+            // A row asked for near the screen keeps its one ask when it comes on screen: asking again would join the same
+            // fetch at the repository and change nothing, since a fetch keeps the priority it started with.
             guard held[row] == nil, frame.rect.intersects(prefetch), let media = wanted else {
                 continue
             }
@@ -143,7 +142,7 @@ package final class TimelineMediaInterest {
             let token = source.subscribe(media, priority: priority) { [weak self] tile in
                 self?.delivered(tile, for: row, from: serial)
             }
-            held[row] = HeldMedia(token: token, media: media.media, serial: serial, priority: priority)
+            held[row] = HeldMedia(token: token, media: media.media, kind: media.kind, serial: serial)
             statistics.subscriptions += 1
         }
         for row in held.keys where !inRange.contains(row) && !kept.contains(row) {
@@ -196,19 +195,11 @@ package final class TimelineMediaInterest {
         onTile(row, tile)
     }
 
-    /// Whether a tile has its end: the picture, Load, or why not.
-    private static func settled(_ tile: MediaTileState?) -> Bool {
-        switch tile {
-        case .picture?, .needsLoad?, .failed?: true
-        case .waiting?, nil: false
-        }
-    }
-
     /// Whether a media kind's image is fetched before the user asks.
     private static func fetchesAhead(_ kind: MediaKind) -> Bool {
         switch kind {
-        case .image, .sticker: true
-        case .video, .audio, .file: false
+        case .image, .sticker, .video: true
+        case .audio, .file: false
         }
     }
 }
@@ -219,10 +210,10 @@ private struct HeldMedia {
     let token: MediaInterestToken
     /// The row's media when it was registered.
     let media: MediaMessage
+    /// The kind of preview it needs.
+    let kind: MediaKind
     /// Its number among the interests this timeline registered, so a late delivery of an earlier one is told apart.
     let serial: UInt64
-    /// How urgently it was asked for: on screen, or near it.
-    let priority: RequestPriority
 }
 
 /// Where the timeline registers media interest: the media repository in the app, a recorder in tests.

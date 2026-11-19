@@ -72,11 +72,18 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let picture = followed[token] else {
             return
         }
-        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes, priority: picture.priority)
+        // An original asked for without the person follows the limit as it is when the request goes out, not as it was
+        // here: a follow the person's new limit replaced, whose subscription reaches the repository before its release
+        // does, fetches nothing the new limit forbids.
+        let isVideo = picture.media.kind == .video
+        let planned = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes, priority: picture.priority)
+        let sources = isVideo ? planned : planned.map { $0.following(limit.now) }
         Self.logSources(sources, limit: limit.bytes)
         let deliver = picture.deliver
         guard !sources.isEmpty else {
-            deliver(.failed(.unavailable))
+            if !isVideo {
+                deliver(.failed(.unavailable))
+            }
             return
         }
         let generation = picture.generation
@@ -103,6 +110,8 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                         Log.ui.notice("a picture's \(PictureSourceKind(request), privacy: .public) cannot give it: the next source is asked")
                         handOver = true
                         break following
+                    case .show(.failed) where isVideo, .show(.needsLoad) where isVideo:
+                        break
                     case .show(let tile):
                         if tile != shown {
                             shown = tile
@@ -128,7 +137,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     private func limitChanged() {
         Log.ui.notice("the automatic download limit changed to \(self.limit.bytes, privacy: .public) bytes: \(self.followed.count, privacy: .public) pictures follow it")
         for token in Array(followed.keys) {
-            guard var picture = followed[token] else {
+            guard var picture = followed[token], picture.media.kind != .video else {
                 continue
             }
             picture.generation &+= 1

@@ -118,12 +118,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The photo `user`'s member event in `room` names (`avatar_url`), nil without a valid one.
     private static func photo(of user: UserId, in room: RoomId, facts: RoomFacts, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
-        guard case .content(let view) = try facts.state("m.room.member", stateKey: user.rawValue, of: room, in: snapshot),
-            let url = try? view.decode(String.self, at: JSONKey("avatar_url")), !url.isEmpty
-        else {
-            return nil
-        }
-        return try? MxcUri(url)
+        // The one picture rule of a person in a room (`RoomSummaryRead.memberAvatar`): their member event's, the last one
+        // a person who left had, or the one stored for display of a sender only older history holds; so the row shows
+        // the picture their messages, the header, the intro and search show.
+        try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
     }
 
     /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
@@ -297,7 +295,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             return .invitation(from: inviter)
         }
         switch latest {
-        case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
+        case .refused: return .undecryptable
         case .described(let line): return .event(line)
         case .notEncrypted:
             switch summary.preview {

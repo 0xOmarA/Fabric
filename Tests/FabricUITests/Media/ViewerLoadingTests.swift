@@ -39,17 +39,7 @@ struct ViewerLoadingTests {
         }
 
         // Act
-        // The opening runs as a tracked root of the rig's activity, so the clock's settle waits for it as for the
-        // repository: the count has reached the viewer when it returns.
-        let opening = rig.time.activity.root("test.viewer.open") { @MainActor () async -> Bool in
-            do throws(MediaOpenFailure) {
-                let file = try await opener.open(entry) { recorder.seen.append($0) }
-                file.close()
-                return true
-            } catch {
-                return false
-            }
-        }
+        let opening = rig.time.activity.root("test.viewer.open") { await Self.opens(entry, with: opener, telling: recorder) }
         await rig.time.settle()
         let whileArriving = recorder.seen
         await rig.time.advance(by: .seconds(1))
@@ -62,6 +52,18 @@ struct ViewerLoadingTests {
         #expect(whileArriving.last == .downloading(0.25), "the viewer heard \(whileArriving)")
         #expect(downloads.ended == 1, "the follower outlived the opening")
         try await rig.end()
+    }
+
+    /// Opens `entry`'s original through `opener` as the viewer does, telling `recorder` each progress, and closes it;
+    /// whether it opened.
+    static func opens(_ entry: GalleryEntry, with opener: MediaOpener, telling recorder: ProgressRecorder) async -> Bool {
+        do throws(MediaOpenFailure) {
+            let file = try await opener.open(entry) { recorder.seen.append($0) }
+            file.close()
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// (b) A row the viewer keeps holds its interest and its picture however far the conversation scrolls, where a row it
