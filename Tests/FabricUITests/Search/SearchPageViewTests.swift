@@ -237,6 +237,35 @@ struct SearchPageViewTests {
         #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most Relevant (default)")
     }
 
+    /// DESIGN.md 3.6.8.6. Mistake: the count never announced, announced again for the same search shown again,
+    /// not announced when a filter changes it, announced while VoiceOver does not run, or spoken above medium priority.
+    @Test func theCountIsAnnouncedOncePerSearchWhileVoiceOverRuns() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        let poster = RecordingPoster()
+        page.poster = poster
+        page.screenReader = SwitchedScreenReader()
+        let silent = try Self.loadedPage()
+        let unheard = RecordingPoster()
+        silent.poster = unheard
+        silent.screenReader = SwitchedScreenReader(running: false)
+        await Self.shown(page)
+        await Self.shown(silent)
+        let firstLine = page.countLine.stringValue
+
+        // Act
+        page.refresh()
+        page.model.toggle(.hasLink)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.text == "pricing has:link" } else { false } }
+        page.refresh()
+        let secondLine = page.countLine.stringValue
+
+        // Assert
+        #expect(poster.announcements == [firstLine, secondLine])
+        #expect(poster.priorities == [.medium, .medium])
+        #expect(unheard.announcements.isEmpty)
+    }
+
     /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
     @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
         // Arrange
