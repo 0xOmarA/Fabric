@@ -61,7 +61,7 @@ struct ShellPaneLimitsTests {
         for width in widths {
             window.setContentSize(NSSize(width: width, height: 800))
             window.layoutIfNeeded()
-            faults += Self.faults(of: split, at: width)
+            faults += Self.faults(of: controller, at: width)
             if split.listCollapse == .narrowWindow, !split.rightCardItem.isCollapsed, !split.rightCardStacked {
                 faults.append("\(Int(width)): the list pane collapsed while the right card stayed beside the conversation")
             }
@@ -87,7 +87,7 @@ struct ShellPaneLimitsTests {
         split.showRightCard(true)
         window.layoutIfNeeded()
         let divider = split.splitViewItems.count - 2
-        let right = { split.rightCardItem.viewController.view.frame.width }
+        let right = { controller.shell.rightCard.card.frame.width }
 
         // Act
         Self.drag(divider: divider, to: split.splitView.bounds.width - 250, in: split, window: window)
@@ -130,8 +130,10 @@ struct ShellPaneLimitsTests {
         window.layoutIfNeeded()
     }
 
-    /// What breaks a limit in `split` at window width `width`.
-    static func faults(of split: MainSplitViewController, at width: CGFloat) -> [String] {
+    /// What breaks a limit in `controller`'s split at window width `width`; the right card is measured by its card, which
+    /// its item holds with the trailing gutter after it.
+    static func faults(of controller: MainWindowController, at width: CGFloat) -> [String] {
+        let split = controller.split
         var faults: [String] = []
         let list = split.listItem.viewController.view.frame.width
         if !split.listItem.isCollapsed, list < 200 - 0.5 {
@@ -141,7 +143,7 @@ struct ShellPaneLimitsTests {
         if !split.conversationItem.isCollapsed, conversation < 400 - 0.5 {
             faults.append("\(Int(width)): the conversation card is \(conversation) wide")
         }
-        let right = split.rightCardItem.viewController.view.frame.width
+        let right = controller.shell.rightCard.card.frame.width
         if !split.rightCardItem.isCollapsed, split.rightCardStacked, !split.conversationItem.isCollapsed || right < 400 - 0.5 {
             faults.append("\(Int(width)): the stacked right card is \(right) wide")
         }

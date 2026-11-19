@@ -147,11 +147,17 @@ internal import Synchronization
         return succeeded
     }
 
-    /// The path SQLite's unix VFS opens `file` by: its folder with every symbolic link resolved (`/var` is
-    /// `/private/var`), and its own name, which is never followed.
+    /// The path SQLite's unix VFS opens `file` by. Resolve the directory with realpath because Foundation can
+    /// shorten `/private/tmp` back to the symlink `/tmp`. Keep the filename for SQLite's NOFOLLOW check.
     package static func resolvedPath(_ file: URL) -> String {
-        let folder = file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
-        return folder.appending(path: file.lastPathComponent).path(percentEncoded: false)
+        unsafe file.deletingLastPathComponent().withUnsafeFileSystemRepresentation { path in
+            guard let path = unsafe path, let resolved = unsafe realpath(path, nil) else {
+                return file.path(percentEncoded: false)
+            }
+            defer { unsafe free(resolved) }
+            let folder = unsafe String(cString: resolved)
+            return folder + (folder == "/" ? "" : "/") + file.lastPathComponent
+        }
     }
 
     /// What an open of `path` with `flags` is, or nil when the layer refuses it (counted).

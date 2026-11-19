@@ -24,14 +24,14 @@ import Synchronization
 final class TodaysSearch: SearchEngineUnderTest {
     /// The receive limit every key is clamped to: the corpus's end.
     private let receiveLimit: ServerInstant
-    /// The readers of the store.
-    private let readers: ReaderPool
+    /// The readers of the store (`SeamSearch` reads the same store through the seam).
+    let readers: ReaderPool
     /// The writer, released by `close`.
     private let writer: FencedWriter
     /// The corpus message of each event.
-    private let messages: [EventId: MessageID]
+    let messages: [EventId: MessageID]
     /// The text of each message.
-    private let texts: [MessageID: String]
+    let texts: [MessageID: String]
     /// Cursors handed out, by token.
     private let cursors = Mutex<[String: SearchCursor]>([:])
 
@@ -149,7 +149,7 @@ final class TodaysSearch: SearchEngineUnderTest {
     }
 
     /// The conversation of one of the yardstick's rooms (`!c<index>:yardstick.test`).
-    private static func conversation(of room: RoomId) -> ConversationID? {
+    static func conversation(of room: RoomId) -> ConversationID? {
         let raw = room.rawValue
         guard raw.hasPrefix("!c"), let colon = raw.firstIndex(of: ":"), let index = Int(raw[raw.index(raw.startIndex, offsetBy: 2)..<colon]) else {
             return nil

@@ -34,6 +34,8 @@ nonisolated package enum BannerButton: Sendable, Equatable {
     /// Restore from Recovery Key…: Settings › Privacy & Security's Enter Recovery Key sheet, which brings the key
     /// backup's key here.
     case restoreFromRecoveryKey
+    /// Continue…: answers the password or single sign-on the identity's setup waits for, as This Mac's row does.
+    case continueIdentitySetup
 }
 
 /// How loudly a banner speaks.
@@ -85,6 +87,9 @@ nonisolated package struct BannerContent: Sendable, Equatable {
         case .thisMacUnverified:
             severity = .attention
             button = .verifyThisMac
+        case .identitySetupNeedsYou:
+            severity = .attention
+            button = .continueIdentitySetup
         case .recoveryNotSetUp:
             severity = .attention
             button = .setUpRecovery
