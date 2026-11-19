@@ -310,10 +310,10 @@ struct SettingsWindowCompositionTests {
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.recordSecond(in: process, for: open.account.key) })
         open.window.openSettings(.agents(request: nil))
         let settings = try #require(open.window.settings)
-        let agents = try #require(settings.panes.agents)
+        let agents = settings.panes.agents
         await open.scene.settle { agents.facts.pendingRequests == 2 }
         let held = HeldFirstPass()
-        settings.reviewRead = { await held.pass() }
+        settings.panes.reviewRead = { await held.pass() }
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         agents.perform(.review(AgentRequestFixture.code))
         await open.scene.settle { held.gate.waiting == 1 }
