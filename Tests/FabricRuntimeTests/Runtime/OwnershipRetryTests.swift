@@ -122,13 +122,12 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "after the second backoff: \(owned)")
     }
 
-    /// An owner started with the blind index creates no `search.sqlite`, `-wal` or `-shm` in the account folder
-    /// and hands the search side no file. Fails if acquisition
-    /// opened the file whatever the switch says.
-    @Test
-    func anOwnerOnTheBlindIndexLeavesNoSearchFile() async throws {
+    /// Acquisition leaves no search file when using the blind index or when the selected search file engine is
+    /// unavailable. In either case there is no search owner to use the file.
+    @Test(arguments: [SearchEngineChoice.blindIndex, .searchFile])
+    func acquisitionWithoutASearchFileOwnerLeavesNoSearchFile(choice: SearchEngineChoice) async throws {
         // Arrange
-        let rig = try await RetryRig.start(role: .app, search: .blindIndex)
+        let rig = try await RetryRig.start(role: .app, search: choice)
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
         let files = ["", "-wal", "-shm"].map { paths.searchFile.path(percentEncoded: false) + $0 }
 
@@ -153,7 +152,7 @@ struct OwnershipRetryTests {
     @Test
     func theFirstOwnedLaunchOnTheSearchFileCreatesItBesideTheStore() async throws {
         // Arrange
-        let rig = try await RetryRig.start(role: .app, search: .searchFile)
+        let rig = try await RetryRig.start(role: .app, search: .searchFile, searchEngine: RecordingOwnerEngine())
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
 
         // Act

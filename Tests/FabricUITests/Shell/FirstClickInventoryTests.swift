@@ -258,7 +258,7 @@ struct FirstClickInventoryTests {
         "VerificationSheetView.swift": (0, 8, "its content buttons (`FormButton`, no SwiftUI `Button`): Accept and Decline of a request, Compare Emoji, They Match, They Don't Match, Yes, They Saw It and the three Cancels the other side sees refuse; Scan Their Code, Try Again (this account's own devices) and Done take it"),
         "SecurityEncryptionCard.swift": (3, 1, "the card's action button (set up, reset) refuses; Export Keys… and Import Keys… ask for a file first"),
         "SecurityInputSheetView.swift": (4, 2, "Confirm and Reset Without Key refuse; Not Now and Choose File… take it"),
-        "SessionsView.swift": (8, 2, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled"),
+        "SessionsView.swift": (9, 2, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did"),
         "SettingsPreferences.swift": (1, 0, "Try Again reads the preferences again"),
         "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
         "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),

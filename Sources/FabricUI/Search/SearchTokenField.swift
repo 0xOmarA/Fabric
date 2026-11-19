@@ -360,11 +360,17 @@ package final class SearchTokenField: BandSearchField {
         (currentEditor() as? NSTextView)?.string ?? stringValue
     }
 
-    /// The field's value; setting it draws the tokens of the new text.
+    /// The field's value; setting it draws the tokens of the new text and keeps the editor's selection where it fits.
     override package var stringValue: String {
         get { super.stringValue }
         set {
+            let selection = (currentEditor() as? NSTextView)?.selectedRange()
             super.stringValue = newValue
+            if let selection, selection.location != NSNotFound, currentEditor() === editor {
+                let length = editor.tokenStorage.length
+                let start = min(selection.location, length)
+                editor.setSelectedRange(NSRange(location: start, length: min(selection.length, length - start)))
+            }
             refreshTokens()
         }
     }

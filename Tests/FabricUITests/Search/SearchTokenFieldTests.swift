@@ -376,16 +376,20 @@ struct SearchTokenFieldTests {
     @Test func aValueSetWhileTheFieldIsEditedIsDrawnAtOnce() throws {
         // Arrange
         let (field, editor, window) = try Self.editing("budget")
+        let caret = NSRange(location: 6, length: 0)
+        editor.setSelectedRange(caret)
 
         // Act
         field.stringValue = "from:@ava budget in:#design"
         let text = editor.string
+        let selection = editor.selectedRange()
         let drawn = Self.allDrawn(field)
         let seen = Self.drawn(field).map(\.seen)
         window.close()
 
         // Assert
         #expect(text == "from:@ava budget in:#design")
+        #expect(selection == caret)
         #expect(field.tokens.map(\.kind) == [.person, .conversation])
         #expect(drawn, "\(seen)")
     }
@@ -478,30 +482,33 @@ struct SearchTokenFieldTests {
         #expect(differing * 100 <= compared, "\(differing) of \(compared) pixels differ between idle and editing")
     }
 
+    /// A band laid out in a deferred window.
+    static func band(_ field: BandSearchField) -> (ToolbarBandView, NSWindow) {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.colorSpace = .sRGB
+        let band = ToolbarBandView(searchField: field)
+        band.frame = CGRect(x: 0, y: 100, width: 1_440, height: 28)
+        window.contentView?.addSubview(band)
+        band.contentLeading = 332
+        band.windowWidth = 1_440
+        band.layoutSubtreeIfNeeded()
+        return (band, window)
+    }
+
     /// Tried, not assumed: the band, built with the token field (`ToolbarBandView(searchField:)`), places it exactly where
     /// it places its own field, edits with the token field's editor where its own editor sits, and draws the tokens.
     @Test func dropsIntoTheToolbarBand() throws {
         // Arrange
-        func band(_ field: BandSearchField) -> (ToolbarBandView, NSWindow) {
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            window.colorSpace = .sRGB
-            let band = ToolbarBandView(searchField: field)
-            band.frame = CGRect(x: 0, y: 100, width: 1_440, height: 28)
-            window.contentView?.addSubview(band)
-            band.contentLeading = 332
-            band.windowWidth = 1_440
-            band.layoutSubtreeIfNeeded()
-            return (band, window)
-        }
         let token = SearchTokenField()
         token.tokenizer = Self.standIn
-        let (tokenBand, tokenWindow) = band(token)
-        let (plainBand, plainWindow) = band(BandSearchField())
+        let (tokenBand, tokenWindow) = Self.band(token)
+        let (plainBand, plainWindow) = Self.band(BandSearchField())
 
         // Act
         for (each, window) in [(tokenBand, tokenWindow), (plainBand, plainWindow)] {
             window.makeFirstResponder(each.searchField)
+            each.searchField.currentEditor()?.selectedRange = NSRange(location: 0, length: 0)
             each.searchField.stringValue = "budget from:@ava"
         }
         let editors = [tokenBand, plainBand].map { $0.searchField.currentEditor() }

@@ -239,12 +239,12 @@ extension CapabilityApp {
     /// Settles with the server until `done` holds, moving the clock to its next deadline whenever the app rests short of
     /// it, at most `patience` in all, and records each step on `clock`; the virtual time it moved, or nil when `done`
     /// still does not hold after `patience` or with no deadline left.
-    func advanceUntil(_ patience: Duration, clock: WallVirtual, until done: () async -> Bool) async throws -> Duration? {
+    func advanceUntil(_ patience: Duration, clock: WallVirtual, until done: () async throws -> Bool) async throws -> Duration? {
         var passed = Duration.zero
         while true {
             try await server.timeline.settle()
             clock.checkpoint()
-            if await done() {
+            if try await done() {
                 return passed
             }
             guard let next = time.nextDeadline, passed + next.after <= patience else {

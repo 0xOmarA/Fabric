@@ -27,10 +27,10 @@ package struct OutgoingMediaRecords: Sendable {
         self.staging = staging
     }
 
-    /// The staged ciphertext uploaded to `uri`: known while its hold lasts and the file exists, confirmed absent
-    /// when no send of this device uploaded to `uri` or the file was released, unavailable when the store
-    /// cannot answer.
-    package func stagedFile(for uri: MxcUri) async -> Knowledge<StagedUpload> {
+    /// The staged ciphertext uploaded to `uri` and how it went up: known while its hold lasts and the file exists,
+    /// confirmed absent when no send of this device uploaded to `uri` or the file was released, unavailable when the
+    /// store cannot answer.
+    package func stagedFile(for uri: MxcUri) async -> Knowledge<HeldUpload> {
         let lookup: IntentPayloadLookup<StagedMediaPayload>
         do {
             lookup = try await readers.read { snapshot throws(StoreFailure) -> IntentPayloadLookup<StagedMediaPayload> in
@@ -49,17 +49,25 @@ package struct OutgoingMediaRecords: Sendable {
         else {
             return .confirmedAbsent
         }
-        return .known(hold.staged)
+        return .known(HeldUpload(staged: hold.staged, mode: hold.mode))
     }
 
     /// The media repository holds the bytes of `uri` now: the staged copy is deleted, which ends its hold at the
     /// next outgoing change (the hold's observation sees the file gone).
     package func markImported(_ uri: MxcUri) async {
-        guard case .known(let staged) = await stagedFile(for: uri) else {
+        guard case .known(let held) = await stagedFile(for: uri) else {
             return
         }
-        try? FileManager.default.removeItem(at: staged.url(in: staging))
+        try? FileManager.default.removeItem(at: held.staged.url(in: staging))
     }
+}
+
+/// One file this device uploaded whose staged ciphertext is still held.
+package struct HeldUpload: Sendable, Equatable {
+    /// The staged ciphertext.
+    package let staged: StagedUpload
+    /// How it went up; nil for a hold an older build wrote.
+    package let mode: UploadMode?
 }
 
 /// The live intent holding an idempotency key (`intent_live_key`).

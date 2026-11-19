@@ -8,11 +8,9 @@ import FabricTestScratchTesting
 import FabricTestTime
 import Testing
 
-/// The bound on a catch-up message held for its sender's device list (PN 1.7.6), through `LedgerDeadlines` on a manual
-/// time source over the production composition: carol's key arrives over Olm from a device the store does not hold while
-/// her list waits for a query that nothing answers, and her two-hour-old message is then placed by a catch-up response
-/// and decrypted in the same commit. Its ranking grants it an individual present, which waits for the list; the timer's
-/// 30 s context grace posts it with the sentence, and carol's settled list posts it with its text before the grace.
+/// Catch-up grants for a decryptable message through the production notification ledger and its manual-clock deadlines.
+/// A listed device can notify immediately without a cross-signing signature. A pending device-list query can delay the
+/// grant until its answer or the 30 s context deadline. The notification includes the message text in each case.
 @Suite(.scratchDirectory)
 struct HeldCatchUpGrantDeadlineTests {
     /// The room.
@@ -24,30 +22,59 @@ struct HeldCatchUpGrantDeadlineTests {
     /// The message.
     static let event = try! EventId("$caughtUp:fabric.test")
 
-    /// Joins the room, follows carol's list (never queried), delivers her session's key from a device the store does
-    /// not hold and places her two-hour-old message in a catch-up response that decrypts it, with the timer running;
-    /// returns that device's secrets.
-    static func holdCatchUpMessage(_ unit: ComposedAccountUnit, time: ManualTimeSource) async throws -> OlmAccountSecrets {
+    /// Places and decrypts carol's two-hour-old message in a catch-up response. When requested, settles her list
+    /// first with a cross-signing identity and a phone she has not signed. Returns the phone's secrets.
+    static func placeCatchUpMessage(_ unit: ComposedAccountUnit, time: ManualTimeSource, listSettled: Bool = false) async throws -> OlmAccountSecrets {
         try await unit.join(room, members: [carol, dave])
         try await unit.track(carol)
         let secrets = try OlmAccountSecrets.generate()
+        let phone = try DeviceId("CAROLPHONE")
+        let curve = secrets.identityKey.publicKey
+        let signing = secrets.signingKey.publicKey
+        let evidence: SenderEvidence
+        if listSettled {
+            try await unit.applyDeviceList(of: carol, devices: [phone: secrets])
+            let identity = try UnitCrossSigning.create(for: carol)
+            let unsigned = try identity.deviceKeys(phone, secrets: secrets, crossSigned: false)
+            try await unit.write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in try identity.install([unsigned], in: &txn) }
+            evidence = .device(phone, curve25519: curve, ed25519: signing)
+        } else {
+            evidence = .pendingDevice(curve25519: curve, claimedEd25519: signing)
+        }
         var session = try Megolm.newOutbound()
-        try await unit.deliver(
-            session, in: room, creator: carol, curve: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey,
-            evidence: .pendingDevice(curve25519: secrets.identityKey.publicKey, claimedEd25519: secrets.signingKey.publicKey))
+        try await unit.deliver(session, in: room, creator: carol, curve: curve, ed25519: signing, evidence: evidence)
         try await unit.placeEncrypted(event.rawValue, body: "secret plans", from: carol, in: room, session: &session, age: 2 * 60 * 60 * 1_000)
         await time.settle()
         return secrets
     }
 
-    /// The held message is posted 30 s of awake time after its catch-up response, and not a second sooner, with the
-    /// sentence carol's pending list still gives.
-    @Test func heldCatchUpMessageIsPostedWhenItsGraceExpires() async throws {
+    /// A catch-up grant from a listed unsigned device posts the full text with no device-list hold.
+    @Test func catchUpMessageFromAnUnsignedDevicePostsImmediately() async throws {
         // Arrange
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
-        _ = try await Self.holdCatchUpMessage(unit, time: time)
+
+        // Act
+        _ = try await Self.placeCatchUpMessage(unit, time: time, listSettled: true)
+        let afterResponse = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
+        await time.advance(by: LedgerDeadlines.contextGrace)
+        let afterGrace = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
+        await HeldPlaceholderUpdateDeadlineTests.stop(timer)
+        await unit.release()
+
+        // Assert
+        #expect(afterResponse == ["message: secret plans"])
+        #expect(afterGrace == ["message: secret plans"])
+    }
+
+    /// When the device-list answer never arrives, the message posts with its full text at the context deadline.
+    @Test func catchUpMessagePostsItsTextWhenTheDeviceQueryGraceExpires() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await ComposedAccountUnit.make()
+        let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
+        _ = try await Self.placeCatchUpMessage(unit, time: time)
         let afterResponse = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
 
         // Act
@@ -61,7 +88,7 @@ struct HeldCatchUpGrantDeadlineTests {
         // Assert
         #expect(afterResponse == [])
         #expect(shortOfTheGrace == [])
-        #expect(kinds == ["unverified device"])
+        #expect(kinds == ["message: secret plans"])
     }
 
     /// carol's list arrives before the grace, naming the device and no cross-signing identity: the held message is
@@ -71,7 +98,8 @@ struct HeldCatchUpGrantDeadlineTests {
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
-        let secrets = try await Self.holdCatchUpMessage(unit, time: time)
+        let secrets = try await Self.placeCatchUpMessage(unit, time: time)
+        let beforeList = try await HeldPlaceholderUpdateDeadlineTests.kinds(unit)
 
         // Act
         try await unit.applyDeviceList(of: Self.carol, devices: [try DeviceId("CAROLPHONE"): secrets])
@@ -83,6 +111,7 @@ struct HeldCatchUpGrantDeadlineTests {
         await unit.release()
 
         // Assert
+        #expect(beforeList.isEmpty)
         #expect(afterList == ["message: secret plans"])
         #expect(kinds == ["message: secret plans"])
     }
@@ -95,7 +124,7 @@ struct HeldCatchUpGrantDeadlineTests {
         let time = ManualTimeSource()
         let unit = try await ComposedAccountUnit.make()
         let timer = HeldPlaceholderUpdateDeadlineTests.start(unit, time: time)
-        let secrets = try await Self.holdCatchUpMessage(unit, time: time)
+        let secrets = try await Self.placeCatchUpMessage(unit, time: time)
         await HeldPlaceholderUpdateDeadlineTests.stop(timer)
         let pending = try await Self.measure(unit)
         try await unit.applyDeviceList(of: Self.carol, devices: [try DeviceId("CAROLPHONE"): secrets])

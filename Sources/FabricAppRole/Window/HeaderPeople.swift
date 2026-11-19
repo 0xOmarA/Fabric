@@ -97,7 +97,9 @@ final class HeaderAvatarImages {
     /// The pictures decoded so far.
     private(set) var images: [MxcUri: CGImage] = [:]
     /// The subscriptions, by picture.
-    private var tokens: [MxcUri: MediaInterestToken] = [:]
+    private var subscriptions: [MxcUri: Subscription] = [:]
+    /// Distinguishes successive requests for the same URI.
+    private var nextRequest: UInt64 = 0
     /// The source subscribed from: the shown account's.
     private weak var source: (any RoomAvatarImages)?
     /// Called after a picture was delivered.
@@ -109,32 +111,50 @@ final class HeaderAvatarImages {
     /// subscriptions it would end, and every picture still wanted is subscribed again from the new source.
     func want(_ wanted: Set<MxcUri>, from source: any RoomAvatarImages) {
         if self.source !== source {
-            if let current = self.source {
-                release(Set(tokens.keys), from: current)
-            }
-            tokens = [:]
-            images = [:]
+            clear()
         }
         self.source = source
-        release(Set(tokens.keys).subtracting(wanted), from: source)
-        for uri in wanted where tokens[uri] == nil {
-            tokens[uri] = source.subscribe(uri, pixels: Self.pixels) { [weak self] image in
-                guard let self, self.tokens[uri] != nil else {
+        release(Set(subscriptions.keys).subtracting(wanted), from: source)
+        for uri in wanted where subscriptions[uri] == nil {
+            images[uri] = source.keptPhoto(uri)
+            nextRequest &+= 1
+            let request = nextRequest
+            let token = source.subscribe(uri, pixels: Self.pixels) { [weak self] image in
+                guard let self, self.subscriptions[uri]?.request == request else {
                     return
                 }
                 self.images[uri] = image
                 self.delivered()
             }
+            subscriptions[uri] = Subscription(token: token, request: request)
         }
+    }
+
+    /// Gives back all subscriptions and drops the pictures that belonged to them.
+    func clear() {
+        if let source {
+            release(Set(subscriptions.keys), from: source)
+        }
+        subscriptions = [:]
+        images = [:]
+        source = nil
     }
 
     /// Releases `uris` from `source`.
     private func release(_ uris: Set<MxcUri>, from source: any RoomAvatarImages) {
         for uri in uris {
-            if let token = tokens.removeValue(forKey: uri) {
-                source.release(token)
+            if let subscription = subscriptions.removeValue(forKey: uri) {
+                source.release(subscription.token)
             }
             images[uri] = nil
         }
+    }
+
+    /// A photo request and its token in the account's source.
+    private struct Subscription {
+        /// The token to give back to the source.
+        let token: MediaInterestToken
+        /// The request number a delivery must match.
+        let request: UInt64
     }
 }
