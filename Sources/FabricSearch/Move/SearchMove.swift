@@ -8,10 +8,12 @@ package import FabricStore
 ///
 /// A step is one of:
 /// - the first transaction on a new file: a `move_conversation` row for every conversation that holds events, listed
-///   with one index seek per conversation;
+///   with one index seek per conversation, with its walk events counted (`to_move`, one range of `event_room_type` per
+///   type) and the walk's start, one past the newest event of that snapshot (S0), so the walk never takes what came
+///   after S0 (the live path's);
 /// - one batch of `batchSize` events of one conversation, read in one store snapshot and handed to the writer, which
 ///   writes their records with the conversation's position in one search-file transaction;
-/// - nothing, once every row is done (the store's `moved` follows the file's checkpoint, the writer's part).
+/// - once every row is done, checkpoint the finish and record the file's salt in the store.
 ///
 /// The step reads the move's state from the file each time, so a quit, a crash or a handover between steps continues
 /// where the file says, and a new file (a new salt) starts again from its first transaction.
@@ -45,25 +47,26 @@ package struct SearchMove: Sendable {
             return .finished
         }
         guard state.begun else {
-            let (conversations, uses) = try await readers.read { snapshot throws(StoreFailure) in
-                (try Self.conversations(in: snapshot), try Self.openings(in: snapshot))
+            let (starts, uses) = try await readers.read { snapshot throws(StoreFailure) in
+                (try Self.starts(in: snapshot), try Self.openings(in: snapshot))
             }.value
-            try await writer.beginMove(conversations, uses: uses)
-            return .begun(conversations: conversations.count)
+            try await writer.beginMove(starts, uses: uses)
+            return .begun(conversations: starts.count)
         }
         let pending = state.conversations.filter { !$0.value.done }
+        if pending.isEmpty {
+            return try await writer.finishMove() ? .finished : .waitingForCheckpoint
+        }
         let next: RoomId?
         if let open = first.first(where: { pending[$0] != nil }) {
             next = open
-        } else if let started = pending.filter({ $0.value.below != nil }).keys.min(by: { $0.rawValue < $1.rawValue }) {
+        } else if let started = pending.filter({ $0.value.started }).keys.min(by: { $0.rawValue < $1.rawValue }) {
             next = started
-        } else if !pending.isEmpty {
-            next = try await readers.read { snapshot throws(StoreFailure) in try Self.firstInOrder(Set(pending.keys), in: snapshot) }.value
         } else {
-            next = nil
+            next = try await readers.read { snapshot throws(StoreFailure) in try Self.firstInOrder(Set(pending.keys), in: snapshot) }.value
         }
         guard let conversation = next, let progress = pending[conversation] else {
-            return .finished
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "no conversation chosen for a pending search move"))
         }
         let me = me
         let batch = try await readers.read { snapshot throws(StoreFailure) in
@@ -73,23 +76,27 @@ package struct SearchMove: Sendable {
         return .walked(batch, work)
     }
 
-    /// Every conversation that holds events (the move's starting set), in room-number order, with its searchable
-    /// events counted: one seek to find each conversation, one range count per searchable type.
-    static func conversations(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SearchMoveStart] {
-        var rooms: [SearchMoveStart] = []
+    /// Every conversation that holds events, in room-number order, with its walk events below the snapshot's bound
+    /// (one past its newest event) counted as the walk reads them.
+    static func starts(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SearchMoveStart] {
+        guard let newest = try snapshot.query(MoveNewestEventQuery.newest, NoBindings()).first?.event,
+            let below = try? EventNid(newest + 1)
+        else {
+            return []
+        }
+        var starts: [SearchMoveStart] = []
         var after: Int64 = 0
         while let room = try snapshot.query(MoveNextConversationQuery.after, after).first {
             after = room.value
-            guard case .interned(let id) = try snapshot.identifier(of: room) else {
-                continue
+            if case .interned(let id) = try snapshot.identifier(of: room) {
+                var toMove: Int64 = 0
+                for type in MoveWalkQuery.types {
+                    toMove += try snapshot.query(MoveCountQuery.below, Parameters(room, type, below.value)).first ?? 0
+                }
+                starts.append(SearchMoveStart(room: id, toMove: Int(toMove), below: below))
             }
-            var count: Int64 = 0
-            for type in MoveWalkQuery.types {
-                count += try snapshot.query(MoveCountQuery.of, Parameters(room, type)).first ?? 0
-            }
-            rooms.append(SearchMoveStart(conversation: id, toMove: Int(count)))
         }
-        return rooms
+        return starts
     }
 
     /// The person's openings the store holds (`room_opened`, DC 16): the use facts R7 starts from.
@@ -186,7 +193,9 @@ package enum SearchMoveStep: Sendable, Equatable {
     case begun(conversations: Int)
     /// One batch of one conversation.
     case walked(SearchMoveBatch, SearchMoveBatchWork)
-    /// Nothing left to move in this file.
+    /// The walk ended. Another step must confirm the checkpoint or record the current file's salt.
+    case waitingForCheckpoint
+    /// The store records this file's move as complete.
     case finished
 }
 

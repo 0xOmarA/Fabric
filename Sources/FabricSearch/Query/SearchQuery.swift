@@ -107,6 +107,16 @@ package struct SearchHit: Sendable, Equatable {
     package let kind: SearchHitKind
     /// What the surface emphasises in `text`.
     package let emphasis: SearchEmphasis
+
+    /// A hit of these facts.
+    package init(event: EventId, room: RoomId, key: SearchDocKey, text: UserText, kind: SearchHitKind, emphasis: SearchEmphasis) {
+        self.event = event
+        self.room = room
+        self.key = key
+        self.text = text
+        self.kind = kind
+        self.emphasis = emphasis
+    }
 }
 
 /// What a search result's event is (DC 14.9; `search.md`: the server searches `content.body` of `m.room.message`,
@@ -214,5 +224,41 @@ package enum SearchCoverageReading {
     /// The coverage of each of `rooms`, as a page reports it.
     package static func coverage(of rooms: SearchRooms, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId: SearchCoverage] {
         try SearchRepository.coverage(of: .rooms(rooms), in: snapshot)
+    }
+
+    /// The coverage report of `scope` as `visible` lets the asker see it, from the store's own facts per conversation
+    /// (how far its history reaches, messages waiting for keys, messages never searchable), with the search file's
+    /// `preparing` figure when the file answers while it is still built: what any engine answering from this store can
+    /// truthfully say (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
+    package static func report(
+        of scope: SearchScope, visible: SearchVisibility, preparing: SearchPreparing?, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> SearchCoverageReport {
+        var coverage = try SearchRepository.coverage(of: scope, in: snapshot)
+        if case .only(let seen) = visible {
+            coverage = coverage.filter { seen.contains($0.key) }
+        }
+        let report = BlindIndexPager.report(coverage)
+        return SearchCoverageReport(searched: report.searched, incomplete: report.incomplete, preparing: preparing)
+    }
+
+    /// The conversations among `rooms` (every conversation when nil) with a coverage gap: a message eviction took
+    /// before its text reached the search file (`search_kept` `notInFile`). The gate never counts such a conversation
+    /// as covered by the file (search-spec-proposal.md#the-search-engine-contract). One seek per room, or one statement for every conversation.
+    package static func gaps(among rooms: [RoomId]?, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<RoomId> {
+        var gaps: Set<RoomId> = []
+        guard let rooms else {
+            for room in try SearchKeptRows.gapRooms(in: snapshot) {
+                if case .interned(let id) = try snapshot.identifier(of: room) {
+                    gaps.insert(id)
+                }
+            }
+            return gaps
+        }
+        for room in rooms {
+            if case .interned(let nid) = try snapshot.lookup(room), try SearchKeptRows.hasGap(nid, in: snapshot) {
+                gaps.insert(room)
+            }
+        }
+        return gaps
     }
 }

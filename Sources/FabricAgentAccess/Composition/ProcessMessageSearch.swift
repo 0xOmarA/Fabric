@@ -49,8 +49,11 @@ struct ProcessMessageSearch: MessageSearchSource {
 
     /// The directory resolver over the conversations `conversations` shows.
     func resolver(conversations: SearchConversations) -> any SearchValueResolver {
+        /// Every conversation when the grant hides none, otherwise exactly those it shows.
         let visibility: ConversationVisibility = conversations.hidden.isEmpty ? .everyConversation : .only(Set(conversations.shown.keys))
+        /// The process's clocks, for the directories' order by use.
         let time = access.time
+        /// The directories, shown only `visibility`.
         let directories = DirectoryValueResolver(
             readers: scope.readers, account: user, damage: damage, use: NoSearchUse(), visibility: visibility,
             now: { Date(timeIntervalSince1970: Double(time.mac.now().milliseconds) / 1_000) })

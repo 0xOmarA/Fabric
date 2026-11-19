@@ -1465,6 +1465,14 @@ CREATE TABLE search_state (               -- SearchStateKey -> value; a missing 
                                           --   it, compared at every open: a mismatch rebuilds the search file
 ```
 
+The rule behind both (the lead's, 2026-11-17): an ordinary power cut is repaired from the outbox, never answered with a
+rebuild. A rebuild reads the store, and for a message eviction removed the search record is the only copy of its text,
+so a rebuild loses every evicted message's record. Hence the store raises its `appliedCommit` only up to the search
+file's `checkpointedCommit` (the writer's `SearchFileStage`), so a power cut that takes the search file's last commits
+never leaves the file behind the store's copy; the mismatch that rebuilds is only a file or page put back from an older
+copy, or a store older than its search file. `SearchFilePowerLossTests` cuts the power at every durable instant of
+messages stored, drained and checkpointed and finds, after every restart, no record missing and no rebuild.
+
 **The store is the authority for every search result** (the lead's decision of 2026-11-17). A result never shows text the
 store knows was deleted or replaced, nor a message the person may no longer read, also for a message evicted from the
 store, when the writer missed an update, and when the search file is older than the store. The event row vouches for
@@ -1477,7 +1485,7 @@ a message the store holds; `search_kept` vouches for a searchable message whose 
 | History is stored as search records without its events (no path does this today; part D's history fetch places pages with their events) | the writer's batch path, once such a path exists | inserted per record, with the record's version, `current` | one store transaction per chunk holding its `search_kept` rows and its outbox rows (about 1,000 small inserts), committed before the search file's chunk, so a lost search commit is redone |
 | A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`), whether or not sync marks `redactions` at the evicted event; the writer's removal by `event_id` in the outbox takes the record out of the search file | the transaction that records the redaction |
 | The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
-| An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
+| An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text into the original's record under that version (the drain, from the edit's outbox row), then `current` (`SearchFileStage`, `SearchKeptRows.confirm`, once that row is durable in the search file) | the transaction that stores the edit; the confirmation in the first store transaction after the search file's checkpoint |
 | The event is stored again (a back-fill brings it back) | the search projection, as it writes the event's new document | deleted: the event row vouches again | the transaction that stores the event |
 | Sign-out | the store is deleted | gone with the store | |
 
@@ -1506,8 +1514,10 @@ Why not permanent outbox rows instead (decision 2b of 2026-11-17, on the writer'
 versioned outbox row per message forever costs about 100 bytes a message, with the event and room IDs in clear, about
 100 MB per million messages, for every message and not only evicted ones. It would buy no rebuild either: outbox rows
 carry identifiers, not text. A rebuild of the search file reads the store's events. A record whose event is gone lives
-only in the search file, so a lost search file loses it; the writer's rebuild must then delete the `search_kept` rows
-it cannot match to a record (not built yet: until it is, such rows only cost their 45 bytes, as no record cites them).
+only in the search file, so a lost search file loses it; the writer's rebuild then deletes the `search_kept` rows it
+cannot match to a record (`SearchKeptReconciliation`: conversation by conversation through `search_kept_room`, a
+bounded chunk of keys per store transaction, a row kept when the rebuilt file holds a record of its key; with a fresh
+empty file every row goes).
 
 Upgrading `search` from an older version, one step per transaction, the catalog's version written with each step (a
 store stopped between steps resumes at the next one):
@@ -1541,11 +1551,15 @@ most used through an index on the newest opening, limited to the last 90 days, b
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
 recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on) and
 `move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's starting set and its progress, one row per conversation the store
-held when the move started, all written in the move's first transaction on a new file with the number of documents
-each has to move; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
-its walk continues below and the documents moved; `done` is 0 until the walk finds nothing below its position, and
-then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
-conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
+held when the move started, all written in the move's first transaction on a new file with the walk's start, one past
+the newest event of that snapshot, as `below_event` (what arrives later is the live path's) and its walk events below
+it as `to_move`; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
+its walk continues below and the walk events handed over added to `moved`, which reaches `to_move` as the walk ends
+unless events were evicted or redacted meanwhile; `done` is 0 until the walk finds nothing below its position, and
+then the `search_meta.moveBatch` of the batch that found it. Once every row is done, the move requests a passive
+checkpoint if needed and records the current file's salt in the account store once `checkpointedMoveBatch` reaches the
+last batch. A reader that pins the log leaves the finish for another step. A relaunch can finish from the committed
+rows. The per-conversation gate reads `done > 0`. A
 conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
 and never holds a scope back; "Still preparing search: N%" is the documents moved over the documents to move, both in
 the file. A new file starts with it empty; in version 1's creation because no build given out, build 11 included, has
@@ -3757,6 +3771,7 @@ excluded) of display types: `m.room.message`, `m.room.encrypted`, `m.sticker`,
 | Hidden or state events newer than the candidate | Ignored. |
 | `m.server_notice` message in a room without the `m.server_notice` tag (9.9), clear or decrypted | Not a candidate, so the previous candidate stays; an edit into one is ignored (the candidate shows its own content). A write of the room's `m.tag` finds the pointer again by the bounded scan from the newest item, in the same transaction (CR-W7-15). |
 | Candidate sent by a user in `ignored_user` (not a state event: a message, an encrypted event, a sticker, a poll, a call invite) | Not a candidate, so the previous candidate stays; an ignored user's state candidates (an invite they sent) still qualify, as the spec keeps state visible. Ignoring or unignoring finds the pointer again by the bounded scan from the newest item, in the same transaction that wrote `m.ignored_user_list`, for every room that write marks: the rooms where the user holds any membership in a joined room, the rooms whose stored preview is the user's event and the rooms where the user has a placed main-sequence event newer than the stored pointer (any, when the room has no pointer; read from the items after each pointer), as well as the invites, DMs and shared rooms 9.9 lists (CR-W12-83). |
+| Candidate the room's activity line choices hide (`app.fabric.activity_lines`, account's and room's, as stored from sync; DESIGN 3.8.8.7): joins-and-leaves activity such as another user's invite or the account's own join or voluntary leave, or a message, sticker, poll or call invite whose content does not decode while unsupported events are hidden | The previous eligible candidate stays. Incoming invitations and moderation notices about the account stay eligible. A write of the room's document, or of the account's that changes either kind (it marks every summarised room), finds the pointer again by the bounded scan from the newest item, in the same transaction. |
 
 The preview text is produced by FabricRichText's plain-text projection with
 reply fallbacks stripped, truncated to 200 characters, and sealed for
@@ -3767,7 +3782,7 @@ newly placed event replaces it only when it is a candidate type newer than the
 pointer (O(1)); a hidden or state event never triggers a scan. Only when the
 pointed-to event stops qualifying (redacted, an edit makes it hidden, it
 decrypts to a hidden type) does `apply` scan backwards from it, and only when
-the commit wrote the room's `m.tag` or the account's `m.ignored_user_list` does
+the commit wrote the room's `m.tag`, the account's `m.ignored_user_list` or an `app.fabric.activity_lines` does
 it scan from the newest item, at most 200 items; if none qualifies within the bound, `latest_kind` becomes `none` with
 `preview_state = none` and a `latestEventScan` job mark finds the candidate in
 chunks.
@@ -4614,10 +4629,33 @@ How far back a room is searched (search spec C4, C6) is read apart from the coun
 `SearchedHistoryReading.of(rooms, in:)` (FabricSearch, `Index/SearchedHistory.swift`): `all(.roomStart)` or
 `all(.visibilityLimit)` when the main timeline has no gap and that boundary is on top; `back(to:)` the origin time of
 the first event above the newest gap of the main timeline, since search covers exactly the stored events and nothing
-between that event and the live end is missing; `nothing` when no event lies above the newest gap or the room has no
-main timeline. Three index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
-`timeline_item_gap`, the first event item above it by the item's primary key), whatever the room's history; the
-joins are `CROSS JOIN` because SQLite's own plan walked every item above the gap.
+between that event and the live end is missing; `notDownloaded(back:)` the same instant when the oldest event the main
+timeline holds arrived by `/sync` (`event.first_arrival` 1 to 3: live, catch-up, the sign-in snapshot), so nothing older
+was ever paged in (spec C4's "History not downloaded"); `nothing` when no event lies above the newest gap or the room
+has no main timeline. Four index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
+`timeline_item_gap`, the first event item above it and the sequence's oldest event item, both by the item's primary
+key), whatever the room's history; the joins are `CROSS JOIN` because SQLite's own plan walked every item above the
+gap.
+
+The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is off in
+every production build (`HistoryFetchChoice.shipped`, read once at launch into `RuntimeEnvironment.historyFetch`; a
+suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no fetch task and no timer. On,
+it pages every joined room's main timeline back to its start or visibility limit, in the app only, through the lease's own
+`PaginationController` (`PaginationDemand.historyFetch(room)`: one page of 250 events into the newest gap of main at
+request priority `maintenance`, purpose `searchBackfill`), so each page is placed, decrypted and indexed as a scroll's
+page is. It keeps nothing on disk: its plan is the stored gaps (`HistoryFetchCandidates`: joined rooms whose newest main gap
+is neither `unavailable` nor left by eviction, whose events were stored once and stay searchable through `search_kept`),
+so it resumes after a quit or a crash at the next uncommitted page. Order
+(`HistoryFetchOrder`): rooms asked for first, then age bands of 30 days, 180 days and two years (every room to a band's
+horizon before any goes further), by the newest opening (`room_opened`) within a band, and beyond the last band the
+room covered least far back first. One request at a time; before each page it waits until none of the account's own
+requests of priority `visible` or `userInitiated`, nor a `/sync` waiting at admission, is in the coordinator
+(`RequestCoordinator.untilForegroundQuiet`); at most four page starts a second on mains, two on battery or an
+unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the app's reading,
+`SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at two a second); a 429 holds the page at admission for the server's whole
+`retry_after` (`RateLimitGate`). A failed page backs its room off 30 s, doubling to an hour, and after six failures in a
+row the room waits for the next launch. The loop wakes on every commit and network recovery (the drain's wakeups);
+once no room has a gap it may page, it holds no timer.
 
 The table below is the code as built today: the interim of 2026-11-16 (the owner's two reports fixed with the engine
 as it is), which holds until the new engine replaces it with 14.5.0's meaning.
@@ -4669,9 +4707,10 @@ Message search comes from the process's engines instead (`RuntimeEnvironment.sea
 FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): one
 `AccountMessageSearch` per account, reporting to the same damage sink, behind
 which today's index and the search file both stand. Which one answers is the
-switch `SearchEngineChoice`, read once at launch by the app's and the agent's
-launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
-agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+choice read at launch by the app and the agent. Settings › Advanced keeps the
+choice in the bundle's user defaults. The search file is the default.
+A suite bundle's `FABRIC_SUITE_SEARCH_ENGINE` overrides the preference and
+is passed to that copy's agent job.
 `SearchSeamGuardTests` fails when a source outside the seam and the engines
 builds an engine or reads the switch.
 

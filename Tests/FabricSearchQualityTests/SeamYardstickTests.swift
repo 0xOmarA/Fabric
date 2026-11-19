@@ -15,11 +15,12 @@ struct SeamYardstickTests {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
         let direct = try await SharedRuns.today.value()
-        let engine = try await SeamSearch.make(corpus, engines: MessageSearchEngines(choice: .blindIndex))
+        let todays = try await TodaysSearch.make(corpus)
+        let engine = try SeamSearch.make(over: todays, engines: MessageSearchEngines(choice: .blindIndex))
 
         // Act
         let throughSeam = try await YardstickRun.measure(engine, on: corpus)
-        await engine.close()
+        await todays.close()
 
         // Assert
         #expect(Set(throughSeam.answers.keys) == Set(direct.answers.keys))
@@ -28,6 +29,7 @@ struct SeamYardstickTests {
                 return true
             }
             return seam.relevant != today.relevant || seam.newest != today.newest || seam.oldest != today.oldest
+                || seam.firstPageCoverage != today.firstPageCoverage
         }
         #expect(differing.isEmpty, "questions answered differently through the seam: \(differing.prefix(10))")
         #expect(!direct.answers.isEmpty)

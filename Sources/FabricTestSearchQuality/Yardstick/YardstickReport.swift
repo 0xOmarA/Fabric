@@ -6,6 +6,23 @@ package enum YardstickReport {
     /// The report of `run`, with `ceiling` (the truth's run) beside the scores when given.
     package static func markdown(_ run: YardstickRun, title: String, ceiling: YardstickRun? = nil) -> String {
         var lines = ["## \(title)", "", "Corpus: \(run.corpus.messages.count) messages, seed \(run.corpus.seed), \(run.corpus.queries.count) questions.", ""]
+        lines += [
+            "### In plain words", "", "What kind of search, the share of questions whose first result is the answer, and nDCG at 10 (1.00 is the truth).", "",
+            "| Kind of search | Questions | First result is the answer | nDCG at 10 | Exact sets |", "|---|---|---|---|---|",
+        ]
+        let byFamily = Dictionary(grouping: run.corpus.queries.filter(\.queryClass.isGraded), by: \.queryClass.family)
+        for family in QueryFamily.allCases {
+            guard let questions = byFamily[family] else { continue }
+            let scores = Scores(questions, in: run)
+            let exact = scores.exactSets.of == 0 ? "" : "\(scores.exactSets.right) of \(scores.exactSets.of)"
+            lines.append("| \(family.rawValue) | \(scores.questions) | \(percent(scores.successAtOne)) | \(format(scores.ndcgAtTen)) | \(exact) |")
+        }
+        let lost = run.lostToOneMissingWord()
+        lines += [
+            "", "Lost only because one word of the query is missing from the right message (R3): \(lost.count) of \(run.scores().questions) graded questions"
+                + (lost.isEmpty ? "." : ": " + lost.prefix(8).map { "`\($0.text)`" }.joined(separator: ", ") + (lost.count > 8 ? ", ..." : "") + "."),
+        ]
+        lines += ["", "### By class", ""]
         lines += ["| Class | Questions | Success at 1 | Precision at 5 | nDCG at 10 | MRR | Exact sets |", "|---|---|---|---|---|---|---|"]
         let byClass = run.scoresByClass()
         for (queryClass, scores) in byClass {
@@ -53,6 +70,11 @@ package enum YardstickReport {
     private static func row(_ name: String, _ scores: Scores) -> String {
         let exact = scores.exactSets.of == 0 ? "" : "\(scores.exactSets.right) of \(scores.exactSets.of)"
         return "| \(name) | \(scores.questions) | \(format(scores.successAtOne)) | \(format(scores.precisionAtFive)) | \(format(scores.ndcgAtTen)) | \(format(scores.reciprocalRank)) | \(exact) |"
+    }
+
+    /// A whole percentage.
+    private static func percent(_ value: Double) -> String {
+        "\(Int((value * 100).rounded()))%"
     }
 
     /// Two decimals.

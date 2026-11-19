@@ -12,6 +12,22 @@ import Testing
 /// read-only reader and a checkpoint connection; and its key derived from the account's sealing key.
 @Suite(.scratchDirectory)
 struct SealedPageConnectionsTests {
+    /// Foundation shortens paths like `/private/etc` to a symlink, as it did with the acceptance runner's
+    /// directory. Only resolve the parent path here. No database is opened or created.
+    @Test func searchPathsKeepTheCanonicalDirectory() {
+        // Arrange
+        let alias = URL(filePath: "/etc/search.sqlite")
+        let canonical = URL(filePath: "/private/etc/search.sqlite")
+
+        // Act
+        let resolvedAlias = SealedPageVFS.resolvedPath(alias)
+        let resolvedCanonical = SealedPageVFS.resolvedPath(canonical)
+
+        // Assert
+        #expect(resolvedAlias == "/private/etc/search.sqlite")
+        #expect(resolvedCanonical == "/private/etc/search.sqlite")
+    }
+
     /// DC 2.8.12, two connections. A writer, a read-only reader and a checkpoint connection share one file: the reader
     /// sees each commit once it is made, the checkpoint connection copies the log into the database file, and every
     /// page of both is sealed under the one registration. Fails on state kept per connection in the layer.

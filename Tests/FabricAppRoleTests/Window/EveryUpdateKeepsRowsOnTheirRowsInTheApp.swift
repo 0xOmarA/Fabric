@@ -2,29 +2,62 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
 /// The app's part of `EveryUpdateKeepsRowsOnTheirRows` (the owner's family of list faults made impossible to return):
-/// the updates only the production window gives, through its own store, history requests and sync over the scripted
-/// wire. In every frame while the change lands, the list keeps every row that was on screen where it was, rows in the
-/// list, and every row view on its row.
+/// the updates only the production window gives, through its own send queue, store, history requests and sync over the
+/// scripted wire. In every frame while the change lands, the list keeps every row that was on screen where it was, rows
+/// in the list, and every row view on its row.
 ///
-/// A page of older messages lands far above the screen, its newest from another person than the first message below
-/// it, so nothing below the page is noted again; and above a conversation shorter than its pane, which rests on its
+/// A message the person sends becomes the event the server gives it: its row appears on its way, and the event that comes
+/// back takes its place, whether the row keeps its name or a new row replaces it; the message shows exactly once in every
+/// frame. A page of older messages lands far above the screen, its newest from another person than the first message
+/// below it, so nothing below the page is noted again; and above a conversation shorter than its pane, which rests on its
 /// bottom and keeps its rows where they were as the page fills the space above them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     /// The conversation.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
+    /// Where a text is sent in it.
+    nonisolated static let sendPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.room.message/"
     /// The sync path.
     nonisolated static let syncPath = "/_matrix/client/v3/sync"
+    /// The event the server gives the sent message.
+    nonisolated static let sent = try! EventId("$sent:fabric.test")
+    /// Alice's message that arrives through the live stream before the send.
+    nonisolated static let warm = try! EventId("$warm:fabric.test")
+    /// The sync answer that brings it.
+    nonisolated static let warmAnswer =
+        #"{"next_batch":"s-warm","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$warm:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000190000,"content":{"msgtype":"m.text","body":"before the send"}}]}}}}}"#
+
+    /// In which order the server's answer to the send and the event through sync arrive.
+    enum Order: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        /// The answer, then the event: a quick server.
+        case answerFirst
+        /// The event through sync while the answer is still on its way.
+        case eventFirst
+        /// The answer, then the event through sync without the send's `transaction_id` (a server that leaves it off).
+        case answerFirstUnlinked
+        /// The event through sync without the send's `transaction_id` while the answer is still on its way.
+        case eventFirstUnlinked
+
+        /// Whether the synced event names the send's transaction.
+        var linked: Bool {
+            self == .answerFirst || self == .eventFirst
+        }
+
+        var testDescription: String { rawValue }
+    }
+
     /// The frames of the list while a change lands, against the rows on screen before it.
     @MainActor
     final class FrameLook {
@@ -38,6 +71,9 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         let counted: ((TimelineItem) -> Bool)?
         /// What went wrong, by frame.
         private(set) var frames: [[String]] = []
+        /// The rows the model gave twice in one read, each with where its copies came from: the window's read, or the
+        /// echoes the model adds after it.
+        private(set) var doubled: Set<String> = []
 
         /// Takes the rows on screen of `timeline` now, all but those `excluded` picks.
         init(_ window: NSWindow?, _ timeline: TimelineViewController, excluding excluded: (TimelineItem) -> Bool = { _ in false }, counting counted: ((TimelineItem) -> Bool)? = nil) {
@@ -75,6 +111,23 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
                 return abs(now.offset - place.offset) > 0.5 || abs(now.height - place.height) > 0.5 ? "\(row) from \(place.offset) to \(now.offset)" : nil
             }
             frames.append(faults)
+            noteDoubles()
+        }
+
+        /// Notes the rows the model gives twice now, and how many copies of each its window's read holds.
+        private func noteDoubles() {
+            guard let model = timeline.model else {
+                return
+            }
+            let window: [TimelineItem] =
+                switch model.content {
+                case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items
+                case .loading, .failed: []
+                }
+            let rows = model.rows
+            for id in Set(rows.map(\.id)) where rows.count(where: { $0.id == id }) > 1 {
+                doubled.insert("\(id): \(rows.count { $0.id == id }) in the model's rows, \(window.count { $0.id == id }) in its window's read")
+            }
         }
 
         /// The frames that went wrong, with their numbers.
@@ -106,6 +159,96 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
             }
         }
         return found
+    }
+
+    /// Whether `item` shows the sent message: its echo (sent under `transaction`) or its event.
+    static func showsSent(_ item: TimelineItem, transaction: TransactionId) -> Bool {
+        if TimelineViewController.shows(sent, item) {
+            return true
+        }
+        guard case .outgoing(let echo) = item.content else {
+            return false
+        }
+        return echo.transaction == transaction
+    }
+
+    /// The sync answer that brings the sent event back, linked to `transaction`, stamped by the server at `time` (its
+    /// milliseconds), as a server stamps a message it takes at once.
+    /// Without `linked`, the event carries no `transaction_id`, as a server that leaves it off syncs it back.
+    static func eventBack(_ transaction: TransactionId, body: String, at time: Int64, linked: Bool) -> String {
+        let unsigned = linked ? #","unsigned":{"transaction_id":"\#(transaction.rawValue)"}"# : ""
+        return #"{"next_batch":"s-sent","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[{"event_id":"\#(sent.rawValue)","type":"m.room.message","sender":"@me:fabric.test","origin_server_ts":\#(time),"content":{"msgtype":"m.text","body":"\#(body)"}\#(unsigned)}]}}}}}"#
+    }
+
+    /// The person sends a message at the end of a long conversation; the server's answer and the event through sync
+    /// arrive in `order`, and the frames from then until the send queue lets the item go keep every other row where it
+    /// was, the message once, rows in the list and every row view on its row.
+    ///
+    /// The live stream runs before the send, as it does in the app: the conversation is written before the app starts,
+    /// so the first batch the stream brings cannot be proven continuous with it and puts the line saying earlier
+    /// messages are hidden above itself (`MergeSite.ofSync`); the batch that brings the event back is then continuous,
+    /// as a running app's is. When the event comes first, the case waits for the model's read of the window to hold
+    /// it, since the list may show it as the send's own row until the answer arrives (a server that sends no
+    /// `transaction_id` is paired by the words).
+    @Test(arguments: Order.allCases)
+    func aSentMessageBecomingItsEventKeepsRowsOnTheirRows(_ order: Order) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 60)
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(Self.room)
+        let timeline = open.window.timeline
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.warmAnswer)
+        await open.scene.settle { timeline.displayed.last?.id == .item(.event(Self.warm)) }
+        let body = "on its way"
+        let send = SendRoomEventCommand(
+            room: Self.room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))]))
+        _ = try await open.session.surface.sends.submit(send, origin: .ui)
+        await open.scene.transport.waitForRequests(1, .put, prefix: Self.sendPrefix)
+        await open.scene.settle { timeline.displayed.last.map { Self.showsSent($0, transaction: send.transaction) } == true }
+        open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        let transaction = send.transaction
+        guard case .outgoing(let echo)? = timeline.displayed.last?.content, let stamp = echo.stamp?.instant.milliseconds else {
+            Issue.record("the message on its way has no time: \(String(describing: timeline.displayed.last))")
+            await open.close()
+            return
+        }
+        let frames = FrameLook(
+            open.window.window, timeline, excluding: { Self.showsSent($0, transaction: transaction) }, counting: { Self.showsSent($0, transaction: transaction) })
+        let echoes = open.session.surface.echoes
+
+        // Act
+        switch order {
+        case .answerFirst, .answerFirstUnlinked:
+            open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"\#(Self.sent.rawValue)"}"#)
+            await open.scene.settle(untilAsync: {
+                frames.look()
+                return (try? await echoes.echoes(in: Self.room))?.first?.phase == .sent(Self.sent)
+            })
+            open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.eventBack(send.transaction, body: body, at: stamp, linked: order.linked))
+        case .eventFirst, .eventFirstUnlinked:
+            open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.eventBack(send.transaction, body: body, at: stamp, linked: order.linked))
+            await open.scene.settle {
+                frames.look()
+                return (timeline.model?.content.items ?? []).contains { TimelineViewController.shows(Self.sent, $0) }
+            }
+            open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"\#(Self.sent.rawValue)"}"#)
+        }
+        await open.scene.settle(untilAsync: {
+            frames.look()
+            return (try? await echoes.echoes(in: Self.room))?.isEmpty == true && timeline.displayed.contains { TimelineViewController.shows(Self.sent, $0) }
+        })
+        frames.look()
+        let faults = frames.faults
+        let showsEvent = timeline.displayed.last.map { TimelineViewController.shows(Self.sent, $0) } == true
+        await open.close()
+
+        // Assert
+        #expect(frames.before.count > 5, "rows on screen above the sent message: \(frames.before.count)")
+        #expect(frames.frames.count > 2)
+        #expect(showsEvent)
+        #expect(faults.isEmpty, "\(faults.prefix(4))")
+        #expect(frames.doubled.isEmpty, "rows the model gave twice: \(frames.doubled.sorted())")
     }
 
     /// The room's `/messages`.

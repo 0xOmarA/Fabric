@@ -29,7 +29,7 @@ struct SearchCountsTests {
             Q.all(
                 Q.require(.term("budget", beginning: false)), Q.require(.term("draft", beginning: false), excluded: true),
                 Q.require(.time(notBefore: ReaderFixture.ago(days: 10), before: nil))))
-        let reader = SearchFileReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
         // Act
         let counts = try reader.counts(query)
@@ -56,7 +56,7 @@ struct SearchCountsTests {
             try fixture.add("plan only", daysAgo: 1)
         }
         let query = try fixture.engine(Q.words("budget"))
-        let reader = SearchFileReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
         // Act
         let under = try reader.total(query, upTo: 50)
@@ -72,7 +72,7 @@ struct SearchCountsTests {
     @Test func correctionsRefuseByName() throws {
         // Arrange
         let fixture = try ReaderFixture()
-        let reader = SearchFileReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
         // Act
         let result = Result { () throws(SearchReaderFailure) in try reader.corrections(of: UserText("bugdet")) }
