@@ -12,17 +12,28 @@ internal import os
 /// without a registry row. FabricRuntime adapts it to FabricAccount's `NotificationWiping`, so the journal never
 /// depends on FabricNotify.
 ///
+/// macOS lists an add some time after it completes (2.5 s under load, acceptance E8), and the owner that added it waits
+/// at most 1 s for the listing before it lets the account go (`PresentationReconciler.awaitListingBeforeWipe()`). So a
+/// wipe given a clock lists again `relistPauses` after its removal, in the background of the process that wiped (the
+/// journal goes on), and removes what of the account macOS listed late (N-4).
+///
 /// ```swift
-/// let wipe = NotificationWipe(presenter: presenter)
+/// let wipe = NotificationWipe(presenter: presenter, relistingOn: time)
 /// await wipe.removeDelivered(account: key)
 /// ```
 package struct NotificationWipe: Sendable {
     /// The presenter.
     private let presenter: any NotificationPresenter
+    /// The clock the later listings wait on; none lists only once.
+    private let later: TimeSource?
 
-    /// A wipe through `presenter`.
-    package init(presenter: any NotificationPresenter) {
+    /// The pauses before each later listing, one after the other: at 1 s and at 5 s after the removal.
+    package static let relistPauses: [Duration] = [.seconds(1), .seconds(4)]
+
+    /// A wipe through `presenter` that lists again on `later`'s continuous clock, or only once without one.
+    package init(presenter: any NotificationPresenter, relistingOn later: TimeSource? = nil) {
         self.presenter = presenter
+        self.later = later
     }
 
     /// Removes every delivered notification whose identifier carries `account`'s prefix; health notices
@@ -52,7 +63,32 @@ package struct NotificationWipe: Sendable {
             return .interrupted(removed: identifiers.count)
         }
         Log.notifications.notice("logout wipe removed \(identifiers.count, privacy: .public) notifications")
+        if let later {
+            relist(prefix: prefix, on: later)
+        }
         return .removed(identifiers.count)
+    }
+
+    /// Lists the delivered notifications again after each of `relistPauses` and removes those whose identifier carries
+    /// `prefix`, in a task of `time`'s activity that nothing waits on. A listing that cannot be read is left to the next.
+    private func relist(prefix: String, on time: TimeSource) {
+        let presenter = presenter
+        let clock = OpenedClock.continuous(of: time)
+        time.activity.root("notify.wipe.relist") {
+            for pause in Self.relistPauses {
+                guard (try? await clock.sleep(for: pause)) != nil else {
+                    return
+                }
+                guard let delivered = try? await presenter.delivered() else {
+                    continue
+                }
+                let late = delivered.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) }
+                if !late.isEmpty {
+                    await presenter.remove(late)
+                    Log.notifications.notice("logout wipe removed \(late.count, privacy: .public) notifications macOS listed late")
+                }
+            }
+        }
     }
 }
 

@@ -17,6 +17,7 @@ internal import FabricTestStore
 /// | `holdNextAuthorizationRead()` | a delay between the reconciler's store read and its payload read, with decisions committing in it |
 /// | `holdNextAdd()` | a slow add: decisions commit after the OS was given a revision and before the pass records it |
 /// | `failAdds(_:)`, `refuse(_:)`, `failListings(_:)` | presenter rejection and a long presenter failure |
+/// | `holdOffListing(_:)`, `list(_:)` | an add macOS lists some time after it completed; `awaitListing()` waits for it |
 /// | `listing: .codeIdentityBoundList` | a rebuilt app that lists nothing of the previous build (W0-6, other outcome) |
 /// | `center.afterAdd` (`afterAdd`, a crash point) | a process that dies, or an add that reports a failure, after the center recorded the add |
 ///
@@ -69,6 +70,8 @@ package actor RecordingPresenter: NotificationPresenter {
     /// Notifications the center holds that this presenter's listing leaves out, as macOS leaves out an add it has not
     /// finished processing.
     private var notListedYet: Set<NotificationIdentifier> = []
+    /// Callers of `awaitListing()` waiting for what the listing leaves out to be listed.
+    private var listingWaiters: [TrackedResumer<Void, Never>] = []
 
     /// A presenter over `center` adding as `build`, listing as `listing`.
     package init(center: SharedNotificationCenter, build: BuildStamp, label: String, listing: DeliveredListMode = .shared) {
@@ -177,14 +180,27 @@ package actor RecordingPresenter: NotificationPresenter {
         notListedYet.insert(identifier)
     }
 
-    /// Lists `identifier` again.
+    /// Lists `identifier` again; once nothing is left out, the callers of `awaitListing()` return.
     package func list(_ identifier: NotificationIdentifier) {
         notListedYet.remove(identifier)
+        if notListedYet.isEmpty {
+            let waiters = listingWaiters
+            listingWaiters = []
+            waiters.forEach { $0.resume(returning: ()) }
+        }
     }
 
-    /// Records the wait: this center lists every add as it completes, so there is nothing to wait for.
+    /// Records the wait, then returns once the listing leaves nothing out (`holdOffListing(_:)` models an add macOS has
+    /// not listed yet; without one this center lists every add as it completes), or when the caller is cancelled. The
+    /// wait is a tracked wait (backbone 3.7): `list(_:)` wakes it.
     package func awaitListing() async {
         listingWaits.append(addCount)
+        guard !notListedYet.isEmpty else {
+            return
+        }
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
+            listingWaiters.append(resumer)
+        }
     }
 
     /// Returns once this presenter has made `count` adds: the signal a test waits on while the reconciler runs its

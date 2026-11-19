@@ -123,6 +123,8 @@ nonisolated enum MediaStrings {
     static var viewerFitted: String { L10n.mediaViewerFitted() }
     /// Why Save, Copy and Share wait.
     static var viewerAvailableAfterDownload: String { L10n.mediaViewerAvailableAfterDownload() }
+    /// The viewer's Play over an animated picture kept still.
+    static var viewerPlay: String { L10n.mediaViewerPlay() }
     /// File > Close Window's title while the viewer shows.
     static var viewerCloseViewer: String { L10n.mediaViewerCloseViewer() }
 }

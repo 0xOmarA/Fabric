@@ -448,6 +448,51 @@ struct RoomCapabilitiesTests {
     }
 }
 
+extension RoomCapabilitiesTests {
+    /// A room whose stored state holds a tombstone naming its replacement reads as upgraded, whatever the account's
+    /// power; one without reads as not upgraded (DESIGN 3.8.5, CR-W14-20: voting and the other additions freeze there).
+    @Test func aTombstoneNamingAReplacementReadsAsUpgraded() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make(rules: KnownRoomVersion.v10.rules)
+        let me = RelationsFixture.alice
+        let old = RoomID.make("upgraded-old")
+        let plain = RoomID.make("not-upgraded")
+        func state(of room: RoomId, tombstone: Bool) throws -> [Decoded<TimelineEvent>] {
+            var events = try [
+                RoomEvents.state("m.room.create", "", #"{"room_version":"10"}"#, id: "$create-\(room.rawValue)", sender: me.rawValue, in: room),
+                RoomEvents.state("m.room.member", me.rawValue, #"{"membership":"join"}"#, id: "$me-\(room.rawValue)", sender: me.rawValue, in: room),
+                RoomEvents.state(
+                    "m.room.power_levels", "", #"{"users":{"\#(me.rawValue)":100}}"#, id: "$power-\(room.rawValue)", sender: me.rawValue, in: room),
+            ]
+            if tombstone {
+                events.append(
+                    try RoomEvents.state(
+                        "m.room.tombstone", "", #"{"body":"moved","replacement_room":"!new:example.org"}"#, id: "$tomb-\(room.rawValue)",
+                        sender: me.rawValue, in: room))
+            }
+            return events
+        }
+        let facts = RoomFacts(account: me)
+        let ingest = RoomStateIngest(account: me)
+        for (room, tombstone) in [(old, true), (plain, false)] {
+            let delta = try RoomEvents.join(RoomEvents.fullSnapshot(try state(of: room, tombstone: tombstone)), in: room)
+            try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+                _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                }
+            }
+        }
+
+        // Act
+        let read = try await fixture.read { txn throws(StoreFailure) in
+            [try facts.capabilities(of: old, in: txn).upgrade, try facts.capabilities(of: plain, in: txn).upgrade]
+        }
+
+        // Assert
+        #expect(read == [.upgraded, .notUpgraded])
+    }
+}
+
 /// A room's power inputs built from JSON text, as the pure function takes them.
 struct PowerRoom {
     /// The account.

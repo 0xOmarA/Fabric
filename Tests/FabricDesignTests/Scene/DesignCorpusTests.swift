@@ -18,7 +18,7 @@ struct DesignCorpusTests {
     /// table (a dropped reaction, a room no longer made) changes its count. Row 4's is the sum of its parts'.
     static let expectationCounts: [CorpusRow: Int] = [
         .cast: 14, .aliceDirect: 7, .bobDirect: 8, .polls: 5, .glassExperiments: 5, .community: 7, .spaces: 27, .invites: 3, .tags: 11, .accountData: 4,
-        .upgrade: 1, .announcements: 2, .knock: 1, .undecryptable: 2, .priyaDirect: 7, .delays: 3, .health: 4, .heldRooms: 4, .calls: 3,
+        .upgrade: 1, .announcements: 3, .knock: 1, .undecryptable: 2, .priyaDirect: 7, .delays: 3, .health: 4, .heldRooms: 4, .calls: 3,
     ]
 
     /// The parts owed to packages outside W14.17, pinned so a part that silently stops being built (and is moved here)

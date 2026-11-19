@@ -47,7 +47,7 @@ extension LedgerFixture {
     /// Sets the account's notification privacy.
     func setPrivacy(_ privacy: NotificationPrivacy) async throws {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try LedgerPreferences.setPrivacy(privacy, in: &txn)
+            try LedgerPreferences.setPrivacy(privacy, account: LedgerFixture.me, in: &txn)
         }
     }
 

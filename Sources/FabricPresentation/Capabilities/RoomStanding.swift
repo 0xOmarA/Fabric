@@ -75,6 +75,9 @@ nonisolated package enum RoomStanding: Sendable, Equatable {
     /// announcement or server notices room, or a guest in an encrypted room on a server before v1.2): a line instead of
     /// the composer.
     case readOnly
+    /// Joined, and this account's change turning the room's encryption on failed at the server and holds the room (DC
+    /// 9.4): nothing is sent until the person tries again or keeps it unencrypted.
+    case encryptionChangeFailed
     /// Invited: Accept and Decline.
     case invited(InviteStanding)
     /// Left after someone refused the account's request to join: "Your request to join wasn't accepted" instead of the
@@ -236,6 +239,9 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
         }
         if !parameters.sendsInEncryptedRooms, rules.encryption == .encrypted {
             return .readOnly
+        }
+        if try FailedEncryptionChange.failure(in: parameters.room, in: snapshot) != nil {
+            return .encryptionChangeFailed
         }
         return .joined
     }

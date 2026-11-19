@@ -1,12 +1,13 @@
 internal import FabricAPI
 internal import FabricCore
+internal import Foundation
 
 /// Runs one protected request of a sign-in flow through the UIA engine (EI 1.9): registration and login-token
 /// generation, which the user waits for in the sign-in sheet, so no intent parks them.
 ///
 /// It sends the request without `auth`, feeds each challenge to a `UIAExchange` and carries out the engine's
-/// actions: automatic stages are submitted at once, user stages go to the `UIAResponder`, browser stages open
-/// the `WebAuthenticator` with `.userDismissal` and resubmit with the session once the sheet closes, email
+/// actions: automatic stages are submitted at once, user stages go to the `UIAResponder`, and browser stages use
+/// the Settings page opener when supplied or a `WebAuthenticator` sheet that resubmits when it closes. Email
 /// stages request their token through `emailTokens`, and phone stages request theirs and submit the code through
 /// `phone` (an operation without a phone source completes the phone stage in its fallback page). A phone source
 /// names the `ValidationHosts` its codes may go to: a `submit_url` they do not admit moves the stage to its fallback
@@ -30,6 +31,9 @@ struct UIADriver: Sendable {
     let emailTokens: any UIAEmailTokens
     /// How the operation completes a phone stage.
     let phone: UIAPhoneSource
+
+    /// When supplied by Settings, let its authentication sheet lead the user through the browser step.
+    var pageOpener: (any BrowserPageOpener)? = nil
 
     /// Sends `attempt` until the server accepts it or the exchange is abandoned. The context's phone stage
     /// follows `phone`: native with a source, the fallback page without one.
@@ -59,12 +63,32 @@ struct UIADriver: Sendable {
             switch error {
             case .interactiveAuthRequired(let challenge):
                 action = exchange.receive(challenge)
+                if let pageOpener, case .openBrowser(let url, _) = action, case .awaitingStage(let request) = exchange.state {
+                    let repeated = auth?.stage == .sessionOnly && auth?.session == request.session
+                    let next = await browserStep(
+                        request.with(browser: repeated ? .unconfirmed : .toOpen), at: url, through: pageOpener, exchange: &exchange)
+                    return try await follow(next, exchange: &exchange, attempt)
+                }
             case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .rejected,
                 .protocolViolation, .cancelled, .localFault:
                 action = exchange.abandon(.failed(error))
             }
         }
         return try await follow(action, exchange: &exchange, attempt)
+    }
+
+    /// Runs Continue in Browser and Done through the Settings responder before resubmitting the session.
+    private func browserStep(
+        _ request: UIAStageRequest, at url: URL, through opener: any BrowserPageOpener, exchange: inout UIAExchange
+    ) async -> UIAAction {
+        guard case .openBrowserPage = await responder.respond(to: request) else {
+            return exchange.abandon(.cancelledByUser)
+        }
+        await opener.open(url)
+        guard case .browserFinished = await responder.respond(to: request.with(browser: .opened)) else {
+            return exchange.abandon(.cancelledByUser)
+        }
+        return exchange.browserClosed()
     }
 
     /// Carries out `action`.

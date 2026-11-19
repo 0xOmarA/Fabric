@@ -131,12 +131,21 @@ package final class RowOpenTargetView: NSView {
 }
 
 /// The full date and time over a message's time, as its tooltip (C40): a clear view over where the time is drawn that
-/// carries the tooltip and takes no click, so a click on the time still goes to the row.
+/// carries the tooltip. It takes no click, so a click on the time still goes to the row, unless the row's handler makes
+/// times links (the Threads tab's cards, as Slack's): then it shows the pointing hand and a click on it goes to the
+/// message, on release.
 package final class TimeTipView: NSView {
+    /// What a click does, where the time is a link; nil leaves the time to the row.
+    package var onClick: (() -> Void)?
+    /// The hand and the click on release.
+    private let click = RowClickTarget()
+
     /// Built clear and silent to VoiceOver, which reads the time in the message's label.
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setAccessibilityElement(false)
+        click.acts = { [weak self] in self?.onClick != nil }
+        click.attach(to: self)
     }
 
     /// Built in code only.
@@ -144,8 +153,24 @@ package final class TimeTipView: NSView {
         nil
     }
 
-    /// Never the target of a click.
+    /// The target of a click only where the time is a link.
     package override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
+        onClick == nil ? nil : super.hitTest(point)
+    }
+
+    /// Tracks the pointer for its shape.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        click.install(on: self)
+    }
+
+    /// A press on it.
+    package override func mouseDown(with event: NSEvent) {
+        click.press(event, in: self)
+    }
+
+    /// A release over it after a press on it goes to the message.
+    package override func mouseUp(with event: NSEvent) {
+        click.release(event, in: self) { onClick?() }
     }
 }

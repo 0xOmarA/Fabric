@@ -43,6 +43,15 @@ struct InviteStripped {
         return UserText(name)
     }
 
+    /// The name a direct-chat invitation's banner is titled with: the inviter's display name, with their user ID after it
+    /// when it reads as Fabric's own (`FabricNameLookAlike`, hostile-input B19), since that title stands alone.
+    var titlingInviterName: UserText? {
+        guard let inviter, let content = member(of: inviter)?["content"], let name = try? content.member("displayname").string(), !name.isEmpty else {
+            return nil
+        }
+        return UserText(FabricNameLookAlike.reads(name) ? "\(name) (\(inviter.rawValue))" : name)
+    }
+
     /// The room's `m.room.name`, when the stripped state carries a non-empty one.
     var roomName: UserText? {
         guard let event = event(type: "m.room.name", key: ""), let name = try? event.member("content").member("name").string(), !name.isEmpty else {

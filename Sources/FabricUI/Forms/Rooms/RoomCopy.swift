@@ -219,7 +219,7 @@ nonisolated package enum RoomCopy {
         case .topic: "Topic"
         case .joinRule: "Who can join"
         case .history: "History"
-        case .enableEncryption: "Encryption"
+        case .enableEncryption, .retryEncryptionChange, .keepUnencrypted: "Encryption"
         case .guests: "Guest access"
         case .photo, .removePhoto: "Photo"
         }

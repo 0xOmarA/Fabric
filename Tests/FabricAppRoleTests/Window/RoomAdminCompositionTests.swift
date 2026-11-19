@@ -154,6 +154,32 @@ struct RoomAdminCompositionTests {
         #expect(puts == 2)
     }
 
+    /// A failed Turn On answers Room Settings and keeps its independent intent available for recovery.
+    @Test func aFailedTurnOnKeepsItsIndependentIntent() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
+        let room = try #require(open.rooms.first)
+        let surface = open.session.surface
+        let route = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.encryption/"
+        open.scene.transport.answer(.put, route, status: 400, body: #"{"errcode":"M_BAD_JSON"}"#)
+
+        // Act
+        let outcome = await open.scene.settled { await surface.forms.settings.apply(.enableEncryption, in: room) }
+        let lane = try await surface.readers.read { snapshot throws(StoreFailure) -> StoredLane? in
+            guard let failed = try FailedEncryptionChange.failure(in: room, in: snapshot),
+                case .found(let header) = try IntentRecords.header(of: failed, in: snapshot)
+            else {
+                return nil
+            }
+            return header.lane
+        }.value
+        await open.close()
+
+        // Assert
+        #expect(outcome == .failed(.connection(.refused(.badJson))))
+        #expect(lane == .independent)
+    }
+
     /// The explorer lists the space's rooms depth-first in the spec's order (a valid `order` first, then timestamps,
     /// then room IDs; an order over 50 characters counts as none), a room the server repeats as a grandchild once, and a
     /// join carries the `via` of the edge that listed the room; a room the response lists without an edge joins through

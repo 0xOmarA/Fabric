@@ -288,6 +288,10 @@ extension TimelineViewController: TimelineRowHandling {
                 retrying = gap.fill == .retrying
             }
             requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
+        case .pollDetails:
+            // The window opens the popover, springing from the poll's answers.
+            let row = shownRowView(of: item.id) as? TimelineRowView
+            interact(.pollDetails, on: item, anchor: row?.pollDetailsAnchor ?? row)
         case .viewReactions:
             showReactions(of: item)
         case .showMessage:
@@ -296,7 +300,7 @@ extension TimelineViewController: TimelineRowHandling {
                 return
             }
             model.showFromUnverifiedDevice(event)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendAsFile, .learnMore,
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore,
             .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             environment.actions.perform(action, on: item, in: model.key)
         }

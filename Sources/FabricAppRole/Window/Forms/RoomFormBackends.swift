@@ -163,7 +163,10 @@ nonisolated package struct RoomFormBackends: Sendable {
                     case .known(.canJoin): .allowed
                     case .known(.forbidden), .known(.unrecognised), .confirmedAbsent, .unknown, .unavailable: .notAllowed
                     }
-                return .settings(RoomSettings(name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests))
+                let failedChange = try FailedEncryptionChange.failure(in: room, in: snapshot) != nil
+                return .settings(
+                    RoomSettings(
+                        name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(cases: error)")
@@ -567,8 +570,18 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             }
         case .joinRule(let rule):
             return await setJoinRule(rule, in: room)
-        case .name, .history, .enableEncryption, .guests:
+        case .enableEncryption:
+            // A person without the right is told at once and nothing is queued, so no hold is recorded (DC 9.4): the
+            // room's messages go as before. An unknown answer queues it; the server decides, and its refusal ends the hold.
+            if case .denied(let denial) = await stateVerdict("m.room.encryption", in: room) {
+                return .refused(.notPermitted(denial))
+            }
+        case .name, .history, .guests:
             break
+        case .retryEncryptionChange:
+            return await queue(RetryEncryptionChangeCommand(room: room))
+        case .keepUnencrypted:
+            return await queue(KeepUnencryptedCommand(room: room))
         }
         let command: SetStateCommand
         do {
@@ -580,14 +593,16 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         return await submitFollowing(command, in: room)
     }
 
-    /// Records the state write `command` on `room`'s lane and follows it to the server's answer: applied once the server
-    /// took it (or once nobody waits any more, the write completing by itself), its failure otherwise.
+    /// Follows `command` to the server's answer. Encryption changes run independently of the room's messages
+    /// and keep their failed intent for the room's recovery actions.
     private func submitFollowing(_ command: SetStateCommand, in room: RoomId) async -> RoomSettingOutcome {
+        let changesEncryption = SetStateKind.changesEncryption(command)
+        let lane: Lane = changesEncryption ? .independent : .serial(.room(room))
         let intent: IntentID
         let bound: CommitSeq
         do {
             bound = try await readers.read { _ throws(StoreFailure) in }.version.commitSeq
-            intent = IntentID(try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room)))).id)
+            intent = IntentID(try await commands.submit(try RoomCommands.command(command, lane: lane)).id)
         } catch {
             Log.ui.error("a room setting could not be recorded: \(cases: error)")
             return .failed(.storage)
@@ -599,7 +614,9 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             return .failed(.connection(.cancelled))
         case .failed(let failure):
             Log.ui.notice("a room setting was refused: \(cases: failure)")
-            await dismissal.dismiss(intent)
+            if !changesEncryption {
+                await dismissal.dismiss(intent)
+            }
             return .failed(failure)
         }
     }
@@ -675,15 +692,31 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
 
     /// What the room's capabilities answer for writing `m.room.avatar` now; unknown when the store cannot be read.
     private func avatarVerdict(in room: RoomId) async -> CapabilityVerdict {
+        await stateVerdict("m.room.avatar", in: room)
+    }
+
+    /// What the room's capabilities answer for writing the state `type` now; unknown when the store cannot be read.
+    private func stateVerdict(_ typeName: String, in room: RoomId) async -> CapabilityVerdict {
         let facts = RoomFacts(account: user)
         do {
-            let type = try EventType("m.room.avatar")
+            let type = try EventType(typeName)
             return try await readers.read { snapshot throws(StoreFailure) in
                 try facts.capabilities(of: room, in: snapshot).sendState(type, stateKey: "")
             }.value
         } catch {
-            Log.ui.error("a room's rules could not be read before a photo change: \(cases: error)")
+            Log.ui.error("a room's rules could not be read before a state change: \(cases: error)")
             return .unknown(.power(.partialData))
+        }
+    }
+
+    /// Queues one of the choices on a failed change of the room's encryption (DC 9.4), which are not state writes.
+    private func queue<Payload: CommandPayload>(_ payload: Payload) async -> RoomSettingOutcome {
+        do {
+            _ = try await commands.submit(try RoomCommands.command(payload, lane: .independent))
+            return .applied
+        } catch {
+            Log.ui.error("a choice on a failed encryption change could not be recorded: \(cases: error)")
+            return .failed(.storage)
         }
     }
 
@@ -702,7 +735,8 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         case .history(.joined): (type, member, value) = ("m.room.history_visibility", "history_visibility", "joined")
         case .history(.shared): (type, member, value) = ("m.room.history_visibility", "history_visibility", "shared")
         case .history(.worldReadable): (type, member, value) = ("m.room.history_visibility", "history_visibility", "world_readable")
-        case .enableEncryption: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
+        case .enableEncryption, .retryEncryptionChange: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
+        case .keepUnencrypted: throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "Keep Unencrypted writes no state")))
         }
         return try RoomSettingsStates.textCommand(type, member: member, value: value, in: room)
     }

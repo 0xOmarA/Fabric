@@ -193,7 +193,7 @@ struct ThemeWindowRenders {
     /// values under Increase Contrast whatever the theme (Aubergine's pill shows #FAEDFF, not its #FFFFFF); in the
     /// running app the window's appearance is the high-contrast one and they draw Fabric's own values.
     static func standardOnlyOffscreen(in sidecar: RenderSidecar) -> [DesignRect] {
-        sidecar.views.filter { $0.visibility == .shown && ($0.className == "FabricUI.BandSearchField" || $0.row == .selected) }.map(\.frame)
+        sidecar.views.filter { $0.visibility == .shown && ($0.identifier == "fabric.toolbar.search" || $0.row == .selected) }.map(\.frame)
     }
 
     /// The entries of two layouts that differ, by place, at most ten: what moved, resized, appeared or hid.

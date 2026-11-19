@@ -36,6 +36,16 @@ package struct UnreadRow: Sendable, Hashable, CustomStringConvertible {
         UnreadRow(scope: scope, tally: tally, flags: flags, markedUnread: flag, firstGap: firstGap)
     }
 
+    /// The part of a thread row the room's total takes (`RoomTotal`): its replies that mention the user, each counted,
+    /// notifying and highlighting; its gap and receipt uncertainty kept, not the undecryptable count, since a reply
+    /// known to mention the user was read.
+    var mentionsOnly: UnreadRow {
+        let mentions = tally.highlight
+        return UnreadRow(
+            scope: scope, tally: ScopeTally(unread: mentions, notify: mentions, highlight: mentions, undecryptable: 0),
+            flags: flags.subtracting([.undecryptable]), markedUnread: markedUnread, firstGap: firstGap)
+    }
+
     /// The same row without its oldest gap after the position, as a build before the gap bits stores it.
     func withoutKeptGap() -> UnreadRow {
         UnreadRow(scope: scope, tally: tally, flags: flags, markedUnread: markedUnread, firstGap: nil)

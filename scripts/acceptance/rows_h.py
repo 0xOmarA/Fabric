@@ -211,6 +211,20 @@ def h1(t: Row) -> None:
     t.check(len(found) == 1 and secret_name in found[0],
             f"searching “{secret_word}”: the decrypted text of nio's Megolm message {secret_event}, “{found[0]}”; the "
             f"card {'says' if note else 'does not say'} “{ENCRYPTED_NOTE}”")
+    alias = alice.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(secret_room)}/state")
+    t.check(not any(e["type"] == "m.room.canonical_alias" for e in alias),
+            "the encrypted room has no canonical address")
+    app.ax("focus", SEARCH_FIELD, check=False)
+    app.set(SEARCH_FIELD, f"{secret_word} in:{secret_room}")
+    query = t.wait("the scoped search suggestion names the room", lambda: next(
+        (r for r in suggestion_rows(app) if secret_word in labels(r) and secret_name in labels(r)
+         and secret_room not in labels(r) and "AXPress" in r.get("actions", [])), None), 30)
+    app.press(f"path={query['path']}")
+    hits(t, app, secret_text)
+    t.wait("the scoped title, chip and search field name the room", lambda: (
+        any(RESULTS_HEADER in labels(n) and secret_name in labels(n) and secret_room not in labels(n) for n in app.tree())
+        and any(n["role"] == "AXPopUpButton" and secret_name in labels(n) and secret_room not in labels(n) for n in app.tree())
+        and secret_name in labels(app.find(role="AXTextField", label="fabric.toolbar.search") or {})), 30)
 
 
 @row("H2", "People and rooms", unlocked=True)
