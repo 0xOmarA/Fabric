@@ -51,13 +51,14 @@ struct ListsStore: Sendable {
     /// A new store under a scratch folder, in `awaitingFirstSync` as a freshly created store is, whose commits are
     /// stamped by `time`.
     @concurrent
-    static func make(named name: String = "lists", time: ManualTimeSource = ManualTimeSource()) async throws -> ListsStore {
+    static func make(
+        named name: String = "lists", time: ManualTimeSource = ManualTimeSource(), plaintext: any RelationPlaintextSource = ListsNoPlaintext()
+    ) async throws -> ListsStore {
         let root = try TestScratch.newFolder(named: name)
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = ListsKeys()
-        let plaintext = ListsNoPlaintext()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         let registry = try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),

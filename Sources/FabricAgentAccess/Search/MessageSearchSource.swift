@@ -28,7 +28,7 @@ package protocol MessageSearchSource: Sendable {
     func pager() -> any MessageSearchPaging
     /// The best correction of each of `words` that this account's messages hold (T1, T2, the seam's
     /// `corrections(of:visible:)`), among the `visible` conversations, in the order of `words`; a word with none is
-    /// left out. Which words are asked and when one is offered (T1, T4, T8) is `SpellingHelp`'s.
+    /// left out. Which words are asked (T1, T8) is spelling help's; when one is offered (T4) is the tool's.
     func corrections(of words: [String], visible: SearchVisibility) async -> [WordCorrection]
     /// The messages `events` of `room` as `read_messages` shows them, in no particular order; an event the store no
     /// longer shows as a message (redacted, or evicted) is absent.

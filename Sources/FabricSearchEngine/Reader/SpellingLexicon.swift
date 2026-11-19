@@ -46,7 +46,7 @@ package struct SpellingLexicon: Sendable {
     /// SP1: the shortest candidate, in letters.
     package static let shortestCandidate = 3
     /// SP4, SP11: the longest typed word or candidate, in letters.
-    package static let longestWord = 32
+    package static let longestWord = SpellingHelp.longestTyped
 
     /// The kept words by their length in Unicode scalars, each length's words in code-point order.
     private let byLength: [Int: [LexiconEntry]]

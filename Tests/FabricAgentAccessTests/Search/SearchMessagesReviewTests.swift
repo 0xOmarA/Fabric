@@ -67,7 +67,7 @@ struct SearchMessagesReviewTests {
     /// Which words are corrected is spelling help's (T1, T8, SP7): a query holding a phrase asks no correction, a word
     /// under five letters is never asked, and every word corrected is named, in typed order, on this page and the next.
     /// Mistake it catches: the tool choosing the words itself, or naming only the first word it corrected.
-    @Test func spellingHelpChoosesTheWordsAndEveryCorrectedWordIsNamed() async throws {
+    @Test func everyCorrectedWordIsNamedOnThisPageAndTheNext() async throws {
         // Arrange
         let standIn = try Self.world()
         let server = try SearchWorld.server(standIn)

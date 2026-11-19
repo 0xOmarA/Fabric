@@ -19,9 +19,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CapabilityHarnessTests {
-    /// Signed in and at rest, the app still has deadlines further off than a wait's patience (its sync's): a wait for a
-    /// condition that never comes fails with the clock's report, and the time line moved no further than the patience.
-    @Test func settleFailsAtRestWithTheClockReportInsteadOfSteppingPastItsPatience() async throws {
+    /// Signed in and at rest, the members still have deadlines (the app's sync, its listener's long poll): a wait for a
+    /// condition that never comes moves the timeline through them up to the ceiling and no further, then fails naming
+    /// every member's next deadline and the clock's report.
+    @Test func settleFailsAtTheCeilingNamingEveryMembersNextDeadline() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -38,7 +39,7 @@ struct CapabilityHarnessTests {
                 failure = caught
             }
             let moved = await scenario.server.timeline.now - before
-            let pending = try #require(app.time.nextDeadline)
+            let pending = try #require(await scenario.server.timeline.nextDue)
 
             // Assert
             guard case .rested(let what, let report) = failure else {
@@ -47,8 +48,39 @@ struct CapabilityHarnessTests {
             }
             #expect(what == "a condition that never holds")
             #expect(report.contains("sleepers:"))
-            #expect(moved <= CapabilityApp.restPatience)
-            #expect(moved + pending.after > CapabilityApp.restPatience)
+            #expect(report.contains("next due: "), "\(report)")
+            #expect(moved > .seconds(1), "the wait stopped at the old one-second patience: \(moved)")
+            #expect(moved <= CapabilityApp.restCeiling)
+            #expect(moved + pending.after > CapabilityApp.restCeiling)
+        }
+    }
+
+    /// A condition only another member's deadline brings: Alice's message is held 10 s on her listener's clock, a deadline
+    /// of the listener and not of the app. The wait moves the whole timeline to it and the send is answered. Before
+    /// 2026-11-18 the wait moved only the app's own clock and one second in all, and declared the app at rest there: the
+    /// shape of the launch ring test (the background part's hand-over) and of the both-start verification test.
+    @Test func settleMovesToAnotherMembersDeadlineToReachItsCondition() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Held", members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            _ = try await app.listener.addRule(ProxyMatch(method: .put, path: "/send/m.room.message/"), .delay(.seconds(10), at: .request))
+            let before = await scenario.server.timeline.now
+
+            // Act
+            try await app.send("held ten seconds at the listener")
+            try await app.settle("the held message answered", untilAsync: {
+                try await app.listener.log().contains { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") && $0.status == 200 }
+            })
+            let moved = await scenario.server.timeline.now - before
+
+            // Assert
+            #expect(moved >= .seconds(10), "the send was answered after \(moved)")
+            #expect(moved <= CapabilityApp.restCeiling)
         }
     }
 

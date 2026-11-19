@@ -201,6 +201,9 @@ extension LedgerPass {
             case .posted(let posted):
                 authenticity = posted.combined(with: edit)
             }
+            let replyType = (try? EventType(evaluation.form == .decrypted ? "m.room.encrypted" : "m.room.message"))
+            let replies: ReplyOffer =
+                if let replyType { ReplyOffer.of(account: facts.account, levels: facts.levels, creators: facts.creators, sending: replyType) } else { .offered }
             // The pills of the body read the names the conversation's rows give their people, from what this Mac holds
             // (owner report R14); a person it holds nothing of reads as their user ID, never the sender's link text.
             var mentioned: [String: UserText] = [:]
@@ -212,7 +215,7 @@ extension LedgerPass {
                 }
             }
             return try builder.message(
-                subject, sender: label, type: evaluation.type, content: effective?.root, authenticity: authenticity, mentioned: mentioned)
+                subject, sender: label, type: evaluation.type, content: effective?.root, authenticity: authenticity, mentioned: mentioned, replies: replies)
         }
     }
 

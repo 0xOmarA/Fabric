@@ -143,6 +143,69 @@ struct GrantAnchorTests {
         #expect(set.grant(of: GrantWorld.claude.key, on: GrantWorld.alice) != nil)
     }
 
+    /// A promotion a kill left undone is finished at launch (`repairAnchor`, C-18): the rows match `next`, which becomes
+    /// `current`, and an account whose rows match its `current` already is left alone.
+    @Test func aPromotionLeftUndoneIsFinishedAtLaunch() async throws {
+        // Arrange
+        let world = try await GrantWorld.make("repair")
+        try await world.approve(on: [GrantWorld.bob])
+        let unpromoted = AccessGrantWriter(
+            registry: world.registry, anchor: PromotionFails(inner: world.anchor), sealing: world.sealing, signals: world.signals)
+        _ = try? await unpromoted.approve(
+            try world.request(for: GrantWorld.script, verifiedFor: [GrantWorld.alice]), grants: [GrantWorld.alice: GrantWorld.body()])
+        let before = try await Self.entries(of: world.anchor)
+
+        // Act
+        let repaired = try await world.writer.repairAnchor()
+        let after = try await Self.entries(of: world.anchor)
+        let again = try await world.writer.repairAnchor()
+
+        // Assert
+        #expect(before[GrantWorld.alice]?.current == nil && before[GrantWorld.alice]?.next != nil)
+        #expect(repaired == [GrantWorld.alice])
+        #expect(after[GrantWorld.alice] == GrantAnchorEntry(current: before[GrantWorld.alice]?.next, next: nil))
+        #expect(after[GrantWorld.bob] == before[GrantWorld.bob])
+        #expect(again == [])
+    }
+
+    /// After a promotion left undone, the next write that is killed between its staging and its rows still leaves the
+    /// rows anchored: the writer finishes the earlier promotion before it stages over `next`, so the reader accepts the
+    /// grant as it was (C-18).
+    @Test func aWriteKilledAfterAnUndonePromotionKeepsTheRowsAnchored() async throws {
+        // Arrange
+        let world = try await GrantWorld.make("half-promoted")
+        let unpromoted = AccessGrantWriter(
+            registry: world.registry, anchor: PromotionFails(inner: world.anchor), sealing: world.sealing, signals: world.signals)
+        _ = try? await unpromoted.approve(
+            try world.request(for: GrantWorld.claude, verifiedFor: [GrantWorld.alice]), grants: [GrantWorld.alice: GrantWorld.body()])
+        let record = try #require(try await world.verified().clients[GrantWorld.claude.key])
+        let killed = AccessGrantWriter(
+            registry: world.registry, anchor: StagedThenKilled(inner: world.anchor), sealing: world.sealing, signals: world.signals)
+
+        // Act
+        let thrown = await #expect(throws: GrantWriteFailure.self) {
+            try await killed.setGrants(of: record, grants: [GrantWorld.alice: GrantWorld.body(.read, classes: [.read])])
+        }
+        await world.grants.noteChanged()
+        let reading = await world.grants.current()
+
+        // Assert
+        #expect(thrown == .anchor(.unavailable))
+        guard case .verified(let set) = reading else {
+            Issue.record("the grants are refused: \(reading)")
+            return
+        }
+        #expect(set.grant(of: GrantWorld.claude.key, on: GrantWorld.alice)?.body == GrantWorld.body())
+    }
+
+    /// The anchor's entries.
+    static func entries(of anchor: MemoryGrantAnchor) async throws -> [AccountKey: GrantAnchorEntry] {
+        guard case .present(let entries) = try await anchor.contents() else {
+            return [:]
+        }
+        return entries
+    }
+
     /// Remove deletes the client's row and grants and drops its anchor entry; Don't Allow records the denial with no
     /// grant; both read as not granted.
     @Test func removalAndDenialLeaveNoGrant() async throws {
@@ -273,6 +336,39 @@ private struct PromotionFails: GrantAnchorWriting {
     /// Fails.
     func promote(_ account: AccountKey) async throws(GrantAnchorFailure) {
         throw .unavailable
+    }
+
+    /// Removes through.
+    func remove(_ account: AccountKey) async throws(GrantAnchorFailure) {
+        try await inner.remove(account)
+    }
+
+    /// Deletes through.
+    func deleteAll() async throws(GrantAnchorFailure) {
+        try await inner.deleteAll()
+    }
+}
+
+/// An anchor whose staging is written and then the process dies, before the rows: the stage reaches the item, then the
+/// write stops.
+private struct StagedThenKilled: GrantAnchorWriting {
+    /// The anchor written through.
+    let inner: MemoryGrantAnchor
+
+    /// The contents.
+    func contents() async throws(GrantAnchorFailure) -> GrantAnchorContents {
+        try await inner.contents()
+    }
+
+    /// Stages through, then stops the write.
+    func stage(_ next: AccessMAC, for account: AccountKey) async throws(GrantAnchorFailure) {
+        try await inner.stage(next, for: account)
+        throw .unavailable
+    }
+
+    /// Promotes through.
+    func promote(_ account: AccountKey) async throws(GrantAnchorFailure) {
+        try await inner.promote(account)
     }
 
     /// Removes through.
