@@ -305,9 +305,7 @@ package final class AccountSession {
                 _ = await AccountCalls.hangUp([calls], waitingAtMost: AccountCalls.departureHangUpBound)
             }
         }
-        alerts = NotificationSettingsBackend(
-            user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
-            preferences: context.settings.preferences)
+        alerts = NotificationSettingsBackend(surface: surface, preferences: context.settings.preferences)
         health = AccountHealthBanner(
             account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
             fullAccount: { capabilities.current.tokenAccess == .member })
