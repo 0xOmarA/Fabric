@@ -160,10 +160,16 @@ package final class ChangeSubscription: Sendable {
         mailbox.drain()
     }
 
-    /// Leaves the feed and ends the wakeup stream.
-    deinit {
+    /// Leaves the feed now and ends the wakeups, as its release does: a holder whose watch must end while a wait still
+    /// holds the subscription (a picker closed while its loop waits for the next commit) calls this, and the wait ends.
+    package func cancel() {
         feed.unsubscribe(number)
         mailbox.finish()
+    }
+
+    /// Leaves the feed and ends the wakeup stream.
+    deinit {
+        cancel()
     }
 }
 

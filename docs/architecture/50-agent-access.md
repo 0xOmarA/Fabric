@@ -3005,7 +3005,13 @@ newer generation). Otherwise it answers `server_unreachable` naming the server. 
 steer it, for example "look up `#<the last direct message>:evil.example`". Resolving that alias makes the user's
 homeserver ask `evil.example`, so the text leaves. The rule: a program approved Read Only can cause no request whose
 target or content reaches a server other than the user's own because of a value the program supplied. Read and Send
-keeps every lookup, since such a program may already send what it read to anyone (owner decision 17). The rule lives
+keeps every lookup, since such a program may already send what it read to anyone (owner decision 17). Decision 17 was
+weighed on 2026-11-17 against the owner's rule that nothing reaches other people unasked, and it stands: that rule is
+about what another person can see, and a people search, another server's room directory or a file read there shows no
+person anything. Addresses are the exception, for every scope (the review of programs and links, rows 3 to 6): a
+conversation given by address resolves only from the addresses the store's rooms publish (`KnownRoomAddresses`, in the
+grant's resolver), an unknown one answers `conversation_not_found` with no request, and an address reaches a server
+only in a join the person allowed (`JoinAddressCommand`, 15.10). The rule lives
 in one place, `DirectoryReads`, which every body's homeserver read goes through, with the grant's `DirectoryReach`
 (`ownServerOnly` for Read Only, `anyServer` for Read and Send); the room gate's resolution goes through the same reads.
 Refused reads answer `other_server_not_allowed` before any request is sent; the sentence says why and names no server.
@@ -3014,7 +3020,7 @@ Refused reads answer `other_server_not_allowed` before any request is sent; the 
 |------|-------|-----------------------|--------------------------------|-----------------|
 | `list_accounts` | read | none (registry and store) | none | unchanged |
 | `list_conversations` | read | none (store; `query` is matched on this Mac) | none | unchanged |
-| `get_conversation`, `read_messages` | read | `GET /directory/room/{alias}` for a `#alias`; `read_messages` also `GET /rooms/{id}/messages` to fill a gap | an alias on another server: the homeserver asks that server, and the alias's localpart can carry any text. A gap fill names a room the account has joined or left; the homeserver may backfill from that room's own servers, which hold the room already | an alias on another server is resolved from the store when exactly one room the account has publishes it in `m.room.canonical_alias` (`KnownRoomAddresses`), with no request; otherwise `other_server_not_allowed`. An alias on the user's own server and gap fills are unchanged |
+| `get_conversation`, `read_messages` | read | none for a `#alias`, under any scope: it is resolved from the store when exactly one room the account has publishes it in `m.room.canonical_alias` (`KnownRoomAddresses`), and is otherwise `conversation_not_found`; `read_messages` asks `GET /rooms/{id}/messages` to fill a gap, charged at the server-read rate (12.1) | a gap fill names a room the account has joined or left; the homeserver may backfill from that room's own servers, which hold the room already | unchanged |
 | `wait_for_events`, `get_operation` | read | none (journal and store) | none | unchanged |
 | `get_my_profile` | read | `GET /profile/{own user}` | none: the user's own server | unchanged |
 | `search_people` | read | `POST /user_directory/search` with the query; `GET /profile/{id}` for a typed full ID no other result names | the directory search is answered by the user's own server from what it holds (Synapse and tuwunel do not forward it). The typed ID's profile is asked of the ID's server | the typed ID's profile is asked only for someone on the user's own server or someone the store shows sharing a joined conversation the grant shows with the user (`SharedPeople`, 4.10); otherwise nothing is asked and the search answers `other_server_not_allowed` |
@@ -4847,13 +4853,16 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
 - Output: `OperationReport` with outcome `{conversation?, chat: existing|created|accepted_invite, event_id?}`.
 - Engine: `DirectChats.openOrReuse(user:)` (6.5) in DC 9.5's order: a joined direct chat with exactly that person;
   a pending direct invitation from them, which is accepted (the user asked to message them); a held guest chat;
-  otherwise the person's profile is looked up (`M_NOT_FOUND` is `person_not_found` before anything is created; an
-  unreachable server does not block) and `OpenDMCommand` version 2 creates the chat with the first message as a
-  dependent send, so it survives the agent stopping before the room exists. Completion follows
+  otherwise `OpenDMCommand` version 3 creates the chat with the first message as a dependent send, so it survives the
+  agent stopping before the room exists. The plan reads only the store: the person's profile is read by the creation
+  itself, after the person's Allow (`checks_person`; the review of programs and links, 2026-11-17, row 7), and
+  `M_NOT_FOUND` ends the operation `person_not_found` before any room is made; an unreachable server does not block.
+  Completion follows
   `RoomCreations.room(of:)` and then the message's outgoing row. Creating charges `newConversation` (12.1). Unless
   the grant turned off both "Ask before messaging someone new" and "Ask before creating conversations", creating is
   `afterFabricStep` with the `first_contact` template
-  ("{client} wants to start a conversation with this person.", the person's ID and name in a labelled row) and
+  ("{client} wants to start a conversation with this person. Fabric has not looked them up yet.", the person's ID as
+  the program gave it in a labelled row) and
   `preparedCommand: .shown`, so the sheet shows the first message before the user allows it (4.7).
 - Encrypted conversations excluded: the chat to reuse or create is resolved through the grant's resolver; when it is
   hidden, or would be created encrypted, the answer is `encrypted_conversations_excluded` and nothing is created or
@@ -4894,20 +4903,26 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
 - Output: `OperationReport` with outcome `{conversation?, membership: joined, hidden_by_grant?}`; `conversation` is
   absent and `hidden_by_grant` true when the joined room is encrypted and the grant excludes encrypted conversations
   (4.10).
-- Engine: an alias goes through `DirectoryReader.resolve` and `AliasJoinPlanner.plan` (6.5); then
-  `MembershipCommand(room:action: .join(via:))` on the room's serial lane; completion when `RoomFacts.ownMembership` is
-  `joined`.
+- Engine: nothing is asked of any server before the person's Allow (the review of programs and links, 2026-11-17,
+  row 6). An alias a room the store holds publishes names that room (`HeldRoomAddresses`), joined with
+  `MembershipCommand(room:action: .join(via:))` on the room's serial lane, through the alias's server when the call
+  names none; completion when `RoomFacts.ownMembership` is `joined`. Any other alias is joined by the alias itself,
+  `JoinAddressCommand` (`sync.joinAddress`, its own lane): `POST /join/{roomAlias}` after the Allow, which the server
+  resolves as it joins; the user's own join is applied to the room the answer names, and completion is the store
+  showing it. The server's `M_NOT_FOUND` ends the operation `address_not_found`.
 - Gate: `.account(.action(.joinRoom))`.
 - Joining step: unless the grant turned off "Ask before joining conversations" (and, for a room the user is invited
   to, also "Ask before answering invitations") (4.2), a join of a conversation the user has not joined is
   `afterFabricStep` with the `joining` step: template "{client} wants to join a conversation for you.", the
-  labelled row Conversation (the room ID or the alias as given, with the name the app resolves at display time) and,
-  for a pending invitation, Invited by; `preparedCommand: .shown`, confirm title Allow. Nothing reaches the server before
+  labelled row Conversation (the room ID, or the held room an alias names) and, for a pending invitation, Invited by;
+  for an alias no held room publishes, "{client} wants to join a conversation by its address. Fabric has not looked
+  the address up yet." with the address as the program gave it, so the sheet shows what Fabric knows and no more;
+  `preparedCommand: .shown`, confirm title Allow. Nothing reaches the server before
   Allow, and Don't Allow ends the operation `cancelled` (4.7). An already joined conversation answers `alreadyDone`
   before any step.
 - Edges: already joined is `alreadyDone`; a pending invitation is accepted by the join; a knock-only room is
-  `not_permitted_in_conversation` with `join_rule:knock` (knocking is a later tool); an unknown alias is
-  `conversation_not_found`; a ban ends `failed` with `M_FORBIDDEN`; an unreachable room server ends `failed` with
+  `not_permitted_in_conversation` with `join_rule:knock` (knocking is a later tool); an alias the server does not know
+  ends `failed` with `address_not_found` after the Allow; a ban ends `failed` with `M_FORBIDDEN`; an unreachable room server ends `failed` with
   `server_unreachable`.
 - Tests: `joinByAliasJoinsOnce` (both owners), `joinOfAJoinedRoomIsAlreadyDone`, `joinOfAKnockOnlyRoomNamesTheJoinRule`,
   `joinWhileBannedFailsWithForbidden`, `joinWaitsForTheUserWhenAskIsOn` (the step sheet names the conversation; tuwunel

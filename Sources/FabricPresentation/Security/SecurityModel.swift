@@ -139,14 +139,16 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
         self.device = device
     }
 
-    /// Trust and verification, backup and secret storage, and the account data the pointers live in.
+    /// Trust and verification, backup and secret storage, the account data the pointers live in, and the account's own
+    /// work (an identity operation parking to wait for the person, `IdentityPublishing.waitingForYou`).
     package var interest: Set<InputKind> {
-        [.trust, .keyBackup, .accountData]
+        [.trust, .keyBackup, .accountData, .outgoing]
     }
 
-    /// Any change of those concerns the overview.
+    /// Any change of trust, backup or account data concerns the overview; of the work, only the account's own lanes
+    /// (where identity operations run), never a room's sends.
     package func touches(_ changes: DirtySet, parameters: SecurityParameters) -> Bool {
-        ChangeMatch.touches(changes, kinds: interest)
+        ChangeMatch.touches(changes, kinds: [.trust, .keyBackup, .accountData]) || ChangeMatch.touchesAccount(changes, kinds: [.outgoing])
     }
 
     /// The identity state, the recovery state, the key-storage verdict and the flows, in one snapshot.
@@ -173,7 +175,26 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot),
             serverBackup: ServerKeyBackup(configuration.backup), recoveryKeyNotSaved: try IdentityOperations.keptRecoveryKey(in: snapshot) != .none,
             recoveryReadiness: try SecretStorageReadiness.of(device, in: snapshot),
-            identityPublishing: try IdentityOperations.identityBeingPublished(in: snapshot) ? .publishing : .none)
+            identityPublishing: try Self.publishing(in: snapshot),
+            backupKeyInDefaultStorage: Self.backupKeyInDefaultStorage(configuration.secretStorage))
+    }
+
+    /// Whether the default recovery key has an encrypted backup key copy to try.
+    private static func backupKeyInDefaultStorage(_ contents: SecretStorageContents) -> Bool {
+        guard case .key(let key) = contents.defaultKey, case .described = contents.descriptions[key],
+            case .copy = contents.entries(of: .megolmBackupV1).entries[key]
+        else {
+            return false
+        }
+        return true
+    }
+
+    /// Where this Mac's publishing of an identity stands: waiting for the person's authentication, under way, or none.
+    private static func publishing(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IdentityPublishing {
+        if let waiting = try IdentityOperations.identityWaitingForAuthentication(in: snapshot) {
+            return .waitingForYou(answerable: waiting.answerable)
+        }
+        return try IdentityOperations.identityBeingPublished(in: snapshot) ? .publishing : .none
     }
 
     /// Who turned key backup off, as the synced `m.key_backup` says: another device when it reads `enabled: false`
@@ -246,14 +267,17 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// Whether this Mac is publishing an identity it has not confirmed yet (`IdentityOperations.identityBeingPublished`,
     /// the read that makes Create Identity wait), and whether that has gone on past its bound (`SecurityModel`).
     package let identityPublishing: IdentityPublishing
+    /// The default recovery key has a well-formed encrypted backup-key copy. The entered key still has to open it.
+    package let backupKeyInDefaultStorage: Bool
 
     /// An overview from its parts.
     package init(
         identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
         backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
         serverBackup: ServerKeyBackup = .notRead, recoveryKeyNotSaved: Bool = false, recoveryReadiness: SecretStorageReadiness = .ready,
-        identityPublishing: IdentityPublishing = .none
+        identityPublishing: IdentityPublishing = .none, backupKeyInDefaultStorage: Bool = false
     ) {
+        self.backupKeyInDefaultStorage = backupKeyInDefaultStorage
         self.identityPublishing = identityPublishing
         self.recoveryReadiness = recoveryReadiness
         self.recoveryKeyNotSaved = recoveryKeyNotSaved
@@ -297,6 +321,10 @@ nonisolated package enum IdentityPublishing: Sendable, Equatable {
     /// An identity has been publishing for longer than `IdentityOperations.publishingWait`: Settings shows the identity's
     /// state as it reads, and an action pressed then waits and gives up as it does on its own.
     case overdue
+    /// The identity's setup waits for the person: the server asked for a password or a single sign-on before its first
+    /// upload, and nothing goes on until someone answers. `answerable` says whether Fabric can answer what the server
+    /// asks for, so the window offers its Continue button only then.
+    case waitingForYou(answerable: Bool)
 }
 
 /// Whether the account's server holds a key backup (`GET /room_keys/version`), as last read.
