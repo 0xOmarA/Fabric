@@ -739,7 +739,12 @@ package struct PrefsTextField: NSViewRepresentable {
     /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
     /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
     package func makeNSView(context: Context) -> AccessibleTextField {
-        let field: AccessibleTextField = lines == nil ? SetupTextInput() : AccessibleTextField()
+        let field: AccessibleTextField
+        if takesFocus {
+            field = InitiallyFocusedPrefsField()
+        } else {
+            field = lines == nil ? SetupTextInput() : AccessibleTextField()
+        }
         field.stringValue = text
         field.isEditable = true
         field.isSelectable = true
@@ -766,7 +771,6 @@ package struct PrefsTextField: NSViewRepresentable {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setVoiceOverLabel(label)
         field.delegate = context.coordinator
-        field.takesFocusWhenShown = takesFocus
         // The field's action is its Return: an assistive tool that confirms the field, or anything that sends the action
         // while it is edited, saves as Return does. Ending the edit sends nothing: leaving the field keeps the draft.
         field.target = context.coordinator
@@ -854,6 +858,15 @@ package struct PrefsTextField: NSViewRepresentable {
                 return false
             }
         }
+    }
+}
+
+/// The one-line field in a Settings sheet that has a single entry. It takes focus when the sheet's content is hosted.
+private final class InitiallyFocusedPrefsField: SetupTextInput {
+    /// Focuses the field once it has a window.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        FormKit.window(of: self)?.makeFirstResponder(self)
     }
 }
 

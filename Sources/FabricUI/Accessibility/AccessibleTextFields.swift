@@ -19,22 +19,10 @@ package class AccessibleTextField: NSTextField {
         set {}
     }
 
-    /// Whether the field takes the keyboard focus once it is in a window: a sheet's one field, which the person types in
-    /// at once (Rename Device, 3.24.3).
-    package var takesFocusWhenShown = false
-
     /// A field whose cell knows it.
     override package init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         (cell as? AccessibleTextFieldCell)?.field = self
-    }
-
-    /// Takes the focus when it asks to and has just come into a window.
-    override package func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if takesFocusWhenShown, let window = FormKit.window(of: self) {
-            window.makeFirstResponder(self)
-        }
     }
 
     /// A field from an archive, whose cell knows it.
