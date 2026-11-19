@@ -17,6 +17,7 @@ import aiohttp
 from aiohttp.client_reqrep import ConnectionKey
 
 from fault_proxy import Catalog, Listener, ProxyHost
+from upstream import WRITES_PER_ORIGIN
 
 UPSTREAM = "http://127.0.0.1:9"
 OTHER_UPSTREAM = "http://127.0.0.1:10"
@@ -100,12 +101,38 @@ class UpstreamRefusalTests(unittest.IsolatedAsyncioTestCase):
         self.host.session = self.session
         self.listener = Listener(self.host, 1, UPSTREAM, "virtual", 100, None, ("virtual", None))
 
-    def forward(self, path, upstream=UPSTREAM, waits_for_news=False):
+    def forward(self, path, upstream=UPSTREAM, waits_for_news=False, method="GET", listener=None):
         """A request of the client's forwarded to ``upstream`` through the listener, as a task."""
-        context = types.SimpleNamespace(method="GET", path=path, query={}, token="t", user_agent="")
-        request = types.SimpleNamespace(method="GET", headers={})
+        context = types.SimpleNamespace(method=method, path=path, query={}, token="t", user_agent="")
+        request = types.SimpleNamespace(method=method, headers={})
         long_ask = {"waits_for_news": True} if waits_for_news else {}
-        return asyncio.ensure_future(self.listener._forward(request, context, b"", upstream + path, **long_ask))
+        return asyncio.ensure_future((listener or self.listener)._forward(request, context, b"", upstream + path, **long_ask))
+
+    async def test_writes_share_fifo_admission_across_listeners_to_one_upstream(self):
+        second_listener = Listener(self.host, 2, UPSTREAM, "virtual", 100, None, ("virtual", None))
+        active = [self.forward(f"/held/{index}", method="POST") for index in range(WRITES_PER_ORIGIN)]
+        cancelled = self.forward("/cancelled", method="PUT", listener=second_listener)
+        first = self.forward("/first", method="DELETE", listener=second_listener)
+        second = self.forward("/second", method="POST")
+        read = self.forward("/read")
+        other = self.forward("/other", upstream=OTHER_UPSTREAM, method="POST")
+        await loop_turns(IDLE_TURNS)
+
+        self.assertEqual(len(self.session.sent), 18)
+        self.assertEqual(self.session.sent[-2:], [f"GET {UPSTREAM}/read", f"POST {OTHER_UPSTREAM}/other"])
+        cancelled.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await cancelled
+        self.session.answer(0)
+        await loop_turns(IDLE_TURNS)
+        self.assertEqual(self.session.sent[18:], [f"DELETE {UPSTREAM}/first"])
+        self.session.answer(18)
+        await loop_turns(IDLE_TURNS)
+        self.assertEqual(self.session.sent[19:], [f"POST {UPSTREAM}/second"])
+        for index in [*range(1, 18), 19]:
+            self.session.answer(index)
+        outcomes = await asyncio.gather(*active, first, second, read, other)
+        self.assertEqual([status for status, _, _ in outcomes], [200] * 20)
 
     async def test_a_refused_connection_is_asked_again_once_another_exchange_with_the_server_ends(self):
         other = self.forward("/other")

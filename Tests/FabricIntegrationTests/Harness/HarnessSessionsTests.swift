@@ -81,6 +81,41 @@ struct HarnessSessionsTests {
 }
 
 extension HarnessSessionsTests {
+    /// The proxy has already forwarded sixteen writes upstream and holds all sixteen answers. A seventeenth write to
+    /// the same listener completes before any held answer is released.
+    @Test func heldWriteAnswersLeaveRoomForAnotherWrite() async throws {
+        let held = "/test/held"
+        let next = "/test/next"
+        let routes = [held, next].map { CannedRoute(method: .post, path: $0, response: .json([:])) }
+        try await ProxyFixture.with(routes: routes) { fixture in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: fixture.proxy.url, sessions: sessions)
+            let request = RawAdminRequest(method: .post, path: held, body: [:])
+            try await fixture.proxy.addRule(.exactPath(held, method: .post), .hold(name: "writes", until: .release))
+
+            // Act
+            let (probeStatus, heldCount, statuses) = try await withThrowingTaskGroup(of: Int.self) { group in
+                for _ in 0..<sessions.connectionsPerServer {
+                    group.addTask { try await http.send(request).status }
+                }
+                try await fixture.proxy.awaitPending(.holdsNamed("writes"), .exactly(sessions.connectionsPerServer))
+                try #require(sessions.peakConcurrentWrites == 0, "The proxy has held every client write slot")
+                let probe = try await http.send(RawAdminRequest(method: .post, path: next, body: [:]))
+                let heldCount = try await fixture.proxy.pending().holds.count
+                try await fixture.proxy.release(name: "writes")
+                let statuses = try await group.reduce(into: [Int]()) { $0.append($1) }
+                return (probe.status, heldCount, statuses)
+            }
+
+            // Assert
+            #expect(probeStatus == 200)
+            #expect(heldCount == sessions.connectionsPerServer)
+            #expect(statuses == Array(repeating: 200, count: sessions.connectionsPerServer))
+            #expect(fixture.upstreamRequests(for: next).count == 1)
+        }
+    }
+
     /// Sessions whose lifetime has always run out retire one at every request: 400 requests, 80 at a time, are all
     /// answered, none made on a session already told to end. Making a request's task outside the lock that retires
     /// sessions let a request take a session another had just retired, and URLSession's exception for that ended the

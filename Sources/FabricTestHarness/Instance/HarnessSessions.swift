@@ -31,9 +31,10 @@ internal import Synchronization
 /// up to `connectionsPerServer` connections to one server at once. URLSession can close sockets and open replacements
 /// during a burst, so the total opened can exceed that concurrent limit.
 ///
-/// Separate write sessions cannot share URLSession's per-host limit. A FIFO per origin caps their in-flight requests
-/// across client shapes. On 2026-11-19 a burst to one farm listener reset fresh TCP connections before they sent HTTP,
-/// including a createRoom. Reads, including long polls, do not occupy write slots.
+/// Separate write sessions cannot share URLSession's per-host limit. A FIFO per origin caps direct writes across
+/// client shapes. On 2026-11-19 a burst to one farm listener reset fresh TCP connections before they sent HTTP,
+/// including a createRoom. A fault proxy caps its upstream exchanges itself, so client requests parked at the proxy
+/// do not occupy a write slot. Reads, including long polls, do not occupy write slots.
 ///
 /// A request's task is made and started under the same lock that retires a session, so no task is ever made on a
 /// session already told to end: URLSession raises an Objective-C exception for that, which ends the whole test process
@@ -87,14 +88,11 @@ package final class HarnessSessions: Sendable {
     package func data(for request: URLRequest, to baseURL: URL, userAgent: String?, timeout: Duration) async throws -> (Data, URLResponse) {
         let shape = Shape(origin: Self.origin(of: baseURL), userAgent: userAgent, timeout: timeout)
         if !Self.isPooled(request) {
+            if ProxyHost.serves(baseURL) {
+                return try await write(request, shape: shape)
+            }
             return try await writes.withSlot(for: shape.origin, limit: connectionsPerServer) {
-                let own = URLSession(configuration: self.configuration(for: shape), delegate: self.counter, delegateQueue: nil)
-                var closing = request
-                closing.setValue("close", forHTTPHeaderField: "Connection")
-                return try await Self.load { started, continuation in
-                    started.keep(Self.startedTask(closing, on: own, answering: continuation))
-                    own.finishTasksAndInvalidate()
-                }
+                try await self.write(request, shape: shape)
             }
         }
         return try await Self.load { started, continuation in
@@ -116,6 +114,17 @@ package final class HarnessSessions: Sendable {
     /// The most writes admitted at once to any one origin on these sessions.
     var peakConcurrentWrites: Int {
         writes.peak
+    }
+
+    /// Sends on a fresh connection and asks the listener to close it after the answer.
+    private func write(_ request: URLRequest, shape: Shape) async throws -> (Data, URLResponse) {
+        let own = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
+        var closing = request
+        closing.setValue("close", forHTTPHeaderField: "Connection")
+        return try await Self.load { started, continuation in
+            started.keep(Self.startedTask(closing, on: own, answering: continuation))
+            own.finishTasksAndInvalidate()
+        }
     }
 
     /// Runs a URLSession task that may be cancelled before or after it starts.
