@@ -99,11 +99,14 @@ struct OperationUnlock {
         _ current: ServerBackupVersion, _ results: [CheckResult], under target: SecretStorageKeyId, key: SecretStorageKey,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> Bool {
-        guard let version = try? BackupVersion(current.version.rawValue),
-            let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded())
-        else {
+        guard let version = try? BackupVersion(current.version.rawValue) else {
             Log.backup.error("the backup version read with the secrets does not decode; recorded as absent")
             try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
+            return false
+        }
+        guard let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded()) else {
+            Log.backup.error("the backup version read with the secrets has auth data that does not decode; recorded as unusable")
+            try BackupStateStore.recordRead(.unusable(version), trust: .notApplicable, in: &txn)
             return false
         }
         if current.algorithm == BackupTrustEvaluation.algorithm,
