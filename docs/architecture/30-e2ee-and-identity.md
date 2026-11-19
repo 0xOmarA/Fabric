@@ -3588,8 +3588,10 @@ hash, decrypts, and imports only R's sessions with provenance
 `historyBundle(inviter: U)`, merged through 1.21; messages decrypted with
 them show "keys shared by U". Otherwise the row waits for a later
 invite-and-join from U (the spec's DoS rule). A download failure because the
-media expired marks the row `expired` and the affected events keep their UTD
-reason (`sentBeforeJoin`).
+media expired (404 `M_NOT_FOUND`) marks the row `expired` and the affected events
+keep their UTD reason (`sentBeforeJoin`); any other refusal of the download fails
+the chunk and leaves the row `importing`, and the drain tries again after its
+growing pause (`BundleDownloadRefusalTests`; the audit's C-6).
 
 DC forgets U once the join replaces the invite, so EI records each join DC
 reports (`HistoryBundles.joined`) for 24 hours itself: durable work marks of
