@@ -824,12 +824,15 @@ package final class RoomSettingsTabController: NSViewController {
         open(SettingsEditSheet(model: model, kind: .history))
     }
 
-    /// The Allow Guests switch changed: the change is saved at once (a guest is asked first).
+    /// The Allow Guests switch changed: the change is saved at once (a guest is asked first). While another save runs the
+    /// box goes back to what the room keeps, never showing a value that was not saved (second audit S7).
     @objc private func guestsToggled(_ sender: DetailsCheckbox) {
         model.dismiss()
         var draft = model.settingsShown
         draft = draft.with(guests: sender.isOn ? .allowed : .notAllowed)
-        model.save(draft)
+        if !model.save(draft) {
+            sender.isOn = model.settingsShown.guests == .allowed
+        }
     }
 
     /// Turn On Encryption….
@@ -975,6 +978,8 @@ package final class SettingsEditSheet: FormSheetController {
     private var chosenPicture: CGImage?
     /// Why the last chosen file was not taken, shown under the photo until another file is chosen.
     package private(set) var photoProblem: String?
+    /// Why the last Save Changes did not save: another save of the room's settings still ran.
+    package private(set) var saveProblem: String?
 
     /// A sheet editing `kind` of `model`'s settings.
     package init(model: RoomSettingsModel, kind: Kind) {
@@ -1021,22 +1026,29 @@ package final class SettingsEditSheet: FormSheetController {
             avatar.translatesAutoresizingMaskIntoConstraints = false
             let photo = NSView()
             photo.translatesAutoresizingMaskIntoConstraints = false
-            let editPhoto = RoomPhotoEditButton.make()
-            editPhoto.target = self
-            editPhoto.action = #selector(editPhotoPressed(_:))
-            editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
-            editPhotoButton = editPhoto
             photo.addSubview(avatar)
-            photo.addSubview(editPhoto)
             NSLayoutConstraint.activate([
                 avatar.widthAnchor.constraint(equalToConstant: 96),
                 avatar.heightAnchor.constraint(equalToConstant: 96),
                 avatar.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
                 avatar.topAnchor.constraint(equalTo: photo.topAnchor),
-                editPhoto.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
-                editPhoto.centerYAnchor.constraint(equalTo: avatar.bottomAnchor),
-                photo.bottomAnchor.constraint(equalTo: editPhoto.bottomAnchor),
             ])
+            // Edit over the avatar only where the account may set the room's photo (second audit S12).
+            if model.photoOffered {
+                let editPhoto = RoomPhotoEditButton.make()
+                editPhoto.target = self
+                editPhoto.action = #selector(editPhotoPressed(_:))
+                editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
+                editPhotoButton = editPhoto
+                photo.addSubview(editPhoto)
+                NSLayoutConstraint.activate([
+                    editPhoto.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
+                    editPhoto.centerYAnchor.constraint(equalTo: avatar.bottomAnchor),
+                    photo.bottomAnchor.constraint(equalTo: editPhoto.bottomAnchor),
+                ])
+            } else {
+                photo.bottomAnchor.constraint(equalTo: avatar.bottomAnchor).isActive = true
+            }
             let field = FormTextBox(text: draft.name, placeholder: FormsCopy.namePlaceholder)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(name: text)) }
             box = field
@@ -1077,6 +1089,9 @@ package final class SettingsEditSheet: FormSheetController {
             if let footer = SettingsWords.historyFooter(draft.history, encrypted: model.settingsShown.encrypted) {
                 body.append(FormKit.label(footer, font: FormKit.helpFont, ink: .metaText, lines: 2))
             }
+        }
+        if let saveProblem {
+            body.append(FormWeatherLine(saveProblem))
         }
         save.isEnabled = hasChanges
         show(FormSheetView(width: width, title: title, body: body, buttons: [cancel, save]), firstResponder: first)
@@ -1227,10 +1242,16 @@ package final class SettingsEditSheet: FormSheetController {
         cancel()
     }
 
-    /// Save Changes was pressed: the section's change, on the settings shown now, is saved and the sheet closes.
+    /// Save Changes was pressed: the section's change, on the settings shown now, is saved and the sheet closes. While
+    /// another save runs the sheet stays with what was typed and says so (second audit S7).
     @objc private func savePressed() {
         model.dismiss()
-        model.save(edited, photo: photo)
+        guard model.save(edited, photo: photo) else {
+            keepTypedName()
+            saveProblem = FormsCopy.anotherSaveRuns
+            build()
+            return
+        }
         cancel()
     }
 }

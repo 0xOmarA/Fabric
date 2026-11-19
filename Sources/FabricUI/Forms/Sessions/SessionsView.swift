@@ -9,10 +9,6 @@ internal import SwiftUI
 nonisolated package enum SessionsCopy {
     /// Title of the section.
     package static let title = "Devices"
-    /// Marks the session this app runs as.
-    package static let thisSession = "This Mac"
-    /// Shown for a session without a name.
-    package static let unnamed = "Unnamed session"
     /// The rename button.
     package static let rename = "Rename…"
     /// The save button of a rename.
@@ -31,6 +27,12 @@ nonisolated package enum SessionsCopy {
     package static let retry = "Try Again"
     /// Label of the new-name field.
     package static let nameField = "Session name"
+    /// Shown for a session without a name in the sign-out confirmation.
+    package static let unnamed = "Unnamed session"
+    /// The rename sheet's title (3.24.3).
+    package static let renameTitle = "Rename Device"
+    /// The rename sheet's help line: a device's name reaches others (`device_management.md`, security considerations).
+    package static let renameHelp = "Device names are visible to people you talk to."
     /// Progress while the list loads.
     package static let loading = "Loading sessions…"
     /// Progress while a change is made.
@@ -105,13 +107,12 @@ struct SessionsView: View {
     let open: (URL) -> Void
     /// The chosen device.
     @State private var chosen: DeviceId?
-    /// The device being renamed.
-    @State private var renaming: DeviceId?
     /// The name being typed.
     @State private var newName = ""
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
+    /// Whether the rename sheet's Save was pressed and its answer is awaited.
+    @State private var renameSent = false
+    /// Why the last Save in the rename sheet did not rename the device.
+    @State private var renameFailure: String?
     /// The tab.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -120,6 +121,23 @@ struct SessionsView: View {
                 if let notice = model.state.notice, notice != .signOutStillWaiting {
                     PrefsText(SessionsCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
                 }
+            }
+        }
+        .sheet(isPresented: Binding(get: { model.renameSheetDevice.value != nil }, set: { if !$0 { closeRename() } })) {
+            RenameDeviceSheet(
+                name: $newName, busy: renameSent || model.state.activity != .idle, failure: renameFailure,
+                save: { if let device = model.renameSheetDevice.value { sendRename(device) } }, close: { closeRename() })
+        }
+        .onDisappear { closeRename() }
+        .onChange(of: model.state.activity) { _, activity in
+            guard renameSent, activity == .idle else {
+                return
+            }
+            renameSent = false
+            if model.state.notice == .renamed {
+                closeRename()
+            } else {
+                renameFailure = model.state.notice.map(SessionsCopy.notice)
             }
         }
     }
@@ -152,7 +170,7 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: Self.textInset) { id in
+        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceListCard.separatorInset) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
             }
@@ -169,34 +187,19 @@ struct SessionsView: View {
         .accessibilityLabel(SessionsCopy.title)
     }
 
-    /// Where a device's name starts in the card: the card's row inset, the 28 pt tile and its 10 pt gap.
-    static let textInset: CGFloat = PrefsListCard<EmptyView>.rowInset + 28 + 10
-
-    /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled, the row under the pointer in
-    /// `rowHover` with the pointing hand (`PrefsCardRow`).
+    /// One device as 3.14.13 draws it (`DeviceRowLabel`): its tile, its name over "This Mac" or when it was last seen,
+    /// and the seal for a device the account cross-signed, in a row of 52 pt; the chosen row filled, the row under the
+    /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(session.isCurrent ? .laptopcomputer : .laptopcomputerAndIphone, 18)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).frame(width: 28, height: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                if renaming == session.id {
-                    PrefsTextField(
-                        label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $newName, submit: { commitRename(session.id) },
-                        exit: { renaming = nil }
-                    )
-                    .prefsField(focused: true)
-                } else {
-                    PrefsText(session.name?.revealForDisplay() ?? SessionsCopy.unnamed, role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
-                }
-                PrefsText(caption(of: session), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 44)
-        .prefsCardRow(chosen: isChosen)
-        .onTapGesture { chosen = session.id }
-        .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
-        .accessibilityAction { chosen = session.id }
+        let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
+        return DeviceRowLabel(content)
+            .frame(minHeight: DeviceListCard.rowHeight)
+            .prefsCardRow(chosen: isChosen)
+            .onTapGesture { chosen = session.id }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
+            .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
+            .accessibilityAction { chosen = session.id }
     }
 
     /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
@@ -205,7 +208,8 @@ struct SessionsView: View {
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SessionsCopy.rename) {
                     newName = session.name?.revealForDisplay() ?? ""
-                    renaming = session.id
+                    renameFailure = nil
+                    model.renameSheetDevice.value = session.id
                 }
                 .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
                 if !session.isCurrent {
@@ -234,21 +238,71 @@ struct SessionsView: View {
         }
     }
 
-    /// "This Mac", the device's ID, or the old session's note.
-    private func caption(of session: DeviceSession) -> String {
-        if session.isCurrent {
-            return SessionsCopy.thisSession
-        }
-        switch session.origin {
-        case .listed: return session.id.rawValue
-        case .oldSessionOfThisMac: return "\(session.id.rawValue) · \(SessionsCopy.oldSession)"
+    /// Sends the typed name and keeps the sheet busy until the server answers.
+    private func sendRename(_ device: DeviceId) {
+        renameFailure = nil
+        renameSent = true
+        model.rename(device, to: newName)
+        if model.state.activity == .idle {
+            renameSent = false
+            renameFailure = model.state.notice.map(SessionsCopy.notice)
         }
     }
 
-    /// Sends the typed name.
-    private func commitRename(_ device: DeviceId) {
-        model.rename(device, to: newName)
-        renaming = nil
+    /// Closes the rename sheet; a name not saved is dropped with it.
+    private func closeRename() {
+        model.renameSheetDevice.value = nil
+        renameSent = false
+        renameFailure = nil
+    }
+}
+
+/// Rename Device (3.24.3): a [C67] sheet with the name's field, focused and holding the device's name, the help line that
+/// device names are visible to people you talk to, Cancel and Save. Save sends the name and the sheet stays, busy, until
+/// the server answered: it closes once the name is saved and says why under the field when it was not, keeping what was
+/// typed; while the pane runs anything else Save waits, never dropping the name (second audit S11).
+struct RenameDeviceSheet: View {
+    /// The name typed.
+    @Binding var name: String
+    /// Whether a rename or another device action runs.
+    let busy: Bool
+    /// Why the last Save did not rename the device.
+    let failure: String?
+    /// Save.
+    let save: () -> Void
+    /// Cancel and the close button.
+    let close: () -> Void
+    /// Whether the field has the focus.
+    @FocusState private var focused: Bool
+
+    /// The sheet.
+    var body: some View {
+        PrefsSheet(SessionsCopy.renameTitle, close: close) {
+            VStack(alignment: .leading, spacing: 6) {
+                PrefsText(SessionsCopy.nameField, role: .prefsLabel, colour: .fixed(.bodyText))
+                PrefsTextField(
+                    label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $name, focused: $focused, takesFocus: true,
+                    submit: { if canSave { save() } }, exit: close)
+                .prefsField(focused: focused)
+            }
+            PrefsText(SessionsCopy.renameHelp, role: .prefsHelp, colour: .fixed(.metaText))
+            if let failure {
+                PrefsErrorLine(failure)
+            }
+        } footer: {
+            if busy {
+                SlackSpinner()
+            }
+            Button(SessionsCopy.cancel) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(SessionsCopy.cancel)
+            Button(SessionsCopy.save) { save() }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(SessionsCopy.save).disabled(!canSave)
+        }
+    }
+
+    /// Whether Save may send: a name is typed and nothing runs.
+    private var canSave: Bool {
+        !busy && !name.trimmingCharacters(in: .whitespaces).isEmpty
     }
 }
 

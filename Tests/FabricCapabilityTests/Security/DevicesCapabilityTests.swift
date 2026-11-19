@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -52,6 +53,28 @@ struct DevicesCapabilityTests {
             #expect(afterAtTuwunel.contains(mac))
             #expect(refusal?.contains("M_UNKNOWN_TOKEN") == true)
             #expect(Set(app.listedDevices(pane).map(\.id)) == Set(afterAtTuwunel))
+        }
+    }
+
+    /// The Devices card's seal (3.14.13, 3.24.3) shows for a device the account cross-signed: This Mac once its own
+    /// identity signed it, and not Alice's phone, a nio device that never was.
+    @Test func theSealShowsOnlyForADeviceTheAccountCrossSigned() async throws {
+        try await SecurityPeers.run { scenario, peers in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let phone = try await peers.anotherDevice(of: alice)
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
+            let mac = try app.device
+
+            // Act
+            let pane = try await app.devicesPane()
+            let listed = app.listedDevices(pane)
+
+            // Assert
+            #expect(listed.first { $0.id == mac }?.isVerified == true, "\(listed)")
+            #expect(listed.first { $0.id == phone.device }?.isVerified == false, "\(listed)")
         }
     }
 }

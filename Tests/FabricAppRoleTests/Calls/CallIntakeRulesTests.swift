@@ -4,6 +4,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
+import FabricNotify
 import FabricProtocol
 import FabricRuntime
 import FabricStore
@@ -49,6 +50,88 @@ struct CallIntakeRulesTests {
         #expect(ended?.phase == .ended(.remoteHangup(.leftRoom)))
         #expect(outcome == .remoteHangup(.leftRoom))
         #expect(rig.signals.sent.isEmpty)
+    }
+
+    /// An invite that arrived in a catch-up sync (the Mac woke long after it was sent), which the system ring never
+    /// rings, is not presented in-app either: the registry's first change is the live invite stored after it in another
+    /// room, and it holds no session for the catch-up one.
+    @Test func catchUpInviteIsNotPresented() async throws {
+        // Arrange
+        let other = try RoomId("!other:fabric.test")
+        let rig = try await IntakeRig(others: [other])
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
+
+        // Act
+        try await rig.scene.sync(
+            [.callInvite("$old:fabric.test", call: "old", in: rig.room, at: 1_700_000_100_000)], in: rig.account, arrival: .catchUpSync, feed: rig.feed)
+        try await rig.sync(.callInvite("$live:fabric.test", call: "live", in: other, at: 1_700_000_110_000))
+        let first = await rig.scene.element(0, of: updates)
+        running.cancel()
+        updates.stop()
+        let rooms = await rig.registry.sessions().map(\.call.room)
+
+        // Assert
+        #expect(first?.call == CallKey(room: other, call: try CallID("live")))
+        #expect(rooms == [other])
+    }
+
+    /// An invite whose ring the notification ledger recorded as suppressed by the push rules (a muted room, an ignored
+    /// sender) in the commit that stored it is not presented in-app: the registry's first change is the live invite of
+    /// another room stored after it.
+    @Test func inviteTheLedgerSilencedIsNotPresented() async throws {
+        // Arrange
+        let other = try RoomId("!other:fabric.test")
+        let rig = try await IntakeRig(others: [other])
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
+        await rig.time.settle()
+        try await rig.scene.sync([.callInvite("$muted:fabric.test", call: "muted", in: rig.room, at: 1_700_000_100_000)], in: rig.account)
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
+            try txn.execute(SilencedRingWrite.silentByRules, NoBindings(), effect: .bookkeeping)
+        }
+
+        // Act
+        try await rig.sync(.callInvite("$live:fabric.test", call: "live", in: other, at: 1_700_000_110_000))
+        let first = await rig.scene.element(0, of: updates)
+        running.cancel()
+        updates.stop()
+        let rooms = await rig.registry.sessions().map(\.call.room)
+
+        // Assert
+        #expect(first?.call == CallKey(room: other, call: try CallID("live")))
+        #expect(rooms == [other])
+    }
+
+    /// A read of the intake fails (here on a row it cannot decode) and no commit follows it: a second later the intake
+    /// reads again by itself, and the invite stored before the failed read is presented.
+    @Test func intakeReadsAgainAfterAFailedRead() async throws {
+        // Arrange
+        let rig = try await IntakeRig()
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
+        await rig.time.settle()
+        try await rig.scene.sync([.callInvite("$invite:fabric.test", call: "c1", in: rig.room, at: 1_700_000_100_000)], in: rig.account)
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
+            try txn.execute(InviteSenderFlip.flip, NoBindings(), effect: .bookkeeping)
+        }
+        try await rig.sync(.text("$poke:fabric.test", in: rig.room, body: "poke", at: 1_700_000_100_500))
+        await rig.time.settle()
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
+            try txn.execute(InviteSenderFlip.flip, NoBindings(), effect: .bookkeeping)
+        }
+        let beforePause = await rig.registry.sessions()
+
+        // Act
+        await rig.time.advance(by: .seconds(1))
+        let presented = await rig.scene.element(0, of: updates)
+        running.cancel()
+        updates.stop()
+
+        // Assert
+        #expect(beforePause.isEmpty)
+        #expect(presented?.call == CallKey(room: rig.room, call: try CallID("c1")))
+        #expect(presented?.phase.isIncoming == true)
     }
 
     /// A profile change of the caller (a `join` member event) is no departure: the call stays presented, and the
@@ -303,6 +386,40 @@ struct IntakeRig {
     func sync(_ message: SceneMessage) async throws {
         try await scene.sync([message], in: account, feed: feed)
     }
+}
+
+/// Negates the sender of every stored invite, making its row one the intake cannot decode, and back.
+enum InviteSenderFlip: StoreStatement {
+    /// Negates `sender_nid`.
+    case flip
+
+    /// None.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE event SET sender_nid = -sender_nid WHERE type = 'm.call.invite'" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Records the ring of every stored invite of the call room as suppressed by the push rules, as the notification ledger
+/// does in the commit that stores an invite of a muted room (`notify_ring_ignored`, reason 2).
+enum SilencedRingWrite: StoreStatement {
+    /// Reason `silentByRules`.
+    case silentByRules
+
+    /// None.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO notify_ring_ignored (invite_nid, room_nid, reason)
+        SELECT event_nid, room_nid, 2 FROM event WHERE type = 'm.call.invite'
+        """
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
 }
 
 /// A signalling path that records every signal and reports nothing.

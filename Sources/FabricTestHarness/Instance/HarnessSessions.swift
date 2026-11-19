@@ -27,9 +27,14 @@ internal import Synchronization
 /// was pooled), and still no request on a connection another one used.
 ///
 /// A session serves new reads for `lifetime` (15 s), then the next read gets a new one and the old one ends once its
-/// requests are answered, closing its connections, so a read seldom meets tuwunel's idle close at all. At most
-/// `connectionsPerServer` connections of a session are open to one server at once, a bound on what a burst of reads
-/// opens; the rest wait for a free one.
+/// requests are answered, closing its connections, so a read seldom meets tuwunel's idle close. A session can have
+/// up to `connectionsPerServer` connections to one server at once. URLSession can close sockets and open replacements
+/// during a burst, so the total opened can exceed that concurrent limit.
+///
+/// Separate write sessions cannot share URLSession's per-host limit. A FIFO per origin caps direct writes across
+/// client shapes. On 2026-11-19 a burst to one farm listener reset fresh TCP connections before they sent HTTP,
+/// including a createRoom. A fault proxy caps its upstream exchanges itself, so client requests parked at the proxy
+/// do not occupy a write slot. Reads, including long polls, do not occupy write slots.
 ///
 /// A request's task is made and started under the same lock that retires a session, so no task is ever made on a
 /// session already told to end: URLSession raises an Objective-C exception for that, which ends the whole test process
@@ -58,15 +63,22 @@ package final class HarnessSessions: Sendable {
     private let now: @Sendable () -> Duration
     /// The current session of each server and client shape, and when it was opened.
     private let current = Mutex<[Shape: Opened]>([:])
+    /// The in-flight writes and their waiting callers, shared by every client shape.
+    private let writes = HarnessWriteSlots()
     /// The connections and requests the sessions' own metrics counted.
-    private let counter = ConnectionCounter()
+    private let counter: ConnectionCounter
 
     /// Sessions that serve new requests for `lifetime` read on `now`, with at most `connectionsPerServer` connections to
-    /// one server at once.
-    package init(lifetime: Duration, connectionsPerServer: Int, now: @escaping @Sendable () -> Duration) {
+    /// one server at once. `observeConnection` sees each network transaction in the session's task metrics.
+    package init(
+        lifetime: Duration, connectionsPerServer: Int,
+        observeConnection: (@Sendable (ObjectIdentifier, URLSessionTaskTransactionMetrics) -> Void)? = nil,
+        now: @escaping @Sendable () -> Duration
+    ) {
         self.lifetime = lifetime
-        self.connectionsPerServer = connectionsPerServer
+        self.connectionsPerServer = max(1, connectionsPerServer)
         self.now = now
+        counter = ConnectionCounter(observeConnection: observeConnection)
     }
 
     /// Sends `request` to `baseURL`'s server for a client with `userAgent` and `timeout`: a `GET` on the current session,
@@ -75,29 +87,54 @@ package final class HarnessSessions: Sendable {
     /// the calling task is cancelled, before or while the request is sent).
     package func data(for request: URLRequest, to baseURL: URL, userAgent: String?, timeout: Duration) async throws -> (Data, URLResponse) {
         let shape = Shape(origin: Self.origin(of: baseURL), userAgent: userAgent, timeout: timeout)
+        if !Self.isPooled(request) {
+            if ProxyHost.serves(baseURL) {
+                return try await write(request, shape: shape)
+            }
+            return try await writes.withSlot(for: shape.origin, limit: connectionsPerServer) {
+                try await self.write(request, shape: shape)
+            }
+        }
+        return try await Self.load { started, continuation in
+            let instant = self.now()
+            self.current.withLock { sessions in
+                let session: URLSession
+                if let open = sessions[shape], instant - open.since < self.lifetime {
+                    session = open.session
+                } else {
+                    session = URLSession(configuration: self.configuration(for: shape), delegate: self.counter, delegateQueue: nil)
+                    // Under the lock: no other request can be making a task on the old session now.
+                    sessions.updateValue(Opened(session: session, since: instant), forKey: shape)?.session.finishTasksAndInvalidate()
+                }
+                started.keep(Self.startedTask(request, on: session, answering: continuation))
+            }
+        }
+    }
+
+    /// The most writes admitted at once to any one origin on these sessions.
+    var peakConcurrentWrites: Int {
+        writes.peak
+    }
+
+    /// Sends on a fresh connection and asks the listener to close it after the answer.
+    private func write(_ request: URLRequest, shape: Shape) async throws -> (Data, URLResponse) {
+        let own = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
+        var closing = request
+        closing.setValue("close", forHTTPHeaderField: "Connection")
+        return try await Self.load { started, continuation in
+            started.keep(Self.startedTask(closing, on: own, answering: continuation))
+            own.finishTasksAndInvalidate()
+        }
+    }
+
+    /// Runs a URLSession task that may be cancelled before or after it starts.
+    private static func load(
+        _ start: (StartedTask, CheckedContinuation<(Data, URLResponse), any Error>) -> Void
+    ) async throws -> (Data, URLResponse) {
         let started = StartedTask()
         return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse), any Error>) in
-                guard Self.isPooled(request) else {
-                    let own = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
-                    var closing = request
-                    closing.setValue("close", forHTTPHeaderField: "Connection")
-                    started.keep(Self.startedTask(closing, on: own, answering: continuation))
-                    own.finishTasksAndInvalidate()
-                    return
-                }
-                let instant = now()
-                current.withLock { sessions in
-                    let session: URLSession
-                    if let open = sessions[shape], instant - open.since < lifetime {
-                        session = open.session
-                    } else {
-                        session = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
-                        // Under the lock: no other request can be making a task on the old session now.
-                        sessions.updateValue(Opened(session: session, since: instant), forKey: shape)?.session.finishTasksAndInvalidate()
-                    }
-                    started.keep(Self.startedTask(request, on: session, answering: continuation))
-                }
+            try await withCheckedThrowingContinuation { continuation in
+                start(started, continuation)
             }
         } onCancel: {
             started.cancel()
@@ -178,6 +215,107 @@ package final class HarnessSessions: Sendable {
     }
 }
 
+/// Limits fresh connections before a request creates its URLSession. A slot stays held until the request finishes.
+private final class HarnessWriteSlots: Sendable {
+    /// The slots and their census. The cancellation handler can remove a waiter synchronously.
+    private let state = Mutex(State())
+
+    /// The most slots held at one origin, for the harness's burst tests.
+    var peak: Int {
+        state.withLock { $0.peak }
+    }
+
+    /// Runs one write once the server has room for it. Cancellation removes a queued write without opening a socket.
+    func withSlot<Answer: Sendable>(
+        for origin: String, limit: Int, _ write: @Sendable () async throws -> Answer
+    ) async throws -> Answer {
+        let id = UUID()
+        let granted = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                let immediate = state.withLock { state -> Bool? in
+                    guard !Task.isCancelled else {
+                        return false
+                    }
+                    if state.origins[origin, default: Lane()].active < limit {
+                        state.origins[origin, default: Lane()].active += 1
+                        state.peak = max(state.peak, state.origins[origin, default: Lane()].active)
+                        return true
+                    }
+                    state.origins[origin, default: Lane()].waiting.append(Waiter(id: id, grant: continuation))
+                    return nil
+                }
+                if let immediate {
+                    continuation.resume(returning: immediate)
+                }
+            }
+        } onCancel: {
+            self.cancel(id, at: origin)
+        }
+        guard granted else {
+            throw URLError(.cancelled)
+        }
+        defer { release(at: origin) }
+        guard !Task.isCancelled else {
+            throw URLError(.cancelled)
+        }
+        return try await write()
+    }
+
+    /// Cancels a caller that is still waiting. A caller that was granted a slot releases it itself.
+    private func cancel(_ id: UUID, at origin: String) {
+        let waiter = state.withLock { state -> Waiter? in
+            guard let index = state.origins[origin]?.waiting.firstIndex(where: { $0.id == id }) else {
+                return nil
+            }
+            return state.origins[origin]?.waiting.remove(at: index)
+        }
+        waiter?.grant.resume(returning: false)
+    }
+
+    /// Passes the slot directly to the oldest waiter, or removes the origin when its final write finishes.
+    private func release(at origin: String) {
+        let next = state.withLock { state -> Waiter? in
+            guard let active = state.origins[origin]?.active else {
+                return nil
+            }
+            if state.origins[origin]?.waiting.isEmpty == false {
+                return state.origins[origin]?.waiting.removeFirst()
+            }
+            if active == 1 {
+                state.origins[origin] = nil
+            } else {
+                state.origins[origin]?.active -= 1
+            }
+            return nil
+        }
+        next?.grant.resume(returning: true)
+    }
+
+    /// The occupied slots and the writes queued behind them.
+    private struct State {
+        /// The lane of each origin with a write in progress.
+        var origins: [String: Lane] = [:]
+        /// The most slots held at one origin so far.
+        var peak = 0
+    }
+
+    /// The writes active or waiting for one listener.
+    private struct Lane {
+        /// The number of slots in use.
+        var active = 0
+        /// Arrival order.
+        var waiting: [Waiter] = []
+    }
+
+    /// A caller that is waiting to get a slot.
+    private struct Waiter {
+        /// The identifier used to remove a cancelled caller.
+        let id: UUID
+        /// True when a slot is granted and false when the caller cancelled while queued.
+        let grant: CheckedContinuation<Bool, Never>
+    }
+}
+
 /// A request's task once it is made, and whether its caller was cancelled: a cancel that comes before the task is
 /// passed on when it is kept.
 private final class StartedTask: Sendable {
@@ -210,6 +348,13 @@ private final class StartedTask: Sendable {
 private final class ConnectionCounter: NSObject, URLSessionTaskDelegate, Sendable {
     /// The counts.
     let counts = Mutex<(connections: Int, requests: Int)>((0, 0))
+    /// An optional observer for a test that needs the session and socket details behind the counts.
+    private let observeConnection: (@Sendable (ObjectIdentifier, URLSessionTaskTransactionMetrics) -> Void)?
+
+    /// Counts task metrics and optionally reports the network transactions.
+    init(observeConnection: (@Sendable (ObjectIdentifier, URLSessionTaskTransactionMetrics) -> Void)?) {
+        self.observeConnection = observeConnection
+    }
 
     /// Counts the network loads of a finished task.
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
@@ -218,6 +363,11 @@ private final class ConnectionCounter: NSObject, URLSessionTaskDelegate, Sendabl
         counts.withLock { counts in
             counts.requests &+= loads.count
             counts.connections &+= opened
+        }
+        if let observeConnection {
+            for load in loads {
+                observeConnection(ObjectIdentifier(session), load)
+            }
         }
     }
 }

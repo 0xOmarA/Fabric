@@ -41,7 +41,7 @@ struct CorpusRowRenders {
         CorpusRowRender(.tags, room: .favourite(0), surface: "s4", state: "row-10-tags", own: .listSections),
         CorpusRowRender(.accountData, room: .designReview, surface: "s8", state: "row-11-account-data", media: [.sentSticker]),
         CorpusRowRender(.upgrade, room: .oldProject, surface: "s8", state: "row-12-upgrade"),
-        CorpusRowRender(.announcements, room: .announcements, surface: "s8", state: "row-13-announcements"),
+        CorpusRowRender(.announcements, room: .announcements, surface: "s8", state: "row-13-announcements", own: .drawn("Which day for the office party?")),
         CorpusRowRender(.knock, room: .knockClub, surface: "s15", state: "row-14-knock"),
         CorpusRowRender(.undecryptable, room: .designReview, surface: "s8", state: "row-15-undecryptable", own: .undecryptablePlaceholder),
         CorpusRowRender(.priyaDirect, room: .priyaDirect, surface: "s8", state: "row-16-blocked-send", own: .blockedSend),

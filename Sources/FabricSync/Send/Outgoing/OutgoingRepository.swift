@@ -174,6 +174,8 @@ package struct OutgoingItem: Sendable, Equatable {
     package var withdrawal = OutgoingWithdrawal.possible
     /// The held room act this row stands for, nil for a send (`HeldActs`): its conversation shows it as a line.
     package private(set) var heldAct: HeldAct?
+    /// Whether an older or another build wrote it (U-A-1): held, it says so instead of the hour without a connection.
+    package var writtenInOlderVersion = false
     /// Its position in the room's lane, nil for an item not stored yet (behind every stored one).
     private(set) var laneSequence: Int64?
 
@@ -248,6 +250,9 @@ package struct OutgoingItem: Sendable, Equatable {
         case .found(let header):
             queue = OutgoingQueueState(header, lastFailure: try IntentRecords.lastFailure(of: record.intent, in: snapshot))
             withdrawal = try OutgoingWithdrawal.of(header, in: snapshot)
+            if case .parked(.noConnection) = queue {
+                writtenInOlderVersion = try IntentRecords.writtenInOlderVersion(record.intent, in: snapshot)
+            }
         }
         source = .store
     }

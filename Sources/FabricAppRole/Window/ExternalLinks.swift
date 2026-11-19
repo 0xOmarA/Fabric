@@ -3,12 +3,26 @@ internal import FabricCore
 package import Foundation
 internal import os
 
-/// Where the window sends a web link a person opened (a link in a message, a link preview card, a support page), and a
-/// location's Apple Maps link (Open in Maps): the system's opener in the shipping app, a recorder in a test copy.
+/// Where the window sends a web link a person opened (a link in a message, a link preview card, a support page), a
+/// location's Apple Maps link (Open in Maps), and a received file the media viewer opens in another app (Open in
+/// Preview, C71): the system's opener in the shipping app, a recorder in a test copy.
 @MainActor
 package protocol ExternalLinkOpening: AnyObject {
     /// Opens `url`.
     func open(_ url: URL)
+    /// Opens the local `file` in the app whose bundle identifier is `application`, returning once the system answered.
+    func open(_ file: URL, inApplication application: String) async
+    /// Whether the app whose bundle identifier is `application` is on this Mac, so a control that opens a file in it is
+    /// shown only where it can act.
+    func hasApplication(_ application: String) -> Bool
+}
+
+/// The apps the media viewer's Open in Preview hands a file to (C71).
+nonisolated package enum ViewerApplication {
+    /// Preview, for a picture.
+    package static let preview = "com.apple.Preview"
+    /// QuickTime Player, for a video.
+    package static let quickTimePlayer = "com.apple.QuickTimePlayerX"
 }
 
 /// Which link opener a process uses: the system's browser, or a test copy's recorder (`AppLaunchOptions.links`).
@@ -40,6 +54,28 @@ package final class SystemLinkOpener: ExternalLinkOpening {
     package func open(_ url: URL) {
         NSWorkspace.shared.open(url)
     }
+
+    /// Opens `file` in the app `application`, as Finder's Open With does; nothing when the app is not on this Mac. The
+    /// system's answer is waited for as a wait outside the process (BB 3.7).
+    package func open(_ file: URL, inApplication application: String) async {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: application) else {
+            Log.ui.error("a file could not be opened: its app is not on this Mac")
+            return
+        }
+        await ExternalWait.wait(on: "ui.openInApplication") { (resumer: TrackedResumer<Void, Never>) in
+            NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if error != nil {
+                    Log.ui.error("a file could not be opened in its app")
+                }
+                _ = resumer.resume(returning: ())
+            }
+        }
+    }
+
+    /// Whether Launch Services knows the app.
+    package func hasApplication(_ application: String) -> Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: application) != nil
+    }
 }
 
 /// A test copy's stand-in browser: a link a person (or a row's real click) opened is appended to a file in the copy's
@@ -56,7 +92,22 @@ package final class RecordedLinkOpener: ExternalLinkOpening {
 
     /// Appends `url` and a line break.
     package func open(_ url: URL) {
-        let line = Data((url.absoluteString + "\n").utf8)
+        record(url.absoluteString)
+    }
+
+    /// Appends the app's bundle identifier, a space, the file's URL and a line break; nothing opens.
+    package func open(_ file: URL, inApplication application: String) {
+        record(application + " " + file.absoluteString)
+    }
+
+    /// Every app is there: the stand-in opens none.
+    package func hasApplication(_ application: String) -> Bool {
+        true
+    }
+
+    /// Appends `text` and a line break to the file.
+    private func record(_ text: String) {
+        let line = Data((text + "\n").utf8)
         if !FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
             guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: line) else {
                 Log.ui.error("a test copy could not record an opened link")

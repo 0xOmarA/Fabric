@@ -47,6 +47,13 @@ package struct PresentationRequest: Sendable, Equatable {
             destination: destination, relevance: relevance)
     }
 
+    /// The same request with another text (a stricter privacy level's, `LedgerPreferences.setPrivacy`).
+    package func with(text: NotificationText) -> PresentationRequest {
+        PresentationRequest(
+            identifier: identifier, group: group, category: category, text: text, sound: sound, interruption: interruption,
+            destination: destination, relevance: relevance)
+    }
+
     /// The same request with another sound and interruption (the sound rules decide them after the content).
     package func with(sound: NotificationSound, interruption: Interruption) -> PresentationRequest {
         PresentationRequest(

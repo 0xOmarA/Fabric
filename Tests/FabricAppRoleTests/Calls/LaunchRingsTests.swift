@@ -68,7 +68,7 @@ nonisolated struct LaunchRingStop: Sendable, Equatable {
     let atRead: Int
 }
 
-/// A stand-in for the launch rings' store and registry. The sync position moves at its second read; its ledger reads
+/// A stand-in for the launch rings' store and registry. The first sync read publishes the commit that advances it; its ledger reads
 /// answer `rings` in turn (nil: the read failed; past the end: no ring open), each publishing a commit on `feed` so the
 /// launch rings read again; its presentations answer `presentations` in turn (past the end: not presented).
 nonisolated final class ScriptedLaunchRingSide: LaunchRingSide {
@@ -112,6 +112,9 @@ nonisolated final class ScriptedLaunchRingSide: LaunchRingSide {
         let read = state.withLock { state in
             state.positions += 1
             return state.positions
+        }
+        if read == 1 {
+            feed.publish(Self.commit)
         }
         return LaunchSyncMark(token: read == 1 ? "before" : "after", epoch: 1, receipt: .unstamped)
     }

@@ -109,8 +109,9 @@ struct ImageDecodingTests {
         #expect(animation.delays == Array(repeating: .milliseconds(100), count: 6))
     }
 
-    /// An animation plays only with autoplay on, Reduce Motion off, the cell visible, its window key and the
-    /// app active; any other combination shows the first frame (MEDIA-11).
+    /// An animation plays only with autoplay on, Reduce Motion off, the cell visible, its window key and the app active;
+    /// either setting keeps it still on its first frame whatever else holds, and any other combination holds it on its
+    /// frame (MEDIA-11, DESIGN C42). Once the person asked, the settings no longer keep it still.
     @Test(arguments: AutoplaySetting.allCases, MotionPreference.allCases)
     func animationPolicyHonoursAutoplayAndReduceMotion(_ autoplay: AutoplaySetting, _ motion: MotionPreference) {
         // Arrange
@@ -121,14 +122,19 @@ struct ImageDecodingTests {
                 }
             }
         }
+        let open = AnimationConditions(autoplay: autoplay, motion: motion, visibility: .visible, window: .key, app: .active)
 
         // Act
         let playing = combinations.filter { AnimationPolicy.decide($0) == .play }
+        let still = combinations.filter { AnimationPolicy.decide($0) == .still }
+        let askedPlaying = combinations.filter { AnimationPolicy.decideAsked($0) == .play }
 
         // Assert
-        let expected = autoplay == .on && motion == .full
-            ? [AnimationConditions(autoplay: .on, motion: .full, visibility: .visible, window: .key, app: .active)] : []
-        #expect(playing == expected)
+        let settingsAllow = autoplay == .on && motion == .full
+        #expect(playing == (settingsAllow ? [open] : []))
+        #expect(still == (settingsAllow ? [] : combinations))
+        #expect(askedPlaying == [open])
+        #expect(combinations.filter { $0 != open }.allSatisfy { AnimationPolicy.decideAsked($0) == .hold })
     }
 
     /// The gate admits four decodes at once and then the waiting one with the highest priority, the most

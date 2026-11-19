@@ -3,7 +3,8 @@ package import Foundation
 
 /// The stall watch of every test process (FabricTestBeeps' `FabricTestStall.h`): when tests are running and none ended
 /// for the bound, the process writes the stack of its main thread and the tests it started and has not ended to its
-/// standard error, which the runner keeps in the call's log. So a hang names its own cause, and no tool attaches to the
+/// standard error, which the runner keeps in the call's log. With a verdict file it also publishes the whole report
+/// next to it, with extension `.report.txt` in place of `.txt`. So a hang names its own cause, and no tool attaches to the
 /// process (each attach raises the Developer Tools prompt on the owner's Mac).
 ///
 /// FabricTestBeeps starts the watch on a thread of its own as the test bundle loads. The watch follows the event stream
@@ -89,7 +90,17 @@ package struct StallWatch: Equatable, Sendable {
                     processorSeconds: Double(samples[samples.count - 1].microseconds - from.microseconds) / 1_000_000,
                     seconds: (now - from.instant) / .seconds(1), load: fabric_test_machine_load(),
                     processors: Int(fabric_test_machine_processors()))
-                let verdict = Self.report(stall, thread: 0, usage: usage, to: STDERR_FILENO)
+                let console = FileHandle.standardError
+                let verdict: StallVerdict
+                if let verdictFile, let report = try? Self.report(
+                    stall, thread: 0, usage: usage, to: verdictFile.deletingPathExtension().appendingPathExtension("report.txt")
+                ) {
+                    try? console.write(contentsOf: report.text)
+                    verdict = report.verdict
+                } else {
+                    guard let reported = try? Self.writeReport(stall, thread: 0, usage: usage, to: console) else { continue }
+                    verdict = reported
+                }
                 if let verdictFile {
                     try? Data(Self.verdictRecord(stall, verdict: verdict).utf8).write(to: verdictFile, options: .atomic)
                 }
@@ -97,30 +108,44 @@ package struct StallWatch: Equatable, Sendable {
         }
     }
 
-    /// Writes `stall` to `descriptor`: a header, the stack of registered thread `thread` (`fabric_test_stall_dump`; the
-    /// main thread is 0), written by that thread itself, every thread of the process with its run state, share of a
+    /// Captures the report into a scratch file beside `file`, then publishes the complete UTF-8 text atomically.
+    @discardableResult
+    package static func report(_ stall: Stall, thread: Int32, usage: StallUsage, to file: URL) throws -> (verdict: StallVerdict, text: Data) {
+        let temporary = file.deletingLastPathComponent().appending(path: ".stall-report-\(UUID().uuidString)")
+        try Data().write(to: temporary, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let output = try FileHandle(forWritingTo: temporary)
+        let verdict = try writeReport(stall, thread: thread, usage: usage, to: output)
+        try output.close()
+        let raw = try Data(contentsOf: temporary)
+        let text = Data(String(decoding: raw, as: UTF8.self).utf8)
+        try text.write(to: file, options: .atomic)
+        return (verdict, text)
+    }
+
+    /// Writes `stall` to `output`: a header, the stack of registered thread `thread` (`fabric_test_stall_dump`; the
+    /// main thread is 0), captured by that thread itself, every thread of the process with its run state, share of a
     /// processor and stack, read by the watch (`fabric_test_stall_dump_threads`), what `usage` and the threads' states
     /// make of the stall (`StallVerdict`: busy, starved, parked or slow), and the tests started and not ended; returns
     /// the verdict.
-    @discardableResult
-    package static func report(_ stall: Stall, thread: Int32, usage: StallUsage, to descriptor: Int32) -> StallVerdict {
-        let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+    private static func writeReport(_ stall: Stall, thread: Int32, usage: StallUsage, to output: FileHandle) throws -> StallVerdict {
+        let descriptor = output.fileDescriptor
         let seconds = stall.quiet.components.seconds
         let name = thread == 0 ? "the main thread" : "thread \(thread)"
-        output.write(Data("test process stall: no test ended for \(seconds) s; the stack of \(name):\n".utf8))
+        try output.write(contentsOf: Data("test process stall: no test ended for \(seconds) s; the stack of \(name):\n".utf8))
         switch fabric_test_stall_dump(thread, descriptor, stackTimeoutMilliseconds) {
         case 1:
-            fabric_test_stall_write_images(descriptor)
+            break
         case 0:
-            output.write(Data("test process stall: \(name) did not write its stack within \(stackTimeoutMilliseconds) ms\n".utf8))
+            try output.write(contentsOf: Data("test process stall: \(name) did not write its stack within \(stackTimeoutMilliseconds) ms\n".utf8))
         default:
-            output.write(Data("test process stall: \(name) is not known to the stall dump\n".utf8))
+            try output.write(contentsOf: Data("test process stall: \(name) is not known to the stall dump\n".utf8))
         }
         fabric_test_stall_dump_threads(descriptor)
         let verdict = usage.verdict(runningThreads: Int(fabric_test_stall_last_running_threads()))
-        output.write(Data("test process stall: \(verdict.description)\n".utf8))
-        output.write(Data((RunnableThreads.now().line + "\n").utf8))
-        output.write(Data((runningLine(stall) + "\n").utf8))
+        try output.write(contentsOf: Data("test process stall: \(verdict.description)\n".utf8))
+        try output.write(contentsOf: Data((RunnableThreads.now().line + "\n").utf8))
+        try output.write(contentsOf: Data((runningLine(stall) + "\n").utf8))
         return verdict
     }
 

@@ -11,6 +11,8 @@ nonisolated package enum MediaTileState: Equatable, Sendable {
     case waiting
     /// The picture, decoded at the tile's size.
     case picture(CGImage)
+    /// An animated picture, its first frame decoded at the tile's size and the others on demand.
+    case animation(AnimatedImage)
     /// The only source is the original and it is larger than the automatic download limit: the tile names the file and
     /// its size and offers Load.
     case needsLoad(DeclaredByteCount)
@@ -97,7 +99,15 @@ nonisolated package enum TimelineImageSources {
     /// The requests of `media`'s picture at `pixels`, in the order they are tried; empty when the message names no usable
     /// source. `automaticLimit` is the automatic download limit of originals in either kind of room (Settings › Media); a
     /// thumbnail is fetched whatever it says.
-    package static func sources(of media: MediaItem, pixels: TargetPixels, automaticLimit: Int64, priority: RequestPriority = .visible) -> [MediaRequest] {
+    ///
+    /// `animatedThumbnails` says whether the server can give an animated thumbnail (v1.11 or later, or not yet known). On a
+    /// server that cannot, a picture that may move asks its original first, which plays when it is within the automatic
+    /// limit or already on this Mac (DESIGN C42); otherwise it hands over to the still thumbnails at once and the tile is
+    /// an ordinary still picture, with no play circle, whose viewer plays it. The original is asked again last, so a
+    /// picture whose thumbnails fail still offers Load.
+    package static func sources(
+        of media: MediaItem, pixels: TargetPixels, automaticLimit: Int64, priority: RequestPriority = .visible, animatedThumbnails: Bool = true
+    ) -> [MediaRequest] {
         let message = media.media
         if media.kind == .video {
             return videoSources(message, pixels: pixels, priority: priority)
@@ -107,7 +117,16 @@ nonisolated package enum TimelineImageSources {
         switch message.source {
         case .plain(let uri)?:
             let bucket = ThumbnailBucket.fitting(pixels, role: .content)
-            if let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, .still)) {
+            let mayMove = Self.animation(of: message.info) == .animatedIfAvailable
+            var original: MediaRequest?
+            if let key = try? MediaResourceKey(source: .plain(uri), variant: .original), let limit = try? ByteCount(automaticLimit) {
+                original = request(key, pixels: pixels, priority: priority, demand: .automaticUpTo(limit, declared: declared))
+            }
+            if mayMove, !animatedThumbnails, let original {
+                requests.append(original)
+            }
+            let animation: ThumbnailAnimation = mayMove && animatedThumbnails ? .animatedIfAvailable : .still
+            if let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, animation)) {
                 requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
             if case .plain(let thumbnail)? = message.info?.thumbnailSource,
@@ -115,8 +134,8 @@ nonisolated package enum TimelineImageSources {
             {
                 requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
-            if let key = try? MediaResourceKey(source: .plain(uri), variant: .original), let limit = try? ByteCount(automaticLimit) {
-                requests.append(request(key, pixels: pixels, priority: priority, demand: .automaticUpTo(limit, declared: declared)))
+            if let original {
+                requests.append(original)
             }
         case .encrypted(let file)?:
             if case .encrypted(let thumbnail)? = message.info?.thumbnailSource, let reference = try? EncryptedFileRef(thumbnail),
@@ -133,6 +152,24 @@ nonisolated package enum TimelineImageSources {
             break
         }
         return requests
+    }
+
+    /// The kinds of picture that may move: their server thumbnail is asked with `animated=true` (DESIGN C42; a server that
+    /// cannot animate it answers a still thumbnail, and the decoded frame count decides).
+    static let animatable: Set<String> = ["image/gif", "image/webp", "image/apng", "image/png"]
+
+    /// The server thumbnail's animation for a picture declared by `info`: the sender's `is_animated` when it says, else
+    /// animated for the kinds that may move.
+    static func animation(of info: MediaInfo?) -> ThumbnailAnimation {
+        switch info?.isAnimated {
+        case true?: return .animatedIfAvailable
+        case false?: return .still
+        case nil: break
+        }
+        guard case .hint(let type)? = info?.mimeType, animatable.contains(type.type + "/" + type.subtype) else {
+            return .still
+        }
+        return .animatedIfAvailable
     }
 
     /// A video uses the sender's picture first. When its size allows, the original can supply a local poster.
@@ -177,7 +214,7 @@ nonisolated package enum TimelineImageSources {
         case .ready(.still(let decoded)):
             return .show(.picture(decoded.image))
         case .ready(.animated(let animated)):
-            return .show(.picture(animated.first.image))
+            return .show(.animation(animated))
         case .failed(.awaitingUserAction(let declared), _):
             return last ? .show(.needsLoad(declared)) : .next
         case .failed(let failure, .onUserAction):

@@ -79,6 +79,22 @@ struct CandidateBatcher: Sendable, Equatable {
         stage = .early([], gathering: .ongoing)
     }
 
+    /// The peer's negotiate offer is being answered outside a negotiation of this device's: once the earlier batching has
+    /// finished, a new description collects again, so the candidates an ICE restart of the peer makes this side gather
+    /// before the answer is sent are embedded in it instead of dropped; batching still under way for an earlier
+    /// description goes on.
+    mutating func answering() {
+        if case .finished = stage {
+            restart()
+        }
+    }
+
+    /// The offer the candidates were gathered for was rolled back: they belong to no description, so the ones held are
+    /// dropped and later ones of that gathering too.
+    mutating func discard() {
+        stage = .finished
+    }
+
     /// The end of the current window, when one is open.
     var deadline: ClockReading? {
         switch stage {

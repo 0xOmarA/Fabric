@@ -96,8 +96,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     }
 
     /// The toggles and popovers the engine answering the account honours: each only where the seam's abilities name its
-    /// filter, so today's engine, which searches the typed words alone, offers none, and the search file offers all but
-    /// "Mentions me", which no engine answers yet.
+    /// filter. Both engines search within a conversation scope.
     package func filters() async -> SearchHonouredFilters {
         let abilities = await search.abilities(.account, visible: .everything)
         let toggles = SearchQuickToggle.allCases.filter { toggle in
@@ -108,12 +107,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             case .lastSevenDays: abilities.contains(.dates)
             }
         }
-        var facets: Set<SearchFilterFacet> = []
+        var facets: Set<SearchFilterFacet> = [.conversations]
         if abilities.contains(.from) {
             facets.insert(.people)
-        }
-        if abilities.contains(.inConversation) {
-            facets.insert(.conversations)
         }
         return SearchHonouredFilters(toggles: Set(toggles), facets: facets)
     }
@@ -218,11 +214,49 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         guard unresolved.isEmpty, let structured = resolved.structured else {
             return .answered(SearchResultsPage(items: [], unresolved: unresolved))
         }
-        let next = sequence.next()
+        let rooms = Self.requiredRooms(in: structured)
+        let scope: SearchScope
+        if let rooms {
+            guard let scoped = try? SearchRooms(rooms) else {
+                return .answered(SearchResultsPage(items: []))
+            }
+            scope = .rooms(scoped)
+        } else {
+            scope = .account
+        }
+        let words = NSMutableString(string: typed)
+        for group in parsed.groups.reversed() where group.clauses.allSatisfy(Self.isPositiveConversation) {
+            words.deleteCharacters(in: NSRange(location: group.span.start, length: group.span.length))
+        }
         let seam = MessagePageRequest(
-            typed: UserText(typed), query: structured, sort: Self.sort(request.sort), scope: .account, visible: .everything, after: nil,
-            pageSize: request.pageSize, sequence: next)
+            typed: UserText(words as String), query: structured, sort: Self.sort(request.sort), scope: scope, visible: .everything, after: nil,
+            pageSize: request.pageSize, sequence: sequence.next())
         return .ready(Ready(request: seam, keepsFiles: files && !filters))
+    }
+
+    /// Each all-conversation requirement limits the rooms, including those whose coverage the engine reports.
+    private static func requiredRooms(in query: StructuredQuery) -> Set<RoomId>? {
+        var rooms: Set<RoomId>?
+        for requirement in query.requirements {
+            var alternatives = Set<RoomId>()
+            for condition in requirement.anyOf {
+                guard !condition.excluded, case .conversation(let ids) = condition.test else {
+                    alternatives = []
+                    break
+                }
+                alternatives.formUnion(ids)
+            }
+            if !alternatives.isEmpty {
+                rooms = rooms?.intersection(alternatives) ?? alternatives
+            }
+        }
+        return rooms
+    }
+
+    /// These clauses are already applied as an engine scope, so they are never message words in the earlier index.
+    private static func isPositiveConversation(_ clause: SearchClause) -> Bool {
+        if case .filter(.inConversation) = clause.body { return !clause.excluded }
+        return false
     }
 
     /// A page of messages or files.
@@ -308,7 +342,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                                         roomName: room.name, sent: TimeFormatter.date(of: event.timestamp), matches: [])))
                             continue
                         }
-                        items.append(Self.item(of: hit, kind: kind, sender: event.sender, name: name, room: room, threadRoot: root))
+                        items.append(Self.item(of: hit, kind: kind, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity))
                     } else if !keepsFiles, let sender = hit.sender {
                         let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
                         items.append(Self.item(of: hit, kind: kind, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
@@ -330,7 +364,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
     static func item(
-        of hit: MessagePageHit, kind: SearchResultKind, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?
+        of hit: MessagePageHit, kind: SearchResultKind, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
+        authenticity: AuthenticityMark? = nil
     ) -> SearchResultItem {
         let sender = SearchSender(user: user, name: name)
         let record = SearchPageRecord(
@@ -348,7 +383,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
-                    found: .thisMac, standing: standing))
+                    found: .thisMac, standing: standing, authenticity: authenticity))
         }
     }
 

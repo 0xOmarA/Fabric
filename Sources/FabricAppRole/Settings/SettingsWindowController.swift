@@ -709,7 +709,7 @@ package final class SettingsPanes {
         if let storageModel {
             return storageModel
         }
-        let model = StorageSettingsModel(access: window.damagedFiles, drafts: window.drafts)
+        let model = StorageSettingsModel(access: window.damagedFiles, drafts: window.drafts, time: window.time)
         storageModel = model
         model.load()
         return model
@@ -733,24 +733,19 @@ package final class SettingsPanes {
         }
     }
 
-    /// Clear Media Cache…: asks first, then clears every opened account's cache and reads the figures again, saying so
-    /// when a cache's files could not all be deleted.
+    /// Clear Media Cache…: asks first, then clears the cache of every account signed in on this Mac, opened or not, as
+    /// the question says "from this Mac", and reads the figures again; a cache that could not be cleared is said under
+    /// the row with Try Again (fourth audit S-C7).
     func clearMediaCache() {
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
             guard case .confirmed = answer, let self else {
                 return
             }
-            let caches = window.mediaCaches()
+            let caches = window.mediaCaches
             tasks.spawn { [weak self] in
-                let failure = await SettingsMediaCache.clear(caches)
-                guard let self else {
-                    return
-                }
-                measure()
-                rereadStoreReports()
-                if let failure {
-                    _ = window.prompts.inform(failure, on: window.settingsWindow())
-                }
+                let cleared = await SettingsMediaCache.clear(await caches())
+                self?.measure(notCleared: !cleared)
+                self?.rereadStoreReports()
             }
         }
     }
@@ -1116,14 +1111,17 @@ package final class SettingsPanes {
     }
 
     /// Reads the cameras, the capture permissions and the media cache's use, without asking for any permission.
-    private func measure() {
+    private func measure(notCleared: Bool = false) {
         let cameras = window.cameras.cameras()
         let camera = Self.permission(window.captureAccess.authorization(for: .camera))
         let microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
         let reach = window.linkPreviewReach()
-        local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring, linkPreviews: reach))
-        let caches = window.mediaCaches()
+        var measuring = SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring, linkPreviews: reach)
+        measuring.mediaCacheNotCleared = notCleared
+        local.show(measuring)
+        let mediaCaches = window.mediaCaches
         tasks.spawn { [weak self] in
+            let caches = await mediaCaches()
             var total: Int64 = 0
             var failed = false
             for cache in caches {
@@ -1138,10 +1136,11 @@ package final class SettingsPanes {
             guard let self else {
                 return
             }
-            self.local.show(
-                SettingsMachineFacts(
-                    cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total),
-                    linkPreviews: self.local.facts.linkPreviews))
+            var measured = SettingsMachineFacts(
+                cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total),
+                linkPreviews: self.local.facts.linkPreviews)
+            measured.mediaCacheNotCleared = notCleared
+            self.local.show(measured)
         }
     }
 

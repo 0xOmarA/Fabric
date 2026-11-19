@@ -9,7 +9,7 @@ internal import os
 /// window ended), and what a crash or a kill left.
 ///
 /// Only names the staging writer makes are judged: 32 lower-case hexadecimal digits for a finished file and
-/// `.<name>.partial` for one being written. `spill/`, `profile-photo/`, the history bundles' files and anything else in
+/// `.<name>.partial` for one being written. `spill/`, `profile-photo/`, the history bundles' files (each download removes its own and an earlier process's, `LocatorBundleMedia`) and anything else in
 /// the folder belong to other owners and are never touched.
 ///
 /// A file is staged before its command reaches the store (the composer's preparer and the agent's file intake run in

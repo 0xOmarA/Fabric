@@ -562,6 +562,14 @@ package final class AppComposition {
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
         }
+        window.unopenedMediaCaches = { [weak self] in
+            let opened = Set(self?.sessions.keys.map(\.self) ?? [])
+            let accounts = (try? await process.signedInAccounts()) ?? []
+            return accounts.filter { !opened.contains($0.key) }.map { account in
+                DiskMediaCache(
+                    directory: environment.paths.account(account.key).mediaCache, census: environment.resources, listing: environment.temporary.listing)
+            }
+        }
         // Account Information's Sign Out of All Devices…, Deactivate Account… and a guest's Create Account… open what the
         // window presents (DESIGN 3.30.5, 3.22.11); the slots hold it weakly, and the composition keeps the window.
         let departures = AccountDepartureSlot()

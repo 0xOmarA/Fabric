@@ -1,6 +1,5 @@
 @testable import FabricAppRole
 import FabricMedia
-import FabricStrings
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -9,8 +8,8 @@ import Testing
 /// Clear Media Cache… in Settings (3.24.7) over caches whose files can or cannot all be deleted.
 @Suite(.scratchDirectory)
 struct MediaCacheClearTests {
-    /// A cache whose folder refuses deletes makes the clear say that some media could not be deleted; caches that
-    /// clear say nothing. Before, the failure was only logged, and the size line read zero while the files stayed.
+    /// A cache whose folder refuses deletes reports failure so Settings can show its error. A cache that clears
+    /// reports success.
     @Test func aCacheWhoseFilesStaySaysSoAfterTheClear() async throws {
         // Arrange
         let stuck = DiskMediaCache(directory: try TestScratch.newFolder(named: "stuck").appending(path: "media"))
@@ -27,7 +26,7 @@ struct MediaCacheClearTests {
         let withoutStuck = await SettingsMediaCache.clear([clean])
 
         // Assert
-        #expect(withStuck == L10n.settingsMediaCacheNotCleared())
-        #expect(withoutStuck == nil)
+        #expect(!withStuck)
+        #expect(withoutStuck)
     }
 }

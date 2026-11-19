@@ -22,6 +22,8 @@ final class RateClassGate: Sendable {
     /// then hand the same number to a later request while the first still holds a slot, and the two would
     /// share one entry of the running set. A 64-bit counter never wraps in practice.
     private let nextTicket = Atomic<Int>(0)
+    /// Moves when a caller enters or leaves a slot queue.
+    let queueChanges = WakeSignal()
 
     /// An empty gate.
     init() {}
@@ -53,10 +55,15 @@ final class RateClassGate: Sendable {
                 }
                 if let immediate {
                     resumer.resume(returning: immediate)
+                } else {
+                    queueChanges.notify()
                 }
             }
         } onCancel: {
             let removed = pools.withLock { pools in pools[key]?.withdraw(ticket.number) }
+            if removed != nil {
+                queueChanges.notify()
+            }
             removed?.resume(returning: .cancelled)
         }
         switch result {
@@ -75,12 +82,20 @@ final class RateClassGate: Sendable {
             pools[grant.key] = pool.isIdle ? nil : pool
             return started
         }
+        if !started.isEmpty {
+            queueChanges.notify()
+        }
         started.forEach { $0.resumer.resume(returning: .granted($0.grant)) }
     }
 
     /// The slots of `key` in use, for tests.
     func running(_ key: SlotKey) -> Int {
         pools.withLock { $0[key]?.runningCount ?? 0 }
+    }
+
+    /// The callers waiting to take a slot of `key`.
+    func queued(_ key: SlotKey) -> Int {
+        pools.withLock { $0[key]?.queuedCount ?? 0 }
     }
 }
 
@@ -189,6 +204,9 @@ private struct SlotPool {
 
     /// Slots in use.
     var runningCount: Int { mainRunning.count + prefetchRunning.count }
+
+    /// Callers still queued for a slot.
+    var queuedCount: Int { waiters.count }
 
     /// Whether the pool holds nothing and can be dropped.
     var isIdle: Bool { mainRunning.isEmpty && prefetchRunning.isEmpty && waiters.isEmpty && withdrawn.isEmpty }

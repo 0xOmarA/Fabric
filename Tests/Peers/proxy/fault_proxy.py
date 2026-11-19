@@ -511,12 +511,13 @@ class Listener:
         if data is not None:
             headers["Content-Type"] = "application/json"
         try:
-            async with self.session.request(method, self.upstream + path, headers=headers, data=data) as response:
-                payload = await response.read()
-                try:
-                    return response.status, json.loads(payload)
-                except ValueError:
-                    return response.status, {}
+            async with self.host.exchanges.admission(origin_of(self.upstream), method):
+                async with self.session.request(method, self.upstream + path, headers=headers, data=data) as response:
+                    payload = await response.read()
+                    try:
+                        return response.status, json.loads(payload)
+                    except ValueError:
+                        return response.status, {}
         finally:
             if longpoll.may_write(method, path):
                 self.writes.answered()
@@ -802,7 +803,7 @@ class Listener:
                 forwarded = {k: v for k, v in response.headers.items() if k.lower() not in DROPPED_RESPONSE_HEADERS}
                 return response.status, forwarded, payload
 
-        return await self.host.exchanges.exchange(origin_of(target), send, waits_for_news=waits_for_news)
+        return await self.host.exchanges.exchange(origin_of(target), request.method, send, waits_for_news=waits_for_news)
 
     def _rewrite(self, context, faults, headers, payload):
         """The forwarded answer's body after the listener's server time, its profiles and the request's rewrite rules

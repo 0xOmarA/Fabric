@@ -219,10 +219,9 @@ extension MainWindowController {
     /// Records the acceptance of `people`'s changed identities for the held message `transaction` of `session`'s account.
     private func acceptHeld(_ transaction: TransactionId, accepting people: [HeldPerson], in timeline: TimelineKey, of session: AccountSession) {
         let actions = session.actions
-        let users = people.map(\.user)
         session.ui.spawn { [weak self] ui in
             do throws(CommandSubmitFailure) {
-                try await actions.sendAnyway(transaction, in: timeline.room, accepting: users)
+                try await actions.sendAnyway(transaction, in: timeline.room, accepting: people)
                 self?.statistics.heldSendsReleased += 1
             } catch {
                 Log.ui.error("Send Anyway could not be recorded: \(cases: error)")

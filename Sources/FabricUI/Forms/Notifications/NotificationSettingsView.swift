@@ -10,7 +10,7 @@ internal import SwiftUI
 /// "Messaging defaults" are (`preferences/003`), then Conversations with their own setting under a hairline, as Slack
 /// rules off its exceptions (`preferences/010`). Every row
 /// shows what the app read back; while a change is in flight the rows wait, and a change that did not take effect says
-/// so under the pane.
+/// so under its own row with the inline error line and Try Again (2.11 part 1), never only at the foot of the pane.
 ///
 /// ```swift
 /// NotificationSettingsView(model: model, actions: appActions)
@@ -37,6 +37,7 @@ struct NotificationSettingsView: View {
                 PrefsBannerRow(
                     kind: .warning, text: BannerText(title: NotificationCopy.everythingOff, body: ""),
                     action: StateAction(title: NotificationCopy.turnEverythingBackOn) { model.apply(.rule(.disableEverythingOff)) })
+                errorLine(at: .everythingOff)
             }
             howToNotify(snapshot)
             if full {
@@ -46,6 +47,7 @@ struct NotificationSettingsView: View {
                 PrefsSection(NotificationCopy.keywords, description: NotificationCopy.keywordsDescription) {
                     KeywordArea(keywords: snapshot.keywords, settled: model.state.pending == nil) { edits in model.applyKeywords(edits) }
                         .frame(width: PreferencesRows.measure)
+                    errorLine(at: .keywords, top: 6)
                     PrefsText(NotificationCopy.keywordsHelp, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
                 }
                 if model.availability(of: .setRoomNotificationLevel) == .offered {
@@ -56,11 +58,24 @@ struct NotificationSettingsView: View {
                 PrefsGroupGap()
                 PrefsText(NotificationCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
-            if let notice = model.state.notice {
-                PrefsText(NotificationCopy.notice(notice), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.top, 12)
+            if let notice = model.state.notice, notice.place == .pane {
+                errorLine(notice).padding(.top, 12)
             }
         }
         .disabled(model.state.pending != nil)
+    }
+
+    /// The inline error line of the notice about the change made at `place`, if there is one, `top` under the row.
+    @ViewBuilder
+    private func errorLine(at place: NotificationNoticePlace, top: CGFloat = 0) -> some View {
+        if let notice = model.state.notice, notice.place == place {
+            errorLine(notice).padding(.top, top).padding(.bottom, 10)
+        }
+    }
+
+    /// `notice` as the inline error line, with Try Again where the change can be applied again.
+    private func errorLine(_ notice: NotificationSettingsNotice) -> some View {
+        PrefsErrorLine(NotificationCopy.notice(notice), retry: notice.retried == nil ? nil : { model.tryAgain() })
     }
 
     /// On this Mac: background delivery with the helper's state, its Login Items line, and the system's sounds and
@@ -73,6 +88,7 @@ struct NotificationSettingsView: View {
             if snapshot.backgroundUnread {
                 PrefsText(NotificationCopy.backgroundUnread, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 10)
             }
+            errorLine(at: .backgroundDelivery)
             if case .unavailable(let problem) = snapshot.agent, let fix = BannerContent.button(for: problem) {
                 PrefsStatusLine(BannerCopy.delivery(problem), button: PrefsButton(BannerCopy.label(of: fix) + "…") { actions.perform(fix) })
                     .padding(.bottom, 10)
@@ -88,12 +104,14 @@ struct NotificationSettingsView: View {
         PrefsSection(NotificationCopy.howToNotify, description: NotificationCopy.state(snapshot.effective)) {
             PrefsCheckboxRow(
                 NotificationCopy.onThisMac, isOn: Binding(get: { snapshot.deviceDelivery == .on }, set: { model.apply(.deviceDelivery($0 ? .on : .off)) }))
+            errorLine(at: .deviceDelivery)
             PrefsRadioGroup(
                 NotificationCopy.privacy,
                 options: NotificationPrivacy.allCases.map { PrefsRadioOption(NotificationCopy.privacy($0), help: NotificationCopy.privacyHelp($0)) },
                 selection: Binding(
                     get: { NotificationPrivacy.allCases.firstIndex(of: snapshot.privacy) ?? 0 },
                     set: { model.apply(.privacy(NotificationPrivacy.allCases[$0])) }))
+            errorLine(at: .privacy)
         }
     }
 
@@ -106,9 +124,13 @@ struct NotificationSettingsView: View {
                 selection: Binding(
                     get: { snapshot.groupRooms == .everyMessage ? 0 : 1 },
                     set: { model.apply(.rule(.groupRooms($0 == 0 ? .everyMessage : .mentionsAndKeywordsOnly))) }))
+            errorLine(at: .groupRooms)
             PrefsCheckboxRow(NotificationCopy.directChats, isOn: rule(snapshot.directChats) { .directChats($0) })
+            errorLine(at: .directChats)
             PrefsCheckboxRow(NotificationCopy.calls, isOn: rule(snapshot.calls) { .calls($0) })
+            errorLine(at: .calls)
             PrefsCheckboxRow(NotificationCopy.invites, isOn: rule(snapshot.invites) { .invites($0) })
+            errorLine(at: .invites)
         }
     }
 
@@ -127,7 +149,12 @@ struct NotificationSettingsView: View {
                     })
             ) { id in
                 if let entry = rules.first(where: { $0.room.rawValue == id }) {
-                    ExceptionRow(entry: entry) { model.apply(.rule(.room(entry.room, $0))) }
+                    VStack(alignment: .leading, spacing: 6) {
+                        ExceptionRow(entry: entry) { model.apply(.rule(.room(entry.room, $0))) }
+                        if let notice = model.state.notice, notice.place == .room(entry.room) {
+                            errorLine(notice)
+                        }
+                    }
                 }
             }
             .padding(.bottom, 10)

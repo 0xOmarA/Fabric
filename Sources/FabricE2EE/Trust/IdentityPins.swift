@@ -101,10 +101,16 @@ package enum IdentityPins {
     }
 
     /// The user accepted the identity the server publishes now: a changed pin becomes `pinned` on the current
-    /// key (a verified identity that changed loses its verification, which the new key has not earned).
+    /// key (a verified identity that changed loses its verification, which the new key has not earned). A
+    /// held send names the replacement key it showed as `seen`. That acceptance requires the same key and a pin
+    /// still in `verifiedThenChanged` (the audit's C-10).
     @discardableResult
-    package static func acknowledge(_ user: UserId, in txn: inout WriteTransaction) throws(StoreFailure) -> PinUpdate {
+    package static func acknowledge(_ user: UserId, seen: [UInt8]? = nil, in txn: inout WriteTransaction) throws(StoreFailure) -> PinUpdate {
         guard case .interned(let nid) = try txn.lookup(user), case .found(let pin) = try pin(of: nid, in: txn) else {
+            return .refused
+        }
+        if let seen, pin.state != .verifiedThenChanged || seen != pin.masterKey {
+            Log.verification.notice("the shown identity key no longer matches a verified change")
             return .refused
         }
         switch pin.state {

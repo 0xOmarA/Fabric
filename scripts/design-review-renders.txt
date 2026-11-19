@@ -38,6 +38,7 @@ suite AuthenticationDialogRenders
 suite ActionsRenders
 suite SendStatesRenders
 suite ThreadImageFitRenders
+suite SmallestTileRenders
 suite ComposerRenders
 suite SignInReplicaRenders
 
@@ -45,10 +46,11 @@ screen s3/shell-design-review.*.standard.760x480.png The main window at the smal
 screen s3/shell-design-review.*.standard.1440x900.png,s3/assembled-design-review.*,s3/assembled-alice-direct.*,s3/assembled-composer-text.* The main window at the default size (1440 x 900)
 screen s3/shell-design-review.*.standard.1680x1050.png The main window at a large size (1680 x 1050)
 screen s3/assembled-design-review-thread.*,s9/thread-card.*,s3/shell-right-card.*,replica/gallery-channel-thread.* A thread open beside the conversation
+screen s8/smallest-tile.* Picture tiles at their smallest, 48 pt: drawn, Load and Try Again
 screen s9/thread-image-fit.*,s9/thread-image-fit-narrowest.* Pictures, a file and code in the thread card at its opening width and at its narrowest (320 pt)
 screen s4-search/results-*,people-replica/gallery-search.* Search with results
 screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
-screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.* The details tabs in the header: Pins, Files and Threads
+screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.*,s3/glass-experiments-threads-empty.* The details tabs in the header: Pins, Files and Threads (and the Threads tab empty)
 screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/video.* The media viewer over the window: fitted, zoomed, loading, failed and a video (C71)
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
 screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)

@@ -20,6 +20,8 @@ internal import FabricStrings
 /// no action needs a pointer (C102). A row that gains keyboard or accessibility focus tells the controller, which
 /// re-posts focus to the same item's row view after an update that replaced it (attack R1-P16).
 package final class TimelineRowView: NSTableRowView {
+    /// The growth of the system's context menu this row built last (`menu(for:)`), while it may show.
+    private var contextGrowth: MessageMenuGrowth?
     /// The texts other than the message's own.
     private let lines = RowTextView()
     /// The message's text.
@@ -30,6 +32,15 @@ package final class TimelineRowView: NSTableRowView {
     let openTarget = RowOpenTargetView()
     /// The full date and time over the message's time, as its tooltip (C40).
     private let timeTip = TimeTipView()
+    /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
+    /// click it.
+    package var timeLink: TimeTipView {
+        timeTip
+    }
+    /// The message's words, for tests that click or drag on them.
+    package var wordsView: NSView {
+        messageText
+    }
     /// The gap row's button.
     private let gapButton = KeyStopButton()
     /// The gap row's progress.
@@ -50,6 +61,10 @@ package final class TimelineRowView: NSTableRowView {
     private let inlineActionButton = KeyStopButton()
     /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
     var pollButtons: [PollOptionButton] = []
+    /// A poll's voters' faces, made as a poll needs them and always above the answer buttons (DESIGN C44).
+    var pollFaceViews: [AvatarView] = []
+    /// One transparent target per answer over its voters' faces, which opens Poll Details (DESIGN C44).
+    var pollFaceTargets: [PollFacesTarget] = []
     /// A poll's End Poll… control, while the card offers it.
     let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
@@ -261,6 +276,12 @@ package final class TimelineRowView: NSTableRowView {
         messageText.onActivate = { [weak self] target in
             self?.configuration?.handler?.open(target)
         }
+        messageText.onPlainClick = { [weak self] in
+            guard let self else {
+                return
+            }
+            _ = configuration?.handler?.messageClicked(self)
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         jumpTint.wantsLayer = true
@@ -361,7 +382,7 @@ package final class TimelineRowView: NSTableRowView {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
-        ] + previewCards + pollButtons
+        ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -620,13 +641,17 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// Whether `item`'s row draws something that follows what it offers in `context` and not in `other`: its reaction
-    /// pills, whose gating follows the room's rules; a poll's voting; a picture, file or location that opens on a click;
+    /// pills, whose gating follows the room's rules; a poll's voting and its End Poll…; a picture, file or location that
+    /// opens on a click;
     /// and every row when the list moves to another thread (a root draws its replies as a divider in its own card).
     package static func drawsWhatItOffers(_ item: TimelineItem, changedFrom other: TimelineRowContext, to context: TimelineRowContext) -> Bool {
         if other.thread != context.thread {
             return true
         }
-        if case .poll(let poll) = item.content, PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context) {
+        if case .poll(let poll) = item.content,
+            PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context)
+                || PollCard.ending(of: item, context: other) != PollCard.ending(of: item, context: context)
+        {
             return true
         }
         if let reactions = TimelineRowHeader.header(of: item.content)?.reactions, !reactions.isEmpty,
@@ -862,8 +887,12 @@ package final class TimelineRowView: NSTableRowView {
             if timeTip.toolTip != tip {
                 timeTip.toolTip = tip
             }
-            timeTip.frame = time
+            timeTip.frame = time.frame
             timeTip.isHidden = false
+            // Where the handler makes times links (the Threads tab's cards), a click on the time goes to the message.
+            let handler = configuration.handler
+            timeTip.onClick = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
+            timeTip.setAccessibilityLabel(time.text)
         } else {
             timeTip.isHidden = true
         }
@@ -885,6 +914,8 @@ package final class TimelineRowView: NSTableRowView {
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
+        layoutPollFaces(drawing.pollFaces, photos: configuration.photos)
+        layoutPollFaceTargets(drawing.pollFaces)
         layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
@@ -1068,6 +1099,13 @@ package final class TimelineRowView: NSTableRowView {
         for button in pollButtons {
             button.isHidden = true
         }
+        for face in pollFaceViews {
+            face.show(.personNotKnown)
+            face.isHidden = true
+        }
+        for target in pollFaceTargets {
+            target.isHidden = true
+        }
         pollEndButton.isHidden = true
         jumpFlash = nil
         jumpOptions = nil
@@ -1129,6 +1167,23 @@ package final class TimelineRowView: NSTableRowView {
         handler.pointerLeft(self, at: event.locationInWindow)
     }
 
+    /// Whether the message opens its thread or media when an assistive client presses it.
+    package var offersMessagePress: Bool {
+        configuration?.handler?.canClickMessage(self) == true || pressAction != nil
+    }
+
+    /// VoiceOver's press on the message: the Threads tab opens the thread, or a media message opens its viewer.
+    package override func accessibilityPerformPress() -> Bool {
+        if configuration?.handler?.messageClicked(self) == true {
+            return true
+        }
+        guard let action = pressAction else {
+            return false
+        }
+        TimelineMessageElement.afterAnswering { self.perform(action) }
+        return true
+    }
+
     /// Shows or hides the row's hover state: the timeline's hover bar over it, the Add Reaction pill, the fill and the
     /// gutter time.
     package func setHovering(_ hovering: Bool) {
@@ -1153,6 +1208,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let menu = messageMenu() else {
             return nil
         }
+        contextGrowth = messageMenuGrowth(of: menu)
         if fixMenu == nil, !messageText.isHidden, let target = messageText.linkTarget(at: event.locationInWindow) {
             var leading: [NSMenuItem] = []
             let open = NSMenuItem(title: L10n.actionOpenLink(), action: #selector(openLink(_:)), keyEquivalent: "")
@@ -1213,6 +1269,20 @@ package final class TimelineRowView: NSTableRowView {
         return menu.items.isEmpty ? nil : menu
     }
 
+    /// The growth of `menu`, this row's message menu (`messageMenu()`): it gains, as its last group, what the room's
+    /// rules allow when they are read while it shows (DESIGN.md C65). Nil for an unsent message's fix menu.
+    package func messageMenuGrowth(of menu: NSMenu) -> MessageMenuGrowth? {
+        guard let configuration, fixMenu == nil else {
+            return nil
+        }
+        let item = configuration.item
+        let timeline = configuration.handler?.shownTimeline
+        return MessageMenuGrowth(
+            item: item.id, menu: menu, offered: TimelineRowAction.available(for: item, in: configuration.context),
+            rulesRead: configuration.context.room.rulesRead, target: self, selector: #selector(menuAction(_:))
+        ) { TimelineMenuAction(action: $0, item: item, timeline: timeline) }
+    }
+
     /// Whether the row has a message menu: an unsent message's fix menu, or any action on the item. Asked when an
     /// assistive application lists the message's actions, so it builds no menu and reads no receipts.
     package var hasMessageMenu: Bool {
@@ -1255,8 +1325,14 @@ package final class TimelineRowView: NSTableRowView {
         switch media.shown {
         case .failed(let failure): return label + ", " + failure.words
         case .needsLoad(let size): return label + ", " + L10n.a11yPictureNotLoaded(size: size)
-        case .picture, .preview, .placeholder: return label + ", " + L10n.a11yPictureLoading()
+        case .picture, .animation, .preview, .placeholder: return label + ", " + L10n.a11yPictureLoading()
         }
+    }
+
+    /// The row's help: its shield's full sentence (DESIGN 3.8.3), which VoiceOver reads after a pause or on request;
+    /// the label carries only the shield's word, so a run of messages from one sender does not repeat the sentence.
+    package override func accessibilityHelp() -> String? {
+        configuration.flatMap { TimelineRowDescription.help(of: $0.item) }
     }
 
     /// Whether a picture message's picture is drawn yet: nil on a row that draws no picture (text, a file, audio, a
@@ -1310,6 +1386,13 @@ package final class TimelineRowView: NSTableRowView {
                     return true
                 })
         }
+        if !media.isHidden, media.offersPlay {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.mediaTilePlay()) { [weak self] in
+                    self?.media.playOnce()
+                    return true
+                })
+        }
         if !media.isHidden, !media.action.isHidden {
             actions.append(
                 NSAccessibilityCustomAction(name: media.action.title) { [weak self] in
@@ -1339,6 +1422,10 @@ package final class TimelineRowView: NSTableRowView {
     /// listed it, and VoiceOver's move up from a picture went there).
     package func accessibilityParts(listedBy host: NSView) -> [Any] {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: host)
+        if timeTip.isAccessibilityElement() {
+            timeTip.setAccessibilityParent(host)
+            children.insert(timeTip, at: 0)
+        }
         if let picture = pictureElement(parent: host) {
             children.append(picture)
         }
@@ -1788,10 +1875,46 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerLeft(_ row: TimelineRowView, at point: CGPoint)
     /// The pointer moved to `point` (window coordinates) inside `row`.
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
+    /// The system's context menu of a row opened (`growth` holds it): it gains what the room's rules allow when they
+    /// are read while it shows (DESIGN.md C65).
+    func messageMenuOpened(_ growth: MessageMenuGrowth)
+    /// That menu closed.
+    func messageMenuClosed(_ growth: MessageMenuGrowth)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
     /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
     func hoverCard(_ content: HoverCardContent?, over view: NSView)
+    /// Whether a plain click on this message acts. Used when AppKit lists the message's press action.
+    func canClickMessage(_ row: TimelineRowView) -> Bool
+    /// A plain click on `row`'s message (its words with no drag and no link, pill or picture under it, or the message's
+    /// area outside its buttons), or VoiceOver's press on it: answers whether the handler acted. The Threads tab's cards
+    /// open the message's thread (DESIGN.md C54); the conversation does nothing, as Slack's does.
+    func messageClicked(_ row: TimelineRowView) -> Bool
+    /// Whether a message's time is a link to the message (the Threads tab's cards, as Slack's time links are).
+    var timesAreLinks: Bool { get }
+    /// The time of `item` was clicked, where `timesAreLinks`.
+    func timeClicked(of item: TimelineItem)
+}
+
+/// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
+extension TimelineRowHandling {
+    /// A plain click has no action in the conversation.
+    package func canClickMessage(_ row: TimelineRowView) -> Bool {
+        false
+    }
+
+    /// Nothing acts on a plain click.
+    package func messageClicked(_ row: TimelineRowView) -> Bool {
+        false
+    }
+
+    /// Times are no links.
+    package var timesAreLinks: Bool {
+        false
+    }
+
+    /// Nothing acts on a time.
+    package func timeClicked(of item: TimelineItem) {}
 }
 
 /// Whether a row holds focus.
@@ -1818,11 +1941,18 @@ extension TimelineRowView: NSMenuDelegate {
     /// The menu opened over the row.
     package func menuWillOpen(_ menu: NSMenu) {
         setHovering(true)
+        if let contextGrowth, contextGrowth.menu === menu {
+            configuration?.handler?.messageMenuOpened(contextGrowth)
+        }
     }
 
     /// The menu closed.
     package func menuDidClose(_ menu: NSMenu) {
         setHovering(false)
+        if let contextGrowth, contextGrowth.menu === menu {
+            configuration?.handler?.messageMenuClosed(contextGrowth)
+            self.contextGrowth = nil
+        }
     }
 }
 

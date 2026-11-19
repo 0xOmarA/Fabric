@@ -32,11 +32,13 @@ extension ThreadListViewController {
     }
 
     /// The card's offers as VoiceOver's actions on its top (the Actions rotor), as the hover bar's cells are also actions
-    /// of their row.
+    /// of their row. Each acts after the assistive application's call has been answered (`afterAnswering`): View thread
+    /// changes the window, and done while the call waits the Accessibility server reports the action failed (AXError
+    /// -25200) although it acted, which VoiceOver and every outside client read as broken (row B49).
     func cardActions(of root: EventId) -> [NSAccessibilityCustomAction] {
         cardEntries(of: root).map { title, perform in
             NSAccessibilityCustomAction(name: title) {
-                perform()
+                TimelineMessageElement.afterAnswering(perform)
                 return true
             }
         }

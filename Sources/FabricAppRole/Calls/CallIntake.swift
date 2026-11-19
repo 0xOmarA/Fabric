@@ -34,6 +34,11 @@ nonisolated package struct CallIntake: Sendable {
     package static let decryptionWait = Duration.seconds(90)
     /// The most events one read takes.
     static let batch = 200
+    /// How long the intake waits before reading again after a read failed, doubled at each further failure up to
+    /// `retryPauseLimit`: a failed read is not followed by a commit of its own, and an invite it missed must still ring.
+    static let retryPause = Duration.seconds(1)
+    /// The longest pause between reads that keep failing.
+    static let retryPauseLimit = Duration.seconds(8)
 
     /// The account's reader pool.
     private let readers: ReaderPool
@@ -81,15 +86,27 @@ nonisolated package struct CallIntake: Sendable {
         }
     }
 
-    /// Follows the store from the start until the calling task is cancelled.
+    /// Follows the store from the start until the calling task is cancelled. A read that fails is tried again after a
+    /// pause (`retryPause`, growing to `retryPauseLimit`), whether or not another commit comes meanwhile.
     package func run() async {
         let subscription = feed.subscribeToEveryCommit()
+        let clock = OpenedClock.continuous(of: time)
         var cursor = start
         var waiting: [WaitingEvent] = []
+        var pause = Self.retryPause
         var wakeups = subscription.wakeups.makeAsyncIterator()
         while !Task.isCancelled {
             _ = subscription.drain()
-            let read = await self.read(after: cursor, waiting: waiting)
+            guard let read = await self.read(after: cursor, waiting: waiting) else {
+                do {
+                    try await clock.sleep(for: pause)
+                } catch {
+                    return
+                }
+                pause = min(pause * 2, Self.retryPauseLimit)
+                continue
+            }
+            pause = Self.retryPause
             cursor = read.cursor
             waiting = read.waiting
             for item in read.items {
@@ -157,8 +174,9 @@ nonisolated package struct CallIntake: Sendable {
         }
     }
 
-    /// The items of the events after `cursor` and of the waiting encrypted events whose key arrived.
-    private func read(after cursor: CallIntakeStart, waiting: [WaitingEvent]) async -> IntakeRead {
+    /// The items of the events after `cursor` and of the waiting encrypted events whose key arrived; nil when the store
+    /// could not be read.
+    private func read(after cursor: CallIntakeStart, waiting: [WaitingEvent]) async -> IntakeRead? {
         let now = time.continuousNow
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> IntakeRead in
@@ -167,6 +185,8 @@ nonisolated package struct CallIntake: Sendable {
                 var stillWaiting: [WaitingEvent] = []
                 for entry in waiting {
                     switch try Self.decrypted(entry.event, in: snapshot, plaintext: plaintext) {
+                    case .signal(let signal, _, _) where try Self.silentInvite(signal, entry.event, catchUp: entry.catchUp, in: snapshot):
+                        break
                     case .signal(let signal, let room, let joinRule):
                         items.append(
                             .signal(signal, room: room, age: entry.age, sinceReceipt: now - entry.seen, joinRule: joinRule))
@@ -182,7 +202,8 @@ nonisolated package struct CallIntake: Sendable {
                 for row in rows {
                     switch try Self.item(of: row, in: snapshot, plaintext: plaintext) {
                     case .item(let item): items.append(item)
-                    case .waitForKey(let reported): stillWaiting.append(WaitingEvent(event: row.event, reported: reported, seen: now))
+                    case .waitForKey(let reported):
+                        stillWaiting.append(WaitingEvent(event: row.event, reported: reported, catchUp: row.catchUp, seen: now))
                     case .nothing: break
                     }
                 }
@@ -191,7 +212,7 @@ nonisolated package struct CallIntake: Sendable {
             }.value
         } catch {
             Log.voip.error("the call intake could not read new events: \(cases: error)")
-            return IntakeRead(items: [], waiting: waiting, cursor: cursor, more: false)
+            return nil
         }
     }
 
@@ -216,6 +237,8 @@ nonisolated package struct CallIntake: Sendable {
             return .item(.departure(target, room: room))
         case "m.room.encrypted":
             switch try decrypted(row.event, in: snapshot, plaintext: plaintext) {
+            case .signal(let signal, _, _) where try silentInvite(signal, row.event, catchUp: row.catchUp, in: snapshot):
+                return .nothing
             case .signal(let signal, _, let joinRule):
                 return .item(
                     .signal(
@@ -228,7 +251,8 @@ nonisolated package struct CallIntake: Sendable {
             }
         default:
             guard let content = document.root[JSONKey("content")],
-                case .signal(let signal) = CallSignal.decode(type: row.type, content: content, sender: sender)
+                case .signal(let signal) = CallSignal.decode(type: row.type, content: content, sender: sender),
+                try !silentInvite(signal, row.event, catchUp: row.catchUp, in: snapshot)
             else {
                 return .nothing
             }
@@ -237,6 +261,23 @@ nonisolated package struct CallIntake: Sendable {
                     signal, room: room, age: EventAge.atReceipt(reportedMilliseconds: reported, window: .unobserved),
                     sinceReceipt: .zero, joinRule: try joinRule(of: row.room, in: snapshot)))
         }
+    }
+
+    /// Whether `signal`, of `event`, is an invite the system ring left silent, which the in-app ring then leaves silent
+    /// too (PN 1.9): one that arrived in a catch-up sync (a Mac waking hours after the call), or one whose ring the
+    /// notification ledger recorded as suppressed in the transaction that stored or decrypted it (the push rules silent
+    /// for it, as in a muted room or from an ignored sender; a public room; another invitee). Other signals of its call
+    /// still go to the registry, which ignores those of a call it does not hold.
+    private static func silentInvite(_ signal: CallSignal, _ event: EventNid, catchUp: Bool, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard case .invite = signal.kind else {
+            return false
+        }
+        if catchUp {
+            return true
+        }
+        return try IgnoredRings.reason(of: event, in: snapshot) != nil
     }
 
     /// The room's join rule as the ring rules read it (`m.room.join_rules` `join_rule`, as PN's ledger reads it): an
@@ -319,6 +360,8 @@ nonisolated private struct WaitingEvent: Sendable {
     let event: EventNid
     /// The server's `unsigned.age` at receipt.
     let reported: Int64?
+    /// Whether it arrived in a catch-up sync.
+    let catchUp: Bool
     /// When the intake first read it.
     let seen: ContinuousClock.Instant
 
@@ -391,7 +434,7 @@ nonisolated private enum LiveCallCandidatesQuery: StoreQuery {
     /// The SQL; a range of the primary key.
     var sql: StaticString {
         """
-        SELECT event_nid, room_nid, sender_nid, type, state_key, raw FROM event
+        SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event
         WHERE event_nid > ?1 AND first_arrival IN (1, 2)
           AND ((type >= 'm.call.' AND type < 'm.call/') OR type = 'm.room.encrypted' OR type = 'm.room.member')
         ORDER BY event_nid LIMIT ?2
@@ -428,7 +471,7 @@ nonisolated private enum CallEventByIDQuery: StoreQuery {
     typealias Row = CallCandidateRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT event_nid, room_nid, sender_nid, type, state_key, raw FROM event WHERE event_nid = ?1" }
+    var sql: StaticString { "SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event WHERE event_nid = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
@@ -498,8 +541,10 @@ nonisolated private struct CallCandidateRow: SQLRowDecodable, Sendable {
     let stateKey: String?
     /// Its stored bytes.
     let raw: [UInt8]
+    /// Whether it arrived in a catch-up sync (`first_arrival` 2) rather than a live one (1).
+    let catchUp: Bool
 
-    /// Decodes `event_nid, room_nid, sender_nid, type, state_key, raw`.
+    /// Decodes `event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         event = try StoredNid.read(row, 0)
         room = try StoredNid.read(row, 1)
@@ -507,6 +552,7 @@ nonisolated private struct CallCandidateRow: SQLRowDecodable, Sendable {
         type = try row.text(3)
         stateKey = try row.optionalText(4)
         raw = try row.blob(5)
+        catchUp = try row.int64(6) == 2
     }
 }
 

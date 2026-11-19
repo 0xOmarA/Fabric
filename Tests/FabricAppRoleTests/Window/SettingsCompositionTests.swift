@@ -22,6 +22,7 @@ import FabricUI
 import FabricVoIP
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 /// The Settings window composed in the bundle (ES 1.8.11): every pane is a view over its subsystem's model, and the
@@ -145,6 +146,65 @@ struct SettingsCompositionTests {
         #expect(remains == false)
     }
 
+    /// Clear Media Cache… clears "from this Mac" (fourth audit S-C7): the cache of an account signed in on this Mac that
+    /// no window opened is cleared too, and nothing is said against it.
+    @Test func clearMediaCacheClearsAnAccountNoWindowOpened() async throws {
+        // Arrange
+        let second = SecondAccountKey()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            second.key = try await scene.signInSecondAccount().key
+        }
+        let key = try #require(second.key)
+        let cacheFolder = open.scene.paths.account(key).mediaCache
+        try FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: cacheFolder.appending(path: "leftover"))
+        open.scene.prompts.confirmation = .confirmed
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let opened = open.window.openedSessions().map(\.surface.key)
+
+        // Act
+        local.actions.clearMediaCache()
+        await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let remains = FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false))
+        let notCleared = local.facts.mediaCacheNotCleared
+        await open.close()
+
+        // Assert
+        #expect(!opened.contains(key))
+        #expect(remains == false)
+        #expect(notCleared == false)
+    }
+
+    /// A cache Clear Media Cache… cannot clear is said under the row with Try Again (fourth audit S-C7), never only
+    /// logged: a folder stands where the second account's cache index goes, so the index cannot be opened.
+    @Test func aMediaCacheThatCannotBeClearedIsSaid() async throws {
+        // Arrange
+        let second = SecondAccountKey()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            second.key = try await scene.signInSecondAccount().key
+        }
+        let key = try #require(second.key)
+        let cacheFolder = open.scene.paths.account(key).mediaCache
+        let index = cacheFolder.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: index, withIntermediateDirectories: true)
+        open.scene.prompts.confirmation = .confirmed
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+
+        // Act
+        local.actions.clearMediaCache()
+        await open.scene.settle { local.facts.mediaCacheNotCleared }
+        let notCleared = local.facts.mediaCacheNotCleared
+        await open.close()
+
+        // Assert
+        #expect(notCleared)
+    }
+
     /// Settings › Messages & Media › Typing › Correct spelling automatically (the owner's report of 2026-11-18): on at
     /// first; turned off, the conversation's box stops correcting and replacing text at once and keeps its underline,
     /// the thread's box shares the one choice, the choice is kept in the window's preferences and a window built again
@@ -230,6 +290,30 @@ struct SettingsCompositionTests {
         // Assert
         #expect(applied == 20_971_520)
         #expect(kept == 20_971_520)
+    }
+
+    /// The download limit reaches search as soon as it changes (fourth audit S-C5): search's results and the field's
+    /// recent photos fetch under "Never" once it is chosen, without the account being shown again.
+    @Test func aDownloadLimitChangeReachesSearch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        let search = try #require(open.window.search)
+        let resultsBefore = search.results.downloadLimit
+        let fieldBefore = open.window.searchField.downloadLimit
+
+        // Act
+        local.change { $0.downloadLimit = 0 }
+        let resultsAfter = search.results.downloadLimit
+        let fieldAfter = open.window.searchField.downloadLimit
+        await open.close()
+
+        // Assert
+        #expect(resultsBefore > 0)
+        #expect(fieldBefore > 0)
+        #expect(resultsAfter == 0)
+        #expect(fieldAfter == 0)
     }
 
     /// Settings › Messages & Media › Link previews starts at its default (shown); a change is what the window's timelines
@@ -957,5 +1041,17 @@ private final class HeldHolderBox {
     func take() -> ForeignLeaseHolder? {
         defer { holder = nil }
         return holder
+    }
+}
+
+/// The second account's key, once the scene signed it in.
+private final class SecondAccountKey: Sendable {
+    /// The key, under a lock.
+    private let stored = Mutex<AccountKey?>(nil)
+
+    /// The key.
+    var key: AccountKey? {
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
     }
 }

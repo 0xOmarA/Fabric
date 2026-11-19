@@ -99,14 +99,12 @@ struct RingKeyboardCompositionTests {
         #expect(afterwards == (false, false))
     }
 
-    /// The forced order of the failure on candidate 2021d20dd: the first call's hangup is still on the wire (the server
-    /// has not answered it) when a second call rings in the shown conversation and Decline Call is pressed. The ring stops
-    /// at once and no call window opens: a decline ends the call here and does not wait for the server, nor for the hangup
-    /// of the call before it. The arrangement waits for that hangup on the wire before the second call rings: the call
-    /// ending is not enough, since the hangup leaves after it (it raced a decline that settled first, 2026-11-18).
+    /// The first call's hangup is still awaiting a reply when the second call rings and Decline Call stops its ring.
+    /// Each press waits for the menu item to enable. The coordinator can show a ring before the menu knows about it.
     @Test func declineStopsTheRingWhileTheLastCallsHangupIsStillOnTheWire() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[1])
         let window = open.window
         let calls = open.session.calls
@@ -115,33 +113,38 @@ struct RingKeyboardCompositionTests {
         let windowMenu = try #require(window.menuBar.menu.items.compactMap(\.submenu).first { $0.title == L10n.menuWindow() })
         let answer = try #require(windowMenu.items.first { $0.action == FabricMenuAction.answerCall.selector })
         let decline = try #require(windowMenu.items.first { $0.action == FabricMenuAction.declineCall.selector })
-        let ring = { (call: String, room: RoomId) async throws in
-            await calls.registry.receive(
-                try CallShellCompositionTests.aliceInvite(call: call), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
-            await open.scene.settle { calls.coordinator.ringingRooms == [room] }
-        }
-        open.scene.transport.hold(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/")
-        try await ring("first-call", room)
-        window.router.perform(.answerCall, sender: answer)
-        await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty }
-        await calls.registry.hangUp(in: room)
-        await open.scene.settle { !calls.hasActiveCall }
+        let transport = open.scene.transport
         let hangupPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/"
-        await open.scene.settle { !open.scene.transport.paths(.put, prefix: hangupPrefix).isEmpty }
+        let heldHangup = { transport.heldKeys.first { $0.hasPrefix("\(HTTPMethod.put) \(hangupPrefix)") } }
+        transport.hold(.put, under: hangupPrefix)
+        await calls.registry.receive(
+            try CallShellCompositionTests.aliceInvite(call: "first-call"), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
+            joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringingRooms == [room] && window.router.validateMenuItem(answer) }
+        window.router.perform(.answerCall, sender: answer)
+        await open.scene.settle { calls.hasActiveCall }
+        await calls.registry.hangUp(in: room)
+        await open.scene.settle { !calls.hasActiveCall && heldHangup() != nil }
+        guard let hangup = heldHangup() else {
+            await open.close()
+            return
+        }
 
         // Act
-        try await ring("second-call", other)
+        await calls.registry.receive(
+            try CallShellCompositionTests.aliceInvite(call: "second-call"), in: other, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
+            joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringingRooms == [other] && window.router.validateMenuItem(decline) }
         window.router.perform(.declineCall, sender: decline)
         await open.scene.settle { calls.coordinator.ringingRooms.isEmpty }
         let ringing = calls.coordinator.ringingRooms
         let panel = calls.coordinator.ringPanel(for: other)
         let callWindow = calls.coordinator.window(for: other)
-        let hangupsOnTheWire = open.scene.transport.paths(.put, prefix: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/").count
-        let writes = open.scene.transport.paths(.put, prefix: "/_matrix/client/v3/rooms/")
+        let hangupStillOnTheWire = transport.heldKeys.contains(hangup)
         await open.close()
 
         // Assert
-        #expect(hangupsOnTheWire >= 1, "\(writes)")
+        #expect(hangupStillOnTheWire)
         #expect(ringing.isEmpty)
         #expect(panel == nil)
         #expect(callWindow == nil)

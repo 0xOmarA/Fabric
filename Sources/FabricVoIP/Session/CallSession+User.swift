@@ -21,6 +21,16 @@ extension CallSession {
         case (.hangUp, .inviting), (.hangUp, .connecting), (.hangUp, .connected), (.hangUp, .renegotiating), (.decline, .inviting),
             (.decline, .connecting), (.decline, .connected), (.decline, .renegotiating):
             end(.localHangup, hangingUp: .userHangup, &out)
+        case (.setMute(let track, let state), .preparingInvite(let setup)):
+            enter(.preparingInvite(setup.muting(setup.mute.setting(track, to: state))))
+            if let session = setup.step.mediaSession {
+                out.append(.setMute(session, track, state))
+            }
+        case (.setMute(let track, let state), .answering(let invite, let step, let answer)):
+            enter(.answering(invite, step, answer.muting(answer.mute.setting(track, to: state))))
+            if let session = step.mediaSession {
+                out.append(.setMute(session, track, state))
+            }
         case (.setMute(let track, let state), .inviting(let invite)):
             enter(.inviting(invite.muting(invite.mute.setting(track, to: state))))
             out.append(.setMute(invite.session, track, state))
@@ -35,7 +45,7 @@ extension CallSession {
             end(.inviteExpired, hangingUp: nil, &out)
         case (.answer, .preparingInvite), (.answer, .inviting), (.answer, .answering), (.answer, .connecting),
             (.answer, .connected), (.answer, .renegotiating), (.answer, .ended), (.decline, .ended), (.hangUp, .ended),
-            (.setMute, .preparingInvite), (.setMute, .incoming), (.setMute, .answering), (.setMute, .ended),
+            (.setMute, .incoming), (.setMute, .ended),
             (.sendTone, .preparingInvite), (.sendTone, .inviting), (.sendTone, .incoming), (.sendTone, .answering),
             (.sendTone, .connecting), (.sendTone, .ended),
             (.stopRinging, .preparingInvite), (.stopRinging, .inviting), (.stopRinging, .answering), (.stopRinging, .connecting),
@@ -169,6 +179,18 @@ extension CallSession {
     mutating func restartIce(
         _ party: ConnectedParty, _ media: MediaState, ice: IceConnectionState, at now: ClockReading, _ out: inout EffectList
     ) {
+        // A room whose power levels refuse `m.call.negotiate` would refuse the restart's offer (C-8): a call whose
+        // connection holds keeps it without a restart, and one whose connection is lost ends now as refused, hanging up
+        // with `ice_timeout`, rather than sending an offer the server refuses and waiting out the outage.
+        guard negotiationPower == .allowed else {
+            switch media.link {
+            case .stable:
+                return
+            case .interrupted:
+                end(.signallingRefused, hangingUp: .iceTimeout, &out)
+                return
+            }
+        }
         enter(
             .renegotiating(
                 party, Negotiation(purpose: .iceRestart, started: now, progress: .makingOffer, ice: ice, media: media, waiter: nil)))
@@ -194,22 +216,29 @@ extension CallSession {
             }
         case .failed(.refused):
             end(.signallingRefused, hangingUp: nil, &out)
+        case .failed(.identityUnconfirmed):
+            end(.identityUnconfirmed, hangingUp: nil, &out)
         case .failed(.notSubmitted), .failed(.cancelled), .failed(.unanswered):
             end(.signallingFailed, hangingUp: nil, &out)
         }
     }
 
-    /// The Mac slept `duration` since the registry last looked: an established call that slept as long as an outage may
-    /// last (30 s) is over at the other side, so it ends now, saying so, and hangs up with `ice_timeout` instead of
-    /// restarting into it. A shorter sleep changes nothing: the connection's own recovery handles it.
-    mutating func slept(_ duration: Duration, _ out: inout EffectList) {
-        guard duration >= Self.outageLimit else {
-            return
-        }
+    /// The Mac slept `duration` until `now`, since the registry last looked: an established call that slept as long as
+    /// an outage may last (30 s) is over at the other side, so it ends now, saying so, and hangs up with `ice_timeout`
+    /// instead of restarting into it. A call being answered or connecting whose own deadline (the invite's lifetime, the
+    /// 30 s ICE has to connect) fell inside the sleep ends the same way, as slept through, with what that deadline
+    /// would have sent. A shorter sleep changes nothing: the connection's own recovery and deadlines handle it.
+    mutating func slept(_ duration: Duration, at now: ClockReading, _ out: inout EffectList) {
+        let fellAsleep = now.advanced(by: .zero - duration)
+        let sleptThrough = { (deadline: ClockReading) in fellAsleep < deadline && deadline <= now }
         switch phase {
-        case .connected, .renegotiating:
+        case .connected where duration >= Self.outageLimit, .renegotiating where duration >= Self.outageLimit:
             end(.asleep, hangingUp: .iceTimeout, &out)
-        case .preparingInvite, .inviting, .incoming, .answering, .connecting, .ended:
+        case .answering(let invite, _, _) where sleptThrough(invite.expires):
+            end(.asleep, hangingUp: nil, &out)
+        case .connecting(_, let since) where sleptThrough(since.advanced(by: Self.connectTimeout)):
+            end(.asleep, hangingUp: .iceFailed, &out)
+        case .preparingInvite, .inviting, .incoming, .answering, .connecting, .connected, .renegotiating, .ended:
             return
         }
     }

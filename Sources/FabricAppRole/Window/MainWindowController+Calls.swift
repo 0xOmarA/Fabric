@@ -136,6 +136,12 @@ extension MainWindowController {
         }
     }
 
+    /// A missed call's Call Back, once its room is shown: places a voice call there as Start Voice Call does, every refusal
+    /// said in the window's words (`callStartEnded`), so the button does what its name says or says why it did not.
+    func callBack(in session: AccountSession) {
+        startCall(.voice, in: session)
+    }
+
     /// Places a call of `media` in the shown room, as work of the account's scope: the account's departure cancels it,
     /// and its calls place nothing once it left.
     private func startCall(_ media: FabricVoIP.CallMedia, in session: AccountSession) {
