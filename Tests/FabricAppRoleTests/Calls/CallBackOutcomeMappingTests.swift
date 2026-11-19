@@ -12,7 +12,7 @@ struct CallBackOutcomeMappingTests {
         // Arrange
         let key = CallKey(room: try RoomId("!back:fabric.test"), call: try CallID("c1"))
         let starts: [CallStartOutcome] = [
-            .placed(key), .notOneToOne, .needsFullAccount, .belowInviteLevel, .refused(.anotherCallActive), .refused(.sessionInRoom),
+            .placed(key), .notOneToOne, .peerUnreadable, .needsFullAccount, .belowInviteLevel, .refused(.anotherCallActive), .refused(.sessionInRoom),
             .refused(.identifierUnavailable), .captureFailed(.noDevice(.microphone)), .accountLeft,
         ]
 
@@ -22,7 +22,8 @@ struct CallBackOutcomeMappingTests {
         // Assert
         #expect(
             read == [
-                .placed, .refused(.notOneToOne), .refused(.needsFullAccount), .refused(.belowInviteLevel), .refused(.anotherCall), .placed,
+                .placed, .refused(.notOneToOne), .refused(.peerUnreadable), .refused(.needsFullAccount), .refused(.belowInviteLevel),
+                .refused(.anotherCall), .placed,
                 .refused(.notStarted), .refused(.notStarted), .placed,
             ])
     }

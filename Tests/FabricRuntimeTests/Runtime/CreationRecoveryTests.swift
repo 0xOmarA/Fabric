@@ -161,6 +161,33 @@ struct CreationRecoveryTests {
         #expect(rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(bound)) == nil)
     }
 
+    /// The registry cannot be read when the app's runtime starts: the creation an earlier process left `creating` is
+    /// resolved when recovery retries 2 s later. The test waits for the Keychain deletion to finish before reading
+    /// the registry again.
+    @Test
+    func aRecoveryTheRegistryRefusedAtLaunchIsTriedAgainAtTwoSeconds() async throws {
+        // Arrange
+        let rig = try await CreationRig.make()
+        let account = try await rig.interruptedCreation(.boundWithoutCredentials)
+        let runtime = try rig.unit.processRuntime()
+        let failure = RegistryFailure.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the registry could not be read")))
+        await rig.unit.registry.failReads([failure])
+
+        // Act
+        let running = rig.unit.environment.time.activity.root("test.runtime") { await runtime.run() }
+        await rig.time.settle()
+        let keysAtLaunch = try await rig.registryKeys()
+        await rig.time.advance(by: .seconds(2))
+        _ = await rig.time.activity.idle()
+        let keysAfter = try await rig.registryKeys()
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(keysAtLaunch == [account])
+        #expect(!keysAfter.contains(account))
+    }
+
     /// Only `ENOENT` means "no store file" (PLAN W12.5 build note b): with the search permission of the account directory
     /// removed, looking for the store answers `EACCES`, and the recovery leaves the row, the item and the store as they
     /// are; with the permission back, the next run undoes the bound store without credentials.

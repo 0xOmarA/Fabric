@@ -85,6 +85,9 @@ struct NotificationSettingsView: View {
             PrefsCheckboxRow(
                 NotificationCopy.background, help: NotificationCopy.backgroundExplanation + " " + NotificationCopy.helper + ": " + NotificationCopy.agent(snapshot.agent),
                 isOn: Binding(get: { snapshot.background == .on }, set: { model.apply(.backgroundDelivery($0 ? .on : .off)) }))
+            if snapshot.backgroundUnread {
+                PrefsText(NotificationCopy.backgroundUnread, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 10)
+            }
             errorLine(at: .backgroundDelivery)
             if case .unavailable(let problem) = snapshot.agent, let fix = BannerContent.button(for: problem) {
                 PrefsStatusLine(BannerCopy.delivery(problem), button: PrefsButton(BannerCopy.label(of: fix) + "…") { actions.perform(fix) })

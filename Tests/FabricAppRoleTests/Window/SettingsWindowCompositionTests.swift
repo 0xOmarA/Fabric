@@ -299,6 +299,40 @@ struct SettingsWindowCompositionTests {
         #expect(sheet?.code == AgentRequestFixture.code)
     }
 
+    /// Review… on one waiting program and then on another while the first read is held: the sheet shown is the second
+    /// program's, the one the person asked for last, and the first read landing after it changes nothing. Before, the
+    /// first read's sheet replaced the second's, naming a program the person had moved away from.
+    @Test func aReviewReadThatEndsLastNeverReplacesALaterReviewsSheet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let process = try #require(open.composition.process)
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.record(in: process, for: open.account.key, publishing: true) })
+        _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.recordSecond(in: process, for: open.account.key) })
+        open.window.openSettings(.agents(request: nil))
+        let settings = try #require(open.window.settings)
+        let agents = settings.panes.agents
+        await open.scene.settle { agents.facts.pendingRequests == 2 }
+        let held = HeldFirstPass()
+        settings.panes.reviewRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        agents.perform(.review(AgentRequestFixture.code))
+        await open.scene.settle { held.gate.waiting == 1 }
+        agents.perform(.review(AgentRequestFixture.secondCode))
+        await open.scene.settle { agents.facts.approval != nil }
+        let later = agents.facts.approval?.code
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = agents.facts.approval?.code
+        await open.close()
+
+        // Assert
+        #expect(later == AgentRequestFixture.secondCode)
+        #expect(shown == AgentRequestFixture.secondCode)
+    }
+
     /// Escape during an in-flight Allow: Don't Allow given while Allow is being written is ignored, so the client is
     /// approved with its grant and the card says it can read, never "Not allowed".
     @Test func escapeDuringAllowNeverTurnsTheApprovalIntoARefusal() async throws {
@@ -477,6 +511,22 @@ enum AgentRequestFixture {
         if publishing {
             try await publish(in: process)
         }
+    }
+
+    /// The second request's code.
+    static let secondCode = "M3P-77R"
+    /// The second requesting client.
+    static let secondIdentity = ClientIdentity(
+        code: .signed(team: TeamIdentifier("Q6L2SF6YDW"), identifier: SigningIdentifier("org.example.second-agent")), kind: .commandLineAgent,
+        displayName: "Second Agent", iconPath: nil)
+
+    /// Records a second program's request for `account` in `process`'s `agent.sqlite`, as `record` does the first's.
+    static func recordSecond(in process: AppProcess, for account: AccountKey) async throws {
+        let fields = AccessRequestFields(
+            identity: secondIdentity, teamName: "Example", declaredName: nil, code: try #require(RequestCode(secondCode)),
+            activationHash: Array(repeating: 8, count: 32))
+        let keys = [AccessKeyring(account: account, source: CustodianAccessSealing(custodian: process.environment.custodian))]
+        try await process.agentStore.recordAccessRequest(fields, macs: fields.macs(under: keys))
     }
 
     /// Publishes a catalog of reading and sending in `process`'s `agent.sqlite`, as a running agent does at its start;

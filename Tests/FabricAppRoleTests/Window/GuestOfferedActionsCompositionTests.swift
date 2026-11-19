@@ -124,7 +124,7 @@ enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
             let exported = try await WindowGuestScene.run(.exportKeys(destination: file, passphrase: Passphrase("file-pass")), in: open)
             open.session.settings.securityActions.dismiss()
             let imported = try await WindowGuestScene.run(.importKeys(source: file, passphrase: Passphrase("file-pass")), in: open)
-            guard case .completed(.exported(let out)) = exported, case .completed(.imported(let back)) = imported else {
+            guard case .completed(.exported(let out, _)) = exported, case .completed(.imported(let back)) = imported else {
                 return WindowGuestEffect(reached: false, detail: "the export ended \(exported), the import \(imported)")
             }
             return WindowGuestEffect(

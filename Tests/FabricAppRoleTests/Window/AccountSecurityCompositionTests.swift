@@ -347,6 +347,76 @@ struct AccountSecurityCompositionTests {
         #expect(bodies.first?["erase"] == nil)
     }
 
+    /// Cancel Request on a departure's outcome whose answer comes after the person closed the sheet: the sheet stays
+    /// closed. Before, the answer opened the closed sheet again, or replaced another departure's sheet opened meanwhile.
+    @Test func aCancelRequestAnsweredAfterItsSheetClosedOpensNothing() async throws {
+        // Arrange
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let models = try #require(panes.accountModels(key))
+        let form = models.form
+        let held = HeldFirstPass()
+        models.departureCancelRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        form.showDepartureSheet(.outcome(.deactivate, ["The request stays."], cancelRequest: true))
+        form.perform(.cancelDepartureRequest)
+        await open.scene.settle { held.gate.waiting == 1 }
+        form.perform(.closeDepartureSheet)
+        let closed = form.departureSheet
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = form.departureSheet
+        await open.close()
+
+        // Assert
+        #expect(closed == nil)
+        #expect(shown == nil)
+    }
+
+    /// Two photos chosen one after the other while the first is still being decoded: the Photo sheet shows the second,
+    /// the one the person chose last, and the first decode ending after it changes nothing. Before, the first picture's
+    /// sheet replaced the second's.
+    @Test func anEarlierPhotoDecodedLastNeverReplacesALaterChoicesSheet() async throws {
+        // Arrange
+        let first = try RoomPhotoCompositionTests.png()
+        let second = first.deletingLastPathComponent().appending(path: "second.png", directoryHint: .notDirectory)
+        try #require(RoomPhotoCompositionTests.pngBytes).write(to: second)
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let models = try #require(panes.accountModels(key))
+        let form = models.form
+        let held = HeldFirstPass()
+        models.photoDecoded = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        form.perform(.choosePhoto(first))
+        await open.scene.settle { held.gate.waiting == 1 }
+        form.perform(.choosePhoto(second))
+        await open.scene.settle { form.photoSheet != nil }
+        let later = form.photoSheet?.file
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = form.photoSheet?.file
+        await open.close()
+
+        // Assert
+        #expect(later == second)
+        #expect(shown == second)
+    }
+
     /// A window over one account whose scripted homeserver answers its server facts as `facts` from before the window
     /// opens, so the owner's facts job and every policy read see the same answers. With `identityServer`, the store holds
     /// that `m.identity_server` content (a JSON object) as an earlier sync delivered it: the account's identity server

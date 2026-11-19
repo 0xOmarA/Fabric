@@ -111,6 +111,12 @@ package final class AccountCalls {
     /// Runs once the shown room's call peer was read and before the answer lands (`AccountSession.callPeer`); nothing in
     /// the app. Tests hold the read here, as a busy Mac or a slow store would, and let a later read land first.
     package var callPeerRead: @MainActor (RoomId) async -> Void = { _ in }
+    /// Runs before a room's members are read for a call (`peer(in:)`); nothing in the app. Tests fail the read here, as a
+    /// store that cannot be read would.
+    package var membersRead: @MainActor (RoomId) throws(StoreFailure) -> Void = { _ in }
+    /// Runs before a notification's call reads its stored invite (`handle`); nothing in the app. Tests fail the read
+    /// here, as a store that cannot be read would.
+    package var inviteRead: @MainActor (CallKey) throws(StoreFailure) -> Void = { _ in }
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
@@ -186,10 +192,12 @@ package final class AccountCalls {
         live.values.contains { $0.phase.activity == .active }
     }
 
-    /// The other user of `room` when exactly two members are joined and one of them is the account's user.
+    /// The other user of `room` when exactly two members are joined and one of them is the account's user; `unreadable`
+    /// when the members could not be read, which is not a room that is not one to one.
     package func peer(in room: RoomId) async -> CallPeer {
         let user = user
         do {
+            try membersRead(room)
             return try await readers.read { snapshot throws(StoreFailure) -> CallPeer in
                 let joined = try RoomFacts(account: user).members(of: room, in: snapshot).members.filter { $0.membership == .join }.map(\.user)
                 guard joined.count == 2, joined.contains(user), let other = joined.first(where: { $0 != user }) else {
@@ -199,7 +207,24 @@ package final class AccountCalls {
             }.value
         } catch {
             Log.voip.error("a room's members could not be read for a call: \(cases: error)")
-            return .notOneToOne
+            return .unreadable
+        }
+    }
+
+    /// The other user of `room` once it is one to one (`peer(in:)`), its members read now and again after each commit of
+    /// `feed` while it is not one to one yet or they could not be read: a failed read is waited on, as a room that is
+    /// not one to one yet is, since the next commit reads them again. Nil once `feed` stops waking it (the task's end).
+    package func peerOnceOneToOne(in room: RoomId, feed: ChangeFeed) async -> UserId? {
+        let commits = feed.subscribeToEveryCommit()
+        var wakeups = commits.wakeups.makeAsyncIterator()
+        while true {
+            if case .user(let other) = await peer(in: room) {
+                return other
+            }
+            guard await wakeups.next() != nil else {
+                return nil
+            }
+            _ = commits.drain()
         }
     }
 
@@ -234,8 +259,11 @@ package final class AccountCalls {
         guard offersCalls else {
             return .needsFullAccount
         }
-        guard case .user(let other) = await peer(in: room) else {
-            return .notOneToOne
+        let other: UserId
+        switch await peer(in: room) {
+        case .user(let user): other = user
+        case .notOneToOne: return .notOneToOne
+        case .unreadable: return .peerUnreadable
         }
         guard await mayInvite(in: room) else {
             return .belowInviteLevel
@@ -333,7 +361,7 @@ package final class AccountCalls {
         case .placed: return .done
         case .captureFailed(let failure): return Self.shareFailure(failure)
         case .accountLeft: return .cancelled
-        case .notOneToOne, .needsFullAccount, .belowInviteLevel, .refused: return .failed
+        case .notOneToOne, .peerUnreadable, .needsFullAccount, .belowInviteLevel, .refused: return .failed
         }
     }
 
@@ -403,39 +431,67 @@ package final class AccountCalls {
     /// window that is already open. Once the account left nothing is received, answered, declined or opened, also when
     /// it left while the invite was read: its calls were hung up as it left, so an invite received after that would ring
     /// on in the departed account's registry with nothing to end it.
-    package func handle(_ action: CallAction, call: CallID, in room: RoomId) async {
+    /// Answers whether it acted, or that the call's invite could not be read, which the window says.
+    @discardableResult
+    package func handle(_ action: CallAction, call: CallID, in room: RoomId) async -> CallActionHandling {
         guard !isClosed else {
-            return
+            return .handled
         }
         guard offersCalls else {
             switch action {
             case .open: coordinator.reopen(room)
             case .answer, .decline: Log.voip.notice("a notification's call action sent nothing: the account is not offered calls")
             }
-            return
+            return .handled
         }
-        if live[room] == nil, case .signal(let invite, let age, let joinRule) = await intake.invite(of: CallKey(room: room, call: call)) {
-            await roomRead(room)
-            guard !isClosed else {
-                return
+        var unreadable = false
+        if live[room] == nil {
+            switch await storedInvite(of: CallKey(room: room, call: call)) {
+            case .signal(let invite, let age, let joinRule):
+                await roomRead(room)
+                guard !isClosed else {
+                    return .handled
+                }
+                await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
+            case .none:
+                break
+            case .unreadable:
+                unreadable = true
             }
-            await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
         }
         guard !isClosed else {
-            return
+            return .handled
         }
+        let key = CallKey(room: room, call: call)
         switch action {
         case .open: coordinator.reopen(room)
         case .answer:
-            if await presents(CallKey(room: room, call: call)) {
+            if await presents(key) {
                 await actions.answer(in: room)
+            } else if unreadable {
+                coordinator.reopen(room)
+                return .inviteUnreadable
             }
             coordinator.reopen(room)
         case .decline:
-            if await presents(CallKey(room: room, call: call)) {
+            if await presents(key) {
                 await actions.decline(in: room)
+            } else if unreadable {
+                return .inviteUnreadable
             }
         }
+        return .handled
+    }
+
+    /// The stored invite of `call`, `unreadable` when the store could not be read.
+    private func storedInvite(of call: CallKey) async -> StoredInvite {
+        do throws(StoreFailure) {
+            try inviteRead(call)
+        } catch {
+            Log.voip.error("a call's invite could not be read: \(cases: error)")
+            return .unreadable
+        }
+        return await intake.invite(of: call)
     }
 
     /// Whether the room's session is `call`: a notification's Answer or Decline acts on its own call only, never on
@@ -693,8 +749,11 @@ package struct ScreenSharePlacement {
 
     /// Places the call to `peer` in `room` sharing `selection`.
     package func share(_ selection: ScreenShareSelection, with peer: CallPeer, in room: RoomId) async -> CallStartOutcome {
-        guard case .user(let other) = peer else {
-            return .notOneToOne
+        let other: UserId
+        switch peer {
+        case .user(let user): other = user
+        case .notOneToOne: return .notOneToOne
+        case .unreadable: return .peerUnreadable
         }
         guard screens.holds(selection) else {
             return .captureFailed(.noDevice(.screen))
@@ -771,6 +830,17 @@ nonisolated package enum CallPeer: Sendable, Equatable {
     case user(UserId)
     /// The room does not have exactly the account's user and one other joined.
     case notOneToOne
+    /// The room's members could not be read (the store failed): nothing is known, and a press reads them again.
+    case unreadable
+}
+
+/// What a notification's call action did.
+nonisolated package enum CallActionHandling: Sendable, Equatable {
+    /// It acted as asked, or there was nothing to act on.
+    case handled
+    /// Answer or Decline found no call presented here and the call's invite could not be read: nothing was answered or
+    /// declined, which the window says.
+    case inviteUnreadable
 }
 
 /// How starting a call ended.
@@ -779,6 +849,8 @@ nonisolated package enum CallStartOutcome: Sendable, Equatable {
     case placed(CallKey)
     /// The room is not a one-to-one room.
     case notOneToOne
+    /// The room's members could not be read, so nothing was placed; a press reads them again.
+    case peerUnreadable
     /// The account is not offered calls (a guest on a server not known to reach v1.2, ES 1.4.7); nothing was sent.
     case needsFullAccount
     /// The room's power levels refuse the user the call invite, read for the type on the wire; nothing was sent.
@@ -953,6 +1025,7 @@ extension AccountCalls {
         switch outcome {
         case .placed, .refused(.sessionInRoom), .accountLeft: .placed
         case .notOneToOne: .refused(.notOneToOne)
+        case .peerUnreadable: .refused(.peerUnreadable)
         case .needsFullAccount: .refused(.needsFullAccount)
         case .belowInviteLevel: .refused(.belowInviteLevel)
         case .refused(.anotherCallActive): .refused(.anotherCall)

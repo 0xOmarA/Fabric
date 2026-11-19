@@ -29,6 +29,27 @@ import Testing
         #expect(harness.engine.live.isEmpty)
     }
 
+    /// End pressed after Answer and before the answer went out (its media still being prepared): the call is declined
+    /// with `m.call.reject`, as while it rang, so the caller stops the account's other devices ringing. Before, a hangup
+    /// went out, which no other device takes for a reject, so they rang on until the invite's lifetime.
+    @Test func endBeforeTheAnswerWentOutRejects() async {
+        // Arrange
+        let harness = SessionHarness()
+        await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
+        await harness.registry.answer(in: room, capture: SessionHarness.capture)
+        let answering = await harness.phase(in: room)
+
+        // Act
+        await harness.registry.hangUp(in: room)
+        await harness.advance(.milliseconds(200))
+        let outcome = await harness.registry.outcome(of: CallKey(room: room, call: TestIDs.call("c1")))
+
+        // Assert
+        #expect(answering.map { if case .answering = $0 { true } else { false } } == true)
+        #expect(harness.sender.types == ["m.call.reject"])
+        #expect(outcome == .declined)
+    }
+
     /// The account answered on this device, another of its devices (OWNTWO) rejected, and the caller selected OWNTWO's
     /// reject: this device ends at once as declined elsewhere, without waiting for its timeout or sending a hangup.
     @Test func answeringDeviceEndsWhenTheCallerSelectsAReject() async {

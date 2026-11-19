@@ -19,8 +19,8 @@ nonisolated package enum SecurityCompletion: Sendable, Equatable {
     /// being restored (EI 1.26 `backupUntrusted`, "enter the recovery key (key match)"). Nothing was written to secret
     /// storage.
     case backupKeyAccepted
-    /// Room keys were written to the file.
-    case exported(sessions: Int)
+    /// Room keys were written to the file; `skipped` could not be read and are not in it.
+    case exported(sessions: Int, skipped: Int = 0)
     /// The key file was read to its end: what became of each of its sessions.
     case imported(KeyImportCounts)
     /// A verification flow was started.

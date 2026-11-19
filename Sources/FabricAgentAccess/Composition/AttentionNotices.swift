@@ -67,7 +67,9 @@ package actor AttentionNotices {
     }
 
     /// Posts the notice of every operation of `account` that waits for the user for a reason not noticed yet, and
-    /// forgets the noticed pairs of operations that are final now.
+    /// forgets the noticed pairs of operations that are final now. Each pair is claimed before its notice is prepared,
+    /// so a read of a watch started meanwhile never posts it too; a read whose watch stopped meanwhile posts nothing
+    /// once the grant is withdrawn, and gives its claim back, so the account granted later notices the pair.
     private func read(_ account: AccountKey) async {
         let reading: NeedsUserReading
         do {
@@ -76,15 +78,24 @@ package actor AttentionNotices {
             Log.agentAccess.error("the operations waiting for the user could not be read; no attention notice this time")
             return
         }
-        var kept = noticed[account, default: []].filter { reading.live.contains($0.command) }
-        for operation in reading.waiting where !kept.contains(operation) {
-            kept.insert(operation)
-            guard let name = await names.name(of: operation.client) else {
+        guard !Task.isCancelled else {
+            return
+        }
+        noticed[account] = noticed[account, default: []].filter { reading.live.contains($0.command) }
+        for operation in reading.waiting where !noticed[account, default: []].contains(operation) {
+            noticed[account, default: []].insert(operation)
+            let name = await names.name(of: operation.client)
+            // Withdrawn meanwhile: nothing is posted. Granted again meanwhile: the new watch's read found the pair
+            // claimed, so this read posts it.
+            guard !Task.isCancelled || watches[account] != nil else {
+                noticed[account]?.remove(operation)
+                return
+            }
+            guard let name else {
                 continue
             }
             await notices.post(.attention(AccessAttentionNotice(account: account, command: operation.command, reason: operation.reason, client: name)))
         }
-        noticed[account] = kept
     }
 }
 

@@ -170,6 +170,15 @@ nonisolated package enum AgentsCopy {
         L10n.agentsSignerUnsigned(path: path)
     }
 
+    /// The value of an app's Last used row: its time, "Not used yet" before its first action, or "Couldn't read" when the
+    /// activity log could not be read.
+    package static func lastUse(of detail: AgentAppDetail, locale: Locale) -> String {
+        if detail.lastUsedUnreadable {
+            return AgentActivityCopy.couldNotRead
+        }
+        return detail.lastUsed.map { time($0, locale: locale) } ?? notUsedYet
+    }
+
     /// A time of the pane or the activity sheet, in the person's locale and this Mac's time zone.
     package static func time(_ date: Date, locale: Locale) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: .current))
@@ -320,8 +329,10 @@ nonisolated package struct AgentAppDetail: Sendable, Hashable {
     package let accounts: [String]
     /// When it was approved, on the account's homeserver clock; `nil` when not known or not approved.
     package let approved: Date?
-    /// When it last acted through Fabric; `nil` before its first action.
+    /// When it last acted through Fabric; `nil` before its first action, or when that could not be read.
     package let lastUsed: Date?
+    /// Whether when it last acted could not be read (the activity log failed): the section says so, never "Not used yet".
+    package let lastUsedUnreadable: Bool
     /// What its channel is pushed, for Claude Code holding a verified grant; `nil` for any other app, which shows no
     /// push option (owner decision 15).
     package let pushes: AgentPushes?
@@ -330,13 +341,15 @@ nonisolated package struct AgentAppDetail: Sendable, Hashable {
 
     /// A detail of its parts.
     package init(
-        signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?, pushes: AgentPushes? = nil, notAsked: Set<AgentAsk> = []
+        signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?, pushes: AgentPushes? = nil, notAsked: Set<AgentAsk> = [],
+        lastUsedUnreadable: Bool = false
     ) {
         self.signer = signer
         self.scope = scope
         self.accounts = accounts
         self.approved = approved
         self.lastUsed = lastUsed
+        self.lastUsedUnreadable = lastUsedUnreadable
         self.pushes = pushes
         self.notAsked = notAsked
     }

@@ -14,6 +14,8 @@ struct CallBackOutcomeTests {
     @Test(arguments: [
         CallBackPress(answer: .refused(.anotherCall), title: "You're in another call"),
         CallBackPress(answer: .refused(.notOneToOne), title: "This conversation isn't with one other person now, so no call was placed"),
+        CallBackPress(
+            answer: .refused(.peerUnreadable), title: "Fabric couldn't read who is in this conversation, so no call was placed. Try again"),
         CallBackPress(answer: .refused(.needsFullAccount), title: "Guest accounts can't make calls on this server."),
         CallBackPress(answer: .refused(.belowInviteLevel), title: "This conversation's settings don't let you start a call"),
         CallBackPress(answer: .refused(.notStarted), title: "Couldn't start the call"),

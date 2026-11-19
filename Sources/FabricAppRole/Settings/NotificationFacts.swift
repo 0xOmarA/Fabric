@@ -62,7 +62,7 @@ nonisolated package struct NotificationFacts: Sendable {
             Log.ui.error("the notification settings could not be read: \(cases: error)")
             return .unreadable(error)
         }
-        let background = await backgroundPreference()
+        let (background, backgroundUnread) = await backgroundPreference()
         let agentFacts = agent.agent(preference: background)
         let health: DeliveryHealth =
             switch self.health {
@@ -81,19 +81,27 @@ nonisolated package struct NotificationFacts: Sendable {
                 receipts: stored.preferences.receipts, background: background,
                 agent: AgentStatusLine(preference: background, registering: agentFacts.registering, availability: agentFacts.availability),
                 groupRooms: summary.groupRooms, directChats: summary.directChats, calls: summary.calls, invites: summary.invites,
-                keywords: summary.keywords, roomRules: stored.roomRules, everythingOff: everythingOff))
+                keywords: summary.keywords, roomRules: stored.roomRules, everythingOff: everythingOff, backgroundUnread: backgroundUnread))
     }
 
-    /// The background-delivery preference: a code a newer build wrote reads as off, as the agent treats it.
-    private func backgroundPreference() async -> BackgroundDeliveryPreference {
-        do {
-            switch try await preferences.backgroundDelivery() {
-            case .known(let preference): return preference
-            case .unrecognized: return .off
-            }
+    /// The background-delivery preference: a code a newer build wrote reads as off, as the agent treats it. One that
+    /// could not be read is its default (on), marked unread, never off: the pane says it could not read it, and the
+    /// helper's problems are judged as for the default instead of hidden.
+    private func backgroundPreference() async -> (BackgroundDeliveryPreference, unread: Bool) {
+        do throws(StoreFailure) {
+            return Self.background(.success(try await preferences.backgroundDelivery()))
         } catch {
             Log.ui.error("the background-delivery preference could not be read: \(cases: error)")
-            return .off
+            return Self.background(.failure(error))
+        }
+    }
+
+    /// The preference the pane shows for `reading`, and whether it could not be read.
+    static func background(_ reading: Result<PreferenceReading, StoreFailure>) -> (BackgroundDeliveryPreference, unread: Bool) {
+        switch reading {
+        case .success(.known(let preference)): (preference, false)
+        case .success(.unrecognized): (.off, false)
+        case .failure: (.on, true)
         }
     }
 

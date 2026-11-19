@@ -321,6 +321,9 @@
 /* Settings › Agents: the activity sheet's app of a row whose app was removed since. */
 "agentsRemovedApp" = "Removed app";
 
+/* Settings › Agents: the activity sheet's app or conversation of a row whose name Fabric could not read (the registry or the account's key was unavailable), never a removed app or no conversation. */
+"agentsCouldNotRead" = "Couldn't read";
+
 /* Settings › Agents: the activity sheet's account of a row whose account is no longer signed in. */
 "agentsRemovedAccount" = "Removed account";
 
@@ -801,6 +804,12 @@
 
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
+
+/* Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere. */
+"callInviteUnreadable" = "Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices";
+
+/* Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again. */
+"callPeerUnreadable" = "Fabric couldn't read who is in this conversation, so no call was placed. Try again";
 
 /* Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1). */
 "callNotOneToOne" = "This conversation isn't with one other person now, so no call was placed";
@@ -6382,6 +6391,9 @@
 
 /* Settings › Messages & Media: the button that clears downloaded media, after asking. */
 "settingsClearMediaCache" = "Clear Media Cache…";
+
+/* Settings › Messages & Media: said after Clear Media Cache… when some cached files could not be deleted (the launch sweep deletes them). */
+"settingsMediaCacheNotCleared" = "Fabric couldn't delete some downloaded media. It will try again the next time it opens.";
 
 /* The setup window's first sign-in page: its title. */
 "setupSignInTitle" = "Sign in to Matrix";

@@ -211,6 +211,13 @@ package struct NoticedRequests: AccessRequestSink {
     package func touch(_ client: ClientKey) async -> Bool {
         await requests.touch(client)
     }
+
+    /// Whether a request is noticed under the agent access `preference` as read: off holds the notice back (2.7); one
+    /// that could not be read (nil) notices it, since the row is written and Settings > Agents lists it either way, and
+    /// a notice the person can dismiss is better than a program waiting on a request nobody was told of.
+    package static func notices(under preference: AgentAccessPreference?) -> Bool {
+        preference != .off
+    }
 }
 
 /// The prompt caps of agent access 12.1 for request notices, counted over the last 24 hours on the continuous clock.

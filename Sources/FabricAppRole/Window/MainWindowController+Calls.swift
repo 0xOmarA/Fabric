@@ -32,7 +32,9 @@ extension MainWindowController {
         }
         switch command {
         case .startVoiceCall, .startVideoCall, .shareMyScreen:
-            guard menuRules.isEnabled(command), let room = session.shownRoom, case .known(room, .user) = session.callPeer else {
+            // A peer that could not be read leaves the command offered: the press reads the members again and says why
+            // when that fails too, rather than a disabled button with no word.
+            guard menuRules.isEnabled(command), let room = session.shownRoom, case .known(room, let peer) = session.callPeer, peer != .notOneToOne else {
                 return false
             }
             return session.calls.offersCalls && session.calls.live[room] == nil && !session.calls.hasActiveCall
@@ -169,6 +171,9 @@ extension MainWindowController {
         case .notOneToOne:
             Log.voip.notice("a call was asked for in a room that is not one to one")
             session?.ui.inform(L10n.callNotOneToOne(), on: window)
+        case .peerUnreadable:
+            Log.voip.notice("a call was asked for in a room whose members could not be read")
+            session?.ui.inform(L10n.callPeerUnreadable(), on: window)
         case .needsFullAccount:
             Log.voip.notice("a call was asked for by an account not offered calls")
             explainNeedsFullAccount(.placeCall)
@@ -252,8 +257,11 @@ extension MainWindowController {
     /// as work of the account's scope, so an account that leaves meanwhile answers nothing.
     func handleCall(_ action: CallAction, call: CallID, in room: RoomId, of session: AccountSession) {
         let calls = session.calls
-        session.ui.spawn { _ in
-            await calls.handle(action, call: call, in: room)
+        session.ui.spawn { [weak self] ui in
+            guard case .inviteUnreadable = await calls.handle(action, call: call, in: room), ui.isLive, let self else {
+                return
+            }
+            ui.inform(L10n.callInviteUnreadable(), on: self.window)
         }
     }
 }

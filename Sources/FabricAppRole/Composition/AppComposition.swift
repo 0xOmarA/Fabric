@@ -815,13 +815,8 @@ package final class AppComposition {
         let calls = session.calls
         let feed = session.surface.feed
         suiteTasks.spawn {
-            let commits = feed.subscribeToEveryCommit()
-            var wakeups = commits.wakeups.makeAsyncIterator()
-            while case .notOneToOne = await calls.peer(in: room) {
-                guard await wakeups.next() != nil else {
-                    return
-                }
-                _ = commits.drain()
+            guard await calls.peerOnceOneToOne(in: room, feed: feed) != nil else {
+                return
             }
             let outcome = await calls.start(.voice, in: room)
             Log.voip.notice("the suite's call: \(cases: outcome)")

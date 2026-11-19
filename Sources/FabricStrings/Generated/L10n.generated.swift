@@ -276,6 +276,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's app of a row whose app was removed since.
     case agentsRemovedApp
 
+    /// Settings › Agents: the activity sheet's app or conversation of a row whose name Fabric could not read (the registry or the account's key was unavailable), never a removed app or no conversation.
+    case agentsCouldNotRead
+
     /// Settings › Agents: the activity sheet's account of a row whose account is no longer signed in.
     case agentsRemovedAccount
 
@@ -735,6 +738,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
+
+    /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
+    case callInviteUnreadable
+
+    /// Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again.
+    case callPeerUnreadable
 
     /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
     case callNotOneToOne
@@ -5922,6 +5931,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the button that clears downloaded media, after asking.
     case settingsClearMediaCache
 
+    /// Settings › Messages & Media: said after Clear Media Cache… when some cached files could not be deleted (the launch sweep deletes them).
+    case settingsMediaCacheNotCleared
+
     /// The setup window's first sign-in page: its title.
     case setupSignInTitle
 
@@ -6960,6 +6972,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Removed app"),
             ])
+        case .agentsCouldNotRead:
+            L10nTemplate(segments: [
+                .literal("Couldn't read"),
+            ])
         case .agentsRemovedAccount:
             L10nTemplate(segments: [
                 .literal("Removed account"),
@@ -7602,6 +7618,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callInviteUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices"),
+            ])
+        case .callPeerUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read who is in this conversation, so no call was placed. Try again"),
             ])
         case .callNotOneToOne:
             L10nTemplate(segments: [
@@ -15201,6 +15225,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Clear Media Cache…"),
             ])
+        case .settingsMediaCacheNotCleared:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't delete some downloaded media. It will try again the next time it opens."),
+            ])
         case .setupSignInTitle:
             L10nTemplate(segments: [
                 .literal("Sign in to Matrix"),
@@ -17387,6 +17415,14 @@ package enum L10n {
         resolver.render(.agentsRemovedApp, arguments: [])
     }
 
+    /// Settings › Agents: the activity sheet's app or conversation of a row whose name Fabric could not read (the registry or the account's key was unavailable), never a removed app or no conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsCouldNotRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsCouldNotRead, arguments: [])
+    }
+
     /// Settings › Agents: the activity sheet's account of a row whose account is no longer signed in.
     ///
     /// - Parameters:
@@ -18634,6 +18670,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInviteUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInviteUnreadable, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callPeerUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callPeerUnreadable, arguments: [])
     }
 
     /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
@@ -32958,6 +33010,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsClearMediaCache(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsClearMediaCache, arguments: [])
+    }
+
+    /// Settings › Messages & Media: said after Clear Media Cache… when some cached files could not be deleted (the launch sweep deletes them).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheNotCleared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheNotCleared, arguments: [])
     }
 
     /// The setup window's first sign-in page: its title.

@@ -142,6 +142,91 @@ struct AttentionNoticesTests {
     }
 }
 
+extension AttentionNoticesTests {
+    /// The grant withdrawn while an operation's notice is prepared (its client's name is read): nothing is posted.
+    /// Before, the read went on and posted for an account no longer granted.
+    @Test func aGrantWithdrawnWhileANoticeIsPreparedPostsNothing() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let operations = WaitingOperations()
+        let notices = RecordedNotices()
+        let names = GrantChangingNames { attention in await attention.follow([]) }
+        let attention = AttentionNotices(time: time.timeSource, operations: operations, names: names, notices: notices)
+        names.act(on: attention)
+        await attention.follow([Self.account])
+        await time.settle()
+
+        // Act
+        operations.set([WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")], on: Self.account)
+        await time.settle()
+        await attention.stop()
+        await time.settle()
+
+        // Assert
+        #expect(notices.posted.isEmpty)
+    }
+
+    /// The grant withdrawn and given again while an operation's notice is prepared: the notice is posted once, never
+    /// lost between the stopped watch and the new one.
+    @Test func aGrantToggledWhileANoticeIsPreparedPostsItOnce() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let operations = WaitingOperations()
+        let notices = RecordedNotices()
+        let names = GrantChangingNames { attention in
+            await attention.follow([])
+            await attention.follow([AttentionNoticesTests.account])
+        }
+        let attention = AttentionNotices(time: time.timeSource, operations: operations, names: names, notices: notices)
+        names.act(on: attention)
+        await attention.follow([Self.account])
+        await time.settle()
+
+        // Act
+        operations.set([WaitingForUser(command: Self.command, client: Self.client, reason: "for_you_in_fabric")], on: Self.account)
+        await time.settle()
+        await attention.stop()
+        await time.settle()
+
+        // Assert
+        #expect(
+            notices.posted == [
+                .attention(AccessAttentionNotice(account: Self.account, command: Self.command, reason: "for_you_in_fabric", client: "Claude Code"))
+            ])
+    }
+}
+
+/// Client names whose first read changes the grants of `AttentionNotices` as `change` says, as the person does while
+/// a notice is prepared; every read names the client Claude Code.
+private final class GrantChangingNames: ClientNames {
+    /// The change, run at the first read.
+    private let change: @Sendable (AttentionNotices) async -> Void
+    /// The notices whose grants it changes, and whether the change ran.
+    private let state = Mutex<(target: AttentionNotices?, done: Bool)>((nil, false))
+
+    /// Names that run `change` at their first read.
+    init(_ change: @escaping @Sendable (AttentionNotices) async -> Void) {
+        self.change = change
+    }
+
+    /// Changes `attention`'s grants at the first read.
+    func act(on attention: AttentionNotices) {
+        state.withLock { $0.target = attention }
+    }
+
+    /// Claude Code, after the change at the first read.
+    func name(of client: ClientKey) async -> String? {
+        let target = state.withLock { state -> AttentionNotices? in
+            defer { state.done = true }
+            return state.done ? nil : state.target
+        }
+        if let target {
+            await change(target)
+        }
+        return "Claude Code"
+    }
+}
+
 /// Operations waiting for the user, set by the test; each change wakes the account's listeners.
 private final class WaitingOperations: NeedsUserOperationsSource {
     /// The state.
