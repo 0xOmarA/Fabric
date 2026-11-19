@@ -352,6 +352,42 @@ struct InWindowMediaViewerTests {
         #expect(results["still"].map { !$0.play } == true)
     }
 
+    // MARK: Pictures no row draws
+
+    /// A picture no row draws (one the viewer paged to) asks the window for a viewer-size picture and shows it while its
+    /// original comes; the viewer tells the window what it shows, so the row that draws it keeps its picture, and that it
+    /// closed; a late picture of a page the viewer left is not shown; a picture with a drawn preview asks for none.
+    @Test func aPictureNoRowDrawsShowsAViewerSizePictureWhileItsOriginalComes() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+        let drawn = ScriptedViewerSource(preview: Self.image(side: 40))
+        let sequence = try Self.sequence([.image, .image])
+        let late = try #require(Self.image(side: 30))
+
+        // Act
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
+        let beforeLate = viewer.view.showsPicture
+        source.viewerPictureAsks.first?.deliver(late)
+        let afterLate = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.phase)
+        viewer.perform(.next)
+        source.viewerPictureAsks.first?.deliver(late)
+        let staleShown = viewer.view.showsPicture
+        viewer.close()
+        let withPreview = try #require(MediaViewer.show(sequence, in: stage.window, source: drawn))
+        withPreview.close()
+
+        // Assert
+        let events = sequence.items.map(\.id)
+        #expect(!beforeLate)
+        #expect(afterLate.0 && !afterLate.1 && afterLate.2 == .loading(.waiting), "\(afterLate)")
+        #expect(source.viewerPictureAsks.map(\.event) == events)
+        #expect(!staleShown, "a late picture of the page left is not shown")
+        #expect(source.shown == events.map(Optional.some) + [nil])
+        #expect(drawn.viewerPictureAsks.isEmpty)
+        #expect(drawn.shown == [events[0], nil])
+    }
+
     // MARK: VoiceOver
 
     /// Opening moves VoiceOver to the picture; VoiceOver reaches zoom and paging through the picture's custom actions,
@@ -777,6 +813,22 @@ final class ScriptedViewerSource: MediaViewerSource {
 
     /// Whether the test's Increase Contrast is on.
     var increasesContrast = false
+
+    /// What the viewer said it shows, in order; nil once it closed.
+    private(set) var shown: [EventId?] = []
+    /// The pictures a viewer-size picture was asked for, in order, with the delivery of each.
+    private(set) var viewerPictureAsks: [(event: EventId, deliver: @MainActor (CGImage) -> Void)] = []
+
+    /// Records what the viewer shows.
+    func showing(_ item: MediaViewerItem?) {
+        shown.append(item?.id)
+    }
+
+    /// Records the ask; the test delivers.
+    func viewerPicture(of item: MediaViewerItem, deliver: @escaping @MainActor (CGImage) -> Void) -> ModelTask? {
+        viewerPictureAsks.append((item.id, deliver))
+        return nil
+    }
 
     /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {

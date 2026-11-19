@@ -342,7 +342,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                                         roomName: room.name, sent: TimeFormatter.date(of: event.timestamp), matches: [])))
                             continue
                         }
-                        items.append(Self.item(of: hit, kind: kind, sender: event.sender, name: name, room: room, threadRoot: root))
+                        items.append(Self.item(of: hit, kind: kind, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity))
                     } else if !keepsFiles, let sender = hit.sender {
                         let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
                         items.append(Self.item(of: hit, kind: kind, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
@@ -364,7 +364,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
     static func item(
-        of hit: MessagePageHit, kind: SearchResultKind, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?
+        of hit: MessagePageHit, kind: SearchResultKind, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
+        authenticity: AuthenticityMark? = nil
     ) -> SearchResultItem {
         let sender = SearchSender(user: user, name: name)
         let record = SearchPageRecord(
@@ -382,7 +383,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
-                    found: .thisMac, standing: standing))
+                    found: .thisMac, standing: standing, authenticity: authenticity))
         }
     }
 

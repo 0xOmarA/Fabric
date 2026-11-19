@@ -1,7 +1,9 @@
 package import AppKit
+package import FabricMedia
 internal import FabricPresentation
 
-/// The four accessibility display settings Fabric's own drawing follows (DESIGN.md 2.1, 2.9, 2.10).
+/// The accessibility display settings Fabric's own drawing follows (DESIGN.md 2.1, 2.9, 2.10, C42): the four display
+/// options and Auto-play animated images.
 ///
 /// Production reads them from `NSWorkspace` through `DisplayOptionsSource.system()`; tests and the render harness inject
 /// values through `DisplayOptionsSource.fixed(_:)`. Only Fabric's own drawing reads them (bubble edges, the reply
@@ -21,16 +23,20 @@ nonisolated package struct DisplayOptions: Sendable, Hashable {
     package var motion: MotionSetting
     /// Differentiate Without Color.
     package var differentiation: DifferentiationSetting
+    /// Auto-play animated images (System Settings › Accessibility › Display): off keeps an animated picture on its first
+    /// frame with the play circle (DESIGN C42, CR-W14-26).
+    package var autoplay: AutoplaySetting
 
     /// Options with every setting given; the defaults are the system's own defaults (every setting off).
     package init(
         transparency: TransparencySetting = .standard, contrast: ContrastSetting = .standard, motion: MotionSetting = .standard,
-        differentiation: DifferentiationSetting = .colour
+        differentiation: DifferentiationSetting = .colour, autoplay: AutoplaySetting = .on
     ) {
         self.transparency = transparency
         self.contrast = contrast
         self.motion = motion
         self.differentiation = differentiation
+        self.autoplay = autoplay
     }
 
     /// Every setting off, as a Mac ships.
@@ -43,7 +49,8 @@ nonisolated package struct DisplayOptions: Sendable, Hashable {
             transparency: workspace.accessibilityDisplayShouldReduceTransparency ? .reduced : .standard,
             contrast: workspace.accessibilityDisplayShouldIncreaseContrast ? .increased : .standard,
             motion: workspace.accessibilityDisplayShouldReduceMotion ? .reduced : .standard,
-            differentiation: workspace.accessibilityDisplayShouldDifferentiateWithoutColor ? .withoutColour : .colour)
+            differentiation: workspace.accessibilityDisplayShouldDifferentiateWithoutColor ? .withoutColour : .colour,
+            autoplay: AccessibilityNotificationIsland.animatedImagesEnabled ? .on : .off)
     }
 }
 
@@ -108,8 +115,8 @@ package final class DisplayOptionsSource {
     private let origin: DisplayOptionsOrigin
     /// The current options.
     private var stored: DisplayOptions
-    /// The observation of the workspace's notification, kept while the source lives.
-    private var observation: NotificationObservation?
+    /// The observations of the workspace's notification and of the autoplay setting's, kept while the source lives.
+    private var observations: [NotificationObservation] = []
 
     /// A source over `origin` starting at `options`.
     private init(origin: DisplayOptionsOrigin, options: DisplayOptions) {
@@ -118,15 +125,22 @@ package final class DisplayOptionsSource {
     }
 
     /// The source the app composes: `NSWorkspace.shared`'s settings, re-read whenever the workspace posts
-    /// `accessibilityDisplayOptionsDidChangeNotification`.
+    /// `accessibilityDisplayOptionsDidChangeNotification` or the autoplay setting posts its change.
     package static func system(workspace: NSWorkspace = .shared) -> DisplayOptionsSource {
         let source = DisplayOptionsSource(origin: .workspace(workspace), options: .reading(workspace))
-        source.observation = NotificationObservation(
-            center: workspace.notificationCenter, names: [NSWorkspace.accessibilityDisplayOptionsDidChangeNotification], object: workspace,
-            delivery: .mainQueue
-        ) { [weak source] in
-            source?.refresh()
-        }
+        source.observations = [
+            NotificationObservation(
+                center: workspace.notificationCenter, names: [NSWorkspace.accessibilityDisplayOptionsDidChangeNotification], object: workspace,
+                delivery: .mainQueue
+            ) { [weak source] in
+                source?.refresh()
+            },
+            NotificationObservation(
+                center: .default, names: [AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification], object: nil, delivery: .mainQueue
+            ) { [weak source] in
+                source?.refresh()
+            },
+        ]
         return source
     }
 

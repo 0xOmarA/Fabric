@@ -1325,7 +1325,7 @@ package final class TimelineRowView: NSTableRowView {
         switch media.shown {
         case .failed(let failure): return label + ", " + failure.words
         case .needsLoad(let size): return label + ", " + L10n.a11yPictureNotLoaded(size: size)
-        case .picture, .preview, .placeholder: return label + ", " + L10n.a11yPictureLoading()
+        case .picture, .animation, .preview, .placeholder: return label + ", " + L10n.a11yPictureLoading()
         }
     }
 
@@ -1383,6 +1383,13 @@ package final class TimelineRowView: NSTableRowView {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.a11yRevealSpoiler()) { [weak self] in
                     self?.revealSpoilers()
+                    return true
+                })
+        }
+        if !media.isHidden, media.offersPlay {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.mediaTilePlay()) { [weak self] in
+                    self?.media.playOnce()
                     return true
                 })
         }

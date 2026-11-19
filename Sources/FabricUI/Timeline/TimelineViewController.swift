@@ -30,6 +30,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The window-wide services.
     package let environment: TimelineEnvironment
+    /// What the rows' animated pictures play by. Tests can supply fixed surroundings before making rows.
+    package lazy var tileAnimations = environment.animationTime.map { time in
+        TileAnimationContext(time: time, options: environment.options, surroundings: .system)
+    }
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -592,8 +596,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The width is taken as if the vertical scroller were shown, so a scroller appearing when the rows outgrow the
     /// viewport never changes it.
     package var layoutWidth: LayoutWidth? {
+        layoutWidth(for: scrollView.frame.width)
+    }
+
+    /// The text width for a timeline of the given outer width, including room for its scroller.
+    private func layoutWidth(for cardWidth: CGFloat) -> LayoutWidth? {
         let available = NSScrollView.contentSize(
-            forFrameSize: scrollView.frame.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
+            forFrameSize: NSSize(width: cardWidth, height: scrollView.frame.height), horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
             borderType: scrollView.borderType, controlSize: .regular, scrollerStyle: scrollView.scrollerStyle
         ).width
         guard available > 0 else {
@@ -602,10 +611,22 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
     }
 
-    /// Draws the list now, in this turn, as its next frame would: the thread card calls it as it opens or takes another
-    /// thread, so the card's first frame shows the thread (`typesetAThreadsHeldRootNow`).
-    package func drawNow() {
-        frame(FrameTick(number: 0))
+    /// Draws the opening root, or the restored reading place, before the thread card is presented.
+    package func drawNow(restoring place: ReadingPlace? = nil) {
+        draw(openingRoot: place == nil ? threadRoot : nil, restoring: place)
+    }
+
+    /// Measures the returning window and prepares the saved viewport while the old card still owns the timeline.
+    package func prepareThreadReturn(_ model: TimelineModel, root: TimelineItem, to place: ReadingPlace, cardWidth: CGFloat) async {
+        guard let width = layoutWidth(for: cardWidth) else {
+            return
+        }
+        let (rows, _) = UniqueRows.firstOfEach(drawingRows(of: model, root: root))
+        let layout = environment.textLayout
+        _ = layout.names.learn(people: Self.senderNames(in: rows).merging(model.content.mentionedNames) { sender, _ in sender })
+        await layout.measure(layout.unmeasured(rows, in: model.key, width: width), in: model.key)
+        let screen = firstScreen(of: rows, width: width, model: model, restoring: place)
+        await layout.prepare(layout.unprepared(screen, in: model.key, width: width), in: model.key)
     }
 
     /// Typesets a thread card's root now, on the main actor, while the card shows it alone as its thread's window is read
@@ -624,11 +645,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
     package func frame(_ tick: FrameTick) {
+        draw()
+    }
+
+    /// Draws the opening root immediately even if the live model already has replies, then schedules the live rows.
+    private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil) {
         frameRequest = .idle
         guard let model else {
             return
         }
-        let (observed, today) = observedRows(of: model)
+        let (observed, today) = observedRows(of: model, openingRoot: openingRoot)
         let (target, repeated) = UniqueRows.firstOfEach(observed)
         if repeated > 0, !repeatedRowsReported {
             repeatedRowsReported = true
@@ -638,6 +664,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         defer {
             updateJumpStatus(of: model)
             followNewestBeyond(model)
+            if openingRoot != nil {
+                requestFrame()
+            }
         }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
@@ -655,6 +684,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
         renamedPending.formUnion(
             environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
+        if let place {
+            // The split may have resized since preparation. Finish at its actual width before a frame can show.
+            let layout = environment.textLayout
+            for row in layout.unmeasured(target, in: model.key, width: width) {
+                _ = layout.measureNow(row, in: model.key)
+            }
+            let screen = firstScreen(of: target, width: width, model: model, restoring: place)
+            for row in layout.unprepared(screen, in: model.key, width: width) {
+                _ = layout.prepareNow(row, in: model.key)
+            }
+        }
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
         // their heights, and a height read before it is measured would be measured now, on the main actor.
@@ -663,7 +703,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // is never configured without its text. Only the rows on screen and near it, as after a restyle: a row further
         // away is typeset when it comes into view, and a first show typesets its first screen.
         let restyled = restyledVisibleRows(model: model) + arriving + renamedVisibleRows()
-        guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
+        guard missing.isEmpty, place != nil || firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
             startLayoutJob(target, width: width, model: model, restyled: restyled)
@@ -699,11 +739,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // A window that grew through stored rows that draw nothing changes no row either: the list asks beyond it
             // again, until it draws rows or the store holds no more (`TimelineModel.loadOlder()`).
             askForHistory()
-            noteFirstRows(of: model)
+            if openingRoot == nil {
+                noteFirstRows(of: model)
+            }
             return
         }
         apply(target, context: context, width: width, model: model)
-        noteFirstRows(of: model)
+        if openingRoot == nil {
+            noteFirstRows(of: model)
+        }
     }
 
     /// Tells `firstRowsShown` once the list draws its model's first screen, the first time after `show` handed it that
@@ -770,7 +814,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The model's rows and the current day, read under observation so the next change of either (an observable day
     /// reader moves at midnight) asks for a frame.
-    private func observedRows(of model: TimelineModel) -> ([TimelineItem], TranscriptToday) {
+    private func observedRows(of model: TimelineModel, openingRoot: TimelineItem?) -> ([TimelineItem], TranscriptToday) {
         withObservationTracking {
             _ = model.backward
             _ = model.focus
@@ -781,19 +825,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.intro?.state
             _ = model.unreadSince
             _ = environment.textLayout.style
-            let rows: [TimelineItem] =
-                switch model.thread {
-                case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
-                case .main: model.rows
-                }
-            // Messages from devices their senders have not cross-signed collapse until shown (`UnverifiedDeviceHold`).
-            let held = UnverifiedDeviceHold.collapsed(rows, shown: model.shownFromUnverifiedDevices)
-            return (ReplyAdjacency.marked(held), environment.today.today())
+            let rows = drawingRows(of: model, root: threadRoot, openingRoot: openingRoot)
+            return (rows, environment.today.today())
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
             }
         }
+    }
+
+    /// The rows the model draws, including the thread root once and the folds for unverified devices.
+    private func drawingRows(of model: TimelineModel, root: TimelineItem?, openingRoot: TimelineItem? = nil) -> [TimelineItem] {
+        let rows: [TimelineItem] =
+            switch model.thread {
+            case .thread: openingRoot.map { [$0] } ?? ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: root))
+            case .main: model.rows
+            }
+        return ReplyAdjacency.marked(UnverifiedDeviceHold.collapsed(rows, shown: model.shownFromUnverifiedDevices))
     }
 
     /// Whether the rows of the first screen have their lines while no row of the model's window is shown yet (a cold
@@ -816,12 +864,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return displayed.allSatisfy { $0.id == root.id }
     }
 
-    /// The rows a first display shows: from the live end upwards until the viewport (or the taller one the container
-    /// gives the rows once they show, `firstScreenHeight`) is filled.
-    private func firstScreen(of target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> [TimelineItem] {
+    /// The rows a first display shows, around its restored offset or up from the live end.
+    private func firstScreen(
+        of target: [TimelineItem], width: LayoutWidth, model: TimelineModel, restoring place: ReadingPlace? = nil
+    ) -> [TimelineItem] {
+        let viewport = max(scrollView.contentSize.height, firstScreenHeight, 1)
+        if let place, !place.pinned, let anchor = place.anchors.first(where: { saved in target.contains { $0.id == saved.row } }) {
+            var offsets: [CGFloat] = [0]
+            for item in target {
+                offsets.append(offsets[offsets.count - 1] + height(of: item, width: width, key: model.key))
+            }
+            if let index = target.firstIndex(where: { $0.id == anchor.row }), let end = offsets.last {
+                let top = min(max(offsets[index] - anchor.offset, 0), max(end - viewport, 0))
+                return target.indices.compactMap { row in
+                    offsets[row + 1] >= top && offsets[row] <= top + viewport ? target[row] : nil
+                }
+            }
+        }
         var filled: CGFloat = 0
         var rows: [TimelineItem] = []
-        let viewport = max(scrollView.contentSize.height, firstScreenHeight, 1)
         for item in target.reversed() {
             guard filled < viewport else {
                 break
@@ -1430,6 +1491,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
         view.textView.inlineImages = environment.inlineImages
+        view.mediaBox.tileAnimations = tileAnimations
         view.configure(configuration)
         view.dividerPillHidden = hiddenDividerPills.contains(configuration.item.id)
         view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
@@ -1543,6 +1605,8 @@ package struct TimelineEnvironment {
     /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
     /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
     package let options: DisplayOptionsSource
+    /// The composition's clock and activity for animated media. Without them tiles keep their first frame.
+    package let animationTime: TimeSource?
     /// The link previews of the rows (ES 1.5.8), when previews are shown; without it no row asks for one.
     package let previews: TimelineLinkPreviews?
 
@@ -1553,7 +1617,8 @@ package struct TimelineEnvironment {
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
-        options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation, previews: TimelineLinkPreviews? = nil
+        options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation, previews: TimelineLinkPreviews? = nil,
+        animationTime: TimeSource? = nil
     ) {
         self.slot = slot
         self.previews = previews
@@ -1562,6 +1627,7 @@ package struct TimelineEnvironment {
         self.people = people
         self.reactions = reactions
         self.options = options
+        self.animationTime = animationTime
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher

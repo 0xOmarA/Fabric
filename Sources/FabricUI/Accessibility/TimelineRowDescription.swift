@@ -109,7 +109,14 @@ package struct TimelineRowDescription {
         guard let header = TimelineRowHeader.header(of: item.content) else {
             return TimelineText.summary(of: item.content, context: context)
         }
-        var parts = [SenderText.text(of: header.senderLabel).revealForDisplay(), header.time]
+        let heading = [SenderText.text(of: header.senderLabel).revealForDisplay(), header.time]
+        return (heading + eventDetails(of: item, header: header, context: context, spoilers: spoilers))
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The words after the sender and time. A search result supplies its own heading, including the date.
+    static func eventDetails(of item: TimelineItem, header: EventHeader, context: TimelineRowContext, spoilers: SpoilerSpeech) -> [String] {
+        var parts: [String] = []
         if case .to(let quote) = item.content.reply {
             // The words the context and the quote show, the quote's line read even where the original is the row above
             // and the line is not drawn, so a VoiceOver user hears what is answered.
@@ -149,7 +156,7 @@ package struct TimelineRowDescription {
         if let held = heldLabel(of: item) {
             parts.append(held)
         }
-        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+        return parts
     }
 
     /// An echo's label: the account's name, the time the timeline first showed it, its text, and its state at the end
@@ -208,7 +215,12 @@ package struct TimelineRowDescription {
     /// The short word or phrase of the shield the name row draws for `header`'s authenticity (`TimelineRowLines.shield`),
     /// or nil where it draws none (DESIGN 3.32.3).
     package static func shieldWord(of header: EventHeader) -> String? {
-        switch header.authenticity {
+        shieldWord(of: header.authenticity)
+    }
+
+    /// The same shield wording for a search hit whose event header is still being read.
+    static func shieldWord(of authenticity: AuthenticityMark) -> String? {
+        switch authenticity {
         case .sentInClear(.message): return L10n.a11yShieldNotEncrypted()
         case .sentInClear(.ignoredEdit): return L10n.a11yShieldEditNotEncrypted()
         case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return nil
