@@ -36,10 +36,14 @@ nonisolated package struct LayoutKey: Sendable, Hashable {
 nonisolated package struct ContentRevision: Sendable, Hashable {
     /// The document the layout is made from.
     private let document: RichDocument
+    /// What its person pills read, in order: a name that arrives after the row was laid out changes the key, so the
+    /// row is measured and typeset again with it (owner report R14).
+    private let pills: [String]
 
-    /// The revision of `document`.
-    package init(_ document: RichDocument) {
+    /// The revision of `document`, whose person pills read `pills`.
+    package init(_ document: RichDocument, pills: [String] = []) {
         self.document = document
+        self.pills = pills
     }
 }
 

@@ -191,11 +191,44 @@ struct UndecryptableRowTests {
         #expect(none == nil)
         #expect(without == nil)
         #expect(Self.bodyLines(of: newest, context: context) == ["Waiting for this message…", "Your key backup may have the keys for messages from before you signed in on this Mac."])
-        #expect(drawing.inlineAction?.action == .openEncryptionSettings)
+        #expect(drawing.inlineAction?.action == .restoreFromRecoveryKey)
         #expect(drawing.inlineAction?.title == "Restore from Recovery Key…")
         #expect(olderLines == ["Unable to decrypt · Sent before this Mac"])
         #expect(tall == short + TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.noticeHeight)
         #expect(TimelineRowDescription(item: newest, context: context).label.contains("Your key backup may have the keys"))
+    }
+
+    /// The cell reads the history sentence and its native button draws and presses on the same baseline.
+    @Test func theCentredHistoryLineKeepsItsPressableButton() throws {
+        // Arrange
+        let item = try Self.row(.sentBeforeThisDevice)
+        let history = HistoryKeysLine(row: item.id, fix: .restoreFromRecoveryKey)
+        let context = Self.context(Self.everyRemedy, historyKeys: history)
+        let width: CGFloat = 900
+        let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: width), historyKeys: history)
+        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        let cell = TimelineRowCell(frame: row.bounds)
+        let handler = SendingRowHandler()
+        row.addSubview(cell)
+
+        // Act
+        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler))
+        row.layoutSubtreeIfNeeded()
+        let button = try #require(row.inlineActionControl)
+        let element = try #require(cell.element.accessibilityChildren()?.first as? NSButtonCell)
+        let words = try #require(row.drawnLines.last)
+        let baseline = try #require(words.baseline)
+        let buttonBaseline = button.frame.minY + element.titleRect(forBounds: button.bounds).minY + button.firstBaselineOffsetFromTop
+        _ = element.accessibilityPerformPress()
+
+        // Assert
+        #expect(cell.element.accessibilityLabel()?.contains("Unable to decrypt · Sent before this Mac, " + history.words) == true)
+        #expect(element === button.cell && element.isAccessibilityElement() && element.accessibilityRole() == .button)
+        #expect(element.accessibilityLabel() == "Restore from Recovery Key…" && element.accessibilityTitle() == "Restore from Recovery Key…")
+        #expect(handler.performed == [.restoreFromRecoveryKey])
+        #expect(!button.isTransparent && words.text == history.words)
+        #expect(abs(buttonBaseline - baseline) <= 0.5)
+        #expect(words.frame.midY == (TimelineRowMetrics.contentTop(of: item) + TimelineRowMetrics.noticeHeight + height) / 2)
     }
 
     /// An account without key storage (the owner's account: no backup line in his log) is never offered the recovery key,
@@ -263,5 +296,31 @@ struct UndecryptableRowTests {
         #expect(link.title == fix.title)
         #expect(link.frame.maxX <= TimelineRowMetrics.textLeading + column + 0.5, "the fix stands outside the column: \(link.frame)")
         #expect(height == bare + TimelineRowMetrics.historyKeysAbove + CGFloat(layout.lineCount) * TimelineRowMetrics.noticeHeight)
+    }
+
+    /// Each fix is its own control, wherever it stands (the lead's decision of 2026-11-18): the line under the newest
+    /// message from before this Mac carries its fix's own action, and each of Why?'s buttons hands its own fix to the
+    /// row, never Encryption Settings…, which would send the person to Settings to press it again.
+    @Test(arguments: [UnreadableFix.restoreFromRecoveryKey, .verifyThisMac, .importKeys])
+    func eachFixIsItsOwnControlOnTheLineAndInWhy(_ fix: UnreadableFix) throws {
+        // Arrange
+        let newest = try Self.row(.sentBeforeThisDevice, id: "newest")
+        let line = HistoryKeysLine(row: newest.id, fix: fix)
+        let context = Self.context(Self.everyRemedy, historyKeys: line)
+        var pressed: [UnreadableFix] = []
+        let why = UnreadableWhyController(UnreadableWhy(sentence: "s", fixes: [.importKeys, .setUpRecovery])) { pressed.append($0) }
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: newest, width: 900, height: 200, context: context, reveal: .resting)
+        why.press(.setUpRecovery)
+        why.press(.importKeys)
+
+        // Assert
+        #expect(drawing.inlineAction?.action == fix.action)
+        #expect(fix.action != .openEncryptionSettings)
+        #expect(pressed == [.setUpRecovery, .importKeys])
+        #expect([UnreadableFix.restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac].map(\.action) == [
+            .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+        ])
     }
 }

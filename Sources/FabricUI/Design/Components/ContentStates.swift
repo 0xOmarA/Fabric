@@ -177,10 +177,11 @@ package final class EmojiStateView: NSView {
 
     /// A state of `emoji` over `line`.
     package init(emoji: String, line: String, appearance: DesignAppearance) {
-        emojiLabel = NSTextField(labelWithString: emoji)
-        emojiLabel.font = FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard)
-        emojiLabel.alignment = .center
-        emojiLabel.setAccessibilityElement(false)
+        let emojiField = NSTextField(labelWithString: emoji)
+        emojiField.font = FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard)
+        emojiField.alignment = .center
+        emojiField.setAccessibilityElement(false)
+        emojiLabel = emojiField
         lineLabel = stateLabel(line, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 2)
         super.init(frame: CGRect(x: 0, y: 0, width: 480, height: 200))
         addSubview(emojiLabel)

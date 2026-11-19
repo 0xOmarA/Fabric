@@ -1,5 +1,5 @@
-internal import AppKit
-internal import FabricCore
+package import AppKit
+package import FabricCore
 package import FabricPresentation
 internal import FabricStore
 internal import FabricSync
@@ -8,7 +8,8 @@ internal import FabricTextLayout
 /// Anchored updates (ES 1.8.5): applying a new list of rows, a new width or a new row context without moving what the
 /// user reads, and giving focus back to the same item when its view was replaced.
 extension TimelineViewController {
-    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`).
+    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`); the people
+    /// the window's messages mention are named with them (`TimelineOutput.mentionedNames`, owner report R14).
     static func senderNames(in items: [TimelineItem]) -> [UserId: UserText] {
         var names: [UserId: UserText] = [:]
         for item in items {
@@ -18,6 +19,36 @@ extension TimelineViewController {
             names[header.sender] = name
         }
         return names
+    }
+
+    /// Measures and configures again, in place, the shown rows whose pills name one of `renamed`, people whose name
+    /// the pills just learned.
+    func relayRenamed(_ renamed: Set<UserId>, width: LayoutWidth, model: TimelineModel) {
+        guard !renamed.isEmpty, !displayed.isEmpty else {
+            return
+        }
+        let mentioning = Self.rows(mentioning: renamed, in: displayed)
+        guard !mentioning.isEmpty else {
+            return
+        }
+        let before = captureAnchor(model: model)
+        for index in mentioning {
+            heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+        }
+        table.noteHeightOfRows(withIndexesChanged: mentioning)
+        reconfigure(rows: mentioning)
+        restore(before, keeping: .unchangedRow)
+    }
+
+    /// The positions among `items` of the messages whose pills name one of `people`.
+    static func rows(mentioning people: Set<UserId>, in items: [TimelineItem]) -> IndexSet {
+        IndexSet(
+            items.indices.filter { index in
+                guard case .message(let message) = items[index].content else {
+                    return false
+                }
+                return TimelineTextLayout.pillUsers(of: message).contains(where: people.contains)
+            })
     }
 
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
@@ -30,7 +61,8 @@ extension TimelineViewController {
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
-        environment.textLayout.names.learn(people: Self.senderNames(in: target))
+        let renamed = renamedPending
+        renamedPending = []
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
@@ -81,6 +113,13 @@ extension TimelineViewController {
         let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
         reconfigure(rows: IndexSet(plan.updates).union(moved))
         table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates).union(moved))
+        if !wasEmpty, !renamed.isEmpty {
+            // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them read
+            // anew, in place, where the reader left them (owner report R14).
+            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(IndexSet(plan.updates).union(moved))
+            reconfigure(rows: mentioning)
+            table.noteHeightOfRows(withIndexesChanged: mentioning)
+        }
         if restyled {
             // Every kept row was measured and typeset in the old style: each takes its new height and lines.
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
@@ -98,6 +137,12 @@ extension TimelineViewController {
             }
         }
         restore(before, keeping: .unchangedRow)
+        if pendingNewLine, let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+            // The bar's words moved the window to the first unread message: it opens at the New line, in this update.
+            pendingNewLine = false
+            jumpTracker.reachNewLine()
+            scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
+        }
         refreshHoverBar()
         followPeoplePhotos()
         statistics.applications += 1
@@ -115,8 +160,12 @@ extension TimelineViewController {
         if let pendingOriginal {
             seekOriginal(pendingOriginal, asked: .again)
         }
+        if model.movedToLatestForSend && model.holdsNewestRows {
+            model.followedLatestForSend()
+        }
         applyingUpdate = false
         viewportChanged()
+        onApplied()
     }
 
     /// The words of every cancelled upload's notice that `target` shows where `shown` showed the same message on its way:
@@ -432,12 +481,34 @@ extension TimelineViewController {
         return top >= visible.minY - 0.5 && top < visible.maxY
     }
 
+    /// The row views the table holds now, by row index: which row kept its view from one update to the next.
+    package func loadedRowViews() -> [Int: TimelineRowView] {
+        var views: [Int: TimelineRowView] = [:]
+        table.enumerateAvailableRowViews { view, index in
+            if let row = view as? TimelineRowView {
+                views[index] = row
+            }
+        }
+        return views
+    }
+
+    /// How far the top of `row` lies below the viewport's top (negative above it); nil when the list does not hold it.
+    package func topOffset(of row: TimelineRowID) -> Double? {
+        guard let index = index(of: row) else {
+            return nil
+        }
+        return Double(table.rect(ofRow: index).minY - scrollView.contentView.documentVisibleRect.minY)
+    }
+
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(model: TimelineModel) -> AnchorCapture {
         if displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
-            // The same timeline shown again after a restyle opens where the user was reading, not at its anchor again.
-            keptReading = nil
+            // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
+            // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
+            // shows none (its heights refreshed for the new conversation's intro), and spending the place there left
+            // the rows to open centred on the message instead, Back landing beside the place (2026-11-18). The first
+            // update of rows holds `displayed`, so the next capture lets the place go.
             return AnchorCapture(
                 edge: kept.pinned ? .pinned : .unpinned, anchors: kept.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) },
                 focusedView: nil)
@@ -450,7 +521,11 @@ extension TimelineViewController {
                 switch model.anchor {
                 case .liveEnd, .before, .after, .threadBefore, .threadAfter: .pinned
                 case .around(let event): .centering(event)
+                case .readPosition: .newLine
                 }
+            } else if model.movedToLatestForSend && model.holdsNewestRows {
+                // A send from a window of older rows moved it to the newest rows: the list ends at the sent message.
+                .pinned
             } else {
                 followsLiveEdge ? .pinned : .unpinned
             }
@@ -510,6 +585,12 @@ extension TimelineViewController {
             if let index = index(of: .item(.event(event))) ?? displayed.firstIndex(where: { Self.shows(event, $0) }) {
                 let rect = table.rect(ofRow: index)
                 scroll(toY: rect.midY - scrollView.contentView.bounds.height / 2)
+            } else {
+                scrollToLiveEdge()
+            }
+        case .newLine:
+            if let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+                scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
             } else {
                 scrollToLiveEdge()
             }
@@ -620,7 +701,7 @@ extension TimelineViewController {
 
     /// The position of `row` among the shown rows.
     func index(of row: TimelineRowID) -> Int? {
-        displayed.firstIndex(ofRow: row)
+        TimelineItem.index(ofRow: row, in: displayed)
     }
 
     /// Messages from other people that the update appends after every row shown before (for announcements and the
@@ -663,6 +744,9 @@ nonisolated private enum LiveEdgePin {
     case unpinned
     /// A first display around an event: the event is centred.
     case centering(EventId)
+    /// A first display from the read position (R10): the New line at the viewport's top, so the first unread message is
+    /// the first one read; the newest rows, as at the live end, when the window holds no New line.
+    case newLine
 }
 
 /// Where the user read a timeline before it was shown again from nothing (`keepReadingPlace(of:)`).
@@ -715,6 +799,97 @@ nonisolated private enum AnchorSuccessor {
     case last
     /// This row.
     case row(TimelineRowID)
+}
+
+/// Where a person was reading a conversation, kept by Go › Back's history (DESIGN.md 3.5): pinned to the newest message,
+/// or the rows on screen with their offsets from the viewport's top, fully visible ones first. Back opens the
+/// conversation around the first of them and puts it back at its offset (`expectReadingPlace(_:)`).
+nonisolated package struct ReadingPlace: Sendable, Hashable {
+    /// A row and its offset from the viewport's top.
+    package struct Anchor: Sendable, Hashable {
+        /// The row.
+        package let row: TimelineRowID
+        /// Its offset.
+        package let offset: CGFloat
+        /// Whether it is a gap row, which anchors only when no other row is visible.
+        package let isGap: Bool
+
+        /// An anchor of its parts.
+        package init(row: TimelineRowID, offset: CGFloat, isGap: Bool) {
+            self.row = row
+            self.offset = offset
+            self.isGap = isGap
+        }
+    }
+
+    /// The conversation's timeline it was read in.
+    package let timeline: TimelineKey
+    /// Whether the view followed the newest message.
+    package let pinned: Bool
+    /// The rows on screen.
+    package let anchors: [Anchor]
+
+    /// A place of its parts.
+    package init(timeline: TimelineKey, pinned: Bool, anchors: [Anchor]) {
+        self.timeline = timeline
+        self.pinned = pinned
+        self.anchors = anchors
+    }
+
+    /// The first event on screen, which the conversation is opened around to put the place back.
+    package var event: EventId? {
+        events.first
+    }
+
+    /// The events on screen, fully visible ones first: the first the store still holds opens the conversation again.
+    package var events: [EventId] {
+        anchors.compactMap { anchor -> EventId? in
+            if case .item(.event(let event)) = anchor.row {
+                return event
+            }
+            return nil
+        }
+    }
+}
+
+extension TimelineViewController {
+    /// Where the person reads the shown conversation now, nil while it shows no rows.
+    package func readingPlace() -> ReadingPlace? {
+        guard let model, !displayed.isEmpty else {
+            return nil
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: visible)
+        let anchors = (range.lowerBound..<range.upperBound).compactMap { index -> ReadingPlace.Anchor? in
+            guard displayed.indices.contains(index) else {
+                return nil
+            }
+            return ReadingPlace.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
+        }
+        let read = anchors.filter { !$0.isGap }
+        return ReadingPlace(
+            timeline: model.key, pinned: followsLiveEdge, anchors: read.filter { $0.offset >= 0 } + read.filter { $0.offset < 0 } + anchors.filter(\.isGap))
+    }
+
+    /// Puts `place` back the next time its conversation is shown from nothing (Go › Back): the first display of a model of
+    /// that timeline opens where the person was reading, as a restyle does (`keepReadingPlace(of:)`).
+    package func expectReadingPlace(_ place: ReadingPlace) {
+        pendingPlace = place
+    }
+
+    /// Turns an expected reading place into the kept reading of `model` when it is the place's conversation.
+    func adoptExpectedPlace(for model: TimelineModel) {
+        guard let place = pendingPlace else {
+            return
+        }
+        pendingPlace = nil
+        guard place.timeline == model.key else {
+            return
+        }
+        keptReading = KeptReading(
+            model: ObjectIdentifier(model), pinned: place.pinned,
+            anchors: place.anchors.map { KeptReading.Anchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) })
+    }
 }
 
 extension TimelineViewController {

@@ -93,7 +93,9 @@ extension EncryptionService {
         let newDeferred = try ShareReconciler.reconcile(
             share, plan: plan, rows: try KeyShareStore.rows(of: share.session, in: txn),
             deferred: try DeferredRecipientStore.recipients(of: share.session, in: txn), in: &txn)
-        try sharing.noticeDeferred(newDeferred, context: share, ownCurve: inputs.own.curve25519, in: &txn)
+        let knownUsers = Set(plan.devices.map { $0.user.nid })
+        let unlisted = newDeferred.filter { !knownUsers.contains($0.nid) && $0.id != context.device.user }
+        try sharing.noticeDeferred(unlisted, context: share, ownCurve: inputs.own.curve25519, in: &txn)
         if !newDeferred.isEmpty {
             try sharing.scheduleCompletion(
                 room: room, session: share.session, purpose: purpose, after: [try sharing.queryLoop(in: &txn)], in: &txn)

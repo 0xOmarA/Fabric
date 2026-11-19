@@ -23,7 +23,7 @@ package import FabricRuntime
 ///     files: repository, limit: limit, formatter: formatter, clock: clock, actions: actions)
 /// pane.showTabContent(tab)
 /// ```
-package final class FilesTabViewController: NSViewController, NSCollectionViewDelegate {
+package final class FilesTabViewController: NSViewController, NSCollectionViewDelegate, TabContentWait {
     /// What the tab shows.
     package let model: GalleryModel
     /// Thumbnails.
@@ -69,6 +69,10 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     package private(set) var stateView: NSView?
     /// Whether the loading wait has passed while the first read has not ended.
     private var loadingShown = false
+    /// Whether the tab shows nothing yet: no read ended and the loading wait has not passed (`TabContentWait`).
+    package private(set) var showsNothingYet = true
+    /// Called each time the tab may have stopped showing nothing (`TabContentWait`).
+    package var mayShowSomething: (() -> Void)?
     /// The cells' data.
     private var dataSource: NSCollectionViewDiffableDataSource<Int, EventId>?
     /// The entries by event.
@@ -613,6 +617,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             view.addSubview(shown)
             stateView = shown
         }
+        showsNothingYet =
+            switch state {
+            case .waiting: true
+            case .grid, .loading, .empty, .failed: false
+            }
+        mayShowSomething?()
     }
 
     /// The skeleton's shapes for the segment: two rows of tiles, or four document rows.

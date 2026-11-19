@@ -1556,8 +1556,10 @@ the newest event of that snapshot, as `below_event` (what arrives later is the l
 it as `to_move`; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
 its walk continues below and the walk events handed over added to `moved`, which reaches `to_move` as the walk ends
 unless events were evicted or redacted meanwhile; `done` is 0 until the walk finds nothing below its position, and
-then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
-conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
+then the `search_meta.moveBatch` of the batch that found it. Once every row is done, the move requests a passive
+checkpoint if needed and records the current file's salt in the account store once `checkpointedMoveBatch` reaches the
+last batch. A reader that pins the log leaves the finish for another step. A relaunch can finish from the committed
+rows. The per-conversation gate reads `done > 0`. A
 conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
 and never holds a scope back; "Still preparing search: N%" is the documents moved over the documents to move, both in
 the file. A new file starts with it empty; in version 1's creation because no build given out, build 11 included, has
@@ -3769,6 +3771,7 @@ excluded) of display types: `m.room.message`, `m.room.encrypted`, `m.sticker`,
 | Hidden or state events newer than the candidate | Ignored. |
 | `m.server_notice` message in a room without the `m.server_notice` tag (9.9), clear or decrypted | Not a candidate, so the previous candidate stays; an edit into one is ignored (the candidate shows its own content). A write of the room's `m.tag` finds the pointer again by the bounded scan from the newest item, in the same transaction (CR-W7-15). |
 | Candidate sent by a user in `ignored_user` (not a state event: a message, an encrypted event, a sticker, a poll, a call invite) | Not a candidate, so the previous candidate stays; an ignored user's state candidates (an invite they sent) still qualify, as the spec keeps state visible. Ignoring or unignoring finds the pointer again by the bounded scan from the newest item, in the same transaction that wrote `m.ignored_user_list`, for every room that write marks: the rooms where the user holds any membership in a joined room, the rooms whose stored preview is the user's event and the rooms where the user has a placed main-sequence event newer than the stored pointer (any, when the room has no pointer; read from the items after each pointer), as well as the invites, DMs and shared rooms 9.9 lists (CR-W12-83). |
+| Candidate the room's activity line choices hide (`app.fabric.activity_lines`, account's and room's, as stored from sync; DESIGN 3.8.8.7): joins-and-leaves activity such as another user's invite or the account's own join or voluntary leave, or a message, sticker, poll or call invite whose content does not decode while unsupported events are hidden | The previous eligible candidate stays. Incoming invitations and moderation notices about the account stay eligible. A write of the room's document, or of the account's that changes either kind (it marks every summarised room), finds the pointer again by the bounded scan from the newest item, in the same transaction. |
 
 The preview text is produced by FabricRichText's plain-text projection with
 reply fallbacks stripped, truncated to 200 characters, and sealed for
@@ -3779,7 +3782,7 @@ newly placed event replaces it only when it is a candidate type newer than the
 pointer (O(1)); a hidden or state event never triggers a scan. Only when the
 pointed-to event stops qualifying (redacted, an edit makes it hidden, it
 decrypts to a hidden type) does `apply` scan backwards from it, and only when
-the commit wrote the room's `m.tag` or the account's `m.ignored_user_list` does
+the commit wrote the room's `m.tag`, the account's `m.ignored_user_list` or an `app.fabric.activity_lines` does
 it scan from the newest item, at most 200 items; if none qualifies within the bound, `latest_kind` becomes `none` with
 `preview_state = none` and a `latestEventScan` job mark finds the candidate in
 chunks.
@@ -4692,6 +4695,10 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 (CR-W6-9): both reads go through the coordinator, fail at once while offline so
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
+`PeopleSearch` lists as the account's own only the local people its
+`PeopleContacts` keeps: every one for the window, and for a program only those
+sharing a conversation its grant shows (`SharedPeople`, agent access 4.10); the
+server's answers are listed whatever the grant.
 The invite form's suggestions are the first surface of this search. The window
 builds every room and people search of an account from one FabricRuntime
 `AccountSearches` (CR-W9-12), so the quick switcher, the search pane, the invite
@@ -4700,11 +4707,46 @@ Message search comes from the process's engines instead (`RuntimeEnvironment.sea
 FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): one
 `AccountMessageSearch` per account, reporting to the same damage sink, behind
 which today's index and the search file both stand. Which one answers is the
-switch `SearchEngineChoice`, read once at launch by the app's and the agent's
-launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
-agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+choice read at launch by the app and the agent. Settings › Advanced keeps the
+choice in the bundle's user defaults. The search file is the default.
+A suite bundle's `FABRIC_SUITE_SEARCH_ENGINE` overrides the preference and
+is passed to that copy's agent job.
 `SearchSeamGuardTests` fails when a source outside the seam and the engines
 builds an engine or reads the switch.
+
+The query language's people and conversations (search spec Q10, Q11) are
+resolved over these directories by `DirectoryValueResolver`, the
+`SearchValueResolver` of `Sources/FabricSearch/Language`. `me` is the account;
+a well-formed user ID always that user, named as any room of the store holds
+them, left rooms included (`room_member_by_user`), else by its local part; `@local` every person of the people directory with
+that local part on any server; a display name every person whose name equals
+it after normalisation. `#name:server` is the room with that address, `#name`
+every room with an address of that local part; a room ID the room when the
+account is in it, invited, knocked or left it; `@person` the direct
+conversations with whom the value names; a name every room of that name or
+address local part, and a space found alone stands for its joined
+conversations (`space_closure`). One answer resolves, several are ambiguous
+(the echo for programs gives `ambiguous` with them, `not_found`, `unreadable`),
+and a caller's `ConversationVisibility` (a program's access) removes every
+conversation it may not see before anything is answered, listed or offered as
+a candidate. The same type gives the window its two lists, the people after a
+person modifier and the conversations after `in:` (the panel and the results
+page's From and In popovers): word beginnings as above, ordered as R12 says (a
+name that begins with what was typed, then by use, then alphabetical), from at
+most 200 ranked directory rows; with nothing typed, the most used ones, then
+the rest alphabetically. Use comes from `SearchUseHistory` (the last ten
+openings of each item, weighed by `SearchFrecency`); until the new search store
+keeps openings, `NoSearchUse` answers that nothing was opened. A resolution
+that cannot read the directories answers `.lookupFailed` (the echo's
+`lookup_failed`), never `.notFound`, directory damage first reported to the
+sink of 14.8. People follow the caller's visibility as
+`search_people` follows a grant (agent access 4.10): by name, by local part and
+in the lists only people joined or invited in a conversation the caller may
+see; a well-formed user ID always resolves, named by its local part unless the
+person is seen in such a conversation, so an ID known only from hidden
+conversations reads like an unknown one; `@person` answers only the direct
+conversations the caller may see. A conversation this Mac left is reached by its room ID and not by
+its address: the room directory holds joined, invited and knocked rooms only.
 
 ### 14.7 Back-fill for coverage
 

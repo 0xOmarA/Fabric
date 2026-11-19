@@ -113,6 +113,8 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill), .fixed(.resultCard)], base: .card, .text, "a match on a result card"),
             ContrastPair(.fixed(.reactionCountOther), on: [.fixed(.reactionFill)], base: .card, .text, "a reaction's count"),
             ContrastPair(.fixed(.reactionCountOwn), on: [.fixed(.ownReactionFill)], base: .card, .text, "the own reaction's count"),
+            ContrastPair(.fixed(.hoverCardText), on: [.fixed(.hoverCardFill)], base: .card, .text, "the hover card's names"),
+            ContrastPair(.fixed(.hoverCardSecondaryText), on: [.fixed(.hoverCardFill)], base: .card, .text, "the rest of the hover card's sentence"),
             ContrastPair(.fixed(.onPrimary), on: [.fixed(.primaryGreen)], base: .card, .text, "a green button's title"),
             ContrastPair(.fixed(.onPrimary), on: [.fixed(.signInPrimary)], base: .card, .text, "a sign-in page's primary title"),
             ContrastPair(.fixed(.signInSecondaryText), on: [.fixed(.signInPrimaryDisabled)], base: .card, .text, "a disabled sign-in primary's title"),
@@ -267,7 +269,7 @@ nonisolated package enum ContrastRules {
     /// A role's value in `appearance` with `theme`.
     private static func resolve(_ role: PaintRole, _ appearance: DesignAppearance, _ theme: FabricTheme) -> SRGBValue {
         switch role {
-        case .fixed(let fixed): FabricColor.resolved(fixed, in: appearance)
+        case .fixed(let fixed): FabricColor.resolved(fixed, in: appearance, theme: theme)
         case .theme(let themed): FabricColor.resolved(themed, in: appearance, theme: theme)
         }
     }

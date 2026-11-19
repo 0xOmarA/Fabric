@@ -26,7 +26,7 @@ package import FabricAPI
 ///     open: { event in ... }, unpin: { event in ... }, copyLink: { event in ... })
 /// pane.showTabContent(tab)
 /// ```
-package final class PinsTabViewController: NSViewController, FrameClient {
+package final class PinsTabViewController: NSViewController, FrameClient, TabContentWait {
     /// The widest the cards' column grows.
     package static let columnWidth: CGFloat = 820
     /// The column's side insets.
@@ -373,6 +373,13 @@ package final class PinsTabViewController: NSViewController, FrameClient {
 
     /// The state shown now (tests compare it).
     private var shownState = TabState.waiting
+    /// Called each time the tab may have stopped showing nothing (`TabContentWait`).
+    package var mayShowSomething: (() -> Void)?
+
+    /// Whether the tab shows nothing yet: no read ended and the loading wait has not passed (`TabContentWait`).
+    package var showsNothingYet: Bool {
+        shownState == .waiting
+    }
 
     /// Shows `state` in place of the list.
     private func showState(_ state: TabState) {
@@ -407,6 +414,7 @@ package final class PinsTabViewController: NSViewController, FrameClient {
             view.addSubview(shown)
             stateView = shown
         }
+        mayShowSomething?()
     }
 
     /// Three skeleton cards' contents: an avatar and two bars each.

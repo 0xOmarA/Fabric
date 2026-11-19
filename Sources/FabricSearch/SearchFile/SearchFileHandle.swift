@@ -48,13 +48,13 @@ package final class SearchFileHandle: Sendable {
     /// What the handle holds now.
     private let state: Mutex<State>
     /// Opens the search side's writing connection to a file (`FencedWriter.searchFileConnection`).
-    private let connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SearchFileConnection
+    private let connect: @Sendable (SearchFileAttachment, (@Sendable (Int64) -> Void)?) throws(StoreFailure) -> SearchFileConnection
     /// Throws the file away and creates a new one with its readers (`SearchFileOpening.replace`).
     private let renew: @Sendable (SearchFileOpening.Reason) async throws -> File
 
     /// A handle over `file`; `connect` opens the writer's connections and `renew` replaces the file.
     package init(
-        file: File, connect: @escaping @Sendable (SearchFileAttachment) throws(StoreFailure) -> SearchFileConnection,
+        file: File, connect: @escaping @Sendable (SearchFileAttachment, (@Sendable (Int64) -> Void)?) throws(StoreFailure) -> SearchFileConnection,
         renew: @escaping @Sendable (SearchFileOpening.Reason) async throws -> File
     ) {
         state = Mutex(State(file: file))
@@ -75,8 +75,10 @@ package final class SearchFileHandle: Sendable {
     /// The search side's writing connection to the current file (`SearchFileConnection`: `search` attached for
     /// writing, its transactions, its log followed by a checkpointer): the writer's own, to close when it is done with
     /// it or when the file is replaced.
-    package func writerConnection() throws(StoreFailure) -> SearchFileConnection {
-        try connect(file.attachment)
+    /// `onSearchCheckpoint` is told each new `checkpointedCommit` of the file, on the checkpointer's queue, so the writer
+    /// drains once more when nothing else would; it must return at once.
+    package func writerConnection(onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil) throws(StoreFailure) -> SearchFileConnection {
+        try connect(file.attachment, onSearchCheckpoint)
     }
 
     /// Calls `observer` with each new file once a replacement is done, in the task of the caller that ran it.

@@ -16,6 +16,9 @@ nonisolated package enum SearchSuggestion: Sendable, Hashable {
     case query(String)
     /// A matching conversation, which opens as the window's conversation.
     case conversation(SearchConversation)
+    /// A person, one this Mac knows or one of the homeserver's user directory (`SearchPeopleLookup`): their profile
+    /// opens.
+    case person(SearchPerson)
 }
 
 /// A recent photo of the focused, empty panel: a thumbnail with its sender's avatar at the top trailing corner.
@@ -71,6 +74,8 @@ nonisolated package enum SearchSuggestionRules {
     package static let photoRow = 6
     /// The photos of the grown section.
     package static let photoLimit = 24
+    /// The most people listed while typing, after the conversations.
+    package static let peopleLimit = 5
     /// The most conversations listed while typing.
     package static let conversationLimit = 8
 
@@ -78,7 +83,7 @@ nonisolated package enum SearchSuggestionRules {
     /// parsed address (when `canMessage` allows it for a person), the query row and the joined and invited matches.
     package static func content(
         text: String, scoped: Bool, recents: [SearchConversation], photos: [SearchPhoto], photosExpanded: Bool, matches: [SearchConversation],
-        canMessage: (UserId) -> Bool
+        canMessage: (UserId) -> Bool, people: [SearchPerson] = []
     ) -> SearchSuggestionsContent {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -95,14 +100,16 @@ nonisolated package enum SearchSuggestionRules {
         }
         rows.append(.query(trimmed))
         rows += matches.filter { $0.membership != .other }.prefix(conversationLimit).map(SearchSuggestion.conversation)
+        rows += people.prefix(peopleLimit).map(SearchSuggestion.person)
         return .typing(rows)
     }
 
     /// The address row of `text`: a link to a message, a conversation or a person offers to go there; a room address
     /// offers to open it; a user ID offers to message them, unless
-    /// `canMessage` refuses (a guest with no direct conversation with them).
+    /// `canMessage` refuses (a guest with no direct conversation with them). A text longer than any link
+    /// (`PastedLink.maximumLength`) offers none, and is not read.
     package static func address(of text: String, canMessage: (UserId) -> Bool) -> SearchSuggestion? {
-        guard text.contains(":"), !text.contains(where: \.isWhitespace) else {
+        guard !PastedLink.isTooLong(text), text.contains(":"), !text.contains(where: \.isWhitespace) else {
             return nil
         }
         if let link = PastedLink(text) {
