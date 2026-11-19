@@ -237,7 +237,7 @@ struct ComposerFocusRealWindowTests {
         let open = try await Self.launch()
         let key = try #require(open.controller.timeline.model?.key)
         open.controller.openThread(try EventId("$hello"), in: key)
-        await open.scene.settle { open.controller.threadCard.composer != nil }
+        await open.scene.settle { open.controller.threadCard.composer != nil && open.controller.split.isRightCardShown }
         open.window.layoutIfNeeded()
         let composer = try #require(open.controller.threadCard.composer)
 

@@ -57,10 +57,9 @@ struct RefreshOrderIntegrationTests {
         }
     }
 
-    /// The token expires (the listener answers it as tuwunel answers an expired one) and the refresh it calls for is held
-    /// at the listener after tuwunel rotated: eight requests rejected meanwhile all wait for that one refresh, and once it
-    /// is answered each is resent with the new token and succeeds. Nothing fails, no request carries the new token into a
-    /// rejection, and one token request was made.
+    /// One read is rejected and starts a refresh. Seven more arrive after the refresh takes the sole authentication
+    /// slot. The coordinator reports each read as rejected or queued before the test releases the refresh. All eight
+    /// then succeed, with one successful wire request per read and at most one rejected attempt with the old token.
     @Test func requestsQueueBehindAHeldRefreshAndAllSucceedWithItsToken() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
             // Arrange
@@ -70,25 +69,80 @@ struct RefreshOrderIntegrationTests {
             let mark = try await fixture.logMark()
 
             // Act
-            let answers = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>.self) { group in
-                for _ in 0..<8 {
-                    group.addTask { await fixture.whoami() }
-                }
+            let (answers, rejected, queued) = try await withThrowingTaskGroup(of: Result<GetTokenOwnerResponse, NetworkFailure>.self) { group in
+                group.addTask { await fixture.whoami(number: 0) }
                 try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
-                await fixture.untilRejected(atLeast: 8)
+                for number in 1..<8 {
+                    group.addTask { await fixture.whoami(number: number) }
+                }
+                try await fixture.untilReadsWaitForRefresh(8)
+                let rejected = fixture.rejections.count
+                let queued = fixture.coordinator.queuedRequests(in: fixture.scope, rateClass: .authentication)
                 try await fixture.proxy.release(name: "refresh")
-                return try await group.reduce(into: [Result<GetTokenOwnerResponse, NetworkFailure>]()) { $0.append($1) }
+                let answers = try await group.reduce(into: [Result<GetTokenOwnerResponse, NetworkFailure>]()) { $0.append($1) }
+                return (answers, rejected, queued)
             }
             let log = try await fixture.proxy.finishedLog(since: mark)
             let new = try await fixture.row().access.revealForAuthorizationHeader()
+            let oldToken = old.revealForAuthorizationHeader()
+            let reads = Dictionary(grouping: log.filter { $0.path == "/_matrix/client/v3/account/whoami" }) { $0.query["test_read"] }
 
             // Assert
+            #expect(rejected == 1 && queued == 7)
             #expect(answers.count == 8)
             #expect(answers.allSatisfy { (try? $0.get().deviceId) == fixture.session.deviceId })
             #expect(log.filter { $0.path == Self.tokenPath }.map(\.status) == [200])
-            #expect(log.filter { $0.status == 401 }.allSatisfy { $0.accessToken == old.revealForAuthorizationHeader() })
-            #expect(log.filter { $0.accessToken == new }.allSatisfy { $0.status == 200 })
+            #expect(reads.count == 8)
+            for number in 0..<8 {
+                let attempts = try #require(reads[String(number)], "Read \(number) did not reach the proxy")
+                let rejected = attempts.filter { $0.accessToken == oldToken }.map(\.status)
+                let accepted = attempts.filter { $0.accessToken == new }.map(\.status)
+                #expect(rejected.isEmpty || rejected == [401], "Read \(number) was sent twice with the old token")
+                #expect(accepted == [200], "Read \(number) must reach the proxy once with the new token and succeed")
+                #expect(attempts.count == rejected.count + accepted.count)
+            }
             #expect(try await fixture.stage() == .active)
+        }
+    }
+
+    /// A refresh that receives no reply by its first-byte deadline gives back the authentication slot. The queued read
+    /// gets its response while the proxy still holds the first refresh reply. The proxy answers a replay itself so
+    /// the server only spends the grant once.
+    @Test func heldRefreshDeadlineLetsAQueuedReadStart() async throws {
+        try await SessionFixture.with(tokens: Self.noGrace) { fixture in
+            // Arrange
+            let path = "/_matrix/client/v3/account/whoami"
+            let token = ProxyMatch.exactPath(Self.tokenPath, method: .post)
+            let response = GetTokenOwnerResponse(userId: fixture.session.userId, deviceId: fixture.session.deviceId)
+            try await fixture.proxy.addRule(.exactPath(path, method: .get), .replace(ReplacementResponse(status: 200, body: .json(response.jsonValue())), forward: .never))
+            try await fixture.proxy.addRule(token, .hold(name: "refresh", until: .release), times: 1)
+            let refresher = try fixture.owner.refresher
+            let mark = try await fixture.logMark()
+
+            // Act
+            let refresh = Task { await refresher.refresh(after: .initial) }
+            defer { refresh.cancel() }
+            try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
+            try await fixture.proxy.addRule(token, .replace(ReplacementResponse(status: 503, body: .json([:])), forward: .never))
+            let read = Task { await fixture.whoami() }
+            defer { read.cancel() }
+            try await fixture.untilReadsWaitForRefresh(1)
+            let queued = fixture.coordinator.queuedRequests(in: fixture.scope, rateClass: .authentication)
+            let deadline = TimeoutProfile.tokenRotation.firstByteDeadline + .seconds(1)
+            await fixture.advanceCoordinator(by: deadline, step: deadline)
+            let refreshOutcome = await refresh.value
+            let answer = await read.value
+            let pending = try await fixture.proxy.pending()
+            let log = try await fixture.proxy.log(since: mark)
+            try await fixture.proxy.release(name: "refresh")
+
+            // Assert
+            #expect(queued == 1)
+            #expect(refreshOutcome == .retryLater(.serverUnavailable(status: 503)))
+            #expect(try answer.get().deviceId == fixture.session.deviceId)
+            #expect(pending.holds == ["refresh"])
+            #expect(log.map(\.path) == [Self.tokenPath, path, Self.tokenPath])
+            #expect(log.filter { $0.path == path }.map(\.status) == [200])
         }
     }
 

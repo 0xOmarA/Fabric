@@ -1,5 +1,6 @@
 internal import FabricJSON
 package import Foundation
+internal import Synchronization
 
 /// The fault proxy process: one `Tests/Peers/proxy/fault_proxy.py` serving many listeners (ES 1.13.3).
 ///
@@ -16,6 +17,9 @@ package import Foundation
 /// let proxy = try await ProxyHost.shared().open(upstream: tenant.serverURL, clock: .virtual)
 /// ```
 package final class ProxyHost: Sendable {
+    /// The loopback ports where the proxy owns upstream write admission.
+    private static let routes = Mutex<[Int: Route]>([:])
+
     /// The JSON-line connection to the process.
     private let peer: JSONLinePeer
 
@@ -99,7 +103,35 @@ package final class ProxyHost: Sendable {
         guard let reported = ProxyClock(rawValue: opened.clock) else {
             throw .malformed(what: "open_listener result", reason: "unknown clock \(opened.clock)")
         }
-        return FaultProxy(url: url, clock: reported, host: self, listener: ProxyListenerID(rawValue: opened.listener))
+        let listener = ProxyListenerID(rawValue: opened.listener)
+        Self.routes.withLock { $0[opened.port] = Route(host: self, listener: listener) }
+        return FaultProxy(url: url, clock: reported, host: self, listener: listener)
+    }
+
+    /// Whether this address is an open proxy listener, whose client wait is separate from its upstream request.
+    static func serves(_ url: URL) -> Bool {
+        guard url.scheme == "http", url.host() == "127.0.0.1", let port = url.port else {
+            return false
+        }
+        return routes.withLock { routes in
+            guard let host = routes[port]?.host, host.exit == nil else {
+                routes.removeValue(forKey: port)
+                return false
+            }
+            return true
+        }
+    }
+
+    /// Forgets a closed listener unless another one already took its port.
+    func closed(_ listener: ProxyListenerID, at url: URL) {
+        guard let port = url.port else {
+            return
+        }
+        Self.routes.withLock { routes in
+            if let route = routes[port], route.host === self, route.listener == listener {
+                routes.removeValue(forKey: port)
+            }
+        }
     }
 
     /// Declares `tokens` the access tokens of the tenant tagged `tag`: a listener another tenant owns answers a request
@@ -114,6 +146,7 @@ package final class ProxyHost: Sendable {
     /// The input closes and the exit is awaited even when the shutdown command fails (the process already died), so
     /// no process outlives the call.
     package func stop() async throws(HarnessFailure) -> ProxyHostStop {
+        defer { Self.routes.withLock { $0 = $0.filter { $0.value.host !== self } } }
         let cancelled: Int
         do throws(HarnessFailure) {
             let result = try await peer.send("shutdown")
@@ -152,6 +185,14 @@ package final class ProxyHost: Sendable {
         let port: Int
         /// The clock it reports it waits on.
         let clock: String
+    }
+
+    /// The owner of a port. The registry must not extend a proxy process's lifetime.
+    private struct Route {
+        /// The process that opened it.
+        weak var host: ProxyHost?
+        /// The listener on that process.
+        let listener: ProxyListenerID
     }
 }
 

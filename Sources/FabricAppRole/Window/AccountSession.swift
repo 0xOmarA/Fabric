@@ -281,7 +281,7 @@ package final class AccountSession {
         pollSends = PollSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         let macClock = surface.time.mac
         mediaOpener = MediaOpener(
-            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }))
+            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }), downloads: surface.downloads)
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
@@ -1071,12 +1071,14 @@ package final class AccountSession {
         }
     }
 
-    /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at the live end and a
+    /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at `anchor` and a
     /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
-    package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
+    package func makeThread(root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd) -> (
+        model: TimelineModel, composer: ComposerController
+    ) {
         let thread = ThreadSelection.thread(root: root)
         let model = TimelineModel(
-            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd,
+            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
             visibility: activityLines.visibility(of: room))
         threadActivityModel = model
         let composerModel = ComposerModel(

@@ -89,7 +89,11 @@ struct RoomIngest {
             _ = try crypto.decryptRoomEvents(refs, room: room, prepared: prepared, in: &txn)
         }
         try verification.handOver(events, merge: merge, room: room, delivery: delivery, in: &txn)
-        try SenderLookups(creator: creator).queue(senders: events.events.map(\.sender), room: room, trace: delivery.trace, in: &txn)
+        let names = SenderLookups(creator: creator)
+        try names.queue(senders: events.events.map(\.sender), room: room, trace: delivery.trace, in: &txn)
+        if merge != nil, case .join = delta.section, case .unencrypted = state.encryption.after {
+            try names.queueMentions(in: events.envelopes, room: room, own: account, trace: delivery.trace, txn: &txn)
+        }
         let planned = try plan(room, membership: state, delivery: delivery, ledger: ledger, in: &txn)
         try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
         try detectAfterProjections(room, delivery: delivery, in: &txn)
