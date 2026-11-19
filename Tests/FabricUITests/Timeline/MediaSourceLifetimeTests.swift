@@ -38,7 +38,7 @@ struct MediaSourceLifetimeTests {
         let activity = Activity.tracked()
         let files = try CountingMediaFiles.overRepository(named: "image-source")
         var source = await MediaSourceBuilding.built(in: activity) { RepositoryMediaInterest(repository: files, scale: 2) }
-        _ = source?.subscribe(try Self.photo()) { _ in }
+        _ = source?.subscribe(try Self.photo(), priority: .visible) { _ in }
         await activity.quiescent()
         let whileHeld = SourceReading(activity: activity, files: files)
         let reference = HeldWeakly(source)
@@ -257,6 +257,13 @@ final class CountingMediaFiles: FabricUI.MediaFiles {
     /// Subscribes with the repository and counts the subscription.
     func subscribe(_ request: MediaRequest, for consumer: MediaConsumer) async -> MediaSubscription {
         let subscription = await repository.subscribe(request, for: consumer)
+        counts.withLock { $0.subscribed.append(subscription.id) }
+        return subscription
+    }
+
+    /// Subscribes with the repository under `standing`, counted as any subscription.
+    func subscribe(_ request: MediaRequest, for consumer: MediaConsumer, while standing: SubscriptionStanding) async -> MediaSubscription {
+        let subscription = await repository.subscribe(request, for: consumer, while: standing)
         counts.withLock { $0.subscribed.append(subscription.id) }
         return subscription
     }

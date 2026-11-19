@@ -16,7 +16,7 @@ package import FabricStore
 /// 3. Both run on the file's one serial writer (`SearchFileLiveIndex`, as `refreshForms` does), so no live drain
 ///    writes the file between a batch's planning and its commit.
 /// 4. `moveState` reads the rows and the salt from the file, and `moved` from the store's `SearchStateKey.moved`; the
-///    writer writes `moved` (the salt) once every row is done and that commit is checkpointed.
+///    move calls `finishMove` once every row is done, and the writer records `moved` after a checkpoint.
 /// 5. An event the batch names that the store no longer holds, or that is not searchable now, is skipped, not an
 ///    error; an event already current in the file counts as `unchanged`.
 /// 6. A damaged page (`StoreFailure.io(code: 8202)`) fails the call; the caller starts a new file (new salt) and the
@@ -30,6 +30,8 @@ package protocol SearchMoveWriting: Sendable {
     func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure)
     /// One batch of a conversation's walk, in one search-file transaction.
     func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork
+    /// Checkpoints the finished walk and records its salt. False means the step must retry.
+    func finishMove() async throws(StoreFailure) -> Bool
 }
 
 /// The move's state in one search file.
@@ -50,6 +52,19 @@ package struct SearchMoveState: Sendable, Equatable {
 
     /// Whether the move's first transaction ran on this file.
     package var begun: Bool { moved || !conversations.isEmpty }
+
+    /// How far the file is built ("Still preparing search: N% …", spec 4.2): the walk events moved over the walk
+    /// events to move, summed over the starting set; nil once moved or before the move began. A done row counts whole:
+    /// an event evicted or redacted since S0 is never handed over, so `moved` can stop short of `to_move`, and the
+    /// figure must neither stall below 100% nor pass it.
+    package var preparing: SearchPreparing? {
+        guard begun, !moved else {
+            return nil
+        }
+        let rows = conversations.values
+        let searchable = rows.reduce(0) { $0 + ($1.done ? $1.toMove : min($1.moved, $1.toMove)) }
+        return SearchPreparing(searchable: searchable, total: rows.reduce(0) { $0 + $1.toMove })
+    }
 }
 
 /// One conversation of the move's first transaction, read in its snapshot (S0, `docs/research/search-spec-proposal.md#the-search-engine-contract` section

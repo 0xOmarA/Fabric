@@ -1,11 +1,15 @@
 package import FabricCore
+package import FabricUI
+internal import FabricPresentation
 
-/// The rooms the main window showed, for Go › Back and Go › Forward (ES 1.8.8, ⌘[ and ⌘]).
+/// The places the main window showed, for Go › Back and Go › Forward (ES 1.8.8, ⌘[ and ⌘]).
 ///
-/// Every room the window shows is visited; visiting the room already current changes nothing, so Back and Forward,
-/// which show the room they move to, never add an entry of their own. Visiting a room after going back drops the
-/// rooms ahead, as a browser does. The history keeps the newest `limit` entries, so a long session holds at most
-/// that many.
+/// Every conversation the window shows is visited, and so is every message it lands on (a link, a search result, a
+/// notification), also inside the conversation already shown; visiting what is current changes nothing, so Back and
+/// Forward, which show the entry they move to, never add an entry of their own. Before the window moves on, the entry it
+/// leaves keeps where the person was reading (`keepPlace(_:)`), so Back returns to that row at the same offset. Visiting
+/// after going back drops the entries ahead, as a browser does. The history keeps the newest `limit` entries, so a long
+/// session holds at most that many.
 ///
 /// ```swift
 /// history.visit(HistoryEntry(account: key, room: room))
@@ -33,7 +37,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
 
     /// Records that the window shows `entry`.
     package mutating func visit(_ entry: HistoryEntry) {
-        guard current != entry else {
+        guard current?.shows(entry) != true else {
             return
         }
         if case .at(let index) = position {
@@ -44,6 +48,18 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             entries.removeFirst(entries.count - Self.limit)
         }
         position = .at(entries.count - 1)
+    }
+
+    /// Keeps `places` as where the person was reading the current entry, in the conversation and in the thread card
+    /// beside it, which Back returns to.
+    package mutating func keepPlace(_ places: LeftPlaces) {
+        guard let main = places.main, case .at(let index) = position, entries.indices.contains(index), entries[index].room == main.timeline.room,
+            entries[index].account == main.timeline.account
+        else {
+            return
+        }
+        entries[index].place = main
+        entries[index].threadPlace = places.thread.flatMap { $0.timeline.room == main.timeline.room ? $0 : nil }
     }
 
     /// Whether a step in `direction` exists.
@@ -74,18 +90,52 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
     }
 }
 
-/// One room the window showed.
+/// One place the window showed: a conversation, or a message in it the window landed on.
 nonisolated package struct HistoryEntry: Sendable, Hashable {
     /// The account.
     package let account: AccountKey
     /// The room.
     package let room: RoomId
+    /// What the window landed on.
+    package let target: HistoryTarget
+    /// Where the person was reading when the window moved on, once it did.
+    package var place: ReadingPlace?
+    /// Where the person was reading the thread card open beside it then, if one was.
+    package var threadPlace: ReadingPlace?
 
-    /// An entry of `room` of `account`.
-    package init(account: AccountKey, room: RoomId) {
+    /// An entry of `target` in `room` of `account`.
+    package init(account: AccountKey, room: RoomId, target: HistoryTarget = .conversation) {
         self.account = account
         self.room = room
+        self.target = target
     }
+
+    /// Whether this entry shows what `other` shows, whatever reading place either keeps.
+    package func shows(_ other: HistoryEntry) -> Bool {
+        account == other.account && room == other.room && target == other.target
+    }
+}
+
+/// Where the person was reading when the window moved on: the conversation, and the thread card beside it if one was open.
+nonisolated package struct LeftPlaces: Sendable, Hashable {
+    /// The conversation's place.
+    package let main: ReadingPlace?
+    /// The thread card's place.
+    package let thread: ReadingPlace?
+
+    /// Places of their parts.
+    package init(main: ReadingPlace?, thread: ReadingPlace? = nil) {
+        self.main = main
+        self.thread = thread
+    }
+}
+
+/// What a history entry landed on.
+nonisolated package enum HistoryTarget: Sendable, Hashable {
+    /// The conversation, at its newest messages or where the person was reading.
+    case conversation
+    /// A message of it (a link, a search result, a notification), which Forward lands on again with its flash.
+    case message(EventId)
 }
 
 /// Where the window stands in its history.

@@ -190,6 +190,12 @@ package struct WriteGrant: Sendable {
 /// A writer never checkpoints inside a commit (`wal_autocheckpoint = 0`): its owner hands the log's size to a
 /// `BackgroundCheckpointer`, which checkpoints on a connection of its own between transactions, and
 /// `journal_size_limit` caps the log file each time the log restarts.
+///
+/// Every connection that writes (the writer and the checkpoint connection) runs with `secure_delete = ON` (DC 2.1):
+/// SQLite overwrites with zeros the bytes a delete or an update frees, in the page and on pages it puts on the
+/// freelist, so a removed message, a removed reaction's emoji or a replaced name leaves no copy in the file. `FAST`
+/// is not enough: it leaves the content of freed overflow pages, which holds every row over about 4 KiB (a long
+/// message), on the freelist. A file attached to a writer (the search file) takes the setting at `ATTACH`.
 struct ConnectionOpener: Sendable {
     /// The kind of file, which fixes its durability.
     let kind: StoreFileKind
@@ -274,13 +280,14 @@ struct ConnectionOpener: Sendable {
                 """
                 PRAGMA journal_size_limit = 67108864;
                 PRAGMA wal_autocheckpoint = 0;
+                PRAGMA secure_delete = ON;
                 PRAGMA query_only = 0;
                 """, on: connection)
         case .checkpoint:
             try applyDurability(connection)
-            try StatementRunner.script("PRAGMA wal_autocheckpoint = 0; PRAGMA query_only = 0;", on: connection)
+            try StatementRunner.script("PRAGMA wal_autocheckpoint = 0; PRAGMA secure_delete = ON; PRAGMA query_only = 0;", on: connection)
         case .reader, .inspection:
-            try StatementRunner.script("PRAGMA query_only = 1;", on: connection)
+            break
         }
         if let searchFile {
             do {
@@ -289,6 +296,14 @@ struct ConnectionOpener: Sendable {
                 connection.close()
                 throw error
             }
+        }
+        switch purpose {
+        case .reader, .inspection:
+            // Last, after the search file's attachment created the reader's in-memory vocabulary table, which a
+            // `query_only` connection refuses to create.
+            try StatementRunner.script("PRAGMA query_only = 1;", on: connection)
+        case .writer, .checkpoint:
+            break
         }
         return connection
     }

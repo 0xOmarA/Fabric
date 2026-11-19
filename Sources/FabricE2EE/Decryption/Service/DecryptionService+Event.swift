@@ -38,6 +38,14 @@ extension DecryptionService {
                 }
                 return try undecryptable(session: session, ciphertext: ciphertext, held: .absent, for: target, in: &txn)
             }
+            if let key = ciphertext.senderKey, let claimed = try? Curve25519PublicKey(base64: key), claimed != stored.sender.curve {
+                return try record(.invalid(.senderMismatch), session: session, for: target, in: &txn)
+            }
+            if let device = ciphertext.deviceId,
+                case .device(let actual, _, _) = try SenderVerdict.evidence(of: stored.sender, in: txn), device != actual
+            {
+                return try record(.invalid(.senderMismatch), session: session, for: target, in: &txn)
+            }
             let outcome: PreDecryptedOutcome =
                 switch (prepared?.observation, prepared?.outcome) {
                 case (.found(let version), .some(.decrypted(let result))) where version == stored.rowVersion: .decrypted(result)
@@ -73,7 +81,7 @@ extension DecryptionService {
         case .failure(let invalidity): return try record(.invalid(invalidity), session: session, for: target, in: &txn)
         }
         let binding: SenderBinding
-        switch try SenderVerdict.binding(of: stored.sender, eventSender: target.sender, in: txn) {
+        switch SenderVerdict.binding(of: stored.sender, eventSender: target.sender) {
         case .success(let bound): binding = bound
         case .failure(let invalidity): return try record(.invalid(invalidity), session: session, for: target, in: &txn)
         }

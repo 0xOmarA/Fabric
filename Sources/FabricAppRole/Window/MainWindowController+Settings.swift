@@ -9,6 +9,7 @@ internal import FabricVoIP
 internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricSearch
 package import FabricStore
 package import FabricUI
 internal import os
@@ -43,6 +44,8 @@ extension MainWindowController {
         }
         let controller = settings ?? SettingsWindowController(model: settingsModel, panes: SettingsPanes(window: settingsParts(process), settings: settingsModel))
         settings = controller
+        // Edit › Spelling and Grammar changes the same choice as Messages & Media › Typing: the row follows it.
+        parts.formatting.spelling.observe(controller) { [weak self] in self?.settingsValuesChanged() }
         controller.showAccounts()
         controller.opened(pane)
         statistics.settingsOpened += 1
@@ -244,11 +247,13 @@ extension MainWindowController {
         var made = SettingsWindowParts(
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
-            unendedSessions: process.unendedSessions,
+            signOutNotices: process.signOutNotices,
+            signOutNoticeAction: process.signOutNoticeAction,
             signOutRisk: process.signOutRisk,
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
+            themes: themes.model,
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
             cameras: parts.capture.cameras, captureAccess: parts.capture.access, systemSettings: parts.systemSettings, prompts: parts.prompts,
@@ -288,11 +293,12 @@ extension MainWindowController {
         let points = textLayout.style.textSize.points
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
         return SettingsPreferenceValues(
-            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings)
+            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
+            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, searchEngine: parts.preferences.searchEngine)
     }
 
-    /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
-    /// of another row never moves a text size set by View › Bigger to Settings' nearest step.
+    /// Keeps changes to the app-wide rows. The search engine takes effect at the next launch. Writing only changed
+    /// rows keeps the text size set by View › Bigger when someone changes another setting.
     private func keepSettingsValues(from previous: SettingsPreferenceValues, to next: SettingsPreferenceValues) {
         if previous.textScale != next.textScale, let size = try? TextSize(points: Double(next.textScale.bodyPointSize)) {
             applyTextSize(size)
@@ -306,6 +312,13 @@ extension MainWindowController {
             parts.preferences.linkPreviewSettings = next.linkPreviews
             timeline.linkPreviewSettingsChanged()
             threadCard.timeline.linkPreviewSettingsChanged()
+        }
+        if previous.correctsSpelling != next.correctsSpelling {
+            // Every box follows the one choice at once, and the choice keeps itself (`InterfaceParts.formatting`).
+            parts.formatting.spelling.choices.correctsAutomatically = next.correctsSpelling
+        }
+        if previous.searchEngine != next.searchEngine {
+            parts.preferences.searchEngine = next.searchEngine
         }
         if previous.camera != next.camera {
             parts.preferences.pinnedCamera = next.camera
@@ -379,6 +392,7 @@ extension MainWindowController {
     /// that asked (`operationWindow`) headed by the account's server, the card and the footer lines while the session is shown.
     func attach(_ session: AccountSession) {
         let account = session.surface.key
+        presentAskedVerifications(of: session)
         session.calls.coordinator.showConversation = { [weak self] room in
             self?.showCallConversation(room, of: account)
         }
@@ -474,8 +488,10 @@ package struct WindowProcessParts {
     package let agentActivity: AgentActivityReader?
     /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
     package let accounts: () async -> AccountsReading
-    /// The users of the accounts this Mac signed out of whose session the server still lists (`AppProcess.unendedSessions`).
-    package let unendedSessions: () async -> [UserId]
+    /// What Settings says about server sign-outs (`AppProcess.signOutNotices`).
+    package var signOutNotices: () async -> [SignOutNotice]
+    /// A press on a sign-out notice's button: Stop Trying on one Fabric keeps trying, Dismiss on the others.
+    package var signOutNoticeAction: (AccountKey, SignOutNoticeKind) async -> Void
     /// Reads which message keys a sign-out would lose from an account's store (`SignOutRisk.read`), nil when the store
     /// cannot answer; a test makes the read fail here.
     package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
@@ -505,7 +521,8 @@ package struct WindowProcessParts {
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil,
         agentActivity: AgentActivityReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
-        unendedSessions: @escaping () async -> [UserId] = { [] },
+        signOutNotices: @escaping () async -> [SignOutNotice] = { [] },
+        signOutNoticeAction: @escaping (AccountKey, SignOutNoticeKind) async -> Void = { _, _ in },
         refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
@@ -523,7 +540,8 @@ package struct WindowProcessParts {
         self.agentApprovals = agentApprovals
         self.agentActivity = agentActivity
         self.accounts = accounts
-        self.unendedSessions = unendedSessions
+        self.signOutNotices = signOutNotices
+        self.signOutNoticeAction = signOutNoticeAction
         self.refreshAccounts = refreshAccounts
         self.openSession = openSession
         self.addAccount = addAccount

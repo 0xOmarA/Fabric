@@ -18,6 +18,41 @@ struct ConversationHeaderViewTests {
             alerts: .alerting, tabs: tabs, conversation: id, details: tabs == .all ? .offered : .none, find: tabs == .all, call: call)
     }
 
+    /// While a conversation's facts are read its header holds the star's and the bell's places, empty: when they arrive
+    /// the kind, the name, the call split button, Find and More stand where they stood, and the star and the bell take
+    /// the held places; a header holding no place draws the name and the call button elsewhere.
+    @Test func heldPlacesKeepEveryPartWhereItStands() {
+        // Arrange
+        let reading = ConversationHeaderContent(
+            name: "design-review", kind: .privateRoom, star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .absent, tabs: .all,
+            conversation: "!a", details: .none, call: .menu(.enabled), held: HeaderHeldPlaces(star: true, bell: true))
+        let unheld = ConversationHeaderContent(
+            name: "design-review", kind: .privateRoom, star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .absent, tabs: .all,
+            conversation: "!a", details: .none, call: .menu(.enabled))
+        let read = ConversationHeaderContent(
+            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
+            conversation: "!a", details: .offered, call: .menu(.enabled))
+
+        // Act
+        let header = Self.header(showing: reading)
+        let before = (name: header.nameFrame.frame.minX, call: header.callBox.frame, find: header.find.frame, more: header.more.frame)
+        let emptyPlaces = (star: header.star.isHidden, bell: header.bell.isHidden)
+        header.show(read)
+        header.layoutSubtreeIfNeeded()
+        let after = (name: header.nameFrame.frame.minX, call: header.callBox.frame, find: header.find.frame, more: header.more.frame)
+        let other = Self.header(showing: unheld)
+
+        // Assert
+        #expect(emptyPlaces.star && emptyPlaces.bell)
+        #expect(!header.star.isHidden && !header.bell.isHidden)
+        #expect(after.name == before.name)
+        #expect(after.call == before.call)
+        #expect(after.find == before.find)
+        #expect(after.more == before.more)
+        #expect(other.nameFrame.frame.minX < before.name)
+        #expect(other.callBox.frame.minX > before.call.minX)
+    }
+
     /// A header 1,000 pt wide showing `content`, laid out.
     static func header(showing content: ConversationHeaderContent) -> ConversationHeaderView {
         let header = ConversationHeaderView()

@@ -15,6 +15,7 @@ package import FabricTextLayout
 extension TimelineViewController {
     /// The viewport moved or the rows changed under it.
     func viewportChanged() {
+        placeUnreadBar()
         updateAbovePills()
         reportVisibility()
         askForHistory()
@@ -33,7 +34,9 @@ extension TimelineViewController {
         let viewport = scrollView.contentView.documentVisibleRect
         let near = viewport.insetBy(dx: 0, dy: -viewport.height * TimelineLinkPreviews.nearScreens)
         let access: TokenAccess = rowContext.capabilities.availability(of: .linkPreviews) == .offered ? .member : .guest
-        previews.viewportChanged(frames: rowFrames(in: near), viewport: viewport, room: PreviewRoomEncryption(rowContext.room.encryption), access: access)
+        previews.viewportChanged(
+            frames: rowFrames(in: near), viewport: viewport, room: PreviewRoomEncryption(rowContext.room.encryption),
+            roomSetting: rowContext.room.previewSetting, access: access)
     }
 
     /// The person changed the link preview settings: every card goes or comes under the new settings.
@@ -285,6 +288,8 @@ extension TimelineViewController: TimelineRowHandling {
                 retrying = gap.fill == .retrying
             }
             requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
+        case .viewReactions:
+            showReactions(of: item)
         case .showMessage:
             // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
             guard let event = item.shownEvent else {
@@ -292,7 +297,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

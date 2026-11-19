@@ -42,6 +42,13 @@ extension JournalParts {
             return .settled(.waiting(.credentials(delay)))
         case .notPossible(let reason):
             Log.identity.notice("logout: no server logout possible: \(cases: reason)")
+            if Self.saysItCouldNotTry(reason) {
+                do throws(StoreFailure) {
+                    try await logouts.addNotice(row.key, user: row.userId, kind: .couldNotTry)
+                } catch {
+                    return .settled(.waiting(.pendingRows(error)))
+                }
+            }
             if case .settled(let progress) = await deletePendingItem(of: row, at: .savingServerLogout, consent: consent) {
                 return .settled(progress)
             }
@@ -60,7 +67,7 @@ extension JournalParts {
                 return .settled(.interrupted(.afterPendingItemSaved))
             }
             do throws(StoreFailure) {
-                try await logouts.save(row.key, homeserver: record.homeserver, api: record.authAPI)
+                try await logouts.save(row.key, homeserver: record.homeserver, api: record.authAPI, begun: time.mac.now())
             } catch {
                 return .settled(.waiting(.pendingRows(error)))
             }
@@ -262,6 +269,20 @@ extension JournalParts {
         let trace = TraceID.random()
         var record = saved
         while true {
+            let begun: ServerInstant?
+            do throws(StoreFailure) {
+                guard case .owed(let owed) = try await logouts.lookup(row.key) else {
+                    Log.identity.notice("logout: the server logout is no longer owed (Stop Trying, or another process ended it)")
+                    return .ended(.notPossible)
+                }
+                begun = owed.begun
+            } catch {
+                return .stopped(.waiting(.pendingRows(error)))
+            }
+            if let begun, begun.duration(to: time.mac.now()) >= Self.tryingFor {
+                Log.identity.fault("logout: thirty days passed without the server ending the session; Fabric stops trying")
+                return .ended(.abandoned(.gaveUp))
+            }
             let answer = await request.end(record, trace: trace)
             if LogoutCrashPoint.afterServerLogoutAnswered.stops {
                 return .stopped(.interrupted(.afterServerLogoutAnswered))
@@ -278,6 +299,10 @@ extension JournalParts {
                     await keepRenewed(record, of: row)
                     continue
                 case .impossible:
+                    if case .oauth = record.session {
+                        Log.identity.fault("logout: the OAuth session's token expired and this Mac can neither renew nor revoke it")
+                        return .ended(.abandoned(.notFromThisMac))
+                    }
                     Log.identity.fault("logout: the session's token expired and nothing can renew it; the server still lists the session")
                     failure = .definitive
                 case .refused(let status):
@@ -292,7 +317,7 @@ extension JournalParts {
             case .failed(let failed):
                 failure = .transient(failed)
             }
-            if let stop = await pause(after: failure, of: row) {
+            if let stop = await pause(after: failure, of: row, begun: begun) {
                 return stop
             }
         }
@@ -311,8 +336,10 @@ extension JournalParts {
 
     /// Counts the failed attempt in the owed row and waits out its pause; nil when the attempt is to be made again, else
     /// how the drive ends. The first failed attempt posts `accountsChanged`, so a reader of the owed rows (Settings'
-    /// notice) reads them again.
-    private func pause(after failure: AttemptFailure, of row: RegisteredAccount) async -> SessionEnding? {
+    /// notice) reads them again. During the sign-out's first day the pause grows at the `mustSucceed` pace (to five
+    /// minutes); after it, at the `maintenance` pace (to an hour); and no pause runs past the thirty days the attempt has
+    /// from `begun` (now, for a row an older build wrote).
+    private func pause(after failure: AttemptFailure, of row: RegisteredAccount, begun: ServerInstant?) async -> SessionEnding? {
         let failureClass: FailureClass
         switch failure {
         case .transient(let failed):
@@ -325,26 +352,30 @@ extension JournalParts {
         }
         let attempt: RetryAttempt
         do throws(StoreFailure) {
-            attempt = try await logouts.recordFailure(row.key, failureClass)
+            attempt = try await logouts.recordFailure(row.key, failureClass, now: time.mac.now())
         } catch {
             return .stopped(.waiting(.pendingRows(error)))
         }
         if attempt == .first {
             signals.post(.accountsChanged)
         }
-        let delay: Duration
+        let now = time.mac.now()
+        let elapsed = (begun ?? now).duration(to: now)
+        let pace: RetryProfile = elapsed >= Self.firstDay ? .maintenance : .mustSucceed
+        var delay: Duration
         switch failure {
         case .definitive:
-            delay = RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: jitter.factor)
+            delay = RetryPolicy.backoff(profile: pace, attempt: attempt, jitter: jitter.factor)
         case .transient:
             switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
             case .wait(let wait):
-                delay = wait
+                delay = pace == .maintenance ? max(wait, RetryPolicy.backoff(profile: pace, attempt: attempt, jitter: jitter.factor)) : wait
             case .refused:
                 Log.identity.fault("logout: the server logout cannot succeed: \(failureClass.name.rawValue, privacy: .public)")
                 return .ended(.notPossible)
             }
         }
+        delay = min(delay, max(.zero, Self.tryingFor - elapsed))
         do {
             try await OpenedClock.continuous(of: time).sleep(for: delay)
         } catch {
@@ -392,7 +423,7 @@ extension JournalParts {
                     }
                     let attempt: RetryAttempt
                     do throws(StoreFailure) {
-                        attempt = try await logouts.recordFailure(row.key, failureClass)
+                        attempt = try await logouts.recordFailure(row.key, failureClass, now: time.mac.now())
                     } catch {
                         return .stopped(.waiting(.pendingRows(error)))
                     }
@@ -433,7 +464,7 @@ extension JournalParts {
     private func complete(_ row: RegisteredAccount, result: ServerLogoutResult) async -> StepOutcome {
         let completion: JournalCompletion
         do throws(StoreFailure) {
-            completion = try await logouts.complete(row.key, expected: row.sequence)
+            completion = try await logouts.complete(row.key, expected: row.sequence, notice: result.notice)
         } catch {
             return .settled(.waiting(.pendingRows(error)))
         }
@@ -460,6 +491,23 @@ extension JournalParts {
             }
         } catch {
             return .settled(.waiting(.registry(error)))
+        }
+    }
+
+    /// How long an owed server logout is tried before Fabric stops, destroys its kept tokens and says so: thirty days
+    /// from the sign-out.
+    static let tryingFor: Duration = .seconds(30 * 24 * 3_600)
+
+    /// How long the retries keep the `mustSucceed` pace (pauses up to five minutes) before they slow to an hour.
+    static let firstDay: Duration = .seconds(24 * 3_600)
+
+    /// Whether a sign-out that found no server logout possible says so (`couldNotTry`): when the credentials could not
+    /// be read (the sealing key missing, no or unreadable credentials row); not for a store retired as another Mac's copy
+    /// or a revoked device, whose session this Mac has no part in ending.
+    private static func saysItCouldNotTry(_ reason: ServerLogoutImpossibility) -> Bool {
+        switch reason {
+        case .keyMissing, .noCredentials, .credentialsUnreadable: true
+        case .storeRetired: false
         }
     }
 

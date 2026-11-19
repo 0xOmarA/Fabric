@@ -1,3 +1,4 @@
+package import FabricAccount
 internal import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -21,14 +22,29 @@ nonisolated package enum SettingsCopy {
     package static let signInFirst = "Sign in to change these settings."
     /// The pane list's line under the account rows while the list of accounts on this Mac cannot be read.
     package static let accountsUnreadable = "Can't read the list of accounts right now. No account was signed out."
-    /// The pane list's notice under the account rows for an account signed out of this Mac whose session the server still
-    /// lists while Fabric keeps trying to end it (H-4).
-    package static let unendedSession =
-        "This Mac is signed out, but the server still lists its session. Fabric keeps trying. You can also remove it from Sessions on another device."
+    /// The sentence of a server sign-out notice under the account rows (H-4).
+    package static func signOutNotice(_ kind: SignOutNoticeKind) -> String {
+        switch kind {
+        case .stillTrying:
+            "This Mac is signed out, but the server still lists its session. Fabric keeps trying. You can also remove it from Sessions on another device."
+        case .gaveUp, .couldNotTry:
+            "Fabric could not end this Mac's session at the server. Remove it from Sessions on another device."
+        case .notFromThisMac:
+            "This Mac's session can't be ended from this Mac. Remove it from Sessions on another device."
+        }
+    }
 
-    /// The notice of the user whose address is `user`: the address over the sentence.
-    package static func unendedSession(of user: String) -> String {
-        user + "\n" + unendedSession
+    /// The notice of the user whose address is `user`: the address over the sentence of `kind`.
+    package static func signOutNotice(of user: String, kind: SignOutNoticeKind) -> String {
+        user + "\n" + signOutNotice(kind)
+    }
+
+    /// The notice's button: Stop Trying while Fabric keeps trying, Dismiss for a notice that only informs.
+    package static func signOutNoticeButton(_ kind: SignOutNoticeKind) -> String {
+        switch kind {
+        case .stillTrying: "Stop Trying"
+        case .gaveUp, .couldNotTry, .notFromThisMac: "Dismiss"
+        }
     }
 
     /// The content column's line while an operation's password sheet waits for a form with what the person typed to
