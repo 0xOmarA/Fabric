@@ -308,10 +308,8 @@ package final class SearchPanelDriver {
 
     /// Closes the panel.
     package func hide() {
-        askNumber &+= 1
         panel.show(.hidden, selection: .none)
-        inputs = SearchPanelInputs()
-        knownPeople = []
+        inputs.showsFilterList = false
         placed()
     }
 
@@ -532,6 +530,7 @@ package final class SearchPanelDriver {
     }
 }
 
+/// The typing states that share the conversation and people feeds.
 extension SearchTextReading {
     /// Whether the panel offers matching conversations and people for the field's terms.
     fileprivate var isTypingTerms: Bool {

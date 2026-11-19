@@ -196,7 +196,7 @@ struct SearchPanelWindowTests {
         open.window.searchField.escape()
         await Self.focus(open, field)
         await open.scene.settle { field.driver.panel.rowViews.first?.row == .recentSearch("message") }
-        let row = field.driver.panel.rowViews[2]
+        let row = try checked(2, of: field.driver.panel.rowViews, "the search panel's recent rows")
         field.driver.panel.select(.row(2))
         _ = row.remove.accessibilityPerformPress()
         await field.driver.settled()
@@ -462,6 +462,7 @@ extension SearchPanelWindowTests {
     /// The first typed frame replaces the recents with the query and the matching room. Every frame after it, including
     /// the ones before each directory answer and the one that adds Filters, shows the room in the same window rectangle.
     @Test func matchingConversationStaysVisibleFromTheFirstTypedFrame() async throws {
+        // Arrange
         let (open, field) = try await Self.launch(rooms: 1, recents: ["budget"])
         await Self.focus(open, field)
         let panel = field.driver.panel
@@ -470,6 +471,7 @@ extension SearchPanelWindowTests {
         var hasRecents: [Bool] = []
         var query: [String?] = []
 
+        // Act
         for text in ["R", "Ro", "Roo", "Room"] {
             field.field.stringValue = text
             (field.field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
@@ -484,6 +486,7 @@ extension SearchPanelWindowTests {
         let addedFilter = panel.headerViews.contains { $0.header == .filters }
         await open.close()
 
+        // Assert
         let first = try #require(frames.first.flatMap { $0 }, "the first typed frame lost the matching room")
         #expect(frames.allSatisfy { $0 == first }, "the room disappeared or moved in the window: \(frames)")
         #expect(hasRecents.allSatisfy { !$0 })
