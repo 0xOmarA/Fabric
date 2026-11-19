@@ -114,15 +114,22 @@ struct RingKeyboardCompositionTests {
         let answer = try #require(windowMenu.items.first { $0.action == FabricMenuAction.answerCall.selector })
         let decline = try #require(windowMenu.items.first { $0.action == FabricMenuAction.declineCall.selector })
         let transport = open.scene.transport
+        let engine = open.scene.callMedia.engine
+        let answerPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.answer/"
         let hangupPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/"
         let heldHangup = { transport.heldKeys.first { $0.hasPrefix("\(HTTPMethod.put) \(hangupPrefix)") } }
+        transport.answer(.put, pathPrefix: answerPrefix, status: 200, body: #"{"event_id":"$answer:fabric.test"}"#)
         transport.hold(.put, under: hangupPrefix)
         await calls.registry.receive(
             try CallShellCompositionTests.aliceInvite(call: "first-call"), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
             joinRule: .notPublic)
         await open.scene.settle { calls.coordinator.ringingRooms == [room] && window.router.validateMenuItem(answer) }
         window.router.perform(.answerCall, sender: answer)
-        await open.scene.settle { calls.hasActiveCall }
+        await open.scene.settle { calls.hasActiveCall && !engine.prepared.isEmpty }
+        let prepared = try #require(engine.prepared.last)
+        await calls.registry.deliver(.gatheringComplete, from: prepared)
+        await transport.waitForRequests(1, .put, prefix: answerPrefix)
+        _ = await open.scene.rest()
         await calls.registry.hangUp(in: room)
         await open.scene.settle { !calls.hasActiveCall && heldHangup() != nil }
         guard let hangup = heldHangup() else {
