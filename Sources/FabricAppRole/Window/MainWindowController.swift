@@ -420,7 +420,8 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
-                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
+                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census),
+                animationTime: parts.time))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
@@ -443,7 +444,8 @@ package final class MainWindowController: NSWindowController {
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
                     reactions: reactions, options: parts.displayOptions, slot: .thread,
-                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
+                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census),
+                    animationTime: parts.time))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
         conversationCard = ConversationCardController(pane: pane)

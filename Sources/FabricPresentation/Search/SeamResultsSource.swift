@@ -291,7 +291,16 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         let described = await described(answer.hits, kind: request.kind, keepsFiles: ready.keepsFiles)
         let facts = request.cursor == nil ? await facts(of: answer.coverage) : nil
         let next = answer.next.map { SeamPageCursor.encode($0, for: request) }
-        return SearchResultsPage(items: described, ranked: Self.bound(answer.ranked), next: next, coverage: facts)
+        let older = Set(answer.hits.lazy.filter(\.olderMention).map(\.event))
+        let showsOlder = described.contains { item in
+            switch item {
+            case .message(let message): older.contains(message.record.event)
+            case .file(let file): older.contains(file.event)
+            case .conversation, .person: false
+            }
+        }
+        return SearchResultsPage(
+            items: described, ranked: Self.bound(answer.ranked), next: next, coverage: facts, olderMention: showsOlder)
     }
 
     /// The items of `hits` as `kind` lists them, read in one snapshot; an unreadable store lists the hits by their

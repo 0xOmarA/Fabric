@@ -440,7 +440,9 @@ package final class SearchPageModel: Observable {
         do throws(SearchPageFailure) {
             let page = try await source.page(request)
             let counts = try await source.counts(request)
-            let shown = SearchPageShown(request: request, searched: request, page: page, items: page.items, counts: counts, correction: nil, loadingMore: false)
+            let shown = SearchPageShown(
+                request: request, searched: request, page: page, items: page.items, counts: counts, correction: nil,
+                loadingMore: false, olderMention: page.olderMention)
             // Names on Conversations and People are not corrected with the messages' word list (T7 is the names').
             guard page.unresolved.isEmpty, page.items.count < 3, !asTypedByChoice, request.kind == .messages || request.kind == .files else {
                 return .success(shown)
@@ -465,7 +467,7 @@ package final class SearchPageModel: Observable {
                 return .success(
                     SearchPageShown(
                         request: request, searched: otherRequest, page: found, items: found.items, counts: otherCounts,
-                        correction: .showingInstead(corrected: other.text, typed: text.text), loadingMore: false))
+                        correction: .showingInstead(corrected: other.text, typed: text.text), loadingMore: false, olderMention: found.olderMention))
             }
             let otherCounts = try await source.counts(otherRequest)
             let mine = Self.number(counts[request.kind])
@@ -623,18 +625,27 @@ package struct SearchPageShown {
     /// Whether the next page is on its way.
     package let loadingMore: Bool
 
+    /// Whether any page currently listed contains an approximate older mention.
+    package let olderMention: Bool
+
     /// The same page, loading more or not.
     func loading(more: Bool) -> SearchPageShown {
-        SearchPageShown(request: request, searched: searched, page: page, items: items, counts: counts, correction: correction, loadingMore: more)
+        SearchPageShown(
+            request: request, searched: searched, page: page, items: items, counts: counts, correction: correction,
+            loadingMore: more, olderMention: olderMention)
     }
 
     /// The same results with `next` appended.
     func appending(_ next: SearchResultsPage) -> SearchPageShown {
-        SearchPageShown(request: request, searched: searched, page: next, items: items + next.items, counts: counts, correction: correction, loadingMore: false)
+        SearchPageShown(
+            request: request, searched: searched, page: next, items: items + next.items, counts: counts, correction: correction,
+            loadingMore: false, olderMention: olderMention || next.olderMention)
     }
 
     /// The same results offering `correction`.
     func correcting(_ correction: SearchPageCorrection) -> SearchPageShown {
-        SearchPageShown(request: request, searched: searched, page: page, items: items, counts: counts, correction: correction, loadingMore: loadingMore)
+        SearchPageShown(
+            request: request, searched: searched, page: page, items: items, counts: counts, correction: correction,
+            loadingMore: loadingMore, olderMention: olderMention)
     }
 }

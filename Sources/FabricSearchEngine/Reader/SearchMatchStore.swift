@@ -1,8 +1,9 @@
 package import FabricCore
 package import FabricStore
 
-/// One request for matching rows: a MATCH expression over key range `keys`, in key order, at most `limit` rows.
-package struct MatchProbe: Sendable, Hashable {
+/// One request for matching rows in a key range, in key order, at most `limit` rows. A mentions plan can use an
+/// account predicate alone, or intersect it with a MATCH expression.
+package struct MatchProbe: Sendable {
     /// The plan whose expression is matched and whose phrases the instances number.
     package let plan: MatchPlan
     /// The smallest key read.
@@ -14,13 +15,19 @@ package struct MatchProbe: Sendable, Hashable {
     /// At most this many rows.
     package let limit: Int
 
+    /// The account's mention evidence, for a plan that asks for it.
+    let mentions: (any SearchMentionMatching)?
+
     /// A probe from its parts.
-    package init(plan: MatchPlan, lowest: SearchDocKey, highest: SearchDocKey, newestFirst: Bool, limit: Int) {
+    package init(
+        plan: MatchPlan, lowest: SearchDocKey, highest: SearchDocKey, newestFirst: Bool, limit: Int, mentions: (any SearchMentionMatching)? = nil
+    ) {
         self.plan = plan
         self.lowest = lowest
         self.highest = highest
         self.newestFirst = newestFirst
         self.limit = limit
+        self.mentions = mentions
     }
 }
 

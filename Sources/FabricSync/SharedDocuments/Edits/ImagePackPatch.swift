@@ -17,6 +17,10 @@ package enum ImagePackPatch: Sendable, Hashable, JSONCodable {
     /// Renames an image's shortcode (any shortcode, malformed ones included, so they can be fixed) to a valid one the
     /// pack does not hold, keeping the image's position, URL, body, info and unknown keys.
     case renameImage(from: String, to: ImagePackShortcode)
+    /// Sets or clears the `body` (description) of the image under the shortcode, keeping its position, URL, info and
+    /// unknown keys; written at payload version 3 (`SharedDocumentEdit.minimumPayloadVersion`), so an older build holds
+    /// it unread instead of failing it.
+    case describeImage(String, body: String?)
     /// Removes the image under the shortcode.
     case removeImage(String)
     /// Deletes the pack: its event's content becomes `{}`, which a state event cannot drop, and which every reader
@@ -32,13 +36,15 @@ package enum ImagePackPatch: Sendable, Hashable, JSONCodable {
         case ("addImage", 2): self = .addImage(try NewPackImage(shortcode: tagged.parts[0], image: tagged.parts[1]))
         case ("renameImage", 2): self = .renameImage(from: try tagged.parts[0].string(), to: try ImagePackShortcode(json: tagged.parts[1]))
         case ("removeImage", 1): self = .removeImage(try tagged.parts[0].string())
+        case ("describeImage", 1): self = .describeImage(try tagged.parts[0].string(), body: nil)
+        case ("describeImage", 2): self = .describeImage(try tagged.parts[0].string(), body: try tagged.parts[1].string())
         case ("delete", 0): self = .delete
         default: throw tagged.unknown()
         }
     }
 
     /// Encodes `["create", pack]`, `["describe", field, value?]`, `["addImage", shortcode, image]`,
-    /// `["renameImage", from, to]`, `["removeImage", shortcode]` or `["delete"]`.
+    /// `["renameImage", from, to]`, `["describeImage", shortcode, body?]`, `["removeImage", shortcode]` or `["delete"]`.
     package func jsonValue() -> JSONValue {
         switch self {
         case .create(let description): ["create", .object(description.object)]
@@ -46,6 +52,7 @@ package enum ImagePackPatch: Sendable, Hashable, JSONCodable {
         case .addImage(let image): ["addImage", image.shortcode.jsonValue(), image.image.jsonValue()]
         case .renameImage(let from, let to): ["renameImage", .string(from), to.jsonValue()]
         case .removeImage(let shortcode): ["removeImage", .string(shortcode)]
+        case .describeImage(let shortcode, let body): .array(["describeImage", .string(shortcode)] + (body.map { [JSONValue.string($0)] } ?? []))
         case .delete: ["delete"]
         }
     }

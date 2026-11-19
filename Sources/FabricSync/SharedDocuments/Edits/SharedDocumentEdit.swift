@@ -63,6 +63,22 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     /// One room's `app.fabric.activity_lines`: the conversation's overrides.
     case roomActivityLines(RoomId, RoomActivityLinesPatch)
 
+    /// The lowest payload version of the edit command and of its intent that expresses this edit, which the new build
+    /// writes it at (backbone 4.2): every edit version 1 knew is still written at 1, so an older build keeps running
+    /// it; version 2 added the activity-line edits (DESIGN 3.8.8.6) and version 3 an image's description
+    /// (`ImagePackPatch.describeImage`). An older build holds a row of a version it does not read as foreign: it is
+    /// neither run nor lost, and only that document's lane waits behind it.
+    package var minimumPayloadVersion: Int64 {
+        switch self {
+        case .imagePack(_, _, .describeImage): 3
+        case .activityLines, .roomActivityLines: 2
+        case .direct, .ignoredUsers, .recentEmoji, .invitePermission, .imagePackRooms, .keyBackup, .secretStorageKey, .secret, .defaultKey,
+            .rollbackMarker, .retiredRollbackMarker, .powerLevels, .pinnedEvents, .imagePack, .serverACL, .canonicalAlias, .spaceChild, .spaceParent,
+            .topic, .pushRule, .roomTags, .identityServer, .acceptedTerms:
+            1
+        }
+    }
+
     /// The document's key; an event type that does not validate (never the case for the types Fabric
     /// names, all non-empty constants or a validated ID appended to one), or a room tag longer than 255 bytes, throws.
     package func documentKey() throws(IdentifierError) -> SharedDocumentKey {
@@ -252,5 +268,10 @@ package struct KeyedDocumentEdit: Sendable, Hashable, JSONCodable {
     /// The edit's serial lane (`LaneKey.sharedDocument`, backbone 4.3).
     package var lane: Lane {
         .serial(.sharedDocument(key))
+    }
+
+    /// The lowest payload version that expresses the edit (`SharedDocumentEdit.minimumPayloadVersion`).
+    package var minimumPayloadVersion: Int64 {
+        edit.minimumPayloadVersion
     }
 }

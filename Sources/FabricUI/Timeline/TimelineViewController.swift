@@ -30,6 +30,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The window-wide services.
     package let environment: TimelineEnvironment
+    /// What the rows' animated pictures play by. Tests can supply fixed surroundings before making rows.
+    package lazy var tileAnimations = environment.animationTime.map { time in
+        TileAnimationContext(time: time, options: environment.options, surroundings: .system)
+    }
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -1487,6 +1491,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
         view.textView.inlineImages = environment.inlineImages
+        view.mediaBox.tileAnimations = tileAnimations
         view.configure(configuration)
         view.dividerPillHidden = hiddenDividerPills.contains(configuration.item.id)
         view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
@@ -1600,6 +1605,8 @@ package struct TimelineEnvironment {
     /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
     /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
     package let options: DisplayOptionsSource
+    /// The composition's clock and activity for animated media. Without them tiles keep their first frame.
+    package let animationTime: TimeSource?
     /// The link previews of the rows (ES 1.5.8), when previews are shown; without it no row asks for one.
     package let previews: TimelineLinkPreviews?
 
@@ -1610,7 +1617,8 @@ package struct TimelineEnvironment {
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
-        options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation, previews: TimelineLinkPreviews? = nil
+        options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation, previews: TimelineLinkPreviews? = nil,
+        animationTime: TimeSource? = nil
     ) {
         self.slot = slot
         self.previews = previews
@@ -1619,6 +1627,7 @@ package struct TimelineEnvironment {
         self.people = people
         self.reactions = reactions
         self.options = options
+        self.animationTime = animationTime
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher
