@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 package import FabricSync
+internal import FabricWork
 
 extension AccountRuntime {
     /// The `EventLoader` of this lease (DC 8.6, 8.8): the lease's readers and writer, with DC's settlement decrypting
@@ -15,6 +16,8 @@ extension AccountRuntime {
     /// ```
     package nonisolated func eventLoader(sender: any RequestSender, time: TimeSource) -> EventLoader {
         let settlement = FetchedEventSettlement(account: context.user, payloads: DecryptionPayloads(decryption: owner.assembly.services.decryption))
-        return EventLoader(sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time)
+        return EventLoader(
+            sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time,
+            lookups: IntentCreator(kinds: owner.assembly.kinds))
     }
 }

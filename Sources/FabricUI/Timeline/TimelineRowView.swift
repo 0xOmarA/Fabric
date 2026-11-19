@@ -234,6 +234,16 @@ package final class TimelineRowView: NSTableRowView {
         pills.onAdd = { [weak self] anchor in
             self?.interact(.addReaction, anchor: anchor)
         }
+        pills.onViewReactions = { [weak self] in
+            self?.perform(.viewReactions)
+        }
+        pills.onHoverCard = { [weak self] content, view in
+            guard let handler = self?.configuration?.handler else {
+                HoverCards.immediate(content, view)
+                return
+            }
+            handler.hoverCard(content, over: view)
+        }
         repliesBar.onActivate = { [weak self] in
             self?.interact(.openThread, anchor: self?.repliesBar)
         }
@@ -310,21 +320,19 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
-    /// flashing, at its resting share without the bar after.
+    /// flashing, nothing at all after.
     private func applyJump() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let tint = FabricColor.color(.jumpFlashTint)
             switch jumpFlash {
             case .flashing:
                 jumpTint.layer?.backgroundColor = tint.cgColor
-            case .resting:
-                jumpTint.layer?.backgroundColor = tint.withAlphaComponent(tint.alphaComponent * FabricMotion.jumpFlashRestingShare).cgColor
-            case .waiting, nil:
+            case .ended, .waiting, nil:
                 jumpTint.layer?.backgroundColor = nil
             }
             jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
         }
-        jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
+        jumpTint.isHidden = jumpFlash != .flashing
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
@@ -505,6 +513,21 @@ package final class TimelineRowView: NSTableRowView {
         lines.shownMarks
     }
 
+    /// The message's text and its reactions, each as a frame in the window while it shows (the in-app driver's `rows`
+    /// read, `SuiteRows`): a row can tell that the reactions sit under their own message's text at every frame of a
+    /// resize (the owner's report of 2026-11-17: reactions jumped to wrong places during a live resize).
+    package var partsInWindow: [(name: String, frame: NSRect)] {
+        /// The parts shown, by name.
+        var parts: [(name: String, frame: NSRect)] = []
+        if !messageText.isHidden {
+            parts.append((name: "text", frame: messageText.convert(messageText.bounds, to: nil)))
+        }
+        if !pills.isHidden {
+            parts.append((name: "reactions", frame: pills.convert(pills.bounds, to: nil)))
+        }
+        return parts
+    }
+
     /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
     /// (the in-app driver's `rows` read, `SuiteRows`).
     package var drawnInWindow: (lines: [(text: String, frame: NSRect)], marks: [(shape: String, frame: NSRect)]) {
@@ -557,9 +580,8 @@ package final class TimelineRowView: NSTableRowView {
         return pills.pills.map { convert($0.bounds, from: $0) }
     }
 
-    /// The tooltip the pointer finds resting at `point` (window coordinates): the one the reaction pill whose rectangle
-    /// holds the point answers, as AppKit finds a tooltip by the views' tooltip rectangles, not by the hit test (the
-    /// table takes the hit test of its rows' parts); nil where no pill of this row lies.
+    /// The words the pointer finds resting at `point` (window coordinates): those of the hover card of the reaction pill
+    /// whose rectangle holds the point (`HoverCard`); nil where no pill of this row lies.
     package func pillToolTip(at point: CGPoint) -> String? {
         guard !pills.isHidden else {
             return nil
@@ -585,7 +607,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The row's parts with a hover look of their own (`ListPointerLight`): the one under a still pointer after a scroll
     /// is found among these, so no other row is looked at.
     package var pointerParts: [any PointerFollowing] {
-        [senderNameTarget, repliesBar, profileButton] + previewCards
+        [senderNameTarget, repliesBar, profileButton] + previewCards + (pills.isHidden ? [] : pills.pointerParts)
     }
 
     /// Takes `context` as the row's context without configuring it again, laying it out or drawing it: the row's menu
@@ -636,6 +658,11 @@ package final class TimelineRowView: NSTableRowView {
         }
         if case .media(let box) = kind {
             media.isHidden = false
+            if case .media(let item) = configuration.item.content, item.kind == .video {
+                media.setVideo(true, info: item.media.info)
+            } else {
+                media.setVideo(false, info: nil)
+            }
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
         } else {
             media.isHidden = true
@@ -987,11 +1014,20 @@ package final class TimelineRowView: NSTableRowView {
             case .showMessage: L10n.timelineShowMessageHelp()
             case .openInMaps: L10n.timelineOpenInMapsHelp()
             case .explainUnreadable: L10n.timelineUndecryptableWhyHelp()
+            case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac: control.title
             default: L10n.timelineEncryptionSettingsHelp()
             }
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
         inlineActionButton.frame = control.frame
+        if let baseline = control.baseline, let cell = inlineActionButton.cell {
+            // AppKit centres the title rect in the button and measures its baseline from the title's top.
+            let titleTop = cell.titleRect(forBounds: inlineActionButton.bounds).minY
+            let titleBaseline = control.frame.minY + titleTop + inlineActionButton.firstBaselineOffsetFromTop
+            var backing = convertToBacking(NSPoint(x: control.frame.minX, y: baseline))
+            backing.y = backing.y.rounded()
+            inlineActionButton.setFrameOrigin(NSPoint(x: control.frame.minX, y: control.frame.minY + convertFromBacking(backing).y - titleBaseline))
+        }
         inlineActionButton.isHidden = false
     }
 
@@ -1356,7 +1392,11 @@ package final class TimelineRowView: NSTableRowView {
     /// The table placed the row's cell: its message element answers from this row.
     package override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        (subview as? TimelineRowCell)?.element.row = self
+        if let cell = subview as? TimelineRowCell {
+            cell.element.row = self
+            cell.element.standIn = nil
+            cell.placedIn = self
+        }
     }
 
     /// The table took the row's cell away: its element no longer answers from this row.
@@ -1364,6 +1404,9 @@ package final class TimelineRowView: NSTableRowView {
         super.willRemoveSubview(subview)
         if let cell = subview as? TimelineRowCell, cell.element.row === self {
             cell.element.row = nil
+        }
+        if let cell = subview as? TimelineRowCell, cell.placedIn === self {
+            cell.placedIn = nil
         }
     }
 
@@ -1401,7 +1444,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         let item = configuration.item
         let handler = configuration.handler
-        let content = UnreadableWhyController(why) { handler?.perform(.openEncryptionSettings, on: item) }
+        let content = UnreadableWhyController(why) { fix in handler?.perform(fix.action, on: item) }
         shownWhy = content
         guard FormKit.window(of: self) != nil else {
             return
@@ -1731,6 +1774,8 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
+    /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
+    func hoverCard(_ content: HoverCardContent?, over view: NSView)
 }
 
 /// Whether a row holds focus.

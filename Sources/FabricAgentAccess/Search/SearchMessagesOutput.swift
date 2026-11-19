@@ -156,6 +156,7 @@ struct Understood: ToolOutput, Hashable {
             case .exclusionInsideOr: "an excluded word or phrase inside OR"
             case .nothingToMatch: "a query of only exclusions or dates"
             case .excludedDateRange: "an excluded date range"
+            case .dateInsideOr: "a date range inside OR"
             }
         let note = QueryNote(code: UntrustedText(UserText("not_supported_yet")), text: UntrustedText(UserText(named)))
         return Understood(

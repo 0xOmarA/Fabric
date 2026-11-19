@@ -6,17 +6,17 @@ set to dark, `-AppleInterfaceStyle Light` still draws dark; `-NSRequiresAquaSyst
 in the pictures, 2026-11-13). The Mac's own appearance and languages are never written; the row reads them before and
 after and checks they did not change.
 
-Each launch is checked from outside the app:
+Each launch is checked:
 - Accessibility frames: AppKit's own window buttons (close, minimise, full screen) show the layout direction AppKit
   gave the process; the rail, the room list, the timeline, the conversation header, the composer and the search field
   take the mirrored frames of the left-to-right window, so the room list moves to the right of the conversation; no
   element lies outside its parent and no two siblings overlap.
-- The window's own picture, by its window number (`screencapture -l`, never the screen), only in a run started with
-  `--pictures` and only when this Mac already allows capture: macOS can still ask the person at the Mac to confirm
-  Screen Recording although the grant reads yes (03:21 on 2026-11-13), so no ordinary, rerun or recorded run takes
-  one, and without `--pictures` the row reports this part as not run: each message's text sits by its own direction (an Arabic
-  message on the right, an English one on the left, in both layouts), the avatar sits on the layout's leading side,
-  the timeline is light in light and dark in dark, and text meets a contrast floor against its own background. The
+- The window's own picture: the copy draws its main window, titlebar and all, into a bitmap and writes it inside its
+  data root (`axdrive picture`, an in-app step: `cacheDisplay(in:to:)`, as the design renders draw a window that is
+  never on screen). Nothing reads the screen or asks for Screen Recording, and the window need not be in front, so
+  every run takes it: each message's text sits by its own direction (an Arabic message on the right, an English one on
+  the left, in both layouts), the avatar sits on the layout's leading side, the timeline is light in light and dark in
+  dark, the room list darker in dark than in light, and text meets a contrast floor against its own background. The
   pictures are kept for a person's eye. Message rows expose no children through Accessibility (no link, no avatar
   button), so where their text sits can only be read from the picture.
 - The unified log: whether the app says which appearance and direction it runs in.
@@ -212,38 +212,12 @@ def mirrored(ltr: Frame, rtl: Frame, width: float) -> bool:
 # MARK: Pictures
 
 
-def capture_allowed() -> bool:
-    return kit.run([str(kit.AXDRIVE), "capturable"], check=False).stdout.strip() == "yes"
-
-
-def pictures_wanted(t: Row) -> bool:
-    """Whether this run takes the window's pictures: only when it was started with `--pictures`, and then only when this
-    Mac already allows capture. Without the option the grant is not even asked about."""
-    if not t.pictures:
-        t.note("picture part not run: needs --pictures (no run takes a picture of a window unless asked by name); "
-               "colours, message alignment and the avatar's side are not checked")
-        return False
-    if not capture_allowed():
-        t.note("this Mac does not already allow the runner to capture a window, and the row never asks: colours, "
-               "message alignment and the avatar's side are not checked")
-        return False
-    return True
-
-
-def window_number(pid: int, frame: Frame) -> Optional[Tuple[int, Frame]]:
-    """The window server's number of the process's window at `frame` (the main window's Accessibility frame)."""
-    for w in kit.windows():
-        bounds = (w["x"], w["y"], w["width"], w["height"])
-        if w["pid"] == pid and w["layer"] == 0 and w.get("number") and all(abs(a - b) <= SLACK for a, b in zip(bounds, frame)):
-            return w["number"], bounds
-    return None
-
-
 Colour = Tuple[int, int, int]
 
 
 class Picture:
-    """A window's own picture: 32-bit BGRA rows read straight from the BMP `screencapture -t bmp` writes."""
+    """A window's own picture: 32-bit BGRA rows read straight from the BMP the copy writes (`axdrive picture`), in the
+    layout `screencapture -t bmp` writes."""
 
     def __init__(self, path: Path, window: Frame):
         data = path.read_bytes()
@@ -357,22 +331,17 @@ def text_contrast(picture: Picture, frame: Frame) -> Optional[float]:
 
 
 def capture(t: Row, app: kit.App, look: "Look") -> Picture:
-    if not t.pictures:
-        raise kit.SetupError("a picture of a window was asked for in a run started without --pictures")
+    """The main window as the copy draws it in this launch's appearance and direction (`App.in_app_picture`), kept as a
+    PNG for a person's eye. Never the screen."""
     mode = look.mode
-    number, window = t.wait(f"{mode}: the window server to list the main window", lambda: window_number(app.pid, look.window), 30)
-    raw = t.folder / f"k7-{mode}.bmp"
-
-    def shot() -> bool:
-        raw.unlink(missing_ok=True)
-        result = kit.run(["/usr/sbin/screencapture", "-x", "-o", f"-l{number}", "-t", "bmp", str(raw)], check=False)
-        return result.returncode == 0 and raw.exists()
-    t.wait(f"{mode}: a picture of window {number}", shot, 30, interval=2)
+    answer = app.in_app_picture(mode, f"the {mode} window")
+    raw = Path(answer["path"])
+    picture = Picture(raw, look.window)
     PICTURES.mkdir(parents=True, exist_ok=True)
     kept = PICTURES / f"{mode}.png"
     kit.run(["/usr/bin/sips", "-s", "format", "png", str(raw), "--out", str(kept)], check=False)
-    picture = Picture(raw, window)
-    picture.note = f"{mode}: captured window {number} alone ({picture.width} x {picture.height} pixels), kept as {kept}"
+    picture.note = (f"{mode}: the window drew itself ({picture.width} x {picture.height} pixels, appearance "
+                    f"{answer.get('appearance')}, {answer.get('direction')}), kept as {kept}")
     return picture
 
 
@@ -556,15 +525,14 @@ def send_with_link(user: matrix.User, room: str, text: str, url: str) -> str:
                      content)["event_id"]
 
 
-def steady_look(t: Row, app: kit.App, mode: str, pictures: bool) -> Optional[Look]:
+def steady_look(t: Row, app: kit.App, mode: str) -> Optional[Look]:
     """The window's tree, and its picture taken between two reads of the tree that agree on where the window and both
     messages are; None while the window still moves (the timeline settles its scroll after the room opens)."""
     first = whole_tree(app)
     if not first:
         return None
     look = Look(mode, first, mode == "right-to-left")
-    if pictures:
-        look.picture = capture(t, app, look)
+    look.picture = capture(t, app, look)
     second = whole_tree(app)
     places = lambda tree: [n.get("frame") for n in tree if n["path"] == "w0" or (n["role"] == "AXCell" and any(  # noqa: E731
         text in label(n) for text in (LTR_TEXT, RTL_TEXT)))]
@@ -594,9 +562,7 @@ def k7(t: Row) -> None:
     alice.join(room)
     send_with_link(bob, room, LTR_TEXT, "https://ltr.example/docs")
     send_with_link(bob, room, RTL_TEXT, "https://rtl.example/docs")
-    pictures = pictures_wanted(t)
-    if pictures:
-        shutil.rmtree(PICTURES, ignore_errors=True)
+    shutil.rmtree(PICTURES, ignore_errors=True)
     looks: Dict[str, Look] = {}
     pids: Dict[str, int] = {}
     for index, (mode, arguments) in enumerate(MODES):
@@ -607,23 +573,16 @@ def k7(t: Row) -> None:
             steps.sign_in(t, app, server, alice)
         show_room(t, app)
         look = looks[mode] = t.wait(f"{mode}: the window to hold still between two reads of its tree",
-                                    lambda: steady_look(t, app, mode, pictures), 120, interval=1)
+                                    lambda: steady_look(t, app, mode), 120, interval=1)
         children = look.message_node(LTR_TEXT)["children"]
         t.note(f"{mode}: the message row with a link and an avatar exposes {children} children through Accessibility")
         check_direction(t, look)
         check_layout(t, look)
-        if pictures:
-            check_appearance(t, look)
-            check_messages(t, look)
+        check_appearance(t, look)
+        check_messages(t, look)
         quit_app(t, app)
     check_mirror(t, looks["light"], looks["right-to-left"])
-    if pictures:
-        check_colours(t, looks)
+    check_colours(t, looks)
     check_self_report(t, pids)
     after = mac_settings()
     t.check(before == after, f"the Mac's own settings are unchanged ({after})")
-    if not pictures:
-        # Dark mode, right-to-left alignment and the 4.5:1 contrast are in the row's promise and only pictures show
-        # them: a run without them is not a pass.
-        raise kit.Skip("not run in full: the picture part (dark mode, message alignment, the avatar's side, 4.5:1 "
-                       "contrast) needs --pictures and a Mac that already allows capture; the Accessibility parts passed")

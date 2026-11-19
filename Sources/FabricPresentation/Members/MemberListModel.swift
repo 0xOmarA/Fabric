@@ -31,6 +31,8 @@ package final class MemberListModel: Observable {
     private let registrar = ObservationRegistrar()
     /// What the list shows.
     private var storedContent = MemberListContent.loading
+    /// Callers of `firstRead()` waiting for the first application.
+    private var firstReadWaiters: [TrackedResumer<Void, Never>] = []
     /// Asks for the room's whole member list.
     private let loading: any MemberListLoading
     /// Whether this model asked for the whole list yet.
@@ -114,6 +116,18 @@ package final class MemberListModel: Observable {
         query.update(MemberListParameters(room: current.room, rows: PageRows(clamping: Self.pageRows), leading: current.leading, filter: filter))
     }
 
+    /// Returns once the list's first read was applied, loaded or failed; at once when it was. A surface that shows the
+    /// list waits for it before it appears, so its first frame shows the people instead of an empty list that fills a
+    /// moment later (the owner, 18 November: "the app seems to be full of these flickers"). The wait is a tracked one:
+    /// its task counts as parked while the read waits for its frame, so a clock or a scene that runs frames at rest
+    /// still reaches rest and runs them; cancelling the caller ends it.
+    package func firstRead() async {
+        guard case .loading = storedContent else {
+            return
+        }
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { resumer in firstReadWaiters.append(resumer) }
+    }
+
     /// The joined members the list leads with, read whatever page holds them (`MemberListOutput.leading`): the Members
     /// tab's creators, admins and moderators, which the page's user-ID order would otherwise leave on a later page.
     package func lead(_ users: [UserId]) {
@@ -135,6 +149,11 @@ package final class MemberListModel: Observable {
             }
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
+        }
+        let waiting = firstReadWaiters
+        firstReadWaiters.removeAll()
+        for waiter in waiting {
+            _ = waiter.resume(returning: ())
         }
         if case .loaded(let output) = next, case .partial = output.coverage, case .notAsked = loadRequest {
             loadRequest = .asked

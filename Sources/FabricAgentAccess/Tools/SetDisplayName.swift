@@ -8,8 +8,8 @@ internal import FabricSync
 internal import FabricWork
 
 /// `set_display_name` (agent access 15.13): changes the account's display name with the `edge.profileEdit` operation
-/// the profile page and the guest page send (`GuestNameEdit.operation`, `AccountOperationCommand` on the account's
-/// security lane), so it changes in every joined conversation; per-room names are the server's to keep. The change waits
+/// the profile page and the guest page send (`GuestNameEdit.operation`, `AccountOperationCommand` on the profile's
+/// lane), so it changes in every joined conversation; per-room names are the server's to keep. The change waits
 /// for the user's Allow in the `display_name` step (`DisplayNameStep`), which shows the new name, unless the grant turned
 /// off "Ask before changing your display name"; nothing reaches the server before Allow. When the
 /// homeserver's profile already holds the name (or, with no server answering, every joined room's own member event shows

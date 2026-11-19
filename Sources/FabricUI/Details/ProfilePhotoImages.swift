@@ -24,6 +24,8 @@ internal import FabricPresentation
 package final class ProfilePhotoImages: RoomAvatarImages {
     /// The repository.
     private let repository: MediaRepository
+    /// The pictures the account's window has shown, drawn at once and kept again when this source decodes one.
+    private let kept: KeptPictures
     /// The consumer subscriptions are counted for.
     private let consumer = MediaConsumer()
     /// The reading tasks.
@@ -33,9 +35,10 @@ package final class ProfilePhotoImages: RoomAvatarImages {
     /// The number of the last token.
     private var lastToken: UInt64 = 0
 
-    /// A source over `repository`.
-    package init(repository: MediaRepository) {
+    /// A source over `repository`, drawing first what `kept` holds.
+    package init(repository: MediaRepository, kept: KeptPictures = KeptPictures()) {
         self.repository = repository
+        self.kept = kept
     }
 
     /// The subscriptions held and not released (tests and diagnostics).
@@ -44,10 +47,15 @@ package final class ProfilePhotoImages: RoomAvatarImages {
     }
 
     /// Subscribes to `uri`'s photo decoded for `pixels` pixels: the server's thumbnail at the bucket that holds it, and the
-    /// original only when the server has none (a 404, a refusal, bytes it cannot draw).
+    /// original only when the server has none (a 404, a refusal, bytes it cannot draw). A picture of `uri` the window has
+    /// shown at any size is handed to `deliver` before this returns, so the view's first frame holds it; the thumbnail
+    /// sharpens it.
     package func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
+        if let shown = kept.picture(of: uri) {
+            deliver(shown)
+        }
         guard let target = try? TargetPixels(max(pixels, 1)) else {
             return token
         }
@@ -69,8 +77,10 @@ package final class ProfilePhotoImages: RoomAvatarImages {
                 reading: for await state in subscription.states {
                     switch state {
                     case .ready(.still(let decoded)):
+                        self?.kept.keep(decoded.image, for: uri)
                         deliver(decoded.image)
                     case .ready(.animated(let animation)):
+                        self?.kept.keep(animation.first.image, for: uri)
                         deliver(animation.first.image)
                     case .failed(_, .onUserAction) where index < requests.count - 1:
                         // The server has no thumbnail it will give: the original is asked for instead, at once.
