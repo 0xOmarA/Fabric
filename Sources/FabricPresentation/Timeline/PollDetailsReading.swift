@@ -1,5 +1,5 @@
 package import FabricCore
-internal import FabricStore
+package import FabricStore
 package import FabricSync
 internal import os
 

@@ -17,9 +17,10 @@ package import FabricStore
 /// them (`RoomVersionRules.powerLevels(from:creators:)`).
 ///
 /// Sends are answered for the type on the wire. In an encrypted room Fabric encrypts every message event except
-/// `m.room.redaction` (EI 1.17, `EncryptionDecision`), so the server checks only `m.room.encrypted`'s level; while the
-/// room's encryption is unknown, an answer on which both readings agree follows them and one where they differ is
-/// unknown.
+/// `m.room.redaction` and a reaction, which goes in its bare form as `m.reaction` (EI 1.17, `EncryptionDecision`; the
+/// owner's report R19), so the server checks `m.room.encrypted`'s level for the others; while the room's encryption is
+/// unknown, an answer on which both readings agree follows them and one where they differ is unknown. A redaction and a
+/// reaction read their own type's level in every room.
 ///
 /// ```swift
 /// let capabilities = try RoomFacts(account: me).capabilities(of: room, in: snapshot)
@@ -39,17 +40,21 @@ package struct RoomCapabilities: Sendable, Equatable {
     /// items that add to the conversation are absent in it for every power level (DESIGN 3.8.5, CR-W14-20), voting in a
     /// poll among them. Power cannot decide this: an upgrade only raises the old room's levels, and moderators keep theirs.
     package let upgrade: RoomUpgradeFact
+    /// Whether the room's administrators turned link previews off (`org.matrix.room.preview_urls`).
+    package let linkPreviews: RoomLinkPreviews
 
-    /// The capabilities of `user` from the room's inputs (DC 9.7's pure function); a room not upgraded unless said.
+    /// The capabilities of `user` from the room's inputs (DC 9.7's pure function).
+    /// By default the room has no successor and allows link previews.
     package init(
         user: UserId, powerReading: RoomPowerReading, membership: CapabilityMembership, encryption: CapabilityEncryption,
-        upgrade: RoomUpgradeFact = .notUpgraded
+        upgrade: RoomUpgradeFact = .notUpgraded, linkPreviews: RoomLinkPreviews = .allowed
     ) {
         self.user = user
         self.upgrade = upgrade
         self.powerReading = powerReading
         self.membership = membership
         self.encryption = encryption
+        self.linkPreviews = linkPreviews
     }
 
     /// The capabilities of `user` before anything was read: every answer is unknown.
@@ -59,9 +64,10 @@ package struct RoomCapabilities: Sendable, Equatable {
     }
 
     /// Whether the account may send a message event whose plaintext type is `type`, read for the type on the wire:
-    /// `m.room.encrypted` in an encrypted room for every type but `m.room.redaction` (auth rule 8).
+    /// `m.room.encrypted` in an encrypted room for every type but `m.room.redaction` and `m.reaction`, which keep their
+    /// own type in every room (auth rule 8; a reaction leaves bare, as `m.reaction`, DC 9.4's first named exception).
     package func send(_ type: EventType) -> CapabilityVerdict {
-        guard type.rawValue != WireTypes.redaction else {
+        guard type.rawValue != WireTypes.redaction, type.rawValue != WireTypes.reaction else {
             return sendOnWire(type.rawValue)
         }
         switch encryption {
@@ -503,6 +509,8 @@ package enum RoomRole: Sendable, Hashable {
 enum WireTypes {
     /// Encrypted message events.
     static let encrypted = "m.room.encrypted"
+    /// A reaction, sent as itself in every room.
+    static let reaction = "m.reaction"
     /// Redactions, never encrypted.
     static let redaction = "m.room.redaction"
     /// Member events.
@@ -530,5 +538,28 @@ extension RoomPowerLevels {
         case .message: eventsDefault
         case .state: stateDefault
         }
+    }
+}
+
+/// Whether a room lets its members' clients ask for link previews: its state event `org.matrix.room.preview_urls`
+/// (state key `""`) with `disable: true` turns them off for the room. The event is not in the specification; Fabric reads
+/// and honours it, since a preview hands the homeserver a link's address and the room's administrators said no, and
+/// shows no control that sets it.
+package enum RoomLinkPreviews: Sendable, Equatable {
+    /// Allowed: no such event, one without `disable: true`, or state not read yet (the server stays authoritative).
+    case allowed
+    /// The room turned them off.
+    case turnedOff
+
+    /// The event's type.
+    package static let stateType = "org.matrix.room.preview_urls"
+
+    /// The setting a reading of the event gives.
+    package init(_ reading: StateKeyReading) {
+        guard case .content(let content) = reading, (try? content.decode(Bool.self, at: "disable")) == true else {
+            self = .allowed
+            return
+        }
+        self = .turnedOff
     }
 }

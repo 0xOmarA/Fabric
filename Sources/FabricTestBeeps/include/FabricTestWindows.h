@@ -35,7 +35,28 @@ void fabric_test_window_off_screen(NSString *_Nonnull window);
 /// at index `target` that `rect` touches, as text, or nil when it touches none of them. The guard calls it with the
 /// attached screens and the built-in one as the target; its own tests call it with screens of their own.
 NSString *_Nullable fabric_test_windows_touched(CGRect rect, NSArray<NSValue *> *_Nonnull screens, unsigned long target);
+
+/// The placement's decision, `WindowScreenPlacement`'s rule in a test process: `rect` itself when it touches no display
+/// among `screens` other than the one at `target`; else, when it lies mostly on another display, carried into the
+/// target's visible frame at the same fraction of the free room (`WindowScreenPlacement.moved`), and when it lies
+/// mostly on the target, pulled inside the target's visible frame (`pulledInside`), shrunk only to fit.
+CGRect fabric_test_windows_placed(CGRect rect, NSArray<NSValue *> *_Nonnull screens, NSArray<NSValue *> *_Nonnull visibleFrames,
+                                  unsigned long target);
+
+/// Makes the guard and the placement judge by these stand-in displays (frames and visible frames in AppKit's global
+/// coordinates, `target` the index of the one windows belong on) instead of the attached ones, whatever the run asks
+/// for; nil frames go back to the attached displays. For the placement's own tests, in a process where no other test
+/// shows windows: it is one setting for the whole process.
+/// The step the hooks run first as a window is ordered in, and on a sheet's host as the sheet begins: `window` takes its
+/// placed frame now when it lies elsewhere (`fabric_test_windows_placed`), shown or not. For the placement's own tests,
+/// which never show a window.
+void fabric_test_windows_place_for_showing(id _Nonnull window);
+
+void fabric_test_windows_stand_in(NSArray<NSValue *> *_Nullable frames, NSArray<NSValue *> *_Nullable visibleFrames, unsigned long target);
 #endif
+
+/// How many times the placement gave a window another frame than it was about to take.
+long fabric_test_windows_placed_count(void);
 
 /// Whether the guard replaced NSWindow's ordering calls and NSMenu's pop-up in this process.
 bool fabric_test_windows_watching(void);
