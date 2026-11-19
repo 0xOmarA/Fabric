@@ -25,7 +25,9 @@ struct SettingsWaitPressTests {
         window.settings.setAuthenticationWaitsForForm(true)
         window.layout()
         let waiting = window.shows(SettingsCopy.authenticationWaitsForForm)
-        let pressed = window.press(SettingsCopy.showMainWindow)
+        let banner = window.window.contentView.flatMap(Self.waitingBanner(in:))
+        let button = banner?.buttons.first { $0.title == SettingsCopy.showMainWindow }
+        let pressed = button?.accessibilityPerformPress() == true
         window.settings.setAuthenticationWaitsForForm(false)
         window.layout()
         let after = window.shows(SettingsCopy.authenticationWaitsForForm)
@@ -37,5 +39,13 @@ struct SettingsWaitPressTests {
         #expect(pressed)
         #expect(forward == 1)
         #expect(!after)
+    }
+
+    /// Finds the AppKit card that hosts the waiting line and its button.
+    private static func waitingBanner(in view: NSView) -> BannerCardView? {
+        if let banner = view as? BannerCardView, banner.titleLabel.stringValue == SettingsCopy.authenticationWaitsForForm {
+            return banner
+        }
+        return view.subviews.lazy.compactMap { waitingBanner(in: $0) }.first
     }
 }

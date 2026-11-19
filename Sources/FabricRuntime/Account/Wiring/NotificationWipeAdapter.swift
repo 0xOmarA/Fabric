@@ -8,7 +8,7 @@ package import FabricNotify
 /// before it deletes the account directory, so the wave-5 journal never depends on FabricNotify.
 ///
 /// ```swift
-/// let parts = JournalParts(..., leases: coordinator, notifications: NotificationWipeAdapter(wipe: NotificationWipe(presenter: presenter)), ...)
+/// let parts = JournalParts(..., leases: coordinator, notifications: NotificationWipeAdapter(wipe: NotificationWipe(presenter: presenter, relistingOn: time)), ...)
 /// ```
 package struct NotificationWipeAdapter: NotificationWiping {
     /// FabricNotify's remover.

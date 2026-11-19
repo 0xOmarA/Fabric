@@ -48,6 +48,15 @@ struct CallSession: Sendable {
     /// for, so the next `answerMade` is one of these while any is owed, and only then the answer of a negotiation
     /// that is answering the peer (`answeringRemote`). An answer is never taken as another negotiation's.
     var plainAnswers = 0
+    /// Offers of this device's that were sent and then given up unanswered (rolled back after their lifetime or their
+    /// patience): only while one is, can an answer that arrives belong to an offer other than the one awaited.
+    var givenUpOffers = 0
+    /// How much older than the awaited negotiation an answer must be, by the server's reported age, before it is taken
+    /// for an answer to an offer given up: more than two servers' clocks plausibly differ, which the reported age of a
+    /// federated event carries.
+    static let staleAnswerMargin = Duration.seconds(30)
+    /// Whether the room lets this user send `m.call.negotiate`, as last read from its power levels.
+    var negotiationPower = NegotiationPower.allowed
     /// The next ticket to hand out.
     private var nextTicket = SignalTicket(1)
 
@@ -117,7 +126,8 @@ struct CallSession: Sendable {
         case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
-        case .slept(let duration): slept(duration, &out)
+        case .slept(let duration): slept(duration, at: now, &out)
+        case .negotiationPower(let power): negotiationPower = power
         case .timersDue: timersDue(at: now, &out)
         }
     }
@@ -132,7 +142,7 @@ struct CallSession: Sendable {
             out.append(.report(ticket, .failed(.callEnded)))
         case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
             .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
-            .networkChanged, .slept, .timersDue:
+            .networkChanged, .slept, .timersDue, .negotiationPower:
             return
         }
     }
@@ -149,6 +159,7 @@ struct CallSession: Sendable {
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
         plainAnswers = 0
+        givenUpOffers = 0
     }
 
     /// Submits a send of the current call, tracked for the signalling deadline.
@@ -178,22 +189,18 @@ struct CallSession: Sendable {
         _ = send(.candidates(SignallingPayload(collecting: candidates)), purpose: .other, deliverBy: .transmitOnly, &out)
     }
 
-    /// Ends the session: optionally hangs up first, cancels pending signalling after a signalling failure, and
-    /// releases the media session the phase held.
+    /// Ends the session: cancels the call's sends still waiting from earlier steps (candidates, negotiations, metadata:
+    /// nothing about a call that is over reaches the other person), then optionally hangs up, and releases the media
+    /// session the phase held. The cancel runs before everything this step sends, so a reject, a `select_answer` or the
+    /// hangup sent on the way out is never cancelled.
     mutating func end(_ reason: CallEndReason, hangingUp hangup: CallHangupReason?, _ out: inout EffectList) {
         let media = phase.mediaSession
         if case .renegotiating(_, let negotiation) = phase, let waiter = negotiation.waiter {
             out.append(.report(waiter, .failed(.callEnded)))
         }
+        out.prepend(.cancelSignalling(call))
         if let hangup {
             sendUntracked(.hangup(hangup), for: call, &out)
-        }
-        switch reason {
-        case .signallingFailed, .signallingRefused:
-            out.append(.cancelSignalling(call))
-        case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
-            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed, .asleep:
-            break
         }
         if let media {
             out.append(.endMedia(media))
@@ -202,6 +209,7 @@ struct CallSession: Sendable {
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
         plainAnswers = 0
+        givenUpOffers = 0
     }
 }
 

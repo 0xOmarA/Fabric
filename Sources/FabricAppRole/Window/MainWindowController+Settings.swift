@@ -255,7 +255,7 @@ extension MainWindowController {
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             themes: themes.model,
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
-            mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
+            mediaCaches: { [weak self] in await self?.signedInMediaCaches() ?? [] },
             cameras: parts.capture.cameras, captureAccess: parts.capture.access, systemSettings: parts.systemSettings, prompts: parts.prompts,
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
@@ -306,6 +306,10 @@ extension MainWindowController {
         if previous.downloadLimit != next.downloadLimit {
             downloadLimit.bytes = next.downloadLimit
             parts.preferences.automaticDownloadLimit = next.downloadLimit
+            // Search's results and the field's recent photos keep their own copy of the limit, taken when search is
+            // built for an account; they take the new one now, so "Never" holds in search too (fourth audit S-C5).
+            search?.results.downloadLimit = next.downloadLimit
+            searchField.downloadLimit = next.downloadLimit
         }
         if previous.linkPreviews != next.linkPreviews {
             linkPreviewSettings.settings = next.linkPreviews
@@ -333,9 +337,11 @@ extension MainWindowController {
         pinned.map { .pinned(uniqueID: $0) } ?? .systemDefault
     }
 
-    /// The media caches of the accounts the window opened.
-    private func openedMediaCaches() -> [DiskMediaCache] {
-        openedSessions().map(\.surface.media.cache)
+    /// The media caches of every account signed in on this Mac: the opened accounts' own, and one over the folder of each
+    /// account no window opened yet (`unopenedMediaCaches`).
+    private func signedInMediaCaches() async -> [DiskMediaCache] {
+        let opened = openedSessions().map(\.surface.media.cache)
+        return opened + (await unopenedMediaCaches())
     }
 
     /// Opens `url` through the parts' link opener (the default browser, a test copy's recorder) while windows are on

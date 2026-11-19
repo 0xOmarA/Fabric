@@ -41,6 +41,7 @@ struct IdentityServerCapabilityTests {
 
             // Act
             await app.perform(.identityServer(.choose(.other)), on: form)
+            try await app.settle("the identity server address sheet") { form.identityServerSheet != nil }
             let sheet = form.identityServerSheet
             await app.perform(.identityServer(.use("http://id.capability.test")), on: form)
             try await app.settle("the https refusal") { form.identityServerSheet != .checking }

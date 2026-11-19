@@ -201,6 +201,26 @@ package actor PresentationReconciler {
         }
     }
 
+    /// A logging-out owner's wait before it lets the account go (N-4): no last pass runs for `loggingOut` (PN 1.3.2), but
+    /// the logout's wipe, perhaps in the other process, lists the delivered notifications to remove them, and macOS lists
+    /// an add some time after it completes. So the owner waits until the center lists this process's adds
+    /// (`awaitListing()`), bounded at `finalPassBound` on the same clock as the last pass; the wipe lists again later for
+    /// an add macOS lists after the bound (`NotificationWipe`).
+    package func awaitListingBeforeWipe() async {
+        let clock = continuous
+        let presenter = parts.presenter
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("notify.reconcile.listingBeforeWipe") {
+                await presenter.awaitListing()
+            }
+            group.addTask("notify.reconcile.listingBeforeWipeBound") {
+                try? await clock.sleep(for: Self.finalPassBound)
+            }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     /// One pass (PN 1.8.3), returning once its record has committed. Passes never overlap: a pass that starts while
     /// another runs, its record commit included, waits for it.
     @discardableResult

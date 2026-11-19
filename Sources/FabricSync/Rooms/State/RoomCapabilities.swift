@@ -36,16 +36,21 @@ package struct RoomCapabilities: Sendable, Equatable {
     package let membership: CapabilityMembership
     /// The room's encryption, which decides the type on the wire.
     package let encryption: CapabilityEncryption
+    /// Whether another room replaced this one (its valid `m.room.tombstone` names a successor, `RoomUpgradeLinks`): the
+    /// items that add to the conversation are absent in it for every power level (DESIGN 3.8.5, CR-W14-20), voting in a
+    /// poll among them. Power cannot decide this: an upgrade only raises the old room's levels, and moderators keep theirs.
+    package let upgrade: RoomUpgradeFact
     /// Whether the room's administrators turned link previews off (`org.matrix.room.preview_urls`).
     package let linkPreviews: RoomLinkPreviews
 
-    /// The capabilities of `user` from the room's inputs (DC 9.7's pure function); link previews as the room allows them
-    /// unless `linkPreviews` says it turned them off.
+    /// The capabilities of `user` from the room's inputs (DC 9.7's pure function).
+    /// By default the room has no successor and allows link previews.
     package init(
         user: UserId, powerReading: RoomPowerReading, membership: CapabilityMembership, encryption: CapabilityEncryption,
-        linkPreviews: RoomLinkPreviews = .allowed
+        upgrade: RoomUpgradeFact = .notUpgraded, linkPreviews: RoomLinkPreviews = .allowed
     ) {
         self.user = user
+        self.upgrade = upgrade
         self.powerReading = powerReading
         self.membership = membership
         self.encryption = encryption
@@ -276,6 +281,14 @@ package struct RoomPowerFacts: Sendable, Equatable {
     package func power(of user: UserId) -> EffectivePower {
         levels.effectivePower(of: user, creators: creators)
     }
+}
+
+/// Whether a room was upgraded into another (its `m.room.tombstone` names a replacement room the store holds as valid).
+package enum RoomUpgradeFact: Sendable, Equatable {
+    /// It was not, or no tombstone is held.
+    case notUpgraded
+    /// It continues in another room.
+    case upgraded
 }
 
 /// The account's own membership as the capabilities read it.
