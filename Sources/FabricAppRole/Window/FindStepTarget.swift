@@ -43,7 +43,7 @@ package final class FindStepTarget: NSObject, NSMenuItemValidation {
         guard let controller, let step = controller.findStep(of: sender) else {
             return
         }
-        controller.search?.page?.step(step)
+        controller.search?.page?.step(step, wrapping: true)
     }
 
     /// Enabled while the page is open.

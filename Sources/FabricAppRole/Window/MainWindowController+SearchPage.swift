@@ -75,8 +75,8 @@ extension MainWindowController {
             return .notHandled
         }
         switch event.modifierFlags.intersection([.command, .option, .control, .shift]) {
-        case [.command]: page.step(1)
-        case [.command, .shift]: page.step(-1)
+        case [.command]: page.step(1, wrapping: true)
+        case [.command, .shift]: page.step(-1, wrapping: true)
         default: return .notHandled
         }
         return .handled

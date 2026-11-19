@@ -51,6 +51,8 @@ nonisolated package struct AccountSurface: Sendable {
     /// The live byte counts of the echoes' uploads: the process's transfer board, which every account's uploads report
     /// to (ES 1.3.8, DESIGN 3.12.1).
     package let uploads: any UploadProgressSource
+    /// The live byte counts of the originals the media viewer opens: the same board (DESIGN C71).
+    package let downloads: any DownloadProgressSource
     /// The send path of composers: echo first, then the inbox.
     package let sends: SendSubmitter
     /// Every other command of the window, through the owner or this process's inbox writer.
@@ -200,6 +202,7 @@ nonisolated package struct AccountSurface: Sendable {
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
                 threads: threads, mentions: mentions, echoes: echoes, outgoing: echoes, uploads: process.uploads,
+                downloads: process.downloads,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, upgrades: RoomUpgradeNavigation(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands),
                 media: media,
