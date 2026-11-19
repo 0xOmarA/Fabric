@@ -89,8 +89,8 @@ nonisolated package enum ContrastRules {
         pairs += [
             ContrastPair(.fixed(.bodyText), on: [.fixed(.resultCard)], base: .card, .body, "body text on a result card"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.resultCard)], base: .card, .text, "metadata on a result card"),
-            ContrastPair(.fixed(.nameText), on: [.fixed(.threadsField)], base: .card, .text, "a Threads card's conversation name on the field"),
-            ContrastPair(.fixed(.metaText), on: [.fixed(.threadsField)], base: .card, .text, "a Threads card's people on the field"),
+            ContrastPair(.fixed(.nameText), on: [.fixed(.tabField)], base: .card, .text, "a Threads card's conversation name on the field"),
+            ContrastPair(.fixed(.metaText), on: [.fixed(.tabField)], base: .card, .text, "a Threads card's people, or a header tab's empty words, on the field"),
             ContrastPair(.fixed(.bodyText), on: [.fixed(.threadsUnreadTint), .fixed(.resultCard)], base: .card, .body, "an unread reply in a Threads card"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.threadsUnreadTint), .fixed(.resultCard)], base: .card, .text, "an unread reply's time in a Threads card"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.selectedCardTint), .fixed(.resultCard)], base: .card, .text, "metadata on the chosen result"),

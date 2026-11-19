@@ -57,4 +57,7 @@ package enum UserReadAction: Sendable, Equatable {
     case markRoomRead
     /// An approved agent-access client marked the room read (`mark_as_read`, agent access 6.6, CR-W12-50).
     case agentAccess(ClientKey)
+    /// A reply sent from a Threads tab card's reply box (DESIGN.md C54): replying is an explicit act, which reads the
+    /// thread up to the newest reply the card showed.
+    case threadReply
 }

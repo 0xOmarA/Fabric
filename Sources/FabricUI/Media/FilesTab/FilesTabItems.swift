@@ -301,26 +301,34 @@ final class FilesDocumentItem: FilesThumbnailItem {
         }
         root.wantsLayer = true
         root.layer?.cornerRadius = 8
+        stateLayer.cornerRadius = 8
+        root.layer?.insertSublayer(stateLayer, at: 0)
         bar.isHidden = true
         root.addSubview(bar)
         view = root
     }
 
-    /// The row's fill: `rowHover` while hovered, `selectedCardTint` while selected, with a 1.5 pt `accent` edge while
-    /// the grid holds the focus.
+    /// The hover or selected fill, over the row's white card and under its content.
+    private let stateLayer = CALayer()
+
+    /// The row is a white card on the tab's field, as Slack's Files tab lays its documents (`channel-header/034`): a
+    /// `resultCard` fill with a 1 pt `resultCardEdge`; over it `rowHover` while hovered, `selectedCardTint` while
+    /// selected, the edge 1.5 pt `accent` while the grid holds the focus.
     override func drawLook() {
         guard isViewLoaded else {
             return
         }
         let fill: ColourRole? = isSelected ? .selectedCardTint : (hovered ? .rowHover : nil)
-        view.layer?.backgroundColor = fill.map { FabricColor.color($0).cgColor }
-        view.layer?.borderWidth = isSelected && focused ? 1.5 : 0
-        view.layer?.borderColor = FabricColor.color(.accent).cgColor
+        view.layer?.backgroundColor = FabricColor.color(.resultCard).cgColor
+        stateLayer.backgroundColor = fill.map { FabricColor.color($0).cgColor }
+        let accentEdge = isSelected && focused
+        view.layer?.borderWidth = accentEdge ? 1.5 : 1
+        view.layer?.borderColor = FabricColor.color(accentEdge ? .accent : .resultCardEdge).cgColor
     }
 
-    /// The row's fill now (tests read the drawn layer through it).
+    /// The row's hover or selected fill now, nil at rest (tests read the drawn layer through it).
     var fillColour: CGColor? {
-        view.layer?.backgroundColor
+        stateLayer.backgroundColor
     }
 
     /// Shows `entry`, shared on `day`.
@@ -346,9 +354,10 @@ final class FilesDocumentItem: FilesThumbnailItem {
         glyph.isHidden = true
     }
 
-    /// Places the thumbnail and the two lines.
+    /// Places the fill, the thumbnail and the two lines.
     override func viewDidLayout() {
         super.viewDidLayout()
+        stateLayer.frame = view.bounds
         let height = view.bounds.height
         thumbnail.frame = CGRect(x: 8, y: (height - 36) / 2, width: 36, height: 36)
         glyph.frame = CGRect(x: 9, y: 8, width: 18, height: 20)
@@ -396,6 +405,12 @@ private final class FilesItemView: NSView {
     override func accessibilityPerformPress() -> Bool {
         owner?.open()
         return true
+    }
+
+    /// The layers' colours follow the appearance: the look is drawn again in it.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        owner?.drawLook()
     }
 
     /// The item's menu actions (Save…, Copy Link, Forward…, Show in Conversation and the rest), for VoiceOver.

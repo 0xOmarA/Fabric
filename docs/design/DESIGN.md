@@ -1845,7 +1845,7 @@ hue in any card background (principle 13, [D42]).
 | `skeleton` | #2D1437 6% | white 6% | #2D1437 10% | white 10% | card | | C38, C41, C42 |
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
 | `resultCard`, `resultCardEdge` | #FFFFFF, `hairline` | #2A2D31, 1 pt white 14% | #FFFFFF, 1 pt #6E6874 | #2A2D31, 1 pt white 42% | the results card | D body 9.14 m, meta 6.03 m | C64 message cards (new role, 2.6.15) |
-| `threadsField` | #F8F8F8 | #1A1D21 | #F8F8F8 | #1A1D21 | the conversation card | `nameText` and `metaText` of the card heads (L meta 5.92); Slack's Threads view grey under its white cards (`threads/028` sampled #F8F8F8; dark the conversation's own grey, which `resultCard` already stands out from) | C54 Threads tab field |
+| `tabField` | #F8F8F8 | #1A1D21 | #F8F8F8 | #1A1D21 | the conversation card | `nameText` and `metaText` of the Threads card heads and the tabs' empty words (L meta 5.92); Slack's grey under the white cards of its header tabs (`threads/028` sampled #F8F8F8, `states/071`, `channel-header/034`; dark the conversation's own grey, which `resultCard` stands out from) | C54 Threads, 3.13.7 Pins and 3.13.8 Files: the field of every header tab |
 | `threadsUnreadTint` | #EDF5FA | #1D9BD1 12% | #DCEBF6 | #1D9BD1 18% | `resultCard` | body and `metaText` of the unread replies (L meta 5.68); Slack's pale blue behind a Threads card's replies under its New line (`threads/031` sampled #EDF5FA) | C54 unread replies in a card |
 | `selectedCardTint` | `accent` 7% over `resultCard` | `accent` 9% | `accent` 12% | `accent` 14% | `resultCard`; with a 1.5 pt `accent` edge | L meta 5.84; D body 8.10 m, meta 5.35 m; D IC meta 6.65 | C64 |
 | `localNoticeFill` [Design] | #1D1A20 4%, renders #F6F6F6 | white 5%, renders #25282C | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` L 5.99, D 6.46; body D 9.78 | C47 |
@@ -6186,7 +6186,7 @@ of the message's More actions menu [C65].
   (`threads/028`, `031`, `032`), most recently active first
   (`threads_list.yaml`, ES): one card per thread, a rounded `resultCard`
   with its 1 pt `resultCardEdge` and radius 8, 16 pt from the tab's edges
-  and 16 pt apart, on the tab's `threadsField`, Slack's light grey (dark:
+  and 16 pt apart, on the tab's `tabField`, Slack's light grey (dark:
   the conversation's own grey). Over each card, on the field, its head
   (52 pt, 8 pt in from the card's edge, 8 pt above it): the conversation's
   name in 15 pt bold `nameText` over its people in 13 pt `metaText`, the
@@ -6234,9 +6234,18 @@ of the message's More actions menu [C65].
   the pointer is over a card, Slack's ⋯ (`threads/029`) floats centred on
   its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
   More cell alone, whose press opens the same menu; VoiceOver has the same
-  items as the card top's actions. Nothing
-  in the tab sends anything; only opening a thread (a click, Return, View
-  thread) reads it. Loading:
+  items as the card top's actions. Each card ends in its reply box
+  (`threads/028`): the thread's own composer [C55], the thread panel's, with
+  the thread's one draft, so what is typed survives the card's updates, its
+  move to the top, and the panel opening the thread (and the other way).
+  Only the card being typed in holds the live composer; every other card
+  draws the box at rest (a 44 pt box with `composerEdge` and "Reply…"),
+  which goes live on a click or a press; when the panel shows the thread,
+  the panel's composer takes the focus instead (one composer per thread).
+  Going live sends nothing; Return sends one reply through the composer's
+  own path, which shows in the card, and then one threaded receipt reads
+  the thread up to the newest reply the card showed (replying is an
+  explicit act). Opening a thread also reads it. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s emoji state as Slack's
   `threads/040`, 🧵 over "Replies in threads you follow appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
@@ -6253,7 +6262,8 @@ of the message's More actions menu [C65].
   `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`,
   `ThreadsTabClickCompositionTests`,
   `aDeletedRootShowsAsSlacksTombstoneInItsCard`,
-  `threadsTabEmptyStateRendersAsSlacksInLightAndDark`; render of the card with unread replies,
+  `threadsTabEmptyStateRendersAsSlacksInLightAndDark`,
+  `ThreadsTabReplyCompositionTests`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
@@ -13908,8 +13918,9 @@ offered as for a member with that power).
 
 The header's Pins tab (3.7.3) replaces the message list with the room's pinned messages (`channel-header/036`).
 
+- The tab lies on `tabField`, the header tabs' grey field (`states/071`), as Threads and Files do.
 - Each pin is a card in the card's readable column (at most 820 pt wide, 20 pt side insets, 8 pt apart): radius 10, a
-  1 pt `hairline` edge on `cardBackground`, 12 pt padding, holding the message drawn by the row renderer [C40] (36 pt
+  1 pt `resultCardEdge` on `resultCard` (white on the field, as Threads' cards), 12 pt padding, holding the message drawn by the row renderer [C40] (36 pt
   avatar, name, time, one to three lines of the body), in the order of the room's `m.room.pinned_events` list.
 - Only displayable pins are listed and counted: an event the account can fetch (a 403 or 404 leaves it out) that is
   neither redacted nor a state event. A pin that cannot be decrypted yet shows the transcript's decryption placeholder
@@ -13932,8 +13943,9 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
   conversation Unpin is absent.
 - With no displayable pin, the tab shows the text-only state of [C38 Empty, loading and locked states] (`states/071`): "No
   Pinned Messages" in 15 pt Bold and, in 13 pt `metaText`, "Pin a message from its menu to keep it here." when the
-  user may pin, or "Pinned messages appear here." otherwise. When the last displayable pin goes while the tab is open,
-  this state replaces the list.
+  user may pin, or "Pinned messages appear here." otherwise, on the field, the words' middle 26% of the way down as
+  071 places Slack's (C38: a card state follows its Slack reference). When the last displayable pin goes while the tab
+  is open, this state replaces the list.
 - Checks: `pinnedListFollowsTheEventOrderAndOmitsUndisplayablePins` (kept and restated: 403, 404, redacted and
   state-event pins left out of list and count; with the event fetches held the tab has no count in its first frame and
   gains it with the first displayable pin; in a room whose every pin answers 404 the tab stays, without a count,
@@ -13945,7 +13957,10 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 
 #### 3.13.8 Files tab (photos, videos and documents)
 
-The header's Files tab (3.7.3) is the conversation's gallery from the gallery query (ES 5.1); [S26] points here.
+The header's Files tab (3.7.3) is the conversation's gallery from the gallery query (ES 5.1); [S26] points here. It
+lies on `tabField`, the header tabs' grey field, as Slack's Files tab does (`channel-header/034`). Not built: Slack's
+"Search files" field over the tab (`channel-header/034`), which waits for search to reach the tab; no field shows until
+it searches.
 
 - Top row, 44 pt, 20 pt side insets, content (not glass): a plain `NSSegmentedControl` (`.small`) "Photos & Videos |
   Documents"; for Photos & Videos a 24 pt plain filter button (`line.3.horizontal.decrease`, filled with `accent`
@@ -13953,7 +13968,8 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   Photos", "3 Videos", "19 Items").
 - Photos & Videos: a grid of square thumbnails, as many columns as fit at 120 to 160 pt, 8 pt gaps, radius 8, a 1 pt
   `hairline` edge, newest first. Encrypted media show their decrypted thumbnails.
-- Documents: 56 pt rows: a 36 pt thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one line, truncated in the
+- Documents: 56 pt rows, each a white card (radius 8, `resultCard` with a 1 pt `resultCardEdge`) 8 pt apart, as Slack's
+  (`channel-header/034`): a 36 pt thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one line, truncated in the
   middle with the full name as tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`. The thumbnail is the message's
   own (`thumbnail_url` or `thumbnail_file` in its `info`, decrypted as every thumbnail is) where it carries one, and
   otherwise the document glyph (`doc.fill`, `metaText`) on a `tileFill` tile; the file itself is never downloaded to
@@ -13963,7 +13979,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   documents.
 - Hover and selection (`channel-header/034`): the grid has one hover (`HoverTracker`), so at most one item shows it
   and it is the item under the pointer, after moves and after scrolls under a resting pointer; the pointing hand shows
-  over an item. A hovered document row fills with `rowHover`. The selected tile's edge is 1.5 pt `accent` while the
+  over an item. A hovered document row fills with `rowHover` over its card. The selected tile's edge is 1.5 pt `accent` while the
   grid holds the keyboard focus and 1.5 pt `metaText` without it; the selected row fills with `selectedCardTint`, with
   a 1.5 pt `accent` edge while the grid holds the focus.
 - The item bar: the hovered item, or the selected one while the grid (or the bar) holds the keyboard focus, shows

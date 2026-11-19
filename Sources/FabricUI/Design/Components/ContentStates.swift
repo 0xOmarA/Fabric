@@ -86,6 +86,18 @@ package final class TextStateView: NSView {
     package let bodyLabel: NSTextField?
     /// The buttons, at most two.
     package let buttons: [NSButton]
+    /// Where the stack sits in the space: centred, or with its middle 26% of the way down, as Slack's empty Pins tab
+    /// places its words (`states/071`).
+    package var placement = Placement.centred {
+        didSet { needsLayout = true }
+    }
+    /// Where a text state's stack sits.
+    package enum Placement: Sendable, Equatable {
+        /// In the middle of the space (C38's default).
+        case centred
+        /// Its middle 26% of the way down the space, as Slack's empty Pins tab (`states/071`).
+        case highOnTheField
+    }
     /// Keeps the buttons' targets alive.
     private var targets: [ClosureButtonTarget] = []
 
@@ -133,7 +145,11 @@ package final class TextStateView: NSView {
         let buttonsWidth = buttons.map(\.frame.width).reduce(0, +) + CGFloat(max(0, buttons.count - 1)) * 8
         let buttonsHeight = buttons.map(\.frame.height).max() ?? 0
         let total = parts.map { $0.size.height + $0.gap }.reduce(0, +) + (buttons.isEmpty ? 0 : 16 + buttonsHeight)
-        var y = ((bounds.height - total) / 2).rounded()
+        var y: CGFloat =
+            switch placement {
+            case .centred: ((bounds.height - total) / 2).rounded()
+            case .highOnTheField: max((bounds.height * 0.26 - total / 2).rounded(), 16)
+            }
         for part in parts {
             y += part.gap
             part.view.frame = CGRect(x: ((bounds.width - width) / 2).rounded(), y: y, width: width, height: part.size.height.rounded(.up))
