@@ -80,17 +80,15 @@ nonisolated package struct HeldSendNames: Sendable {
         -> [(user: UserId, verified: Bool)]
     {
         var verifiedChanged: [UserId] = []
-        var unacknowledged: [UserId] = []
         for user in users where user != account {
             guard case .interned(let nid) = try snapshot.lookup(user), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
                 continue
             }
             switch pin.state {
             case .verifiedThenChanged: verifiedChanged.append(user)
-            case .changedUnacknowledged: unacknowledged.append(user)
-            case .pinned, .verified: break
+            case .changedUnacknowledged, .pinned, .verified: break
             }
         }
-        return verifiedChanged.map { ($0, true) } + unacknowledged.map { ($0, false) }
+        return verifiedChanged.map { ($0, true) }
     }
 }

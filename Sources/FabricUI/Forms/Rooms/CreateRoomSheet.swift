@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAPI
 package import FabricCore
+internal import FabricPresentation
 internal import FabricSync
 
 /// Where New Group or Room was opened, and for whom (DESIGN.md 3.17.2): the space in the list's scope, if any, whether
@@ -116,13 +117,19 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Closes the sheet's window when it is cancelled (the window's owner, which also closes it once the room is
     /// created and shown), or nil to close it directly.
     private let close: (() -> Void)?
+    /// The account's photo source for the People step's suggestions and chips.
+    private let photos: (any SuggestionPhotos)?
 
     /// The sheet over `model`, opened in `context`, suggesting `people` on step 3, closed by `close` (nil: it closes its
     /// own window).
-    package init(model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil, close: (() -> Void)? = nil) {
+    package init(
+        model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil,
+        photos: (any SuggestionPhotos)? = nil, close: (() -> Void)? = nil
+    ) {
         self.model = model
         self.context = context
         self.people = people
+        self.photos = photos
         self.close = close
         super.init()
         draft = Self.openingDraft(context: context, offer: model.offer)
@@ -378,7 +385,7 @@ package final class CreateRoomSheetController: FormSheetController {
         } else {
             box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
             box.tokens.setTokens(draft.people)
-            picker = PeoplePicker(box: box, people: people, server: context.server)
+            picker = PeoplePicker(box: box, people: people, server: context.server, photos: photos)
             picker.acceptsEmail = { [weak self] in self?.model.offer.emailInvitees == .offered }
             picker.onTokensChange = { [weak self] tokens in self?.peopleChanged(tokens) }
             box.tokens.onReturn = { [weak self] in self?.createPressed() }

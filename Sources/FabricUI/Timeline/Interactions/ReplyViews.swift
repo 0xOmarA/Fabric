@@ -208,8 +208,7 @@ package final class ReplyQuoteView: NSView {
 /// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary, `threads/017`): up to three 24 pt repliers
 /// 4 pt apart at the text column, 8 pt on the count in 13 pt Bold `link` and 8 pt on "Last reply today at 9:46 AM" (or the
 /// reply's age) in 13 pt `metaText`, all one button that opens the thread card.
-/// Hovered, it takes a `cardBackground` fill with a `hairline` edge reaching the text column's end or 520 pt, and
-/// "View thread ›" at its trailing end.
+/// The hover fill extends around the content with a `hairline` edge and "View thread ›" at its trailing end.
 package final class RepliesBarView: NSView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
@@ -217,7 +216,8 @@ package final class RepliesBarView: NSView, PointerFollowing {
     package private(set) var countText = ""
     /// The last reply's words.
     package private(set) var lastReplyText = ""
-    /// Whether the thread has replies the user has not read: a dot before the count, the mention ink for a mention.
+    /// Whether the thread has replies the user has not read in a thread they follow or that mention them: a dot before
+    /// the count, the mention ink for a mention, and the count says how many are new ("3 new replies").
     package private(set) var unread = ThreadUnreadMark.read
     /// The repliers' avatars.
     private var avatars: [AvatarView] = []
@@ -225,9 +225,24 @@ package final class RepliesBarView: NSView, PointerFollowing {
     package private(set) var hovered = false
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
+    /// A drawing surface large enough for the hover outline while the button keeps its original bounds.
+    private lazy var drawing = Drawing(bar: self)
 
     /// The widest the hover fill reaches.
     static let hoverLimit: CGFloat = 520
+    /// How far the hover outline starts before the bar's leading edge.
+    private static let hoverLeadingOutset: CGFloat = 3
+    /// How far the hover outline reaches above and below the bar.
+    private static let hoverVerticalPadding: CGFloat = 3
+    /// The gap between "View thread ›" and the hover outline's trailing end.
+    private static let hoverTrailingPadding: CGFloat = 6
+
+    /// The hover frame in leading-to-trailing coordinates. The first avatar is already 3 pt inside the button.
+    private var hoverFrame: CGRect {
+        CGRect(
+            x: -Self.hoverLeadingOutset, y: -Self.hoverVerticalPadding,
+            width: min(bounds.width + Self.hoverLeadingOutset, Self.hoverLimit), height: bounds.height + 2 * Self.hoverVerticalPadding)
+    }
 
     /// What each replier's face shows, latest replier first (tests read it).
     package var replierFaces: [AvatarContent] {
@@ -238,6 +253,8 @@ package final class RepliesBarView: NSView, PointerFollowing {
     package init() {
         super.init(frame: .zero)
         wantsLayer = true
+        clipsToBounds = false
+        addSubview(drawing)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         click.acts = { [weak self] in self?.style == .bar }
@@ -269,9 +286,11 @@ package final class RepliesBarView: NSView, PointerFollowing {
     ) {
         self.style = style
         setAccessibilityRole(style == .bar ? .button : .staticText)
-        countText = RowInteractionsLayout.repliesText(replies)
-        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         unread = style == .bar ? summary?.unread ?? .read : .read
+        // The bar says how many replies are new where the person reads (R18), in the count's own place and weight, so
+        // the row keeps its height when the thread is read.
+        countText = unread.count > 0 ? L10n.actionsNewReplies(count: unread.count) : RowInteractionsLayout.repliesText(replies)
+        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
             avatars.forEach { $0.removeFromSuperview() }
@@ -281,16 +300,20 @@ package final class RepliesBarView: NSView, PointerFollowing {
         for (avatar, replier) in zip(avatars, repliers) {
             avatar.show(TimelinePeoplePhotos.content(of: replier.avatar, user: replier.user.rawValue, in: photos))
         }
-        let unreadWords = ThreadUnreadWords.of(unread)
+        let unreadWords = unread.mentions ? ThreadUnreadWords.of(unread) : ""
         setAccessibilityLabel(([countText] + [unreadWords, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
         needsLayout = true
-        needsDisplay = true
+        drawing.needsDisplay = true
     }
 
-    /// Places the avatars from the leading edge (the right one in a right-to-left language).
+    /// Places the drawing surface behind the avatars, which start at the leading edge of the text column.
     override package func layout() {
         super.layout()
         let mirror = LayoutMirror(self)
+        let drawingFrame = style == .bar ? bounds.union(mirror(hoverFrame)) : bounds
+        drawing.frame = drawingFrame
+        drawing.bounds = drawingFrame
+        drawing.needsDisplay = true
         let side = RowInteractionsLayout.replierSide
         var x: CGFloat = 3
         for avatar in avatars {
@@ -320,7 +343,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
 
     /// The hover fill, the count, the last reply and, hovered, "View thread ›"; or the thread card's divider. Each is
     /// placed from the leading edge, the right one in a right-to-left language, where the chevron points left.
-    override package func draw(_ dirtyRect: NSRect) {
+    private func drawContents() {
         let mirror = LayoutMirror(self)
         if style == .divider {
             let words = NSAttributedString(
@@ -332,20 +355,23 @@ package final class RepliesBarView: NSView, PointerFollowing {
             return
         }
         if hovered {
-            let fill = mirror(CGRect(x: 0, y: 0, width: min(bounds.width, Self.hoverLimit), height: bounds.height)).insetBy(dx: 0.5, dy: 0.5)
+            let strokeWidth = 1 / (FormKit.window(of: self)?.backingScaleFactor ?? 1)
+            let fill = mirror(hoverFrame).insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2)
             let shape = NSBezierPath(roundedRect: fill, xRadius: 6, yRadius: 6)
             FabricColor.color(.cardBackground).setFill()
             shape.fill()
             FabricColor.color(.hairline).setStroke()
-            shape.lineWidth = 1
+            shape.lineWidth = strokeWidth
             shape.stroke()
         }
         if unread != .read {
-            FabricColor.color(unread == .mentioned ? .newLine : .link).setFill()
+            FabricColor.color(unread.mentions ? .newLine : .link).setFill()
             let dot = mirror(CGRect(x: dotStart, y: (bounds.height - Self.unreadDot) / 2, width: Self.unreadDot, height: Self.unreadDot))
             NSBezierPath(ovalIn: dot).fill()
         }
-        let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: FabricColor.color(.link)])
+        // New replies read in the unread weight, `bodyText` (C53); the count of a read thread in `link`.
+        let ink = FabricColor.color(unread.count > 0 ? .bodyText : .link)
+        let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: ink])
         let countSize = count.size()
         let x = countStart
         count.draw(at: CGPoint(x: mirror.x(x, width: countSize.width), y: (bounds.height - countSize.height) / 2))
@@ -356,7 +382,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
             let view = NSAttributedString(
                 string: L10n.actionsViewThread(), attributes: [.font: FabricFont.font(.viewThread), .foregroundColor: FabricColor.color(.metaText)])
             let viewSize = view.size()
-            let end = min(bounds.width, Self.hoverLimit) - 10
+            let end = hoverFrame.maxX - Self.hoverTrailingPadding
             var chevronWidth: CGFloat = 0
             if let image = FabricSymbol.image(SymbolUse(mirror.rightToLeft ? .chevronLeft : .chevronRight, 10)) {
                 let tinted = InteractionInk.tinted(image, FabricColor.color(.metaText))
@@ -375,7 +401,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
         }
         self.hovered = hovered
         HoverWork.lookChanges += 1
-        needsDisplay = true
+        drawing.needsDisplay = true
         if hovered {
             ListPointerLight.didLight(self)
         } else {
@@ -459,7 +485,38 @@ package final class RepliesBarView: NSView, PointerFollowing {
     /// Redraws in the new appearance.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
+        drawing.needsDisplay = true
+    }
+
+    /// Paints in the button's coordinates, including the padding beyond its hit area.
+    private final class Drawing: NSView {
+        /// The bar whose contents this view paints.
+        private weak var bar: RepliesBarView?
+
+        /// A drawing surface for `bar`, which VoiceOver does not read: the bar is the element.
+        init(bar: RepliesBarView) {
+            self.bar = bar
+            super.init(frame: .zero)
+            setAccessibilityElement(false)
+        }
+
+        /// Never made from an archive.
+        required init?(coder: NSCoder) {
+            nil
+        }
+
+        /// Flipped, as the bar is, so both share one coordinate space.
+        override var isFlipped: Bool { true }
+
+        /// Paints the bar's contents, the hover outline included.
+        override func draw(_ dirtyRect: NSRect) {
+            bar?.drawContents()
+        }
+
+        /// Takes no clicks: the bar, with its own bounds, is what a click reaches.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
     }
 }
 

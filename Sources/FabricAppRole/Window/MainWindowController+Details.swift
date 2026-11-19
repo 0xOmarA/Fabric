@@ -22,12 +22,17 @@ package import FabricUI
 /// opening a second sheet the window would queue behind the first.
 @MainActor
 package final class WindowDetails {
+    /// The number of the last person page asked for; a page whose read or bound ends after a later one was asked for, or
+    /// after it opened, does nothing (`MainWindowController.openPersonPanel`).
+    var personOpening: UInt64 = 0
     /// The details sheet, while open.
     package internal(set) var sheet: DetailsSheetController?
     /// The sheet's window: attached to the main window on screen, kept for renders off screen.
     package internal(set) var sheetWindow: SheetWindow?
     /// The Members tab's feed.
     package internal(set) var feed: DetailsMembersFeed?
+    /// The people the Members tab about to open lists alone (the composer's Show People…), taken by the tab's feed.
+    var membersFilter: Set<UserId>?
     /// The profile panel, while open.
     package internal(set) var panel: ProfilePanelController?
     /// The person whose page the panel shows, when a user link or a profile card's View Profile opened it rather than
@@ -55,6 +60,9 @@ package final class WindowDetails {
     var presentation: AccountPresentation?
     /// The open still reading, registered with its account's scope, which gives it up when the account leaves.
     var openingPresentation: AccountPresentation?
+    /// Stands in for the store's read of a room's details when the details open (`readDetails`): a test's way to make
+    /// that read fail. Nil in the app, which reads the store.
+    package var factsRead: (@MainActor (RoomId) async -> DetailsRoomFacts?)?
     /// The conversation whose details are being read before they open, if any.
     package internal(set) var opening: RoomId?
     /// The facts the open details show, as last read.
@@ -78,10 +86,18 @@ package final class WindowDetails {
     var memberships: [UserId: Membership] = [:]
     /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
     var bannedLimit = BannedPeople.pageStep
+    /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
+    var adminLoads = 0
+    /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
+    /// hold one load while a newer one draws. Nil in the app.
+    package var adminCardsRead: (@MainActor (Int) async -> Void)?
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
     package internal(set) var addable: [DetailsConversationEntry] = []
+    /// Runs when the Add Conversations page's read has read and before it shows: a test's way to hold one read while a
+    /// newer page reads and shows. Nil in the app.
+    package var addableRead: (@MainActor () async -> Void)?
     /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
     var presenceWatch: EphemeralWatch?
     /// What the account's server lets it do to its users (`m.account_moderation`), for the menus' Server Administration.
@@ -163,8 +179,9 @@ extension MainWindowController {
     /// The header's title and Conversation › Conversation Details…: opens the shown conversation's details in their form,
     /// and leaves them as they are when they are open or opening already (3.7.1 item 4); nothing over a preview or an
     /// invitation. With `tab`, the sheet opens on that tab, and the conversation's sheet, when open, turns to it: the
-    /// facepile opens the Members tab (3.7.2, 3.13.1). A one-to-one conversation's profile panel has no tabs.
-    package func openConversationDetails(tab: DetailsTab? = nil) {
+    /// facepile opens the Members tab (3.7.2, 3.13.1). A one-to-one conversation's profile panel has no tabs. With
+    /// `membersOnly`, a sheet this opens lists only those people on its Members tab (Show Devices…).
+    package func openConversationDetails(tab: DetailsTab? = nil, membersOnly: Set<UserId>? = nil) {
         guard let session, let room = session.shownRoom, details.opening != room else {
             return
         }
@@ -175,14 +192,37 @@ extension MainWindowController {
             return
         }
         switch conversation {
-        case .joined, .held: openDetails(of: room, in: session, tab: tab ?? .about)
+        case .joined, .held: openDetails(of: room, in: session, tab: tab ?? .about, membersOnly: membersOnly)
         case .invited, .none: return
         }
+    }
+
+    /// How many people of the shown conversation have devices they have not verified, as the window last read its trust.
+    var unverifiedPeopleCount: Int {
+        timeline.model?.trust?.state.unverifiedPeople.count ?? 0
+    }
+
+    /// The names of each person's devices they have not verified in `trust`, the shown conversation's, by person.
+    static func unverifiedDeviceNames(in trust: ConversationTrust?) -> [UserId: [String]] {
+        Dictionary((trust?.unverifiedPeople ?? []).map { ($0.user, $0.deviceNames) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The header's facepile (3.7.2): the shown conversation's details sheet on its Members tab, which it never closes.
     func showDetailsMembers() {
         openConversationDetails(tab: .members)
+    }
+
+    /// The composer's Show Devices… and the Encryption page's count (DESIGN 3.11.8): the shown conversation's Members tab
+    /// listing only `people`, the people with devices they have not verified, each row naming those devices, under the
+    /// line that says only they can verify them and lists everyone again; in the open sheet when it is.
+    package func showMembers(withUnverifiedDevices people: [UserId]) {
+        let only = Set(people)
+        if let feed = details.feed, details.room == session?.shownRoom {
+            feed.only = only
+            details.sheet?.select(.members)
+            return
+        }
+        openConversationDetails(tab: .members, membersOnly: only)
     }
 
     /// Whether View › Show Details applies (3.13.1): while details are open or opening, which it closes, or while a
@@ -213,11 +253,16 @@ extension MainWindowController {
     }
 
     /// Reads `room`'s facts and opens its details in their form, a sheet on `tab` where it has one; with `shownOnly`,
-    /// only while `room` is still shown; `then` runs on the sheet once it is open (the space menu's Add Conversations…).
-    /// Whatever was open closes first; the open holds a ticket, and shows nothing once a later open or a close took
+    /// only while `room` is still shown; `then` runs on the sheet once it is open (the space menu's Add Conversations…);
+    /// with `membersOnly`, the Members tab lists only those people (Show Devices…). Whatever was open closes first, the
+    /// filter set before this open with it; the open holds a ticket, and shows nothing once a later open or a close took
     /// another.
-    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil) {
+    func openDetails(
+        of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil,
+        membersOnly: Set<UserId>? = nil
+    ) {
         closeDetails()
+        details.membersFilter = membersOnly
         let ticket = details.ticket
         let opening = session.ui.own(.work) { [weak self] in
             guard let self, self.details.ticket == ticket else {
@@ -233,13 +278,26 @@ extension MainWindowController {
         details.openingPresentation = opening
         let readers = session.surface.readers
         let user = session.surface.account.userId
-        session.ui.spawn { [weak self, weak session] _ in
-            let facts = await Self.readDetails(of: room, for: user, readers: readers)
+        let factsRead = details.factsRead
+        session.ui.spawn { [weak self, weak session] ui in
+            let facts: DetailsRoomFacts? =
+                if let factsRead {
+                    await factsRead(room)
+                } else {
+                    await Self.readDetails(of: room, for: user, readers: readers)
+                }
             guard let self, self.details.ticket == ticket else {
                 return
             }
-            guard let session, self.session === session, !shownOnly || session.shownRoom == room, let facts else {
+            guard let session, self.session === session, !shownOnly || session.shownRoom == room else {
                 self.endOpening()
+                return
+            }
+            guard let facts else {
+                // The store could not be read: the click is answered in words, never by details that do not open (the
+                // once-and-order audit's Y-39).
+                self.endOpening()
+                ui.inform(L10n.detailsUnreadable(), on: self.window)
                 return
             }
             if let peer = Self.directPeer(of: facts) {
@@ -248,6 +306,10 @@ extension MainWindowController {
                 return
             }
             let settings = await self.settingsForm(of: room, facts: facts, session: session)
+            // The Members tab's first page is read before the sheet appears, led by the people the tab leads with, so
+            // the sheet's first frame lists them instead of an empty tab that fills a frame later.
+            let members = facts.isSpace ? nil : self.memberList(of: room, facts: facts, in: session)
+            await members?.firstRead()
             guard self.details.ticket == ticket else {
                 return
             }
@@ -255,7 +317,7 @@ extension MainWindowController {
             guard self.session === session, !shownOnly || session.shownRoom == room else {
                 return
             }
-            self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            self.openSheet(of: room, facts: facts, settings: settings, members: members, tab: tab, session: session)
             if let settingsTab = settings?.controller as? RoomSettingsTabController {
                 settingsTab.roomRules = facts.capabilities
                 settingsTab.onShown = { [weak self, weak settingsTab, weak session] in
@@ -319,7 +381,9 @@ extension MainWindowController {
 
     /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab), one of the account's sheets:
     /// it ends when the account leaves, and nothing opens once it left.
-    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: DetailsSettingsForm?, tab: DetailsTab, session: AccountSession) {
+    private func openSheet(
+        of room: RoomId, facts: DetailsRoomFacts, settings: DetailsSettingsForm?, members model: MemberListModel?, tab: DetailsTab, session: AccountSession
+    ) {
         let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
         let sheet = DetailsSheetController(content: content, tab: tab, settings: settings?.controller) {
             [weak self] command in
@@ -330,6 +394,11 @@ extension MainWindowController {
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
         _ = sheet.view
+        sheet.members.avatars = session.avatars
+        // The feed takes everything that shapes a row (presence, trust, the filter) before it hands on its first rows,
+        // which the sheet shows before it appears: no row is drawn again a frame later for a dot or a seal.
+        let feed = model.map { membersFeed(of: $0, room: room, facts: facts, sheet: sheet, session: session) }
+        feed?.showNow()
         let slot = PresentationSlot()
         slot.presentation = session.ui.attach(sheetWindow, to: window, as: .detailsSheet) { [weak self] in
             guard let self, let shown = slot.presentation, self.details.presentation === shown else {
@@ -347,25 +416,7 @@ extension MainWindowController {
         details.presentation = presentation
         details.sheet = sheet
         details.sheetWindow = sheetWindow
-        sheet.members.avatars = session.avatars
-        if !facts.isSpace {
-            let model = MemberListModel(
-                room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
-            let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
-                guard let self, let sheet, let session, let facts = self.details.facts else {
-                    return
-                }
-                sheet.showMembers(rows)
-                sheet.show(self.sheetContent(of: room, facts: facts, members: rows, settings: sheet.settings != nil, in: session))
-            }
-            sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
-            sheet.members.onFind = { [weak feed] text in feed?.find(text) }
-            sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
-            feed.presence = Self.memberPresence(in: session)
-            feed.verified = { [weak self] in
-                let trust = self?.peopleTrust
-                return { user in trust?.trust(of: user).isVerified ?? false }
-            }
+        if let feed {
             details.presenceWatch = EphemeralWatch(session: session) { [weak self, weak feed, weak session] in
                 feed?.presenceChanged()
                 if let self, let session, self.session === session {
@@ -393,6 +444,47 @@ extension MainWindowController {
         }
     }
 
+    /// The member list of `room`'s Members tab, led by the people the tab leads with (`DetailsMembersFeed.privileged`),
+    /// so its first read is already the page the tab shows.
+    private func memberList(of room: RoomId, facts: DetailsRoomFacts, in session: AccountSession) -> MemberListModel {
+        let model = MemberListModel(
+            room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
+        model.lead(DetailsMembersFeed.privileged(memberFacts(facts, in: session)))
+        return model
+    }
+
+    /// The Members tab's feed of `model` for `sheet`, with everything that shapes a row: presence, trust, the devices not
+    /// verified and the filter the open asked for. Its rows go to the sheet's Members tab and to the About tab's count.
+    private func membersFeed(
+        of model: MemberListModel, room: RoomId, facts: DetailsRoomFacts, sheet: DetailsSheetController, session: AccountSession
+    ) -> DetailsMembersFeed {
+        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
+            guard let self, let sheet, let session else {
+                return
+            }
+            // Before the sheet appears the window's details hold no facts yet: the open's own are the room's then.
+            let current = self.details.room == room ? self.details.facts ?? facts : facts
+            sheet.showMembers(rows)
+            sheet.show(self.sheetContent(of: room, facts: current, members: rows, settings: sheet.settings != nil, in: session))
+        }
+        sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+        sheet.members.onFind = { [weak feed] text in feed?.find(text) }
+        sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
+        feed.withoutKeys = { [weak self] in
+            let names = Self.unverifiedDeviceNames(in: self?.timeline.model?.trust?.state)
+            return { names[$0] ?? [] }
+        }
+        feed.only = details.membersFilter
+        details.membersFilter = nil
+        sheet.members.onShowEveryone = { [weak feed] in feed?.only = nil }
+        feed.presence = Self.memberPresence(in: session)
+        feed.verified = { [weak self] in
+            let trust = self?.peopleTrust
+            return { user in trust?.trust(of: user).isVerified ?? false }
+        }
+        return feed
+    }
+
     /// The sheet's content for `facts`, with the room's photo once it arrived.
     private func sheetContent(of room: RoomId, facts: DetailsRoomFacts, members: DetailsMembersContent?, settings: Bool, in session: AccountSession)
         -> DetailsSheetContent
@@ -410,7 +502,7 @@ extension MainWindowController {
         let key = session.surface.key
         return DetailsSwitches(
             readReceipts: parts.conversations.value(.readReceipts, of: room, account: key) ?? facts.accountSendsReceipts,
-            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true)
+            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true, activityOffered: parts.conversationActivityOffered)
     }
 
     /// What the Members tab reads besides the members, from `facts`.
@@ -518,6 +610,7 @@ extension MainWindowController {
         let rulesBefore = details.facts?.capabilities
         let earlierBefore = details.facts?.earlier
         details.facts = facts
+        activityLinesChanged(facts, of: room)
         if facts.earlier != nil, facts.earlier != earlierBefore, details.sheet != nil {
             readEarlierOffer(of: room, in: session)
         }
@@ -537,7 +630,7 @@ extension MainWindowController {
         if details.panel != nil, let photo = facts.peer?.avatar {
             requestProfilePhoto(photo, in: session)
         }
-        details.encryptionPage?.show(DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current))
+        details.encryptionPage?.show(DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current, unverifiedPeople: unverifiedPeopleCount))
     }
 
     /// Draws the open sheet or panel again from the facts last read: after a commit, a photo, or a switch turned here. A
@@ -619,6 +712,7 @@ extension MainWindowController {
         details.sheet = nil
         details.sheetWindow = nil
         details.feed = nil
+        details.membersFilter = nil
         if details.panel != nil {
             details.panel = nil
             sideCard.slots.clear(.header)
@@ -626,6 +720,7 @@ extension MainWindowController {
             split.showRightCard(false)
         }
         endDetails()
+        closePromptsOfAnotherConversation()
     }
 
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
@@ -741,7 +836,9 @@ extension MainWindowController {
                     directness: directness, accountSendsReceipts: try LedgerPreferences.read(in: snapshot).receipts == .publicReceipt,
                     keySharing: DetailsKeySharingState(try SharingPolicyStore.settings(of: room, in: snapshot)),
                     ignored: Set(try IgnoredUsersReading.list(in: snapshot)),
-                    earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room)
+                    earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room,
+                    activity: ConversationChoicesShown(
+                        settings: try ActivityLineChoices.settings(in: snapshot), conversation: try ActivityLineChoices.conversation(room, in: snapshot)))
             }.value
         } catch {
             Log.ui.error("a conversation's details could not be read: \(cases: error)")
@@ -825,6 +922,8 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
     /// The conversation this one replaced (its `m.room.create` names it as `predecessor`), when it continues an earlier
     /// one: the About tab says so and offers Go to Earlier Conversation.
     package let earlier: RoomId?
+    /// Which activity lines the conversation shows: Settings' choices and the conversation's overrides (DESIGN 3.8.8.5).
+    package let activity: ConversationChoicesShown
 
     /// Facts as read.
     package init(
@@ -832,9 +931,10 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
         isSpace: Bool, membership: DetailsMembership,
         joinedCount: Int, favourite: Bool = false, notifications: RoomNotificationState? = nil, avatar: MxcUri? = nil, peer: DetailsPeer? = nil,
         name: RoomDisplayName? = nil, directness: Directness? = nil, accountSendsReceipts: Bool = true, keySharing: DetailsKeySharingState = .standard,
-        ignored: Set<UserId> = [], earlier: RoomId? = nil
+        ignored: Set<UserId> = [], earlier: RoomId? = nil, activity: ConversationChoicesShown = .standard
     ) {
         self.earlier = earlier
+        self.activity = activity
         self.topic = topic
         self.topicEmphasis = topicEmphasis
         self.alias = alias
@@ -917,11 +1017,14 @@ nonisolated package struct DetailsSwitches: Sendable, Equatable {
     package let readReceipts: Bool
     /// Show Joins and Leaves.
     package let joinsAndLeaves: Bool
+    /// Whether the window offers the Activity row (`InterfaceParts.activityLinesOffered`).
+    package let activityOffered: Bool
 
     /// Switches of these values.
-    package init(readReceipts: Bool, joinsAndLeaves: Bool) {
+    package init(readReceipts: Bool, joinsAndLeaves: Bool, activityOffered: Bool = false) {
         self.readReceipts = readReceipts
         self.joinsAndLeaves = joinsAndLeaves
+        self.activityOffered = activityOffered
     }
 }
 
@@ -1250,8 +1353,12 @@ package enum DetailsPlan {
         if joined, account.availability(of: .receiptsAndTyping) == .offered {
             preferences.append(.toggle(title: L10n.detailsSendReadReceipts(), isOn: switches.readReceipts, toggle: .readReceipts))
         }
-        preferences.append(.toggle(title: L10n.detailsShowJoinsAndLeaves(), isOn: switches.joinsAndLeaves, toggle: .showJoinsAndLeaves))
-        cards.append(DetailsCard(rows: preferences))
+        if let activity = activityRow(facts, account: account, offered: switches.activityOffered) {
+            preferences.append(activity)
+        }
+        if !preferences.isEmpty {
+            cards.append(DetailsCard(rows: preferences))
+        }
         if reportsRooms(account) {
             cards.append(DetailsCard(rows: [.action(title: L10n.detailsReportConversation(), symbol: nil, isDestructive: false, command: .reportConversation)]))
         }
@@ -1318,6 +1425,16 @@ package enum DetailsPlan {
         return rows
     }
 
+    /// The Activity row (DESIGN 3.8.8.5): in a conversation with a message list, joined or held, for an account whose
+    /// data can keep the choices (never a guest's), in a window that offers the choices (`offered`); its value says
+    /// whether the conversation follows Settings.
+    static func activityRow(_ facts: DetailsRoomFacts, account: AccountCapabilities, offered: Bool) -> DetailsRow? {
+        guard offered, !facts.isSpace, facts.membership != .other, account.availability(of: .chooseActivityLines) == .offered else {
+            return nil
+        }
+        return .disclosure(DetailsDisclosureRow(title: L10n.detailsActivity(), value: facts.activity.rowValue, command: .activityLines))
+    }
+
     /// The Encryption row (3.13.15): a static "Not encrypted" row, or the "Encrypted" disclosure with the shared-history
     /// subtitle; nothing while the encryption is not settled.
     static func encryptionRow(_ encryption: DetailsEncryption) -> DetailsRow? {
@@ -1368,6 +1485,9 @@ package enum DetailsPlan {
         if joined, account.availability(of: .receiptsAndTyping) == .offered {
             conversationRows.append(.toggle(title: L10n.detailsSendReadReceipts(), isOn: switches.readReceipts, toggle: .readReceipts))
         }
+        if let activity = activityRow(facts, account: account, offered: switches.activityOffered) {
+            conversationRows.append(activity)
+        }
         if let encryption = encryptionRow(facts.encryption) {
             conversationRows.append(encryption)
         }
@@ -1387,18 +1507,24 @@ package enum DetailsPlan {
         }
         buttons.append(.overflow)
         return ProfileContent(
-            context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer.rawValue), name: name,
+            context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer), name: name,
             userID: peer.rawValue, isVerified: trust.isVerified, presence: presence, status: status, localTime: localTime, buttons: buttons, cards: cards)
     }
 
     /// The person rows every profile of another person holds: Verify… while the account has not verified them, the
-    /// static Verified row with the seal once it has (no second verification is offered), and Shared Conversations.
-    static func personCards(name: String, account: AccountCapabilities, trust: PersonTrust = .unverified) -> [DetailsCard] {
+    /// static Verified row with the seal once it has (no second verification is offered), a row saying how many of their
+    /// devices their server lists wrongly when it lists any (EI 1.14; nothing to press), and Shared Conversations.
+    package static func personCards(name: String, account: AccountCapabilities, trust: PersonTrust = .unverified) -> [DetailsCard] {
         var rows: [DetailsRow] = []
         if trust.isVerified {
             rows.append(.staticValue(symbol: .checkmarkSealFill, title: L10n.detailsVerified(), value: nil))
         } else if account.availability(of: .verifyOtherDevice) == .offered {
             rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+        }
+        if trust.wronglyListed > 0 {
+            // No control beside it: nothing the user does changes a device the server lists wrongly (EI 1.14).
+            let words = trust.wronglyListed == 1 ? L10n.detailsWronglyListedOne() : L10n.detailsWronglyListedMany(count: trust.wronglyListed)
+            rows.append(.staticValue(symbol: .exclamationmarkShield, title: words, value: nil))
         }
         if account.availability(of: .mutualRooms) != .needsFullAccount {
             rows.append(.disclosure(DetailsDisclosureRow(title: L10n.detailsSharedConversations(), command: .sharedConversations)))
@@ -1415,14 +1541,14 @@ package enum DetailsPlan {
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
-            context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user.rawValue), name: name, userID: user.rawValue,
+            context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user), name: name, userID: user.rawValue,
             isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
             buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow], cards: isOwn ? [] : personCards(name: name, account: account, trust: trust))
     }
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the
     /// account is joined, "Send message keys to:" with the effect of the policy chosen; nothing for another.
-    package static func encryptionCards(facts: DetailsRoomFacts, account: AccountCapabilities) -> [DetailsCard] {
+    package static func encryptionCards(facts: DetailsRoomFacts, account: AccountCapabilities, unverifiedPeople: Int = 0) -> [DetailsCard] {
         guard case .encrypted(let shared) = facts.encryption else {
             return []
         }
@@ -1442,6 +1568,12 @@ package enum DetailsPlan {
                 .choice(DetailsChoiceRow(title: L10n.detailsSendKeysTo(), items: items, chosen: chosen, separatorAfter: 0)), .note(keySharingEffect(sharing.effective)),
                 .note(L10n.detailsKeysWidening()),
             ]))
+        // Who has devices they have not verified, said once here in a conversation of any size, the way to them in the
+        // Members tab (DESIGN 3.11.8): above ten people the composer says nothing of them.
+        if unverifiedPeople > 0 {
+            let title = unverifiedPeople == 1 ? L10n.detailsUnverifiedPeopleOne() : L10n.detailsUnverifiedPeople(count: unverifiedPeople)
+            cards.append(DetailsCard(rows: [.disclosure(DetailsDisclosureRow(title: title, command: .showUnverifiedPeople))]))
+        }
         return cards
     }
 
@@ -1466,8 +1598,11 @@ package enum DetailsPlan {
     }
 
     /// The Add Conversations page of a space: one row per conversation it offers, each placing that conversation in the
-    /// space; a line when there is none left.
-    package static func addConversationsCards(_ entries: [DetailsConversationEntry]) -> [DetailsCard] {
+    /// space; a line when there is none left, and another when the conversations could not be read (`nil`).
+    package static func addConversationsCards(_ entries: [DetailsConversationEntry]?) -> [DetailsCard] {
+        guard let entries else {
+            return [DetailsCard(rows: [.note(L10n.detailsAddConversationsUnreadable())])]
+        }
         guard !entries.isEmpty else {
             return [DetailsCard(rows: [.note(L10n.detailsAddConversationsNone())])]
         }

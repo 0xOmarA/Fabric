@@ -5,7 +5,7 @@ package import FabricStore
 package import FabricWork
 internal import os
 
-/// Outgoing `m.secret.request`s of self-verification (EI 1.24 step 2, C68; spec "Sharing" of `secrets.md`).
+/// Outgoing `m.secret.request`s for cross-signing and backup keys (EI 1.24 step 2, C68; spec "Sharing" of `secrets.md`).
 ///
 /// One `secret_request` row per secret name, upserted with a fresh request ID each time, in its own statement:
 /// a failure of one request can never roll back the verification result, which lives in another row
@@ -33,27 +33,37 @@ package struct SecretRequests: Sendable {
     package func request(_ names: [SecretName], from target: DeviceId, after previous: [IntentID] = [], in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        let outbox = ToDeviceOutbox(creator: creator)
         let dependencies = previous.map { IntentDependency(target: $0, kind: .mustAttemptFirst) }
         for name in names {
-            let requestID = TransactionId.generate().rawValue
-            let content = SecretRequestContent(
-                action: .request, requestingDeviceId: device.device, requestId: requestID, name: name)
-            let intents = try outbox.sendPlaintext(
-                type: try Self.eventType("m.secret.request"),
-                messages: [PlaintextToDevice(user: device.user, target: .device(target), content: content.jsonValue())],
-                dependencies: dependencies, in: &txn)
-            try txn.execute(
-                SecretRequestUpsert.upsert,
-                Parameters(name.wireValue, requestID, RequestState.sent, [target].jsonValue().encoded(), intents.first?.bytes),
-                effect: .bookkeeping)
+            try request(name, id: TransactionId.generate().rawValue, from: target, dependencies: dependencies, in: &txn)
         }
-        Log.verification.info("secret requests sent: \(names.count, privacy: .public)")
+        Log.verification.info("cross-signing secret requests queued: \(names.count, privacy: .public)")
+    }
+
+    /// Records the request and queues the addressed message together.
+    func request(_ name: SecretName, id: String, from target: DeviceId, dependencies: [IntentDependency], in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let content = SecretRequestContent(action: .request, requestingDeviceId: device.device, requestId: id, name: name)
+        let intents = try ToDeviceOutbox(creator: creator).sendPlaintext(
+            type: try Self.eventType("m.secret.request"),
+            messages: [PlaintextToDevice(user: device.user, target: .device(target), content: content.jsonValue())],
+            dependencies: dependencies, in: &txn)
+        try txn.execute(
+            SecretRequestUpsert.upsert, Parameters(name.wireValue, id, RequestState.sent, [target].jsonValue().encoded(), intents.first?.bytes),
+            effect: .bookkeeping)
+    }
+
+    /// Closes the backup attempt. Its request ID will no longer admit a send or reply.
+    package static func retireBackupRequest(in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(SecretRequestRetire.backup, SecretName.megolmBackupV1.wireValue, effect: .bookkeeping)
     }
 
     /// The outstanding request with `requestID`, if this device sent it and no secret answered it yet.
-    package static func outstanding(_ requestID: String, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OutstandingLookup {
-        guard let row = try txn.query(SecretRequestRead.byRequest, requestID).first, row.state == .sent else {
+    package static func outstanding<Source: CryptoStateSource & ~Copyable>(
+        _ requestID: String, in source: borrowing Source
+    ) throws(StoreFailure) -> OutstandingLookup {
+        guard let row = try source.query(SecretRequestRead.byRequest, requestID).first, row.state == .sent else {
             return .confirmedAbsent
         }
         return .found(row)
@@ -63,7 +73,7 @@ package struct SecretRequests: Sendable {
     package func fulfilled(_ request: OutstandingSecretRequest, answeredBy answerer: DeviceId, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(SecretRequestFulfil.fulfil, request.name.wireValue, effect: .bookkeeping)
+        try Self.markFulfilled(request, in: &txn)
         let others = request.targets.filter { $0 != answerer }
         guard !others.isEmpty else {
             return
@@ -72,6 +82,11 @@ package struct SecretRequests: Sendable {
         try ToDeviceOutbox(creator: creator).sendPlaintext(
             type: try Self.eventType("m.secret.request"),
             messages: others.map { PlaintextToDevice(user: device.user, target: .device($0), content: content.jsonValue()) }, in: &txn)
+    }
+
+    /// Marks the request fulfilled without sending cancellations, for an attempt with just one recipient.
+    static func markFulfilled(_ request: OutstandingSecretRequest, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(SecretRequestFulfil.fulfil, request.name.wireValue, effect: .bookkeeping)
     }
 
     /// The event type `name`.
@@ -163,6 +178,22 @@ private enum SecretRequestFulfil: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE secret_request SET state = 3, intent_id = NULL WHERE secret_name = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+
+/// Closes an unanswered backup request.
+private enum SecretRequestRetire: StoreStatement {
+    /// The update.
+    case backup
+
+    /// The backup secret name.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE secret_request SET state = 4, intent_id = NULL WHERE secret_name = ? AND state = 2" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

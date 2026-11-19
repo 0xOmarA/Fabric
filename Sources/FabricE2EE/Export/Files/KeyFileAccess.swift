@@ -3,9 +3,12 @@ package import Foundation
 /// The file the user chose for a key export or import (EI 1.31), written and read in bounded pieces so memory
 /// stays one piece whatever the file's size.
 ///
-/// The writer creates the file (replacing one the save panel confirmed) and appends; the reader reads forward
-/// from the start, and can start over for the second pass of an import. Every failure is typed, so a job reports
-/// it to the user instead of guessing.
+/// The writer appends to a hidden file of its own beside the destination (`partialFile(of:)`) and, once the file is
+/// complete, puts it in the destination's place in one step (`replaceItemAt`): a file the save panel confirmed
+/// replacing stays whole until then, and a kill, a quit, a full disk or a failed page leaves it as it was (a failure
+/// deletes the hidden file; a kill leaves it, and the next export to the same place starts it over). The
+/// reader reads forward from the start, and can start over for the second pass of an import. Every failure is typed,
+/// so a job reports it to the user instead of guessing.
 ///
 /// ```swift
 /// let output = try KeyFileWriter(creating: url)
@@ -15,17 +18,30 @@ package import Foundation
 package final class KeyFileWriter: Sendable {
     /// The open file.
     private let handle: FileHandle
+    /// Where the bytes go until the file is complete.
+    private let partial: URL
+    /// The file the user chose.
+    private let destination: URL
 
-    /// Creates (or truncates) the file at `url` for writing.
+    /// A writer whose file becomes the file at `url` when it is closed; nothing at `url` changes before.
     package init(creating url: URL) throws(KeyFileError) {
-        guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) else {
+        let manager = FileManager.default
+        partial = Self.partialFile(of: url)
+        destination = url
+        guard manager.createFile(atPath: partial.path(percentEncoded: false), contents: nil, attributes: [.posixPermissions: 0o600]) else {
             throw .unwritable
         }
         do {
-            handle = try FileHandle(forWritingTo: url)
+            handle = try FileHandle(forWritingTo: partial)
         } catch {
+            try? manager.removeItem(at: partial)
             throw .unwritable
         }
+    }
+
+    /// The hidden file an export to `destination` writes until it is complete: `.<name>.fabric-partial` in the same folder.
+    package static func partialFile(of destination: URL) -> URL {
+        destination.deletingLastPathComponent().appending(path: ".\(destination.lastPathComponent).fabric-partial", directoryHint: .notDirectory)
     }
 
     /// Appends `bytes`.
@@ -40,14 +56,33 @@ package final class KeyFileWriter: Sendable {
         }
     }
 
-    /// Flushes and closes the file.
+    /// Flushes and closes the file, then puts it in the destination's place in one step; a failure deletes the file and
+    /// leaves the destination as it was.
     package func close() throws(KeyFileError) {
         do {
             try handle.synchronize()
             try handle.close()
         } catch {
+            discard()
             throw .writeFailed
         }
+        let manager = FileManager.default
+        do {
+            if manager.fileExists(atPath: destination.path(percentEncoded: false)) {
+                _ = try manager.replaceItemAt(destination, withItemAt: partial)
+            } else {
+                try manager.moveItem(at: partial, to: destination)
+            }
+        } catch {
+            discard()
+            throw .writeFailed
+        }
+    }
+
+    /// Gives the file up (a page failed): it is deleted, and the destination keeps what it had.
+    package func discard() {
+        try? handle.close()
+        try? FileManager.default.removeItem(at: partial)
     }
 }
 
