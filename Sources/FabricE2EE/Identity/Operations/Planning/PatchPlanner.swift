@@ -198,8 +198,8 @@ enum PatchPlanner {
     }
 
     /// The patch with the backup key's expectations: a `m.megolm_backup.v1` patch planned after `carryDecision` writes only
-    /// while every entry that check read, and every key ID it touches, holds what the check read, or, under the target,
-    /// a copy this operation planned. Any other patch, every patch before the check, and one planned with its own
+    /// while every entry that check read, and every key ID it touches, holds what the check read or what this operation's
+    /// own planned patches leave there. Any other patch, every patch before the check, and one planned with its own
     /// expectations (`ownStaleCopy`) are unchanged.
     private static func guarded(_ patch: SecretStoragePatch, for payload: IdentityOperationPayload) -> SecretStoragePatch {
         guard case .secret(.megolmBackupV1, let change) = patch, change.expected.isEmpty, let seen = payload.facts.backupSeen else {
@@ -209,12 +209,15 @@ enum PatchPlanner {
         if let added = change.addition?.keyId {
             ids.insert(added)
         }
-        let target = payload.facts.target
+        // Under each key ID: what the check read, or what this operation's own planned patches leave there (no entry where
+        // one removes it, a copy one adds). Only another device's write differs from all of them; this operation's own
+        // earlier phases never fail its later patches.
         let expectations = ids.map { id -> SecretEntryExpectation in
             var acceptable: [JSONValue?] = [seen[id]]
-            if id == target {
-                acceptable += ownCopies(under: id, in: payload.facts).map { .object($0) }
+            if ownRemovals(of: id, in: payload.facts) {
+                acceptable.append(Optional<JSONValue>.none)
             }
+            acceptable += ownCopies(under: id, in: payload.facts).map { .object($0) }
             return SecretEntryExpectation(keyId: id, acceptable: acceptable)
         }
         return .secret(.megolmBackupV1, change.expecting(expectations))
@@ -224,6 +227,16 @@ enum PatchPlanner {
     private static func sameEntry(_ left: JSONObject, _ right: JSONObject) -> Bool {
         let members = { (object: JSONObject) in Dictionary(object.members.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last }) }
         return members(left) == members(right)
+    }
+
+    /// Whether a backup-key patch this operation planned removes the entry under `id`.
+    private static func ownRemovals(of id: SecretStorageKeyId, in facts: OperationFacts) -> Bool {
+        facts.planned.contains { patch in
+            guard case .secret(.megolmBackupV1, let change) = patch else {
+                return false
+            }
+            return change.removals.contains(id)
+        }
     }
 
     /// The backup-key copies this operation planned under `id`, in planning order.

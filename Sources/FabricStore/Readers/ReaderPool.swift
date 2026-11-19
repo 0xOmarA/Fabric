@@ -36,6 +36,11 @@ package struct ReaderPool: Sendable {
         self.readers = readers
     }
 
+    /// How many reader connections the pool holds.
+    package var connections: Int {
+        readers.count
+    }
+
     /// Runs body on one snapshot; returns the value with the version it reflects.
     package func read<Value: Sendable>(
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value

@@ -44,6 +44,9 @@ nonisolated struct LatestMessageReader {
         else {
             return .ordinary
         }
+        if row.refusedEdit {
+            return .refused
+        }
         let senderNid: UserNid
         do {
             senderNid = try UserNid(row.sender)
@@ -77,12 +80,6 @@ nonisolated struct LatestMessageReader {
             if try clear.marks(reference.nid, type: row.type, stateKey: .absent, relation: .none, in: snapshot) {
                 return .notEncrypted
             }
-        }
-        if case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot),
-            case .edited(let edit) = effective.edit, case .interned(let edited) = try snapshot.lookup(edit),
-            case .undecryptable = try DecryptedPayloadReader().read(edited.nid, in: snapshot)
-        {
-            return .refused
         }
         return .ordinary
     }
@@ -154,15 +151,27 @@ nonisolated enum LatestSenderQuery: StoreQuery {
 
     /// The event.
     typealias Bindings = EventNid
-    /// The sender's integer, the type, and a clear message's `msgtype` and `to` (a verification request's).
+    /// Sender, type, verification request fields, and whether the stored preview includes a refused edit.
     typealias Row = LatestSenderRow
 
-    /// The SQL; by primary key. The `msgtype` and `to` come along so a verification request in the clear is told without
-    /// a statement more per room (the first frame runs this one per room on its page).
+    /// The latest event and the trust of its effective edit, in the same statement. The edit pointer and
+    /// decryption are primary-key probes. A legacy `owner` in sender evidence records a session-owner mismatch.
+    /// Pin state 4 is `verifiedThenChanged`. Provenance 2 is this Mac's own outbound session.
     var sql: StaticString {
         """
-        SELECT sender_nid, type, json_extract(CAST(raw AS TEXT), '$.content.msgtype'), json_extract(CAST(raw AS TEXT), '$.content.to') \
-        FROM event WHERE event_nid = ?1
+        SELECT e.sender_nid, e.type, json_extract(CAST(e.raw AS TEXT), '$.content.msgtype'),
+               json_extract(CAST(e.raw AS TEXT), '$.content.to'),
+               EXISTS (
+                 SELECT 1 FROM event_effective AS f
+                 LEFT JOIN decrypted_event AS d ON d.event_nid = f.edit_nid
+                 LEFT JOIN inbound_megolm AS m ON m.session_id = d.session_id
+                 LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
+                 WHERE f.event_nid = e.event_nid AND f.edit_nid IS NOT NULL
+                   AND (json_extract(CAST(d.sender_evidence AS TEXT), '$.owner') IS NOT NULL
+                        OR (m.provenance <> 2 AND p.state = 4)
+                        OR (d.event_nid IS NULL AND EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.event_nid = f.edit_nid)))
+               )
+        FROM event AS e WHERE e.event_nid = ?1
         """
     }
     /// `sync`.
@@ -196,12 +205,16 @@ nonisolated struct LatestSenderRow: SQLRowDecodable {
     /// The clear content's `to`, if it has a text one.
     let to: String?
 
-    /// Decodes `sender_nid, type, msgtype, to`.
+    /// Whether the preview's confirmed edit is unsafe to display.
+    let refusedEdit: Bool
+
+    /// Decodes the latest event fields and the edit refusal flag.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         sender = try row.int64(0)
         type = try row.text(1)
         msgtype = try row.optionalText(2)
         to = try row.optionalText(3)
+        refusedEdit = try row.int64(4) != 0
     }
 }
 

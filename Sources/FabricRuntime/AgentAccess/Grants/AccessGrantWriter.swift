@@ -42,8 +42,9 @@ package enum RequestAnswer: Sendable, Hashable {
 /// Every grant write runs the anchor's order: for each account whose set changes it stages the MAC of the new set as
 /// `next`, then writes the rows in one transaction that moves the module generation by compare-and-set from the one
 /// the new set was computed at, then promotes `next` to `current` (an account whose set became empty loses its
-/// entry). A crash between the steps leaves the rows equal to `next` or `current`, both accepted. Every write posts
-/// `agentAccessChanged`.
+/// entry). A crash between the steps leaves the rows equal to `next` or `current`, both accepted. A crash after the rows
+/// and before the promotion leaves `next` as the only MAC the rows match, so `repairAnchor()` promotes it at launch and
+/// before every write stages another `next` over it (C-18). Every write posts `agentAccessChanged`.
 ///
 /// ```swift
 /// let writer = AccessGrantWriter(registry: registry, anchor: anchor, sealing: custodian, signals: signals)
@@ -238,6 +239,7 @@ package actor AccessGrantWriter: StepAnswerRecording {
         let id = ControlRequestID.random()
         for _ in 0..<Self.attempts {
             let snapshot = try await snapshot()
+            _ = try await repairAnchor(against: snapshot)
             for account in Set(snapshot.grants.map(\.account)) {
                 try await stage([], for: account)
             }
@@ -292,6 +294,56 @@ package actor AccessGrantWriter: StepAnswerRecording {
         return sealed
     }
 
+    /// Finishes the promotion a kill interrupted (agent access 4.3; C-18): every account whose anchor entry has a `next`
+    /// that its stored grant rows match gets `next` promoted to `current`, or its entry removed when it has no row, so the
+    /// rows match `current` again and the next write may stage over `next`. Runs at every launch and before each write
+    /// stages. An account whose key cannot be read now is left for the next run; a registry with no grant row has nothing
+    /// to keep and reads no anchor. The accounts repaired, sorted.
+    @discardableResult
+    package func repairAnchor() async throws(GrantWriteFailure) -> [AccountKey] {
+        try await repairAnchor(against: try await snapshot())
+    }
+
+    /// `repairAnchor()` against the rows of `snapshot`.
+    private func repairAnchor(against snapshot: AccessRegistrySnapshot) async throws(GrantWriteFailure) -> [AccountKey] {
+        guard !snapshot.grants.isEmpty else {
+            return []
+        }
+        let contents: GrantAnchorContents
+        do {
+            contents = try await anchor.contents()
+        } catch {
+            throw .anchor(error)
+        }
+        guard case .present(let entries) = contents else {
+            return []
+        }
+        var repaired: [AccountKey] = []
+        for (account, entry) in entries {
+            guard let next = entry.next else {
+                continue
+            }
+            let rows = snapshot.grants.filter { $0.account == account }
+            guard let mac = try? GrantSetDigest.mac(of: rows, keys: AccessKeyring(account: account, source: sealing)), mac == next else {
+                continue
+            }
+            do {
+                if rows.isEmpty {
+                    try await anchor.remove(account)
+                } else {
+                    try await anchor.promote(account)
+                }
+            } catch {
+                throw .anchor(error)
+            }
+            repaired.append(account)
+        }
+        if !repaired.isEmpty {
+            Log.agentAccess.notice("an interrupted grant write was finished for \(repaired.count, privacy: .public) account(s)")
+        }
+        return repaired.sorted { $0.rawValue < $1.rawValue }
+    }
+
     /// One anchored rewrite of `client`'s grants to `replacing` (empty to delete them): stage, write, promote. With
     /// `undecidedOnly`, every attempt first checks that the snapshot it writes against holds no decision of `client`.
     private func rewrite(
@@ -310,12 +362,14 @@ package actor AccessGrantWriter: StepAnswerRecording {
         throw .contended
     }
 
-    /// One attempt of an anchored rewrite against `snapshot`: stage, write expecting its generation, promote. Whether it
-    /// was written; `false` when the generation moved, so the caller reads again.
+    /// One attempt of an anchored rewrite against `snapshot`: an interrupted promotion finished first, then stage, write
+    /// expecting its generation, promote. Whether it was written; `false` when the generation moved, so the caller reads
+    /// again.
     private func attempt(
         on snapshot: AccessRegistrySnapshot, dropping client: ClientKey, replacing grants: [AccountKey: GrantBody],
         write: @Sendable (Int64) async throws(StoreFailure) -> ModuleWrite
     ) async throws(GrantWriteFailure) -> Bool {
+        _ = try await repairAnchor(against: snapshot)
         let next = snapshot.generation + 1
         let kept = snapshot.grants.filter { $0.client != client }
         let replaced = grants.keys.map { StoredGrantRow(client: client, account: $0, generation: next, body: []) }

@@ -480,6 +480,48 @@ package final class AccountSession {
         }
     }
 
+    /// The messages whose media the window shows besides `viewing`'s windows (its media viewer and its Quick Look series),
+    /// which the window sets.
+    package var shownMediaElsewhere: @MainActor () -> [EventId] = { [] }
+    /// Takes the media of the deleted messages among `shownMediaElsewhere` off the window, which the window sets.
+    package var mediaDeleted: @MainActor (Set<EventId>) -> Void = { _ in }
+
+    /// Takes a deleted message's media off the screen (DC 8.7; the owner's order of 2026-11-17: whoever deleted a picture
+    /// for everyone does not leave it on other people's screens for as long as a window stays open). At every committed
+    /// redaction the messages whose media a viewer shows are read again, and those the store now holds deleted leave: the
+    /// Quick Look and player windows showing them close, each deleting its decrypted copy, and the window's media viewer
+    /// drops their pictures, showing the next or closing when none is left (`mediaDeleted`).
+    private func followDeletedMedia() {
+        let subscription = surface.feed.subscribe([.redactions])
+        let readers = surface.readers
+        tasks.spawn { [weak self] in
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.removeDeletedMedia(readers)
+            }
+        }
+    }
+
+    /// Reads which shown messages were deleted and takes their media off the screen.
+    private func removeDeletedMedia(_ readers: ReaderPool) async {
+        let shown = viewing.shownEvents + shownMediaElsewhere()
+        guard !shown.isEmpty else {
+            return
+        }
+        let deleted: Set<EventId>
+        do {
+            deleted = try await readers.read { snapshot throws(StoreFailure) in try RedactedMedia.deleted(among: shown, in: snapshot) }.value
+        } catch {
+            Log.ui.error("the deleted media on screen could not be read: \(cases: error)")
+            return
+        }
+        guard !deleted.isEmpty else {
+            return
+        }
+        viewing.close(showing: deleted)
+        mediaDeleted(deleted)
+    }
+
     /// The new conversations held for want of a connection, as the list's top shows them (DESIGN 3.12.3), oldest first.
     private(set) var heldConversations: [HeldConversation] = []
 
@@ -523,7 +565,10 @@ package final class AccountSession {
             return
         }
         heldConversations = read.map { line in line.held }
-        list.showHeld(read.map { line in ListFormatter.localizedString(byJoining: line.names) })
+        list.showHeld(
+            read.map { line in
+                if let room = line.held.room { .room(name: room) } else { .message(names: ListFormatter.localizedString(byJoining: line.names)) }
+            })
     }
 
     /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;
@@ -585,6 +630,7 @@ package final class AccountSession {
         serverNotices.start()
         receiptChoice.start()
         followHeldConversations()
+        followDeletedMedia()
         carryActivityLines()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
@@ -944,7 +990,8 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     packs: surface.imagePacks, locale: services.locale),
-                time: surface.time, presentation: services.presentation, attention: services.attention))
+                time: surface.time, presentation: services.presentation, attention: services.attention,
+                sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)
@@ -1042,7 +1089,8 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     packs: surface.imagePacks, locale: services.locale),
-                time: surface.time, presentation: services.presentation, attention: services.attention))
+                time: surface.time, presentation: services.presentation, attention: services.attention,
+                sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)
