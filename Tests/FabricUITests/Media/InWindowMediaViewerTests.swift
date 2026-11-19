@@ -10,7 +10,9 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricAPI
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 @testable import FabricPresentation
 
@@ -315,7 +317,263 @@ struct InWindowMediaViewerTests {
         #expect(picture.hasPrefix("picture-1.png") && picture.contains(L10n.mediaViewerPosition(position: 2, count: 2)))
     }
 
+    // MARK: Animated pictures
+
+    /// An animated picture plays when its original arrives; with Reduce Motion it shows its first frame and Play, and
+    /// Play plays it once; a still picture never shows Play.
+    @Test func reduceMotionKeepsAnAnimatedPictureStillUntilPlay() async throws {
+        // Arrange
+        let stage = try Stage()
+        var results: [String: (animates: Bool, play: Bool)] = [:]
+
+        // Act
+        for (name, reduced, animated) in [("full", false, true), ("reduced", true, true), ("still", true, false)] {
+            let source = ScriptedViewerSource(preview: nil)
+            source.reducesMotion = reduced
+            let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+            let arrivals = Self.arrivals(of: viewer)
+            await source.asked.until(1)
+            source.answer(.success(animated ? try Self.gif() : try Self.file(png: 40)))
+            await arrivals.until(1)
+            results[name] = (viewer.view.picture.imageView.animates, !viewer.view.playButton.isHidden)
+            if name == "reduced" {
+                viewer.view.playButton.performClick(nil)
+                let rep = viewer.view.picture.imageView.image?.representations.first as? NSBitmapImageRep
+                results["played"] = (viewer.view.picture.imageView.animates && rep?.value(forProperty: .loopCount) as? Int == 1,
+                                     !viewer.view.playButton.isHidden)
+            }
+            viewer.close()
+        }
+
+        // Assert
+        #expect(results["full"].map { $0.animates && !$0.play } == true)
+        #expect(results["reduced"].map { !$0.animates && $0.play } == true)
+        #expect(results["played"].map { $0.animates && !$0.play } == true)
+        #expect(results["still"].map { !$0.play } == true)
+    }
+
+    // MARK: VoiceOver
+
+    /// Opening moves VoiceOver to the picture; VoiceOver reaches zoom and paging through the picture's custom actions,
+    /// each offered only while it can act, and hears the place: "2 of 3" on opening, the file name and the place on a new page; nothing is announced while
+    /// VoiceOver does not run (C71, DESIGN.md 3.32.6).
+    @Test func thePictureOffersZoomAndPagingToVoiceOverAndAnnouncesItsPlace() async throws {
+        // Arrange
+        let stage = try Stage()
+        let poster = RecordingPoster()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let sequence = try Self.sequence([.image, .image, .image], index: 1, size: CGSize(width: 4000, height: 3000))
+
+        // Act
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source, poster: poster, screenReader: RunningScreenReader()))
+        viewer.view.layoutSubtreeIfNeeded()
+        let movedTo = poster.screenReaderMoves.map { $0 as? NSView }
+        let fitted = Self.actionNames(of: viewer)
+        try await Self.perform(L10n.mediaViewerZoomIn(), on: viewer)
+        let zoomed = Self.actionNames(of: viewer)
+        try await Self.perform(L10n.mediaViewerNext(), on: viewer)
+        viewer.view.layoutSubtreeIfNeeded()
+        let last = Self.actionNames(of: viewer)
+        let announced = poster.announcements
+        viewer.close()
+        let quiet = RecordingPoster()
+        let unheard = try #require(MediaViewer.show(sequence, in: stage.window, source: source, poster: quiet, screenReader: QuietScreenReader()))
+        unheard.perform(.next)
+        unheard.close()
+
+        // Assert
+        #expect(fitted == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
+        #expect(zoomed == [L10n.mediaViewerZoomIn(), L10n.mediaViewerZoomOut(), L10n.mediaViewerActualSize(), L10n.mediaViewerZoomToFit(),
+                           L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
+        #expect(last == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerPrevious()], "the newest picture has no Next")
+        #expect(announced == [L10n.mediaViewerPosition(position: 2, count: 3), "picture-2.png, " + L10n.mediaViewerPosition(position: 3, count: 3)])
+        #expect(quiet.announcements.isEmpty, "nothing is announced while VoiceOver does not run")
+        #expect(movedTo.count == 1 && movedTo.first.flatMap { $0 } === viewer.view.picture.imageView, "opening moves VoiceOver to the picture")
+    }
+
+    /// The names of the shown picture's custom actions.
+    static func actionNames(of viewer: MediaViewer) -> [String] {
+        (viewer.view.picture.imageView.cell?.accessibilityCustomActions() ?? []).map(\.name)
+    }
+
+    /// Performs the picture's custom action `name` as VoiceOver does, and lets it act after the call is answered.
+    static func perform(_ name: String, on viewer: MediaViewer) async throws {
+        let action = try #require((viewer.view.picture.imageView.cell?.accessibilityCustomActions() ?? []).first { $0.name == name }, "no \(name)")
+        #expect(action.handler?() == true)
+        await Task.yield()
+    }
+
+    // MARK: Motion
+
+    /// The viewer fades in over the window's content, a page crossfades the viewer, the original replaces the preview
+    /// in a crossfade of the picture, and closing fades the window's content, each through the viewer's fader; under
+    /// Reduce Motion nothing fades (C71, the lead, 2026-11-17). The fades are recorded, not read back from Core
+    /// Animation, which finishes an animation of a window that never shows at the next commit.
+    @Test func theViewerFadesUnlessReduceMotion() async throws {
+        // Arrange
+        let stage = try Stage()
+        let content = try #require(stage.window.contentView)
+        var seen: [Bool: [String]] = [:]
+
+        // Act
+        for reduced in [false, true] {
+            let source = ScriptedViewerSource(preview: InWindowMediaViewerTests.image(side: 40))
+            source.reducesMotion = reduced
+            let fader = RecordingFader()
+            let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source, fader: fader))
+            let names: [ObjectIdentifier: String] = [
+                ObjectIdentifier(content): "content", ObjectIdentifier(viewer.view): "viewer", ObjectIdentifier(viewer.view.picture.imageView): "picture",
+            ]
+            let arrivals = Self.arrivals(of: viewer)
+            await source.asked.until(1)
+            source.answer(.success(try Self.file(png: 40)))
+            await arrivals.until(1)
+            viewer.perform(.next)
+            viewer.perform(.next)
+            viewer.close()
+            seen[reduced] = fader.faded.map { names[$0] ?? "another view" }
+        }
+
+        // Assert
+        #expect(seen[false] == ["content", "picture", "viewer", "content"], "open, the original, the page, the close: \(String(describing: seen[false]))")
+        #expect(seen[true] == [], "under Reduce Motion: \(String(describing: seen[true]))")
+    }
+
+    /// The viewer's fade is a `quick` crossfade of the view's layer, keyed so a later fade replaces it.
+    @Test func theFadeIsAQuickCrossfadeOfTheLayer() {
+        // Arrange
+        let view = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        let layer = FadeRecordingLayer()
+        view.layer = layer
+        view.wantsLayer = true
+        let bare = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+
+        // Act
+        LayerFading().fade(view)
+        LayerFading().fade(bare)
+        let fade = layer.transition
+
+        // Assert
+        #expect(layer.animationKey == MediaViewer.fadeKey)
+        #expect(fade?.type == .fade)
+        #expect(fade?.subtype == nil)
+        #expect(fade?.duration == MotionToken.quick.seconds)
+        #expect(bare.layer == nil, "a view without a layer gets none")
+    }
+
+    // MARK: Reduce Transparency
+
+    /// With Reduce Transparency every glass control of the viewer is an opaque `floatingPillOpaque` shape (its dark
+    /// value) with a 1 pt `hairline` edge, at the frame its glass had; with it off, each is glass again and nothing is
+    /// filled. Every glass button and glass capsule under the viewer is read, so a control added later is held too.
+    @Test func reduceTransparencyMakesEveryGlassControlOpaque() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+        var forms: [Bool: [GlassForm]] = [:]
+        var frames: [Bool: [CGRect]] = [:]
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
+        for reduced in [true, false] {
+            source.reducesTransparency = reduced
+            viewer.perform(reduced ? .next : .previous)
+            viewer.view.layoutSubtreeIfNeeded()
+            forms[reduced] = Self.glassForms(in: viewer.view)
+            frames[reduced] = forms[reduced]?.map(\.frame)
+        }
+        viewer.close()
+
+        // Assert
+        let opaque = FabricColor.resolved(.floatingPillOpaque, in: .dark).color.cgColor
+        let reducedForms = try #require(forms[true])
+        #expect(reducedForms.count == 7, "five glass buttons and two glass capsules: \(reducedForms.map(\.name))")
+        for form in reducedForms {
+            #expect(!form.glass, "\(form.name) still draws glass under Reduce Transparency")
+            #expect(form.fill.map { $0 == opaque && $0.alpha == 1 } == true, "\(form.name) is filled \(String(describing: form.fill)), not opaque floatingPillOpaque")
+            #expect(form.edge, "\(form.name) has no 1 pt hairline edge")
+        }
+        for form in try #require(forms[false]) {
+            #expect(form.glass, "\(form.name) is not glass with Reduce Transparency off")
+            #expect(form.fill == nil && !form.edge, "\(form.name) keeps an opaque shape with Reduce Transparency off")
+        }
+        #expect(frames[true] == frames[false], "the opaque shapes take the glass's frames")
+    }
+
+    /// Under Increase Contrast the opaque shapes keep their fill and take `hairline`'s stronger high-contrast edge; with
+    /// Increase Contrast alone the controls stay the system's glass.
+    @Test func increaseContrastGivesTheOpaqueShapesTheirStrongerEdge() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+        var edges: [String: [CGColor?]] = [:]
+        var glass: [Bool] = []
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
+        for (name, transparency, contrast, move) in [("standard", true, false, MediaViewerCommand.next), ("increased", true, true, .previous), ("glass", false, true, .next)] {
+            source.reducesTransparency = transparency
+            source.increasesContrast = contrast
+            viewer.perform(move)
+            viewer.view.layoutSubtreeIfNeeded()
+            let forms = Self.glassForms(in: viewer.view)
+            edges[name] = forms.map(\.edgeColour)
+            if name == "glass" {
+                glass = forms.map(\.glass)
+            }
+        }
+        viewer.close()
+
+        // Assert
+        let standard = FabricColor.resolved(.hairline, in: .dark).color.cgColor
+        let increased = FabricColor.resolved(.hairline, in: .highContrastDark).color.cgColor
+        #expect(standard != increased)
+        #expect(edges["standard"]?.count == 7 && edges["standard"]?.allSatisfy { $0 == standard } == true, "\(String(describing: edges["standard"]))")
+        #expect(edges["increased"]?.count == 7 && edges["increased"]?.allSatisfy { $0 == increased } == true, "\(String(describing: edges["increased"]))")
+        #expect(glass.count == 7 && glass.allSatisfy { $0 }, "Increase Contrast alone leaves the system's glass")
+    }
+
+    /// Each glass control under `view`: a button with a glass bezel (glass while bordered) or a glass capsule (glass
+    /// while its content is unfilled), its fill, whether its edge shows, and its frame in `view`.
+    static func glassForms(in view: NSView) -> [GlassForm] {
+        var found: [GlassForm] = []
+        var pending: [NSView] = [view]
+        while let next = pending.popLast() {
+            pending += next.subviews
+            let shape: NSView
+            let glass: Bool
+            if let button = next as? NSButton, button.bezelStyle == .glass {
+                shape = button
+                glass = button.isBordered
+            } else if let capsule = next as? NSGlassEffectView, let content = capsule.contentView {
+                shape = content
+                glass = content.layer?.backgroundColor == nil
+            } else {
+                continue
+            }
+            let line = shape.layer?.sublayers?.lazy.compactMap { $0 as? InsideEdgeLayer }.first { !$0.isHidden && $0.lineWidth == 1 }
+            let name = (next as? NSButton)?.toolTip ?? (next as? NSButton)?.title ?? String(describing: type(of: next))
+            found.append(GlassForm(name: name, glass: glass, fill: shape.layer?.backgroundColor, edge: line != nil, edgeColour: line?.strokeColor, frame: next.convert(next.bounds, to: view)))
+        }
+        return found
+    }
+
     // MARK: Fixtures
+
+    /// A cache file holding a two-frame GIF.
+    static func gif() throws -> OpenedFile {
+        let url = try TestScratch.newFolder(named: "animated").appending(path: "wave.gif")
+        let frames = try [0.3, 0.7].map { grey in
+            let rect = CGRect(x: 0, y: 0, width: 40, height: 40)
+            return try #require(CIContext().createCGImage(CIImage(color: CIColor(red: grey, green: grey, blue: grey)).cropped(to: rect), from: rect))
+        }
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, frames.count, nil))
+        for frame in frames {
+            CGImageDestinationAddImage(destination, frame, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]] as CFDictionary)
+        }
+        #expect(CGImageDestinationFinalize(destination))
+        return OpenedFile(kind: .image, title: "wave.gif", plaintext: .cacheFile(url))
+    }
 
     /// A window with a text field that has the keyboard.
     @MainActor
@@ -511,10 +769,57 @@ final class ScriptedViewerSource: MediaViewerSource {
         return player
     }
 
+    /// Whether the test's Reduce Motion is on.
+    var reducesMotion = false
+
+    /// Whether the test's Reduce Transparency is on.
+    var reducesTransparency = false
+
+    /// Whether the test's Increase Contrast is on.
+    var increasesContrast = false
+
     /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {
         true
     }
+}
+
+/// A fader that records the views it was asked to fade, in order, and fades nothing.
+@MainActor
+final class RecordingFader: MediaViewerFading {
+    /// The views, in order.
+    private(set) var faded: [ObjectIdentifier] = []
+
+    /// Records `view`.
+    func fade(_ view: NSView) {
+        faded.append(ObjectIdentifier(view))
+    }
+}
+
+/// A screen reader that never runs.
+@MainActor
+final class QuietScreenReader: ScreenReaderStatus {
+    /// VoiceOver does not run.
+    var state: ScreenReaderState {
+        .notRunning
+    }
+}
+
+/// A glass control of the viewer as a test reads it: its name, whether it draws glass, its fill, whether its 1 pt edge
+/// shows and in what colour, and its frame in the viewer.
+struct GlassForm {
+    /// Its tooltip, title or type.
+    let name: String
+    /// Whether it draws glass.
+    let glass: Bool
+    /// Its layer's fill.
+    let fill: CGColor?
+    /// Whether a 1 pt inside edge shows.
+    let edge: Bool
+    /// The edge's colour.
+    let edgeColour: CGColor?
+    /// Its frame in the viewer.
+    let frame: CGRect
 }
 
 /// A video player that records play and pause, with its sound on, and plays nothing.
@@ -544,5 +849,19 @@ final class RecordingPlayer: MediaViewerPlayer {
     func pause() {
         isPlaying = false
         paused = true
+    }
+}
+
+/// Records a layer transition when it is scheduled. AppKit can drop a transition from a view it has not drawn.
+private final class FadeRecordingLayer: CALayer {
+    /// The scheduled transition.
+    private(set) var transition: CATransition?
+    /// The key used to schedule it.
+    private(set) var animationKey: String?
+
+    /// Records the animation submitted to this layer without displaying it.
+    override func add(_ anim: CAAnimation, forKey key: String?) {
+        transition = anim as? CATransition
+        animationKey = key
     }
 }

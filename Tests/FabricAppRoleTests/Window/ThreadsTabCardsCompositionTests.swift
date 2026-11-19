@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
@@ -375,8 +376,8 @@ struct ThreadsTabCardsCompositionTests {
         }
     }
 
-    /// Launches over one room holding the two threads, the server's thread list empty.
-    static func launch() async throws -> OpenWindow {
+    /// Launches over one room holding the two threads, with their live reply order when the test opens the threads.
+    static func launch(seedingThreadOrder: Bool = false) async throws -> OpenWindow {
         let messages = [
             message("$older", body: "who is coming on friday?", at: 1_700_000_100_000),
             reply("$older-1", body: "me", to: older, at: 1_700_000_110_000),
@@ -384,8 +385,19 @@ struct ThreadsTabCardsCompositionTests {
             message("$newer", body: "lunch at noon?", at: 1_700_000_200_000),
             reply("$newer-1", body: "yes", to: newer, at: 1_700_000_210_000),
         ]
-        let open = try await OpenWindow.launch(rooms: 1, extra: messages) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, extra: messages) { scene, account in
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: #"{"chunk":[]}"#)
+            if seedingThreadOrder {
+                let replies = try [
+                    ThreadLiveReply(event: EventId("$older-1:fabric.test"), root: older),
+                    ThreadLiveReply(event: EventId("$older-2:fabric.test"), root: older),
+                    ThreadLiveReply(event: EventId("$newer-1:fabric.test"), root: newer),
+                ]
+                let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+                try await scene.writeAsOwner(of: account.key, projections: false) { transaction throws(StoreFailure) in
+                    try ThreadOrder.appendLive(replies, batch: batch, in: &transaction)
+                }
+            }
         }
         await open.waitUntilOwned()
         return open

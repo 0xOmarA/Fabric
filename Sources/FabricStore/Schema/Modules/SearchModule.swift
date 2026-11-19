@@ -32,8 +32,9 @@ package enum SearchModule: SchemaModule {
     /// only `room_member_by_fold`, `member_name_refold` and what `room_member.name_fold` holds, version 13 only two
     /// codes of `outgoing.kind`, version 14 only rows of `member_name_refold`, version 15 only `redacted_relation`, which
     /// FabricSearch never reads, and the unread index's version (`SyncModule.unreadIndexVersion`) only the index
-    /// `event_room_sender`, which changes no row FabricSearch reads.
-    package static let syncVersion = SyncModule.unreadIndexVersion
+    /// `event_room_sender`, which changes no row FabricSearch reads. Version 17 adds only two values of
+    /// `outgoing.failure`, which FabricSearch never reads.
+    package static let syncVersion = SchemaVersion.seventeenth
     /// The tables of DC 3.6. Version 3's tables are written out here as literals as well as in the step's named
     /// statements below, because the statement-plan probe builds its schema from literal DDL only; the fixture test
     /// (`everyFixtureSchemaEqualsItsModulesDDL`) fails if the two ever differ.

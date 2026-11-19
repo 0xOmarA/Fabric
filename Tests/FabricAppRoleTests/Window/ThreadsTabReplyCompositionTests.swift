@@ -4,7 +4,6 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
-import FabricRichText
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -80,7 +79,7 @@ struct ThreadsTabReplyCompositionTests {
         let newer = ThreadsTabCardsCompositionTests.newer
         list.reply(in: newer)
         let composer = try #require(list.replyComposer)
-        composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("keep me"))])]))
+        composer.textView.insertText("keep me", replacementRange: NSRange(location: NSNotFound, length: 0))
 
         // Act
         open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: ThreadsTabCardsCompositionTests.newReplySync)
@@ -107,14 +106,15 @@ struct ThreadsTabReplyCompositionTests {
         let window = open.window
         list.reply(in: older)
         let cardComposer = try #require(list.replyComposer)
-        cardComposer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("from the card"))])]))
+        cardComposer.textView.insertText("from the card", replacementRange: NSRange(location: NSNotFound, length: 0))
 
         // Act
         list.openThread(older)
         await open.scene.settle { window.threadCard.composer?.textView.string == "from the card" }
         let inPanel = window.threadCard.composer?.textView.string
         let cardLetGo = list.replyingIn == nil
-        window.threadCard.composer?.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("from the panel"))])]))
+        let panelComposer = try #require(window.threadCard.composer)
+        panelComposer.textView.insertText("from the panel", replacementRange: NSRange(location: 0, length: panelComposer.textView.string.utf16.count))
         window.closeThread()
         list.reply(in: older)
         await open.scene.settle { list.replyComposer?.textView.string == "from the panel" }

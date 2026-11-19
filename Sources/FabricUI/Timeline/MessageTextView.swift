@@ -508,6 +508,12 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
+    /// Redraws ink and decorations when the window appearance changes or a theme is applied in place.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     /// Draws the selection, the decorations behind the text, the lines, the typeset formulas (W12.6), and the
     /// decorations over them, so a spoiler still covers a formula inside it.
     package override func draw(_ dirtyRect: NSRect) {
@@ -550,7 +556,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         let ownPills = TextDecorationStyle.ownPillRects(in: prepared, ownMention: ownMention)
         let ownInk = FabricColor.color(.mentionSelfText).cgColor
         func colour(of segment: LineInkSegment, in line: PreparedLine) -> CGColor {
-            switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
+            if segment.usesInlineCodeInk {
+                return FabricColor.color(.inlineCodeText).cgColor
+            }
+            return switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
             case .body: ink
             case .ownMention: ownInk
             case .named(let named): named
@@ -765,17 +774,30 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
-    /// Ends a press: a click on a region activates it.
+    /// Ends a press: a click on a region activates it; a click that selected nothing (it ended where it began, on no
+    /// region) is a plain click on the message, which `onPlainClick` hears.
     package override func mouseUp(with event: NSEvent) {
         let ended = press
         press = .idle
         // A drag that selected text showed no underline; the link under the pointer where it ends shows it again.
         pointerIsAt(event.locationInWindow)
-        guard case .region(let target, _) = ended else {
+        switch ended {
+        case .region(let target, _):
+            activate(target)
+        case .selecting(let start):
+            let end = layoutPoint(of: event)
+            if event.clickCount == 1, abs(end.x - start.x) < Self.clickSlop, abs(end.y - start.y) < Self.clickSlop {
+                onPlainClick?()
+            }
+        case .idle:
             return
         }
-        activate(target)
     }
+
+    /// How far a press may move and still be a click, not a selection drag.
+    static let clickSlop: Double = 3
+    /// A plain click on the message: no drag, no region (a link, a pill, a picture) under it.
+    package var onPlainClick: (() -> Void)?
 
     /// Where Copy writes: the general pasteboard; tests give one of their own and never touch the person's clipboard.
     package var copyPasteboard = NSPasteboard.general

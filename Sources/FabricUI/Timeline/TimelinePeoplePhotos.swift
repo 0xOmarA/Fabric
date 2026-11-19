@@ -124,8 +124,8 @@ package final class TimelinePeoplePhotos {
         return wanted
     }
 
-    /// The pictures one row shows: its sender's on a run's first row, the account's on an echo that starts a run, and its
-    /// repliers'.
+    /// The pictures one row shows: its sender's on a run's first row, the account's on an echo that starts a run, its
+    /// repliers', and on a poll showing its results the faces of its answers' voters.
     package static func photos(of row: TimelineItem) -> [MxcUri] {
         var uris: [MxcUri] = []
         if case .outgoing = row.content {
@@ -141,6 +141,9 @@ package final class TimelinePeoplePhotos {
             uris.append(sender)
         }
         uris += header.replies?.repliers.compactMap(\.avatar) ?? []
+        if case .poll(let poll) = row.content, poll.showsResults {
+            uris += poll.answers.flatMap { (poll.faces[$0.id] ?? []).prefix(PollVoter.shownLimit) }.compactMap(\.avatar)
+        }
         return uris
     }
 }

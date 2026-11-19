@@ -104,6 +104,14 @@ extension MainWindowController {
         threads.replied = { [weak self] root, event in
             self?.markThreadReadAfterCardReply(root, at: event, in: room)
         }
+        // A click on a card's message opens its thread at that message; a click on its time goes to it in the conversation.
+        threads.openThreadAt = { [weak self] root, event in
+            self?.openThreadEvent(event, root: root, in: conversation)
+        }
+        let account = session.surface.key
+        threads.goToMessage = { [weak self] event in
+            self?.showPinnedMessage(event, in: room, of: account)
+        }
         threads.show(
             ThreadListModel(
                 room: room,

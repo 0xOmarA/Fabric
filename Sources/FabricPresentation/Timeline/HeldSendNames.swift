@@ -44,7 +44,7 @@ nonisolated package struct HeldSendNames: Sendable {
                         case .named(let name): name
                         case .notNamed: UserText(held.user.rawValue)
                         }
-                    return HeldPerson(user: held.user, name: name, verified: held.verified)
+                    return HeldPerson(user: held.user, name: name, verified: held.verified, master: held.master)
                 }
             }.value
         } catch {
@@ -62,11 +62,10 @@ nonisolated package struct HeldSendNames: Sendable {
         }.value
     }
 
-    /// The recipients of `room` other than `account` whose identity changed: those whose verified identity changed, then
-    /// those whose pinned identity changed unacknowledged, each in the room's member order; none while the room's
-    /// recipients are not known.
+    /// The recipients of `room` other than `account` whose verified identity changed, in the room's member order.
+    /// The list is empty until the room's recipients are known.
     private static func people(holding room: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> [(user: UserId, verified: Bool)]
+        -> [(user: UserId, verified: Bool, master: [UInt8])]
     {
         guard case .known(let recipients) = try RoomFacts(account: account).recipients(of: room, in: snapshot) else {
             return []
@@ -74,21 +73,20 @@ nonisolated package struct HeldSendNames: Sendable {
         return try changed(among: recipients.joined + recipients.invited, account: account, in: snapshot)
     }
 
-    /// Those of `users` other than `account` whose identity changed: verified ones first, then pinned ones changed
-    /// unacknowledged, each in `users`' order.
+    /// Users other than `account` whose verified identity changed, with the replacement master key as read.
     static func changed(among users: [UserId], account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> [(user: UserId, verified: Bool)]
+        -> [(user: UserId, verified: Bool, master: [UInt8])]
     {
-        var verifiedChanged: [UserId] = []
+        var verifiedChanged: [(user: UserId, verified: Bool, master: [UInt8])] = []
         for user in users where user != account {
             guard case .interned(let nid) = try snapshot.lookup(user), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
                 continue
             }
             switch pin.state {
-            case .verifiedThenChanged: verifiedChanged.append(user)
+            case .verifiedThenChanged: verifiedChanged.append((user, true, pin.masterKey))
             case .changedUnacknowledged, .pinned, .verified: break
             }
         }
-        return verifiedChanged.map { ($0, true) }
+        return verifiedChanged
     }
 }

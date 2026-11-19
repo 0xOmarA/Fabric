@@ -131,9 +131,14 @@ struct QueueEditing {
         }
     }
 
-    /// Reopens `item`'s parked or failed intent and shows it queued.
-    func retry(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Reopens `item`'s parked or failed intent and shows it queued; an item kept unencrypted only when the person said
+    /// it may leave unencrypted (`unencrypted`, Send…), so a Try Again or Send Now from a row drawn before the room was
+    /// kept unencrypted never sends a message typed in the belief that it would be encrypted.
+    func retry(_ item: TransactionId, unencrypted: Bool = false, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
+            return
+        }
+        if case .failed(.keptUnencrypted) = record.phase, !unencrypted {
             return
         }
         guard case .reopened = try control.reopen(record.intent, in: &txn) else {
