@@ -12,7 +12,7 @@ struct AccountOperationLaneTests {
     /// The operations that stay with the identity, each in the account-security lane and declaring only it.
     @Test func operationsThatAskForAuthenticationStayInTheAccountSecurityLane() {
         // Arrange
-        let expected = LaneKind.accountSecurity
+        let expected = LaneKey.accountSecurity
 
         // Act
         let lanes = [
@@ -23,14 +23,14 @@ struct AccountOperationLaneTests {
 
         // Assert
         #expect(lanes == Array(repeating: expected, count: 5))
-        #expect(permitted == [expected])
+        #expect(permitted == [expected.kind])
     }
 
     /// The operations that need neither authentication nor the identity, each in its own lane, which its kind declares
     /// alone, and none of them the account-security lane.
     @Test func operationsThatNeedNoAuthenticationNeverShareTheIdentitysLane() {
         // Arrange
-        let expected: [LaneKind] = [.profile, .deviceRenames, .administration]
+        let expected: [LaneKey] = [.profile, .deviceRenames, .administration]
 
         // Act
         let lanes = [ProfileEditOperation.lane, RenameDeviceOperation.lane, AdminModerationOperation.lane]
@@ -42,7 +42,7 @@ struct AccountOperationLaneTests {
 
         // Assert
         #expect(lanes == expected)
-        #expect(permitted == expected.map { Set([$0]) })
+        #expect(permitted == expected.map { Set([$0.kind]) })
         #expect(photo == [.profile])
     }
 
