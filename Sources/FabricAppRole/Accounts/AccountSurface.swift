@@ -202,7 +202,7 @@ nonisolated package struct AccountSurface: Sendable {
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
                 threads: threads, mentions: mentions, echoes: echoes, outgoing: echoes, uploads: process.uploads,
-                downloads: BoardDownloadProgress(board: process.runtime.coordinator.progress),
+                downloads: process.downloads,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, upgrades: RoomUpgradeNavigation(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands),
                 media: media,

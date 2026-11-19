@@ -49,6 +49,8 @@ nonisolated package struct AppProcess: Sendable {
     /// The request coordinator's transfer board as the window's timelines read it: the live counts of the echoes'
     /// uploads (ES 1.3.8, DESIGN 3.12.1).
     package let uploads: BoardUploadProgress
+    /// The transfer board as viewers read their downloads.
+    package let downloads: BoardDownloadProgress
     /// The one restriction board of the composition (CR-W12-72): every session model and health banner reads it. It
     /// starts from the registry's stored locks, read here before the first frame.
     package let restrictions: RestrictionBoard
@@ -103,7 +105,8 @@ nonisolated package struct AppProcess: Sendable {
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
             uiState: uiState, drafts: DraftStore(database: uiState.database, keys: Self.draftKeys(of: environment.custodian)), environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
-            uploads: BoardUploadProgress(board: coordinator.progress), restrictions: restrictions, freshness: freshness,
+            uploads: BoardUploadProgress(board: coordinator.progress), downloads: BoardDownloadProgress(board: coordinator.progress),
+            restrictions: restrictions, freshness: freshness,
             restrictionSignals: restrictionSignals)
     }
 

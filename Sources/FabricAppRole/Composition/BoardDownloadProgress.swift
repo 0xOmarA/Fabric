@@ -27,7 +27,7 @@ nonisolated package struct BoardDownloadProgress: DownloadProgressSource {
             let expected: Int64? =
                 switch progress.totalBytes {
                 case .known(let size): size
-                case .unknown: nil
+                case .unknown, .confirmedAbsent, .unavailable: nil
                 }
             await receive(progress.completedBytes, expected)
         }
