@@ -315,6 +315,10 @@ def b29(t: Row) -> None:
     last_message = f"the last message before the stretch {tag}"
     bodies = [f"message {index} before the stretch {tag}" for index in range(OLDER - 1)] + [last_message]
     send_paced(t, proxy, [lambda body=body: bob.send_text(room, body) for body in bodies], "messages")
+    # alice read the conversation up to bob's last message (the owner's case: he had read it; only joins came after).
+    last_id = next(e["event_id"] for e in alice.messages(room, 10) if (e.get("content") or {}).get("body") == last_message)
+    alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(last_id)}", {})
+    t.note(f"alice's read receipt at the last message before the stretch ({last_id})")
     sends: List[Callable[[], Any]] = [lambda p=p: p.join(room) for p in people]
     for change in range(STRETCH - PEOPLE):
         person = people[change % PEOPLE]
