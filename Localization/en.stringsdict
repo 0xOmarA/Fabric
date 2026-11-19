@@ -14,6 +14,22 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>invitationsDeclineAllQuestion</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Decline %1$d invitation?</string>
+			<key>other</key>
+			<string>Decline %1$d invitations?</string>
+		</dict>
+	</dict>
 	<key>filesTabDocumentCount</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -207,6 +223,22 @@
 		</dict>
 	</dict>
 	<key>actionsReactorOthers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d other</string>
+			<key>other</key>
+			<string>%1$d others</string>
+		</dict>
+	</dict>
+	<key>threadsTabPeopleOthers</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count@</string>
@@ -462,6 +494,86 @@
 			<string>%1$d are still being indexed.</string>
 		</dict>
 	</dict>
+	<key>searchPageMessagesMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d message</string>
+			<key>other</key>
+			<string>%1$d messages</string>
+		</dict>
+	</dict>
+	<key>searchPageConversationsMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d conversation</string>
+			<key>other</key>
+			<string>%1$d conversations</string>
+		</dict>
+	</dict>
+	<key>searchPageFromMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>From %1$d Person</string>
+			<key>other</key>
+			<string>From %1$d People</string>
+		</dict>
+	</dict>
+	<key>searchPageInMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>In %1$d Conversation</string>
+			<key>other</key>
+			<string>In %1$d Conversations</string>
+		</dict>
+	</dict>
+	<key>searchPageRepliesMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d reply</string>
+			<key>other</key>
+			<string>%1$d replies</string>
+		</dict>
+	</dict>
 	<key>searchMembersMany</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -588,6 +700,22 @@
 			<string>You verified %1$d person in this conversation, but their identity has changed.</string>
 			<key>other</key>
 			<string>You verified %1$d people in this conversation, but their identities have changed.</string>
+		</dict>
+	</dict>
+	<key>timelineNewMessagesSince</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d new message since %2$@</string>
+			<key>other</key>
+			<string>%1$d new messages since %2$@</string>
 		</dict>
 	</dict>
 	<key>timelineUnreadAboveMany</key>

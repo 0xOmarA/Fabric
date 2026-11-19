@@ -58,7 +58,8 @@ struct KindRegistrationTests {
 
     /// Every value has a preview naming the conversation or the person; each targeted membership value names its person
     /// and carries Fabric's line, own values carry none; a moderation state change carries a line; every kind is
-    /// registered once and each of its waits names what ends it. (Each value's status and success:
+    /// registered once and each of its waits names what ends it; a join by address shows the address only as the
+    /// command's own content and says it was not looked up. (Each value's status and success:
     /// `AgentOperationStatusTests.everyRegisteredValueHasStatusSuccessAndPreview`.)
     @Test func everyRegisteredValueHasItsPreviewWaitsAndReasons() throws {
         // Arrange
@@ -74,15 +75,16 @@ struct KindRegistrationTests {
         let ownPreviews = own.map { MembershipCommand(room: room, action: $0).preview }
         let powerLevels = SetStateCommand(room: room, eventType: try EventType("m.room.power_levels"), stateKey: StateKey(""), content: JSONObject()).preview
         let topic = SetStateCommand(room: room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""), content: JSONObject()).preview
-        let waits = SendRoomEventCommand.waits + MembershipCommand.waits + SetStateCommand.waits + MarkReadCommand.waits + OpenDMCommand.waits + FillHistoryCommand.waits
+        let waits = SendRoomEventCommand.waits + MembershipCommand.waits + SetStateCommand.waits + MarkReadCommand.waits + OpenDMCommand.waits + FillHistoryCommand.waits + JoinAddressCommand.waits
         let fill = FillHistoryCommand(room: room, before: try GapID(1), limit: try HistoryFillLimit(30)).preview
+        let address = JoinAddressCommand(address: try RoomAlias("#plans:elsewhere.test"), via: []).preview
 
         // Assert
         #expect(
             kinds.commandKinds
                 == [
                     SendRoomEventCommand.kind, MembershipCommand.kind, SetStateCommand.kind, MarkReadCommand.kind, OpenDMCommand.kind, CancelOutgoingCommand.kind,
-                    FillHistoryCommand.kind, WithdrawCommand.kind,
+                    FillHistoryCommand.kind, WithdrawCommand.kind, JoinAddressCommand.kind,
                 ])
         #expect(targetedPreviews.allSatisfy { $0.rows.contains(PreviewRow(label: "Person", value: .person(person))) })
         #expect(
@@ -97,6 +99,10 @@ struct KindRegistrationTests {
         #expect(
             MembershipCommand.failureReasons.map(\.code) == ["not_permitted", "person_not_in_conversation", "first_message_not_sent", "invitation_gone", "first_message_withheld"])
         #expect(SendRoomEventCommand.cancelRule == .command(CancelOutgoingCommand.kind))
+        #expect(address.rows == [PreviewRow(label: "Address", value: .messageContent), PreviewRow(label: "Change", value: .fabric("Join"))])
+        #expect(address.stepLine == .line("Fabric has not looked this address up: the server finds the conversation it names when you allow the join."))
+        #expect(JoinAddressCommand.failureReasons.map(\.code) == ["not_permitted", "address_not_found"])
+        #expect(OpenDMCommand.failureReasons.map(\.code) == ["not_permitted", "first_message_not_sent", "person_not_found"])
         #expect(fill == CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Load older messages"))], stepLine: .none))
     }
 

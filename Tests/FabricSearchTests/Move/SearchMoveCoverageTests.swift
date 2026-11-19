@@ -10,9 +10,9 @@ struct SearchMoveCoverageTests {
     static let state = SearchMoveState(
         salt: [9],
         conversations: [
-            TestIDs.room("done"): SearchMoveProgress(below: nil, done: true),
-            TestIDs.room("half"): SearchMoveProgress(below: try? EventNid(40), done: false),
-            TestIDs.room("waiting"): SearchMoveProgress(below: nil, done: false),
+            TestIDs.room("done"): SearchMoveProgress(below: try? EventNid(1), done: true, toMove: 30, moved: 30),
+            TestIDs.room("half"): SearchMoveProgress(below: try? EventNid(40), done: false, toMove: 30, moved: 12),
+            TestIDs.room("waiting"): SearchMoveProgress(below: try? EventNid(90), done: false, toMove: 30, moved: 0),
         ], moved: false)
 
     /// A conversation is covered when its row is done, never half way or before its walk; a conversation with no row
@@ -36,7 +36,7 @@ struct SearchMoveCoverageTests {
     /// this file is moved; a program that may see only done conversations is covered before that.
     @Test func theAccountIsCoveredWhenEveryRowIsDone() {
         // Arrange
-        let allDone = SearchMoveState(salt: [9], conversations: [TestIDs.room("done"): SearchMoveProgress(below: nil, done: true)], moved: false)
+        let allDone = SearchMoveState(salt: [9], conversations: [TestIDs.room("done"): SearchMoveProgress(below: try? EventNid(1), done: true, toMove: 30, moved: 30)], moved: false)
         let moved = SearchMoveState(salt: [9], conversations: [:], moved: true)
 
         // Act
@@ -62,6 +62,28 @@ struct SearchMoveCoverageTests {
         // Assert
         #expect(!account)
         #expect(!one)
+    }
+
+    /// The progress the note states ("Still preparing search: N% …") is the documents moved over the documents to
+    /// move, summed over the starting set, never the share of conversations done; a done conversation counts whole (a
+    /// message redacted since the count is never written) and no conversation counts past its count; none once the
+    /// file is moved or before its move began.
+    @Test func progressIsDocumentsMovedOverDocumentsToMove() {
+        // Arrange
+        let partway = SearchMoveState(
+            salt: [9],
+            conversations: [
+                TestIDs.room("big"): SearchMoveProgress(below: try? EventNid(10), done: false, toMove: 900, moved: 500),
+                TestIDs.room("small"): SearchMoveProgress(below: nil, done: true, toMove: 100, moved: 97),
+                TestIDs.room("grew"): SearchMoveProgress(below: try? EventNid(3), done: false, toMove: 0, moved: 4),
+            ], moved: false)
+
+        // Act
+        let figures = [partway, SearchMoveState(salt: [9], conversations: [:], moved: true), SearchMoveState(salt: [9], conversations: [:], moved: false)]
+            .map(\.preparing)
+
+        // Assert
+        #expect(figures == [SearchPreparing(searchable: 600, total: 1_000), nil, nil])
     }
 
     /// The pace: at once on mains power with nobody typing; after the rest of 2 s since the last keystroke; on battery

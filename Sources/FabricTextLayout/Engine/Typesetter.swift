@@ -15,7 +15,10 @@ enum Typesetter {
         _ attributed: NSAttributedString, content: BuiltContent, boundaries: GraphemeBoundaries, width: Double,
         metrics: StyleMetrics
     ) -> TypesetText {
-        let typesetter = CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
+        /// The typesetting copy with inline code padding, when this text has chips.
+        let code = InlineCodeTypesetting(attributed, spans: content.spans, boundaries: boundaries)
+        /// The typesetter shared by all the paragraphs.
+        let typesetter = code?.typesetter ?? CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
         var stack = LineStack()
         for paragraph in content.paragraphs {
             stack.beginParagraph(spacing: paragraph.format.spacingBefore)
@@ -23,13 +26,13 @@ enum Typesetter {
             case .rule:
                 stack.reserve(metrics.ruleHeight)
             case .text, .listItem, .tableRow:
-                lines(of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
+                lines(of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
             case .code:
                 // Slack's code box: 8 pt of padding inside its edge on every side; the paragraph's indent holds the
                 // leading one, the wrap width leaves the trailing one, and the paragraph's own height the top and bottom.
                 stack.reserve(metrics.codePadding)
                 lines(
-                    of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
+                    of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
                     trailingInset: metrics.codeInset, into: &stack)
                 stack.reserve(metrics.codePadding)
             }
@@ -41,7 +44,7 @@ enum Typesetter {
     /// Typesets one paragraph's lines onto `stack`, each at least `lineHeight` tall, wrapping `trailingInset` before the
     /// column's trailing edge.
     private static func lines(
-        of paragraph: ParagraphSpec, typesetter: CTTypesetter, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
+        of paragraph: ParagraphSpec, typesetter: CTTypesetter, code: InlineCodeTypesetting?, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
         trailingInset: Double = 0, into stack: inout LineStack
     ) {
         let indents = paragraph.format.indents(within: width)
@@ -50,15 +53,27 @@ enum Typesetter {
         while start < end {
             let indent = start == paragraph.range.lowerBound ? indents.leading : indents.following
             let available = max(width - indent, 1)
-            let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
-            let lineEnd = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
-            let line = CTTypesetterCreateLineWithOffset(typesetter, CFRange(location: start, length: lineEnd - start), indent)
+            /// The source end chosen for this line.
+            let lineEnd: Int
+            /// The Core Text line and any offset map needed to read it.
+            let shaped: (line: CTLine, offsets: LineTextOffsets?)
+            if let code {
+                /// The line after the padded text is fitted to the column.
+                let fitted = code.shapeLine(start: start, limit: end, width: available - trailingInset, indent: indent, boundaries: boundaries)
+                lineEnd = fitted.end
+                shaped = (fitted.line, fitted.offsets)
+            } else {
+                /// Core Text's suggested length before snapping to a grapheme boundary.
+                let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
+                lineEnd = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
+                shaped = (CTTypesetterCreateLineWithOffset(typesetter, CFRange(start..<lineEnd), indent), nil)
+            }
             let x: Double =
                 switch paragraph.direction {
                 case .leftToRight: indent
-                case .rightToLeft: max(Double(CTLineGetPenOffsetForFlush(line, 1, available)), 0)
+                case .rightToLeft: max(Double(CTLineGetPenOffsetForFlush(shaped.line, 1, available)), 0)
                 }
-            stack.add(line, x: x, range: boundaries.snap(start..<lineEnd), lineHeight: lineHeight)
+            stack.add(shaped.line, x: x, range: boundaries.snap(start..<lineEnd), lineHeight: lineHeight, offsets: shaped.offsets)
             start = lineEnd
         }
     }
@@ -111,10 +126,14 @@ private struct LineStack {
     /// Adds a line whose leading edge is at `x` below the content so far. A line shorter than `lineHeight` takes that
     /// height with the difference split evenly above and below its glyphs, as a CSS line height centres the text in
     /// its line box (Slack's 15 pt body on a 22 pt line).
-    mutating func add(_ line: CTLine, x: Double, range: TextRange, lineHeight: Double) {
+    mutating func add(_ line: CTLine, x: Double, range: TextRange, lineHeight: Double, offsets: LineTextOffsets?) {
         let metrics = CoreTextBridge.metrics(of: line)
-        let extra = max(lineHeight - metrics.height, 0)
-        lines.append(PreparedLine(line: line, origin: LayoutPoint(x: x, y: y + extra / 2 + metrics.ascent), range: range, metrics: metrics, padding: extra))
+        /// Whether the line contains at least one chip edge.
+        let hasCode = offsets?.hasSpacer(in: line) ?? false
+        /// The extra room above and below the line's typographic bounds.
+        let extra = max(lineHeight - metrics.height, hasCode ? 2 * (InlineCodeLayout.topPadding + InlineCodeLayout.border + InlineCodeLayout.lineClearance) : 0)
+        lines.append(PreparedLine(
+            line: line, origin: LayoutPoint(x: x, y: y + extra / 2 + metrics.ascent), range: range, metrics: metrics, padding: extra, offsets: offsets))
         y += metrics.height + extra
     }
 
