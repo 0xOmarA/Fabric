@@ -208,14 +208,8 @@ struct CallSession: Sendable {
         if let hangup {
             sendUntracked(.hangup(hangup), for: call, &out)
         }
-        switch reason {
-        case .signallingFailed, .signallingRefused:
-            if hangup == nil, submittedInviteOrAnswer {
-                sendUntracked(.hangup(.userHangup), for: call, &out)
-            }
-        case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
-            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed, .asleep:
-            break
+        if hangup == nil, submittedInviteOrAnswer, reason == .signallingFailed || reason == .signallingRefused {
+            sendUntracked(.hangup(.userHangup), for: call, &out)
         }
         if let media {
             out.append(.endMedia(media))
