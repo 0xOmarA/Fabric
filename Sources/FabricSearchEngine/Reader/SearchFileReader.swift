@@ -40,6 +40,8 @@ package struct SearchFileReader: Sendable {
     /// Whether the search was given up; asked before each batch of a walk and each refill of a page, so a search the
     /// person has typed past stops costing within one batch (P4).
     private let cancelled: @Sendable () -> Bool
+    /// The account snapshot's evidence for a mention-only constraint.
+    private let mentions: (any SearchMentionMatching)?
     /// How many of the newest matches Most Relevant ranks at most (spec O9): past it the page is the best of those,
     /// and says so (`RankedPage.ranked`).
     private let rankingLimit: Int
@@ -52,9 +54,10 @@ package struct SearchFileReader: Sendable {
     /// `rankingLimit` matches, and asking `cancelled` between batches.
     package init(
         clock: any SearchReceiveClock, words: any SearchWordRanges, rankingLimit: Int = Self.standardRankingLimit,
-        cancelled: @escaping @Sendable () -> Bool = { false }
+        mentions: (any SearchMentionMatching)? = nil, cancelled: @escaping @Sendable () -> Bool = { false }
     ) {
         self.cancelled = cancelled
+        self.mentions = mentions
         self.clock = clock
         self.words = words
         self.rankingLimit = rankingLimit
@@ -116,7 +119,7 @@ package struct SearchFileReader: Sendable {
             case .mostRelevant:
                 found = try ranked(plan, span: span, request: request, use: use, refused: refused, moment: moment, store: store)
             }
-            guard !found.cancelled else {
+            guard !found.cancelled, !cancelled() else {
                 return nil
             }
             scored += found.scored
@@ -170,7 +173,8 @@ package struct SearchFileReader: Sendable {
                 refused.append(RefusedHit(key: item.record.key, event: item.record.event, reason: reason))
             case .shown(let shown):
                 let marks = plan.marks(item.entry.row.instances, ranges: words.wordRanges(of: item.record.text))
-                hits.append(RankedHit(record: item.record, score: item.entry.score, matches: marks, standing: shown))
+                hits.append(
+                    RankedHit(record: item.record, score: item.entry.score, matches: marks, standing: shown, olderMention: item.entry.row.olderMention))
             }
         }
         return Judged(hits: hits, refused: refused, reads: answer.reads)
@@ -188,7 +192,7 @@ package struct SearchFileReader: Sendable {
         }
         let rows: [FacetCount]
         do {
-            rows = try store.facets(KeySpan(lowest: lowest, highest: highest).probe(plan, newestFirst: true, limit: .max))
+            rows = try store.facets(KeySpan(lowest: lowest, highest: highest).probe(plan, mentions: mentions, newestFirst: true, limit: .max))
         } catch {
             throw SearchReaderFailure(error)
         }
@@ -219,9 +223,9 @@ package struct SearchFileReader: Sendable {
             let span = KeySpan(lowest: lowest, highest: highest)
             if let visible = query.visible {
                 // A grant too large for the index query: count the visible conversations' matches from the facets.
-                counted = try store.facets(span.probe(plan, newestFirst: true, limit: .max)).filter { visible.contains($0.room) }.reduce(0) { $0 + $1.count }
+                counted = try store.facets(span.probe(plan, mentions: mentions, newestFirst: true, limit: .max)).filter { visible.contains($0.room) }.reduce(0) { $0 + $1.count }
             } else {
-                counted = try store.count(span.probe(plan, newestFirst: true, limit: cap + 1))
+                counted = try store.count(span.probe(plan, mentions: mentions, newestFirst: true, limit: cap + 1))
             }
         } catch {
             throw SearchReaderFailure(error)
@@ -257,7 +261,7 @@ package struct SearchFileReader: Sendable {
         if request.query.order == .oldest {
             let from = after.map { span.above($0) } ?? span
             if from.lowest <= from.highest {
-                let batch = try store.matches(from.probe(plan, newestFirst: false, limit: limit))
+                let batch = try store.matches(from.probe(plan, mentions: mentions, newestFirst: false, limit: limit))
                 listed = batch.rows
                 orphans = batch.orphans
                 examined = batch.examined
@@ -269,7 +273,7 @@ package struct SearchFileReader: Sendable {
                 // The rest of the cursor's millisecond first, in tie order, then the older milliseconds.
                 let tail = KeySpan(lowest: max(span.lowest, after.rawValue + 1), highest: min(span.highest, Self.lastKey(of: after.milliseconds)))
                 if tail.lowest <= tail.highest {
-                    let batch = try store.matches(tail.probe(plan, newestFirst: false, limit: Int(SearchDocKey.tieLimit) + 1))
+                    let batch = try store.matches(tail.probe(plan, mentions: mentions, newestFirst: false, limit: Int(SearchDocKey.tieLimit) + 1))
                     listed = batch.rows
                     orphans = batch.orphans
                     examined = batch.examined
@@ -277,7 +281,7 @@ package struct SearchFileReader: Sendable {
                 older = span.below(SearchDocKey(rawValue: after.milliseconds << 16))
             }
             if older.lowest <= older.highest {
-                let batch = try store.matches(older.probe(plan, newestFirst: true, limit: limit))
+                let batch = try store.matches(older.probe(plan, mentions: mentions, newestFirst: true, limit: limit))
                 examined += batch.examined
                 orphans += batch.orphans
                 exhausted = batch.examined < limit
@@ -286,7 +290,7 @@ package struct SearchFileReader: Sendable {
                     // The batch may have cut its oldest millisecond: read that millisecond whole.
                     rows.removeAll { $0.key.milliseconds == cut }
                     let group = KeySpan(lowest: max(older.lowest, cut << 16), highest: min(older.highest, Self.lastKey(of: cut)))
-                    let whole = try store.matches(group.probe(plan, newestFirst: true, limit: Int(SearchDocKey.tieLimit) + 1))
+                    let whole = try store.matches(group.probe(plan, mentions: mentions, newestFirst: true, limit: Int(SearchDocKey.tieLimit) + 1))
                     rows += whole.rows
                     orphans += whole.orphans
                 }
@@ -338,7 +342,7 @@ package struct SearchFileReader: Sendable {
             }
             // One row past the limit tells whether the limit cut anything.
             let asked = min(batch, rankingLimit - rowsRead + 1)
-            let read = try store.matches(remaining.probe(plan, newestFirst: true, limit: asked))
+            let read = try store.matches(remaining.probe(plan, mentions: mentions, newestFirst: true, limit: asked))
             orphans += read.orphans
             for row in read.rows {
                 // No match at this key or older can enter the page: the last kept is a whole-word match (an older
@@ -427,9 +431,9 @@ private struct KeySpan {
     }
 
     /// A probe of `plan` over the span.
-    func probe(_ plan: MatchPlan, newestFirst: Bool, limit: Int) -> MatchProbe {
+    func probe(_ plan: MatchPlan, mentions: (any SearchMentionMatching)?, newestFirst: Bool, limit: Int) -> MatchProbe {
         MatchProbe(
             plan: plan, lowest: SearchDocKey(rawValue: lowest), highest: SearchDocKey(rawValue: highest), newestFirst: newestFirst,
-            limit: limit)
+            limit: limit, mentions: plan.mentionsMe ? mentions : nil)
     }
 }

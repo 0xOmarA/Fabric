@@ -5013,6 +5013,9 @@
 /* @args date:text, conversations:text */
 "searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@. Older messages are still downloading.";
 
+/* Search results note when an older message matched by the signed-in user's name. */
+"searchPageOlderMention" = "Older results are matched by your name.";
+
 /* Coverage note: messages waiting for keys ("12 messages", "2 conversations"). */
 /* @args messages:text, conversations:text */
 "searchPageCoverageWaiting" = "%1$@ in %2$@ can't be read yet, so they weren't searched.";

@@ -4656,6 +4656,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations".
     case searchPageCoverageDownloading
 
+    /// Search results note when an older message matched by the signed-in user's name.
+    case searchPageOlderMention
+
     /// Coverage note: messages waiting for keys ("12 messages", "2 conversations").
     case searchPageCoverageWaiting
 
@@ -13170,6 +13173,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(". Older messages are still downloading."),
+            ])
+        case .searchPageOlderMention:
+            L10nTemplate(segments: [
+                .literal("Older results are matched by your name."),
             ])
         case .searchPageCoverageWaiting:
             L10nTemplate(segments: [
@@ -29094,6 +29101,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageCoverageDownloading(date: String, conversations: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageCoverageDownloading, arguments: [.plain(date), .plain(conversations)])
+    }
+
+    /// Search results note when an older message matched by the signed-in user's name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageOlderMention(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageOlderMention, arguments: [])
     }
 
     /// Coverage note: messages waiting for keys ("12 messages", "2 conversations").

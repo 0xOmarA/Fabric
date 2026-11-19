@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricSearch
 import FabricPlatform
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -21,9 +22,10 @@ struct SearchPanelWindowTests {
     /// A window of `rooms` rooms with `messages` messages each, room 0 shown, the field on the new panel with `recents`
     /// as its recent searches and `previews` as its message previews.
     static func launch(
-        rooms: Int = 2, messages: Int = 0, recents: [String] = [], previews: (any SearchMessagePreviewing)? = nil
+        rooms: Int = 2, messages: Int = 0, recents: [String] = [], previews: (any SearchMessagePreviewing)? = nil,
+        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex)
     ) async throws -> (OpenWindow, SearchFieldController) {
-        let open = try await OpenWindow.launch(rooms: rooms, messages: messages)
+        let open = try await OpenWindow.launch(rooms: rooms, messages: messages, search: search)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let field = open.window.searchField
         field.panelGeneration = .ordered
@@ -94,6 +96,32 @@ struct SearchPanelWindowTests {
         #expect(rows.dropFirst(2).allSatisfy { if case .recentConversation = $0 { true } else { false } })
         #expect(clear == "Clear")
         #expect(hints == ["↑ ↓ Select", "↩ Open", "⇥ Complete"])
+    }
+
+    /// The production panel offers and completes Mentions Me only when its account's answering engine supports it.
+    @Test(arguments: [SearchEngineChoice.searchFile, .blindIndex])
+    func theAnsweringEngineControlsTheMentionsChipAndCompletion(_ choice: SearchEngineChoice) async throws {
+        // Arrange
+        let engines = MessageSearchEngines(choice: choice, searchFile: RecordingFileEngine())
+        let (open, field) = try await Self.launch(search: engines)
+        let capable = choice == .searchFile
+
+        // Act
+        await Self.focus(open, field)
+        let chip = field.driver.panel.chipRow?.chipViews.first { $0.chip == .mentionsMe }
+        let label = chip?.accessibilityLabel()
+        if let chip {
+            _ = chip.accessibilityPerformPress()
+        }
+        let written = field.field.stringValue
+        await Self.type("mentions:", open, field)
+        let values = field.driver.panel.rowViews.map(\.row)
+        await open.close()
+
+        // Assert
+        #expect(label == (capable ? "Mentions Me" : nil))
+        #expect(written == (capable ? "mentions:me " : ""))
+        #expect(values.contains(.value(.mentions, .me)) == capable)
     }
 
     /// S3: typing "Room" lists "Search for Room", "Search in Room 0" (room 0 is open), the filter the word names ("In Room

@@ -54,18 +54,26 @@ package struct EngineQueryBuilder: Sendable {
     /// The engine query of `query` under `sort` within `scope`, and within `visible` when a program's grant limits the
     /// conversations (nil: every conversation).
     package func query(
-        _ query: StructuredQuery, sort: SearchSort, scope: SearchScope, visible: Set<RoomId>? = nil
+        _ query: StructuredQuery, sort: SearchSort, scope: SearchScope, visible: Set<RoomId>? = nil, account: UserId? = nil
     ) throws(SearchQueryGap) -> EngineQuery {
         var requirements: [EngineRequirement] = []
         var keys = KeyBounds()
+        var mentionsMe = false
         for requirement in query.requirements {
-            try add(requirement, to: &requirements, keys: &keys)
+            if let account, let condition = requirement.anyOf.first(where: { $0.test == .mentions(account) }) {
+                guard requirement.anyOf.count == 1, !condition.excluded else {
+                    throw .notInIndex(condition.test)
+                }
+                mentionsMe = true
+            } else {
+                try add(requirement, to: &requirements, keys: &keys)
+            }
         }
         if case .rooms(let rooms) = scope {
             requirements.append(
                 EngineRequirement(anyOf: rooms.rooms.sorted(by: Self.byID).map { EngineCondition(excluded: false, clause: .field(.conversation($0))) }))
         }
-        guard requirements.contains(where: { $0.anyOf.contains { !$0.excluded } || $0.anyOf.isEmpty }) else {
+        guard mentionsMe || requirements.contains(where: { $0.anyOf.contains { !$0.excluded } || $0.anyOf.isEmpty }) else {
             throw .nothingToMatch
         }
         var filtered: Set<RoomId>?
@@ -77,7 +85,8 @@ package struct EngineQueryBuilder: Sendable {
                 filtered = visible
             }
         }
-        return EngineQuery(requirements: requirements, keys: keys.range, order: Self.order(of: sort), visible: filtered)
+        return EngineQuery(
+            requirements: requirements, keys: keys.range, order: Self.order(of: sort), visible: filtered, mentionsMe: mentionsMe)
     }
 
     /// Adds what `requirement` asks to `requirements` or to `keys`.

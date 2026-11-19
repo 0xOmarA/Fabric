@@ -55,6 +55,64 @@ package struct EventHighlights: Sendable {
         return .highlighted
     }
 
+    /// Prepares the display-name part of the older body rule once per room.
+    package var olderDisplayName: OlderMentionName {
+        if let rules, case .known(let name) = rules.push.ownDisplayName {
+            return OlderMentionName(displayName: DisplayNameMatch(name))
+        }
+        return OlderMentionName(displayName: nil)
+    }
+
+    /// Whether a retained event may use the legacy body rule. Explicit mention metadata wins over its text.
+    package func hasLegacyBody(_ event: HighlightCandidate, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard event.decode != .malformed, event.redaction == .none, let envelope = try? JSONDocument.parse(event.raw) else {
+            return false
+        }
+        if event.type.rawValue == EventTypeNames.encrypted {
+            guard case .decrypted(let clear) = try DecryptedRelationPlaintext().plaintext(of: event.nid, in: snapshot),
+                let payload = try? clear.content.document()
+            else {
+                return false
+            }
+            return payload.root["m.mentions"] == nil
+        }
+        return envelope.root["content"]?["m.mentions"] == nil
+    }
+
+    /// Whether an old body names this account. User IDs and room mentions use the conversation's plain-text reader.
+    /// A room mention still has to pass the same notification rule as a current room mention.
+    package func olderBodyNames(_ account: UserId, sender: UserId, body: String, name: OlderMentionName) -> Bool {
+        guard sender != account, let rules, !rules.account.ignored.users.contains(sender) else {
+            return false
+        }
+        if name.matches(body) {
+            return true
+        }
+        guard body.contains(account.rawValue) || body.contains("@room") else {
+            return false
+        }
+        let mentions = MentionExtractor.mentions(in: RichContent.document(plainBody: body))
+        return mentions.users.contains(account) || (mentions.room == .present && roomMentionHighlights(from: sender, rules: rules))
+    }
+
+    /// Evaluates the legacy room word as a room mention, using the same push rule and sender permission as the
+    /// ledger. Only a definite highlight from the available context supports an approximate match.
+    private func roomMentionHighlights(from sender: UserId, rules: UnreadRules) -> Bool {
+        let raw = JSONValue.object([
+            "sender": .string(sender.rawValue), "type": "m.room.message",
+            "content": .object(["msgtype": "m.text", "body": "@room", "m.mentions": .object(["room": .bool(true)])]),
+        ])
+        guard let document = try? JSONDocument.parse(raw.encoded()),
+            let event = try? PushableEvent(clear: document.root, room: rules.room),
+            case .notify(let matched) = Notability.classify(
+                event, state: .intact, rules: rules.account.rules, context: rules.push.context(sender: sender),
+                ignored: rules.account.ignored).push
+        else {
+            return false
+        }
+        return matched.highlight == .highlight
+    }
+
     /// Whether the stored envelope is a state event (it has a `state_key`).
     private static func category(of raw: [UInt8]) -> StoredEventCategory {
         guard let document = try? JSONDocument.parse(raw), (try? document.root.member("state_key")) != nil else {
@@ -196,4 +254,15 @@ package enum EventHighlight: Sendable, Hashable {
     case highlighted
     /// It did not, or the event never counts (the account's own, an ignored sender's, redacted, malformed).
     case notHighlighted
+}
+
+/// A room's prepared display-name check for old message bodies.
+package struct OlderMentionName: Sendable {
+    /// The word-boundary matcher when the room knows the account's nonempty display name.
+    let displayName: DisplayNameMatch?
+
+    /// Whether the body includes the name as a complete word or phrase.
+    func matches(_ body: String) -> Bool {
+        displayName?.matches(body) == true
+    }
 }

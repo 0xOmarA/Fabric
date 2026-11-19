@@ -313,6 +313,9 @@ extension MainWindowController {
         // The text is read by the query language, with dates read as the results page reads them (3.6.2).
         feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
         feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
+        feeds.supportsMentions = {
+            await surface.messageSearch.abilities(.account, visible: .everything).contains(.mentions)
+        }
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
         }

@@ -70,6 +70,11 @@ package struct MatchPlan: Sendable, Hashable {
     /// The best quality any match can have: no row scores more on R10's quality (the walk's bound).
     package let qualityCeiling: Int
 
+    /// Whether candidates must mention the signed-in user.
+    package let mentionsMe: Bool
+    /// Whether the expression excludes matches from the mention candidates instead of starting an FTS walk.
+    let onlyExclusions: Bool
+
     /// The plan of `query`; nil when the query can match no message (a requirement with no condition left, or
     /// nothing but exclusions).
     package init?(_ query: EngineQuery) {
@@ -118,14 +123,18 @@ package struct MatchPlan: Sendable, Hashable {
                 }
             }
         }
-        guard !positives.isEmpty else {
+        guard !positives.isEmpty || query.mentionsMe else {
             return nil
         }
         var expression = positives.joined(separator: " AND ")
-        if !exclusions.isEmpty {
+        onlyExclusions = positives.isEmpty && !exclusions.isEmpty
+        if onlyExclusions {
+            expression = exclusions.joined(separator: " OR ")
+        } else if !exclusions.isEmpty {
             expression += " NOT (" + exclusions.joined(separator: " OR ") + ")"
         }
         self.expression = expression
+        mentionsMe = query.mentionsMe
         phrases = writer.phrases
         textRequirements = textRequirement
         qualityCeiling = textRequirement == 0 ? 0 : (ceilings.min() ?? bestGrade)

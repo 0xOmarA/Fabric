@@ -27,6 +27,16 @@ package enum NotificationHistory {
     /// The job whose marks name the forgotten rooms waiting for deletion.
     private static let forgottenMarks = CompactionJob.name.rawValue
 
+    /// The exact event IDs the Mentions tab can show, with the oldest retained timestamp and whether pruning has
+    /// reached the normal limit. Reads at most the ledger's limit without resolving each record's room.
+    package static func searchHighlights(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MentionHistoryWindow {
+        let records = try snapshot.query(
+            HistoryHighlightsQuery.every, Parameters(Int64.max, Int64.max, retainedPerKind, forgottenMarks))
+        let retained = try snapshot.query(HistoryMentionFloorQuery.every, retainedPerKind).first
+        return MentionHistoryWindow(
+            eventIDs: records.map(\.event), oldest: retained?.oldest, full: retained?.count == retainedPerKind)
+    }
+
     /// The highlight records of `rooms`, newest first (the event's `origin_server_ts`, then the order of recording),
     /// one page at a time.
     package static func highlights(_ rooms: HistoryRooms, page: HistoryPage, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
@@ -387,4 +397,53 @@ enum UnreadEncryptedHistoryOfRoomsQuery: StoreQuery {
     }
     /// `notify`, reading DC's room, list and timeline tables and EI's `undecryptable`.
     var module: SchemaModuleID { .notify }
+}
+
+
+/// The part of the account's mention history available to a search in one snapshot.
+package struct MentionHistoryWindow: Sendable {
+    /// The event IDs available to the Mentions tab.
+    package let eventIDs: [EventId]
+    /// The oldest retained event's timestamp in milliseconds.
+    package let oldest: Int64?
+    /// Whether the window holds the full normal retention limit.
+    package let full: Bool
+}
+
+/// The time range of the ledger itself, including redacted entries that still take up retention space.
+private enum HistoryMentionFloorQuery: StoreQuery {
+    /// The newest retained highlights.
+    case every
+
+    /// The retention limit.
+    typealias Bindings = Int64
+
+    /// The time and density of the retained window.
+    typealias Row = HistoryMentionFloor
+
+    /// The oldest time among the bounded window.
+    var sql: StaticString {
+        """
+        SELECT min(origin_ts), count(*) FROM (
+            SELECT origin_ts FROM notify_history WHERE kind = 1 ORDER BY origin_ts DESC LIMIT ?1
+        )
+        """
+    }
+
+    /// The notification ledger's tables.
+    var module: SchemaModuleID { .notify }
+}
+
+/// The range of the retained ledger before hiding records that cannot be opened.
+private struct HistoryMentionFloor: Sendable, SQLRowDecodable {
+    /// The oldest retained highlight's timestamp.
+    let oldest: Int64?
+    /// The number of highlights that occupy the retained window.
+    let count: Int64
+
+    /// Reads the two aggregate columns.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        oldest = try row.optionalInt64(0)
+        count = try row.int64(1)
+    }
 }

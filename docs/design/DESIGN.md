@@ -10517,13 +10517,13 @@ The panel's states, top to bottom:
 
 - **Focused, empty (S2).**
   1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
-     "In This Conversation" (only while a conversation is open), "From Me", "Has a Link", "In a Thread",
+     "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me" (when the search file
+     answers), "Has a Link", "In a Thread",
      then a 30 pt square "More" chip (`plus`). Each chip is DESIGN C64's filter chip (3.6.8.3) at 30 pt: a 13 pt symbol
      (`number`, `person.fill`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
-     (`in:#design-review`, `from:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
+     (`in:#design-review`, `from:me`, `mentions:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
      "More" shows the filter list (below) in the panel. Slack: chips 30 pt, radius 6, 1 pt outline, glyph and words
      "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred).
-     Fabric offers Mentions Me once search can find the same mentions as the Mentions view.
   2. "Recent Searches" (O6, V4): up to five rows, newest first: `clock` 13 pt, 10 pt, the query in 13.5 pt with its
      modifier clauses token-drawn as in the field. The header has "Clear" trailing (12 pt Semibold `link`), which
      removes them all. The selected row shows a trailing `xmark` (12 pt, the row's ink) that removes that one search.
@@ -10688,8 +10688,9 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      | Has a Link | `link` | `has:link` | "Has a link" |
      | In a Thread | `text.bubble` | `is:thread` | "Threads only" |
      | Last 7 Days | `calendar` | `after:` the day before the seventh day back, so today and the six days before it are in (Q12, O2); on 2026-11-16 it writes `after:2026-11-09` | "Last 7 days" |
-     The results page offers quick toggles only when the answering engine supports them. The search file is the
-     default engine and omits Mentions Me because its index does not cover every mention.
+     The results page offers quick toggles only when the answering engine supports them. The search file answers
+     Mentions Me from the Mentions ledger and held events. Outside the ledger’s reach, an older result can match the
+     account’s name or Matrix ID in the retained body. Room mentions still follow the room’s mention rule.
   5. **More ⌄** (`line.3.horizontal.decrease`): a system menu of the remaining filters, each item checkable or opening
      its choice: Date (Any Time, Today, Yesterday, Last 30 Days, This Year, Custom Range… with a sheet of two date
      pickers, After and Before, Q12), Has (Link, File, Image, Video, Audio, Poll, Location, Pinned, Reaction; ANDed),
@@ -10702,6 +10703,8 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      from the field and keeps the words. Slack: "Reset" (`search/023`, inferred).
   Conversations and People show only the kind chooser in the row. The chips and the field are one state (S14, Q9): a
   chip rewrites the field's text, a clause typed in the field sets its chip, and either runs the query again.
+- **Older mention matches.** “Older results are matched by your name.” appears beneath the filters when a listed
+  result used the older body rule.
 - **The sort line (S15, R1),** 10 pt under the row, on Messages and Files: "Sorted by" in 12.5 pt `metaText`, then the
   sort's name in 12.5 pt Semibold `link` ("Most Relevant (default)", "Newest", "Oldest"), then a 9 pt `chevron.down`
   in `link`; the name and chevron are one pop-up button over a system menu of the three. The sort lasts for the window

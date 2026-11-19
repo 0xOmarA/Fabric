@@ -159,16 +159,20 @@ nonisolated package struct SearchResultsPage: Sendable, Equatable {
     /// note to the page's own input, and on every later page.
     package let coverage: SearchCoverageFacts?
 
+    /// Whether a result was matched by name outside the retained mention history.
+    package let olderMention: Bool
+
     /// A page of these parts.
     package init(
         items: [SearchResultItem], ranked: SearchRankingBound = .everyMatch, unresolved: [SearchUnresolvedFilter] = [], next: SearchPageCursor? = nil,
-        coverage: SearchCoverageFacts? = nil
+        coverage: SearchCoverageFacts? = nil, olderMention: Bool = false
     ) {
         self.items = items
         self.ranked = ranked
         self.unresolved = unresolved
         self.next = next
         self.coverage = coverage
+        self.olderMention = olderMention
     }
 }
 
