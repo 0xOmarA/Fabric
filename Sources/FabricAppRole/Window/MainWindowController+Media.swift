@@ -88,7 +88,8 @@ extension MainWindowController {
     /// pasteboard, its original fetched as opening it fetches it (decrypted for an encrypted room into the private
     /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said. The picture is
     /// decoded through `ImageDecoder.decodeOriginal` (hostile-input audit B5): at most `ReceivedMediaBounds.originalPixels`
-    /// pixels, a larger one scaled down to them, and one past the decode cap is not copied and is said.
+    /// pixels, a larger one scaled down to them, and one past the decode cap is not copied and is said; bytes that are
+    /// no picture Fabric can read are said as a picture not copied, never as a file not opened.
     func copyImage(_ entry: GalleryEntry, account: AccountKey) {
         guard let session, session.surface.key == account, entry.kind == .image else {
             return
@@ -108,7 +109,11 @@ extension MainWindowController {
                 picture = try await ImageDecoder.decodeOriginal(file.plaintext.imageInput)
             } catch {
                 Log.media.notice("a picture was not copied: \(cases: error)")
-                ui.inform(MediaOpenFailure.copyExplanation(of: error), on: self?.window)
+                if case .unsupportedFormat = error {
+                    ui.inform(AppCopy.imageNotCopied, on: self?.window)
+                } else {
+                    ui.inform(MediaOpenFailure.copyExplanation(of: error), on: self?.window)
+                }
                 return
             }
             guard let self else {
