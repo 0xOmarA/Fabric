@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import FabricAPI
 import FabricAccount
 import FabricAppRole
@@ -49,6 +50,48 @@ struct WindowHeaderTests {
         // Assert
         let plain: [HeaderKind] = [.publicRoom, .publicRoom, .privateRoom, .privateRoom, .privateRoom]
         #expect(kinds == plain + plain + [.privateRoom])
+    }
+
+    /// A new conversation's cached photo is displayed while its header facts are still being read.
+    @Test func headerUsesTheNewConversationsCachedPhotoWhileReading() async throws {
+        // Arrange
+        let firstURI = try MxcUri("mxc://example.org/gull")
+        let secondURI = try MxcUri("mxc://example.org/tern")
+        let rect = CGRect(x: 0, y: 0, width: 12, height: 12)
+        let context = CIContext()
+        let firstPhoto = try #require(context.createCGImage(CIImage(color: .red).cropped(to: rect), from: rect))
+        let secondPhoto = try #require(context.createCGImage(CIImage(color: .blue).cropped(to: rect), from: rect))
+        let member = { (uri: MxcUri) in
+            SceneState(type: "m.room.member", content: #"{"membership":"join","avatar_url":"\#(uri.rawValue)"}"#, stateKey: AppScene.alice.rawValue)
+        }
+        let open = try await OpenWindow.launch(rooms: 2, state: [0: [member(firstURI)], 1: [member(secondURI)]]) { scene, account in
+            try await scene.syncGlobalAccountData(
+                type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["!room0:fabric.test","!room1:fabric.test"]}"#, in: account.key)
+        }
+        let first = try checked(0, of: open.rooms, "the conversations")
+        let second = try checked(1, of: open.rooms, "the conversations")
+        open.session.keptPictures.keep(firstPhoto, for: firstURI)
+        open.session.keptPictures.keep(secondPhoto, for: secondURI)
+        try await open.showHeader(of: first)
+        await open.scene.settle { open.session.list.displayed.contains { $0.id == second && $0.personAvatar == secondURI } }
+        let previous = open.window.header.content?.kind
+        let held = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
+
+        // Act
+        open.session.open(second, origin: .keyboard)
+        let pending = open.window.header.content
+        let wasReading = open.window.headerFacts == nil
+        await held.release()
+        await open.scene.settle { open.window.headerFacts != nil }
+        let loaded = open.window.header.content
+        await open.close()
+
+        // Assert
+        #expect(previous == .person(.photo(firstPhoto)))
+        #expect(wasReading)
+        #expect(pending?.conversation == second.rawValue)
+        #expect(pending?.kind == .person(.photo(secondPhoto)))
+        #expect(loaded?.kind == .person(.photo(secondPhoto)))
     }
 
     /// The "Not encrypted" badge shows only where the room has no encryption: an encrypted room shows nothing there,

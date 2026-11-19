@@ -881,6 +881,8 @@ package final class MainWindowController: NSWindowController {
             return
         }
         leaving.composing.releaseAll()
+        shownFacts = nil
+        headerImages.clear()
         stopRecentEmoji()
         closeViewer()
     }
