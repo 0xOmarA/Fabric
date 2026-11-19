@@ -111,7 +111,7 @@ extension DocumentWriter {
             output.addSpan(.strikethrough, from: start)
         case .code:
             let start = output.markStart()
-            inlines(children, attributes.family(.monospace))
+            inlines(children, attributes.inlineCode(using: metrics))
             output.addSpan(.inlineCode, from: start)
         }
     }
@@ -156,6 +156,15 @@ extension DocumentWriter {
 
 /// Derived attributes for nested inline styles.
 extension TextAttributes {
+    /// Styles inline code at the transcript's size, retaining heading and script scaling.
+    func inlineCode(using metrics: StyleMetrics) -> TextAttributes {
+        /// The point size after applying the inline code role once.
+        let size = font.family == .monospace ? font.size : metrics.sheet.inlineCodePointSize * (font.size / metrics.base)
+        /// The inline code ink, or the inherited ink for a sheet without this role.
+        let ink = metrics.sheet.inks.inlineCode.map(TextColor.resolved) ?? color
+        return with(font: FontKey(family: .monospace, weight: font.weight, slant: font.slant, size: size)).colored(ink)
+    }
+
     /// The same attributes in `color`.
     func colored(_ color: TextColor) -> TextAttributes {
         TextAttributes(font: font, color: color, underline: underline, baseline: baseline, content: content)

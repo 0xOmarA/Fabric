@@ -19,6 +19,8 @@ extension PreparedLine {
     package var inkSegments: [LineInkSegment] {
         let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
         let pieces = runs.compactMap { run -> LineInkSegment? in
+            // Spacers carry no ink and do not need a clip of their own.
+            if offsets?.spacers[CTRunGetStringRange(run).location] != nil { return nil }
             let glyphs = CoreTextBridge.glyphExtents(of: run)
             guard let start = glyphs.map(\.x).min(), let end = glyphs.map({ $0.x + $0.advance }).max() else {
                 return nil
