@@ -130,7 +130,7 @@ struct ThreadCardCompositionTests {
         let named = open.window.threadCard.content?.roomName
         open.window.closeThread()
         open.session.open(open.rooms[1], origin: .keyboard)
-        await open.scene.settle { open.window.header.content?.conversation == open.rooms[1].rawValue }
+        await open.scene.settle { open.window.shownFacts?.room == open.rooms[1] }
         let otherName = open.window.header.content?.name
         let account = try #require(open.window.session?.surface.key)
 
@@ -160,30 +160,31 @@ struct ThreadCardCompositionTests {
         #expect(kinds == [.channel, .privateRoom, .directMessage, .unknown])
     }
 
-    /// A thread opened before its room's facts are read names its room once the header reads them: the card opened
-    /// while the previous room's header is still up starts unnamed, then takes the name and kind the header shows,
-    /// and its header draws them after "Thread".
-    @Test func cardTakesTheRoomsNameOnceTheHeaderReadsIt() async throws {
+    /// A thread opened before its room's facts are read names its room at once, as the header does (3.7.1: the header
+    /// never names a conversation other than the one shown, so it names the new room from its list row while the facts
+    /// are read): the card takes that name, keeps the name and kind the header shows once the facts are read, and its
+    /// header draws them after "Thread".
+    @Test func cardTakesTheRoomsNameFromTheHeaderAtOnce() async throws {
         // Arrange
         let open = try await Self.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let key = try #require(open.window.timeline.model?.key)
         open.session.open(open.rooms[1], origin: .keyboard)
-        await open.scene.settle { open.window.header.content?.conversation == open.rooms[1].rawValue }
+        await open.scene.settle { open.window.shownFacts?.room == open.rooms[1] }
 
         // Act
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.openThread(Self.root, in: key)
         let before = open.window.threadCard.content?.roomName
-        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
         let header = open.window.header.content
         let named = open.window.threadCard.content
         let drawn = open.window.threadCard.header.room.title
         await open.close()
 
         // Assert
-        #expect(before == "")
-        #expect(named?.roomName == header?.name && header?.name.isEmpty == false)
+        #expect(before == "Room 0")
+        #expect(named?.roomName == header?.name && header?.name == "Room 0")
         #expect(named?.kind == (header?.kind == .publicRoom ? .channel : .privateRoom))
         #expect(drawn.hasSuffix(header?.name ?? "-"))
     }

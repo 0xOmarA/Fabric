@@ -122,6 +122,36 @@ struct HealthSurfacesTests {
         #expect(presses == ["link", "close"])
     }
 
+    /// The recovery notice keeps both controls at full size and shows complete words at narrow window widths.
+    @Test func narrowRecoveryNoticeKeepsWholeWordsAndSeparateControls() throws {
+        // Arrange
+        let content = try #require(NotificationsBannerContent.of(.recoveryNotSetUp))
+        let windowWidths = [760, ShellWindow.minimumSize.width]
+        let railWidth = FabricMetric[.railWidth]
+
+        // Act
+        let banners = windowWidths.map { width in
+            let banner = NotificationsBannerView(content: content) {} close: {}
+            banner.setFrameSize(NSSize(width: width - railWidth, height: NotificationsBannerView.height))
+            banner.layoutSubtreeIfNeeded()
+            return banner
+        }
+
+        // Assert
+        for banner in banners {
+            let shown = banner.sentence.stringValue
+            let prefix = String(shown.dropLast())
+            #expect(shown.hasSuffix("…") && !prefix.isEmpty)
+            #expect(content.sentence.hasPrefix(prefix + " "))
+            #expect(banner.sentence.toolTip == content.sentence)
+            #expect(banner.accessibilityLabel() == content.sentence)
+            #expect(banner.link.frame.maxX <= banner.close.frame.minX - FabricMetric[.space8])
+            #expect(banner.link.frame.size == banner.link.intrinsicContentSize)
+            #expect(banner.close.frame.size == NSSize(width: NotificationsBannerView.closeSide, height: NotificationsBannerView.closeSide))
+            #expect(banner.bounds.contains(banner.link.frame) && banner.bounds.contains(banner.close.frame))
+        }
+    }
+
     /// The shell makes room for the banner as Slack's window does (`states/038`): the split view stops 4 pt above it, the
     /// banner runs from the list pane's leading edge to 4 pt before the window's trailing edge and ends 4 pt above the
     /// window's foot, or above the docked call bar while one shows; without it the split view takes the space back.

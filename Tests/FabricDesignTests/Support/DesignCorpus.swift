@@ -49,10 +49,7 @@ final class DesignCorpus {
     var manifest = CorpusManifest()
     /// The peers, by person.
     private var peers: [CorpusPerson: InProcessPeer] = [:]
-    /// Whether the cast publish cross-signing identities when their peers are made, so Fabric pins each person's identity
-    /// on first sight and their messages carry no authenticity warning: the ordinary case every main render shows. A
-    /// render of the warning case leaves them without (`identityless`), as does a person whose own row publishes their
-    /// identity at a moment of its story (Priya's, row 16).
+    /// How the cast publish cross-signing identities and whether Noor has already checked them.
     var senders = CorpusSenders.crossSigned
     /// The people whose identity their own row publishes, so their peers are made without one.
     private var publishedByTheirRow: Set<CorpusPerson> = []
@@ -211,6 +208,9 @@ final class DesignCorpus {
             try expectCastNames()
         }
         try await at(CorpusTime.now)
+        if senders == .verified {
+            try await recordCheckedPeerIdentities()
+        }
         let session = session
         let manifest = manifest
         let scene = scene
@@ -321,7 +321,7 @@ final class DesignCorpus {
         manifest.made(.aliceDirect)
         /* Alice verified by SAS through the window's sheet as soon as the DM is made, before the next row's room; a corpus
            whose people publish no identity has no master key of Alice's to verify. */
-        if senders == .crossSigned {
+        if senders != .identityless {
             try await verifyBySas(.alice)
             manifest.expect(.identityVerified(try user(.alice)), for: .aliceDirect)
             manifest.made(.aliceVerifiedBySAS)
@@ -395,13 +395,34 @@ final class DesignCorpus {
         givePhoto(to: person, on: world, as: account)
         let made = try InProcessPeer(connection: world.server, account: account)
         try await made.uploadKeys(oneTimeKeys: Self.oneTimeKeys)
-        if senders == .crossSigned, !publishedByTheirRow.contains(person) {
+        if senders != .identityless, !publishedByTheirRow.contains(person) {
             try await made.publishCrossSigning()
         }
         peers[person] = made
         accounts[person] = account
         manifest.people[person] = account.userId
         return made
+    }
+
+    /// Models completed verifications in the ordinary transcript renders. Each recorded identity is the current pin
+    /// from the peer's published keys. The rows that exercise verification run their own flows.
+    private func recordCheckedPeerIdentities() async throws {
+        let account = session.surface.key
+        guard let process = scene.composition.process, let owner = await process.runtime.coordinator.runtime(of: account) else {
+            throw CorpusFailure.fabric("Noor's account was not running")
+        }
+        let users = accounts.values.map(\.userId).sorted { $0.rawValue < $1.rawValue }
+        let context = process.environment.attention.context(receivedAt: scene.time.timeSource.continuousNow)
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+            for user in users {
+                guard case .interned(let nid) = try txn.lookup(user), case .found(let pin) = try IdentityPins.pin(of: nid, in: txn),
+                    pin.state == .pinned
+                else {
+                    continue
+                }
+                try IdentityPins.adoptVerified(user, master: pin.masterKey, in: &txn)
+            }
+        }
     }
 
     /// The world `person` lives on.
@@ -848,10 +869,12 @@ struct CorpusSnapshot: Sendable {
     let skipped: Set<RowPart>
 }
 
-/// Whether the corpus's people carry cross-signing identities.
+/// How the corpus's people establish their identities.
 enum CorpusSenders: Hashable, Sendable {
-    /// Each person publishes an identity that signs their device: the ordinary case, whose messages draw no warning.
+    /// Each person publishes an identity that signs their device.
     case crossSigned
+    /// Each person cross-signs their device, and Noor already checked the pinned identities.
+    case verified
     /// No one publishes one: every message from them draws the authenticity warning of an identityless device.
     case identityless
 }

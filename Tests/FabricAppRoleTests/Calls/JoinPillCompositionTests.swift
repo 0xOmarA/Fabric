@@ -19,8 +19,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct JoinPillCompositionTests {
     /// A call rings for the user in the shown conversation, so the header draws Join; then another conversation is
-    /// shown. Until its facts are read the header keeps the conversation shown before, but its call button takes the rule
-    /// as it reads now: no Join is left for a call that is not this conversation's, whose press would be dropped.
+    /// shown. Until its facts are read the header names it from its list row, and its call button takes the rule as it
+    /// reads now: no Join is left for a call that is not this conversation's, whose press would be dropped.
     @Test func showingAnotherConversationTakesTheRingingJoinAwayAtOnce() async throws {
         // Arrange
         let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())

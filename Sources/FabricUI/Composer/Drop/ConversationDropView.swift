@@ -153,10 +153,11 @@ nonisolated package enum ComposerDropRefusal: Sendable, Equatable {
 }
 
 extension ComposerSurfaceView {
-    /// What a drop of files would do now: refused where a bar replaces the composer or the room refuses messages,
-    /// refused with the guest sheet for an account that may not upload, otherwise chips.
+    /// What a drop of files would do now: not taken while a sheet covers the window (the person can neither see nor act on
+    /// the message box under it, so no highlight and no chip), refused where a bar replaces the composer or the room
+    /// refuses messages, refused with the guest sheet for an account that may not upload, otherwise chips.
     package var dropAcceptance: ComposerDropAcceptance {
-        guard let composer else {
+        guard let composer, FormKit.window(of: self)?.attachedSheet == nil else {
             return .unavailable
         }
         if replacement != nil || composer.model.roomRefuses(.message) {

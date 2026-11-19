@@ -772,9 +772,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
         // text or `standardNameFloor`, and steps aside below that rather than lie over the name.
         let nameWithTime = timeEnd - time.frame.width - 6 - labelX - suffixWidth - muteWidth
-        time.isHidden = time.stringValue.isEmpty || nameWithTime < min(name.frame.width, Self.standardNameFloor)
-        place(time, NSRect(origin: NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded()), size: time.frame.size))
-        let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
+        let keepsDate = item?.directMessageDate != nil
+        time.isHidden = time.stringValue.isEmpty || (!keepsDate && nameWithTime < min(name.frame.width, Self.standardNameFloor))
+        let timeAboveName = keepsDate && timeEnd - time.frame.width < labelX
+        let dateEnd = timeAboveName ? edge + Self.labelPadding : timeEnd
+        let dateWidth = min(time.frame.width, max(dateEnd, 0))
+        let dateY = timeAboveName ? 0 : (nameCentre - time.frame.height / 2).rounded()
+        place(time, NSRect(x: dateEnd - dateWidth, y: dateY, width: dateWidth, height: time.frame.height))
+        let nameEnd = time.isHidden || timeAboveName ? timeEnd : time.frame.minX - 6
         place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5), size: suffix.frame.size))
         layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: name.frame.midY)
@@ -792,7 +797,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private static let labelPadding: CGFloat = 2
 
     /// The least a standard row's name keeps beside the time: about six letters and the ellipsis at 15 pt. Below it the
-    /// time is left out, so it never lies over the name in a narrow DMs view.
+    /// time is left out in Home. DMs keep the date and give the remaining space to the name.
     static let standardNameFloor: CGFloat = 64
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
