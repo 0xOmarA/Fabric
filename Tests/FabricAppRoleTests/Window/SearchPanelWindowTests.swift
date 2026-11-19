@@ -22,10 +22,9 @@ struct SearchPanelWindowTests {
     /// A window of `rooms` rooms with `messages` messages each, room 0 shown, the field on the new panel with `recents`
     /// as its recent searches and `previews` as its message previews.
     static func launch(
-        rooms: Int = 2, messages: Int = 0, recents: [String] = [], previews: (any SearchMessagePreviewing)? = nil,
-        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex)
+        rooms: Int = 2, messages: Int = 0, recents: [String] = [], previews: (any SearchMessagePreviewing)? = nil
     ) async throws -> (OpenWindow, SearchFieldController) {
-        let open = try await OpenWindow.launch(rooms: rooms, messages: messages, search: search)
+        let open = try await OpenWindow.launch(rooms: rooms, messages: messages)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let field = open.window.searchField
         field.panelGeneration = .ordered
@@ -103,11 +102,17 @@ struct SearchPanelWindowTests {
     func theAnsweringEngineControlsTheMentionsChipAndCompletion(_ choice: SearchEngineChoice) async throws {
         // Arrange
         let engines = MessageSearchEngines(choice: choice, searchFile: RecordingFileEngine())
-        let (open, field) = try await Self.launch(search: engines)
+        let open = try await OpenWindow.launch(rooms: 2, search: engines) { scene, _ in
+            scene.parts.searchPanel = .ordered
+        }
+        await open.waitUntilOwned()
+        let field = open.window.searchField
         let capable = choice == .searchFile
 
         // Act
         await Self.focus(open, field)
+        await open.scene.settle { field.driver.panel.chipRow?.chipViews.contains { $0.chip == .more } == true }
+        await field.driver.settled()
         let chip = field.driver.panel.chipRow?.chipViews.first { $0.chip == .mentionsMe }
         let label = chip?.accessibilityLabel()
         if let chip {

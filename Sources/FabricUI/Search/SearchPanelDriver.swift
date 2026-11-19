@@ -162,8 +162,11 @@ package final class SearchPanelDriver {
                 return
             }
             self.supportsMentions = supported
-            if !self.panel.isHidden, !self.reading.isTypingTerms, supported != self.inputs.supportsMentions {
-                self.inputs.supportsMentions = supported
+            guard !self.reading.isTypingTerms, supported != self.inputs.supportsMentions else {
+                return
+            }
+            self.inputs.supportsMentions = supported
+            if !self.panel.isHidden {
                 self.show(selection: self.panel.selection)
             }
         }
