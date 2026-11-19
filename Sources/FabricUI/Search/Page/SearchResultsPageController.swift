@@ -3,7 +3,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
 package import FabricTextLayout
-internal import FabricSearch
+package import FabricSearch
 internal import FabricStrings
 internal import SwiftUI
 
