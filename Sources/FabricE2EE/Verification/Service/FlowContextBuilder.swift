@@ -71,7 +71,7 @@ enum FlowContextBuilder {
             switch try BackupStateStore.current(in: txn).version {
             case .known: .versionKnown
             case .neverRead: .notYetRead
-            case .confirmedAbsent: .noVersion
+            case .confirmedAbsent, .unusable: .noVersion
             }
         return OwnStanding(
             ownMaster: try TrustGraph.ownMaster(of: own, in: txn), selfSigning: try holding(.selfSigning, own: own, in: txn),

@@ -196,12 +196,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.target = self
         table.action = #selector(rowClicked(_:))
         table.setAccessibilityLabel(L10n.roomListLabel())
-        table.setAccessibilityCustomActions([
-            NSAccessibilityCustomAction(name: L10n.roomListUpdate()) { [weak self] in
-                self?.refreshOrder()
-                return true
-            }
-        ])
+        table.onUpdateOrder = { [weak self] in
+            self?.refreshOrder()
+        }
         table.onKeyboardFocus = { [weak self] focus in
             self?.policy.keyboard = focus
             self?.focusChanged()
@@ -314,10 +311,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.frame = NSRect(x: 0, y: footerHeight, width: bounds.width, height: max(top - footerHeight, 0))
     }
 
-    /// Shows a row at the list's top for each held new conversation, by the names of its people, and lays the list out
-    /// under them.
-    package func showHeld(_ names: [String]) {
-        heldStrip.show(names)
+    /// Shows a row at the list's top for each held new conversation or room, and lays the list out under them.
+    package func showHeld(_ rows: [HeldListRow]) {
+        heldStrip.show(rows)
         frameList()
     }
 

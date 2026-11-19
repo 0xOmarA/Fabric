@@ -103,15 +103,42 @@ enum WaitForEvents: QueryTool {
             kinds: Set((input.kinds.isEmpty ? WaitableKind.allCases : input.kinds).map { EventKindName($0.rawValue) }), includeMyOwn: input.includeMyOwn,
             accounts: input.accounts.isEmpty ? nil : Set(input.accounts.map(\.user)), conversations: input.conversations.isEmpty ? nil : Set(input.conversations),
             people: input.fromPeople.isEmpty ? nil : Set(input.fromPeople), maxEvents: Int(input.maxEvents))
-        let result = try await context.events.wait(filter, after: input.after?.text, timeout: .seconds(applied))
+        let events = context.events
+        let after = input.after?.text
+        let result = try await Self.keepingAlive(context, for: .seconds(applied)) { () async throws(ToolError) -> EventWaitResult in
+            try await events.wait(filter, after: after, timeout: .seconds(applied))
+        }
         guard case .answered = result.end else {
             throw await context.events.refusalAfterAccessChange()
         }
-        let events = result.events.map { WaitEvent(value: input.includePreview ? $0.jsonValue : Self.withoutPreview($0.jsonValue)) }
-        let outcome: WaitOutcome = result.more ? .moreAvailable : events.isEmpty ? .timeout : .events
+        let found = result.events.map { WaitEvent(value: input.includePreview ? $0.jsonValue : Self.withoutPreview($0.jsonValue)) }
+        let outcome: WaitOutcome = result.more ? .moreAvailable : found.isEmpty ? .timeout : .events
         return Output(
-            events: events, cursor: EventCursorText(text: result.cursor), outcome: outcome, appliedTimeoutSeconds: applied,
+            events: found, cursor: EventCursorText(text: result.cursor), outcome: outcome, appliedTimeoutSeconds: applied,
             skippedEvents: result.skippedEvents > 0 ? result.skippedEvents : nil)
+    }
+
+    /// How often a pending wait whose request carried a progress token tells its client it is still waiting (8.5): within
+    /// Claude Code's 30-minute stdio idle limit, and under the 2-minute line past which a client may treat a silent call
+    /// as stalled.
+    static let keepAlive: Duration = .seconds(25)
+    /// The message of a keep-alive.
+    static let keepAliveMessage: StaticString = "Still waiting for events."
+
+    /// Runs `wait` and, while it is pending and the request carried a progress token, writes one progress notification
+    /// every `keepAlive` of the injected clock whose instant lies before the wait's `timeout`, numbered from 1 (8.5). A
+    /// request without a token gets no timer at all, so a wait costs its deadline and nothing else (AA-B3). The keep-alive
+    /// ends when the wait answers; a call cancelled meanwhile ends both.
+    static func keepingAlive<Value: Sendable>(
+        _ context: QueryContext, for timeout: Duration, _ wait: @escaping @Sendable () async throws(ToolError) -> Value
+    ) async throws(ToolError) -> Value {
+        guard context.progress.isRequested else {
+            return try await wait()
+        }
+        let progress = context.progress
+        return try await context.clock.keepingAlive("access.wait", every: keepAlive, before: timeout, tick: { sent in
+            await progress.report(progress: sent, total: nil, message: keepAliveMessage)
+        }, wait)
     }
 
     /// `event` with its message's `text_preview` removed.
@@ -285,3 +312,4 @@ struct EventCursorText: SchemaValue, Hashable {
         .string(text)
     }
 }
+

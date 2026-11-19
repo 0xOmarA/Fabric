@@ -118,7 +118,7 @@ import Testing
             let uri = try RepositoryHarness.uri("sentPlain")
             harness.outgoing.stage(
                 StagedCiphertext(file: StagedFile(url: stagedURL, byteCount: UInt64(fixture.ciphertext.count)), encryption: fixture.encryption),
-                for: uri)
+                for: uri, sent: .plaintext)
             let request = MediaRequest(
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file, priority: .visible,
                 demand: .automatic)

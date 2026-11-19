@@ -30,6 +30,22 @@ extension MainWindowController {
         }
     }
 
+    /// Shows the sheet of a flow the person asked for in `session`'s account (Settings' Verify This Mac… for an account
+    /// the window does not show, a profile's Verify) in front: the window shows that account first, as following a link
+    /// to it does, since a flow's sheet goes on the window of its account. Set for every session the window attaches,
+    /// shown or not; a flow that only arrives (another device's request) still waits for its account to be shown.
+    func presentAskedVerifications(of session: AccountSession) {
+        session.verifications.presentAsked = { [weak self, weak session] model in
+            guard let self, let session, session.ui.isLive else {
+                return
+            }
+            if self.session !== session, !self.show(session: session) {
+                return
+            }
+            self.showVerification(model, of: session)
+        }
+    }
+
     /// Verify on a person, from the member menu, the person page and Conversation › Verify, which all come here. With a
     /// direct chat the account is joined to, the request goes there at once. With none, the request would create a chat
     /// and invite `user`, which they see, so the person is asked first ("Verifying Bob starts a direct chat with them
