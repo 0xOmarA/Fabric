@@ -44,7 +44,7 @@ struct DecryptionUnit {
             events: events, membership: UnitVisibleMembership(), relevance: relevance, backup: backup ? KeyBackupStatus() : NoKeyBackup())
         if backup {
             let decryption = CryptoIngest(device: unit.own, creator: IntentCreator(kinds: kinds), sources: sources).decryption
-            try kinds.register(BackupFetchKind(device: unit.own, sender: UnreachableServer(), decryption: decryption))
+            try kinds.register(BackupFetchKind(device: unit.own, sender: UnreachableServer(), decryption: decryption, creator: IntentCreator(kinds: kinds)))
         }
         let creator = IntentCreator(kinds: kinds)
         let own = unit.own

@@ -115,6 +115,10 @@ package struct BackupRestoreJob: DeferredJob {
             Log.backup.info("backup restore started for version \(version.rawValue, privacy: .public)")
             return .progressed(processed: 0)
         case .wrongVersion(let version):
+            // The answer is about `version`: once another version is read, it says nothing about that one (the audit's C-8).
+            guard try BackupStateStore.current(in: txn).known?.version == version else {
+                return .discardedStale
+            }
             try BackupStateStore.setTrust(.notApplicable, in: &txn)
             try reads.request(in: &txn)
             Log.backup.notice("backup restore of \(version.rawValue, privacy: .public) answered M_WRONG_ROOM_KEYS_VERSION; the version is read again")
@@ -187,9 +191,12 @@ package struct BackupRestoreJob: DeferredJob {
             switch error {
             case .rejected(.notFound, _): return .sessions([])
             case .rejected(.wrongRoomKeysVersion, _): return .wrongVersion
-            case .rejected: return .refused
-            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
+            case .rejected(.forbidden, _): return .refused
+            case .rejected, .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
                 .protocolViolation, .cancelled, .localFault:
+                // Only `M_FORBIDDEN` is final for the room (the audit's C-7: before, any refusal marked the room's
+                // restore failed for good); anything else fails the chunk, and the drain fetches the room again after
+                // its growing pause.
                 throw .classified(error.failureClass ?? .outcomeUnknown)
             }
         }
@@ -274,7 +281,7 @@ package struct RestoredSession: Sendable {
 private enum RoomFetch {
     /// The room's decrypted sessions.
     case sessions([RestoredSession])
-    /// The server refused for good.
+    /// The server refused for good (`M_FORBIDDEN`).
     case refused
     /// The version is no longer current.
     case wrongVersion

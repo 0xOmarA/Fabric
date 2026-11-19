@@ -15,6 +15,8 @@ package protocol SearchFileStorage: Actor {
     func read<Value: Sendable>(
         _ body: @Sendable (borrowing DatabaseTransaction) throws(StoreFailure) -> Value
     ) throws(StoreFailure) -> Value
+    /// Attempts a passive pass of the search log so the move can finish even when writes have stopped.
+    func checkpointMove() async
     /// Empties the file's log into the file and truncates it (sign-out: nothing of a cleared file stays in the log).
     func truncateLog() throws(StoreFailure)
     /// Gives every free page back to the file system (sign-out: no freed page of a cleared file stays inside it).
@@ -23,6 +25,9 @@ package protocol SearchFileStorage: Actor {
 
 /// The search file on a connection of its own, as the writer's tests open it.
 extension SharedDatabase: SearchFileStorage {
+    /// Tests that use a standalone file supply the checkpoint mark themselves.
+    package func checkpointMove() async {}
+
     /// `PRAGMA incremental_vacuum` on the file's own connection, in a transaction of its own.
     package func releaseFreePages() throws(StoreFailure) {
         try write { txn throws(StoreFailure) in try txn.execute(FreePagesRelease.all, NoBindings()) }

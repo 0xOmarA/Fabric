@@ -42,10 +42,24 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let limit = try parameters.rows.limit()
         let probe = limit.probe
         let rows: [RoomListRow]
+        var dates: [RoomId: DirectMessageDate] = [:]
+        var unreadDirect: [RoomListRow] = []
         switch parameters.filter {
         case .all: rows = try snapshot.query(RoomListPageQuery.all, probe)
         case .unread: rows = try snapshot.query(RoomListPageQuery.unread, probe)
-        case .people: rows = try snapshot.query(RoomListPageQuery.direct, probe)
+        case .people:
+            let dated = try snapshot.query(DirectMessagePageQuery.page, FabricStore.Parameters(probe, own.user.rawValue, Int64(0)))
+            rows = dated.map(\.row)
+            for entry in dated {
+                dates[entry.row.room] = entry.date
+            }
+            if dated.count > limit.value, parameters.unreadRows {
+                let unread = try snapshot.query(DirectMessagePageQuery.page, FabricStore.Parameters(Int64(limit.value), own.user.rawValue, Int64(1)))
+                for entry in unread {
+                    dates[entry.row.room] = entry.date
+                }
+                unreadDirect = unread.map(\.row)
+            }
         case .section(let section): rows = try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(section.rawValue, probe))
         case .space(let space):
             guard case .interned(let nid) = try snapshot.lookup(space) else {
@@ -53,13 +67,25 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
+        return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, snapshot: snapshot)
+    }
+
+    /// Reads the summaries and row details for the page in the same snapshot as its dates.
+    private func read(
+        rows: [RoomListRow], extra: [RoomListRow], dates: [RoomId: DirectMessageDate],
+        parameters: RoomListParameters, limit: PageLimit, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> RoomListPage {
         let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
         let tags: [UserTag] =
             switch parameters.filter {
             case .all: try UserTagReads.tags(in: snapshot)
             case .unread, .people, .section, .space: []
             }
-        let listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
+        var listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
+        if !extra.isEmpty {
+            let known = Set(listed.map(\.room))
+            listed += extra.filter { !known.contains($0.room) }
+        }
         var entries: [RoomListEntry] = []
         entries.reserveCapacity(listed.count)
         let latest = LatestMessageReader(own: own, expected: try ClearArrival.expectedRooms(in: snapshot))
@@ -87,14 +113,18 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
                 people = try Self.people(of: face, in: row.room, facts: facts, snapshot: snapshot)
                 if let peer = people.peer {
-                    peerTitle = try LookAlikeNames.shownElsewhere(user: peer, in: row.room, in: snapshot)
+                    if case .people = parameters.filter, record.directness == .direct, case .empty = record.displayName {
+                        peerTitle = try DepartedMemberName.read(of: peer, in: row.room, snapshot: snapshot) ?? UserText(peer.rawValue)
+                    } else if case .heroes = record.displayName {
+                        peerTitle = try LookAlikeNames.shownElsewhere(user: peer, in: row.room, in: snapshot)
+                    }
                 }
             }
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face))
+                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room]))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
     }
@@ -130,8 +160,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// list's last section, which a page seldom reaches; collapsed, it lists its unread rows), while `unreadRows` is set
     /// (the Unread filter is on or a section is collapsed, which still lists its unread rows) the first `limit` unread
     /// rooms of ES 1.8.4's Unread query (wherever the room sorts), and the server notices room (it leads Direct Messages
-    /// while unread, and DC lists it last); in the DMs view, the server notices room and, while `unreadRows` is set, its
-    /// unread direct conversations; in a space scope, while `unreadRows` is set, the space's unread rooms. They follow
+    /// while unread, and DC lists it last); in a space scope, while `unreadRows` is set, the space's unread rooms. They follow
     /// the page's rows, each room once, in list order (they all sort after the page's), so every section keeps it. Each
     /// read but the unread ones seeks its section or index, so it costs the same steps however many rooms the account
     /// holds; the unread reads walk the list order until they have their rows, and run only while what needs them is
@@ -154,16 +183,11 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 extra += try snapshot.query(RoomListPageQuery.unread, Int64(limit.value))
             }
             extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
-        case .people:
-            extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
-            if parameters.unreadRows {
-                extra += try snapshot.query(RoomListPageQuery.directUnread, Int64(limit.value))
-            }
         case .space(let space):
             if parameters.unreadRows, case .interned(let nid) = try snapshot.lookup(space) {
                 extra += try snapshot.query(KeyedRoomListQuery.spaceUnread, FabricStore.Parameters(nid.value, Int64(limit.value)))
             }
-        case .unread, .section:
+        case .unread, .section, .people:
             break
         }
         var known = Set(page.items.map(\.room))
@@ -245,7 +269,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter),
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
-                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: entry.standing,
+                access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp,
+                directMessageDate: entry.directMessageDate, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face)
         case .notSummarised:
@@ -263,8 +288,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// A summarised row's title: a one-to-one conversation named after its person shows `peer`, their name with their
     /// user ID, when that name looks like someone else's the account knows (hostile-input A8); any other its summary's.
     private static func title(of name: RoomDisplayName, peer: UserText?, locale: Locale) -> RoomTitle {
-        if let peer, case .heroes(let names, others: 0) = name, names.count == 1 {
-            return .plain(peer)
+        if let peer {
+            switch name {
+            case .heroes(let names, others: 0) where names.count == 1: return .plain(peer)
+            case .empty: return .plain(peer)
+            default: break
+            }
         }
         return RoomTitle(name, locale: locale)
     }
@@ -295,7 +324,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             return .invitation(from: inviter)
         }
         switch latest {
-        case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
+        case .refused: return .undecryptable
         case .described(let line): return .event(line)
         case .notEncrypted:
             switch summary.preview {
@@ -465,6 +494,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package var peerTitle: UserText? = nil
     /// Who the row is drawn as (`ConversationFaces`).
     package var face: ConversationFace = .room
+    /// The timestamp selected by the DMs page query.
+    package var directMessageDate: DirectMessageDate? = nil
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that

@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricSearch
 package import Foundation
+internal import Synchronization
 
 // Where the new suggestions panel's data comes from, each behind one small protocol so the parts being built elsewhere
 // replace a stand-in in one place: the query language (part F, `Sources/FabricSearch/Language`) reads the text at the
@@ -298,40 +299,48 @@ nonisolated package protocol RecentSearchKeeping: Sendable {
     func forgetAll() async
 }
 
-/// Recent searches held in memory only: what the store step will keep, without keeping it past the process.
-package actor InMemoryRecentSearches: RecentSearchKeeping {
+/// Recent searches held in memory only: what the store step will keep, without keeping it past the process. A lock,
+/// not an actor, holds them, so signing out empties them at once (`forgetAllNow()`), before anything else can read them.
+nonisolated package final class InMemoryRecentSearches: RecentSearchKeeping {
     /// The searches, newest first.
-    private var kept: [String] = []
+    private let kept: Mutex<[String]>
 
-    /// None kept.
+    /// `kept` kept, at most five.
     package init(_ kept: [String] = []) {
-        self.kept = Array(kept.prefix(SearchPanelRules.recentSearchLimit))
+        self.kept = Mutex(Array(kept.prefix(SearchPanelRules.recentSearchLimit)))
     }
 
     /// Newest first.
-    package func recent() -> [String] {
-        kept
+    package func recent() async -> [String] {
+        kept.withLock { $0 }
     }
 
     /// Keeps `query` first; an empty query is not kept.
-    package func remember(_ query: String) {
+    package func remember(_ query: String) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return
         }
-        kept.removeAll { $0 == trimmed }
-        kept.insert(trimmed, at: 0)
-        kept = Array(kept.prefix(SearchPanelRules.recentSearchLimit))
+        kept.withLock { kept in
+            kept.removeAll { $0 == trimmed }
+            kept.insert(trimmed, at: 0)
+            kept = Array(kept.prefix(SearchPanelRules.recentSearchLimit))
+        }
     }
 
     /// Removes `query`.
-    package func forget(_ query: String) {
-        kept.removeAll { $0 == query }
+    package func forget(_ query: String) async {
+        kept.withLock { $0.removeAll { $0 == query } }
     }
 
     /// Removes all.
-    package func forgetAll() {
-        kept = []
+    package func forgetAll() async {
+        forgetAllNow()
+    }
+
+    /// Removes all at once (the account signed out).
+    package func forgetAllNow() {
+        kept.withLock { $0 = [] }
     }
 }
 

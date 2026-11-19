@@ -26,13 +26,17 @@ final class ReaderEngineFile: SearchMatchStore {
         connection.close()
     }
 
+    /// Each message's shown text length in UTF-16, before the pills' user IDs the writer adds after it.
+    private(set) var shownLengths: [EventId: Int] = [:]
+
     /// Writes every message of `corpus` that has text, as the writer would: its record, its tokens and its field
-    /// tokens (conversation, sender, kinds, thread).
+    /// tokens (conversation, sender, kinds, thread), its text followed by each mentioned person's user ID (the
+    /// writer's text extraction keeps a pill as its name and its ID, M5).
     func fill(_ corpus: Corpus) throws {
-        let analyzer = YardstickAnalyzer()
+        let analyzer = ReaderEngine.analyzer
         var ties: [Int64: Int64] = [:]
         try connection.execute("BEGIN")
-        for message in corpus.messages where !message.text.isEmpty {
+        for message in corpus.messages where !message.text.isEmpty && message.availability == .onThisMac {
             let milliseconds = min(max(0, message.time), corpus.now)
             let tie = ties[milliseconds, default: 0]
             ties[milliseconds] = tie + 1
@@ -40,6 +44,8 @@ final class ReaderEngineFile: SearchMatchStore {
             let room = CorpusDirectory.room(message.conversation)
             let sender = CorpusDirectory.user(corpus.person(message.sender))
             let event = CorpusDirectory.event(message.id)
+            let text = ([message.text] + message.mentions.map { corpus.person($0).userID }).joined(separator: " ")
+            shownLengths[event] = message.text.utf16.count
             var kinds: [SearchMessageKind] = []
             if message.hasLink { kinds.append(.link) }
             if !message.attachments.isEmpty { kinds.append(.file) }
@@ -58,11 +64,11 @@ final class ReaderEngineFile: SearchMatchStore {
                 "INSERT INTO search_record (doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
                 [
                     .integer(key), .text(event.rawValue), .text(room.rawValue), .text(sender.rawValue), message.threadRoot.map { .text(CorpusDirectory.event($0).rawValue) } ?? .null,
-                    .integer(SearchMessageKinds(kinds).rawValue), .blob([1]), .text(message.text),
+                    .integer(SearchMessageKinds(kinds).rawValue), .blob([1]), .text(text),
                 ])
             try run(
                 "INSERT INTO search_text (rowid, t, f) VALUES (?, ?, ?)",
-                [.integer(key), .text(try SearchTextColumns.text(analyzer.document(UserText(message.text)))), .text(SearchTextColumns.fields(fields))])
+                [.integer(key), .text(try SearchTextColumns.text(analyzer.document(UserText(text)))), .text(SearchTextColumns.fields(fields))])
         }
         try connection.execute("COMMIT")
     }
@@ -136,6 +142,17 @@ final class ReaderEngineFile: SearchMatchStore {
             throw .corrupt
         }
         return Int(count)
+    }
+
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId> {
+        let found = try rows(
+            """
+            SELECT DISTINCT coalesce(search_record.thread_root_id, CASE WHEN search_record.kinds & 32 THEN search_record.event_id END)
+            FROM search_text JOIN search_record ON search_record.doc_id = search_text.rowid
+            WHERE search_text MATCH ?
+            """,
+            [.text("f : " + SearchTextColumns.quoted(FieldToken.sender(sender).stored))])
+        return Set(found.compactMap { row in if case .text(let id) = row[0] { try? EventId(id) } else { nil } })
     }
 
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {

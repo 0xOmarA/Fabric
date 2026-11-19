@@ -45,20 +45,21 @@ enum ShareReconciler {
         _ context: ShareContext, plan: SharePlan, rows: [KeyShareRow], deferred: [DeferredRecipient],
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> [UserNamed] {
+        let awaitingLists = Set(plan.deferred.map(\.nid))
         var entitlement: [UserNid: UInt32] = [:]
         for recipient in deferred {
             guard plan.users.contains(recipient.user) else {
                 try DeferredRecipientStore.delete(user: recipient.user, session: context.session, room: context.room, in: &txn)
                 continue
             }
-            if plan.devices.contains(where: { $0.user.nid == recipient.user }) {
-                entitlement[recipient.user] = recipient.fromIndex
+            entitlement[recipient.user] = recipient.fromIndex
+            if !awaitingLists.contains(recipient.user) {
                 try DeferredRecipientStore.delete(user: recipient.user, session: context.session, room: context.room, in: &txn)
             }
         }
         try completeExisting(context, plan: plan, rows: rows, in: &txn)
         try addMissing(context, plan: plan, rows: rows, entitlement: entitlement, in: &txn)
-        let covered = Set(rows.map(\.user)).union(deferred.map(\.user))
+        let covered = Set(deferred.map(\.user))
         var added: [UserNamed] = []
         for user in plan.deferred where !covered.contains(user.nid) {
             try DeferredRecipientStore.insert(

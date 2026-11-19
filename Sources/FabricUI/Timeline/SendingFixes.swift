@@ -33,6 +33,13 @@ nonisolated package struct SendingFixes: Equatable {
     /// and once it was held after an hour without a connection, whose menu offers Send Now, Delete Message and Copy.
     package init?(_ echo: OutgoingEchoItem, server: String) {
         if let act = echo.heldAct {
+            if case .behind(let ahead) = act.wait {
+                // A room act waiting behind something of its room not sent or done: it goes once that one does; Delete
+                // takes it back, nothing of it having left.
+                let reason = ahead == .message ? L10n.timelineReasonActWaitingBehindMessage() : L10n.timelineReasonActWaitingBehindAct()
+                self.init(reasons: [reason], fixes: [], then: [.deleteUnsent])
+                return
+            }
             // A held room act: Try Again while it can still be done, then Delete (only while nothing of it can have left
             // is it "not done"; once it may have, Delete only takes it out of Fabric's queue, as the line says).
             let again: [TimelineRowAction] = act.standing == .stillPossible ? [.tryAgain] : []
@@ -76,6 +83,12 @@ nonisolated package struct SendingFixes: Equatable {
             self.init(reasons: [L10n.timelineReasonIdentityUnconfirmed()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.encryptionUnsupported):
             self.init(reasons: [L10n.timelineReasonEncryption()], fixes: [], then: [.deleteUnsent] + copy)
+        case .failed(.keptUnencrypted):
+            // Held while turning encryption on failed, then kept unencrypted (DC 9.4): it goes only if the person sends it,
+            // asked first whether to send it unencrypted.
+            self.init(reasons: [L10n.timelineNotSentKeptUnencrypted()], fixes: [.sendUnencrypted], then: [.deleteUnsent] + copy)
+        case .failed(.couldNotEncrypt):
+            self.init(reasons: [L10n.timelineNotSentCouldNotEncrypt()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.notJoined), .failed(.targetGone):
             self.init(reasons: [L10n.timelineReasonLeft()], fixes: [], then: [.deleteUnsent] + copy)
         case .failed(.attachmentUnreadable):

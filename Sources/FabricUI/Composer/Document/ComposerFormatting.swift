@@ -38,25 +38,68 @@ extension NSAttributedString.Key {
     nonisolated static let composerInlineCode = NSAttributedString.Key("app.fabric.composer.inlineCode")
 }
 
-/// The block attribute's value: an object, because attribute values are compared with `isEqual(_:)` when the text
-/// system coalesces runs, so two markers of the same block must compare equal.
-nonisolated final class ComposerBlockMarker: NSObject {
+/// A paragraph's block and, for a list item, how deep it is nested: 0 for an item of a top-level list, 1 for an item
+/// of a list inside an item, and so on up to `maximumDepth`. Every other block has depth 0. The sent format carries
+/// nested lists (HTML `ul` and `ol` inside `li`, the body's indented markers), so Tab and Shift-Tab nest an item.
+nonisolated struct ComposerParagraph: Sendable, Hashable {
+    /// The deepest list item: four levels, Slack's own limit for a list typed in its box.
+    static let maximumDepth = 3
+
     /// The block.
     let block: ComposerBlock
+    /// The list depth; 0 outside lists.
+    let depth: Int
 
-    /// A marker of `block`.
-    init(_ block: ComposerBlock) {
+    /// A paragraph of `block` at `depth` (clamped to 0 outside lists and to `maximumDepth` inside them).
+    init(_ block: ComposerBlock, depth: Int = 0) {
         self.block = block
+        self.depth = block.isListItem ? min(max(depth, 0), Self.maximumDepth) : 0
     }
 
-    /// Equal when the blocks are equal.
+    /// The same block at `depth`.
+    func at(depth: Int) -> ComposerParagraph {
+        ComposerParagraph(block, depth: depth)
+    }
+}
+
+/// What kind of block a block is, whatever its list start or language.
+extension ComposerBlock {
+    /// Whether it is a list item, bulleted or numbered.
+    nonisolated var isListItem: Bool {
+        switch self {
+        case .bulletedItem, .numberedItem: true
+        case .quote, .codeBlock, .heading: false
+        }
+    }
+
+    /// Whether `other` is a block of the same kind.
+    nonisolated func isSameKind(as other: ComposerBlock) -> Bool {
+        switch (self, other) {
+        case (.bulletedItem, .bulletedItem), (.numberedItem, .numberedItem), (.quote, .quote), (.codeBlock, .codeBlock), (.heading, .heading): true
+        case (.bulletedItem, _), (.numberedItem, _), (.quote, _), (.codeBlock, _), (.heading, _): false
+        }
+    }
+}
+
+/// The block attribute's value: an object, because attribute values are compared with `isEqual(_:)` when the text
+/// system coalesces runs, so two markers of the same paragraph kind must compare equal.
+nonisolated final class ComposerBlockMarker: NSObject {
+    /// The paragraph's block and depth.
+    let paragraph: ComposerParagraph
+
+    /// A marker of `paragraph`.
+    init(_ paragraph: ComposerParagraph) {
+        self.paragraph = paragraph
+    }
+
+    /// Equal when the paragraphs are equal.
     override func isEqual(_ object: Any?) -> Bool {
-        (object as? ComposerBlockMarker)?.block == block
+        (object as? ComposerBlockMarker)?.paragraph == paragraph
     }
 
-    /// The block's hash.
+    /// The paragraph's hash.
     override var hash: Int {
-        block.hashValue
+        paragraph.hashValue
     }
 }
 

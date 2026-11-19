@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricStore
@@ -133,6 +134,41 @@ struct HeldRoomActTests {
         #expect(HeldAct.message.reached(harness, message) == 0)
     }
 
+    /// The order of a room's queue (the lead's finding of 2026-11-16): a message the server refused, then a rename. The
+    /// rename does not overtake the message, which the queue keeps first; it is listed for its conversation as waiting
+    /// behind a message not sent, and its row says so, while the server has no rename. Delete of the failed message lets
+    /// it go: the server gets the rename once, and nothing waits any more.
+    @Test func aRenameBehindAFailedMessageWaitsShownAndGoesOnceTheMessageIsDeleted() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        harness.server.refuse(1, with: .forbidden, status: 403)
+        let run = try await PathRun.start(harness, path: .satisfied)
+        let message = try await HeldAct.message.submit(to: harness)
+        try await run.settle()
+        let rename = try await harness.submit(
+            SetStateCommand(room: SendHarness.room, eventType: try EventType("m.room.name"), stateKey: StateKey(""), content: ["name": "Renamed"]))
+        try await run.settle()
+
+        // Act
+        let waiting = try await harness.read { snapshot throws(StoreFailure) in try HeldActs.inRoom(SendHarness.room, in: snapshot) }
+        let rows = try await OutgoingRepository(readers: harness.readers, submissions: OutgoingSubmissions(), inbox: .none).items(in: SendHarness.room)
+        let writesWhileWaiting = harness.server.stateWrites.count
+        _ = try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: message.transaction))
+        try await run.settle()
+        let after = try await harness.read { snapshot throws(StoreFailure) in try HeldActs.inRoom(SendHarness.room, in: snapshot) }
+        let writes = harness.server.stateWrites.count
+        await run.stop()
+
+        // Assert
+        #expect(waiting.map(\.intent) == [rename])
+        #expect(waiting.first?.wait == .behind(.message))
+        #expect(waiting.first?.act == .setting(try EventType("m.room.name")))
+        #expect(rows.first { $0.heldAct?.intent == rename }?.queue == .behindHeld(.message))
+        #expect(writesWhileWaiting == 0)
+        #expect(writes == 1)
+        #expect(after.isEmpty)
+    }
+
     /// A room's state documents are the person's act in the room and held after an hour; their private account data and
     /// push rules are not.
     @Test func onlyARoomsStateDocumentsAreHeld() throws {
@@ -157,6 +193,8 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case invite
     /// A topic change.
     case topic
+    /// Turning encryption on, which runs on no lane (`SetStateKind.lane(for:)`): its conversation is told by its room.
+    case encryption
 
     /// The person invited.
     static let invitee = try! UserId("@ava:example.org")
@@ -169,6 +207,7 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch self {
         case .invite: .invite(Self.invitee)
         case .topic: .setting(try! EventType("m.room.topic"))
+        case .encryption: .setting(try! EventType("m.room.encryption"))
         }
     }
 
@@ -180,6 +219,8 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .topic:
             return try await harness.submit(
                 SetStateCommand(room: SendHarness.room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""), content: ["topic": "offline"]))
+        case .encryption:
+            return try await harness.submit(try EncryptionTurnedOnHereTests.turnOn(), lane: .independent)
         }
     }
 
@@ -187,7 +228,7 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
     func requests(_ harness: SendHarness) -> Int {
         switch self {
         case .invite: harness.server.requests.filter { $0.hasPrefix("POST ") && $0.hasSuffix("/invite") }.count
-        case .topic: harness.server.stateWrites.count
+        case .topic, .encryption: harness.server.stateWrites.count
         }
     }
 }

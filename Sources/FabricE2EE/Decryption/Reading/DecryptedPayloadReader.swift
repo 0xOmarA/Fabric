@@ -49,10 +49,17 @@ package struct DecryptedPayloadReader: Sendable {
     {
         switch try DecryptedEventStore.event(event, in: source) {
         case .found(let stored):
+            if case .otherUsersDevice = stored.sender.binding {
+                return .undecryptable(.invalid(.senderMismatch))
+            }
+            let session = try SessionProvenanceRead.session(stored.session, in: source)
+            if session.provenance != .ownOutbound, session.verificationViolated {
+                return .undecryptable(.invalid(.senderIdentityChanged))
+            }
             return .decrypted(
                 DecryptedEvent(
                     payload: stored.payload, session: stored.session, index: stored.index,
-                    provenance: try SessionProvenanceRead.provenance(of: stored.session, in: source), sender: stored.sender,
+                    provenance: session.provenance, sender: stored.sender,
                     version: stored.decryptedAt))
         case .confirmedAbsent:
             switch try UndecryptableStore.reason(of: event, in: source) {
@@ -96,13 +103,13 @@ package struct DecryptedEvent: Sendable, CustomReflectable {
 /// Reads a session's provenance without opening its ratchet.
 enum SessionProvenanceRead {
     /// The provenance of `session`; a decrypted event's session is never deleted, so its absence is corruption.
-    static func provenance<Source: CryptoStateSource & ~Copyable>(of session: FabricCore.MegolmSessionId, in source: borrowing Source)
-        throws(StoreFailure) -> SessionProvenance
+    static func session<Source: CryptoStateSource & ~Copyable>(_ session: FabricCore.MegolmSessionId, in source: borrowing Source)
+        throws(StoreFailure) -> SessionReading
     {
         guard let row = try source.query(ProvenanceQuery.bySession, session.rawValue).first else {
             throw .corruptRow(RowLocation(module: .e2ee, column: "decrypted_event.session_id", defect: .outOfRange))
         }
-        return try SessionProvenance(stored: row)
+        return row
     }
 }
 
@@ -114,7 +121,7 @@ extension StoredProvenance: SQLRowDecodable {
     }
 }
 
-/// Reads one session's provenance.
+/// Reads one session's provenance and whether its sender has pin state 4, `verifiedThenChanged`.
 private enum ProvenanceQuery: StoreQuery {
     /// By session.
     case bySession
@@ -122,14 +129,34 @@ private enum ProvenanceQuery: StoreQuery {
     /// The session.
     typealias Bindings = String
     /// The provenance.
-    typealias Row = StoredProvenance
+    typealias Row = SessionReading
 
     /// The SQL.
-    var sql: StaticString { "SELECT provenance, provenance_ref FROM inbound_megolm WHERE session_id = ?" }
+    var sql: StaticString {
+        """
+        SELECT m.provenance, m.provenance_ref, COALESCE(p.state = 4, 0)
+        FROM inbound_megolm AS m LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
+        WHERE m.session_id = ?
+        """
+    }
 
     /// Read for every rendered decrypted event.
     var heat: StatementHeat { .hot }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
+}
+
+/// The provenance and verification state needed to decide whether a decrypted message can be shown.
+struct SessionReading: SQLRowDecodable {
+    /// The strongest provenance held for the session in this snapshot.
+    let provenance: SessionProvenance
+    /// The account previously verified the session owner's identity, which has since changed.
+    let verificationViolated: Bool
+
+    /// Decodes the stored provenance and the current identity pin's verification flag.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        provenance = try SessionProvenance(stored: StoredProvenance(row: row))
+        verificationViolated = try row.int64(2) != 0
+    }
 }

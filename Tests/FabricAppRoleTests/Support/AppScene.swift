@@ -165,7 +165,7 @@ final class AppScene {
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
-        plaintextSweep: PlaintextSweepStart = .atLaunch
+        plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex)
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
@@ -213,6 +213,7 @@ final class AppScene {
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location, temporary: temporary)
         system.plaintextSweep = plaintextSweep
+        system.search = search
         self.system = system
         inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()
@@ -1302,6 +1303,35 @@ enum IntentKinds: StoreQuery {
 }
 
 /// The states of the intents of one kind.
+/// Every intent row of an account, as a failure message names them: kind, state, step, attempts and last failure.
+enum IntentRowsReport: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One row as text.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT kind || ' state ' || state || ' step ' || step || ' attempts ' || attempts || ' last ' || ifnull(last_failure, '-') || ' end ' || ifnull(terminal_reason, '-') FROM intent ORDER BY created_commit"
+    }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+extension AppScene {
+    /// Every intent of `account` as one line each, for a failure message: which work is stuck, at which step, and why.
+    func intentReport(of account: AccountKey) async -> String {
+        guard let pool = try? readers(of: account) else {
+            return "no readers"
+        }
+        let rows = (try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(IntentRowsReport.all, NoBindings()) }.value) ?? []
+        return rows.isEmpty ? "no intents" : rows.joined(separator: "; ")
+    }
+}
+
 enum IntentStatesOfKind: StoreQuery {
     /// By kind.
     case byKind

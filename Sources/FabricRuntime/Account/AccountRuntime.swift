@@ -73,8 +73,9 @@ package actor AccountRuntime {
         conditions: ProcessConditions, crashLoop: CrashLoopTracking
     ) async throws(AccountStartFailure) -> AccountRuntime {
         let composition: AccountComposition
+        let searchOwner = environment.search.owner(account: context.key, user: context.own.user)
         do {
-            composition = try AccountComposition(context: context, census: environment.resources)
+            composition = try AccountComposition(context: context, census: environment.resources, searchStage: searchOwner?.stage)
         } catch {
             throw .composition(error)
         }
@@ -92,7 +93,7 @@ package actor AccountRuntime {
         do {
             owner = try await OwnerParts.build(
                 context: context, environment: environment, composition: composition, writer: writer, feed: feed, identity: identity,
-                conditions: conditions, crashLoop: crashLoop)
+                conditions: conditions, crashLoop: crashLoop, searchOwner: searchOwner)
         } catch {
             await writer.release()
             throw error
@@ -122,6 +123,11 @@ package actor AccountRuntime {
     /// The lease's readers.
     package nonisolated var readers: ReaderPool {
         owner.readers
+    }
+
+    /// The names of the projections the lease's store runs, in registration order (diagnostics and tests).
+    package nonisolated var projectionNames: [ProjectionName] {
+        composition.registry.names
     }
 
     /// The account's search file as the owner holds it (`SearchFileHandle`), for the search side's writer, move and
@@ -160,6 +166,12 @@ package actor AccountRuntime {
     /// The registered intent kinds.
     package nonisolated var kinds: IntentKindRegistry {
         owner.assembly.kinds
+    }
+
+    /// Asks the account's intent engine to try intent `id` again at once if it waits out a retry delay (the person
+    /// pressed something that waits for it).
+    package nonisolated func retryNow(_ id: IntentID) {
+        owner.conditions.retryNow(id)
     }
 
     /// The receipts the account operations' answers leave, which `OwnerOperations` hands to the run that waits.
