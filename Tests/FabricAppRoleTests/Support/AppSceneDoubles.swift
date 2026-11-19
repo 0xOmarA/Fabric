@@ -1067,6 +1067,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
+    /// The window each question, choice, text question and message was asked on, in order.
+    private(set) var askedOn: [NSWindow?] = []
     /// Answers to particular questions, by their message, which take the place of `confirmation` for them.
     var answers: [String: PromptAnswer] = [:]
     /// The answer to the reaction choice.
@@ -1107,6 +1109,7 @@ final class ScriptedPrompts: WindowPrompting {
 
     /// Records the question and answers it, or holds it open.
     func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        askedOn.append(window)
         confirmations.append(question)
         guard holds else {
             answer(answers[question.message] ?? confirmation)
@@ -1124,6 +1127,7 @@ final class ScriptedPrompts: WindowPrompting {
     func confirm(
         _ question: FabricAppRole.Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
     ) -> ShownPrompt {
+        askedOn.append(window)
         confirmations.append(question)
         options.append(option)
         let checked = optionAnswer ?? option.isOn
@@ -1147,6 +1151,7 @@ final class ScriptedPrompts: WindowPrompting {
     func chooseOption(
         _ question: FabricAppRole.Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
     ) -> ShownPrompt {
+        askedOn.append(window)
         optionQuestions.append((question, options))
         answer(optionChoice.flatMap { options.firstIndex(of: $0) }.map(OptionAnswer.chosen) ?? .cancelled)
         return .gone
@@ -1157,6 +1162,7 @@ final class ScriptedPrompts: WindowPrompting {
         _ question: FabricAppRole.Confirmation, placeholder: String, initial: String, on window: NSWindow?,
         answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt {
+        askedOn.append(window)
         textQuestions.append(question)
         answer(textAnswer.map { .confirmed(reason: $0) } ?? .cancelled)
         return .gone
@@ -1220,6 +1226,7 @@ final class ScriptedPrompts: WindowPrompting {
 
     /// Records the message, held open while `holds`.
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
+        askedOn.append(window)
         informations.append(message)
         informedWindows.append(window.map(ObjectIdentifier.init))
         guard holds else {

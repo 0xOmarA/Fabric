@@ -107,12 +107,6 @@ package final class SettingsPersonRowView: NSView {
                 text.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
             ])
             button.hideFromVoiceOver()
-            setAccessibilityCustomActions([
-                NSAccessibilityCustomAction(name: button.title) { [weak button] in
-                    button?.performClick(nil)
-                    return button != nil
-                }
-            ])
         } else {
             text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset).isActive = true
         }
@@ -126,6 +120,20 @@ package final class SettingsPersonRowView: NSView {
     /// Rows are never decoded from archives.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The row's button as a named action (Unban), through the getter: an outside client (VoiceOver) gets a view's actions
+    /// from the getter, not from a list set on it.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard let button else {
+            return nil
+        }
+        return [
+            NSAccessibilityCustomAction(name: button.title) { [weak button] in
+                button?.performClick(nil)
+                return button != nil
+            }
+        ]
     }
 
     /// A right-click on the row: a menu holding the row's button's action, which presses the button; none without one.
