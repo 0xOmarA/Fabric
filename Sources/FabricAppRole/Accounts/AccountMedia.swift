@@ -215,6 +215,7 @@ nonisolated package struct StagedUploads: OutgoingMediaReader {
     }
 }
 
+/// Maps the recorded upload mode to the bytes the server holds.
 extension OwnUploadForm {
     /// What the server received, as a hold recorded it: nil (a version 1 hold) and an undecided mode say nothing.
     nonisolated package init(recorded mode: UploadMode?) {
