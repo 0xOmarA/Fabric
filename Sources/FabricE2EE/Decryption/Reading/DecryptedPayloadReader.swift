@@ -149,12 +149,12 @@ private enum ProvenanceQuery: StoreQuery {
 
 /// The provenance and verification state needed to decide whether a decrypted message can be shown.
 struct SessionReading: SQLRowDecodable {
-    /// The strongest provenance held for the session.
+    /// The strongest provenance held for the session in this snapshot.
     let provenance: SessionProvenance
     /// The account previously verified the session owner's identity, which has since changed.
     let verificationViolated: Bool
 
-    /// Decodes the provenance and verification state.
+    /// Decodes the stored provenance and the current identity pin's verification flag.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         provenance = try SessionProvenance(stored: StoredProvenance(row: row))
         verificationViolated = try row.int64(2) != 0

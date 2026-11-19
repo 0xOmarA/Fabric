@@ -87,7 +87,7 @@ struct DirectMessageDatesTests {
 
         // Assert
         #expect(before.first?.preview == .undecryptable)
-        #expect(shown.first?.preview == .fromUnverifiedDevice(UserText("Peer-17")))
+        #expect(shown.first?.preview == .text(UserText("late plaintext")))
         #expect(shown.first?.directMessageDate?.timestamp == recent)
         #expect(firstPage.map(\.id) == [late, joined])
         #expect(firstPage.last?.preview == .event(.joined(.you)))
