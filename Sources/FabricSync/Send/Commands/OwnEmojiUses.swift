@@ -29,18 +29,24 @@ package enum OwnEmojiUses {
         package let emoji: String
         /// The commit of its last use from this Mac.
         package let lastUse: Int64
+        /// The send's inbox sequence within `lastUse`, zero when no sequence was recorded.
+        let sequence: Int64
         /// Whether that last use stayed on this Mac.
         package let lastStayed: Bool
         /// How many of its uses stayed on this Mac.
         package let stayedTotal: Int64
 
         /// A use record.
-        package init(emoji: String, lastUse: Int64, lastStayed: Bool, stayedTotal: Int64) {
+        package init(emoji: String, lastUse: Int64, lastStayed: Bool, stayedTotal: Int64, sequence: Int64 = 0) {
             self.emoji = emoji
             self.lastUse = lastUse
             self.lastStayed = lastStayed
             self.stayedTotal = stayedTotal
+            self.sequence = sequence
         }
+
+        /// Orders uses of the same commit by their inbox sequence.
+        var position: (Int64, Int64) { (lastUse, sequence) }
     }
 
     /// The list, most recently used first; empty when nothing was recorded.
@@ -55,19 +61,29 @@ package enum OwnEmojiUses {
         return entries.compactMap(Self.use(from:))
     }
 
-    /// Records a use of each of `emoji` at `commit`, in order, so the last of them ends up first; `stayed` when the use
-    /// stays on this Mac. Nothing is written for no emoji. A stored list this build cannot open starts again empty, so a
-    /// send that has left is never failed by its count.
-    package static func record(_ emoji: [String], stayed: Bool, at commit: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Counts a successful use of each of `emoji` at its send's `commit`, in their order within that send. A late
+    /// answer increments the private total without moving an emoji whose newer use already succeeded. A stored list
+    /// this build cannot open starts again empty, so a send that has left is never failed by its count.
+    package static func record(_ emoji: [String], stayed: Bool, at commit: Int64, sequence: Int64 = 0, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
         guard !emoji.isEmpty else {
             return
         }
         var uses = (try? read(in: txn)) ?? []
         for text in emoji {
-            let previous = uses.first { $0.emoji == text }
-            uses.removeAll { $0.emoji == text }
-            uses.insert(
-                Use(emoji: text, lastUse: commit, lastStayed: stayed, stayedTotal: (previous?.stayedTotal ?? 0) + (stayed ? 1 : 0)), at: 0)
+            let previousIndex = uses.firstIndex { $0.emoji == text }
+            let previous = previousIndex.map { uses[$0] }
+            let total = (previous?.stayedTotal ?? 0) + (stayed ? 1 : 0)
+            if let index = previousIndex, let previous, previous.position > (commit, sequence) {
+                uses[index] = Use(emoji: text, lastUse: previous.lastUse, lastStayed: previous.lastStayed, stayedTotal: total, sequence: previous.sequence)
+                continue
+            }
+            if let previousIndex {
+                uses.remove(at: previousIndex)
+            }
+            let index = uses.firstIndex { $0.position <= (commit, sequence) } ?? uses.endIndex
+            uses.insert(Use(emoji: text, lastUse: commit, lastStayed: stayed, stayedTotal: total, sequence: sequence), at: index)
         }
         let kept = Array(uses.prefix(maximumEntries))
         let encoded = JSONValue.array(kept.map(Self.json(of:))).encoded()
@@ -75,11 +91,12 @@ package enum OwnEmojiUses {
         try txn.execute(OwnEmojiWrite.row, sealed, effect: .changes([.accountData: [.account]]))
     }
 
-    /// The stored form of one use: `{"e": emoji, "at": commit, "stayed": bool, "n": stayed total}`.
+    /// The stored form of a use: emoji, commit, inbox sequence, whether it stayed, and the private total.
     private static func json(of use: Use) -> JSONValue {
         .object(
             JSONObject()
-                .setting("e", .string(use.emoji)).setting("at", .number(JSONNumber(use.lastUse))).setting("stayed", .bool(use.lastStayed))
+                .setting("e", .string(use.emoji)).setting("at", .number(JSONNumber(use.lastUse)))
+                .setting("seq", .number(JSONNumber(use.sequence))).setting("stayed", .bool(use.lastStayed))
                 .setting("n", .number(JSONNumber(use.stayedTotal))))
     }
 
@@ -90,7 +107,7 @@ package enum OwnEmojiUses {
         else {
             return nil
         }
-        return Use(emoji: emoji, lastUse: at, lastStayed: stayed, stayedTotal: total)
+        return Use(emoji: emoji, lastUse: at, lastStayed: stayed, stayedTotal: total, sequence: (try? value.member("seq").int64()) ?? 0)
     }
 }
 

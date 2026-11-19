@@ -9,10 +9,10 @@ package import FabricWork
 /// The plaintext content is not here: it lives in the item's `outgoing` row, the one copy an edit rewrites in
 /// place while nothing is frozen (DC 12.7), and the freezing step reads it inside its own transaction. The
 /// payload holds what the steps carry between them: the target, the uploads, and the stage of the current step
-/// (a readiness gate, a member fetch, the prepared shares, or the frozen request bytes).
+/// (a readiness gate, a member fetch, the prepared shares, or the frozen request bytes and emoji to count on success).
 ///
-/// JSON form `{"room", "lane", "txn", "type", "target", "media", "stage", "only"?}`; `only` is present for a confined send
-/// alone (`SendConfinement`), so every other payload encodes as version 4 did.
+/// JSON form `{"room", "lane", "txn", "type", "target", "media", "stage", "only"?, "seq"?}`; `only` is present for a confined send
+/// alone (`SendConfinement`).
 package struct SendRoomEventPayload: IntentPayload {
     /// The room, captured in the command at creation (C33), never read from navigation state.
     package let room: RoomId
@@ -31,11 +31,13 @@ package struct SendRoomEventPayload: IntentPayload {
     /// The rooms the send may go into: any, or only one that is not encrypted (an agent's first message under a grant
     /// that leaves encrypted conversations out, agent access 4.10).
     package let confinement: SendConfinement
+    /// Inbox order for sends imported in the same store commit. Internally created and older sends have none.
+    let inboxSequence: Int64?
 
     /// A payload from its parts.
     package init(
         room: RoomId, lane: SendLane, transaction: TransactionId, eventType: EventType, target: SendTarget, media: SendMedia,
-        stage: SendStage, confinement: SendConfinement = .anyRoom
+        stage: SendStage, confinement: SendConfinement = .anyRoom, inboxSequence: Int64? = nil
     ) {
         self.room = room
         self.lane = lane
@@ -45,6 +47,7 @@ package struct SendRoomEventPayload: IntentPayload {
         self.media = media
         self.stage = stage
         self.confinement = confinement
+        self.inboxSequence = inboxSequence
     }
 
     /// Decodes the JSON form.
@@ -57,6 +60,7 @@ package struct SendRoomEventPayload: IntentPayload {
         media = try json.decode(SendMedia.self, at: "media")
         stage = try json.decode(SendStage.self, at: "stage")
         confinement = try json["only"].map { member throws(JSONDecodingError) in try SendConfinement(json: member) } ?? .anyRoom
+        inboxSequence = try json["seq"].map { member throws(JSONDecodingError) in try member.int64() }
     }
 
     /// Encodes the JSON form.
@@ -68,25 +72,31 @@ package struct SendRoomEventPayload: IntentPayload {
         if case .unencryptedRooms = confinement {
             object["only"] = confinement.jsonValue()
         }
+        if let inboxSequence {
+            object["seq"] = .number(JSONNumber(inboxSequence))
+        }
         return .object(object)
     }
 
     /// The same payload at another stage.
     func at(_ stage: SendStage) -> SendRoomEventPayload {
         SendRoomEventPayload(
-            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage, confinement: confinement)
+            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage,
+            confinement: confinement, inboxSequence: inboxSequence)
     }
 
     /// The same payload with other uploads.
     func with(_ media: SendMedia) -> SendRoomEventPayload {
         SendRoomEventPayload(
-            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage, confinement: confinement)
+            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage,
+            confinement: confinement, inboxSequence: inboxSequence)
     }
 
     /// The same payload relating to another target (a pending target resolved to its event).
     func targeting(_ target: SendTarget) -> SendRoomEventPayload {
         SendRoomEventPayload(
-            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage, confinement: confinement)
+            room: room, lane: lane, transaction: transaction, eventType: eventType, target: target, media: media, stage: stage,
+            confinement: confinement, inboxSequence: inboxSequence)
     }
 }
 
@@ -238,15 +248,23 @@ package struct FrozenEvent: Sendable, Equatable, JSONCodable {
     package let content: JSONObject
     /// What the `PUT` waits for before it leaves the process.
     package let custody: FrozenCustody
+    /// Emoji to count on success, even if sync reconciles the outgoing row first. Absent in older payloads.
+    let emoji: FrozenEmojiUses?
 
     /// A frozen request from its parts.
     package init(wireType: EventType, content: JSONObject, custody: FrozenCustody) {
+        self.init(wireType: wireType, content: content, custody: custody, emoji: nil)
+    }
+
+    /// A frozen request with its send order and the emoji to count once it succeeds.
+    init(wireType: EventType, content: JSONObject, custody: FrozenCustody, emoji: FrozenEmojiUses?) {
         self.wireType = wireType
         self.content = content
         self.custody = custody
+        self.emoji = emoji
     }
 
-    /// Decodes `{"type", "content", "w"}` (`w` absent for a plaintext request).
+    /// Decodes `{"type", "content", "w"?, "emoji"?}` (`w` absent for a plaintext request).
     package init(json: JSONView) throws(JSONDecodingError) {
         wireType = try json.decode(EventType.self, at: "type")
         guard case .object(let object) = try json.member("content").value() else {
@@ -254,9 +272,10 @@ package struct FrozenEvent: Sendable, Equatable, JSONCodable {
         }
         content = object
         custody = try json["w"].map { view throws(JSONDecodingError) in .watermark(try SendWatermark.decode(view)) } ?? .none
+        emoji = try json["emoji"].map { view throws(JSONDecodingError) in try FrozenEmojiUses(json: view) }
     }
 
-    /// Encodes `{"type", "content", "w"}`.
+    /// Encodes `{"type", "content", "w"?, "emoji"?}`. Only `content` goes to the server.
     package func jsonValue() -> JSONValue {
         var object = JSONObject(members: [
             JSONObject.Member(key: "type", value: wireType.jsonValue()), JSONObject.Member(key: "content", value: .object(content)),
@@ -264,7 +283,39 @@ package struct FrozenEvent: Sendable, Equatable, JSONCodable {
         if case .watermark(let watermark) = custody {
             object["w"] = SendWatermark.json(watermark)
         }
+        if let emoji {
+            object["emoji"] = emoji.jsonValue()
+        }
         return .object(object)
+    }
+}
+
+/// The emoji of a frozen send and the store commit that queued it on the user's send action.
+struct FrozenEmojiUses: Sendable, Equatable, JSONCodable {
+    /// Each distinct emoji in the order it appears in the send.
+    let values: [RecentEmoji]
+    /// The commit that created the outgoing row, before preparing the send.
+    let commit: Int64
+    /// The order of sends imported at the same commit.
+    let sequence: Int64
+
+    /// The uses captured when freezing a send that was queued at `commit`.
+    init(values: [RecentEmoji], commit: Int64, sequence: Int64) {
+        self.values = values
+        self.commit = commit
+        self.sequence = sequence
+    }
+
+    /// Decodes the private metadata carried with the request.
+    init(json: JSONView) throws(JSONDecodingError) {
+        values = try json.member("uses").elements().map { view throws(JSONDecodingError) in try RecentEmoji(json: view) }
+        commit = try json.decode(Int64.self, at: "at")
+        sequence = try json.decode(Int64.self, at: "seq")
+    }
+
+    /// Encodes the uses and their commit, for storage in the sealed intent.
+    func jsonValue() -> JSONValue {
+        ["uses": .array(values.map { $0.jsonValue() }), "at": .number(JSONNumber(commit)), "seq": .number(JSONNumber(sequence))]
     }
 }
 

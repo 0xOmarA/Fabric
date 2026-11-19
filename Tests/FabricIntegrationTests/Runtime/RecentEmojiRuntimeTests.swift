@@ -80,7 +80,7 @@ struct RecentEmojiRuntimeTests {
             _ = try await owner.submitter.submit(try Command(try Self.reaction("👍", to: target, in: room, transaction: reaction), lane: .serial(.room(room)), origin: .ui))
             let afterReaction = try await scenario.recentEmoji(of: device, onceSent: reaction, by: owner)
             let own = try await owner.readers.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }.value
-            let order = try await owner.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }.value
+            let order = try await scenario.localRecentEmoji(afterReaction, in: owner)
             await runtime.quit(.terminating)
             await running.value
 
@@ -91,6 +91,54 @@ struct RecentEmojiRuntimeTests {
             #expect(own.map(\.stayedTotal) == [0, 1])
             #expect(order.recent == ["👍", "🎉", "🦊"])
             #expect(order.frequent == ["🎉", "👍", "🦊"])
+        }
+    }
+
+    /// Two rooms have independent send lanes. An older answer held at the proxy must count when released and keep
+    /// the order set by the sends, including an emoji both messages used.
+    @Test(arguments: [false, true])
+    func reversedAnswersKeepSendingOrder(encrypted: Bool) async throws {
+        try await RuntimeScenario.with(proxyClock: .virtual) { scenario in
+            // Arrange
+            let device = try await scenario.signIn("emoji-order")
+            let earlierRoom = try await scenario.emojiRoom(as: device, encrypted: encrypted)
+            let laterRoom = try await scenario.emojiRoom(as: device, encrypted: encrypted)
+            try await scenario.putAccountData("m.recent_emoji", ["recent_emoji": []], as: device)
+            let runtime = try scenario.processRuntime()
+            let running = Task { await runtime.run() }
+            let owner = try await scenario.owner(of: device, in: runtime)
+            _ = try await scenario.untilStored("both rooms to be stored", in: owner) { snapshot throws(StoreFailure) -> Bool? in
+                let storedEarlier = try EmojiRoomProbe.isStored(earlierRoom, in: snapshot)
+                let storedLater = try EmojiRoomProbe.isStored(laterRoom, in: snapshot)
+                return storedEarlier && storedLater ? true : nil
+            }
+            let earlier = TransactionId.generate()
+            let later = TransactionId.generate()
+            _ = try await scenario.proxy.addRule(
+                ProxyMatch(method: .put, path: "/send/[^/]+/\(earlier.rawValue)$"), .hold(name: "earlier emoji send", until: .release), times: 1)
+
+            // Act
+            let first = try Self.text("🎉 🦊", in: earlierRoom, transaction: earlier)
+            _ = try await owner.submitter.submit(try Command(first, lane: .serial(.room(earlierRoom)), origin: .ui))
+            _ = try await scenario.proxy.awaitPending(.holdsNamed("earlier emoji send"), .exactly(1))
+            let second = try Self.text("👍 🦊", in: laterRoom, transaction: later)
+            _ = try await owner.submitter.submit(try Command(second, lane: .serial(.room(laterRoom)), origin: .ui))
+            _ = try await scenario.recentEmoji(of: device, onceSent: later, by: owner)
+            let whileHeld = try await owner.readers.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }.value
+            _ = try await scenario.proxy.release(name: "earlier emoji send")
+            let serverUses = try await scenario.recentEmoji(of: device, onceSent: earlier, by: owner)
+            let order = try await scenario.localRecentEmoji(serverUses, in: owner)
+            let own = try await owner.readers.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }.value
+            await runtime.quit(.terminating)
+            await running.value
+
+            // Assert
+            #expect(whileHeld.map(\.emoji) == ["🦊", "👍"])
+            #expect(own.map(\.emoji) == ["🦊", "👍", "🎉"])
+            #expect(order.recent == ["🦊", "👍", "🎉"])
+            #expect(order.frequent == ["🦊", "👍", "🎉"])
+            #expect(own.map(\.stayedTotal) == (encrypted ? [2, 1, 1] : [0, 0, 0]))
+            #expect(serverUses.count == (encrypted ? 0 : 3))
         }
     }
 
@@ -116,6 +164,13 @@ struct RecentUse: Sendable, Equatable {
     let emoji: String
     /// Its total, absent when the entry has none that is a number.
     let total: Int64?
+
+    /// The entries the server gave, retaining entries with a malformed total.
+    static func entries(in root: JSONView) throws -> [RecentUse] {
+        try root.member("recent_emoji").elements().map { entry in
+            RecentUse(emoji: try entry.decode(String.self, at: "emoji"), total: try? entry.decode(Int64.self, at: "total"))
+        }
+    }
 }
 
 extension RuntimeScenario {
@@ -167,8 +222,18 @@ extension RuntimeScenario {
         let response = try await HarnessHTTP(baseURL: server.serverURL).send(
             RawAdminRequest(method: .get, path: accountDataPath("m.recent_emoji", of: device)), bearer: device.user.accessToken
         ).requiring(status: 200..<300, path: "account_data")
-        return try response.document().root.member("recent_emoji").elements().map { entry in
-            RecentUse(emoji: try entry.decode(String.self, at: "emoji"), total: try? entry.decode(Int64.self, at: "total"))
+        return try RecentUse.entries(in: response.document().root)
+    }
+
+    /// Waits for sync to commit the server document, then reads the picker's order in that snapshot.
+    func localRecentEmoji(_ serverEntries: [RecentUse], in owner: AccountRuntime) async throws -> RecentEmojiOrder {
+        try await untilStored("the recent-emoji account data from sync", in: owner) { snapshot throws(StoreFailure) -> RecentEmojiOrder? in
+            guard let bytes = try snapshot.query(RecentEmojiDocument.content, NoBindings()).first,
+                let document = try? JSONDocument.parse(bytes), (try? RecentUse.entries(in: document.root)) == serverEntries
+            else {
+                return nil
+            }
+            return try RecentEmojiOrder.read(in: snapshot)
         }
     }
 
@@ -177,6 +242,22 @@ extension RuntimeScenario {
         let user = device.user.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "@:"))) ?? ""
         return "/_matrix/client/v3/user/\(user)/account_data/\(type)"
     }
+}
+
+/// The recent-emoji document in the store after sync.
+private enum RecentEmojiDocument: StoreQuery {
+    /// The account's global document.
+    case content
+
+    /// No request parameters.
+    typealias Bindings = NoBindings
+    /// The stored document bytes.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.recent_emoji'" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// Whether the store knows a room.
@@ -223,8 +304,9 @@ private enum RecentEmojiSendProbe: StoreQuery {
             """
         case .liveWork:
             """
-            SELECT (SELECT COUNT(*) FROM intent JOIN outgoing ON outgoing.intent_id = intent.intent_id
-                    WHERE outgoing.txn_id = ?1 AND intent.kind = 'sync.sendRoomEvent' AND intent.state IN (1, 2, 3))
+            SELECT (SELECT COUNT(*) FROM intent WHERE kind = 'sync.sendRoomEvent' AND state IN (1, 2, 3)
+                    AND intent_id IN (SELECT intent_id FROM outgoing WHERE txn_id = ?1
+                                      UNION SELECT intent_id FROM event_txn WHERE txn_id = ?1))
                  + (SELECT COUNT(*) FROM intent WHERE kind = 'sync.sharedDocumentEdit' AND state IN (1, 2, 3))
             """
         }

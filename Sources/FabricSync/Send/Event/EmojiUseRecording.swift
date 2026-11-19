@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import FabricE2EE
+internal import FabricJSON
 internal import FabricStore
 internal import FabricWork
 
@@ -15,7 +16,7 @@ internal import FabricWork
 ///
 /// ```swift
 /// let emoji = EmojiUseRecording(record: profile.recentEmoji, documents: SharedDocumentImport(kinds: kinds))
-/// try emoji.record(outgoing, eventType: payload.eventType, encryption: fact, in: &txn)
+/// try emoji.record(payload, outgoing: outgoing, facts: facts, in: &txn)
 /// ```
 package struct EmojiUseRecording: Sendable {
     /// Whether uses are counted.
@@ -38,28 +39,40 @@ package struct EmojiUseRecording: Sendable {
     /// Counts nothing.
     package static let none = EmojiUseRecording()
 
-    /// Counts the emoji of `outgoing`, an event of `eventType` the server has just taken, in a room whose encryption is
-    /// `encryption`.
-    func record(_ outgoing: OutgoingRecord, eventType: EventType, encryption: RoomEncryptionFact, in txn: inout WriteTransaction)
+    /// Captures the emoji of the request as its bytes freeze, for the response that counts them.
+    func capture(_ outgoing: OutgoingRecord, for payload: SendRoomEventPayload, content: JSONObject) -> FrozenEmojiUses? {
+        guard case .recorded = counting else {
+            return nil
+        }
+        let uses = RecentEmojiUse.emoji(kind: outgoing.kind, eventType: payload.eventType, content: content)
+        return uses.isEmpty ? nil : FrozenEmojiUses(values: uses, commit: outgoing.createdCommit, sequence: payload.inboxSequence ?? 0)
+    }
+
+    /// Counts the emoji of the request the server took. An older payload can still recover them from its outgoing row.
+    func record(_ payload: SendRoomEventPayload, outgoing: OutgoingRecord?, facts: any RoomFactsSource, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        guard case .recorded = counting else {
+        guard case .recorded = counting, case .frozen(let frozen) = payload.stage else {
             return
         }
-        // The event has left: a content this build cannot open counts nothing rather than fail the send's record.
-        guard let content = try? OutgoingRows.content(of: outgoing, in: txn) else {
+        let used: FrozenEmojiUses
+        if let captured = frozen.emoji {
+            used = captured
+        } else if let outgoing, let content = try? OutgoingRows.content(of: outgoing, in: txn),
+            let captured = capture(outgoing, for: payload, content: content)
+        {
+            used = captured
+        } else {
             return
         }
-        let used = RecentEmojiUse.emoji(kind: outgoing.kind, eventType: eventType, content: content)
-        guard !used.isEmpty else {
-            return
-        }
-        let stays = RecentEmojiUse.staysOnThisMac(kind: outgoing.kind, encryption: encryption)
-        try OwnEmojiUses.record(used.map(\.rawValue), stayed: stays, at: try PendingCommit.read(in: txn).value, in: &txn)
+        let kind: OutgoingKind = payload.eventType.rawValue == "m.reaction" ? .reaction : .message
+        let encryption = try facts.encryption(of: payload.room, in: txn)
+        let stays = (kind != .reaction && frozen.custody != .none) || RecentEmojiUse.staysOnThisMac(kind: kind, encryption: encryption)
+        try OwnEmojiUses.record(used.values.map(\.rawValue), stayed: stays, at: used.commit, sequence: used.sequence, in: &txn)
         guard !stays, let documents, documents.queuesEdits else {
             return
         }
-        for emoji in used {
+        for emoji in used.values {
             guard let edit = try? KeyedDocumentEdit(.recentEmoji(.used(emoji))) else {
                 continue
             }
