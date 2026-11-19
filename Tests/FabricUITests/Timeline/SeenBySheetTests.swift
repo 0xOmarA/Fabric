@@ -179,13 +179,13 @@ struct SeenBySheetTests {
 
     /// The sheet's name for VoiceOver follows its heading (row B38, 2026-11-19): opened from a menu that counted 25, it
     /// is "Seen by 25"; after a 26th reader and Reload the heading reads "Seen by 26" and so does the sheet's window, where
-    /// before it kept "Seen by 25", the title it had when it was shown.
+    /// before it kept "Seen by 25", the title it had when it was shown. The window is a plain one, as AppKit makes for a
+    /// sheet presented from a view controller, named only through its accessibility setters.
     @Test func theSheetsNameFollowsItsHeadingAfterReload() async throws {
         // Arrange
         _ = NSApplication.shared
         let source = try Readers(count: 25)
         let sheet = SeenBySheetController(count: 25, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
-        // A plain window, as AppKit makes for a sheet presented from a view controller: named only through its setters.
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 520), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = sheet
