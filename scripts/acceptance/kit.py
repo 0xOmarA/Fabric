@@ -47,6 +47,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import backends
 import matrix
+from instance_guard import INSTANCE_LABEL
 
 REPO = Path(__file__).resolve().parents[2]
 # The folder of every runner on this Mac: their instance locks, which say which launchd labels a live runner holds.
@@ -979,31 +980,9 @@ class LaunchdRunner:
         return ""
 
 
-# An instance's agent job label, the one thing an `InstanceGuard` acts on.
-INSTANCE_LABEL = re.compile(r"app\.fabric\.acceptance\.[0-9]+\.agent")
-# Seconds between an `InstanceGuard`'s looks at the runner and its token.
-GUARD_POLL = "0.2"
-# The environment variable a test sets to a file where the guard marks each of its looks ("look") and the moment it
-# acts ("gone"), the guard's own clock: a loaded Mac stretches the seconds between looks, never their count. A runner
-# never sets it, and the guard then writes nothing.
+# The environment variable a test sets for the guard to mark each look ("look") and the start of bootout ("gone").
 GUARD_LOOKS_VARIABLE = "FABRIC_GUARD_LOOKS"
-# The guard's whole program, run by /bin/sh with its arguments as $1 to $4 (never as code): the runner's pid, the label,
-# the token file and the token; $5, empty but in tests, a file it marks each look and its act in
-# (GUARD_LOOKS_VARIABLE). While the token file holds the token and the pid is the same process (its start time
-# unchanged) it waits; when the token changes (the runner released the instance, or the instance's next run took it)
-# it exits; when the runner is gone it boots out the label once and exits. It signals nothing.
-GUARD_SCRIPT = (
-    'started="$(/bin/ps -o lstart= -p "$1" 2>/dev/null)"; [ -n "$started" ] || exit 0; '
-    'while :; do '
-    '[ -z "$5" ] || echo look >> "$5"; '
-    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
-    '[ "$(/bin/ps -o lstart= -p "$1" 2>/dev/null)" = "$started" ] || break; '
-    '/bin/sleep ' + GUARD_POLL + '; '
-    'done; '
-    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
-    '[ -z "$5" ] || echo gone >> "$5"; '
-    'exec /bin/launchctl bootout "gui/$(/usr/bin/id -u)/$2"'
-)
+GUARD_SCRIPT = Path(__file__).resolve().with_name("instance_guard.py")
 
 
 class InstanceGuard:
@@ -1011,11 +990,10 @@ class InstanceGuard:
     never outlives the run: a job left running is the one way a run can still make macOS present its
     background-activity notice, for the runner's own host app if that app then quits.
 
-    `start` runs `GUARD_SCRIPT` in a session of its own, so the end of the runner or its process group does not end it.
-    The label is built from the instance number and checked against `INSTANCE_LABEL` first; the only other inputs are
-    the runner's pid, which it only watches, and a token file beside the instance lock with a fresh token, which it
-    only reads. `stop` (the runner's release) and the instance's next `acquire` replace the token, and the guard then
-    exits without acting."""
+    `start` runs the guard in its own session. The guard takes the instance lock when the runner releases it and
+    keeps it until launchd confirms the job is gone or the guard reports a failure. `stop` and the next runner's
+    `acquire` replace the token, so an old guard leaves an instance that was released normally or taken again alone.
+    """
 
     def __init__(self, instance: "Instance"):
         self.label = instance.label
@@ -1027,10 +1005,9 @@ class InstanceGuard:
         if not INSTANCE_LABEL.fullmatch(self.label):
             raise SetupError(f"refusing to guard {self.label!r}: not an instance's agent label")
         self.token_file.write_text(self.token)
-        self.process = subprocess.Popen(["/bin/sh", "-c", GUARD_SCRIPT, "instance-guard", str(os.getpid()), self.label,
+        self.process = subprocess.Popen(["/usr/bin/python3", "-I", "-B", str(GUARD_SCRIPT), self.label,
                                          str(self.token_file), self.token, os.environ.get(GUARD_LOOKS_VARIABLE, "")],
-                                        stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True)
         return self
 
     def stop(self) -> None:
