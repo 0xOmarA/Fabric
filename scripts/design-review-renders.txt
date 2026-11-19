@@ -16,6 +16,7 @@ suite SlackReplicaRenders
 suite SidebarRenders
 suite RailPreviewRenders
 suite SearchRenders
+suite SearchPageRenders
 suite DetailsRenders
 suite PeopleReplicaRenders
 suite PinsTabRenders

@@ -29,7 +29,7 @@ struct RankingLimitTests {
         let ranking = RelevanceRanking(plan: plan, use: ReaderFixture.someUse, rankedAt: ReaderFixture.now)
         let every = try fixture.file.matches(
             MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 1_000)).rows
-        return every.map { (score: ranking.score($0), key: $0.key) }.sorted { $0.score != $1.score ? $0.score > $1.score : $0.key > $1.key }.map(\.key)
+        return every.map { (score: ranking.score($0), whole: ranking.isWhole($0), key: $0.key) }.sorted(by: ReaderFixture.ranksBefore).map(\.key)
     }
 
     /// Under the limit the page is the full ranking and says every match was ranked. Mistake caught: a limit that

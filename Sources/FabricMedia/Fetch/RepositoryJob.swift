@@ -39,8 +39,10 @@ struct FetchOrder: Sendable {
 struct DecodeOrder: Sendable {
     /// The cached bytes.
     let media: CachedMedia
+    /// The decode requested by the subscriber.
+    let target: MediaTarget
     /// The display size.
-    let target: TargetPixels
+    let pixels: TargetPixels
     /// The role, which picks the memory pool.
     let role: MediaRole
     /// The decode gate priority.
