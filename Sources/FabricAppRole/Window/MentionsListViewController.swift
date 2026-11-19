@@ -34,6 +34,10 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     private let locale: Locale
     /// Opens a row's message.
     private let open: (Destination) -> Void
+    /// The photos wanted by this list, read through the window's account source.
+    private let people: TimelinePeoplePhotos?
+    /// Photos already shown elsewhere in this account's window.
+    private let keptPictures: KeptPictures?
     /// The header, "Mentions".
     private let header = NSTextField(labelWithString: L10n.mentionsHeader())
     /// The scroll view.
@@ -69,11 +73,24 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     private var frameRequested = false
 
     /// A Mentions view applying at `scheduler`'s frames, opening messages through `open`.
-    package init(scheduler: any FrameScheduling, locale: Locale, open: @escaping (Destination) -> Void) {
+    package init(
+        scheduler: any FrameScheduling, locale: Locale, people: TimelinePeoplePhotos? = nil, keptPictures: KeptPictures? = nil,
+        open: @escaping (Destination) -> Void
+    ) {
         self.scheduler = scheduler
         self.locale = locale
+        self.people = people
+        self.keptPictures = keptPictures
         self.open = open
         super.init(nibName: nil, bundle: nil)
+        people?.onPhoto = { [weak self] photo in
+            self?.updatePhoto(photo)
+        }
+    }
+
+    /// Gives back this list's subscriptions when it closes.
+    isolated deinit {
+        people?.releaseAll()
     }
 
     /// Controllers are built in code only.
@@ -134,6 +151,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// Shows `model`'s rows.
     package func show(_ model: MentionsListModel) {
         self.model = model
+        people?.releaseAll()
         displayed = []
         older = .notAsked
         history = .readable
@@ -161,22 +179,51 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             case .loaded(let output), .failedKeeping(let output, _): output
             case .loading, .failed: nil
             }
-        let items = output?.items ?? []
-        let history = output?.history ?? self.history
-        showEmptyState(output != nil && items.isEmpty && !older.mayHaveMore && history == .readable)
-        guard items != displayed || older != self.older || history != self.history || (output != nil) != loaded else {
+        apply(output?.items ?? [], older: older, history: output?.history ?? history, loaded: output != nil)
+    }
+
+    /// Applies a page from the list model and subscribes the senders it shows.
+    func apply(_ items: [MentionRow], older: OlderMentions, history: EncryptedHistory, loaded: Bool) {
+        showEmptyState(loaded && items.isEmpty && !older.mayHaveMore && history == .readable)
+        guard items != displayed || older != self.older || history != self.history || loaded != self.loaded else {
             return
         }
         let endOnly = items == displayed && (Self.endLine(of: older, history: history) == nil) == (endLine == nil)
         displayed = items
+        people?.want(Set(items.compactMap { row in
+            Self.senderHeader(of: row)?.senderAvatar.map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }
+        }))
         self.older = older
         self.history = history
-        loaded = output != nil
+        self.loaded = loaded
         askedForMore = false
         if endOnly {
             table.reloadData(forRowIndexes: IndexSet(integer: displayed.count), columnIndexes: IndexSet(integer: 0))
         } else {
             table.reloadData()
+        }
+    }
+
+    /// The author of a message the list can show.
+    private static func senderHeader(of row: MentionRow) -> EventHeader? {
+        guard case .shown(let content) = row.event else {
+            return nil
+        }
+        return TimelineRowHeader.header(of: content)
+    }
+
+    /// Replaces just the pictures already on screen for this arrival. A cell created later reads the same photo.
+    private func updatePhoto(_ photo: PersonPhoto) {
+        guard let image = people?.images[photo] else {
+            return
+        }
+        table.enumerateAvailableRowViews { _, index in
+            guard displayed.indices.contains(index), Self.senderHeader(of: displayed[index])?.senderAvatar == photo.uri,
+                let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? MentionRowCell
+            else {
+                return
+            }
+            cell.showAvatar(.photo(image))
         }
     }
 
@@ -240,15 +287,25 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package func words(of row: MentionRow) -> MentionRowWords {
         let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? row.room.rawValue
         let context = L10n.mentionsContext(room: room, time: row.time)
-        guard case .shown(let content) = row.event, let header = TimelineRowHeader.header(of: content) else {
-            return MentionRowWords(context: context, sender: "", body: "", avatar: TimelinePeoplePhotos.content(of: nil, user: row.id.rawValue, in: [:]))
+        guard case .shown(let content) = row.event, let header = Self.senderHeader(of: row) else {
+            return MentionRowWords(context: context, sender: "", body: "", avatar: .personNotKnown)
         }
         let body = TimelineText.summary(
             of: content, context: TimelineRowContext(
                 backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: undecryptableRemedies))
         return MentionRowWords(
             context: context, sender: TimelineText.senderName(header.senderLabel), body: body,
-            avatar: TimelinePeoplePhotos.content(of: header.senderAvatar, user: header.sender.rawValue, in: [:]))
+            avatar: avatar(of: header))
+    }
+
+    /// The window's already decoded picture, or the sender's generated picture until the photo arrives.
+    private func avatar(of header: EventHeader) -> AvatarContent {
+        if let uri = header.senderAvatar,
+            let image = people?.images[PersonPhoto(uri: uri, pixels: TimelinePeoplePhotos.rowPixels)] ?? keptPictures?.picture(of: uri)
+        {
+            return .photo(image)
+        }
+        return .defaultAvatar(userID: header.sender)
     }
 
     /// Opens the message of the row at `row`.
@@ -403,6 +460,14 @@ final class MentionRowCell: NSTableCellView {
     /// Rows are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Updates the picture in place without invalidating the row's layout or selection.
+    func showAvatar(_ content: AvatarContent) {
+        guard avatar.content != content else {
+            return
+        }
+        avatar.show(content)
     }
 
     /// VoiceOver's press opens the message.
