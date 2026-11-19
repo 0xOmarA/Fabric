@@ -112,7 +112,6 @@ struct AccountOperationIntegrationTests {
             let one = Array(#"{"displayname":"Alice One"}"#.utf8)
             let two = Array(#"{"displayname":"Alice Two"}"#.utf8)
             let bodies = harness.sender.requests(.setProfileField).map(\.body)
-            // Repeats of one write collapse to one: what is left is the order the server was asked in.
             let asked = bodies.reduce(into: [[UInt8]]()) { kept, body in
                 if kept.last != body {
                     kept.append(body)
