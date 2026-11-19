@@ -168,7 +168,8 @@ struct SearchPageWindowTests {
     /// timeline's row: the mention is one pill naming the person, never the words its sender wrapped the link in; the
     /// address is a link; the matched word is marked; a click on the link reaches the text and opens the link, a click
     /// anywhere else chooses the result. The result is in a conversation the window does not show, whose member Alice is
-    /// named there: only the page can teach its pill her name.
+    /// named there: only the page can teach its pill her name. Wait for the card's own layout, since prepared text
+    /// arrives before AppKit places the row and its text view.
     @Test func aResultDrawsItsMessageAsTheConversationDoes() async throws {
         // Arrange
         let room = try RoomId("!room1:fabric.test")
@@ -183,7 +184,13 @@ struct SearchPageWindowTests {
         let window = try #require(open.window.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])
-        let page = try await Self.usePage(in: open, corpus: corpus, query: "plan") { page in page.cards.first?.drawsRow == true }
+        let page = try await Self.usePage(in: open, corpus: corpus, query: "plan") { page in
+            guard let card = page.cards.first, card.isDescendant(of: page.document), card.drawsRow, card.row.textView.text != nil else {
+                return false
+            }
+            card.layoutSubtreeIfNeeded()
+            return !card.row.frame.isEmpty && !card.row.textView.frame.isEmpty
+        }
         let card = try #require(page.cards.first)
         let text = card.row.textView
         var opened: [RegionTarget] = []
@@ -194,10 +201,12 @@ struct SearchPageWindowTests {
         let pill = regions.first { if case .mention(.user(AppScene.alice), _) = $0.target { true } else { false } }
         let link = regions.first { if case .link(let target) = $0.target { "\(target.url)".contains("example.com/plan") } else { false } }
         let drawn = text.text?.attributedString.string ?? ""
-        let onLink = link?.rects.first.map { rect in card.convert(CGPoint(x: rect.midX, y: rect.midY), from: text) }
-        let offLink = CGPoint(x: 6, y: 6)
-        let hitOnLink = onLink.map { card.hitTest(CGPoint(x: $0.x + card.frame.minX, y: $0.y + card.frame.minY)) }
-        let hitOffLink = card.hitTest(CGPoint(x: offLink.x + card.frame.minX, y: offLink.y + card.frame.minY))
+        let linkRect = link?.rects.first
+        let onLink = linkRect.map { text.convert(CGPoint(x: $0.midX, y: $0.midY), to: page.document) }
+        let offLink = linkRect.map { text.convert(CGPoint(x: $0.maxX + 8, y: $0.midY), to: page.document) }
+        let hitsLink = onLink.map { card.hitTest($0) === text }
+        let hitsCardBesideLink = offLink.map { card.hitTest($0) === card }
+        let hitsCardBeforeRowLayout = Self.pressInPaddingBeforeRowLayout(card, in: page.document)
         if let link {
             text.activate(link.target)
         }
@@ -212,10 +221,31 @@ struct SearchPageWindowTests {
         #expect(!drawn.contains("@alice:fabric.test"))
         #expect(link != nil, "the address is a link: \(regions.map(\.target))")
         #expect(text.matches == ["plan"])
-        #expect(hitOnLink.map { $0 is MessageTextView } == true)
-        #expect(hitOffLink === card)
+        #expect(hitsLink == true)
+        #expect(hitsCardBesideLink == true)
+        #expect(hitsCardBeforeRowLayout, "the prepared mention cannot take a press in the card's top padding")
         #expect(opened.count == 1)
         #expect(opened.first == link?.target)
+    }
+
+    /// Recreates the first pass: the rich row has prepared regions, and AppKit has yet to give its views frames.
+    private static func pressInPaddingBeforeRowLayout(_ card: SearchPageCardView, in document: SearchPageDocumentView) -> Bool {
+        let row = card.row
+        let text = row.textView
+        let rowFrame = row.frame
+        let textFrame = text.frame
+        let textBounds = text.bounds
+        defer {
+            row.frame = rowFrame
+            text.frame = textFrame
+            text.bounds = textBounds
+        }
+        row.frame = .zero
+        text.frame = .zero
+        text.bounds = .zero
+        let padding = CGPoint(x: 6, y: 6)
+        #expect(text.activatesRegion(at: text.convert(padding, from: card)), "the unplaced mention overlaps this point")
+        return card.hitTest(card.convert(padding, to: document)) === card
     }
 
     /// The picture the results page gives `event`'s sender, by the timeline's rule (`TimelineRowHeader.senderAvatar` of
