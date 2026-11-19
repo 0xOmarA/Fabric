@@ -46,6 +46,9 @@ package final class ComposerModel: Observable {
     private let rules: ComposerRoomRules
     /// Where sends go.
     private let sender: any MessageSending
+    /// Runs once a send's command is built and before it is submitted, with its transaction: the composer records then
+    /// that its draft's text is being sent (ES 1.8.6 rule 8). Nothing by default.
+    package var beforeSubmitting: @MainActor (TransactionId) async -> Void = { _ in }
     /// Names pills show in the plain body.
     private let names: any MentionNameLookup
     /// Reads the latest thread event a thread message falls back to.
@@ -267,6 +270,7 @@ package final class ComposerModel: Observable {
             return .restored(draft, error)
         }
         setPhase(.submitting(send.transaction))
+        await beforeSubmitting(send.transaction)
         onSubmitting(send.transaction)
         do throws(CommandSubmitFailure) {
             try await sender.submit(send)

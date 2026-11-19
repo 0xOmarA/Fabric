@@ -569,7 +569,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .reactionPill: [24, 24, 34]
         case .repliesBar: [24, 24]
         case .failureGlyph: [16]
-        case .dateDivider: [41, 30, 30]
+        case .dateDivider: [41, 24, 24]
         case .newLine: [1]
         case .hoverBar: [40, 32, 1, 16]
         case .jumpPill: [28]

@@ -48,6 +48,10 @@ package final class SearchPageModel: Observable {
     private var namesAsked = false
     /// The words the person chose to search as typed ("Search for “…” instead"): never corrected again (T9).
     private var chosenAsTyped: String?
+    /// Whether the person chose the kind listed (the kind chooser): the page never turns to another kind for them.
+    private var kindChosen = false
+    /// Whether the kind listed is People because a search found people and no message: the next search lists Messages.
+    private var turnedToPeople = false
     /// The orders the source honours, as it answered last; every order until then.
     private var storedSorts = SearchPageSort.allCases
     /// The toggles and popovers the source honours, as it answered last; every one until then.
@@ -140,12 +144,18 @@ package final class SearchPageModel: Observable {
         if text != chosenAsTyped {
             chosenAsTyped = nil
         }
+        if turnedToPeople {
+            turnedToPeople = false
+            mutate(\.kind) { storedKind = .messages }
+        }
         mutate(\.text) { storedText = SearchFilterText(text) }
         run()
     }
 
     /// Lists `kind`, keeping the text and the sort.
     package func choose(_ kind: SearchResultKind) {
+        kindChosen = true
+        turnedToPeople = false
         guard kind != storedKind else {
             return
         }
@@ -342,6 +352,10 @@ package final class SearchPageModel: Observable {
         if edited.text != chosenAsTyped {
             chosenAsTyped = nil
         }
+        if turnedToPeople {
+            turnedToPeople = false
+            mutate(\.kind) { storedKind = .messages }
+        }
         mutate(\.text) { storedText = edited }
         textChanged(edited.text)
         run()
@@ -394,9 +408,21 @@ package final class SearchPageModel: Observable {
         mutate(\.state) { storedState = .loading(request, counts: known) }
         let source = source
         let asTyped = chosenAsTyped == text.text
+        let mayTurnToPeople = !kindChosen && request.kind == .messages && !text.hasFilters
         tasks.spawn { [weak self] in
             let answer = await Self.answer(request, text: text, asTypedByChoice: asTyped, source: source)
             self?.finished(request, answer, sequence: sequence)
+            // A search that finds no message but finds people lists People (the owner's report of 2026-11-18: Return on a
+            // name he never wrote to said "Nothing turned up" while the panel offered the person); never once the person
+            // chose a kind, and never for a filtered search, which People does not answer. The empty page shows at once:
+            // People may wait on the homeserver's directory, which must never hold the messages' answer.
+            guard mayTurnToPeople, case .success(let shown) = answer, shown.items.isEmpty, shown.correction == nil else {
+                return
+            }
+            let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
+            if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
+                self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
+            }
         }
     }
 
@@ -457,9 +483,13 @@ package final class SearchPageModel: Observable {
     }
 
     /// Takes a first page: applied only when its search is still the newest.
-    private func finished(_ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64) {
+    private func finished(_ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64, turnedToPeople turned: Bool = false) {
         guard sequence == newest else {
             return
+        }
+        if turned {
+            turnedToPeople = true
+            mutate(\.kind) { storedKind = .people }
         }
         switch answer {
         case .success(let shown):

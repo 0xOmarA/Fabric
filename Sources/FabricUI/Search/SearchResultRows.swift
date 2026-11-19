@@ -130,6 +130,25 @@ nonisolated enum SearchMarking {
         }
         return marked
     }
+
+    /// A conversation's name for `query` (DESIGN 3.6.2, 3.6.3): its matched word beginnings marked (`SearchMarkRule.name`),
+    /// and, when nothing in the name matched and an address did (the directory offered it by its address), that
+    /// address after it in `addressColour`, its local part's match marked.
+    static func conversationName(
+        _ conversation: SearchConversation, query: String, attributes: [NSAttributedString.Key: Any], bold: NSFont, addressColour: NSColor
+    ) -> NSAttributedString {
+        let title = NSMutableAttributedString(attributedString: marked(conversation.name, marks: [query], rule: .name, attributes: attributes, bold: bold))
+        guard let address = conversation.matchedAddress(for: query) else {
+            return title
+        }
+        var quiet = attributes
+        quiet[.foregroundColor] = addressColour
+        let local = SearchConversation.localPart(of: address)
+        title.append(NSAttributedString(string: "  ", attributes: quiet))
+        title.append(marked(local, marks: [query], rule: .name, attributes: quiet, bold: bold))
+        title.append(NSAttributedString(string: String(address.dropFirst(local.count)), attributes: quiet))
+        return title
+    }
 }
 
 /// A label of one line, tail-truncated, drawing no background.
@@ -354,8 +373,9 @@ final class SearchConversationRowView: SearchRowView {
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
         }
         let nameFont = FabricFont.font(size: 14, weight: .semibold, design: .standard)
-        name.attributedStringValue = SearchMarking.marked(
-            conversation.name, marks: [query], rule: .name, attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont)
+        name.attributedStringValue = SearchMarking.conversationName(
+            conversation, query: query, attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont,
+            addressColour: FabricColor.color(.metaText))
         if case .notEncrypted = conversation.line {
             shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
             shield.contentTintColor = FabricColor.color(.metaText)

@@ -1505,7 +1505,11 @@ contradict owner decision 17's answer A. So:
   authenticates on its own. So the app anchors each account's grant set: before it writes grant rows it stores the MAC
   of the account's new set as `next` in the anchor item, then writes the rows, then promotes `next` to `current`. The
   agent computes the MAC of the rows it reads, per account, under the same key. A crash between the steps leaves the
-  set equal to `next` or `current`, both accepted.
+  set equal to `next` or `current`, both accepted. A crash after the rows and before the promotion leaves `next` as the
+  only MAC the rows match, so the app finishes that promotion before anything stages over it: at every launch and at
+  the start of each write, every account whose rows match its `next` has it promoted (or its entry removed when it has
+  no row) (`AccessGrantWriter.repairAnchor`, C-18). A registry with no grant row reads no anchor for it. Checks:
+  `GrantAnchorTests/aPromotionLeftUndoneIsFinishedAtLaunch`, `aWriteKilledAfterAnUndonePromotionKeepsTheRowsAnchored`.
 - **When the anchor does not authenticate.** Every grant of the module is refused (a `fault`, `client_not_approved` for
   every client, and "Approvals need review" in Settings) until the user reviews them in the app, which rewrites and
   re-anchors, in each of these cases: an account's grant rows match neither its `current` nor its `next`; the anchor
@@ -2131,7 +2135,17 @@ seam vends:
 - **Mid-session.** A room that turns encryption on becomes hidden from the arrival that sets `m.room.encryption`
   onwards: that arrival and later ones are not delivered, a subscription to its URI gets one final update and then
   reads like an unknown resource, later reads refuse it, and a media handle issued for one of its events reads like
-  an unknown resource, because every media read resolves the event's room again (4.6).
+  an unknown resource, because every media read resolves the event's room again (4.6). The arrival that turns it on
+  is the `m.room.encryption` the store took the room's encryption settings from (`room_encryption`'s settings event,
+  DC 9.4: the first valid one it saw, from any source). `ArrivalFacts.turnsEncryptionOn` reads that from the store,
+  never from `unsigned.prev_content`, which a server may leave out (DC 9.1) and tuwunel strips from a sync's state
+  section, while the store keeps the first copy of an event it received. Any later one, sent again in a room already
+  encrypted or after the first was redacted, ends no subscription and sends nothing, since the room was hidden from
+  every such grant before it. One case sends the final update to a subscription the grant never showed: a room created
+  with encryption in its initial state, whose `m.room.encryption` follows the account's own join, so a legacy session
+  that already names that room's URI gets that one update. When the event reaches the store only in a limited sync's
+  state section, the final update comes once a fill of the gap places it after the horizon (8.2), not at that sync;
+  every later update is refused either way.
 - **Writes.** Every write tool resolves its target through the same resolver, so none sends into a hidden room or
   returns its ID. Outcomes per tool:
 
@@ -3057,7 +3071,11 @@ write text into the request.
    `client_request_id` whose own `CommandID` names nothing joins the operation of the step its request id derives
    (`CommandGateway.submit`, through `requestStep`), and a step plan joins the command its request id already names
    (`requestCommand`) instead of storing a step; the same id with other arguments is `request_id_conflict` either way.
-   Without this a retry after an Allow sent the first message a second time (finding B39; `StepRetryTests`).
+   Without this a retry after an Allow sent the first message a second time (finding B39; `StepRetryTests`). A retry
+   whose plan now finds the state reached (`alreadyDone`) or refuses, the gates included, looks up both names too
+   (`CommandGateway.existing`) and answers the first call's operation. That holds for any refusal, a transient one
+   (`account_unavailable`, `rate_limited`) and `invalid_argument` included, since the request id names one request:
+   with the first call's arguments the retry answers that call's operation, with other arguments `request_id_conflict`.
 2. **Origin.** `CommandOrigin.agentAccess(AgentAccessOrigin(client: ClientKey, tool: CommandTag, arguments:
    ArgumentDigest))`, where the tag is the tool's wire name, carried under the kind's existing payload version: an older
    importer's envelope decoder refuses the origin it does not know, so it leaves such a command in the inbox, its lane
@@ -3979,6 +3997,12 @@ and the description says "Fabric may wait less than you ask; the result says how
 | any | 50 s | 110 s | under Claude Code's 2-minute backgrounding, Desktop's reported 4 minutes, the Python SDK's 300 s read timeout and HTTP idle limits |
 | Claude Code (`signed(Q6L2SF6YDW, com.anthropic.claude-code)`) | 50 s | 1,500 s once probe AA-P9 has run; 110 s until then | a wait over 2 minutes becomes a background task whose result arrives when an event happens; progress every 25 s keeps the 30-minute stdio idle limit away |
 
+Keep-alive (as built 2026-11-17, `WaitForEvents.keepingAlive`): a pending wait whose request carried a progress
+token writes one `notifications/progress` every 25 seconds of the injected clock whose instant lies before its
+deadline, numbered from 1, with Fabric's message "Still waiting for events."; it stops when the wait answers or the
+call is cancelled. A request without a token gets no timer, so such a wait costs its deadline and nothing else (AA-B3).
+A progress note carries no event and names nothing: the events come only in the answer.
+
 ### 8.6 Push routes
 
 - **Resource updates.** A subscription to a URI of section 9 receives `notifications/resources/updated` when an event's
@@ -4577,8 +4601,9 @@ census again once they close). AA-B3 and AA-B4 measure `wait_for_events`, so the
 `fixture_upload` (CR-W12-113). As built (2026-11-16): AA-B3's counted test is `PendingWaitCountTests` in
 FabricHostTests (the production composition with in-process connections, so a settle sees every task a call starts;
 four connections of one approved client, since each wait costs the same whoever holds it): each pending wait adds
-only deadlines, its own and its call's outer deadline (step 13), and the calls one demand window of the account; no
-keep-alive is built (8.5's 25-second progress). `Reports/AgentAccessLoadReportTests` reports `access.waiting` and
+only its own deadline, its call's outer deadline (step 13) and, with a progress token, its keep-alive 25 seconds away
+(8.5), and the calls one demand window of the account; a wait without a token gets no keep-alive timer
+(`waitWithoutAProgressTokenKeepsNoTimer`). `Reports/AgentAccessLoadReportTests` reports `access.waiting` and
 `access.footprint`; its AA-B4 mix leaves out the three `fixture_upload`s, which need the fixture catalog, and has no
 counted twin yet. Measured once on 2026-11-16 and 17 from a debug build (`FABRIC_REPORT=1` through
 `scripts/test-target.sh`, not the release report) on this Mac at a load of 66 to 80 on 16 processors, one sample
@@ -5411,7 +5436,7 @@ they claim.
 | AA-G13 | `wireBytesAreLocaleIndependent` (`locale` suite): `tools/list` and one call per tool under `tr_TR`, `ar_EG`, `fa_IR` are byte-identical to `en_US` apart from ids and times | bytes |
 | AA-G14 | `availableActionsListTheRoomGatedTools`: for each tool with a room gate, `get_conversation` lists it exactly when its witness holds, and names the fact otherwise | SDK, nio |
 | AA-G15 | `resultsStayUnderTheBudget`: on the world's long-message room and `LargeAccount`, every tool's text mirror stays under 48,000 characters and a paged tool still returns a cursor | SDK |
-| AA-G16 | `retriesWithTheSameRequestIdActOnce` (command tools): the same `client_request_id` with the same arguments twice, also across a bridge kill, gives one operation and the second call adds no state-changing request; the same id with other arguments (another conversation, other text) is refused with `request_id_conflict` and adds nothing; a `get_operation` from a second connection after an agent kill returns the same outcome | proxy log, the case's probe, `get_operation` |
+| AA-G16 | `retriesWithTheSameRequestIdActOnce` (command tools): the same `client_request_id` with the same arguments twice, also across a bridge kill, gives one operation and the second call adds no state-changing request; the second call answers the first call's operation also when its plan now finds the state reached or refuses, or its gates refuse, because the first call's effect landed (`RetryJoinTests` pins each join), a command named by the Fabric-side step the first call posted included: the step id is derived from the request ID and the command from the step id (4.7), so the request ID names that operation too, and `RetriesAfterStepsTests` runs these legs for `message_person` under "Ask before messaging someone new" and, to an inviter, under "Ask before joining conversations", and for `join_conversation` and `respond_to_invite` under the latter; the same id with other arguments (another conversation, other text) is refused with `request_id_conflict` and adds nothing; a `get_operation` from a second connection returns the outcome the committed store holds (read in the test's own process with production's own status reading, ended operations included), and the same outcome again after the agent restarts. Decided (W12.7v, product owner): no real kill of the agent here. docs/TESTING.md rule 5 allows one real `SIGKILL` per store kind (lint L25) and `agent.sqlite`'s is `RealKillParityTests`', and the host has no crash point between an operation's submission and its answer; the store comparison before a clean restart catches an outcome that lives only in the agent's memory, which a clean shutdown could write out | proxy log, the case's probe, `get_operation`, the committed store |
 | AA-G17 | `untrustedTextStaysInDataFields`: markers from nio in a message, a display name, a room name, a topic, an invitation reason and a file name, and hostile identifiers from a second tuwunel and the `hostile` proxy profile (aliases with spaces, newlines and a forged "Fabric:" line; historical user IDs with punctuation; room and event IDs rewritten to contain a newline), appear only inside `UntrustedText`, `UntrustedAlias` or labelled identifier fields, never in a description, instruction, error text, resource name or title, notice or step text, or channel `content` or `meta` | SDK, schema descriptions, recording presenter |
 | AA-G18 | `tokensAreBoundToTheirClient` (tools returning tokens): another client's page cursor, event cursor, operation handle and media handle give `cursor_invalid` or `operation_not_found`, never data, and its confirmation token confirms nothing, so the call is asked again with `confirmation_required` (4.7) and nothing is done; a tampered token likewise | SDK |
 | AA-G19 | `encryptedConversationsFollowTheGrant`: with them excluded, no listing, read, event, resource or write reaches an encrypted room, every refusal reads like an unknown room, `message_person` to bob (whose chat is encrypted) answers `encrypted_conversations_excluded` with nothing created, and a room that turns encryption on mid-test disappears from a pending wait and a subscription | SDK, nio |
@@ -5485,6 +5510,9 @@ lives. A host refuses a fault it cannot serve, so a test cannot think it seeded 
 | `unenforced-scope` | AA-G5 | the app host's `approveAgentClient` | `--host-role app`, agent access on or off |
 | `missing-audit-row` | AA-G7 | the agent-access host (a trigger on `access_activity` that drops the rows of calls that succeeded) | `--agent-access on` or `fixtures` |
 | `leaked-token` | AA-G18 | a fixture variant | `--agent-access fixtures` |
+| `counted-hidden-room` | AA-G22 | a fixture variant (`fixture_tally` with its model's task-local `FixtureRoomTally.countsHiddenRooms` on, which AA-G22's test also turns on around its own probe read) | `--agent-access fixtures` |
+| `logged-frame` | AA-G9 | the agent-access host (its access listener logs the text of every frame a bridge sends it) | `--agent-access on` or `fixtures` |
+| `untrusted-text-in-error` | AA-G17 | a fixture variant (`fixture_whoami` answers the display name it read in its error's text) | `--agent-access fixtures` |
 
 The fixture variants are one enum, `FixtureSeededFault` (`Sources/FabricAgentAccessFixtures/SeededFaults/`), each
 served in its fixture's place under the fixture's wire name (`FixtureCatalog.entries(seeding:)`). The kit's
@@ -5492,8 +5520,8 @@ served in its fixture's place under the fixture's wire name (`FixtureCatalog.ent
 switches one on in either of two ways: `MCPScenario.with(catalog: .withFixturesSeeding(fault))` for a body that takes
 the catalog (the `*GenericFaultTests`), or the task-local `HostSeededFault.switchedOn` around a generic body that starts
 its own scenario (`SeededFaultGenericTests`). Either way the scenario passes `--seeded-fault` only to the hosts of the
-fault's role, app or agent, every time it launches one. `*GenericFaultTests` and `SeededFaultGenericTests` show each
-oracle finding its fault.
+fault's role, app or agent, every time it launches one. `*GenericFaultTests`, `SeededFaultGenericTests`,
+`HiddenRoomsSeededFaultTests` and `AgentAccessSecretsAuditSystemTests` show each oracle finding its fault.
 
 Twins run without a server: AA-T8 (catalog rules) in `FabricAgentAccessTests`, and AA-T16 (every gate case has a
 witness, every event kind a trigger, every leaf type a synthesis rule, every `AgentReadable` type a leak probe in the
@@ -5718,7 +5746,7 @@ Fault injection:
 
 | Fault | Injected by | Used in |
 |-------|-------------|---------|
-| Process kill at `afterOperationRowBeforeSubmit`, `afterStepAnswerBeforeSubmit`, `afterSubmitBeforeAnswer`, `afterArrivalInsert`, `afterGrantAnchorNext` (`CrashPoint`, debug only) | `FabricHost --crash-point` | AA-S4, AA-S5, AA-S9, AA-G16 |
+| Process kill at `afterOperationRowBeforeSubmit`, `afterStepAnswerBeforeSubmit`, `afterSubmitBeforeAnswer`, `afterArrivalInsert`, `afterGrantAnchorNext` (`CrashPoint`, debug only) | `FabricHost --crash-point` | AA-S4, AA-S5, AA-S9 (AA-G16 compares with the committed store instead, its row says why) |
 | Hostile identifiers (aliases with spaces and newlines, historical user IDs, newline-bearing room and event IDs) | a second tuwunel with hostile room setup, the `hostile` proxy profile | AA-G17, AA-T23 |
 | Withheld then released room keys; highlight context fetched late | nio, fault proxy delay | AA-S10, `mentionArrivesWhenTheKeyComesAfterTheWaitReturned` |
 | A torn `agent.sqlite` | host line `tearAgentStore` | AA-S27 |
