@@ -3431,6 +3431,8 @@ package enum LogCategory: String, Sendable, CaseIterable {
     /// Hover: each change of what the pointer hovers in a list, the transcript or a page of buttons, at info
     /// level, by kind and class name only, at most four lines a second (ES; `HoverTracker`).
     case hover
+    /// Main-window moves, display transitions and frame requests, at notice level.
+    case windowMove
 }
 ```
 
