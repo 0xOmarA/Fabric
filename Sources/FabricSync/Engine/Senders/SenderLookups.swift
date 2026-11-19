@@ -47,7 +47,7 @@ struct SenderLookups {
         }
         var people: Set<UserId> = []
         for event in events where event.type.rawValue == "m.room.message" {
-            let content = event.content["m.new_content"] ?? event.content
+            let content = event.content.view["m.new_content"] ?? event.content.view
             guard content["formatted_body"] != nil, let message = try? RoomMessageContent(json: content) else {
                 continue
             }
@@ -202,7 +202,6 @@ private enum PendingSenderList: StoreQuery {
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
-
 
 /// The user and the next step of their pending name lookup.
 struct PendingSenderLookup: SQLRowDecodable {
