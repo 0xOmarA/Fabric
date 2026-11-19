@@ -1,4 +1,5 @@
 import AppKit
+import FabricAccount
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
@@ -514,41 +515,64 @@ struct SettingsPaneListLookTests {
         #expect(selectedAfter == ["Calls"])
     }
 
-    /// An account signed out of this Mac whose session the server still lists (H-4) gets a notice under the account rows
-    /// and before Add Account…: its address over "This Mac is signed out, but the server still lists its session.
-    /// Fabric keeps trying. You can also remove it from Sessions on another device.", read by VoiceOver as text, never
-    /// chosen, and drawn whole within its row (no line cut off). It goes once the session ended.
-    @Test func aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice() throws {
+    /// Each kind of server sign-out notice (H-4) sits under the account rows and before Add Account…: the address over its
+    /// sentence, read by VoiceOver as text, never chosen, drawn whole within its row (no line cut off) with its button
+    /// under it: Stop Trying while Fabric keeps trying, Dismiss for "Fabric could not end this Mac's session at the server.
+    /// Remove it from Sessions on another device." and for a session that cannot be ended from this Mac. The button tells
+    /// the model which notice it ended, and a notice goes once the model no longer lists it. The button is reached as a
+    /// person and VoiceOver reach it, in the cell the window shows (taken from the row view the table placed, since a
+    /// cell the table makes on request may be one it never places): a click at its centre lands on it (the content view's
+    /// superview is the window's frame view, so window coordinates are what its hit test takes), and the row's element
+    /// lists its cell, the element VoiceOver reads for a button, as a button whose assistive press reaches the model (the
+    /// row once took every click inside it and its cell hid the button, so it could be neither clicked, read nor
+    /// pressed). The press's own answer is not read: AppKit answers false for a button it pressed.
+    @Test(arguments: SignOutNoticeKind.allCases)
+    func aSignOutNoticeIsDrawnWholeWithItsButton(_ kind: SignOutNoticeKind) throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
-        let carol = try UserId("@carol:example.org")
-        model.showUnendedSessions([carol])
+        let carol = SignOutNotice(account: try AccountKey(String(repeating: "c", count: 32)), user: try UserId("@carol:example.org"), kind: kind)
+        model.showSignOutNotices([carol])
+        var pressed: [(AccountKey, SignOutNoticeKind)] = []
+        model.signOutNoticePressed = { pressed.append(($0, $1)) }
         let hosted = Hosted(model: model, appearance: .light)
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
-        let notice = "@carol:example.org\nThis Mac is signed out, but the server still lists its session. Fabric keeps trying. "
-            + "You can also remove it from Sessions on another device."
+        let notice = "@carol:example.org\n" + SettingsCopy.signOutNotice(kind)
 
         // Act
         let rows = hosted.columns.list.rows
-        let index = try hosted.row(.unendedSession(carol))
-        let cell = try #require(table.view(atColumn: 0, row: index, makeIfNecessary: true))
+        let index = try hosted.row(.signOutNotice(carol))
+        let row = try #require(hosted.elements.first { $0.accessibilityLabel() == notice })
+        let cell = try #require(table.rowView(atRow: index, makeIfNecessary: false)?.view(atColumn: 0) as? NSView)
         cell.layoutSubtreeIfNeeded()
         let field = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == notice })
         let needed = field.sizeThatFits(NSSize(width: field.frame.width, height: .greatestFiniteMagnitude)).height
+        let button = try #require(Self.descendants(of: cell).compactMap { $0 as? NSButton }.first)
         let labels = hosted.elements.map { $0.accessibilityLabel() ?? "" }
         let chosen = hosted.columns.list.tableView(table, shouldSelectRow: index)
-        model.showUnendedSessions([])
+        let root = try #require(hosted.window.contentView)
+        let hit = root.hitTest(button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
+        let reached = (row.accessibilityChildren() ?? []).compactMap { $0 as? NSButtonCell }
+        let pressable = try #require(reached.first)
+        let readable = reached.count == 1 && pressable === button.cell && pressable.isAccessibilityElement()
+            && pressable.accessibilityRole() == .button && (pressable.accessibilityParent() as? NSView) === row
+        _ = pressable.accessibilityPerformPress()
+        model.showSignOutNotices([])
         hosted.columns.list.refresh()
         let after = hosted.columns.list.rows
 
         // Assert
-        #expect(Array(rows.prefix(3)) == [.account(ava.key), .unendedSession(carol), .addAccount])
+        #expect(Array(rows.prefix(3)) == [.account(ava.key), .signOutNotice(carol), .addAccount])
         #expect(labels.prefix(3) == ["Ava Chen, @ava:example.org, account", notice, "Add Account…"])
         #expect(!chosen)
         #expect(needed <= field.frame.height + 0.5, "the notice needs \(needed) pt and has \(field.frame.height) pt")
         #expect(field.frame.minY >= 0 && field.frame.maxY <= cell.bounds.height)
-        #expect(!after.contains(.unendedSession(carol)))
+        #expect(button.title == (kind == .stillTrying ? "Stop Trying" : "Dismiss"))
+        #expect(button.frame.minY >= 0 && button.frame.maxY <= cell.bounds.height && !button.frame.intersects(field.frame))
+        #expect(hit === button, "a click at the button's centre lands on \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
+        #expect(readable)
+        #expect(pressed.map(\.0) == [carol.account] && pressed.map(\.1) == [kind])
+        #expect(!after.contains(.signOutNotice(carol)))
     }
 
     /// A model showing `accounts` with `pane` chosen.

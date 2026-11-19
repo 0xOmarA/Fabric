@@ -101,6 +101,11 @@ struct RelationsIncrementalRun {
             return
         }
         let marks = try scopes.event(event, in: txn)
+        if let new, new.isValid(.replace), let relating {
+            // An edit now replaces the text the original showed: its earlier copies (the preview, the search text) are
+            // rewritten, and the write-ahead log is folded so their earlier page images go too (`RemovalFold`).
+            try RemovalFold.mark(removing: relating.id, in: &txn)
+        }
         if let new {
             try RelationsWrite.put(new, marking: marks, in: &txn)
         } else {

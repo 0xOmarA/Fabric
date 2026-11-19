@@ -2,6 +2,7 @@
 // process without AppKit loads nothing and installs nothing.
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
+#import <math.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <stdatomic.h>
@@ -28,6 +29,10 @@ static IMP originalSetFrameOrigin = NULL;
 static IMP originalSetFrameTopLeft = NULL;
 static IMP originalPopUp = NULL;
 static IMP originalPopUpContext = NULL;
+static IMP originalBeginSheet = NULL;
+static IMP originalBeginCriticalSheet = NULL;
+/// The windows the placement moved so far.
+static atomic_long placedCount = 0;
 
 /// The default listener: the window stays counted, and FabricTestScratchTesting's strong definition replaces this one.
 __attribute__((weak)) void fabric_test_window_off_screen(NSString *window) {
@@ -52,23 +57,110 @@ static bool targetScreenRequested(void) {
     return requested != NULL && strcasecmp(requested, "builtin") == 0;
 }
 
-/// The built-in screen when the run asks for it (FABRIC_WINDOW_SCREEN=builtin) and another screen is attached, else nil.
-static id targetScreen(void) {
+/// The displays the guard and the placement judge by: each display's frame and visible frame in AppKit's global
+/// coordinates, and the index of the one windows belong on.
+typedef struct {
+    __unsafe_unretained NSArray<NSValue *> *frames;
+    __unsafe_unretained NSArray<NSValue *> *visibleFrames;
+    NSUInteger target;
+} Screens;
+
+/// The stand-in displays a test set (`fabric_test_windows_stand_in`), or nil for the attached ones.
+static NSArray<NSValue *> *standInFrames = nil;
+static NSArray<NSValue *> *standInVisibleFrames = nil;
+static NSUInteger standInTarget = 0;
+
+/// The displays to judge by: the stand-ins a test set; else, when the run asks for the built-in display
+/// (FABRIC_WINDOW_SCREEN=builtin) and another display is attached beside it, the attached ones with the built-in one as
+/// the target. False when there is nothing to judge (no request, one display, no built-in display).
+static BOOL screensNow(Screens *out, NSMutableArray<NSValue *> *frames, NSMutableArray<NSValue *> *visibleFrames) {
+    if (standInFrames != nil) {
+        out->frames = standInFrames;
+        out->visibleFrames = standInVisibleFrames;
+        out->target = standInTarget;
+        return YES;
+    }
     if (!targetScreenRequested()) {
-        return nil;
+        return NO;
     }
     NSArray *screens = send((id)objc_getClass("NSScreen"), "screens");
     if (screens.count < 2) {
-        return nil;
+        return NO;
     }
+    NSUInteger target = NSNotFound;
     for (id screen in screens) {
+        NSRect frame = ((NSRect (*)(id, SEL))objc_msgSend)(screen, sel("frame"));
+        NSRect visible = ((NSRect (*)(id, SEL))objc_msgSend)(screen, sel("visibleFrame"));
         NSDictionary *description = send(screen, "deviceDescription");
         NSNumber *number = description[@"NSScreenNumber"];
-        if (number != nil && isBuiltin(number.unsignedIntValue)) {
-            return screen;
+        if (target == NSNotFound && number != nil && isBuiltin(number.unsignedIntValue)) {
+            target = frames.count;
+        }
+        [frames addObject:[NSValue valueWithBytes:&frame objCType:@encode(NSRect)]];
+        [visibleFrames addObject:[NSValue valueWithBytes:&visible objCType:@encode(NSRect)]];
+    }
+    if (target == NSNotFound) {
+        return NO;
+    }
+    out->frames = frames;
+    out->visibleFrames = visibleFrames;
+    out->target = target;
+    return YES;
+}
+
+static NSRect rectAt(NSArray<NSValue *> *rects, NSUInteger index) {
+    NSRect rect;
+    [rects[index] getValue:&rect size:sizeof rect];
+    return rect;
+}
+
+/// One coordinate of a moved frame, as `WindowScreenPlacement.moved` carries it: the origin of a span of `length` within
+/// the source, carried to the same fraction of the room a span of `size` has within the target, rounded and clamped.
+static CGFloat carried(CGFloat origin, CGFloat length, CGFloat sourceMin, CGFloat sourceLength, CGFloat targetMin,
+                       CGFloat targetLength, CGFloat size) {
+    CGFloat room = sourceLength - length;
+    CGFloat fraction = room > 0 ? fmin(fmax((origin - sourceMin) / room, 0), 1) : 0.5;
+    CGFloat placed = round(targetMin + fraction * (targetLength - size));
+    return fmin(fmax(placed, targetMin), targetMin + targetLength - size);
+}
+
+NSRect fabric_test_windows_placed(NSRect rect, NSArray<NSValue *> *screens, NSArray<NSValue *> *visibleFrames, NSUInteger target) {
+    if (target >= screens.count || fabric_test_windows_touched(rect, screens, target) == nil) {
+        return rect;
+    }
+    NSUInteger source = NSNotFound;
+    CGFloat most = 0;
+    for (NSUInteger index = 0; index < screens.count; index++) {
+        NSRect common = NSIntersectionRect(rect, rectAt(screens, index));
+        CGFloat area = common.size.width * common.size.height;
+        if (area > most) {
+            most = area;
+            source = index;
         }
     }
-    return nil;
+    NSRect into = rectAt(visibleFrames, target);
+    CGFloat width = fmin(rect.size.width, into.size.width);
+    CGFloat height = fmin(rect.size.height, into.size.height);
+    if (source == target) {
+        // Mostly on the target, reaching onto another display: pulled inside by the least movement.
+        CGFloat x = fmin(fmax(rect.origin.x, NSMinX(into)), NSMaxX(into) - width);
+        CGFloat y = fmin(fmax(rect.origin.y, NSMinY(into)), NSMaxY(into) - height);
+        return NSMakeRect(x, y, width, height);
+    }
+    NSRect from = rectAt(visibleFrames, source);
+    return NSMakeRect(carried(rect.origin.x, rect.size.width, NSMinX(from), from.size.width, NSMinX(into), into.size.width, width),
+                      carried(rect.origin.y, rect.size.height, NSMinY(from), from.size.height, NSMinY(into), into.size.height, height),
+                      width, height);
+}
+
+void fabric_test_windows_stand_in(NSArray<NSValue *> *frames, NSArray<NSValue *> *visibleFrames, unsigned long target) {
+    standInFrames = frames;
+    standInVisibleFrames = visibleFrames;
+    standInTarget = target;
+}
+
+long fabric_test_windows_placed_count(void) {
+    return atomic_load(&placedCount);
 }
 
 NSString *fabric_test_windows_touched(NSRect rect, NSArray<NSValue *> *screens, NSUInteger target) {
@@ -84,19 +176,6 @@ NSString *fabric_test_windows_touched(NSRect rect, NSArray<NSValue *> *screens, 
     return touched.count ? [touched componentsJoinedByString:@", "] : nil;
 }
 
-/// The screens other than `target` that `rect` (AppKit's global coordinates) touches, as text, or nil.
-static NSString *otherScreens(NSRect rect, id target) {
-    NSMutableArray<NSValue *> *frames = [NSMutableArray array];
-    NSUInteger targetIndex = NSNotFound;
-    for (id screen in send((id)objc_getClass("NSScreen"), "screens")) {
-        NSRect frame = ((NSRect (*)(id, SEL))objc_msgSend)(screen, sel("frame"));
-        if (screen == target) {
-            targetIndex = frames.count;
-        }
-        [frames addObject:[NSValue valueWithBytes:&frame objCType:@encode(NSRect)]];
-    }
-    return fabric_test_windows_touched(rect, frames, targetIndex);
-}
 
 static long now(void) {
     struct timespec spec;
@@ -123,10 +202,10 @@ static const char *nameOf(id object) {
 
 /// Reports `window` when it is visible and its frame touches a screen other than the one the run asks for, once for
 /// each place it lies at.
-static void checkWindowAgainst(id window, const char *how, id target) {
-    if (target != nil && reallyVisible(window)) {
+static void checkWindowAgainst(id window, const char *how, const Screens *screens) {
+    if (screens != NULL && reallyVisible(window)) {
         NSRect frame = ((NSRect (*)(id, SEL))objc_msgSend)(window, sel("frame"));
-        NSString *others = otherScreens(frame, target);
+        NSString *others = fabric_test_windows_touched(frame, screens->frames, screens->target);
         NSNumber *number = @(((long (*)(id, SEL))objc_msgSend)(window, sel("windowNumber")));
         NSString *place = NSStringFromRect(frame);
         if (others != nil && ![reportedAt[number] isEqualToString:place]) {
@@ -158,7 +237,9 @@ static void checkWindowAgainst(id window, const char *how, id target) {
 /// Checks one window against the display the run asks for, counting the check and its time.
 static void checkWindow(id window, const char *how) {
     long started = now();
-    checkWindowAgainst(window, how, targetScreen());
+    Screens screens;
+    NSMutableArray *frames = [NSMutableArray array], *visibleFrames = [NSMutableArray array];
+    checkWindowAgainst(window, how, screensNow(&screens, frames, visibleFrames) ? &screens : NULL);
     atomic_fetch_add(&checks, 1);
     atomic_fetch_add(&checkNanoseconds, now() - started);
 }
@@ -179,17 +260,18 @@ static void sweep(CFRunLoopTimerRef timer, void *info) {
         return;
     }
     long started = now();
-    id target = nil;
-    BOOL looked = NO;
+    Screens screens;
+    NSMutableArray *frames = [NSMutableArray array], *visibleFrames = [NSMutableArray array];
+    BOOL judged = NO, looked = NO;
     for (id window in send(*slot, "windows")) {
         if (!reallyVisible(window)) {
             continue;
         }
         if (!looked) {
-            target = targetScreen();
+            judged = screensNow(&screens, frames, visibleFrames);
             looked = YES;
         }
-        checkWindowAgainst(window, "the sweep", target);
+        checkWindowAgainst(window, "the sweep", judged ? &screens : NULL);
     }
     atomic_fetch_add(&checks, 1);
     atomic_fetch_add(&checkNanoseconds, now() - started);
@@ -198,9 +280,10 @@ static void sweep(CFRunLoopTimerRef timer, void *info) {
 /// Reports a menu about to pop up at `point` (screen coordinates) off the display the run asks for.
 static void checkMenu(id menu, NSPoint point, const char *how) {
     long started = now();
-    id target = targetScreen();
-    if (target != nil) {
-        NSString *others = otherScreens(NSMakeRect(point.x, point.y, 1, 1), target);
+    Screens screens;
+    NSMutableArray *frames = [NSMutableArray array], *visibleFrames = [NSMutableArray array];
+    if (screensNow(&screens, frames, visibleFrames)) {
+        NSString *others = fabric_test_windows_touched(NSMakeRect(point.x, point.y, 1, 1), screens.frames, screens.target);
         if (others != nil) {
             NSString *title = send(menu, "title");
             atomic_fetch_add(&reported, 1);
@@ -216,7 +299,45 @@ static void checkMenu(id menu, NSPoint point, const char *how) {
     atomic_fetch_add(&checkNanoseconds, now() - started);
 }
 
+/// Whether `window` is in full screen, which the placement leaves where it is.
+static BOOL inFullScreen(id window) {
+    unsigned long style = ((unsigned long (*)(id, SEL))objc_msgSend)(window, sel("styleMask"));
+    return (style & (1UL << 14)) != 0;
+}
+
+/// The frame `window` should take for `frame`: on the display the run asks for (`fabric_test_windows_placed`), or
+/// `frame` itself when there is nothing to judge or it lies there already.
+static NSRect placedFrame(id window, NSRect frame) {
+    Screens screens;
+    NSMutableArray *frames = [NSMutableArray array], *visibleFrames = [NSMutableArray array];
+    if (inFullScreen(window) || !screensNow(&screens, frames, visibleFrames)) {
+        return frame;
+    }
+    NSRect placed = fabric_test_windows_placed(frame, screens.frames, screens.visibleFrames, screens.target);
+    if (!NSEqualRects(placed, frame)) {
+        atomic_fetch_add(&placedCount, 1);
+    }
+    return placed;
+}
+
+/// Gives `window` its placed frame now, with AppKit's own call, when it lies elsewhere: before it is ordered in, and on
+/// the host of a sheet as the sheet begins, so the sheet (an alert's too) opens from a frame on that display.
+static void placeNow(id window) {
+    NSRect frame = ((NSRect (*)(id, SEL))objc_msgSend)(window, sel("frame"));
+    NSRect placed = placedFrame(window, frame);
+    if (!NSEqualRects(placed, frame)) {
+        ((void (*)(id, SEL, NSRect, BOOL))originalSetFrame)(window, sel("setFrame:display:"), placed, reallyVisible(window));
+    }
+}
+
+void fabric_test_windows_place_for_showing(id window) {
+    placeNow(window);
+}
+
 static void orderWindow(id self, SEL _cmd, long mode, long relative) {
+    if (mode != 0) {
+        placeNow(self);
+    }
     ((void (*)(id, SEL, long, long))originalOrderWindow)(self, _cmd, mode, relative);
     if (mode != 0) {
         checkWindow(self, "orderWindow:relativeTo:");
@@ -224,28 +345,68 @@ static void orderWindow(id self, SEL _cmd, long mode, long relative) {
 }
 
 static void orderFrontRegardless(id self, SEL _cmd) {
+    placeNow(self);
     ((void (*)(id, SEL))originalOrderFrontRegardless)(self, _cmd);
     checkWindow(self, "orderFrontRegardless");
 }
 
 static void setFrame(id self, SEL _cmd, NSRect frame, BOOL display) {
+    if (reallyVisible(self)) {
+        frame = placedFrame(self, frame);
+    }
     ((void (*)(id, SEL, NSRect, BOOL))originalSetFrame)(self, _cmd, frame, display);
     checkWindow(self, "setFrame:display:");
 }
 
 static void setFrameAnimate(id self, SEL _cmd, NSRect frame, BOOL display, BOOL animate) {
+    if (reallyVisible(self)) {
+        frame = placedFrame(self, frame);
+    }
     ((void (*)(id, SEL, NSRect, BOOL, BOOL))originalSetFrameAnimate)(self, _cmd, frame, display, animate);
     checkWindow(self, "setFrame:display:animate:");
 }
 
+/// A visible window's move to `frame` by origin: AppKit's own call when the frame stays on the display the run asks
+/// for, else the placed frame in one step. True when it took the placed frame.
+static BOOL movedPlaced(id window, NSRect frame) {
+    if (!reallyVisible(window)) {
+        return NO;
+    }
+    NSRect placed = placedFrame(window, frame);
+    if (NSEqualRects(placed, frame)) {
+        return NO;
+    }
+    ((void (*)(id, SEL, NSRect, BOOL))originalSetFrame)(window, sel("setFrame:display:"), placed, YES);
+    return YES;
+}
+
 static void setFrameOrigin(id self, SEL _cmd, NSPoint origin) {
-    ((void (*)(id, SEL, NSPoint))originalSetFrameOrigin)(self, _cmd, origin);
+    NSRect frame = ((NSRect (*)(id, SEL))objc_msgSend)(self, sel("frame"));
+    if (!movedPlaced(self, NSMakeRect(origin.x, origin.y, frame.size.width, frame.size.height))) {
+        ((void (*)(id, SEL, NSPoint))originalSetFrameOrigin)(self, _cmd, origin);
+    }
     checkWindow(self, "setFrameOrigin:");
 }
 
 static void setFrameTopLeft(id self, SEL _cmd, NSPoint point) {
-    ((void (*)(id, SEL, NSPoint))originalSetFrameTopLeft)(self, _cmd, point);
+    NSRect frame = ((NSRect (*)(id, SEL))objc_msgSend)(self, sel("frame"));
+    if (!movedPlaced(self, NSMakeRect(point.x, point.y - frame.size.height, frame.size.width, frame.size.height))) {
+        ((void (*)(id, SEL, NSPoint))originalSetFrameTopLeft)(self, _cmd, point);
+    }
     checkWindow(self, "setFrameTopLeftPoint:");
+}
+
+/// `-[NSWindow beginSheet:completionHandler:]` and its critical form: the host is placed first, ordered in or not, so a
+/// sheet begun on a host that never showed, which AppKit then shows as a window of its own beside the host's frame,
+/// opens on the display the run asks for (SwiftUI's sheet windows and alerts run as sheets, 2026-11-16).
+static void beginSheet(id self, SEL _cmd, id sheet, id handler) {
+    placeNow(self);
+    ((void (*)(id, SEL, id, id))originalBeginSheet)(self, _cmd, sheet, handler);
+}
+
+static void beginCriticalSheet(id self, SEL _cmd, id sheet, id handler) {
+    placeNow(self);
+    ((void (*)(id, SEL, id, id))originalBeginCriticalSheet)(self, _cmd, sheet, handler);
 }
 
 /// `-[NSMenu popUpMenuPositioningItem:atLocation:inView:]`: the location is in the view's coordinates, or the screen's
@@ -279,8 +440,8 @@ static IMP swapInstance(Class owner, const char *name, IMP hook) {
 
 /// With FABRIC_WINDOW_GUARD_STATS set, the guard's cost as the process exits: the checks it made and their time.
 static void writeStats(void) {
-    fprintf(stderr, "window guard: %ld checks in %.3f ms, %ld reported\n", atomic_load(&checks),
-            (double)atomic_load(&checkNanoseconds) / 1e6, atomic_load(&reported));
+    fprintf(stderr, "window guard: %ld checks in %.3f ms, %ld reported, %ld placed\n", atomic_load(&checks),
+            (double)atomic_load(&checkNanoseconds) / 1e6, atomic_load(&reported), atomic_load(&placedCount));
 }
 
 /// Installs the guard once, as the test bundle loads, after AppKit (a dependency) has loaded.
@@ -296,6 +457,8 @@ __attribute__((constructor)) static void install(void) {
     originalSetFrameAnimate = swapInstance(window, "setFrame:display:animate:", (IMP)setFrameAnimate);
     originalSetFrameOrigin = swapInstance(window, "setFrameOrigin:", (IMP)setFrameOrigin);
     originalSetFrameTopLeft = swapInstance(window, "setFrameTopLeftPoint:", (IMP)setFrameTopLeft);
+    originalBeginSheet = swapInstance(window, "beginSheet:completionHandler:", (IMP)beginSheet);
+    originalBeginCriticalSheet = swapInstance(window, "beginCriticalSheet:completionHandler:", (IMP)beginCriticalSheet);
     originalPopUp = swapInstance(menu, "popUpMenuPositioningItem:atLocation:inView:", (IMP)popUp);
     Method context = class_getClassMethod(menu, sel("popUpContextMenu:withEvent:forView:"));
     originalPopUpContext = context ? method_setImplementation(context, (IMP)popUpContext) : NULL;

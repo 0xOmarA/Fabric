@@ -102,12 +102,15 @@ package struct ComposerConfiguration {
     /// Where the window's attention facts come from: the suggestion list hides while the app is inactive unless a test
     /// copy's stand-in attends.
     package let attention: AttentionReading
+    /// Whether the account recorded a send whose draft outlived it.
+    package let sent: any SentTransactionReading
 
     /// A configuration from its parts, its draft delay and signal instants on `time`, its popup shown as
     /// `presentation` says.
     package init(
         model: ComposerModel, draftKey: DraftKey?, drafts: any DraftStoring, suggestions: any AutocompleteSource,
-        typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation, attention: AttentionReading = .observed
+        typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation, attention: AttentionReading = .observed,
+        sent: any SentTransactionReading = NoSentTransactions()
     ) {
         self.model = model
         self.draftKey = draftKey
@@ -117,6 +120,7 @@ package struct ComposerConfiguration {
         self.time = time
         self.presentation = presentation
         self.attention = attention
+        self.sent = sent
     }
 }
 
