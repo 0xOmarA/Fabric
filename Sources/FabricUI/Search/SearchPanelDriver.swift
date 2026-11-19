@@ -4,7 +4,8 @@ package import FabricPresentation
 package import FabricRichText
 
 /// Which suggestions panel the toolbar's field drives: today's (`SearchSuggestionsView`) or the owner's order's
-/// (`SearchPanelView`, DESIGN.md 3.6.8.2). The lead switches it when the new panel replaces today's.
+/// (`SearchPanelView`, DESIGN.md 3.6.8.2). The app's window drives the owner's order's (`InterfaceParts.searchPanel`); a
+/// test composition keeps today's unless the test turns the new one on.
 nonisolated package enum SearchPanelGeneration: Sendable, Hashable {
     /// Today's panel: recents, photos, conversations; a scope label for Find in Conversation.
     case current
@@ -352,6 +353,11 @@ package final class SearchPanelDriver {
 
     /// Return: acts on the selection; with nothing selected and text typed, runs the search.
     package func confirm() {
+        if field.stringValue != reading.text {
+            // An Accessibility client (VoiceOver, a test runner) set the value without a text change reaching the field:
+            // it is read now, as typing would have read it, so the confirm acts on the text the field holds.
+            textChanged()
+        }
         switch panel.selection {
         case .chip(let index) where panel.content.chips.indices.contains(index):
             act(onChip: panel.content.chips[index])

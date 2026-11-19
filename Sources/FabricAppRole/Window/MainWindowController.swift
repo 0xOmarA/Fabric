@@ -444,6 +444,7 @@ package final class MainWindowController: NSWindowController {
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
+        searchField.panelGeneration = parts.searchPanel
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
@@ -1195,6 +1196,9 @@ extension MainWindowController: DestinationNavigating {
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }
         histories[account] = nil
+        // The new suggestions panel's recent searches are the person's: they go with the account at once, so none stays in
+        // the window's memory or comes back if the account signs in again.
+        panelRecentSearches.removeValue(forKey: account)?.forgetAllNow()
         // The first run and the window's media requests of a departed account hold its session or its media repository,
         // and with them the surface's readers and media cache, whose files the logout wipe deletes.
         if firstRun?.account == account {

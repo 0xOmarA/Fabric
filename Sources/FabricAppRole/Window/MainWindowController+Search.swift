@@ -302,6 +302,9 @@ extension MainWindowController {
         var feeds = SearchPanelFeeds()
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
+        let echo = parts.echoClock
+        // The text is read by the query language, with dates read as the results page reads them (3.6.2).
+        feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
         feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
@@ -364,7 +367,8 @@ extension MainWindowController {
         return SearchPanelConversation(conversation, alias: nil)
     }
 
-    /// The account's recent searches, kept in memory for the window's life until the store step keeps them (O6, V4).
+    /// The account's recent searches, kept in memory while the account is signed in, until the store step keeps them (O6,
+    /// V4); signing out empties and drops them (`forget(_:)`).
     private func recentSearches(of account: AccountKey) -> InMemoryRecentSearches {
         if let kept = panelRecentSearches[account] {
             return kept
