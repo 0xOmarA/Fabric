@@ -83,7 +83,7 @@ nonisolated package struct InlineFix: Equatable {
     package let title: String
     /// Its frame.
     package let frame: NSRect
-    /// The baseline for a title drawn with the history keys sentence.
+    /// The row-relative baseline to align the history keys button's title to.
     package var baseline: CGFloat? = nil
 }
 
@@ -458,7 +458,7 @@ nonisolated package enum TimelineRowLines {
                 // The history block occupies the space after the notice, including the row's bottom padding.
                 let blockTop = line + lineHeight + (TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.runBottom) / 2
                 let wordsFont = RowLineStyle.secondary.font
-                let linkFont = RowLineStyle.historyKeysLink.font
+                let linkFont = RowLineStyle.failure.font
                 let ascent = max(wordsFont.ascender, linkFont.ascender)
                 let descent = min(wordsFont.descender, linkFont.descender)
                 let baselineOffset = (lineHeight + ascent + descent) / 2
@@ -528,7 +528,7 @@ nonisolated package enum TimelineRowLines {
     package static func historyKeysLayout(_ history: HistoryKeysLine, width: CGFloat) -> HistoryKeysLayout {
         let font = RowLineStyle.secondary.font
         let title = history.fix.title
-        let linkWidth = min(ceil(measure(title, font: RowLineStyle.historyKeysLink.font)) + 2, width)
+        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
         let lines = wrapped(history.words, font: font, width: width)
         let last = lines.last.map { ceil(measure($0, font: font)) + 1 } ?? 0
         if !lines.isEmpty, last + 8 + linkWidth <= width {

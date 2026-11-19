@@ -182,8 +182,6 @@ nonisolated package enum RowLineStyle: Equatable {
     case mention
     /// A link-coloured control: the replies count, the gap row's pill.
     case link
-    /// The history keys notice's inline fix in the link colour.
-    case historyKeysLink
     /// A quiet one-line status in 12 pt `metaText`: the typing line.
     case status
     /// The file name line over media.
@@ -240,7 +238,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .status: FabricFont.font(.receiptLine)
         case .fileName: FabricFont.font(.fileName)
         case .reaction, .ownReaction: FabricFont.font(.reactionCountLabel)
-        case .failure, .historyKeysLink: FabricFont.font(.failureLine)
+        case .failure: FabricFont.font(.failureLine)
         case .introTitle: FabricFont.font(.introTitle)
         case .introPersonTitle: FabricFont.font(.introPersonTitle)
         case .introSentence: FabricFont.font(.messageBody)
@@ -268,7 +266,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)
-        case .link, .mention, .historyKeysLink: FabricColor.color(.link)
+        case .link, .mention: FabricColor.color(.link)
         case .reaction: FabricColor.color(.reactionCountOther)
         case .ownReaction: FabricColor.color(.reactionCountOwn)
         case .failure: FabricColor.color(.failure)

@@ -811,9 +811,6 @@ package final class TimelineRowView: NSTableRowView {
             drawing = TimelineRowLines.drawing(
                 for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot)
         }
-        if let link = drawing.inlineAction, let baseline = link.baseline {
-            drawing.lines.append(RowLine(text: link.title, frame: link.frame, style: .historyKeysLink, baseline: baseline))
-        }
         if dividerPillHidden, case .daySeparator = item.content {
             lines.show([], marks: Array(drawing.marks.prefix(1)))
         } else {
@@ -1006,7 +1003,6 @@ package final class TimelineRowView: NSTableRowView {
         }
         inlineActionButton.attributedTitle = NSAttributedString(
             string: control.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
-        inlineActionButton.isTransparent = control.baseline != nil
         inlineActionButton.setVoiceOverLabel(control.title)
         let help =
             switch control.action {
@@ -1019,6 +1015,14 @@ package final class TimelineRowView: NSTableRowView {
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
         inlineActionButton.frame = control.frame
+        if let baseline = control.baseline, let cell = inlineActionButton.cell {
+            // AppKit centres the title rect in the button and measures its baseline from the title's top.
+            let titleTop = cell.titleRect(forBounds: inlineActionButton.bounds).minY
+            let titleBaseline = control.frame.minY + titleTop + inlineActionButton.firstBaselineOffsetFromTop
+            var backing = convertToBacking(NSPoint(x: control.frame.minX, y: baseline))
+            backing.y = backing.y.rounded()
+            inlineActionButton.setFrameOrigin(NSPoint(x: control.frame.minX, y: control.frame.minY + convertFromBacking(backing).y - titleBaseline))
+        }
         inlineActionButton.isHidden = false
     }
 
