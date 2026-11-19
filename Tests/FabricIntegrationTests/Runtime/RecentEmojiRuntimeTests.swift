@@ -85,7 +85,7 @@ struct RecentEmojiRuntimeTests {
             await running.value
 
             // Assert
-            #expect(afterMessage == [RecentUse(emoji: "🎉", total: 3), RecentUse(emoji: "👍", total: 1)])
+            #expect(afterMessage == [RecentUse(emoji: "🎉", total: 3), RecentUse(emoji: "👍", total: 1), RecentUse(emoji: "💥", total: -2)])
             #expect(afterReaction == [RecentUse(emoji: "👍", total: 2), RecentUse(emoji: "🎉", total: 3)])
             #expect(own.map(\.emoji) == ["👍", "🦊"])
             #expect(own.map(\.stayedTotal) == [0, 1])
