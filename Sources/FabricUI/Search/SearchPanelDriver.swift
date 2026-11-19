@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+internal import FabricSearch
 
 /// Which suggestions panel the toolbar's field drives: today's (`SearchSuggestionsView`) or the owner's order's
 /// (`SearchPanelView`, DESIGN.md 3.6.8.2). The app's window drives the owner's order's (`InterfaceParts.searchPanel`); a
@@ -29,6 +30,10 @@ package struct SearchPanelFeeds {
     package var previews: any SearchMessagePreviewing = NoSearchPreviews()
     /// The conversation the window shows, which In This Conversation and ⌥⌘F write.
     package var open: () -> SearchOpenConversation? = { nil }
+    /// Names the account's rooms as they appear in the sidebar, when they are already visible there.
+    package var conversation: (RoomId) -> SearchConversation? = { _ in nil }
+    /// Resolves a typed name or address, using the same resolver as the results.
+    package var resolveConversation: (String) async -> SearchConversation? = { _ in nil }
     /// The account's recently opened conversations, newest first.
     package var recentRooms: () -> [RoomId] = { [] }
     /// Now, which date values count from and R12 weighs openings at.
@@ -53,9 +58,32 @@ package final class SearchPanelDriver {
     /// The directory's people of the newest answer, in R12's order, before the lookup's are added.
     private var knownPeople: [SearchPerson] = []
     /// What it reads.
-    package var feeds = SearchPanelFeeds()
+    package var feeds = SearchPanelFeeds() {
+        didSet {
+            tasks.cancelAll()
+            roomFacts = [:]
+            requestedRooms = []
+            namedRooms = [:]
+            requestedNames = []
+            resetConversationBadges()
+        }
+    }
     /// The field.
     private unowned let field: NSSearchField
+    /// The visible field value and the selected IDs behind its displayed names.
+    private var presentation = SearchConversationQuery("", conversation: { _ in nil })
+    /// Photos for the conversation slots in the field's current projection.
+    private let conversationPhotos = SearchConversationBadgePhotos()
+    /// Names for rooms outside the current sidebar page, including rooms used in older searches.
+    private var roomFacts: [RoomId: SearchConversation] = [:]
+    /// Rooms already looked up for this account.
+    private var requestedRooms: Set<RoomId> = []
+    /// A unique conversation named by typed text or by an address.
+    private var namedRooms: [String: SearchConversation] = [:]
+    /// Names already looked up.
+    private var requestedNames: Set<String> = []
+    /// The page also draws the query, and refreshes when a previously unknown room is named.
+    package var conversationNamesChanged: () -> Void = {}
     /// What the panel shows for the newest text.
     package private(set) var reading: SearchTextReading
     /// What the feeds answered for the newest text.
@@ -95,10 +123,19 @@ package final class SearchPanelDriver {
         self.field = field
         tasks = ModelTasks(census: census)
         reading = SearchTextReaderStandIn().read("", caret: 0)
+        conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
         panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
         panel.removeRecent = { [weak self] query in self?.forget(query) }
         panel.clearRecents = { [weak self] in self?.forgetAll() }
+        panel.displayQuery = { [weak self] text in self?.display(text) ?? text }
+        panel.queryConversation = { [weak self] text in
+            let values = SearchFilterText(text).values(of: .in)
+            return values.count == 1 ? self?.conversation(values[0]) : nil
+        }
+        if let tokenField = field as? SearchTokenField {
+            tokenField.queryBadges = { [weak self] text in self?.fieldBadges(for: text) ?? [:] }
+        }
     }
 
     /// Returns once every read the driver started has handed its answer back (tests).
@@ -123,9 +160,21 @@ package final class SearchPanelDriver {
     /// text changed (3.6.8.2).
     package func textChanged(selectFirst: Bool = true) {
         closedByEscape = false
-        let text = field.stringValue
+        let read = queryInField()
+        let text = read.text
+        let updated = SearchConversationQuery(text, conversation: conversation, inlineIcons: true)
+        if updated.shown != field.stringValue {
+            showQuery(text, caret: read.caret)
+        } else {
+            let changed = updated.raw != presentation.raw
+            followConversationBadges(updated)
+            refreshConversationBadges()
+            if changed {
+                readConversations(in: [text])
+            }
+        }
         let wasEmpty = reading.place == .nothing
-        reading = feeds.reader.read(text, caret: caret(in: text))
+        reading = feeds.reader.read(text, caret: read.caret)
         if wasEmpty, reading.isTypingTerms {
             // A matching recent conversation is already known. Carry it into the first typed frame while the
             // directory reads the new text so the row does not disappear and then come back.
@@ -277,6 +326,7 @@ package final class SearchPanelDriver {
         inputs = SearchPanelInputs(open: feeds.open())
         inputs.showsFilterList = filterList
         inputs.recentSearches = answer.recentSearches
+        readConversations(in: answer.recentSearches)
         inputs.recentConversations = answer.recentConversations
         inputs.conversations = answer.conversations
         knownPeople = answer.people
@@ -373,7 +423,7 @@ package final class SearchPanelDriver {
 
     /// Return: acts on the selection; with nothing selected and text typed, runs the search.
     package func confirm() {
-        if field.stringValue != reading.text {
+        if queryInField().text != reading.text {
             // An Accessibility client (VoiceOver, a test runner) set the value without a text change reaching the field:
             // it is read now, as typing would have read it, so the confirm acts on the text the field holds.
             textChanged()
@@ -443,7 +493,7 @@ package final class SearchPanelDriver {
             return false
         }
         let clause = open.clause
-        let rest = field.stringValue.split(separator: " ", omittingEmptySubsequences: true).filter { !$0.lowercased().hasPrefix("in:") }.joined(separator: " ")
+        let rest = SearchFilterText(queryInField().text).removingAll(.in).text.trimmingCharacters(in: .whitespaces)
         let text = clause + " " + rest
         write(SearchFieldEdit(text: text, caret: (clause as NSString).length + 1))
         return true
@@ -458,7 +508,7 @@ package final class SearchPanelDriver {
             inputs.showsFilterList = true
             show(selection: .row(0))
         case .run(let text):
-            field.stringValue = text
+            showQuery(text)
             remember(text)
             hide()
             run(text)
@@ -486,11 +536,117 @@ package final class SearchPanelDriver {
 
     /// The field's text becomes `edit`, the caret placed, and the panel follows.
     package func write(_ edit: SearchFieldEdit) {
-        field.stringValue = edit.text
-        if let editor = field.currentEditor() as? NSTextView {
-            editor.setSelectedRange(NSRange(location: min(edit.caret, (edit.text as NSString).length), length: 0))
-        }
+        showQuery(edit.text, caret: edit.caret)
         textChanged()
+    }
+
+    /// Puts a query in the field with selected conversation IDs projected to their visible names.
+    package func showQuery(_ text: String, caret: Int? = nil) {
+        followConversationBadges(SearchConversationQuery(text, conversation: conversation, inlineIcons: true))
+        field.stringValue = presentation.shown
+        if let editor = field.currentEditor() as? NSTextView {
+            let location = presentation.shownCaret(min(caret ?? (text as NSString).length, (text as NSString).length))
+            editor.setSelectedRange(NSRange(location: location, length: 0))
+        }
+        readConversations(in: [text])
+    }
+
+    /// A cleared field or a changed account no longer owns the former conversation projection.
+    func resetConversationBadges() {
+        conversationPhotos.clear()
+        presentation = SearchConversationQuery("", conversation: { _ in nil })
+        refreshConversationBadges()
+    }
+
+    /// Binds the picture requests to the currently displayed tokens.
+    private func followConversationBadges(_ updated: SearchConversationQuery) {
+        presentation = updated
+        conversationPhotos.follow(updated.badges, from: panel.avatars)
+    }
+
+    /// Updates inline images without changing text, selection or marked text.
+    private func refreshConversationBadges() {
+        (field as? SearchTokenField)?.refreshBadges()
+    }
+
+    /// Display name and mark for a selected room, whatever order names arrived in.
+    package func conversation(_ value: String) -> SearchConversation? {
+        guard let room = try? RoomId(value) else {
+            guard let known = namedRooms[value] else { return nil }
+            return feeds.conversation(known.room) ?? known
+        }
+        return feeds.conversation(room) ?? roomFacts[room]
+    }
+
+    /// The query's visible words, without a room ID even before it has been read.
+    private func display(_ text: String) -> String {
+        SearchConversationQuery(text, conversation: conversation).shown
+    }
+
+    /// The icons of the editor's actual text, never those of an earlier text at the same positions.
+    private func fieldBadges(for text: String) -> [Int: NSImage] {
+        guard presentation.shown == text else {
+            return [:]
+        }
+        let font = field.font ?? BandSearchField.font
+        var images: [Int: NSImage] = [:]
+        for badge in presentation.badges {
+            images[badge.index] = badge.image(
+                font: font, ink: FabricColor.color(.searchTokenText), photo: conversationPhotos.image(for: badge.photo))
+        }
+        return images
+    }
+
+    /// The text and caret to send to the query parser.
+    private func queryInField() -> (text: String, caret: Int) {
+        let text = field.stringValue
+        return presentation.edited(text, caret: caret(in: text))
+    }
+
+    /// Looks up only referenced rooms the sidebar does not already name.
+    private func readConversations(in texts: [String]) {
+        guard let directory = feeds.directory else {
+            return
+        }
+        let values = texts.flatMap { SearchFilterText($0).clauses }.compactMap { clause -> String? in
+            if case .filter(.in, let value) = clause.kind {
+                return value
+            }
+            return nil
+        }
+        let rooms = values.compactMap { value -> RoomId? in
+            guard let room = try? RoomId(value), feeds.conversation(room) == nil, requestedRooms.insert(room).inserted else { return nil }
+            return room
+        }
+        let names = values.filter { !$0.hasPrefix("!") && requestedNames.insert($0).inserted }
+        guard !rooms.isEmpty || !names.isEmpty else {
+            return
+        }
+        let resolve = feeds.resolveConversation
+        tasks.spawn { [weak self] in
+            let found = await directory.conversations(of: rooms)
+            var named: [String: SearchConversation] = [:]
+            for name in names {
+                named[name] = await resolve(name)
+            }
+            guard let self, !Task.isCancelled else {
+                return
+            }
+            for room in found {
+                self.roomFacts[room.room] = room
+            }
+            self.namedRooms.merge(named) { _, new in new }
+            let query = self.queryInField()
+            let updated = SearchConversationQuery(query.text, conversation: self.conversation, inlineIcons: true)
+            if updated.shown != self.field.stringValue {
+                self.showQuery(query.text, caret: query.caret)
+            } else {
+                self.followConversationBadges(updated)
+                self.refreshConversationBadges()
+            }
+            self.panel.refreshQueryNames()
+            self.conversationNamesChanged()
+        }
     }
 
     /// Keeps `text` as the newest recent search, unless remembering is off.

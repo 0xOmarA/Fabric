@@ -72,6 +72,14 @@ nonisolated package enum SearchWords {
         }
     }
 
+    /// The sidebar's name or the neutral form while the store has only an ID.
+    static func conversationName(_ conversation: SearchConversation) -> String {
+        guard !conversation.name.isEmpty, !conversation.name.hasPrefix("!") else {
+            return L10n.searchUnnamedConversation()
+        }
+        return conversationName(conversation.name, mark: conversation.mark)
+    }
+
     /// A message card's context line.
     package static func context(_ context: SearchCardContext) -> String {
         switch context {

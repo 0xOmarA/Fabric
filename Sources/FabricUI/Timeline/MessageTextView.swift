@@ -508,6 +508,12 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
+    /// Redraws ink and decorations when the window appearance changes or a theme is applied in place.
+    package override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     /// Draws the selection, the decorations behind the text, the lines, the typeset formulas (W12.6), and the
     /// decorations over them, so a spoiler still covers a formula inside it.
     package override func draw(_ dirtyRect: NSRect) {
@@ -550,7 +556,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         let ownPills = TextDecorationStyle.ownPillRects(in: prepared, ownMention: ownMention)
         let ownInk = FabricColor.color(.mentionSelfText).cgColor
         func colour(of segment: LineInkSegment, in line: PreparedLine) -> CGColor {
-            switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
+            if segment.usesInlineCodeInk {
+                return FabricColor.color(.inlineCodeText).cgColor
+            }
+            return switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
             case .body: ink
             case .ownMention: ownInk
             case .named(let named): named
