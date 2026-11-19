@@ -18,7 +18,8 @@ struct MembersFindKeepsRowsTests {
 
     /// "a", "an", "ann", back to "an" and to nothing: in every frame of every keystroke, no row both lists keep is
     /// remade, configured again or drawn differently, and the people on screen are never fewer than the smaller of the
-    /// results before and after the keystroke.
+    /// results before and after the keystroke: until a keystroke's result arrives the tab rightly keeps the last one,
+    /// and an empty or half-drawn frame would show fewer than both.
     @Test func typingInFindMembersTouchesNoRowItKeepsAndNeverEmptiesTheList() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -44,8 +45,6 @@ struct MembersFindKeepsRowsTests {
         var shownBefore = Self.found(by: "").count
         for text in typed {
             let expected = Self.found(by: text)
-            // Until the keystroke's result arrives the tab rightly keeps the last one; in no frame does it show fewer
-            // people than the smaller of the two, which an empty or half-drawn frame would.
             let least = min(shownBefore, expected.count, Self.fitting(in: view))
             view.findField.stringValue = text
             view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
