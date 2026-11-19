@@ -118,7 +118,7 @@ package struct OwnerAssembly: Sendable {
             let steps = StateSnapshotSteps(sender: sender, account: context.key, readers: lease.readers, paths: context.store.paths, ingest: RoomStateIngest(account: me))
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
-            try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
+            try kinds.register(ResolveSendersKind(sender: sender, account: context.key, ownServer: me.server))
             try kinds.register(
                 LoadMembersKind(
                     sender: sender, account: context.key, paths: context.store.paths,

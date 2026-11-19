@@ -57,7 +57,7 @@ package final class SearchPageModel: Observable {
     /// The toggles and popovers the source honours, as it answered last; every one until then.
     private var storedFilters = SearchHonouredFilters.every
     /// The messages of the hits as their conversations show them, read once per page by `itemReader`.
-    private var storedItems: [EventId: TimelineItem] = [:]
+    private var storedItems: [EventId: SearchMessageItem] = [:]
     /// Where the hits' messages are read as their conversations show them; none draws each card from its record.
     package var itemReader: (any SearchMessageItemReading)?
     /// Told when a filter edit changed the text, so the field shows the same text (S14).
@@ -130,7 +130,13 @@ package final class SearchPageModel: Observable {
     /// The shown hits' messages as their conversations show them, by event (the owner's report of 2026-11-18).
     package var items: [EventId: TimelineItem] {
         registrar.access(self, keyPath: \.items)
-        return storedItems
+        return storedItems.mapValues(\.row)
+    }
+
+    /// The names for a shown result's mention pills, from its conversation's store.
+    package func mentionedNames(of event: EventId) -> [UserId: UserText] {
+        registrar.access(self, keyPath: \.items)
+        return storedItems[event]?.mentionedNames ?? [:]
     }
 
     /// The day "Last 7 Days" counts from.
