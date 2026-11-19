@@ -24,6 +24,7 @@ struct ThreadsTabReplyCompositionTests {
     /// Where the room's receipts are sent.
     static let receiptPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/receipt/"
 
+    /// Sending from the card records one reply and reads the thread up to its newest shown message.
     @Test func aCardsReplyBoxSendsOnceAndThenReadsTheThread() async throws {
         // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
@@ -43,6 +44,9 @@ struct ThreadsTabReplyCompositionTests {
         let sendsBefore = open.scene.transport.requests(.put, under: Self.sendPrefix).count
         await ThreadCardCompositionTests.send("on my way", in: composer, open: open)
         await open.scene.settle { !open.scene.transport.requests(.post, under: Self.receiptPrefix).isEmpty }
+        let sender = open.account.userId.rawValue
+        let echo = #"{"next_batch":"s-sent","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$sent:fabric.test","type":"m.room.message","sender":"\#(sender)","origin_server_ts":1700000500000,"content":{"msgtype":"m.text","body":"on my way","m.relates_to":{"rel_type":"m.thread","event_id":"\#(older.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(older.rawValue)"}}}}],"limited":false}}}}}"#
+        open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: echo)
         await open.scene.settle { list.rows.contains { $0.id.root == older && $0.item.map(Self.says("on my way")) == true } }
         let sends = open.scene.transport.requests(.put, under: Self.sendPrefix).count - sendsBefore
         let receipts = open.scene.transport.requests(.post, under: Self.receiptPrefix)
