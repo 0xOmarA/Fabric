@@ -149,13 +149,19 @@ extension MediaRepository {
     }
 
     /// Imports Fabric's own staged upload of `order.key` into the cache (MEDIA-10): the ciphertext itself for
-    /// an encrypted reference, its decryption for a plain one. `nil` when there is nothing to import or the
-    /// import failed, so the caller downloads instead.
+    /// an encrypted reference whose ciphertext hash it has, its decryption for a plain reference to a file that went
+    /// up in clear. A plain reference to a file that went up encrypted (someone posting its `url` in the clear) never
+    /// imports: the server holds ciphertext there, and the decryption must never reach the cache (C-13). `nil` when
+    /// there is nothing to import or the import failed, so the caller downloads instead.
     private nonisolated func importOutgoing(_ order: FetchOrder) async -> CachedMedia? {
         let key = order.key
         guard Self.isImportable(key.variant),
-            case .known(let staged) = await dependencies.outgoing.stagedFile(for: key.uri)
+            case .known(let own) = await dependencies.outgoing.stagedFile(for: key.uri)
         else {
+            return nil
+        }
+        let staged = own.staged
+        if case .plain = key.source, own.sent != .plaintext {
             return nil
         }
         let cache = dependencies.cache

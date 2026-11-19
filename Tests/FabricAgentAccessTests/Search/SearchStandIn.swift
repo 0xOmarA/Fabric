@@ -10,6 +10,28 @@ import Synchronization
 @testable import FabricAgentAccess
 @testable import FabricSync
 
+/// How far back this Mac holds a stand-in conversation.
+enum StandInReach: Sendable {
+    /// All of it.
+    case complete
+    /// Back to a date.
+    case partial
+    /// Back to a date, and only what sync brought (spec C4).
+    case notDownloaded
+    /// Nothing above its newest hole.
+    case nothing
+
+    /// The reach as `SearchedHistory` gives it.
+    var searched: SearchedHistory {
+        switch self {
+        case .complete: .all(.roomStart)
+        case .partial: .back(to: ServerInstant(milliseconds: 1_700_000_000_000))
+        case .notDownloaded: .notDownloaded(back: ServerInstant(milliseconds: 1_700_000_000_000))
+        case .nothing: .nothing
+        }
+    }
+}
+
 /// One conversation of the stand-in world.
 struct StandInRoom: Sendable {
     /// The room.
@@ -19,20 +41,25 @@ struct StandInRoom: Sendable {
     /// Whether it is encrypted.
     let encrypted: Bool
     /// How much of its history this Mac holds.
-    let history: SearchHistoryReach
+    let history: StandInReach
     /// Messages never readable.
-    let unreadable: Int64
+    let unreadable: Int
     /// Messages waiting for keys.
-    let waitingForKeys: Int64
+    let waitingForKeys: Int
 
     /// A room, complete and readable unless said otherwise.
-    init(_ id: RoomId, _ name: String, encrypted: Bool = false, history: SearchHistoryReach = .complete, unreadable: Int64 = 0, waitingForKeys: Int64 = 0) {
+    init(_ id: RoomId, _ name: String, encrypted: Bool = false, history: StandInReach = .complete, unreadable: Int = 0, waitingForKeys: Int = 0) {
         self.id = id
         self.name = name
         self.encrypted = encrypted
         self.history = history
         self.unreadable = unreadable
         self.waitingForKeys = waitingForKeys
+    }
+
+    /// Whether search of it is not complete.
+    var incomplete: Bool {
+        history != .complete || unreadable > 0 || waitingForKeys > 0
     }
 }
 
@@ -62,7 +89,7 @@ enum StoredMessage: Sendable {
     case deleted
     /// An edit the index has not caught up with.
     case replaced(String)
-    /// Nothing: the store evicted it.
+    /// Nothing: the store evicted it, and search keeps its text until a redaction removes it.
     case evicted
 }
 
@@ -75,16 +102,19 @@ struct StandInLog: Sendable {
     /// The events whose messages were read.
     var messagesRead: [EventId] = []
     /// The page requests.
-    var pages: [MessageSearchRequest] = []
+    var pages: [MessagePageRequest] = []
     /// The people whose profile was asked of a server.
     var profileReads: [UserId] = []
+    /// The words of each corrections ask.
+    var correctionsAsked: [[String]] = []
 }
 
-/// The search engine, coverage, directories, message assembly and server search behind `MessageSearchSource`, over a
-/// small fixed world (agent access 15.17's tests). An honest stand-in applies the grant's room filter it is given, as
-/// the real reads do; a leaky one ignores it, so a test shows the tool's own check of every room it names holds even
-/// when a read below it returns a hidden room. Matching is whole words without case; ranking is newest first.
-final class StandInSearch: MessageSearchSource, AccountReadSource {
+/// The search seam's engine, the coverage, directories, message assembly and server search behind
+/// `MessageSearchSource`, over a small fixed world (agent access 15.17's tests). An honest stand-in applies the
+/// visibility each request carries, as both engines do; a leaky one ignores it and shows the grant's hidden
+/// conversations as shown, so a test shows the tool's own check of every room it names holds even when a read below it
+/// returns a hidden room. Matching is whole words without case; the order is newest first unless the engine ranks.
+final class StandInSearch: MessageSearchSource, MessageSearchPaging, AccountReadSource {
     /// The account's user.
     let me: UserId
     /// The people the directories know.
@@ -102,19 +132,21 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
     /// Whether the engine ranks and honours Oldest; one that does not answers newest first whatever was asked, as
     /// today's index does.
     let ranks: Bool
+    /// Whether the engine counts.
+    let counts: Bool
     /// The corrections the index offers, by the word typed (lower case).
     let corrections: [String: String]
+    /// A clause the engine cannot run, when the test makes it refuse.
+    let refuses: SearchUnsupported?
     /// The messages, the index's generation, and the log.
     private let state: Mutex<(messages: [StandInMessage], generation: Int64, log: StandInLog)>
 
     /// A world.
     init(
         me: UserId, people: [ResolvedPerson], rooms: [StandInRoom], messages: [StandInMessage], leaky: Bool = false, guest: Bool = false,
-        serverAnswer: ServerSearchAnswer = .searched, now: Date = Date(timeIntervalSince1970: 1_790_000_000), ranks: Bool = true,
-        corrections: [String: String] = [:]
+        serverAnswer: ServerSearchAnswer = .searched, now: Date = Date(timeIntervalSince1970: 1_790_000_000), ranks: Bool = true, counts: Bool = true,
+        corrections: [String: String] = [:], refuses: SearchUnsupported? = nil
     ) {
-        self.ranks = ranks
-        self.corrections = corrections
         self.me = me
         self.people = people
         self.rooms = rooms
@@ -122,6 +154,10 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         self.guest = guest
         self.serverAnswer = serverAnswer
         self.now = now
+        self.ranks = ranks
+        self.counts = counts
+        self.corrections = corrections
+        self.refuses = refuses
         state = Mutex((messages, 1, StandInLog()))
     }
 
@@ -135,7 +171,7 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         state.withLock { $0.messages.append(message) }
     }
 
-    /// The index is rebuilt: every older snapshot is gone.
+    /// The index is rebuilt: every older cursor is gone.
     func rebuild() {
         state.withLock { $0.generation += 1 }
     }
@@ -150,12 +186,15 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         }
     }
 
-    /// Whether a read under `filter` returns `room`: always for a leaky stand-in.
-    private func reads(_ room: RoomId, under filter: GrantRoomFilter) -> Bool {
-        guard let found = rooms.first(where: { $0.id == room }) else {
+    /// Whether a request that carries `visible` reads `room`: always for a leaky stand-in.
+    private func reads(_ room: RoomId, visible: SearchVisibility) -> Bool {
+        guard rooms.contains(where: { $0.id == room }) else {
             return false
         }
-        return leaky || shows(found, under: filter)
+        switch visible {
+        case .everything: return true
+        case .only(let shown): return leaky || shown.contains(room)
+        }
     }
 
     // MARK: MessageSearchSource
@@ -165,67 +204,106 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         QueryDateContext(now: now, timeZone: .gmt)
     }
 
-    /// The directories under `rooms`.
-    func resolver(rooms filter: GrantRoomFilter) -> any SearchValueResolver {
-        StandInDirectory(me: me, people: people, rooms: rooms.filter { reads($0.id, under: filter) })
+    /// The directories over the conversations shown, which a leaky stand-in's are all of them.
+    func resolver(conversations: SearchConversations) -> any SearchValueResolver {
+        StandInDirectory(me: me, people: people, rooms: rooms.filter { conversations.shown[$0.id] != nil })
     }
 
-    /// Matches newest first in the request's snapshot, after its position.
-    func page(_ request: MessageSearchRequest) async throws(MessageSearchFailure) -> MessageSearchPage {
+    /// The conversations, split by the grant; a leaky stand-in shows every one.
+    func conversations(rooms filter: GrantRoomFilter) async throws(MessageSearchFailure) -> SearchConversations {
+        var shown: [RoomId: ConversationFacts] = [:]
+        var hidden = Set<RoomId>()
+        for room in rooms {
+            if leaky || shows(room, under: filter) {
+                shown[room.id] = ConversationFacts(name: UserText(room.name), encrypted: room.encrypted, via: [], reach: room.history.searched)
+            } else {
+                hidden.insert(room.id)
+            }
+        }
+        return SearchConversations(shown: shown, hidden: leaky ? [] : hidden)
+    }
+
+    /// This world as the seam's pager.
+    func pager() -> any MessageSearchPaging {
+        self
+    }
+
+    /// Matches in the request's moment, after its cursor, in the order the engine gives.
+    func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome {
         let (messages, generation) = state.withLock { state in
             state.log.pages.append(request)
             return (state.messages, state.generation)
         }
-        if let snapshot = request.snapshot, snapshot.generation != generation {
-            throw .snapshotGone
+        if let refuses {
+            throw .unsupported(refuses)
         }
-        let mark = request.snapshot?.mark ?? Int64(messages.count - 1)
-        var matching: [(Int, StandInMessage)] = []
-        for (index, message) in messages.enumerated() where Int64(index) <= mark {
-            if reads(message.room, under: request.rooms), StandInMatching.matches(message, request.query) {
-                matching.append((index, message))
+        var mark = Int64(messages.count - 1)
+        var after: Int?
+        if let cursor = request.after {
+            guard cursor.snapshot.file == Self.file(generation), cursor.token.count == 8 else {
+                throw .cursorExpired
             }
+            mark = cursor.snapshot.mark
+            after = Int(Self.number(cursor.token))
         }
         let order: SearchSort = ranks ? request.sort : .newest
+        var matching = messages.enumerated().filter { index, message in
+            Int64(index) <= mark && reads(message.room, visible: request.visible) && StandInMatching.matches(message, request.query)
+                && Self.inScope(message.room, request.scope)
+        }
         if order != .oldest {
             matching.reverse()
         }
-        let total = SearchTotal(count: Int64(min(matching.count, 1_000)), exact: matching.count <= 1_000)
         var start = 0
-        if let after = request.after, let index = matching.firstIndex(where: { Self.key($0.0) == after.key }) {
-            start = index + 1
+        if let after, let at = matching.firstIndex(where: { $0.offset == after }) {
+            start = at + 1
         }
-        let slice = matching.dropFirst(start).prefix(request.pageSize)
+        let slice = Array(matching.dropFirst(start).prefix(request.pageSize))
+        let moment = MessagePageMoment(file: Self.file(generation), mark: mark)
+        let more = start + slice.count < matching.count
+        let next = more ? slice.last.map { MessagePageCursor(engine: .blindIndex, snapshot: moment, token: Self.token(Int64($0.offset))) } : nil
         let hits = slice.map { index, message in
-            MessageSearchHit(
-                event: message.event, room: message.room, roomName: UserText(rooms.first { $0.id == message.room }?.name ?? ""),
-                threadRoot: message.thread, sender: message.sender, at: message.at, text: UserText(message.text), matches: StandInMatching.ranges(message.text, request.query),
-                via: [], position: SearchPagePosition(score: nil, key: Self.key(index)))
+            MessagePageHit(
+                event: message.event, room: message.room, sender: message.sender, threadRoot: message.thread, kinds: [], text: UserText(message.text),
+                key: SearchDocKey(rawValue: (message.at << 16) | Int64(index)), score: nil,
+                marks: .spans(StandInMatching.ranges(message.text, request.query).map { MatchSpan(range: $0, grade: .beginning) }),
+                standing: MessageHitStanding(conversation: .joined, event: Self.evicted(message) ? .evicted : .held))
         }
-        return MessageSearchPage(
-            hits: Array(hits), order: order, more: start + slice.count < matching.count, snapshot: SearchSnapshot(generation: generation, mark: mark), total: total,
-            rankedAmongNewest: nil, documentsRead: Int64(slice.count))
+        let inScope = rooms.filter { Self.inScope($0.id, request.scope) && reads($0.id, visible: request.visible) }
+        let coverage = SearchCoverageReport(
+            searched: inScope.count,
+            incomplete: inScope.filter(\.incomplete).map { room in
+                SearchConversationCoverage(
+                    room: room.id, history: room.history == .complete ? .reachesRoomStart : .gapsRemain, searchedBack: room.history.searched,
+                    waitingForKeys: room.waitingForKeys, queued: 0, unreadable: room.unreadable, cut: 0)
+            }, preparing: nil)
+        return .page(
+            MessagePageAnswer(
+                answeredBy: .blindIndex, sort: order, hits: hits, next: next, snapshot: moment, ranked: .everyMatch, coverage: coverage, withheld: 0,
+                work: MessagePageWork(statementSteps: 0, pageRequests: 0, matchesExamined: slice.count)))
     }
 
-    /// Coverage over the joined rooms in `scope`.
-    func coverage(of scope: SearchScope, rooms filter: GrantRoomFilter) async throws(MessageSearchFailure) -> SearchCoverageFacts {
-        let inScope = rooms.filter { room in
-            switch scope {
-            case .account: true
-            case .rooms(let set): set.rooms.contains(room.id)
-            }
+    /// How many messages match, when the engine counts.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? {
+        guard counts else {
+            return nil
         }
-        let shown = inScope.filter { reads($0.id, under: filter) }
-        let hidden = inScope.count - inScope.filter { shows($0, under: filter) }.count
-        let incomplete = shown.filter { $0.history != .complete || $0.unreadable > 0 || $0.waitingForKeys > 0 }.map { room in
-            ConversationCoverage(
-                room: room.id, name: UserText(room.name), encrypted: room.encrypted, history: room.history,
-                searchedBackTo: room.history == .partial ? 1_700_000_000_000 : nil, unreadable: room.unreadable, waitingForKeys: room.waitingForKeys)
-        }
-        return SearchCoverageFacts(conversationsSearched: Int64(shown.count), incomplete: incomplete, excludedEncrypted: Int64(hidden))
+        let messages = state.withLock { $0.messages }
+        let mark = request.after?.snapshot.mark ?? Int64(messages.count - 1)
+        let total = messages.enumerated().filter { index, message in
+            Int64(index) <= mark && reads(message.room, visible: request.visible) && StandInMatching.matches(message, request.query)
+                && Self.inScope(message.room, request.scope)
+        }.count
+        return MessagePageCounts(conversations: [:], senders: [:], total: min(total, 1_000), exact: total <= 1_000)
     }
 
-    /// The messages `events` of `room`.
+    /// The words of `words` the corrections know, each with its correction; every call is logged.
+    func corrections(of words: [String], visible: SearchVisibility) async -> [WordCorrection] {
+        state.withLock { $0.log.correctionsAsked.append(words) }
+        return words.compactMap { typed in corrections[typed.lowercased()].map { WordCorrection(from: typed, to: $0) } }
+    }
+
+    /// The messages `events` of `room` as the store holds them now.
     func messages(_ events: [EventId], in room: VisibleRoom) async throws(MessageSearchFailure) -> [ConversationMessage] {
         let messages = state.withLock { state in
             state.log.messagesRead += events
@@ -249,16 +327,6 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         let before = line[max(0, at - count)..<at].compactMap { Self.message($0.element, index: $0.offset) }
         let after = line[(at + 1)..<min(line.count, at + 1 + count)].compactMap { Self.message($0.element, index: $0.offset) }
         return SearchContext(before: before, after: after)
-    }
-
-    /// The first positive word of `query` the corrections know.
-    func correction(of query: StructuredQuery, rooms filter: GrantRoomFilter) async -> QueryCorrection? {
-        for condition in query.requirements.flatMap(\.anyOf) where !condition.excluded {
-            if case .term(let typed, _) = condition.test, let to = corrections[typed.lowercased()] {
-                return QueryCorrection(from: typed, to: to)
-            }
-        }
-        return nil
     }
 
     /// Records the ask and answers as set.
@@ -317,12 +385,38 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
 
     // MARK: Helpers
 
-    /// A document key of `index`.
-    static func key(_ index: Int) -> [UInt8] {
-        (0..<8).reversed().map { UInt8(truncatingIfNeeded: UInt64(index) >> ($0 * 8)) }
+    /// Whether `scope` keeps `room`.
+    static func inScope(_ room: RoomId, _ scope: SearchScope) -> Bool {
+        switch scope {
+        case .account: true
+        case .rooms(let rooms): rooms.rooms.contains(room)
+        }
     }
 
-    /// `message` as the timeline assembles it.
+    /// Whether the store evicted `message`.
+    static func evicted(_ message: StandInMessage) -> Bool {
+        if case .evicted = message.stored {
+            return true
+        }
+        return false
+    }
+
+    /// The moment's file bytes of `generation`.
+    static func file(_ generation: Int64) -> [UInt8] {
+        token(generation)
+    }
+
+    /// Eight big-endian bytes of `number`.
+    static func token(_ number: Int64) -> [UInt8] {
+        (0..<8).reversed().map { UInt8(truncatingIfNeeded: UInt64(bitPattern: number) >> ($0 * 8)) }
+    }
+
+    /// The number eight big-endian bytes hold.
+    static func number(_ bytes: [UInt8]) -> Int64 {
+        Int64(bitPattern: bytes.reduce(UInt64(0)) { $0 << 8 | UInt64($1) })
+    }
+
+    /// `message` as the timeline assembles it; none for one the store evicted.
     static func message(_ message: StandInMessage, index: Int) -> ConversationMessage? {
         guard let sequence = try? SequenceID(Int64(index + 1)) else {
             return nil

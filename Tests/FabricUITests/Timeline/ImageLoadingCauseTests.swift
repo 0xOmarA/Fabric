@@ -542,6 +542,37 @@ struct ImageLoadingCauseTests {
         try await rig.end()
     }
 
+    /// The order the limit does not decide: the row goes (scrolled out of range, its conversation closed) while its
+    /// follow's subscription is on its way, under a limit that allows the original, and the follow's release is held,
+    /// so the repository's fetch reaches its last look before the request while the gone row still holds the original.
+    /// Nothing is fetched: a subscription whose row went before it arrived counts for nothing (`SubscriptionStanding`).
+    @Test func aRowGoneBeforeItsSubscriptionArrivesFetchesNothing() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "gone-row-forced")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: .encrypted, declared: declared, rig: rig)
+        let gate = GatedMediaFiles(repository: rig.repository, holdingReleases: true)
+        let limit = AutomaticDownloadLimit(bytes: 20 << 20)
+        let source = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { RepositoryMediaInterest(repository: gate, scale: 1, limit: limit) })
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        let token = try #require(shown.token)
+
+        // Act
+        source.release(token)
+        gate.letThrough(1)
+        await rig.time.settle()
+        let requestsWhileTheReleaseWasHeld = rig.transfers.requests
+        gate.letReleasesGo()
+        await rig.time.settle()
+
+        // Assert
+        #expect(gate.calls == 1)
+        #expect(!requestsWhileTheReleaseWasHeld.contains(ImageLoadingRig.downloadPath("original")), "a row that went fetched its original")
+        #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
+        try await rig.end()
+    }
+
     /// A photo message from Alice in `room` with no thumbnail, its original 8 × 6 pixels declared as `declared`; in an
     /// unencrypted room the server has no thumbnail of it.
     static func photoWithoutThumbnail(in room: RoomKind, declared: ByteCount, rig: ImageLoadingRig) throws -> MediaItem {

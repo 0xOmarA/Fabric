@@ -89,6 +89,20 @@ package final class DraftKeeper: DraftStoring {
         return try await store.draft(for: key)
     }
 
+    /// The text of `key` is being sent under `transaction`: it is no longer held (the send owns it), and the file records
+    /// it with the send.
+    nonisolated package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
+        try await markHeld(document, as: transaction, for: key)
+    }
+
+    /// `markSending` on the main actor.
+    private func markHeld(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
+        held[key] = nil
+        failing.remove(key)
+        try await store.markSending(document, as: transaction, for: key)
+        fireWaiters(of: key)
+    }
+
     /// Drops the held draft of `key` and deletes the file's.
     nonisolated package func delete(_ key: DraftKey) async throws(StoreFailure) {
         try await deleteHeld(key)

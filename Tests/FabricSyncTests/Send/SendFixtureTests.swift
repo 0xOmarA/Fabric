@@ -89,13 +89,16 @@ struct SendFixtureTests {
 
     /// Version 2 payloads of `sync.sendRoomEvent` and `sync.openDM` (CR-W7-9), frozen at release: an in-room
     /// verification request and flow event on the room's verification lane, and a direct chat created to send a
-    /// verification request.
+    /// verification request; and of `sync.stagedMedia`, which records how its file went up (C-13).
     static let releasedVersionTwo: [Fixture] = [
         Fixture(name: "sendRoomEvent verification request", json: #"{"room":"!r:x.test","lane":{"verification":"request","peer":"@b:x.test"},"txn":"fabV","type":"m.room.message","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"fresh"}}"#) {
             try SendRoomEventPayload(json: $0).jsonValue()
         },
         Fixture(name: "sendRoomEvent verification event", json: #"{"room":"!r:x.test","lane":{"verification":"event","peer":"@b:x.test"},"txn":"fabV","type":"m.key.verification.ready","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"frozen","frozen":{"type":"m.room.encrypted","content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgA"},"w":5}}}"#) {
             try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "stagedMedia with how it went up", json: #"{"uri":"mxc://x.test/m1","staged":\#(Self.staged),"mode":"ciphertext","expires":10007}"#) {
+            try StagedMediaPayload(json: $0).jsonValue()
         },
         Fixture(name: "openDM verification request", json: #"{"request":{"invite":["@b:x.test"],"creation_content":{"app.fabric.idempotency_key":"k"}},"key":"k","purpose":{"direct":"@b:x.test","verificationRequest":{"msgtype":"m.key.verification.request","body":"b","from_device":"D","methods":["m.sas.v1"],"to":"@b:x.test"}},"room":null}"#) {
             try RoomCreationPayload(json: $0).jsonValue()
