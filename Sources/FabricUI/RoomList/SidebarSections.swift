@@ -272,13 +272,6 @@ nonisolated package enum SidebarLayout {
         }.map(\.1)
     }
 
-    /// `rooms` by their latest activity, the most recent first; equal times keep the room list's order.
-    static func byRecentActivity(_ rooms: [RoomListItem]) -> [RoomListItem] {
-        rooms.enumerated().sorted { lhs, rhs in
-            lhs.element.activity != rhs.element.activity ? lhs.element.activity > rhs.element.activity : lhs.offset < rhs.offset
-        }.map(\.element)
-    }
-
     /// `rooms` in a tag's order: rooms with an `order` first, lowest first; then the rest, the most recently active
     /// first; equal keys keep the room list's order.
     static func tagOrdered(_ rooms: [RoomListItem], orders: [RoomId: Double]) -> [RoomListItem] {
@@ -363,19 +356,22 @@ nonisolated package enum SidebarLayout {
         return rows
     }
 
-    /// The DMs view's rows (DESIGN.md 3.5.5): every direct conversation of the page with no section headers,
-    /// invitations to direct conversations first, the server notices room leading while unread, then the rest by their
-    /// latest activity, the most recent first, as Slack's DMs list is (sidebar/009), whatever section the room list
-    /// puts them in (a favourite or Low Priority conversation sorts by its time like any other); under the Unread
-    /// filter only the unread ones and the selected one.
+    /// The DMs rows (DESIGN.md 3.5.5), with the dated previews first. When filtering for unread,
+    /// the selected row stays visible.
     package static func directMessageRows(of items: [RoomListItem], selected: RoomId?, filter: SidebarFilter) -> [SidebarRow] {
         let direct = items.filter { $0.directness == .direct || $0.section == .serverNotices }
-        let invites = direct.filter { $0.section == .invites }
-        let notices = direct.filter { $0.section == .serverNotices && isUnread($0) }
-        let rest = byRecentActivity(direct.filter { item in item.section != .invites && !notices.contains { $0.id == item.id } })
-        let ordered = invites + notices + rest
-        let listed = filter.unread ? ordered.filter { $0.id == selected || isUnread($0) } : ordered
-        return listed.map { .room($0, in: .directMessages) }
+        let listed = filter.unread ? direct.filter { $0.id == selected || isUnread($0) } : direct
+        return listed.sorted { lhs, rhs in
+            let left = lhs.directMessageDate
+            let right = rhs.directMessageDate
+            if (left?.preview != nil) != (right?.preview != nil) {
+                return left?.preview != nil
+            }
+            if left?.timestamp != right?.timestamp {
+                return (left?.timestamp ?? Int64.min) > (right?.timestamp ?? Int64.min)
+            }
+            return lhs.id.rawValue < rhs.id.rawValue
+        }.map { .room($0, in: .directMessages) }
     }
 
     /// Whether a row is unread in any of the marks table's states (3.4.4): a count, a quiet unread, a marked room, or

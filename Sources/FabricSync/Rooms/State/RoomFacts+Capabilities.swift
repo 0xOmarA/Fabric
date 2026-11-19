@@ -5,7 +5,8 @@ package import FabricStore
 internal import Synchronization
 
 /// DC 9.7's read of what the account may do in a room: the room's version, `m.room.create` and `m.room.power_levels`
-/// from its current state, the account's own membership and the room's encryption, put through `RoomCapabilities`.
+/// from its current state, the account's own membership and the room's encryption, put through `RoomCapabilities`, with
+/// whether the room turned link previews off (`RoomLinkPreviews`).
 extension RoomFacts {
     /// The account's capabilities in `room` now.
     ///
@@ -26,14 +27,16 @@ extension RoomFacts {
     {
         let membership = CapabilityMembership(try ownMembership(of: room, in: txn))
         let encryption = CapabilityEncryption(try encryption(of: room, in: txn))
+        let previews = RoomLinkPreviews(try state(RoomLinkPreviews.stateType, of: room, in: txn))
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
-            return RoomCapabilities(user: account, powerReading: .unknown(.notYetLoaded), membership: membership, encryption: encryption)
+            return RoomCapabilities(
+                user: account, powerReading: .unknown(.notYetLoaded), membership: membership, encryption: encryption, linkPreviews: previews)
         }
         let rows = PowerRows(
             create: try PowerRowVersion.read(StateTypes.create, of: nid, coverage: meta.stateCoverage, in: txn),
             powerLevels: try PowerRowVersion.read(StateTypes.powerLevels, of: nid, coverage: meta.stateCoverage, in: txn))
         let power = try memo.reading(of: room, rows: rows)
-        return RoomCapabilities(user: account, powerReading: power, membership: membership, encryption: encryption)
+        return RoomCapabilities(user: account, powerReading: power, membership: membership, encryption: encryption, linkPreviews: previews)
     }
 }
 

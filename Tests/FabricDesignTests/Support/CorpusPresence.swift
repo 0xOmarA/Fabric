@@ -124,6 +124,12 @@ enum CorpusPresence {
             }
             if case .decrypted = try DecryptedPayloadReader().read(reference.nid, in: snapshot) { return true }
             return false
+        case .senderIdentityChanged(let event, _):
+            guard case .interned(let reference) = try snapshot.lookup(event) else {
+                return false
+            }
+            if case .undecryptable(.invalid(.senderIdentityChanged)) = try DecryptedPayloadReader().read(reference.nid, in: snapshot) { return true }
+            return false
         case .member(let user, let name, let room):
             guard case .named(let text) = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) else {
                 return false

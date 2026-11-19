@@ -261,6 +261,13 @@ final class CountingMediaFiles: FabricUI.MediaFiles {
         return subscription
     }
 
+    /// Subscribes with the repository under `standing`, counted as any subscription.
+    func subscribe(_ request: MediaRequest, for consumer: MediaConsumer, while standing: SubscriptionStanding) async -> MediaSubscription {
+        let subscription = await repository.subscribe(request, for: consumer, while: standing)
+        counts.withLock { $0.subscribed.append(subscription.id) }
+        return subscription
+    }
+
     /// Counts the release and releases with the repository.
     func release(_ subscription: MediaSubscription) async {
         counts.withLock { $0.released.append(subscription.id) }
