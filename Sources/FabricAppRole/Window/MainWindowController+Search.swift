@@ -7,6 +7,7 @@ package import FabricPresentation
 internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
 internal import Foundation
@@ -303,6 +304,12 @@ extension MainWindowController {
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
         let echo = parts.echoClock
+        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
+        feeds.resolveConversation = { value in
+            let kind: ConversationValue = value.hasPrefix("#") ? .alias(value) : .name(value)
+            guard case .conversations(let matches) = await resolver.resolve(conversation: kind), matches.count == 1 else { return nil }
+            return await describer.conversations(of: matches.map(\.roomID)).first
+        }
         // The text is read by the query language, with dates read as the results page reads them (3.6.2).
         feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
         feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
@@ -314,6 +321,12 @@ extension MainWindowController {
         }
         feeds.open = { [weak self, weak session] in
             self?.openPanelConversation(in: session)
+        }
+        feeds.conversation = { [weak self, weak session] room in
+            guard let self, let session, session.list.displayed.contains(where: { $0.id == room }) else {
+                return nil
+            }
+            return self.panelConversation(of: room, in: session).conversation
         }
         return feeds
     }
@@ -350,7 +363,7 @@ extension MainWindowController {
         return SearchOpenConversation(panelConversation(of: room, in: session))
     }
 
-    /// `room` as the panel writes it: its name and mark from the list; no address is read yet, so `in:` writes the name.
+    /// `room` as the list shows it, with its ID for a selected filter.
     private func panelConversation(of room: RoomId, in session: AccountSession) -> SearchPanelConversation {
         let name = scopeName(of: room, in: session)
         let item = session.list.displayed.first { $0.id == room }
@@ -934,7 +947,7 @@ extension MainWindowController {
     /// name for a private room, the person's name for a direct conversation.
     func scopeName(of room: RoomId, in session: AccountSession) -> SearchScopeName {
         guard let item = session.list.displayed.first(where: { $0.id == room }) else {
-            return SearchScopeName(name: room.rawValue, glyph: nil)
+            return SearchScopeName(name: L10n.searchUnnamedConversation(), glyph: nil)
         }
         let name = RoomListText.title(item.title, locale: parts.locale)
         guard item.directness != .direct else {

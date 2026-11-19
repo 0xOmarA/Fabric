@@ -10463,13 +10463,14 @@ is searched automatically for unencrypted history this Mac lacks (C2, O3); resul
 - Placeholder: "Search all of example.org", naming the server of this window's account; with two signed-in accounts on
   that server, the full user ID, "Search @noor:example.org" (DIR §4.3; 3.19's
   `windowTitleAndSearchPlaceholderNameTheAccount`).
-- **The text is the query (Q9).** Every filter is a clause of the field's text (`from:@ava:example.org`,
-  `in:#design-review`); a filter chosen in the panel's quick filters or the results' filter row is written into the
-  text, and a clause typed in the text sets that filter. There is no hidden filter state, no scope label and no
-  placeholder scope.
+- **The text is the query (Q9).** Every filter is a clause of the field's text. A filter chosen in the panel or in the
+  results' filter row becomes a clause, and a typed clause sets that filter. A chosen conversation keeps its room ID
+  in the query so it still selects the same room when names coincide or change. The field, results and recents show
+  the sidebar name, with a lock for a private room or the person's picture for a direct chat. They say "a conversation"
+  while its name is unknown. The field also accepts typed names and addresses.
 - Modifier clauses (Q10 to Q13) are drawn token-like inside the text: the clause's characters keep their place and stay
   editable as text, on `searchTokenFill` with `searchTokenText` ink, radius 3, set as the field editor's temporary
-  attributes (`NSLayoutManager`), so the string itself never changes. A clause whose value does not resolve (S7) is
+  attributes (`NSLayoutManager`). A clause whose value does not resolve (S7) is
   drawn the same with a dotted `metaText` underline instead of the fill. Slack draws modifiers as chips inside its
   field: light blue fill, blue text, radius about 3 (`search/015`, documented, 2020; `search/010`, `search/016`,
   inferred, current). `searchTokenFill` and `searchTokenText` are new roles of 2.6, measured from `search/016` (light)
@@ -10477,8 +10478,8 @@ is searched automatically for unencrypted history this Mac lacks (C2, O3); resul
 - ⌘F focuses the field from anywhere. The field becomes first responder inside the shortcut handler (ES guarantee,
   DESKTOP-05), so no key typed after ⌘F is lost. Check: `twentyFastKeysAfterCommandFAllReachTheSearchField`.
 - Find in Conversation (⌥⌘F, Edit > Find) and the header's Find button (3.7.2) focus the field with `in:` and the open
-  conversation written at its start, then a space, the caret after it (Q14, S21): `in:#design-review ` (the alias
-  where the room has one, else the quoted name, `in:"Design review" `). Deleting the clause widens the search to
+  conversation written at its start, then a space, the caret after it (Q14, S21). The clause names the conversation
+  as the sidebar does and preserves its ID for the search. Deleting the clause widens the search to
   everywhere. Slack's ⌘F does the same and its suggestion reads "Search in" the conversation (`search/009`, inferred;
   `search/013`, documented). Check: `findInConversationWritesInClause` (replaces `findInConversationScopesTheField`).
 - Search covers this window's account only ([S19]).
