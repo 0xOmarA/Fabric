@@ -203,15 +203,7 @@ enum TurnedOnKind: String, CaseIterable, Sendable, CustomTestStringConvertible {
             let geo = try GeoURI(latitude: 51.5, longitude: -0.12, altitude: .unstated, uncertainty: .meters(20))
             return try SendRoomEventCommand.location(room: room, geo: geo, body: "Where I am", relation: .none)
         case .pollResponse:
-            let relation = JSONObject(members: [
-                JSONObject.Member(key: "rel_type", value: "m.reference"), JSONObject.Member(key: "event_id", value: .string(Self.target.rawValue)),
-            ])
-            return SendRoomEventCommand(
-                room: room, transaction: .generate(), eventType: try EventType("m.poll.response"),
-                content: JSONObject(members: [
-                    JSONObject.Member(key: "m.relates_to", value: .object(relation)), JSONObject.Member(key: "m.selections", value: ["answer-1"]),
-                ]),
-                kind: .poll, target: .event(Self.target))
+            return try SendRoomEventCommand.pollResponse(room: room, poll: Self.target, selections: ["answer-1"])
         case .file, .image:
             guard let file = staged.file else {
                 throw SendHarnessError.malformed("no staged file")

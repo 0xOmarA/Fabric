@@ -34,7 +34,9 @@ struct MediaViewerWindowTests {
         await open.scene.settle { Self.drawsPicture(at: index, in: open.window) }
 
         // Act
-        try Self.click(at: index, in: open.window)
+        try await open.scene.settled(throwing: {
+            _ = try Self.click(at: index, in: open.window)
+        })
         await open.scene.settle { MediaViewer.showing(in: window)?.view.phase == .loading(.waiting) || MediaViewer.showing(in: window)?.view.phase == .loading(.downloading(nil)) }
         let viewer = try #require(MediaViewer.showing(in: window))
         let beforeOriginal = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.title.stringValue)
@@ -63,7 +65,9 @@ struct MediaViewerWindowTests {
         let window = try #require(open.window.window)
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
         await open.scene.settle { Self.drawsPicture(at: index, in: open.window) }
-        try Self.click(at: index, in: open.window)
+        try await open.scene.settled(throwing: {
+            _ = try Self.click(at: index, in: open.window)
+        })
         await open.scene.settle { MediaViewer.showing(in: window)?.view.showsOriginal == true }
         let viewer = try #require(MediaViewer.showing(in: window))
 
@@ -114,7 +118,9 @@ struct MediaViewerWindowTests {
         let farAway = NSRect(x: 0, y: 1_000_000, width: 600, height: 400)
 
         // Act
-        try Self.click(at: index, in: open.window)
+        try await open.scene.settled(throwing: {
+            _ = try Self.click(at: index, in: open.window)
+        })
         await open.scene.settle { MediaViewer.showing(in: window) != nil }
         media.viewportChanged(frames: [], viewport: farAway)
         let keptWhileShown = media.image(for: row) != nil

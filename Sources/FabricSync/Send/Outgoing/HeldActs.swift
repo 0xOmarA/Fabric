@@ -9,7 +9,8 @@ internal import FabricWork
 /// There was no connection for over an hour.", with Try Again and Drop.
 ///
 /// Only acts that belong to a conversation are read: an act's room comes from its lane (the room's lane, or a room's
-/// state document) or from its payload (a room administration action). A room created offline has no conversation yet.
+/// state document) or from its payload (a room administration action, a room setting, whose change of encryption runs
+/// on no lane). A room created offline has no conversation yet.
 ///
 /// ```swift
 /// let acts = try HeldActs.inRoom(room, account: me, in: snapshot)
@@ -30,7 +31,7 @@ package enum HeldActs {
             acts.append(
                 HeldAct(
                     intent: id, act: read.act, standing: try standing(of: read.act, in: room, snapshot: snapshot), reach: reach,
-                    lanePosition: position))
+                    lanePosition: position, writtenInOlderVersion: try IntentRecords.writtenInOlderVersion(id, in: snapshot)))
         }
         for row in try snapshot.query(WaitingActQuery.all, NoBindings()) {
             guard let id = try? IntentID(bytes: row.intent), let blocker = row.blocker,
@@ -73,10 +74,11 @@ package enum HeldActs {
                 }
             return (payload.room, act)
         case SetStateKind.id:
-            guard case .room(let room)? = key, case .found(let payload) = try IntentRecords.payload(of: header.id, as: SetStateKind.self, in: snapshot) else {
+            // The room is the change's own: turning encryption on runs on no lane (`SetStateKind.lane(for:)`).
+            guard case .found(let payload) = try IntentRecords.payload(of: header.id, as: SetStateKind.self, in: snapshot) else {
                 return nil
             }
-            return (room, .setting(payload.command.eventType))
+            return (payload.command.room, .setting(payload.command.eventType))
         case SetRoomPhotoKind.id:
             guard case .room(let room)? = key else {
                 return nil
@@ -132,10 +134,13 @@ package struct HeldAct: Sendable, Hashable {
     package let lanePosition: Int64?
     /// Whether it is held, or still waiting behind something of its room's queue that was not sent or done.
     package let wait: HeldActWait
+    /// Whether an older or another build wrote it (U-A-1): held, it says so instead of the hour without a connection.
+    package let writtenInOlderVersion: Bool
 
     /// A held act from its parts.
     package init(
-        intent: IntentID, act: HeldActKind, standing: HeldActStanding, reach: HeldActReach, lanePosition: Int64? = nil, wait: HeldActWait = .held
+        intent: IntentID, act: HeldActKind, standing: HeldActStanding, reach: HeldActReach, lanePosition: Int64? = nil, wait: HeldActWait = .held,
+        writtenInOlderVersion: Bool = false
     ) {
         self.intent = intent
         self.act = act
@@ -143,6 +148,7 @@ package struct HeldAct: Sendable, Hashable {
         self.reach = reach
         self.lanePosition = lanePosition
         self.wait = wait
+        self.writtenInOlderVersion = writtenInOlderVersion
     }
 
     /// The transaction its row in the conversation is known by: made from its intent, never sent.

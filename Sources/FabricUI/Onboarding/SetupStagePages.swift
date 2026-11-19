@@ -104,19 +104,20 @@ nonisolated package enum SetupStagePages {
         of request: UIAStageRequest, accepted: Set<String>, busy: Bool, form: SetupStageForm, problem: SetupStageProblem?, context: SetupContext
     ) -> Stage {
         let continues = SetupFooterButton(SetupCopy.continueButton, action: .submitStage)
-        let sentence = AuthCopy.stage(request)
+        let sentence = AuthCopy.stage(request, form: form)
         switch request.step {
         case .collectPassword:
             var stage = Stage(
                 title: SetupCopy.confirmPasswordTitle, body: .plain(sentence),
                 parts: [.field(SetupField(.password, placeholder: SetupCopy.passwordPlaceholder, kind: .secure))], primary: continues)
-            stage.shakes = typedRefusal(request, into: &stage.parts, unfilled: problem, field: .password, refusal: SetupCopy.wrongPassword)
+            stage.shakes = typedRefusal(request, into: &stage.parts, unfilled: problem, field: .password, refusal: SetupCopy.passwordRefusal)
             return stage
         case .collectRegistrationToken:
             var stage = Stage(
                 title: SetupCopy.registrationTokenTitle, body: .plain(sentence),
                 parts: [.field(SetupField(.registrationToken, placeholder: AuthCopy.tokenField))], primary: continues)
-            stage.shakes = typedRefusal(request, into: &stage.parts, unfilled: problem, field: .registrationToken, refusal: SetupCopy.registrationTokenRefused)
+            stage.shakes = typedRefusal(
+                request, into: &stage.parts, unfilled: problem, field: .registrationToken, refusal: { _ in SetupCopy.registrationTokenRefused })
             return stage
         case .collectEmailAddress:
             var parts: [SetupPart] = [.field(SetupField(.emailAddress, placeholder: SetupCopy.emailAddress))]
@@ -195,20 +196,23 @@ nonisolated package enum SetupStagePages {
         }
     }
 
-    /// Appends the refusal under a typed field: the sentence that asks for it when Continue found it empty, or
-    /// `refusal` when the server refused what was typed; true when that verdict shakes the field.
+    /// Appends the refusal under a typed field: the sentence that asks for it when Continue found it empty, or the
+    /// sentence `refusal` gives the server's code when it refused what was typed; true when that verdict is about what
+    /// was typed and shakes the field (a wrong password or token, never a pause the server asks for or an account it
+    /// stopped).
     private static func typedRefusal(
-        _ request: UIAStageRequest, into parts: inout [SetupPart], unfilled problem: SetupStageProblem?, field: SetupFieldID, refusal: String
+        _ request: UIAStageRequest, into parts: inout [SetupPart], unfilled problem: SetupStageProblem?, field: SetupFieldID,
+        refusal: (MatrixErrorKind) -> String
     ) -> Bool {
         if problem == .unfilled(field) {
             parts.append(.notice(.refusal(field == .password ? SetupCopy.enterPassword : SetupCopy.enterRegistrationToken)))
             return false
         }
-        guard case .rejected = request.previousAttempt else {
+        guard case .rejected(let kind) = request.previousAttempt else {
             return false
         }
-        parts.append(.notice(.refusal(refusal)))
-        return true
+        parts.append(.notice(.refusal(refusal(kind))))
+        return SetupCopy.refusesWhatWasTyped(kind)
     }
 
     /// The server's answer to the last attempt as a grey weather line, when it refused it.

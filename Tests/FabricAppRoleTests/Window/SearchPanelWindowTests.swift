@@ -345,8 +345,8 @@ struct SearchPanelWindowTests {
         await open.close()
 
         // Assert
-        #expect(text == "in:\"Room 0\" ", "\(text)")
-        #expect(caret == 12, "\(String(describing: caret))")
+        #expect(text == "in:\"\u{2003}Room 0\" ", "\(text)")
+        #expect(caret == 13, "\(String(describing: caret))")
         #expect(scope == .everywhere)
         #expect(placeholder == "Search all of \u{2068}fabric.test\u{2069}")
     }

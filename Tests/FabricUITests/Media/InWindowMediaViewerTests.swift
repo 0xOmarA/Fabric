@@ -429,12 +429,12 @@ struct InWindowMediaViewerTests {
 
     /// The names of the shown picture's custom actions.
     static func actionNames(of viewer: MediaViewer) -> [String] {
-        (viewer.view.picture.imageView.accessibilityCustomActions() ?? []).map(\.name)
+        (viewer.view.picture.imageView.cell?.accessibilityCustomActions() ?? []).map(\.name)
     }
 
     /// Performs the picture's custom action `name` as VoiceOver does, and lets it act after the call is answered.
     static func perform(_ name: String, on viewer: MediaViewer) async throws {
-        let action = try #require((viewer.view.picture.imageView.accessibilityCustomActions() ?? []).first { $0.name == name }, "no \(name)")
+        let action = try #require((viewer.view.picture.imageView.cell?.accessibilityCustomActions() ?? []).first { $0.name == name }, "no \(name)")
         #expect(action.handler?() == true)
         await Task.yield()
     }

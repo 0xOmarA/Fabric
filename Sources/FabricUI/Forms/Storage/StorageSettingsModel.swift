@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 
 /// What recovering the drafts of one damaged file achieved.
@@ -31,6 +31,24 @@ nonisolated package enum StorageNotice: Sendable, Equatable {
     /// The named file was removed.
     case removed(file: String)
     /// The action failed; the file is untouched.
+    case failed(DamagedStateFailure)
+    /// No answer in time: the listing or the named file's recovery took longer than its limit (third audit ST4).
+    case timedOut(StorageWait)
+}
+
+/// What took longer than its limit.
+nonisolated package enum StorageWait: Sendable, Equatable {
+    /// Looking for the kept files.
+    case listing
+    /// Recovering the drafts of the named file; it may still finish.
+    case recovering(file: String)
+}
+
+/// How one listing of the kept files ended.
+nonisolated enum StorageListing: Sendable, Equatable {
+    /// The files.
+    case listed([DamagedUIFile])
+    /// The folder could not be read.
     case failed(DamagedStateFailure)
 }
 
@@ -66,7 +84,8 @@ nonisolated package struct StorageState: Sendable, Equatable {
 }
 
 /// The model behind Settings → Storage → damaged interface data (ES 1.8.14, attack R1-IC-15): lists the kept
-/// `ui.sqlite.corrupt-<n>` files, recovers their drafts and removes them on explicit confirmation.
+/// `ui.sqlite.corrupt-<n>` files, recovers their drafts and removes them on explicit confirmation. The listing and a
+/// recovery each have a limit (EI E7: no pane waits forever); past it the pane says so and takes presses again.
 ///
 /// Nothing here can change a behaviour setting: whether background delivery runs lives in the registry, never in the
 /// UI database, so a damaged UI database changes drafts and layout and nothing else. Recovery reads the file read-only
@@ -74,7 +93,7 @@ nonisolated package struct StorageState: Sendable, Equatable {
 /// `DestructiveConsent` for damaged interface state is constructed (this file is on `scripts/consent-allowlist.txt`).
 ///
 /// ```swift
-/// let storage = StorageSettingsModel(access: access, drafts: composerStore)
+/// let storage = StorageSettingsModel(access: access, drafts: composerStore, time: time)
 /// storage.load()
 /// storage.recoverDrafts(from: file)
 /// ```
@@ -85,28 +104,47 @@ package final class StorageSettingsModel: StateModel<StorageState> {
     private let drafts: any DraftRestoring
     /// The task root.
     private let tasks = ModelTasks()
+    /// Bounds the listing.
+    private let listings: AttemptRunner<StorageListing>
+    /// Bounds a recovery.
+    private let recoveries: AttemptRunner<StorageNotice>
 
-    /// A pane over `access`, restoring drafts through `drafts`.
-    package init(access: any DamagedUIStateAccess, drafts: any DraftRestoring) {
+    /// How long looking for the kept files may take before the pane says so.
+    package static let listLimit = Duration.seconds(30)
+    /// How long recovering one file's drafts may take before the pane says so.
+    package static let recoveryLimit = Duration.seconds(120)
+
+    /// A pane over `access`, restoring drafts through `drafts`, its limits measured on `time`.
+    package init(access: any DamagedUIStateAccess, drafts: any DraftRestoring, time: TimeSource) {
         self.access = access
         self.drafts = drafts
+        listings = AttemptRunner(time: time)
+        recoveries = AttemptRunner(time: time)
         super.init(StorageState(files: [], activity: .loading, notice: nil))
         settles(on: tasks)
+        settles(on: listings)
+        settles(on: recoveries)
     }
 
     /// The number of tasks still running (tests and diagnostics).
     package var runningTasks: Int {
-        tasks.count
+        tasks.count + listings.runningTasks + recoveries.runningTasks
     }
 
-    /// Lists the kept files.
+    /// Lists the kept files; past `listLimit` the pane says so.
     package func load() {
         let access = access
-        tasks.spawn { [weak self] in
+        listings.start(limit: Self.listLimit) { () async -> StorageListing in
             do throws(DamagedStateFailure) {
-                self?.listed(try await access.damagedFiles(), notice: nil)
+                return .listed(try await access.damagedFiles())
             } catch {
-                self?.listed([], notice: .failed(error))
+                return .failed(error)
+            }
+        } ended: { [weak self] end in
+            switch end {
+            case .finished(.listed(let files)): self?.listed(files, notice: nil)
+            case .finished(.failed(let failure)): self?.listed([], notice: .failed(failure))
+            case .timedOut: self?.listed([], notice: .timedOut(.listing))
             }
         }
     }
@@ -119,7 +157,7 @@ package final class StorageSettingsModel: StateModel<StorageState> {
         move(to: StorageState(files: state.files, activity: .recovering(file), notice: nil))
         let access = access
         let drafts = drafts
-        tasks.spawn { [weak self] in
+        recoveries.start(limit: Self.recoveryLimit) { () async -> StorageNotice in
             do throws(DamagedStateFailure) {
                 let salvage = try await access.salvageDrafts(from: file)
                 var restored = 0
@@ -135,9 +173,14 @@ package final class StorageSettingsModel: StateModel<StorageState> {
                 let report = DraftRecoveryReport(
                     restored: restored, couldNotUnseal: unsealed, couldNotStore: stored, skippedRows: salvage.skippedRows,
                     readToTheEnd: salvage.readToTheEnd)
-                self?.finished(.recovered(file: file.name, report))
+                return .recovered(file: file.name, report)
             } catch {
-                self?.finished(.failed(error))
+                return .failed(error)
+            }
+        } ended: { [weak self] end in
+            switch end {
+            case .finished(let notice): self?.finished(notice)
+            case .timedOut: self?.finished(.timedOut(.recovering(file: file.name)))
             }
         }
     }
@@ -158,7 +201,8 @@ package final class StorageSettingsModel: StateModel<StorageState> {
         move(to: StorageState(files: state.files, activity: .idle, notice: nil))
     }
 
-    /// The user confirmed: removes the file, then lists again.
+    /// The user confirmed: removes the file, then lists again. Once the file is gone the pane says it was removed and no
+    /// longer lists it, also when the folder cannot be listed again (third audit ST3): the other files stay as last read.
     package func confirmRemoval() {
         guard case .confirmingRemoval(let file) = state.activity else {
             return
@@ -169,9 +213,19 @@ package final class StorageSettingsModel: StateModel<StorageState> {
         tasks.spawn { [weak self] in
             do throws(DamagedStateFailure) {
                 try await access.remove(file, consent: consent)
-                self?.listed(try await access.damagedFiles(), notice: .removed(file: file.name))
             } catch {
                 self?.finished(.failed(error))
+                return
+            }
+            let removed = StorageNotice.removed(file: file.name)
+            do throws(DamagedStateFailure) {
+                self?.listed(try await access.damagedFiles(), notice: removed)
+            } catch {
+                guard let self else {
+                    return
+                }
+                Log.ui.error("the damaged interface data could not be listed again after a removal: \(cases: error)")
+                self.listed(self.state.files.filter { $0 != file }, notice: removed)
             }
         }
     }

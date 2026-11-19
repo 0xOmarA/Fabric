@@ -72,11 +72,13 @@ struct SendHarness {
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
     /// versions from `versions`, its store bound to `me` when `binding` says so, its send context counting in `census`,
-    /// and its files (store and inbox) in a test-VFS world of their own when `storage` is `.observed`.
+    /// and its files (store and inbox) in a test-VFS world of their own when `storage` is `.observed`; its pipeline reads
+    /// rooms through `sendFacts` when given (a test that makes the send's decision disagree with the store), else DC's.
     static func make(
         projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
         uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
-        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone(), storage: HarnessStorage = .unobserved
+        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone(), storage: HarnessStorage = .unobserved,
+        sendFacts: (any RoomFactsSource)? = nil
     ) async throws -> SendHarness {
         let bindingModules: [any SchemaModule.Type] =
             switch binding {
@@ -137,7 +139,8 @@ struct SendHarness {
             creator: IntentCreator(kinds: sharing))
         try kinds.register(history)
         let context = SendContext(
-            device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
+            device: own, sender: server, transfers: server, facts: sendFacts ?? facts, encryption: encryption, verification: verification,
+            custody: OpenSendCustody(),
             readers: readers, feed: feed,
             staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
             versions: versions, homeserverClock: homeserverClock, time: time.timeSource, census: census)

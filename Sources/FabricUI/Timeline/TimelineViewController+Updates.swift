@@ -99,6 +99,7 @@ extension TimelineViewController {
         laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         rowContext = context
+        followPeoplePhotos()
         revision &+= 1
         if wasEmpty {
             table.reloadData()
@@ -144,7 +145,6 @@ extension TimelineViewController {
             scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
         }
         refreshHoverBar()
-        followPeoplePhotos()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
             showJumpPill(adding: arrivals.count)
@@ -210,6 +210,7 @@ extension TimelineViewController {
         let dayChanged = context.today != rowContext.today
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
+        let rulesArrived = !rowContext.room.rulesRead && context.room.rulesRead
         let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
@@ -243,6 +244,9 @@ extension TimelineViewController {
         }
         // The bar already showing follows the new rules: a reaction the room no longer allows goes from it.
         refreshHoverBar()
+        if rulesArrived {
+            menuGainsWhatTheRulesAllow()
+        }
     }
 
     /// What the rows offer changed (the room's rules read after the rows, the account's capabilities, forwarding): each

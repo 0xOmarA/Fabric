@@ -519,8 +519,8 @@ package final class MediaViewerView: NSView {
         if place.1 > 1 {
             parts.append(L10n.mediaViewerPosition(position: place.0, count: place.1))
         }
-        picture.imageView.setAccessibilityLabel(parts.joined(separator: ", "))
-        picture.imageView.setAccessibilityCustomActions(pictureActions())
+        picture.imageView.setVoiceOverLabel(parts.joined(separator: ", "))
+        picture.imageView.viewerActions = pictureActions()
     }
 
     /// The picture's custom actions (C71): Zoom In, Zoom Out, Actual Size and Zoom to Fit on a shown image, Previous

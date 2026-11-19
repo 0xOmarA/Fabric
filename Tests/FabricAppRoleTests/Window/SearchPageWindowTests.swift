@@ -24,7 +24,7 @@ struct SearchPageWindowTests {
     /// building the page anew (scrolled to the top, the choice lost).
     @Test func aHitOpensAmongItsNeighboursAndBackReturnsToTheSamePlace() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -64,7 +64,7 @@ struct SearchPageWindowTests {
     /// Mistake: the row keeping a filter of its own that the field does not show (Q9, S14).
     @Test func aFilterChosenInTheRowIsWrittenIntoTheField() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let page = try await Self.usePage(in: open, query: "message")
 
@@ -77,38 +77,50 @@ struct SearchPageWindowTests {
         #expect(field == "message is:thread")
     }
 
-    /// Mistake: ⌘G and ⇧⌘G taken by the focused composer, or stepping the wrong way (S20, O11): with focus in the
-    /// composer, ⌘G chooses the first result and then the next, ⇧⌘G the previous, each shown beside the results.
+    /// With focus in the composer, both Find shortcuts advance in list order and wrap. The chosen card scrolls into
+    /// view, VoiceOver speaks it, and the preview sends no message, receipt, read marker or typing notice.
     @Test func commandGStepsTheResultsFromTheComposer() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let time = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, messages: 15, state: Self.privateRooms, time: time)
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         try await open.showRoomWithRows(open.rooms[0])
-        let page = try await Self.usePage(in: open, query: "message")
+        let page = try await Self.pageWithThirtyHits(in: open)
         let composer = try #require(controller.pane.composer?.textView)
         window.makeFirstResponder(composer)
         let next = try #require(ConversationMenuTests.key("g", [.command], in: window))
         let previous = try #require(ConversationMenuTests.key("g", [.command, .shift], in: window))
-        let events = page.cards.prefix(2).map(\.result.record.event)
+        let expected = [page.cards[0], page.cards[1], page.cards[0], page.cards[29], page.cards[0]]
+        let announcements = open.scene.announcements.spoken.count
+        let writes = Self.visibleWrites(in: open)
 
         // Act
         var chosen: [EventId?] = []
         var taken: [Bool] = []
-        for event in [next, next, previous] {
+        var inView: [Bool] = []
+        for (event, card) in zip([next, next, previous, previous, next], expected) {
             var answered = false
             await open.scene.settled { answered = window.performKeyEquivalent(with: event) }
             taken.append(answered)
             chosen.append(page.chosen)
+            inView.append(page.document.visibleRect.contains(card.frame))
         }
+        await time.advance(by: .seconds(3))
+        await open.scene.settled {}
         let shown = open.session.shownRoom
+        let spoken = open.scene.announcements.spoken.dropFirst(announcements)
+        let writesAfter = Self.visibleWrites(in: open)
         await open.close()
 
         // Assert
-        #expect(taken == [true, true, true])
-        #expect(chosen == [events[0], events[1], events[0]])
+        #expect(taken == Array(repeating: true, count: expected.count))
+        #expect(chosen == expected.map { Optional($0.result.record.event) })
+        #expect(inView == taken)
         #expect(shown == page.cards.first?.result.record.room)
+        #expect(Array(spoken) == expected.map(\.spoken))
+        #expect(writesAfter == writes)
     }
 
     /// S20, O11, with the mouse. Mistake: Edit › Find › Find Next and Find Previous chosen from the menu go to the focused
@@ -116,7 +128,7 @@ struct SearchPageWindowTests {
     /// while the page is closed, or Use Selection for Find is taken too.
     @Test func findNextAndPreviousFromTheMenuStepTheResults() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 15, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -127,15 +139,15 @@ struct SearchPageWindowTests {
         let selection = Self.finderItem(.setSearchString)
         let closed = FindStepTarget.target(for: action, from: next, in: window)
         let closedWindow = FindStepTarget.steppingWindow(among: [window], from: next)
-        let page = try await Self.usePage(in: open, query: "message")
+        let page = try await Self.pageWithThirtyHits(in: open)
         let composer = try #require(controller.pane.composer?.textView)
         window.makeFirstResponder(composer)
-        let events = page.cards.prefix(2).map(\.result.record.event)
+        let events = page.cards.map(\.result.record.event)
 
         // Act
         var chosen: [EventId?] = []
         var enabled: [Bool] = []
-        for item in [next, next, previous] {
+        for item in [next, next, previous, previous, next] {
             let target = FindStepTarget.target(for: action, from: item, in: window)
             enabled.append(target?.validateMenuItem(item) == true)
             await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: target, from: item) }
@@ -150,10 +162,23 @@ struct SearchPageWindowTests {
         #expect(closed == nil)
         #expect(closedWindow == nil)
         #expect(openWindow === window, "with no key or main window, the window with the page open steps")
-        #expect(enabled == [true, true, true])
-        #expect(chosen == [events[0], events[1], events[0]])
+        #expect(enabled == [true, true, true, true, true])
+        #expect(chosen == [events[0], events[1], events[0], events[29], events[0]])
         #expect(!selectionTaken)
         #expect(other == nil)
+    }
+
+    /// Thirty hits with no next page, so stepping from the last card reaches the first.
+    private static func pageWithThirtyHits(in open: OpenWindow) async throws -> SearchResultsPageController {
+        try await usePage(in: open, corpus: corpus(of: open.rooms, messages: 15), query: "message") { $0.cards.count == 30 }
+    }
+
+    /// Outbound activity stepping must never produce.
+    private static func visibleWrites(in open: OpenWindow) -> [String] {
+        open.scene.transport.paths.filter {
+            $0.contains("/send/") || $0.contains("/receipt/") || $0.contains("/read_markers") || $0.contains("/typing/")
+                || $0.hasSuffix("/m.marked_unread") || $0.hasSuffix("/m.fully_read")
+        }
     }
 
     /// An Edit › Find item sending `action`, as the menu bar's.
@@ -178,7 +203,7 @@ struct SearchPageWindowTests {
         let formatted = #"<a href=\"https://matrix.to/#/@alice:fabric.test\">wrapped words</a>: see https://example.com/plan"#
         let content = #"{"msgtype":"m.text","body":"\#(body)","format":"org.matrix.custom.html","formatted_body":"\#(formatted)"}"#
         let message = SceneMessage(room: room, id: event.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], time: ManualTimeSource()) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: room, of: account.key)
         }
         let window = try #require(open.window.window)
@@ -269,7 +294,7 @@ struct SearchPageWindowTests {
     @Test func thePeopleKindFindsSomeoneOnTheServerNeverWrittenTo() async throws {
         // Arrange
         let stranger = try UserId("@nadia:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, state: Self.privateRooms)
         open.scene.transport.answer(
             .post, "/_matrix/client/v3/user_directory/search", status: 200,
             body: #"{"limited":false,"results":[{"user_id":"@nadia:fabric.test","display_name":"Nadia Shah"}]}"#)
@@ -318,7 +343,7 @@ struct SearchPageWindowTests {
     static func corpus(rooms: [RoomId], messages: [(EventId, RoomId, String)]) throws -> SearchStandInCorpus {
         let people = [SearchStandInPerson(user: AppScene.alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
         let places = rooms.enumerated().map { index, room in
-            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: true, members: 2, encrypted: false)
+            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: false, members: 2, encrypted: true)
         }
         let texts = messages.enumerated().map { index, message in
             SearchStandInMessage(
@@ -333,7 +358,7 @@ struct SearchPageWindowTests {
         let alice = AppScene.alice
         let people = [SearchStandInPerson(user: alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
         let places = rooms.enumerated().map { index, room in
-            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: true, members: 2, encrypted: false)
+            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: false, members: 2, encrypted: true)
         }
         let texts = try rooms.enumerated().flatMap { index, room in
             try (0..<messages).map { number in
@@ -343,6 +368,15 @@ struct SearchPageWindowTests {
             }
         }
         return SearchStandInCorpus(me: AppScene.me, people: people, rooms: places, messages: texts, calendar: utc)
+    }
+
+    /// The normal search fixture: named invite-only encrypted rooms without a canonical alias.
+    static var privateRooms: [Int: [SceneState]] {
+        let state = [
+            SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#),
+            SceneState(type: "m.room.join_rules", content: #"{"join_rule":"invite"}"#),
+        ]
+        return [0: state, 1: state]
     }
 
     /// UTC.

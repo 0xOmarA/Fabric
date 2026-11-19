@@ -907,7 +907,10 @@ final class AppScene {
 
     /// Places `messages` at the live ends of their rooms in one live sync commit, published to `feed`; `history` says
     /// whether the batch follows on from what the store holds or is a limited batch with older history above it.
-    func sync(_ messages: [SceneMessage], in account: AccountKey, history: SceneSyncHistory = .continuous, feed: ChangeFeed = ChangeFeed()) async throws {
+    func sync(
+        _ messages: [SceneMessage], in account: AccountKey, history: SceneSyncHistory = .continuous, arrival: Arrival = .liveSync,
+        feed: ChangeFeed = ChangeFeed()
+    ) async throws {
         var order: [RoomId] = []
         var byRoom: [RoomId: [SceneMessage]] = [:]
         for message in messages {
@@ -923,7 +926,7 @@ final class AppScene {
                 SyncTimelineEdges(limited: .limited, prevBatch: try PaginationToken(token), requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
             }
         let batches = try order.map { room in
-            try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: .liveSync, edges: .sync(edges))
+            try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: arrival, edges: .sync(edges))
         }
         let origin = CommitOrigin.syncBatch(
             TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))

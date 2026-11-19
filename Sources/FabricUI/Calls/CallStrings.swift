@@ -99,6 +99,10 @@ nonisolated enum CallStrings {
     static var endedRemoteMedia: String { L10n.callEndedRemoteMedia() }
     /// The status of a call that ended while the Mac was asleep.
     static var endedAsleep: String { L10n.callEndedAsleep() }
+    /// The failure text of a Turn On Camera that did not work.
+    static var cameraFailed: String { L10n.callCameraFailed() }
+    /// The failure text of a Turn On Camera the system's camera privacy setting refused.
+    static var cameraRefused: String { L10n.callCameraRefused() }
     /// The more menu's hold item.
     static var holdCall: String { L10n.callHoldCall() }
     /// The more menu's keypad item.
@@ -161,6 +165,8 @@ nonisolated enum CallStrings {
     static func windowTitle(with person: UserText) -> String { L10n.callWindowTitleWith(person: person) }
     /// The other side holds the call.
     static func peerHeld(_ person: UserText) -> String { L10n.callPeerHeld(person: person) }
+    /// The status of a call that ended because the other side's identity changed and the user has not confirmed it.
+    static func endedIdentityChanged(_ person: UserText) -> String { L10n.callEndedIdentityChanged(person: person) }
     /// The other side shares its screen.
     static func peerSharing(_ person: UserText) -> String { L10n.callPeerSharing(person: person) }
     /// The remote picture while the other side's camera is off.

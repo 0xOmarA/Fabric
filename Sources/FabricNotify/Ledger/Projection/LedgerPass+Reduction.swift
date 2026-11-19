@@ -459,7 +459,9 @@ extension LedgerPass {
             inviter.map { .name(UserText("\(name.revealForDisplay()) (\($0.rawValue))")) } ?? .name(name)
         }
         let inviterLabel: SenderLabel = named ?? inviter.map(SenderLabel.userId) ?? .userId(configuration.account)
-        let byInviter = RoomDisplayName.invitedBy(stripped.inviterName ?? UserText(inviter?.rawValue ?? roomId.rawValue))
+        // A direct-chat invitation's banner is titled by its inviter alone, so a name that reads as Fabric's own carries
+        // the inviter's user ID there too (hostile-input B19).
+        let byInviter = RoomDisplayName.invitedBy(stripped.titlingInviterName ?? UserText(inviter?.rawValue ?? roomId.rawValue))
         let roomLabel = RoomLabel(stripped.isDirect ? byInviter : stripped.roomName.map(RoomDisplayName.named) ?? byInviter)
         draft(
             try builder.invite(room: roomLabel, roomNid: room, membershipEpoch: epoch, inviter: inviterLabel), lane: .messages,
