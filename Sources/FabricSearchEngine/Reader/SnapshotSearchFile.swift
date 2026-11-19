@@ -14,6 +14,12 @@ package import FabricStore
 extension ReadTransaction: SearchMatchStore {
     /// The matching rows of the probe, with their records' facts and their instances.
     package func matches(_ probe: MatchProbe) throws(StoreFailure) -> MatchBatch {
+        if probe.plan.mentionsMe {
+            guard let mentions = probe.mentions else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "missing mention evidence for search"))
+            }
+            return try mentionMatches(probe, using: mentions)
+        }
         let bindings = Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue, Int64(probe.limit))
         let rows = try query(probe.newestFirst ? SearchFileMatchQuery.newestFirst : .oldestFirst, bindings)
         var matched: [MatchedRow] = []
@@ -36,7 +42,13 @@ extension ReadTransaction: SearchMatchStore {
 
     /// The matches of the probe per conversation and sender pair.
     package func facets(_ probe: MatchProbe) throws(StoreFailure) -> [FacetCount] {
-        try query(SearchFileFacetQuery.pairs, Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue)).compactMap { row in
+        if probe.plan.mentionsMe {
+            guard let mentions = probe.mentions else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "missing mention evidence for search"))
+            }
+            return try mentionFacets(probe, using: mentions)
+        }
+        return try query(SearchFileFacetQuery.pairs, Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue)).compactMap { row in
             guard let room = try? RoomId(row.room), let sender = try? UserId(row.sender) else {
                 return nil
             }
@@ -46,6 +58,9 @@ extension ReadTransaction: SearchMatchStore {
 
     /// The matches of the probe, counted up to its limit.
     package func count(_ probe: MatchProbe) throws(StoreFailure) -> Int {
+        if probe.plan.mentionsMe {
+            return try matches(probe).rows.count
+        }
         let counted = try query(
             SearchFileCountQuery.upToLimit, Parameters(probe.plan.expression, probe.lowest.rawValue, probe.highest.rawValue, Int64(probe.limit)))
         return Int(counted.first ?? 0)

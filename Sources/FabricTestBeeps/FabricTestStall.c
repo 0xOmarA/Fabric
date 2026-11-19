@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sysexits.h>
 #include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
@@ -47,6 +48,18 @@ static atomic_int lastFrameCount = 0;
 
 /// The default watch, used when FabricTestScratchTesting is not linked: nothing to follow.
 __attribute__((weak)) void fabric_test_stall_watch(void) {
+}
+
+/// The default exit check when FabricTestScratchTesting is not linked.
+__attribute__((weak)) bool fabric_test_report_unfinished_run(void) {
+    return false;
+}
+
+/// Makes an unfinished run fail even if Swift's main executor returned through exit(0).
+static void checkTestRunAtExit(void) {
+    if (fabric_test_report_unfinished_run()) {
+        _exit(EX_SOFTWARE);
+    }
 }
 
 /// Captures the signalled thread's frames and wakes the caller, with async-signal-safe calls only.
@@ -390,6 +403,7 @@ int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds) 
 
 /// Installs the dump as the bundle loads: the pipe, the SIGUSR2 handler, the main thread's place and the watch thread.
 __attribute__((constructor)) static void install(void) {
+    atexit(checkTestRunAtExit);
     if (pipe(written) != 0) {
         return;
     }

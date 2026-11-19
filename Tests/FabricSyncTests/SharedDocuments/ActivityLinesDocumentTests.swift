@@ -168,10 +168,10 @@ struct ActivityLinesDocumentTests {
         #expect(after.count == 1)
     }
 
-    /// The user's documents' kind writes payload version 2, which carries these edits, and still reads version 1; a build
-    /// that knows only version 1 (an older agent) refuses a version 2 payload, so its engine holds the edit unread for the
-    /// build that knows it (backbone 10.3; the engine's rule is `PayloadVersionTests`), and its importer leaves the
-    /// command in the inbox.
+    /// The activity-line edits are written at payload version 2, which first carried them (the pins of every kind are
+    /// `EditPayloadVersionTests`); a build that knows only version 1 (an older agent) refuses a version 2 payload, so its
+    /// engine holds the edit unread for the build that knows it (backbone 10.3; the engine's rule is
+    /// `PayloadVersionTests`), and its importer leaves the command in the inbox.
     @Test func activityEditsTravelAtVersionTwoWhichAnOlderBuildHoldsUnread() throws {
         // Arrange
         let editor = SharedDocumentEditor(account: try UserId("@me:example.org"), accountKey: try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), sender: MemoryDocumentServer())
@@ -187,9 +187,8 @@ struct ActivityLinesDocumentTests {
         let byOlder = older.decodeFixture(kind: UserDocuments.kindID, version: try PayloadVersion(2), payload: payload)
 
         // Assert
-        #expect(UserDocuments.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 2))
-        #expect(IdentityDocuments.payloadVersions == .firstOnly)
-        #expect(EditSharedDocumentCommand.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 2))
+        #expect(SharedDocumentEditPayload(edit: edit, intent: IntentID.random()).writtenPayloadVersion == 2)
+        #expect(EditSharedDocumentCommand(edit).writtenPayloadVersion == 2)
         guard case .unknownVersion = byOlder else {
             Issue.record("an older build decoded a version 2 edit: \(byOlder)")
             return

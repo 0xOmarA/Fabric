@@ -172,8 +172,8 @@ struct OpenedSearchFile {
     }
 
     /// A fresh store with its file created.
-    static func make() async throws -> OpenedSearchFile {
-        let store = try await SearchStore.make()
+    static func make(extra: [any SchemaModule.Type] = []) async throws -> OpenedSearchFile {
+        let store = try await SearchStore.make(extra: extra)
         let connect = Self.connect(store.location.paths)
         let opened = try await SearchFileOpening.open(paths: store.location.paths, state: SearchStoreState(store), connect: connect)
         let readers = try ReaderPool(
@@ -192,10 +192,10 @@ struct OpenedSearchFile {
     }
 
     /// The account's parts, with the owner's file or without one.
-    func parts(withFile: Bool = true) -> AccountSearchParts {
+    func parts(withFile: Bool = true, user: UserId = SearchStore.alice) -> AccountSearchParts {
         let handle = withFile ? handle : nil
         return AccountSearchParts(
-            account: store.location.account, user: SearchStore.alice, readers: store.readers, damage: RecordingDamage(), searchFile: { handle })
+            account: store.location.account, user: user, readers: store.readers, damage: RecordingDamage(), searchFile: { handle })
     }
 
     /// The parts with the file.

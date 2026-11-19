@@ -163,7 +163,7 @@ fixed by this document and changes only through 10.5; the owner subsystem implem
 | 5 | `FabricSearch` | library | DC | Search index projection in the account store (FTS5), coverage tracking, back-fill jobs, query engine. | FabricStore, FabricWork, FabricRichText, FabricProtocol, FabricSQLite | Foundation |
 | 5 | `FabricCallMedia` | library | ES | `CallMediaEngine` over WebRTC. App only. | FabricVoIP, FabricProtocol, WebRTC, FabricWebRTCAudio | Foundation, AVFoundation, CoreMedia, CoreVideo, ScreenCaptureKit |
 | 6 | `FabricSearchEngine` | library | DC | The search engine under construction (`Engine/`: index contracts, tokens, match plans, records, text columns; `Analysis/`: the search analyser, index tokens and term alternatives over the system's word splitter and word forms; the reader and writer as they land). The seam (`Seam/`), the query language (`Language/`) and the value types an answer carries (`MatchGrade`, `MatchSpan`, `RankingBound`, the message kinds, in `Query/SearchAnswerValues.swift`) stay in FabricSearch, split from FabricSearch so its daily interface changes rebuild only it and FabricSearchTests, where its tests live beside the search fixtures; nothing above FabricSearch depends on it (G10). | FabricSearch (also imported into every file, so a file moved from FabricSearch compiles as it is), FabricStore, FabricRichText | Foundation, NaturalLanguage |
-| 7 | `FabricSearchWiring` | library | DC | The search file's engine behind the search seam (`SearchFileEngines`, the one conformance to FabricSearch's `SearchFileEngineMaking`): each account's engine reads the owner's search file in one snapshot of the account store with the file attached, through the engine's reader, and answers in the seam's types (`docs/research/search-spec-proposal.md#the-search-engine-contract`). The one node that depends on FabricSearchEngine, and only FabricAppRole and FabricAgentRole depend on it, each handing it to the seam with the switch's choice (G10); its tests live in FabricSearchTests. | FabricSearchEngine, FabricSearch, FabricStore, FabricCore | |
+| 7 | `FabricSearchWiring` | library | DC | The search file's engine behind the search seam (`SearchFileEngines`, the one conformance to FabricSearch's `SearchFileEngineMaking`): each account's engine reads the owner's search file in one snapshot of the account store with the file attached, through the engine's reader, and answers in the seam's types (`docs/research/search-spec-proposal.md#the-search-engine-contract`). The one node that depends on FabricSearchEngine, and only FabricAppRole and FabricAgentRole depend on it, each handing it to the seam with the switch's choice (G10); its tests live in FabricSearchTests. | FabricSearchEngine, FabricSearch, FabricNotify, FabricSync, FabricStore, FabricCore | |
 | 6 | `FabricNotify` | library | PN | Notification ledger projection (horizon eligibility, arrival classification, catch-up policy, focus suppression, withdrawal, presented rows), `PresentationReconciler` (the owner's poster, 3.6), `NotificationPresenter` protocol, delivery-health model. | FabricSync, FabricE2EE, FabricVoIP, FabricPush, FabricRichText, FabricStringsBase, FabricWork, FabricStore, FabricProtocol | Foundation |
 | 7 | `FabricRuntime` | library | PN | Process roles (`ProcessRuntime(role:)`), `OwnershipCoordinator` (acquire, yield, handover policy), `AccountRuntime` composition (registers projections, intent kinds, command handlers; wires protocols to implementations), supervision, startup state machine, delivery watchdog, OS-event protocols. Shared by both roles and the test host. | FabricNotify, FabricSync, FabricSearch, FabricE2EE, FabricAccount, FabricNet, FabricVoIP, FabricWork, FabricStore, FabricAPI, FabricPush, FabricProtocol | Foundation |
 | 8 | `FabricPlatform` | library | PN | macOS adapters: `UNUserNotificationCenter` presenter, `SMAppService` registration, `NSWorkspace` sleep/wake/session, `NWPathMonitor`, `DistributedNotificationCenter` process signals, holder verification with `NSRunningApplication`, system input idle (`SystemInputIdle` over `CGEventSource`, implements `InputIdleSource`), `OSLogStore` exporter, the one-fix location source (`CoreLocationSource`, implements `LocationSource`, CR-W14-48). | FabricRuntime, FabricNotify, FabricStore | AppKit (NSWorkspace, NSApplication, NSRunningApplication only), CoreGraphics (`CGEventSource` input idle only), UserNotifications, ServiceManagement, OSLog, Network, CoreLocation (`CoreLocationSource` only) |
@@ -2420,12 +2420,22 @@ same way (attack R3-INTEGRITY-10): a row whose kind, step raw value or
 build of the other role) is neither run nor written by this build, not even
 its attempt count; a serial lane whose head is such a row waits in this build
 only, an intent depending on one waits, and the first owner whose build knows
-the version continues it. A build writes the current version of a kind's
-payload and keeps the decoders of every version it can still meet, as for
-commands (fixtures of every released kind and version decode in CI, DC 5.6).
-Changing a kind's payload or steps therefore always bumps its
-`payload_version`, so an old agent never transmits a send without a gate the
-new payload added and never fails an intent it merely cannot decode.
+the version continues it. A build writes each command and each intent row at
+the lowest version of its kind that expresses the payload
+(`writtenPayloadVersion`; a payload that names none is written at the kind's
+current version), on creation, on every step and on every rewrite, and keeps
+the decoders of every version it can still meet, as for commands (fixtures of
+every released kind and version decode in CI, DC 5.6). Changing what a kind's
+payload or steps can express therefore always adds a `payload_version`, which
+only the payloads that need it are written at: an old agent keeps importing and
+running every command and intent it can read (a shared-document edit of a kind
+version 1 knew stays at version 1 when a later version adds another kind of
+edit), never transmits a send without a gate the new payload added, and never
+fails an intent it merely cannot decode. A payload claimed at a version that
+cannot express it is the one mistake this rule must never make; what follows
+from one is pinned (`WrittenPayloadVersionTests`): the importer leaves such a
+command in the inbox, holding its lane, and the engine reads such an intent row
+as a corrupt row and fails it as a local fault, after which its lane goes on.
 
 Echo: the submitting process renders the echo from the in-memory submission
 in the same frame as the user's action, with the command's `TransactionId` as

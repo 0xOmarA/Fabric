@@ -32,7 +32,7 @@ enum WiredAnswer {
         return MessagePageHit(
             event: record.event, room: record.room, sender: record.sender, threadRoot: record.threadRoot, kinds: record.kinds, text: record.text,
             key: record.key, score: sort == .relevance ? hit.score : nil, marks: .spans(hit.matches),
-            standing: MessageHitStanding(conversation: conversation, event: event))
+            standing: MessageHitStanding(conversation: conversation, event: event), olderMention: hit.olderMention)
     }
 
     /// The reader's counts and total as the seam's counts.

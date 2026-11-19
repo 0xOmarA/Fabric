@@ -62,8 +62,8 @@ struct ThreadsTabCardsCompositionTests {
         // Assert
         #expect(
             parts == [
-                "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
-                "head older", "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "bottom older", "gap older",
+                "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "reply newer", "bottom newer", "gap newer",
+                "head older", "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "reply older", "bottom older", "gap older",
             ], "\(parts)")
         #expect(views == Array(repeating: "TimelineRowView", count: 4), "\(views)")
         #expect(wordless.isEmpty, "rows drawn without their message's words: \(wordless.map { Self.describe(list.rows[$0]) })")
@@ -254,8 +254,8 @@ struct ThreadsTabCardsCompositionTests {
         #expect(!readBefore.contains("new"), "\(readBefore)")
         #expect(
             unread == [
-                "head older", "top older", "row $older:fabric.test", "more 2", "new", "row $older-3:fabric.test", "bottom older", "gap older",
-                "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
+                "head older", "top older", "row $older:fabric.test", "more 2", "new", "row $older-3:fabric.test", "reply older", "bottom older", "gap older",
+                "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "reply newer", "bottom newer", "gap newer",
             ], "\(unread)")
         #expect(!readAgain.contains("new"), "\(readAgain)")
         #expect(tinted == ["row $older-3:fabric.test"], "\(tinted)")
@@ -364,6 +364,7 @@ struct ThreadsTabCardsCompositionTests {
         case .bottom: return "bottom \(card)"
         case .gap: return "gap \(card)"
         case .more(let count): return "more \(count)"
+        case .reply: return "reply \(card)"
         case .row(let item):
             if item.id == .readMarker {
                 return "new"

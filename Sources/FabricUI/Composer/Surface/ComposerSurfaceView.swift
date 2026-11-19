@@ -208,8 +208,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var trustCopy: ComposerTrustCopy?
     /// The placeholder fitted to the text area's width, for the subject and purpose it was fitted for.
     private var fittedPlaceholder: (subject: ComposerSubject, purpose: ComposerPurpose, width: CGFloat, value: ComposerPlaceholder)?
-    /// The Return key setting the hint shows, and the hint's width.
-    private var shownHint: (setting: ReturnKeySetting, width: CGFloat)?
+    /// The Return key setting the hint shows, whether it shows the moderation reason's line instead, and its width.
+    private var shownHint: (setting: ReturnKeySetting, reason: Bool, width: CGFloat)?
     /// The typing line's width.
     private var typingWidth: CGFloat = 0
 
@@ -567,13 +567,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         edge.focused = textFocused
         let setting = composer.textView.returnSetting
-        if shownHint?.setting != setting {
+        let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
+        if shownHint?.setting != setting || shownHint?.reason != reason {
             let hint = ReturnHint(setting: setting)
-            let text = Self.hintText(hint)
+            let text = reason ? Self.reasonText() : Self.hintText(hint)
             returnHint.attributedStringValue = text
             sendButton.toolTip = L10n.composerSendTooltip(key: hint.sendKey)
-            composer.textView.setAccessibilityHelp(hint.text)
-            shownHint = (setting, stripWidth(of: text))
+            composer.textView.setAccessibilityHelp(reason ? L10n.moderationReasonNotEncrypted() : hint.text)
+            shownHint = (setting, reason, stripWidth(of: text))
         }
         needsLayout = true
         let glass = measure(width: bounds.width).glassHeight
@@ -664,6 +665,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             text.addAttribute(.font, value: bold, range: range)
         }
         return text
+    }
+
+    /// The line that takes the Return hint's place while a `/kick`, `/ban` or `/unban` with a reason is typed in an
+    /// encrypted conversation: "The reason is not encrypted.", in the hint's font and grey.
+    package static func reasonText() -> NSAttributedString {
+        NSAttributedString(
+            string: L10n.moderationReasonNotEncrypted(), attributes: [.font: FabricFont.font(.returnHint), .foregroundColor: FabricColor.color(.composerGlyph)])
     }
 
     // MARK: Layout
@@ -945,14 +953,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Send's trailing edge and sits on a baseline 16.5 pt under the box (`composer/022`, `composer/034`).
     private func layoutStrip(width: CGFloat) {
         let inner = max(width - 2 * ComposerLayout.sideInset, 0)
-        let typingWidth = min(typingWidth, inner)
-        typingLine.frame = CGRect(x: ComposerLayout.sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let hintWidth = shownHint?.width ?? 0
-        let sendability = sendability
-        let showsHint = sendability.sends && sendability.hasText && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
-        returnHint.isHidden = !showsHint
         let font = FabricFont.font(.returnHint)
-        returnHint.frame = ComposerLayout.hintFrame(width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender)
+        let hintFrame = ComposerLayout.hintFrame(width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender)
+        // The reason's line says what the server can read, so it never gives way to the typing line, which is cut instead.
+        let reason = shownHint?.reason == true
+        let availableTypingWidth = reason ? max(hintFrame.minX - ComposerLayout.sideInset - 16, 0) : inner
+        let typingWidth = min(typingWidth, availableTypingWidth)
+        typingLine.frame = CGRect(x: ComposerLayout.sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
+        let sendability = sendability
+        let showsHint = sendability.sends && sendability.hasText && (reason || typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
+        returnHint.isHidden = !showsHint
+        returnHint.frame = hintFrame
         let mirror = LayoutMirror(width: width, direction: userInterfaceLayoutDirection)
         returnHint.alignment = mirror.rightToLeft ? .left : .right
         mirror.apply(to: [typingLine, returnHint])

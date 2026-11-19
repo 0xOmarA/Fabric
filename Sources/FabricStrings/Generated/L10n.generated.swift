@@ -4659,6 +4659,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations".
     case searchPageCoverageDownloading
 
+    /// Search results note when an older message matched by the signed-in user's name.
+    case searchPageOlderMention
+
     /// Coverage note: messages waiting for keys ("12 messages", "2 conversations").
     case searchPageCoverageWaiting
 
@@ -6395,6 +6398,99 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Tooltip and VoiceOver help of the End Poll… button in a poll.
     case timelineEndPollHelp
+
+    /// Title of Room Settings' card listing the conversation's image packs.
+    case packCardTitle
+
+    /// A pack's row in Room Settings: how many images it holds.
+    case packCardImageCount
+
+    /// Shown in Room Settings' pack card when the conversation defines no pack.
+    case packCardEmpty
+
+    /// The pack card's line in an encrypted conversation.
+    case packCardUnencrypted
+
+    /// VoiceOver label of the pack card's + button.
+    case packCardNew
+
+    /// VoiceOver label of the pack card's − button.
+    case packCardDelete
+
+    /// The pack card's button that opens the selected pack in the editor.
+    case packCardEdit
+
+    /// The question before a pack is deleted.
+    case packDeleteQuestion
+
+    /// Under the question before a pack is deleted.
+    case packDeleteDetail
+
+    /// The button that deletes a pack.
+    case packDeleteConfirm
+
+    /// Title of the pack editor for an existing pack.
+    case packEditorEditTitle
+
+    /// Title of the pack editor for a new pack.
+    case packEditorNewTitle
+
+    /// The pack editor's name field label.
+    case packEditorName
+
+    /// The pack editor's button that chooses the pack's photo.
+    case packEditorChoosePhoto
+
+    /// The pack editor's button that removes the pack's photo.
+    case packEditorRemovePhoto
+
+    /// Before the pack editor's usage checkboxes.
+    case packEditorUseAs
+
+    /// The pack editor's usage checkbox for emoji.
+    case packEditorEmoji
+
+    /// The pack editor's usage checkbox for stickers.
+    case packEditorStickers
+
+    /// The pack editor table's image column.
+    case packEditorImageColumn
+
+    /// The pack editor table's shortcode column.
+    case packEditorShortcodeColumn
+
+    /// The pack editor table's description column.
+    case packEditorDescriptionColumn
+
+    /// VoiceOver label of the pack editor's button that adds images.
+    case packEditorAddImages
+
+    /// VoiceOver label of the pack editor's button that removes the selected image.
+    case packEditorRemoveImage
+
+    /// Help under the pack editor's table for a shortcode that breaks the grammar.
+    case packEditorInvalidShortcode
+
+    /// Help under the pack editor's table for a shortcode used twice.
+    case packEditorDuplicateShortcode
+
+    /// Help under the pack editor's table for an image smaller than its use wants.
+    case packEditorSmallImage
+
+    /// The pack editor's save button.
+    case packEditorSave
+
+    /// The pack editor's line while it saves.
+    case packEditorSaving
+
+    /// The pack editor's line when a save could not finish.
+    case packEditorFailed
+
+    /// The pack editor's line when the room's rules no longer let the person change packs.
+    case packEditorNotAllowed
+
+    /// VoiceOver label of an image in the pack editor's table, by its shortcode.
+    case packEditorImageLabel
 
     /// Shield for a cross-signed device whose owner this account has not verified.
     case a11yAuthenticityUnverifiedIdentity
@@ -13178,6 +13274,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(". Older messages are still downloading."),
             ])
+        case .searchPageOlderMention:
+            L10nTemplate(segments: [
+                .literal("Older results are matched by your name."),
+            ])
         case .searchPageCoverageWaiting:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -15751,6 +15851,137 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Ends the poll for everyone, after you confirm."),
             ])
+        case .packCardTitle:
+            L10nTemplate(segments: [
+                .literal("Stickers and Emoji"),
+            ])
+        case .packCardImageCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" images"),
+            ])
+        case .packCardEmpty:
+            L10nTemplate(segments: [
+                .literal("No packs yet"),
+            ])
+        case .packCardUnencrypted:
+            L10nTemplate(segments: [
+                .literal("Pack images aren't encrypted, so your server can see them."),
+            ])
+        case .packCardNew:
+            L10nTemplate(segments: [
+                .literal("New Pack"),
+            ])
+        case .packCardDelete:
+            L10nTemplate(segments: [
+                .literal("Delete Pack"),
+            ])
+        case .packCardEdit:
+            L10nTemplate(segments: [
+                .literal("Edit…"),
+            ])
+        case .packDeleteQuestion:
+            L10nTemplate(segments: [
+                .literal("Delete the pack \""),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("\"?"),
+            ])
+        case .packDeleteDetail:
+            L10nTemplate(segments: [
+                .literal("People can no longer use its emoji and stickers here."),
+            ])
+        case .packDeleteConfirm:
+            L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .packEditorEditTitle:
+            L10nTemplate(segments: [
+                .literal("Edit Pack"),
+            ])
+        case .packEditorNewTitle:
+            L10nTemplate(segments: [
+                .literal("New Pack"),
+            ])
+        case .packEditorName:
+            L10nTemplate(segments: [
+                .literal("Name"),
+            ])
+        case .packEditorChoosePhoto:
+            L10nTemplate(segments: [
+                .literal("Choose Photo…"),
+            ])
+        case .packEditorRemovePhoto:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .packEditorUseAs:
+            L10nTemplate(segments: [
+                .literal("Use as:"),
+            ])
+        case .packEditorEmoji:
+            L10nTemplate(segments: [
+                .literal("Emoji"),
+            ])
+        case .packEditorStickers:
+            L10nTemplate(segments: [
+                .literal("Stickers"),
+            ])
+        case .packEditorImageColumn:
+            L10nTemplate(segments: [
+                .literal("Image"),
+            ])
+        case .packEditorShortcodeColumn:
+            L10nTemplate(segments: [
+                .literal("Shortcode"),
+            ])
+        case .packEditorDescriptionColumn:
+            L10nTemplate(segments: [
+                .literal("Description"),
+            ])
+        case .packEditorAddImages:
+            L10nTemplate(segments: [
+                .literal("Add Images"),
+            ])
+        case .packEditorRemoveImage:
+            L10nTemplate(segments: [
+                .literal("Remove Image"),
+            ])
+        case .packEditorInvalidShortcode:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": Use 1 to 100 letters, digits, - or _."),
+            ])
+        case .packEditorDuplicateShortcode:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": Already used in this pack."),
+            ])
+        case .packEditorSmallImage:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": Small images may look blurry."),
+            ])
+        case .packEditorSave:
+            L10nTemplate(segments: [
+                .literal("Save Changes"),
+            ])
+        case .packEditorSaving:
+            L10nTemplate(segments: [
+                .literal("Saving…"),
+            ])
+        case .packEditorFailed:
+            L10nTemplate(segments: [
+                .literal("The pack couldn't be saved. Your changes are still here."),
+            ])
+        case .packEditorNotAllowed:
+            L10nTemplate(segments: [
+                .literal("You can no longer change packs in this conversation."),
+            ])
+        case .packEditorImageLabel:
+            L10nTemplate(segments: [
+                .literal("Image "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .a11yAuthenticityUnverifiedIdentity:
             L10nTemplate(segments: [
                 .literal("You haven't verified "),
@@ -16267,6 +16498,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" vote, "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                    ]))
+        case .packCardImageCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" image"),
                     ]))
         default:
             nil
@@ -29111,6 +29351,14 @@ package enum L10n {
         resolver.render(.searchPageCoverageDownloading, arguments: [.plain(date), .plain(conversations)])
     }
 
+    /// Search results note when an older message matched by the signed-in user's name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageOlderMention(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageOlderMention, arguments: [])
+    }
+
     /// Coverage note: messages waiting for keys ("12 messages", "2 conversations").
     ///
     /// - Parameters:
@@ -33911,6 +34159,260 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineEndPollHelp(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineEndPollHelp, arguments: [])
+    }
+
+    /// Title of Room Settings' card listing the conversation's image packs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packCardTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packCardTitle, arguments: [])
+    }
+
+    /// A pack's row in Room Settings: how many images it holds.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packCardImageCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.packCardImageCount, arguments: [.integer(count)])
+    }
+
+    /// Shown in Room Settings' pack card when the conversation defines no pack.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packCardEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packCardEmpty, arguments: [])
+    }
+
+    /// The pack card's line in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packCardUnencrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packCardUnencrypted, arguments: [])
+    }
+
+    /// VoiceOver label of the pack card's + button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packCardNew(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packCardNew, arguments: [])
+    }
+
+    /// VoiceOver label of the pack card's − button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packCardDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packCardDelete, arguments: [])
+    }
+
+    /// The pack card's button that opens the selected pack in the editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packCardEdit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packCardEdit, arguments: [])
+    }
+
+    /// The question before a pack is deleted.
+    ///
+    /// - Parameters:
+    ///   - pack: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packDeleteQuestion(pack: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.packDeleteQuestion, arguments: [.plain(pack)])
+    }
+
+    /// Under the question before a pack is deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packDeleteDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packDeleteDetail, arguments: [])
+    }
+
+    /// The button that deletes a pack.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packDeleteConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packDeleteConfirm, arguments: [])
+    }
+
+    /// Title of the pack editor for an existing pack.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorEditTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorEditTitle, arguments: [])
+    }
+
+    /// Title of the pack editor for a new pack.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorNewTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorNewTitle, arguments: [])
+    }
+
+    /// The pack editor's name field label.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorName, arguments: [])
+    }
+
+    /// The pack editor's button that chooses the pack's photo.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorChoosePhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorChoosePhoto, arguments: [])
+    }
+
+    /// The pack editor's button that removes the pack's photo.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorRemovePhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorRemovePhoto, arguments: [])
+    }
+
+    /// Before the pack editor's usage checkboxes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorUseAs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorUseAs, arguments: [])
+    }
+
+    /// The pack editor's usage checkbox for emoji.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorEmoji(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorEmoji, arguments: [])
+    }
+
+    /// The pack editor's usage checkbox for stickers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorStickers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorStickers, arguments: [])
+    }
+
+    /// The pack editor table's image column.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorImageColumn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorImageColumn, arguments: [])
+    }
+
+    /// The pack editor table's shortcode column.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorShortcodeColumn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorShortcodeColumn, arguments: [])
+    }
+
+    /// The pack editor table's description column.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorDescriptionColumn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorDescriptionColumn, arguments: [])
+    }
+
+    /// VoiceOver label of the pack editor's button that adds images.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorAddImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorAddImages, arguments: [])
+    }
+
+    /// VoiceOver label of the pack editor's button that removes the selected image.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorRemoveImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorRemoveImage, arguments: [])
+    }
+
+    /// Help under the pack editor's table for a shortcode that breaks the grammar.
+    ///
+    /// - Parameters:
+    ///   - shortcode: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorInvalidShortcode(shortcode: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorInvalidShortcode, arguments: [.plain(shortcode)])
+    }
+
+    /// Help under the pack editor's table for a shortcode used twice.
+    ///
+    /// - Parameters:
+    ///   - shortcode: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorDuplicateShortcode(shortcode: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorDuplicateShortcode, arguments: [.plain(shortcode)])
+    }
+
+    /// Help under the pack editor's table for an image smaller than its use wants.
+    ///
+    /// - Parameters:
+    ///   - shortcode: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorSmallImage(shortcode: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorSmallImage, arguments: [.plain(shortcode)])
+    }
+
+    /// The pack editor's save button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorSave, arguments: [])
+    }
+
+    /// The pack editor's line while it saves.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorSaving(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorSaving, arguments: [])
+    }
+
+    /// The pack editor's line when a save could not finish.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorFailed, arguments: [])
+    }
+
+    /// The pack editor's line when the room's rules no longer let the person change packs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorNotAllowed, arguments: [])
+    }
+
+    /// VoiceOver label of an image in the pack editor's table, by its shortcode.
+    ///
+    /// - Parameters:
+    ///   - shortcode: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func packEditorImageLabel(shortcode: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.packEditorImageLabel, arguments: [.plain(shortcode)])
     }
 
     /// Shield for a cross-signed device whose owner this account has not verified.

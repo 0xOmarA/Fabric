@@ -95,17 +95,31 @@ enum ErasedResumption: Sendable, Hashable {
 /// `StepResult` with the step as its raw value and the payload encoded at the kind's current version.
 enum StepTransition: Sendable {
     /// Continue at `step` with `payload`.
-    case next(step: String, payload: JSONValue)
+    case next(step: String, payload: WrittenPayload)
     /// Continue at `step` with `payload` once `pause` has passed.
-    case nextAfter(step: String, payload: JSONValue, pause: Duration)
+    case nextAfter(step: String, payload: WrittenPayload, pause: Duration)
     /// Wait at `step` for the store to show the effect, re-checked after the watched changes.
-    case awaitObservation(step: String, payload: JSONValue, watch: ObservationWatch)
+    case awaitObservation(step: String, payload: WrittenPayload, watch: ObservationWatch)
     /// Done.
     case succeeded
     /// Hold for the user or for repair.
     case park(ParkReason)
     /// Failed for good.
     case failed(TerminalReason)
+}
+
+/// A step's payload as the row stores it: its JSON and the version it asks to be written at.
+struct WrittenPayload: Sendable {
+    /// The payload's JSON.
+    let json: JSONValue
+    /// The version the payload names (`IntentPayload.writtenPayloadVersion`); nil writes the kind's current.
+    let version: Int64?
+
+    /// The stored form of `payload`.
+    init(_ payload: some IntentPayload) {
+        json = payload.jsonValue()
+        version = payload.writtenPayloadVersion
+    }
 }
 
 /// The type-erasing box of one kind.
@@ -279,12 +293,12 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
     private func transition(_ result: StepResult<Kind.Step, Kind.Payload>) -> StepTransition {
         switch result {
         case .next(let step, let payload):
-            .next(step: step.rawValue, payload: payload.jsonValue())
+            .next(step: step.rawValue, payload: WrittenPayload(payload))
         case .nextAfter(let step, let payload, let pause):
-            .nextAfter(step: step.rawValue, payload: payload.jsonValue(), pause: pause)
+            .nextAfter(step: step.rawValue, payload: WrittenPayload(payload), pause: pause)
         case .awaitObservation(let step, let payload):
             .awaitObservation(
-                step: step.rawValue, payload: payload.jsonValue(), watch: kind.watchedChanges(for: step, payload))
+                step: step.rawValue, payload: WrittenPayload(payload), watch: kind.watchedChanges(for: step, payload))
         case .succeeded:
             .succeeded
         case .park(let reason):
