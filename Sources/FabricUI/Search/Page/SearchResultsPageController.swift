@@ -568,7 +568,7 @@ package final class SearchResultsPageController: NSViewController {
 
     // MARK: Drawing messages as their conversations do
 
-    /// The read items: their people's pictures are asked for and their text is laid out, then the cards draw them.
+    /// The read items: their cards can describe them immediately, then their text and pictures are prepared for display.
     private func followItems(_ items: [EventId: TimelineItem]) {
         guard let messageRows, !items.isEmpty else {
             return
@@ -577,6 +577,14 @@ package final class SearchResultsPageController: NSViewController {
         // A pill names the person as the conversation does: the senders' member names are learned before the text is
         // laid out, as a shown conversation teaches them (`TimelineViewController.senderNames(in:)`).
         messageRows.textLayout.names.learn(people: TimelineViewController.senderNames(in: shown))
+        let context = messageRows.context
+        for card in cards {
+            let event = card.result.record.event
+            if let item = items[event] {
+                card.describe(item, in: context)
+            }
+            messageRows.textLayout.names.learn(people: model.mentionedNames(of: event))
+        }
         messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
         startTextLayout()
     }

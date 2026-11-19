@@ -853,6 +853,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail.
     case mediaTileLoad
 
+    /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
+    case mediaTilePlay
+
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     case mediaTileTryAgain
 
@@ -7619,6 +7622,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaTileLoad:
             L10nTemplate(segments: [
                 .literal("Load"),
+            ])
+        case .mediaTilePlay:
+            L10nTemplate(segments: [
+                .literal("Play"),
             ])
         case .mediaTileTryAgain:
             L10nTemplate(segments: [
@@ -18591,6 +18598,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaTileLoad(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaTileLoad, arguments: [])
+    }
+
+    /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTilePlay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTilePlay, arguments: [])
     }
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.

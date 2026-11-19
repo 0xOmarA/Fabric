@@ -533,6 +533,28 @@ struct SessionsAndLogExportTests {
         #expect(unreadModel.state.notice == .renamed)
     }
 
+    /// A rename keeps the device's seal (3.14.13): the row read back shows the new name and is still verified.
+    @Test func renameKeepsTheSeal() async throws {
+        // Arrange
+        let sessions = Self.sessions.map { $0.verified(true) }
+        let manager = ScriptedDeviceManager(listing: .listed(sessions), reading: .read(name: UserText("Ada's Phone"), lastSeen: nil))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+
+        // Act
+        model.rename(sessions[1].id, to: "Phone")
+        await model.settled()
+
+        // Assert
+        guard case .listed(let shown) = model.state.listing else {
+            Issue.record("the list was not shown")
+            return
+        }
+        #expect(shown[1].name == UserText("Ada's Phone"))
+        #expect(shown[1].isVerified)
+    }
+
     /// A rename that ends while a load is out (audit once-and-order-2, G5-3): the load's list was read before the rename and
     /// lands after its read-back. The pane asks for the list again, so the name the server read back stays, beside
     /// "renamed", and the older list is never shown.

@@ -3,7 +3,8 @@ package import FabricJSON
 package import FabricProtocol
 
 /// The head sections of one sync response, read before any room whatever their order in the bytes (backbone 2.2:
-/// tuwunel writes `rooms` before `to_device` and `account_data`, attack R2-PERFORMANCE-10).
+/// tuwunel writes `rooms` before `to_device` and `account_data`, attack R2-PERFORMANCE-10). When the device lists name
+/// anyone, the joined rooms' timelines are also read for whom their membership events are about.
 ///
 /// `next_batch` is the one section a response cannot do without: a body without a readable one is not a sync
 /// response (`ResponseHeadError.missingNextBatch`), and the engine treats it as a protocol violation. Every
@@ -69,6 +70,20 @@ package struct ResponseHead: Sendable {
         guard let nextBatch = collector.nextBatch else {
             throw .missingNextBatch
         }
+        // The rooms are members of the fan-out object, never head sections: the users their timelines' membership events
+        // are about are read here, one room at a time, and only when `device_lists.changed` names anyone, the one use
+        // they have (`DeviceTracker.markChanged` holds back a read for such a user; the owner's report of 2026-11-17).
+        if case .known(let lists) = collector.deviceLists, !lists.changed.isEmpty {
+            for member in reader.members where member.group == "join" {
+                let room: JSONView
+                do {
+                    room = try reader.view(of: member)
+                } catch {
+                    throw .unreadable(error)
+                }
+                collector.membershipEventUsers.formUnion(Self.membershipEventUsers(inTimelineOf: room))
+            }
+        }
         for defect in collector.defects {
             Log.sync.error(
                 "a sync answer's head section could not be read and is left out (its device lists: \(defect.isDeviceLists)): \(cases: defect.error)")
@@ -80,6 +95,24 @@ package struct ResponseHead: Sendable {
                 unusedFallbackKeyTypes: collector.fallbackKeyTypes, membershipEventUsers: collector.membershipEventUsers,
                 deviceListsUnreadable: collector.defects.contains(where: \.isDeviceLists)),
             accountData: Self.pushRulesFirst(collector.accountData), presence: collector.presence, defects: collector.defects)
+    }
+
+    /// The users the `m.room.member` events of `room`'s timeline are about; an event or a timeline that does not read is
+    /// skipped (the room's own unit reports it).
+    static func membershipEventUsers(inTimelineOf room: JSONView) -> Set<UserId> {
+        guard let events = try? room.member("timeline").member("events").elements() else {
+            return []
+        }
+        var users: Set<UserId> = []
+        for event in events {
+            guard (try? event.decode(String.self, at: "type")) == "m.room.member", let key = try? event.decode(String.self, at: "state_key"),
+                let user = try? UserId(key)
+            else {
+                continue
+            }
+            users.insert(user)
+        }
+        return users
     }
 
     /// The head as head units, produced one at a time: to-device events in portions of at most
