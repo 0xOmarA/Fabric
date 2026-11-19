@@ -271,6 +271,7 @@ extension TimelineViewController {
         menuCard = card
         menuCardItem = item.id
         menuCardTimeline = model?.key
+        menuGrowth = row.messageMenuGrowth(of: menu)
         return true
     }
 
@@ -287,6 +288,7 @@ extension TimelineViewController {
         menuCard = card
         menuCardItem = id
         menuCardTimeline = model?.key
+        menuGrowth = itemMenuGrowth(of: id, menu: menu)
         return true
     }
 
@@ -301,6 +303,7 @@ extension TimelineViewController {
         menuCard = nil
         menuCardItem = nil
         menuCardTimeline = nil
+        menuGrowth = nil
     }
 
     /// A secondary click on `row` at `point`: its message menu opens there.
@@ -316,6 +319,7 @@ extension TimelineViewController {
         menuCard = nil
         menuCardItem = nil
         menuCardTimeline = nil
+        menuGrowth = nil
         hoverBar.pressMore(false)
         let place = pointerReport.map { pointerPlace(at: $0.point, crossing: $0.crossing) } ?? .nothing
         pointerOver = place
@@ -421,6 +425,41 @@ extension TimelineViewController {
             ?? NSMenu()
         addReceipts(to: menu, for: item)
         return menu.items.isEmpty ? nil : menu
+    }
+
+    /// The growth of `menu`, the message menu of the shown row `id` (`messageMenu(of:)`): it gains, as its last group,
+    /// what the room's rules allow when they are read while it shows (DESIGN.md C65).
+    func itemMenuGrowth(of id: TimelineRowID, menu: NSMenu) -> MessageMenuGrowth? {
+        guard let model, let item = displayed.first(where: { $0.id == id }) else {
+            return nil
+        }
+        let timeline = model.key
+        return MessageMenuGrowth(
+            item: id, menu: menu, offered: TimelineRowAction.available(for: item, in: rowContext), rulesRead: rowContext.room.rulesRead,
+            target: self, selector: #selector(itemMenuAction(_:))
+        ) { ItemMenuChoice(action: $0, item: item, timeline: timeline) }
+    }
+
+    /// The room's rules were read while a message menu card shows: the menu gains what they allow (DESIGN.md C65).
+    func menuGainsWhatTheRulesAllow() {
+        for growth in [menuGrowth, contextMenuGrowth].compactMap(\.self) {
+            guard let item = displayed.first(where: { $0.id == growth.item }) else {
+                continue
+            }
+            growth.rulesArrived(offering: TimelineRowAction.available(for: item, in: rowContext))
+        }
+    }
+
+    /// A row's system context menu opened: it follows the room's rules while it shows.
+    package func messageMenuOpened(_ growth: MessageMenuGrowth) {
+        contextMenuGrowth = growth
+    }
+
+    /// A row's system context menu closed.
+    package func messageMenuClosed(_ growth: MessageMenuGrowth) {
+        if contextMenuGrowth === growth {
+            contextMenuGrowth = nil
+        }
     }
 
     /// Adds the More actions menu's last section for `item` (owner 2026-11-08): the delivery row on the account's own

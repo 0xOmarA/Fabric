@@ -56,14 +56,18 @@ package struct DirectoryReads: Sendable {
     private let reach: DirectoryReach
     /// A member's or a guest's account, which chooses its media endpoints (ES 1.2.7).
     private let access: AccountAccess
+    /// The grant's room filter: "shares a conversation with the user", for the reach above, counts only the
+    /// conversations it shows (agent access 4.10).
+    private let rooms: GrantRoomFilter
 
     /// The reads of `user`'s account `account` on `device`, a member's unless `access` says otherwise, through the senders
-    /// `source` hands out, timed on `time`, reaching the servers `reach` allows.
+    /// `source` hands out, timed on `time`, reaching the servers `reach` allows, sharing what `rooms` shows.
     package init(
         account: AccountKey, user: UserId, device: DeviceId, source: any DirectorySource, time: TimeSource, reach: DirectoryReach,
-        access: AccountAccess = .member
+        rooms: GrantRoomFilter, access: AccountAccess = .member
     ) {
         self.access = access
+        self.rooms = rooms
         self.account = account
         self.user = user
         self.device = device
@@ -134,7 +138,7 @@ package struct DirectoryReads: Sendable {
         let account = account
         let user = user
         if case .ownServerOnly = reach, person.server != user.server {
-            guard try await Self.reachable(person, from: user, readers: readers()) else {
+            guard try await Self.reachable(person, from: user, account: account, readers: readers(), rooms: rooms) else {
                 throw .otherServerNotAllowed
             }
         }
@@ -268,13 +272,17 @@ package struct DirectoryReads: Sendable {
     }
 
     /// Whether looking `person` up keeps to what the account already has: someone on the user's own server, or someone
-    /// the store shows sharing a joined conversation with the user.
-    static func reachable(_ person: UserId, from user: UserId, readers: ReaderPool) async throws(ToolError) -> Bool {
+    /// the store shows sharing a joined conversation with the user that `rooms` shows (`SharedPeople`, agent access
+    /// 4.10), so a person seen only in hidden conversations is not looked up and reads like a stranger.
+    static func reachable(
+        _ person: UserId, from user: UserId, account: AccountKey, readers: ReaderPool, rooms: GrantRoomFilter
+    ) async throws(ToolError) -> Bool {
         guard person.server != user.server else {
             return true
         }
+        let shared = SharedPeople(scope: AccountReadScope(account: account, readers: readers, migrations: .empty, rooms: rooms))
         do throws(StoreFailure) {
-            return try await readers.read { snapshot throws(StoreFailure) in !(try MutualRooms.local(with: person, as: user, in: snapshot)).isEmpty }.value
+            return try await shared.sharing([person]).contains(person)
         } catch {
             throw ToolError(store: error)
         }

@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage
 import FabricAPI
+import FabricAccount
 import FabricCore
 import FabricPresentation
 import FabricProtocol
@@ -610,6 +611,66 @@ struct RoomFormFlowTests {
         #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
+    /// A save while another runs is never dropped (second audit S7): Save Changes keeps the Name sheet with the name
+    /// typed and says another change is still being saved, and the Allow Guests box goes back to what the room keeps
+    /// instead of showing a value that was not saved.
+    @Test func aSaveWhileAnotherRunsKeepsWhatWasTypedAndTheBoxItsValue() async throws {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let release = Gate()
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: HeldEditor(release: release), time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        let sheetWindow = ShownWindow.holding(sheet)
+        let tab = RoomSettingsTabController(model: model)
+        let tabWindow = ShownWindow.holding(tab)
+        let guests = try #require(Self.views(of: DetailsCheckbox.self, in: tab.view).first)
+        model.save(settings.with(topic: "First"))
+        await model.awaitHeld(at: release)
+        sheet.prefill(settings.with(name: "Garden"))
+        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+
+        // Act
+        Self.press(save)
+        guests.performClick(nil)
+        let problem = sheet.saveProblem
+        let kept = sheet.draft.name
+        let box = guests.isOn
+        release.open()
+        await model.settled()
+        sheetWindow.close()
+        tabWindow.close()
+
+        // Assert
+        #expect(problem == FormsCopy.anotherSaveRuns)
+        #expect(kept == "Garden")
+        #expect(box == false)
+    }
+
+    /// Edit over the avatar shows only where the account may set the room's photo (second audit S12): a room whose
+    /// power levels keep the account from writing its photo draws the avatar without Edit, one that lets it draws Edit,
+    /// and a guest, who sets no room photo, gets none either.
+    @Test func editPhotoShowsOnlyWhereThePhotoCanBeSet() async throws {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let time = ManualTimeSource().timeSource
+        let refused = RoomSettingsModel(room: Self.room, settings: settings, editor: PhotoPermission(allowed: false), time: time)
+        let allowed = RoomSettingsModel(room: Self.room, settings: settings, editor: PhotoPermission(allowed: true), time: time)
+        let guest = RoomSettingsModel(
+            room: Self.room, settings: settings, editor: PhotoPermission(allowed: true), capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))), time: time)
+        await refused.settled()
+        await allowed.settled()
+        await guest.settled()
+
+        // Act
+        let sheets = [refused, allowed, guest].map { SettingsEditSheet(model: $0, kind: .name) }
+        let windows = sheets.map { ShownWindow.holding($0) }
+        let offered = sheets.map { $0.editPhotoButton != nil }
+        windows.forEach { $0.close() }
+
+        // Assert
+        #expect(offered == [false, true, false])
+    }
+
     /// Name and Photo's Edit offers Choose Photo… to VoiceOver through its own getter, the one route an assistive
     /// application out of process reads (row B11): performing it asks for one picture as the menu's item does, without
     /// the menu, and the chosen file enables Save Changes.
@@ -825,5 +886,33 @@ private actor PhotoGate {
         opened = true
         waiting?.resume()
         waiting = nil
+    }
+}
+
+/// A room settings editor that answers whether the room lets the account set its photo.
+private struct PhotoPermission: RoomSettingsEditing {
+    /// Whether the photo may be set.
+    let allowed: Bool
+
+    /// Applied.
+    func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
+        .applied
+    }
+
+    /// As given.
+    func photoAllowed(in room: RoomId) async -> Bool {
+        allowed
+    }
+}
+
+/// A room settings editor whose changes wait at a gate.
+private struct HeldEditor: RoomSettingsEditing {
+    /// Where each change waits.
+    let release: Gate
+
+    /// Applied once the gate opens.
+    func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
+        await release.wait()
+        return .applied
     }
 }

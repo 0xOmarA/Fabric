@@ -72,16 +72,28 @@ enum FixtureSamples {
         try await inbox.entries(limit: 10).map { entry in
             switch entry {
             case .readable(let row):
-                "command \(row.id) \(row.kind.rawValue) v\(row.payloadVersion.value) \(String(decoding: row.envelope, as: UTF8.self))"
+                "command \(row.id) \(row.kind.rawValue) v\(row.payloadVersion.value) \(String(decoding: row.envelope, as: UTF8.self)) "
+                    + (row.stamp.map { "written \($0.wall) mono \($0.continuous.map(String.init) ?? "none") build \(Self.hex($0.build))" } ?? "unstamped")
             case .unreadable(let sequence, _, _):
                 "unreadable \(sequence.value)"
             }
         }
     }
 
-    /// The expected lines of the inbox fixture.
+    /// `bytes` as lower-case hex digits.
+    static func hex(_ bytes: [UInt8]) -> String {
+        let digits = Array("0123456789abcdef")
+        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
+    }
+
+    /// The expected lines of the inbox fixture at this build's version (2: stamped).
     static var expectedInbox: [String] {
-        ["command \(FixtureContent.commandID) fixture.send v1 {\"body\":\"fixture\"}"]
+        ["command \(FixtureContent.commandID) fixture.send v1 {\"body\":\"fixture\"} written 1794700800000 mono 5000000 build 09090909090909090909090909090909"]
+    }
+
+    /// The expected lines of the version 1 inbox fixture opened by this build: the row kept, unstamped.
+    static var expectedInboxFromVersionOne: [String] {
+        ["command \(FixtureContent.commandID) fixture.send v1 {\"body\":\"fixture\"} unstamped"]
     }
 
     /// The sync lines: the stream position, the room list's first page, each room's encryption and row counts.

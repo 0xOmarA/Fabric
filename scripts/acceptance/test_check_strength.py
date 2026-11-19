@@ -327,15 +327,32 @@ class BlockedMessages(unittest.TestCase):
 
 
 class RowsElements(unittest.TestCase):
-    def test_d6_reads_the_message_and_its_explanation_in_the_transcript(self) -> None:
+    def test_d6_reads_the_full_message_then_its_shield_in_the_transcript(self) -> None:
         import rows_d6
-        app = FakeApp(window(ROOM, ["the test message"],
-                             [f"{ROOM}, the test message, sent from a device the sender hasn't verified"]))
-        self.assertFalse(any(rows_d6.DEVICE_EXPLANATION.search(row) for row in rows_d6.message_rows(app, "the test message")))
-        marked = FakeApp(window(ROOM, ["the test message, sent from a device the sender hasn't verified"], [ROOM]))
-        self.assertTrue(any(rows_d6.DEVICE_EXPLANATION.search(row) for row in rows_d6.message_rows(marked, "the test message")))
-        hidden = FakeApp(window(ROOM, ["Hidden: sent from a device the sender hasn't verified."], [ROOM]))
-        self.assertTrue(rows_d6.show_message_controls(hidden))
+        body = "the test message has a second sentence."
+        marked = f"{body}, unverified device"
+        row = fake_row()
+        checks = rows_d6.Expectations(row)
+        rows_d6.check_unsigned_message(row, FakeApp(window(ROOM, [marked], [ROOM])), ROOM, body, checks)
+        checks.settle()
+        self.assertIn(marked, row.notes[-1])
+
+        for reason, tree in (
+            ("shield only in the room preview", window(ROOM, [body], [f"{ROOM}, {marked}"])),
+            ("message cut short", window(ROOM, ["the test message, unverified device"], [ROOM])),
+            ("shield before the body", window(ROOM, [f"unverified device, {body}"], [ROOM])),
+            ("shield on another row", window(ROOM, [body, "unverified device"], [ROOM])),
+            ("shield in another conversation", window(OTHER, [marked], [ROOM, OTHER])),
+            ("old explanation", window(ROOM, [f"{body}, sent from a device the sender hasn't verified"], [ROOM])),
+            ("hidden disclosure still present", window(ROOM, [marked, "Hidden: Show Message"], [ROOM])),
+        ):
+            with self.subTest(reason=reason), quick_clock(), \
+                    mock.patch.object(kit.time, "monotonic", side_effect=itertools.count(0.0, 31.0)):
+                row = fake_row()
+                checks = rows_d6.Expectations(row)
+                with self.assertRaises(kit.Fail):
+                    rows_d6.check_unsigned_message(row, FakeApp(tree), ROOM, body, checks)
+                    checks.settle()
 
     def test_d6_reads_refusals_from_the_transcript_only(self) -> None:
         import rows_d6

@@ -60,3 +60,27 @@ package enum EncryptedFileCodingError: Error, Sendable, Equatable {
     /// Its key, IV or hash does not decode.
     case malformed(AttachmentFormatError)
 }
+
+/// A received history bundle's `EncryptedFile` JSON as sealed crypto state (`PendingBundleStore`, `pending_bundle.file`):
+/// here, beside the file's own coding, because restoring it reads the secret's bytes (lint L5).
+struct BundleFileSecret: CryptoStateValue {
+    /// The `EncryptedFile` JSON.
+    let bytes: [UInt8]
+
+    /// A secret of `bytes`.
+    init(_ bytes: [UInt8]) {
+        self.bytes = bytes
+    }
+
+    /// The bytes as they are.
+    var cryptoState: SecretBytes { SecretBytes(bytes) }
+
+    /// Restores the bytes; an empty file is a defect.
+    init(cryptoState: SecretBytes) throws(CryptoStateDecodingError) {
+        let bytes = cryptoState.withSecretBytes { Array($0) }
+        guard !bytes.isEmpty else {
+            throw CryptoStateDecodingError.truncated
+        }
+        self.bytes = bytes
+    }
+}

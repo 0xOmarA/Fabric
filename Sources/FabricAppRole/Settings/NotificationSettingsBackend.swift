@@ -28,12 +28,15 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
     private let owner: OwnerAccess
     /// The background-delivery preference.
     private let preferences: DevicePreferences
+    /// The account's user, whose "New activity" a stricter privacy level puts in place of what was shown.
+    private let user: UserId
 
     /// The changes of `user`'s account over its `readers`, `commands` and `owner`, and the device's `preferences`.
     package init(user: UserId, readers: ReaderPool, commands: any CommandSubmitter, owner: OwnerAccess, preferences: DevicePreferences) {
         rules = PushRuleEditSubmitter(user: user, readers: readers, commands: commands)
         self.owner = owner
         self.preferences = preferences
+        self.user = user
     }
 
     /// Applies `change`.
@@ -44,7 +47,8 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
         case .deviceDelivery(let delivery):
             return await writeLedger { txn throws(StoreFailure) in try LedgerPreferences.setDeviceDelivery(delivery, in: &txn) }
         case .privacy(let privacy):
-            return await writeLedger { txn throws(StoreFailure) in try LedgerPreferences.setPrivacy(privacy, in: &txn) }
+            let user = user
+            return await writeLedger { txn throws(StoreFailure) in try LedgerPreferences.setPrivacy(privacy, account: user, in: &txn) }
         case .receipts(let receipts):
             return await writeLedger { txn throws(StoreFailure) in try LedgerPreferences.setReceiptVisibility(receipts, in: &txn) }
         case .backgroundDelivery(let preference):

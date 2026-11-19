@@ -689,6 +689,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case composerSuggestions
     /// A person's profile card, the popover a click on a person opens.
     case profileCard
+    /// Poll Details, the popover listing who voted for each answer of a poll and who has not.
+    case pollDetails
     /// A menu open over the window (a context menu, the hover bar's or the header's, the rail's account and profile
     /// menus), which names the account's conversations, people or user ID; its tracking ends at the departure.
     case menu

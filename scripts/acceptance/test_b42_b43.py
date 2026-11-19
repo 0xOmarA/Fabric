@@ -1,6 +1,6 @@
 """B42 judges Show Devices… from the line about unverified devices (the owner's R2) and B43 the sidebar's count (R18), on
 stand-in reads: the filtered Members tab naming bob and his device and not carol passes, and each missing part fails;
-a count below the unfollowed replies passes and one that adds them fails; a bar saying the followed replies are new
+a count of the main timeline messages passes and one that adds any plain thread replies fails; a bar saying the followed replies are new
 passes and one that does not fails.
 
 Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_b42_b43.py
@@ -36,12 +36,16 @@ class MembersTests(unittest.TestCase):
 
 
 class CountTests(unittest.TestCase):
-    def test_a_count_that_leaves_out_the_unfollowed_replies_passes(self) -> None:
-        self.assertEqual(b43.count_of(["The counted room, ⁨5⁩ unread, the one new message".replace("⁨", "").replace("⁩", "")]), 5)
-        self.assertEqual(b43.judge_count(5), [])
+    def test_the_main_timeline_count_passes(self) -> None:
+        labels = ["The counted room, 3 unread, the one new message"]
+        self.assertEqual(b43.count_of(labels), 3)
+        self.assertEqual(b43.judge_count(b43.count_of(labels)), [])
 
-    def test_a_count_that_adds_them_up_or_none_fails(self) -> None:
-        self.assertIn("are counted", b43.judge_count(17)[0])
+    def test_a_count_with_plain_followed_or_unfollowed_replies_fails(self) -> None:
+        for count in (6, 15, 18):
+            self.assertIn("expected 3", b43.judge_count(count)[0])
+
+    def test_a_missing_count_fails(self) -> None:
         self.assertIn("no count", b43.judge_count(None)[0])
         self.assertIsNone(b43.count_of(["The counted room, the one new message"]))
 

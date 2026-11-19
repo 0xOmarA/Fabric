@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import FabricAPI
 import FabricCore
 import FabricMedia
@@ -339,18 +340,12 @@ struct AnimatedPictureTests {
         guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, frames, nil) else {
             return Data()
         }
+        let context = CIContext()
+        let bounds = CGRect(x: 0, y: 0, width: 64, height: 48)
         for index in 0..<frames {
-            guard
-                let context = CGContext(
-                    data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else {
-                return Data()
-            }
             let shade = CGFloat(index + 1) / CGFloat(frames + 1)
-            context.setFillColor(CGColor(red: shade, green: shade, blue: shade, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: 64, height: 48))
-            guard let image = context.makeImage() else {
+            let frame = CIImage(color: CIColor(red: shade, green: shade, blue: shade)).cropped(to: bounds)
+            guard let image = context.createCGImage(frame, from: bounds) else {
                 return Data()
             }
             let properties: [CFString: Any] = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]]

@@ -62,8 +62,10 @@ struct PollFoldTests {
             read
                 == .tally(
                     PollTally(
-                        answers: [PollAnswerVotes(answerID: "a", voters: 1), PollAnswerVotes(answerID: "b", voters: 1)], voters: 2,
-                        spoiled: 1, undecrypted: 0, state: .ended(by: EventID.make("bob-end")), ownVote: .voted(["a"]))))
+                        answers: [
+                            PollAnswerVotes(answerID: "a", voters: 1, people: [RelationsFixture.alice]),
+                            PollAnswerVotes(answerID: "b", voters: 1, people: [RelationsFixture.carol]),
+                        ], voters: 2, spoiled: 1, undecrypted: 0, state: .ended(by: EventID.make("bob-end")), ownVote: .voted(["a"]))))
     }
 
     /// A response's selections are cut to `max_selections` before an answer named twice counts once (MSC3381: "truncate
@@ -78,7 +80,11 @@ struct PollFoldTests {
         let tally = try await poll.tally(own: RelationsFixture.alice)
 
         // Assert
-        #expect(tally.answers == [PollAnswerVotes(answerID: "a", voters: 1), PollAnswerVotes(answerID: "b", voters: 0), PollAnswerVotes(answerID: "c", voters: 0)])
+        #expect(
+            tally.answers == [
+                PollAnswerVotes(answerID: "a", voters: 1, people: [RelationsFixture.alice]), PollAnswerVotes(answerID: "b", voters: 0),
+                PollAnswerVotes(answerID: "c", voters: 0),
+            ])
         #expect(tally.ownVote == .voted(["a"]))
     }
 
@@ -101,7 +107,11 @@ struct PollFoldTests {
 
         // Assert
         #expect(tally.answers.count == 20)
-        #expect(tally.answers.filter { $0.voters > 0 } == [PollAnswerVotes(answerID: "x1", voters: 1), PollAnswerVotes(answerID: "x3", voters: 1)])
+        #expect(
+            tally.answers.filter { $0.voters > 0 } == [
+                PollAnswerVotes(answerID: "x1", voters: 1, people: [RelationsFixture.carol]),
+                PollAnswerVotes(answerID: "x3", voters: 1, people: [RelationsFixture.carol]),
+            ])
         #expect(tally.voters == 1)
         #expect(tally.spoiled == 2)
         #expect(tally.ownVote == .voted([]))
@@ -171,6 +181,29 @@ struct PollFoldTests {
         #expect(queued.ownVote == .sending(["b"]))
         #expect(failed.answers.map(\.voters) == [2, 0, 0])
         #expect(failed.ownVote == .notSent(counted: ["a"], attempted: ["c"]))
+    }
+
+    /// Each answer names its voters, the latest counted response first (ties by event ID), and the account's queued vote
+    /// leads them at once, leaving the answer it no longer chooses.
+    @Test func eachAnswerNamesItsVotersTheLatestFirstWithTheQueuedVoteAhead() async throws {
+        // Arrange
+        let poll = try await PollScenario.make(maxSelections: 2)
+        try await poll.store([
+            poll.response("alice-vote", RelationsFixture.alice, ["a"], at: 100),
+            poll.response("bob-vote", RelationsFixture.bob, ["a", "b"], at: 120),
+            poll.response("carol-vote", RelationsFixture.carol, ["a"], at: 110),
+            poll.response("dave-vote", PollScenario.dave, ["b"], at: 105),
+            poll.response("dave-tie", PollScenario.dave, ["a", "b"], at: 120),
+        ])
+
+        // Act
+        let counted = try await poll.tally(own: RelationsFixture.alice)
+        try await poll.fixture.queuePollVote("t1", ["b"], to: poll.start, in: poll.room)
+        let queued = try await poll.tally(own: RelationsFixture.alice)
+
+        // Assert
+        #expect(counted.answers.map(\.people) == [[PollScenario.dave, RelationsFixture.bob, RelationsFixture.carol, RelationsFixture.alice], [PollScenario.dave, RelationsFixture.bob], []])
+        #expect(queued.answers.map(\.people) == [[PollScenario.dave, RelationsFixture.bob, RelationsFixture.carol], [RelationsFixture.alice, PollScenario.dave, RelationsFixture.bob], []])
     }
 
     /// A poll without `max_selections`, or with one below one, takes one answer per vote.
