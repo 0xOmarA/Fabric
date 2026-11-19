@@ -66,6 +66,11 @@ nonisolated package struct ImagePackEditorBackend: Sendable {
         await record { editor, snapshot throws(ImagePackEditRefusal) in try editor.rename(shortcode, to: newShortcode, in: pack, in: snapshot) }
     }
 
+    /// Sets the description of the image under `shortcode`, keeping its place (an edit written at payload version 3).
+    package func describeImage(_ shortcode: String, body: String?, in pack: ImagePackID) async -> ImagePackEditOutcome {
+        await record { editor, snapshot throws(ImagePackEditRefusal) in try editor.describeImage(shortcode, body: body, in: pack, in: snapshot) }
+    }
+
     /// Removes the image under `shortcode`.
     package func remove(_ shortcode: String, from pack: ImagePackID) async -> ImagePackEditOutcome {
         await record { editor, snapshot throws(ImagePackEditRefusal) in try editor.remove(shortcode, from: pack, in: snapshot) }

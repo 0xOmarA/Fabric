@@ -113,6 +113,20 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }
 
+    /// A reply sent from a Threads tab card (DESIGN.md C54): one threaded receipt at `event`, the newest reply the card
+    /// showed in the thread of `root`, of the kind reading sends (`markRead`'s rule), as replying reads the thread.
+    package func markThreadRead(_ room: RoomId, root: EventId, at event: EventId) async throws(CommandSubmitFailure) {
+        let conversation: ConversationReceiptSwitch =
+            switch conversationReceipts(room) {
+            case false?: .off
+            case true?: .on
+            case nil: .untouched
+            }
+        let receipt = ReceiptKindRule.kind(conversation: conversation, account: await receiptKind())
+        let mark = MarkReadCommand(room: room, event: event, thread: .thread(root: root), receipt: receipt, evidence: ReadEvidence(userAction: .threadReply))
+        _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
+    }
+
     /// Room › Mark as Unread: sets the room's `m.marked_unread` flag (`sync.setMarkedUnread`, DC 11.5) on an
     /// independent lane, as the reset on opening is; no receipt and no `m.fully_read` move (`read_markers.md`).
     package func markUnread(_ room: RoomId) async throws(CommandSubmitFailure) {

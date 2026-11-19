@@ -37,6 +37,32 @@ struct StallWatchTests {
         #expect(nothingRunning == nil)
     }
 
+    /// The exit check stays quiet for a complete run and names just the tests still running in an unfinished one.
+    @Test func anUnfinishedRunNamesTheTestsStillRunning() {
+        // Arrange
+        var ledger = StallLedger(bound: .zero)
+        let beforeRun = ledger.unfinishedRunMessage
+        ledger.record(Self.event("runStarted", ""), at: .zero)
+        let beforeTests = ledger.unfinishedRunMessage
+        ledger.record(Self.event("testStarted", "S/completed()"), at: .zero)
+        ledger.record(Self.event("testStarted", "S/active()"), at: .zero)
+        ledger.record(Self.event("testEnded", "S/completed()"), at: .zero)
+
+        // Act
+        let interrupted = ledger.unfinishedRunMessage
+        ledger.record(Self.event("testEnded", "S/active()"), at: .zero)
+        let afterLastTest = ledger.unfinishedRunMessage
+        ledger.record(Self.event("runEnded", ""), at: .zero)
+
+        // Assert
+        #expect(beforeRun == nil)
+        #expect(beforeTests?.contains("still running: none") == true)
+        #expect(interrupted?.contains("still running: S/active()") == true)
+        #expect(interrupted?.contains("S/completed()") == false)
+        #expect(afterLastTest?.contains("still running: none") == true)
+        #expect(ledger.unfinishedRunMessage == nil)
+    }
+
     /// The watch follows the stream the process's `--event-stream-output-path` names, in either spelling, with the
     /// bound `FABRIC_STALL_STACK_SECONDS` names when it is a whole number of seconds, 240 s otherwise, and writes its
     /// verdict where `FABRIC_STALL_VERDICT` names, nowhere when it is empty; a process without a stream is not watched.

@@ -1,5 +1,6 @@
 internal import FabricTestBeeps
 package import Foundation
+internal import Testing
 
 /// The stall watch of every test process (FabricTestBeeps' `FabricTestStall.h`): when tests are running and none ended
 /// for the bound, the process writes the stack of its main thread and the tests it started and has not ended to its
@@ -327,6 +328,22 @@ package struct StreamTail {
 @_cdecl("fabric_test_stall_watch")
 func watchForStalls() {
     StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)?.run()
+}
+
+/// Reports an unfinished run from the thread that called exit and tells the bootstrap to fail the process.
+/// Swift Testing's exit-test children inherit their parent's stream argument. Only the parent owns that run.
+@_cdecl("fabric_test_report_unfinished_run")
+nonisolated func reportUnfinishedTestRun() -> Bool {
+    guard let stream = StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: [:])?.stream,
+        ExitTest.current == nil else { return false }
+    var tail = StreamTail(file: stream)
+    var ledger = StallLedger(bound: .zero)
+    for line in tail.newLines() {
+        ledger.record(line, at: .zero)
+    }
+    guard let message = ledger.unfinishedRunMessage else { return false }
+    try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
+    return true
 }
 
 /// The font warm-up every test process makes as its bundle loads (FabricTestBeeps' `FabricTestStall.h`): the process's

@@ -41,30 +41,30 @@ struct SearchStore {
     let plaintext: TestPlaintext
 
     /// The schema modules of the store.
-    static func modules() throws -> SchemaModuleSet {
-        try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self])
+    static func modules(extra: [any SchemaModule.Type] = []) throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self] + extra)
     }
 
     /// A fresh store in a new scratch folder, cloned from the process's template of these modules (`StoreTemplates`),
     /// off the cooperative pool.
-    static func make(named name: String = "search") async throws -> SearchStore {
+    static func make(named name: String = "search", extra: [any SchemaModule.Type] = []) async throws -> SearchStore {
         let root = try TestScratch.newFolder(named: name)
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
-        _ = try await StoreTemplates.createAccountStore(location, modules: try modules(), creator: .app)
-        return try await open(root: root)
+        _ = try await StoreTemplates.createAccountStore(location, modules: try modules(extra: extra), creator: .app)
+        return try await open(root: root, extra: extra)
     }
 
     /// The store in `root`, opened again with a new writer and readers (a relaunch); `checkpoints` is the writer's
     /// background checkpointing (a crash world passes `.manual`, so nothing writes the files between its boundaries).
     static func open(
-        root: URL, plaintext: TestPlaintext = TestPlaintext(), checkpoints: CheckpointPolicy = .standard
+        root: URL, plaintext: TestPlaintext = TestPlaintext(), checkpoints: CheckpointPolicy = .standard, extra: [any SchemaModule.Type] = []
     ) async throws -> SearchStore {
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let keys = FixedKeys()
         let registry = try ProjectionRegistry([
             SearchIndex(ownUser: alice, plaintext: plaintext, clock: FixedSearchReceiveClock(receiveLimit))
         ])
-        let lease = try await FileLeaseAcquirer(modules: try modules(), build: BuildIdentity.buildNumber)
+        let lease = try await FileLeaseAcquirer(modules: try modules(extra: extra), build: BuildIdentity.buildNumber)
             .acquire(location, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)

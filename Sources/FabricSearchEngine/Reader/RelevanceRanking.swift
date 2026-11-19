@@ -28,13 +28,19 @@ package struct MatchedRow: Sendable, Hashable {
     /// Where each phrase of the plan matched.
     package let instances: [PhraseInstance]
 
+    /// Whether the row matched by its retained body beyond the mention ledger's reach.
+    package let olderMention: Bool
+
     /// A row from its parts.
-    package init(key: SearchDocKey, room: RoomId, sender: UserId, kinds: SearchMessageKinds, instances: [PhraseInstance]) {
+    package init(
+        key: SearchDocKey, room: RoomId, sender: UserId, kinds: SearchMessageKinds, instances: [PhraseInstance], olderMention: Bool = false
+    ) {
         self.key = key
         self.room = room
         self.sender = sender
         self.kinds = kinds
         self.instances = instances
+        self.olderMention = olderMention
     }
 }
 

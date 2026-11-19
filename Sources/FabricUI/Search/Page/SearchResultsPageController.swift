@@ -81,6 +81,8 @@ package final class SearchResultsPageController: NSViewController {
     let noteGlyph = DecorativeImageView()
     /// The coverage note's spinner while the server is searched.
     let noteSpinner = SearchArcSpinner()
+    /// The note beneath the filters when an older result matched by name.
+    package let olderMentionNote = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
     /// The coverage note.
     package let note = SearchLinkTextView()
     /// The correction line.
@@ -163,6 +165,9 @@ package final class SearchResultsPageController: NSViewController {
         clearFilters.target = self
         clearFilters.action = #selector(clearPressed(_:))
         countLine.textColor = FabricColor.color(.metaText)
+        olderMentionNote.textColor = FabricColor.color(.metaText)
+        olderMentionNote.stringValue = L10n.searchPageOlderMention()
+        olderMentionNote.isHidden = true
         noteGlyph.image = FabricSymbol.image(SymbolUse(.checkmarkShield, 13))
         noteGlyph.contentTintColor = FabricColor.color(.metaText)
         note.followed = { [weak self] link in self?.followNote(link) }
@@ -177,7 +182,7 @@ package final class SearchResultsPageController: NSViewController {
         emptyGlyph.contentTintColor = FabricColor.color(.metaText)
         candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
-        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
+        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, olderMentionNote, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
             document.addSubview(view)
         }
         view = scroll
@@ -270,6 +275,11 @@ package final class SearchResultsPageController: NSViewController {
             spinner.isHidden = true
         }
         _ = counts
+        if case .shown(let shown) = state {
+            olderMentionNote.isHidden = !shown.olderMention
+        } else {
+            olderMentionNote.isHidden = true
+        }
         refreshNote(state: state)
         refreshCorrection(state: state)
         refreshList(state: state, kind: kind)
@@ -1243,6 +1253,11 @@ package final class SearchPageDocumentView: NSView {
             place(page.clearFilters, page.clearFilters.intrinsicContentSize.width, 18)
         }
         y += SearchPageMetrics.chipHeight
+        if !page.olderMentionNote.isHidden {
+            y += SearchPageMetrics.noteTop
+            page.olderMentionNote.frame = CGRect(x: left + inset, y: y, width: lineWidth, height: SearchPageMetrics.metaLine)
+            y += SearchPageMetrics.metaLine
+        }
         if !page.sortButton.isHidden {
             y += SearchPageMetrics.sortTop
             page.sortedBy.sizeToFit()
