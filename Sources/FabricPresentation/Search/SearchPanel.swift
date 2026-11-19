@@ -667,8 +667,9 @@ nonisolated package enum SearchPanelRules {
         return SearchPanelContent(chips: chips, sections: sections, footer: true)
     }
 
-    /// Typing a term (S3): the address, the query rows, Filters, Conversations, People, Messages; a field of one or two
-    /// letters shows no Filters and no Messages (M17).
+    /// Typing a term (S3): the address, the query rows, Conversations, Filters, Messages, People. Filters and message
+    /// previews become eligible at three letters (M17), below the conversations that can already be on screen. The
+    /// homeserver can add to People after the local answer, so People goes last.
     static func typing(reading: SearchTextReading, inputs: SearchPanelInputs) -> SearchPanelContent {
         let query = reading.trimmed
         var top: [SearchPanelRow] = []
@@ -680,6 +681,11 @@ nonisolated package enum SearchPanelRules {
             top.append(.queryIn(query, open))
         }
         var sections = [SearchPanelSection(header: nil, rows: top)]
+        let terms = reading.terms.joined(separator: " ")
+        let conversations = inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit)
+        if !conversations.isEmpty {
+            sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
+        }
         let short = reading.termCharacters <= shortQuery
         if !short {
             var filters: [SearchPanelRow] = []
@@ -693,20 +699,15 @@ nonisolated package enum SearchPanelRules {
                 sections.append(SearchPanelSection(header: .filters, rows: filters))
             }
         }
-        let terms = reading.terms.joined(separator: " ")
-        let conversations = inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit)
-        if !conversations.isEmpty {
-            sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
-        }
-        let people = inputs.people.prefix(peopleLimit)
-        if !people.isEmpty {
-            sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
-        }
         if !short {
             let messages = inputs.messages.prefix(messageLimit)
             if !messages.isEmpty {
                 sections.append(SearchPanelSection(header: .messages, rows: messages.map(SearchPanelRow.message)))
             }
+        }
+        let people = inputs.people.prefix(peopleLimit)
+        if !people.isEmpty {
+            sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
         }
         return SearchPanelContent(chips: [], sections: sections, footer: true)
     }
