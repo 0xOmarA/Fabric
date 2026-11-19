@@ -1,3 +1,5 @@
+internal import AppKit
+package import FabricCore
 package import FabricPresentation
 
 /// Opens a gallery entry in the viewer that suits it (ES 1.8.1): video and audio play in `AVPlayerView`, images
@@ -25,6 +27,8 @@ package final class MediaViewing {
     private let players: AVMediaViewers
     /// Whether `closeAll()` ran: nothing opens any more.
     private var closed = false
+    /// The window of each file shown, with its message, while the window lives.
+    private var shown: [ShownMedia] = []
 
     /// Viewing over `opener`, with its own Quick Look windows and player windows, which reach the screen as
     /// `presentation` says; there is no default, so no owner puts a viewer on screen, or a player on the speakers, by
@@ -75,11 +79,33 @@ package final class MediaViewing {
             return .closed
         }
         let viewer = Self.viewer(for: entry.kind)
-        switch viewer {
-        case .player: players.show(file)
-        case .quickLook: quickLook.show(file)
+        let window: NSWindowController? =
+            switch viewer {
+            case .player: players.show(file)
+            case .quickLook: quickLook.show(file)
+            }
+        if let window {
+            shown.removeAll { $0.window == nil }
+            shown.append(ShownMedia(event: entry.id, window: window))
         }
         return .shown(viewer)
+    }
+
+    /// The messages whose files a window shows now.
+    package var shownEvents: [EventId] {
+        shown.compactMap { $0.window == nil ? nil : $0.event }
+    }
+
+    /// Closes every window showing a file of one of `events`, messages someone deleted (DC 8.7): each releases its
+    /// plaintext, so a decrypted copy is deleted with it. Returns how many closed.
+    @discardableResult
+    package func close(showing events: Set<EventId>) -> Int {
+        let closing = shown.filter { events.contains($0.event) }.compactMap(\.window)
+        for window in closing {
+            window.window?.close()
+        }
+        shown.removeAll { $0.window == nil || events.contains($0.event) }
+        return closing.count
     }
 
     /// Closes every Quick Look and player window for good (the account left): each releases its plaintext, and no
@@ -88,6 +114,7 @@ package final class MediaViewing {
         closed = true
         quickLook.closeAll()
         players.closeAll()
+        shown.removeAll()
     }
 
     /// Which viewer showed a file.
@@ -97,6 +124,14 @@ package final class MediaViewing {
         /// The Quick Look panel.
         case quickLook
     }
+}
+
+/// A window showing a message's file, held weakly: the window's presenter owns it until it closes.
+private struct ShownMedia {
+    /// The message.
+    let event: EventId
+    /// The window, nil once it closed.
+    weak var window: NSWindowController?
 }
 
 /// How `MediaViewing.open(_:)` ended.

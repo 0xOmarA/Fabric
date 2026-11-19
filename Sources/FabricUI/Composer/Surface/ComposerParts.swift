@@ -266,6 +266,19 @@ package final class ComposerSendButton: KeyStopButton {
         return image
     }
 
+    /// A press asked through Accessibility (VoiceOver, the rows): when Send can send at that moment it clicks and answers
+    /// that it acted. AppKit's own answer reads the button again after its action, and the send it just made empties the
+    /// box and so turns Send off within the press whenever a frame is drawn during it, which made AppKit answer
+    /// -25205 for a press that had sent the message (the lead's row B30 on 2026-11-19, with the app's rows recording
+    /// drawing every frame). Pressing a Send that cannot send answers no and does nothing, as before.
+    override package func accessibilityPerformPress() -> Bool {
+        guard isEnabled, isAccessibilityEnabled() else {
+            return false
+        }
+        performClick(nil)
+        return true
+    }
+
     /// Re-resolves the colours for the appearance.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

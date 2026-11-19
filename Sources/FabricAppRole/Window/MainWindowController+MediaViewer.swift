@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 internal import FabricMedia
@@ -88,6 +89,25 @@ extension MainWindowController {
     /// The timeline rows of gallery entries (newest first), oldest first, for the viewer's first pages.
     static func rows(of entries: [GalleryEntry]) -> [TimelineItem] {
         entries.reversed().map { TimelineItem(id: .item(.event($0.id)), content: .media($0.item)) }
+    }
+
+    /// The messages whose pictures or files the media viewer and the Quick Look series show now.
+    func mediaEventsShown() -> [EventId] {
+        (MediaViewer.showing(in: window)?.sequence.items.map(\.id) ?? []) + quickLooks.flatMap { $0.series.entries.map(\.id) }
+    }
+
+    /// Takes the media of `events`, messages someone deleted, off the window (DC 8.7): the media viewer drops their
+    /// pictures, showing the next or closing when none is left, and a Quick Look series holding one closes, deleting its
+    /// decrypted copy.
+    func removeDeletedMedia(_ events: Set<EventId>) {
+        if let viewer = MediaViewer.showing(in: window) {
+            for event in events {
+                viewer.remove(event)
+            }
+        }
+        for series in quickLooks where series.series.entries.contains(where: { events.contains($0.id) }) {
+            series.window?.close()
+        }
     }
 
     /// Closes the media viewer, letting its original go: the account it showed left the window.

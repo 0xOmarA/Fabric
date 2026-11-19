@@ -13,6 +13,9 @@ package import FabricProtocol
 nonisolated package protocol MediaFiles: Sendable {
     /// Starts showing `request` for `consumer`.
     func subscribe(_ request: MediaRequest, for consumer: MediaConsumer) async -> MediaSubscription
+    /// `subscribe(_:for:)` for a view that may be replaced while the call is on its way: once `standing` has ended, the
+    /// subscription counts for nothing (`MediaRepository.subscribe(_:for:while:)`).
+    func subscribe(_ request: MediaRequest, for consumer: MediaConsumer, while standing: SubscriptionStanding) async -> MediaSubscription
     /// Ends a subscription.
     func release(_ subscription: MediaSubscription) async
     /// The user asked for the bytes of `key`.
