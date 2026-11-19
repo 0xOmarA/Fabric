@@ -376,7 +376,7 @@ final class ProfileCardView: NSView, NSTextFieldDelegate {
 
     /// Sends Escape to the card's panel while a label's field editor has focus.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard selector == #selector(NSResponder.cancelOperation(_:)), let window = window as? CardPopoverPanel else {
+        guard selector == #selector(NSResponder.cancelOperation(_:)), let window = FormKit.window(of: self) as? CardPopoverPanel else {
             return false
         }
         window.cancelOperation(self)

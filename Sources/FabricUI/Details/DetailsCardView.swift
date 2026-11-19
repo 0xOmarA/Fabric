@@ -160,7 +160,7 @@ func detailsLabel(_ text: String, font: NSFont, lines: Int = 1, selectable: Bool
     if selectable {
         field = lines == 1 ? SelectableDetailsLabel(labelWithString: text) : SelectableDetailsLabel(wrappingLabelWithString: text)
         field.focusRingType = .none
-        field.setAccessibilityRole(.staticText)
+        field.setVoiceOverRole(.staticText)
         if #unavailable(macOS 27) {
             // AppKit can draw selectable, truncated text outside the field on macOS 26.
             field.clipsToBounds = true
