@@ -10119,7 +10119,9 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
      name or of its address's local part, or, for one with neither, of its members' names (the account's own
      excepted). Never by its topic, a member of a named conversation, or a server's name in an
      address: one typed letter offers only conversations whose shown name has a word beginning with it. Recomputed on
-     each keystroke off the main actor, with the matched word beginnings in `searchMatchFill`. This replaces ES's quick switcher, as in
+     each keystroke off the main actor, with the matched word beginnings in `searchMatchFill`; a conversation offered
+     by its address, nothing in its name matching, shows that address after the name in `metaText`, its local part's
+     match marked (`SearchMarking.conversationName`, every conversation row alike). This replaces ES's quick switcher, as in
      revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears
      the field.
   The first row is selected when the text changes. In a scoped search (Find in Conversation) only the query row shows.
