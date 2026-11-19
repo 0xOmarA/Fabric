@@ -24,6 +24,8 @@ package import Foundation
 /// results.search("glass", scope: .everywhere)
 /// ```
 package final class SearchResultsViewController: NSViewController, FrameClient {
+    /// Where people's photos come from: the account's, the sidebar's source; set by the window.
+    package weak var avatars: (any RoomAvatarImages)?
     /// The header's height, where the list starts: the title row and the tab row with the hard edge, level with the
     /// conversation header's, then the scope chips' row under it (Slack's filter row).
     package static let headerHeight: CGFloat = SearchResultsHeaderView.height
@@ -1000,12 +1002,12 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         case .groupHeader(let tab, let count):
             return SearchGroupHeaderView(tab: tab, showAll: count, target: self, action: #selector(showAll(_:)))
         case .conversation(let conversation):
-            let view = SearchConversationRowView(conversation: conversation, query: query)
+            let view = SearchConversationRowView(conversation: conversation, query: query, avatars: avatars)
             view.chosen = table.selectedRow == row
             return view
         case .visuals(let files):
             files.forEach(askForPicture)
-            let view = SearchVisualsRowView(files: files, pictures: pictures)
+            let view = SearchVisualsRowView(files: files, pictures: pictures, avatars: avatars)
             view.chosen = chosen
             view.tileClicked = { [weak self, weak view] index, clicks in
                 guard let self, let view else {
@@ -1019,7 +1021,7 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
             view.chosen = file.event == chosen
             return view
         case .message(let card):
-            let view = SearchMessageCardView(card: card)
+            let view = SearchMessageCardView(card: card, avatars: avatars)
             view.chosen = card.hit.event == chosen
             return view
         case .skeleton:
@@ -1189,11 +1191,12 @@ nonisolated package enum CoverageLabel: Sendable, Equatable {
 
     /// The label of a room's coverage.
     package init(_ coverage: SearchCoverage) {
-        switch coverage.history {
-        case .gapsRemain:
+        if coverage.isComplete {
+            self = .complete
+        } else if coverage.history == .gapsRemain || coverage.unreachable > 0 {
             self = .partialHistory
-        case .reachesRoomStart, .reachesVisibilityLimit:
-            self = coverage.waitingForKeys > 0 || coverage.indexing > 0 ? .stillIndexing : .complete
+        } else {
+            self = .stillIndexing
         }
     }
 }

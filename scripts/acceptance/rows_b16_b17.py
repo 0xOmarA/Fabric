@@ -10,7 +10,7 @@ import time
 import urllib.request
 import uuid
 import zlib
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -162,10 +162,13 @@ def open_picker(t: Row, app, text: str) -> List[Dict[str, Any]]:
     """Performs the React action of bob's transcript row reading `text`, as VoiceOver offers it (Conversation ›
     Tapback… does not act when pressed through Accessibility; see the defect file); returns the elements of the
     picker's emoji grid once it shows."""
-    cell = t.wait(f"bob's row “{text}” with its React action", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXCell" and labels(n).startswith("bob") and text in labels(n)
-         and REACT in n["actions"]), None), 20)
-    app.ax("action", f"path={cell['path']}", REACT)
+    def bobs_row() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXCell" and labels(n).startswith("bob") and text in labels(n)
+                     and REACT in n["actions"]), None)
+
+    cell = t.wait(f"bob's row “{text}” with its React action", bobs_row, 20)
+    kit.act_on_message(app, f"React on bob's “{text}”", bobs_row, lambda query, _: app.ax("action", query, REACT),
+                       last_seen=cell["path"])
     return t.wait("the reaction picker to show its emoji grid", lambda: picker_nodes(app), 20)
 
 
@@ -347,6 +350,15 @@ def b16(t: Row) -> None:
 # MARK: B17
 
 
+def shows_within(t: Row, what: str, shown: Callable[[], bool], seconds: float) -> Optional[bool]:
+    """True when `shown` holds within `seconds`; None when it does not, so a wait around the try can make another
+    (`t.wait` raises Fail at its own deadline, which inside another wait's step ends that wait at the first try)."""
+    try:
+        return t.wait(what, lambda: shown() or None, seconds)
+    except Fail:
+        return None
+
+
 @row("B17", "Stickers, image packs, recent emoji")
 def b17(t: Row) -> None:
     server = t.server()
@@ -420,8 +432,62 @@ def b17(t: Row) -> None:
     leaks = leaked(t, [sticker_body, first, second])
     t.check(not leaks, "no message or sticker text of this row in the app's unified log" if not leaks
             else f"the app wrote message text into the unified log: {leaks}")
-    t.note("not automated yet: sending a sticker and choosing from image packs, which the app offers no control for "
-           "(see the defect file)")
+    # Sending a sticker: bob defines a pack in the room; the composer's + carries the Add menu, read and picked in the
+    # app without showing it; the picker's stickers are buttons named by their body, pressed through Accessibility.
+    pack_body = f"party wave {secrets.token_hex(3)}"
+    path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.image_pack/party"
+    bob.call("PUT", path, {"pack": {"display_name": "Party", "usage": ["sticker"]},
+                           "images": {"wave": {"url": url, "body": pack_body,
+                                               "info": {"w": 64, "h": 64, "mimetype": "image/png"}}}})
+    plus = "role=AXButton;exact=Add"
+    items = t.wait("Stickers in the composer's Add menu", lambda: (lambda found: found if "Stickers" in found else None)(
+        [i["title"] for i in app.in_app_menu_items(plus, "the composer's Add menu")
+         if i.get("title") and not i.get("hidden") and i.get("enabled", True)]), 20)
+    t.note(f"the composer's Add menu offers {items}")
+    before = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
+
+    def opened() -> Optional[bool]:
+        # One try: open the picker and give it 5 s to show the pack's sticker; a try that sees none answers None, so the
+        # wait around it opens the picker again (the pack is a state event bob just sent, which reaches the copy with
+        # its next sync). The gate's run of 2026-11-18 08:21 failed here at the first try's 5 s: its own wait raised.
+        app.in_app_menu(plus, "Stickers", "the composer's Add menu")
+        return shows_within(t, "the sticker picker's sticker", lambda: any(
+            n["role"] == "AXButton" and labels(n) == pack_body for n in app.tree()), 5)
+
+    t.wait("the sticker picker with bob's pack", opened, 30)
+    opened_only = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
+    t.check(opened_only == before, "opening the sticker picker sent nothing")
+    app.press(f"role=AXButton;exact={pack_body}")
+    sticker_sent = t.wait("alice's m.sticker at the server", lambda: next(
+        (e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"), None), 20)
+    content = sticker_sent.get("content", {})
+    t.check(content.get("body") == pack_body and content.get("url") == url
+            and content.get("info", {}).get("mimetype") == "image/png",
+            f"pressing the sticker sent one m.sticker with the pack image's body, url and info: {content}")
+    # Choosing a pack: bob defines a second pack; the picker opens again (on Recents, which now holds the sticker just
+    # sent), the second pack's tab, a button named by the pack's name, is pressed, and its sticker is sent.
+    work_body = f"work thumbs {secrets.token_hex(3)}"
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.image_pack/work",
+             {"pack": {"display_name": "Work", "usage": ["sticker"]},
+              "images": {"thumbs": {"url": url, "body": work_body, "info": {"w": 64, "h": 64, "mimetype": "image/png"}}}})
+
+    def opened_with_work() -> Optional[bool]:
+        app.in_app_menu(plus, "Stickers", "the composer's Add menu")
+        return shows_within(t, "the second pack's tab", lambda: any(
+            n["role"] == "AXButton" and labels(n) == "Work" for n in app.tree()), 5)
+
+    t.wait("the sticker picker with bob's second pack", opened_with_work, 30)
+    app.press("role=AXButton;exact=Work")
+    t.wait("the second pack's sticker", lambda: any(n["role"] == "AXButton" and labels(n) == work_body for n in app.tree()) or None, 10)
+    app.press(f"role=AXButton;exact={work_body}")
+    second = t.wait("alice's sticker from the second pack at the server", lambda: next(
+        (e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"
+         and e.get("content", {}).get("body") == work_body), None), 20)
+    t.check(second.get("content", {}).get("url") == url,
+            f"choosing the second pack's tab and pressing its sticker sent that pack's sticker: {second.get('content')}")
+    sticker_leaks = leaked(t, [pack_body, work_body])
+    t.check(not sticker_leaks, "the sent sticker's body is not in the app's unified log" if not sticker_leaks
+            else f"the app wrote the sticker's body into the unified log: {sticker_leaks}")
 
     # The picker offers the recent ones first: open it from bob's row and read its emoji.
     anchor = f"react to me {secrets.token_hex(3)}"

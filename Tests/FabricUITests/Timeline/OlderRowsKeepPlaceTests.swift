@@ -53,9 +53,90 @@ struct OlderRowsKeepPlaceTests {
         await store.release()
     }
 
+    /// Open at the New line and scroll back through stored pages past the account's own join.
+    /// At each top edge, give layout the bounds it would see during rubber-banding. Programmatic scrolling clamps
+    /// bounds to zero at the top, so the test supplies the negative offset at the layout call.
+    @Test func momentumAtTheTopNeverJumpsToNewerHistory() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Older", members: [ListsStore.alice, ListsStore.bob])
+        let join = 325
+        let long = String(repeating: "A longer message with enough text to wrap. ", count: 6)
+        let messages = (0..<750).map { index in
+            let time = 1_700_000_000_000 + Int64(index) * 28_800_000
+            let id = "$history\(index)"
+            if index == join {
+                return ListsMessage(
+                    id, in: Self.room, from: ListsStore.me, type: "m.room.member", content: #"{"membership":"join"}"#,
+                    at: time, stateKey: ListsStore.me.rawValue)
+            }
+            let sender = index.isMultiple(of: 2) ? ListsStore.alice : ListsStore.bob
+            return ListsMessage(id, in: Self.room, from: sender, body: index.isMultiple(of: 3) ? long : "Message \(index)", at: time)
+        }
+        try await store.sync(messages)
+        try await store.receipt(Self.room, from: ListsStore.me, at: "$history550")
+        let order = try Dictionary(uniqueKeysWithValues: messages.enumerated().map { (try EventId($0.element.id), $0.offset) })
+        let window = TimelineWindow(store: store)
+        defer { window.close() }
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        window.timeline.show(model, history: window.pagination)
+        let opening = await window.settle(model)
+        try #require(opening.settled)
+        try #require(window.visibleOffsets()[.readMarker] != nil)
+        let clip = try #require(window.timeline.scrollView.contentView as? TimelineClipView)
+        try #require(window.timeline.table.rowsHeight > clip.bounds.height)
+        var previous = try #require(Self.firstVisibleEvent(in: window, order: order))
+        var prepends = 0
+        let ownJoin = TimelineRowID.item(.event(try EventId("$history\(join)")))
+        var showedJoin = false
+
+        // Act
+        for _ in 0..<4 {
+            let start = max(clip.bounds.minY - 120, 0)
+            for y in stride(from: start, through: -120, by: -120) {
+                clip.scroll(to: NSPoint(x: 0, y: max(y, 0)))
+                window.timeline.scrollView.reflectScrolledClipView(clip)
+                let top = try #require(Self.firstVisibleEvent(in: window, order: order))
+                try #require(top <= previous, "Scroll step moved forward from event \(previous) to \(top)")
+                previous = top
+            }
+            try #require(abs(clip.bounds.minY) < 0.5)
+            clip.followRows(in: clip.bounds.offsetBy(dx: 0, dy: -16))
+            let afterLayout = try #require(Self.firstVisibleEvent(in: window, order: order))
+            try #require(afterLayout <= previous, "Layout during overscroll moved forward from event \(previous) to \(afterLayout)")
+
+            let run = await window.settle(model)
+            try #require(run.settled)
+            let top = try #require(Self.firstVisibleEvent(in: window, order: order))
+            try #require(top <= afterLayout, "History prepend moved forward from event \(afterLayout) to \(top)")
+            prepends += run.updates.count
+            showedJoin = showedJoin || window.timeline.displayed.contains { $0.id == ownJoin }
+            previous = top
+        }
+
+        // Assert
+        #expect(prepends >= 3)
+        #expect(showedJoin)
+        #expect(previous < join)
+        await store.release()
+    }
+
+    /// The first visible stored event, skipping dividers and the New line.
+    private static func firstVisibleEvent(in window: TimelineWindow, order: [EventId: Int]) -> Int? {
+        let visible = window.visibleOffsets()
+        return window.timeline.displayed.lazy.compactMap { item -> Int? in
+            guard visible[item.id] != nil, case .item(.event(let id)) = item.id else {
+                return nil
+            }
+            return order[id]
+        }.first
+    }
+
     /// Every message on screen deleted in one update: every visible row changes height, so no row on screen kept its
     /// height and the update holds the first row still shown. Its top stays where it was, and the rows under it close up
-    /// by exactly the height the rows above them lost.
+    /// by exactly the height the rows above them lost. The deletions reach the window's live query before the list is let
+    /// settle: a settle alone returns at once while the commit has not yet asked for a frame, and the rows were read
+    /// before they changed (the test's fault behind two failures on 2026-11-17).
     @Test func everyVisibleMessageDeletedAtOnceKeepsTheFirstRowsTopAndClosesUp() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -78,6 +159,8 @@ struct OlderRowsKeepPlaceTests {
         let order = window.timeline.displayed.map(\.id).filter { before[$0] != nil }
         let deleted = order.compactMap { row -> String? in if case .item(.event(let event)) = row { event.rawValue } else { nil } }
 
+        let drained = model.statistics.recordsDrained
+
         // Act
         try await store.sync(
             deleted.enumerated().map { index, event in
@@ -85,6 +168,7 @@ struct OlderRowsKeepPlaceTests {
                     "$x\(index)", in: Self.room, from: ListsStore.alice, type: "m.room.redaction", content: #"{"redacts":"\#(event)"}"#,
                     at: 1_756_100_000_000 + Int64(index))
             })
+        await FoldedNewestStretchTests.untilTheCommitReaches(model, in: window, after: drained)
         _ = await window.settle(model)
         let after = window.visibleOffsets(onScreenOnly: false)
 

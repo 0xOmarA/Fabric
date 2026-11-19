@@ -120,6 +120,16 @@ package enum ConversationMenuReads {
             soleOther: soleOther)
     }
 
+    /// The display name `user`'s current member event in `room` states and their picture by the one picture rule, for the
+    /// person a conversation is drawn as (`ConversationFaces`).
+    package static func memberProfile(of user: UserId, in room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredHeaderMember {
+        // The picture by the one picture rule of a person in a room (`RoomSummaryRead.memberAvatar`: the member event's,
+        // the last one a person who left had, or the one stored for display of a sender only older history holds), so
+        // the header and search show the picture the person's messages, the intro and the sidebar show.
+        let current = try profile(of: user, in: room, facts: RoomFacts(account: user), store: snapshot)
+        return StoredHeaderMember(user: user, name: current.name, avatar: try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot))
+    }
+
     /// The display name and picture `user`'s current member event in `room` states.
     private static func profile<Store: UnreadReading & ~Copyable>(of user: UserId, in room: RoomId, facts: RoomFacts, store: borrowing Store)
         throws(StoreFailure) -> StoredHeaderMember

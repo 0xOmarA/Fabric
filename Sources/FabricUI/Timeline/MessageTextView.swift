@@ -363,6 +363,27 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         needsDisplay = true
     }
 
+    /// Shows `text`, the same words laid out again at another width (the window or the thread panel resized): the
+    /// selection, the revealed spoilers and the inline images, delivered or on their way, stay, and only the tooltip
+    /// views move to where the new lines put their words. Showing a new text at every frame of a drag cleared the
+    /// selection and asked for every emote again, which drew its placeholder until the image came back (2026-11-17).
+    /// The words are compared as characters: a text typeset at another width carries other paragraph attributes. Other
+    /// words, or no words, are shown as `show(_:)` shows them.
+    package func reflow(_ text: PreparedText?) {
+        guard let text, let shown = prepared, text !== shown, shown.attributedString.string == text.attributedString.string else {
+            show(text)
+            return
+        }
+        prepared = text
+        for tip in inline.tips {
+            tip.removeFromSuperview()
+        }
+        inline.tips = placeInlineTips()
+        placeMathsTips()
+        placeLinkTips()
+        needsDisplay = true
+    }
+
     /// Places a tooltip view over each rectangle of each web link of the shown text, showing the address it goes to
     /// (`LinkURL.shownAddress`), in place of those of the text shown before.
     private func placeLinkTips() {
@@ -611,11 +632,15 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 box.lineWidth = 1
                 box.stroke()
             case .inlineCode:
-                // Slack's inline code: its fill and a 1 pt edge, 3 pt corners.
-                let chip = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+                /// Half the border width, keeping the stroke inside the reserved rectangle.
+                let inset = InlineCodeLayout.border / 2
+                guard rect.width > InlineCodeLayout.border else { continue }
+                /// The rounded path down the middle of the chip's border.
+                let chip = NSBezierPath(
+                    roundedRect: rect.cgRect.insetBy(dx: inset, dy: inset), xRadius: InlineCodeLayout.radius, yRadius: InlineCodeLayout.radius)
                 chip.fill()
                 FabricColor.color(.inlineCodeEdge).setStroke()
-                chip.lineWidth = 1
+                chip.lineWidth = InlineCodeLayout.border
                 chip.stroke()
             case .pill, .highlight, .spoiler, .inlineImage:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
@@ -661,16 +686,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             } else {
                 slots.append(InlineImageSlot(image: image, side: side))
             }
-            for rect in decoration.rects {
-                guard let tooltip = image.tooltip else {
-                    continue
-                }
-                let tip = InlineImageTipView(frame: rect.cgRect)
-                tip.toolTip = tooltip.revealForDisplay()
-                addSubview(tip)
-                inline.tips.append(tip)
-            }
         }
+        inline.tips = placeInlineTips()
         guard let inlineImages else {
             return
         }
@@ -680,6 +697,21 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 self?.inlineImageArrived(decoded, for: source)
             }
             inline.tokens.append(token)
+        }
+    }
+
+    /// Places a tooltip view over every slot of the shown text whose inline image has a tooltip; the views placed.
+    private func placeInlineTips() -> [InlineImageTipView] {
+        (prepared?.decorations ?? []).flatMap { decoration -> [InlineImageTipView] in
+            guard case .inlineImage(let image) = decoration.kind, let tooltip = image.tooltip else {
+                return []
+            }
+            return decoration.rects.map { rect in
+                let tip = InlineImageTipView(frame: rect.cgRect)
+                tip.toolTip = tooltip.revealForDisplay()
+                addSubview(tip)
+                return tip
+            }
         }
     }
 
@@ -863,6 +895,13 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     private func layoutPoint(of event: NSEvent) -> LayoutPoint {
         let point = convert(event.locationInWindow, from: nil)
         return LayoutPoint(x: point.x, y: point.y)
+    }
+
+    /// Whether a click at `point`, in this view's coordinates, would activate a link, a pill, a spoiler or a disclosure:
+    /// a surface that shows the message as one target (a search result) lets those clicks through to the text and takes
+    /// every other one itself.
+    package func activatesRegion(at point: CGPoint) -> Bool {
+        prepared?.region(at: LayoutPoint(x: point.x, y: point.y), revealed: revealed) != nil
     }
 }
 

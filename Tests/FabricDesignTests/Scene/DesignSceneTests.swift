@@ -311,7 +311,8 @@ struct DesignSceneTests {
     }
 
     /// Corpus row 19's "notifications not authorized": a scene composed with a denied presenter selects the
-    /// notifications tier, read by the app's own authorization monitor into the health board and chosen by the window.
+    /// notifications tier, read by the app's own authorization monitor into the health board and chosen by the window once
+    /// the clock has moved by the hold after the session's own read of the board landed (`lastRead`, when the hold starts).
     @Test
     func deniedPresenterSelectsTheNotificationsLine() async throws {
         // Arrange
@@ -325,6 +326,9 @@ struct DesignSceneTests {
             try await scene.settle("the denied permission on the board", untilAsync: {
                 await board.health(of: key) == .degraded(.notificationsNotAuthorized(.denied))
             })
+            try await scene.settle("the session's read of the denied permission, which starts its hold") {
+                session.health.lastRead == .degraded(.notificationsNotAuthorized(.denied))
+            }
             await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             try await scene.settle("the notifications tier") { session.health.selection == expected }
             return session.health.selection

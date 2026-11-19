@@ -30,12 +30,16 @@ from __future__ import annotations
 
 import http.client
 import http.server
+import json
+import os
 import secrets
 import threading
 import time
 import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+import os
 
 import kit
 import matrix
@@ -50,16 +54,36 @@ import steps
 from kit import App, Fail, Row, row
 
 REFUSAL_WAIT = 3.0
+# Runs only the named parts of a row: `ROW:part name`, several joined by ";" (the gate runs K11's password part alone,
+# first of all: `FABRIC_PARTS="K11:Create Identity"`). A part it leaves out reads NOT RUN in the row's notes.
+PARTS_SETTING = "FABRIC_PARTS"
+
+
+def chosen_parts(row_id: str, setting: Optional[str]) -> Optional[List[str]]:
+    """The parts of `row_id` that `setting` names, or None when it names none of that row's (every part runs)."""
+    named = [entry.split(":", 1) for entry in (setting or "").split(";") if ":" in entry]
+    parts = [part.strip() for row_name, part in named if row_name.strip() == row_id]
+    return parts or None
+
+
+def autofill_texts(tree: List[Dict[str, Any]]) -> List[str]:
+    """The texts of the copy's window tree that start as the system's password AutoFill list's do (`kit.AUTOFILL_NAMES`)."""
+    return [seen for seen in (kit.autofill_seen(json.dumps(node)) for node in tree) if seen]
 
 
 class Parts:
-    """Runs a row's parts one after another; a failed part is noted and the next runs, the row failing at the end."""
+    """Runs a row's parts one after another; a failed part is noted and the next runs, the row failing at the end. With
+    `FABRIC_PARTS` naming parts of this row, only those run."""
 
     def __init__(self, t: Row):
         self.t = t
         self.failures: List[str] = []
+        self.only = chosen_parts(t.id, os.environ.get(PARTS_SETTING))
 
     def run(self, name: str, body: Callable[[], None]) -> None:
+        if self.only is not None and name not in self.only:
+            self.t.note(f"[{name}] NOT RUN: {PARTS_SETTING} runs only {self.only}")
+            return
         try:
             body()
             self.t.note(f"[{name}] ok")
@@ -336,6 +360,11 @@ def visible_effect(before: Dict[str, Any], now: Dict[str, Any]) -> Optional[str]
 
 @row("K11", "A first click from another app on a SwiftUI button does nothing others see", unlocked=True)
 def k11(t: Row) -> None:
+    # A mode, off by default: FABRIC_K11_LAUNCH_ARGUMENTS=off launches the copy without the shared AutoFill launch
+    # arguments, so the row shows whether the copy's own in-process switch (SuiteAutoFillChoice) alone keeps the system's
+    # AutoFill list away from its password sheet. Run only after the row has passed with them.
+    if os.environ.get("FABRIC_K11_LAUNCH_ARGUMENTS") == "off":
+        t.without_suite_arguments("FABRIC_K11_LAUNCH_ARGUMENTS=off: the copy's in-process AutoFill switch alone")
     server = t.server()
     proxy = b12.Recorder(t, server.url)
     # The app's own cross-signing set-up at sign-in is held back from the start, so the account has no identity and
@@ -360,7 +389,10 @@ def k11(t: Row) -> None:
         action = next((a for a in cell.get("actions", []) if a.startswith("Name:Report")), None)
         if action is None:
             raise Fail(f"the message offers no Report action through Accessibility: {cell.get('actions')}")
-        app.ax("action", f"path={cell['path']}", action)
+        kit.act_on_message(app, f"Report on “{words}”", lambda: a16.message_cell(app, words),
+                           lambda query, found: app.ax("action", query, next(
+                               (a for a in found.get("actions", []) if a.startswith("Name:Report")), action)),
+                           last_seen=cell["path"])
         app.wait_for("the report form's Send Report", 20, role="AXButton", exact="Send Report")
         reason = f"report reason {secrets.token_hex(3)}"
         app.set("role=AXTextField;label=Reason", reason)
@@ -427,12 +459,20 @@ def k11(t: Row) -> None:
                f"server's profile holds {url}")
 
     def create_identity() -> None:
+        # First of all, the gate's stop: no AutoFill list beside the copy (a tree read that meets one stops the row at
+        # once, `kit.AutofillUp`; this says so when none is there).
+        listed = autofill_texts(app.tree())
+        t.check(not listed, kit.AUTOFILL_CLEAR if not listed else f"the system's AutoFill list is up in the copy's "
+                                                                     f"window tree: {listed}")
         # Judged by what the window shows, never by request counts: the upload stays refused while the button is
         # judged, so neither the click nor the app's own retry can make the identity underneath the check.
         t.check(master_key(alice) is None, f"the account has no cross-signing identity on the server (its upload is "
                                            f"held back: {len(held.refused)} refused so far)")
         open_settings_pane(t, app, "Privacy & security")
-        app.wait_for("Create Identity", 30, role="AXButton", exact="Create Identity")
+        # While the app's own upload is refused its set-up is still publishing, and This Mac says "Setting up your
+        # cross-signing identity…" with no button for up to a minute (IdentityOperations.publishingWait); only then is
+        # Create Identity offered again, so the wait for it covers that minute.
+        app.wait_for("Create Identity", 90, role="AXButton", exact="Create Identity")
         button = t.wait("Create Identity, enabled", lambda: (lambda b: b if b and b.get("enabled", True) else None)(
             kit.find_named(app.tree(), "AXButton", "Create Identity")), 30)
         before = identity_view(app)
@@ -471,6 +511,9 @@ def k11(t: Row) -> None:
 
         def settled() -> Optional[dict]:
             field = secure_field(app)
+            if field is not None:
+                # First, before anything in the sheet is read or pressed: no system AutoFill list beside its field.
+                kit.refuse_autofill(app, "while the password sheet is up")
             key = master_key(alice)
             if field is not None and key:
                 first = list((key.get("keys") or {}).values())[:1]
@@ -563,7 +606,22 @@ def displayname(reader: matrix.User, user: matrix.User) -> Optional[str]:
 
 
 def status_msg(reader: matrix.User, user: matrix.User) -> Optional[str]:
-    return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    """`user`'s status text as `reader` gets it from the server (`GET /presence/{userId}/status`), as B19 reads it.
+
+    The reader must share a room with `user`: tuwunel shows a person's presence only to themselves and to people who
+    share a room with them, and answers anyone else 404 "Presence state for this user was not found"
+    (src/api/client/presence.rs, `user_sees_user`), whatever the person set. To someone who shares a room it answers a
+    person who never set a status as offline with no `status_msg` (a known local user's default), never 404. So a 404
+    here means the read cannot see the person at all; it fails rather than read as "no status", which would make
+    "left without Return saved nothing" hold whatever the app saved (K12, 2026-11-17 21:43: bob, who shared no room
+    with alice, read 404 before and after Return)."""
+    try:
+        return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            raise Fail(f"{reader.user_id} cannot see {user.user_id}'s presence (404: the server shows it only to people "
+                       f"who share a room with them): this read could not tell a saved status from none") from None
+        raise
 
 
 def left_unsaved(t: Row, app: App, field: str, other: str, value: str, what: str,
@@ -637,6 +695,12 @@ def k12(t: Row) -> None:
             t.note("Send Request pressed through Accessibility: the server holds alice's knock")
 
     def name_and_status() -> None:
+        # bob reads alice's status as the other person who would see it, so he shares a room with her, as in B19 (the
+        # knock room is not one: alice only knocked). Made over the API before Settings opens; the window lists it.
+        shared = bob.create_room(f"Shared {secrets.token_hex(2)}", invite=[alice.user_id])
+        alice.join(shared)
+        t.note(f"bob reads alice's status from a room they share ({status_msg(bob, alice)!r} before any field was "
+               f"touched)")
         b20.open_account_information(t, app, alice)
         left_unsaved(t, app, b20.NAME, "role=AXTextField;label=Status", f"Alice {secrets.token_hex(2)}",
                      "the Name field", lambda: displayname(bob, alice))

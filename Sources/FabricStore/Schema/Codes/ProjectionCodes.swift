@@ -140,6 +140,9 @@ package enum UnreadScopeKind: Int64, PersistedCode, CaseIterable {
     case main = 2
     /// One thread (`root_nid` names its root).
     case thread = 3
+    /// The threads the user follows, summed (`root_nid` is the `-1` placeholder): what a Threads place outside the
+    /// conversation reads; present only while it counts something, as a thread's row (no row reads as nothing unread).
+    case followedThreads = 4
 }
 
 /// `room_unread.marked_unread`: the `m.marked_unread` flag (DC 11.3).
