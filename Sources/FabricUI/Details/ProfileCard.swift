@@ -283,13 +283,13 @@ package final class ProfileCardButton: NSButton, PointerHoverable {
 }
 
 /// The card's body (`ProfileCardController`'s geometry).
-final class ProfileCardView: NSView {
+final class ProfileCardView: NSView, NSTextFieldDelegate {
     /// What it shows.
     private let content: ProfileCardContent
     /// The photo.
     private let photo = AvatarView(side: ProfileCardController.photoSide, surface: .card)
     /// The name, the seal and the presence dot.
-    private let name = detailsLabel("", font: ProfileCardView.nameFont)
+    private let name = detailsLabel("", font: ProfileCardView.nameFont, selectable: true)
     /// The user ID.
     private let userID: NSTextField
     /// The hairline under the photo.
@@ -339,12 +339,16 @@ final class ProfileCardView: NSView {
     init(content: ProfileCardContent, buttons: [ProfileCardButton]) {
         self.content = content
         self.buttons = buttons
-        userID = detailsLabel(content.userID, font: Self.userIDFont)
+        userID = detailsLabel(content.userID, font: Self.userIDFont, selectable: true)
         userID.lineBreakMode = .byTruncatingMiddle
-        status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont) }
+        status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont, selectable: true) }
         status?.toolTip = content.status
-        localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont) }
+        localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont, selectable: true) }
         super.init(frame: CGRect(x: 0, y: 0, width: ProfileCardController.width, height: 200))
+        name.delegate = self
+        userID.delegate = self
+        status?.delegate = self
+        localTime?.delegate = self
         wantsLayer = true
         layer?.addSublayer(hairline)
         photo.show(content.avatar)
@@ -368,6 +372,15 @@ final class ProfileCardView: NSView {
     /// Bodies are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Sends Escape to the card's panel while a label's field editor has focus.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.cancelOperation(_:)), let window = window as? CardPopoverPanel else {
+            return false
+        }
+        window.cancelOperation(self)
+        return true
     }
 
     /// The photo shown.

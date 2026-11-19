@@ -13588,7 +13588,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   above the foot. The card shows the presence, profile and time zone Fabric already holds and asks the server nothing
   but the photo its member event names, which the media repository fetches as every avatar (MEDIA-05); View Profile
   opens the person page in the profile panel, which asks. On the user's own card Message is absent. Return presses
-  Message where present, else View Profile; Escape closes.
+  Message where present, else View Profile; Escape closes. The display name and Matrix ID can be selected and copied.
 - Checks: `personPageFromTheMemberListHoldsOnlyPersonRows` (kept: clicking Bob in "Design Review"'s Members tab pushes
   his page inside the sheet holding the identity with presence and status, Local Time, Verify, Shared conversations,
   Block and Report… in the overflow and Server Administration where each gate holds, and no notification level,
