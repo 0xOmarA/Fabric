@@ -90,8 +90,13 @@ struct AnswerDeliveryTests {
         _ = try await DecryptionServiceTests.applyToDevice([request], in: unit)
         let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
         _ = try await unit.write { txn throws(StoreFailure) in try job.commit(20, in: &txn) }
-        let batch = try await unit.read { snapshot throws(StoreFailure) -> [UInt8]? in try snapshot.query(AnswerBatch.of, NoBindings()).first }
-        return AnsweringSetUp(unit: unit, request: request, batch: try IntentID(bytes: try #require(batch)))
+        return AnsweringSetUp(unit: unit, request: request, batch: try await batch(in: unit))
+    }
+
+    /// The intent carrying the one queued answer.
+    static func batch(in unit: DecryptionUnit) async throws -> IntentID {
+        let bytes = try await unit.read { snapshot throws(StoreFailure) -> [UInt8]? in try snapshot.query(AnswerBatch.of, NoBindings()).first }
+        return try IntentID(bytes: try #require(bytes))
     }
 
     /// The requests by state.
