@@ -91,8 +91,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
     package let stickyDate = StickyDatePillView()
-    /// The day separator whose pill sticks, whose row hides its own pill meanwhile.
-    var stuckSeparator: TimelineRowID?
+    /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
+    private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
     /// window sets it as it opens and closes the thread card.
     package var openThreadRoot: EventId? {
@@ -1343,16 +1343,38 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             stickyDate.show(nil, middle: 0)
         }
-        let shown = stickyDate.isHidden ? nil : stuck
-        guard shown != stuckSeparator else {
-            return
+        var hidden = dividersUnderUnreadBar(in: visible)
+        if !stickyDate.isHidden, let stuck {
+            hidden.insert(stuck)
         }
-        for id in [stuckSeparator, shown].compactMap({ $0 }) {
+        let changed = hiddenDividerPills.symmetricDifference(hidden)
+        hiddenDividerPills = hidden
+        for id in changed {
             if let row = index(of: id), let rowView = table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView {
-                rowView.dividerPillHidden = id == shown
+                rowView.dividerPillHidden = hidden.contains(id)
             }
         }
-        stuckSeparator = shown
+    }
+
+    /// The day dividers whose pills would show through or peek out above the unread bar.
+    private func dividersUnderUnreadBar(in visible: NSRect) -> Set<TimelineRowID> {
+        guard !unreadBar.isHidden else {
+            return []
+        }
+        let cover = UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
+        let strip = NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: cover)
+        let rows = table.rows(in: strip)
+        guard rows.length > 0 else {
+            return []
+        }
+        return Set((rows.location..<NSMaxRange(rows)).compactMap { row in
+            guard displayed.indices.contains(row), Self.isDaySeparator(displayed[row]),
+                !StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: table.rect(ofRow: row).minY, viewportTop: visible.minY, cover: cover)
+            else {
+                return nil
+            }
+            return displayed[row].id
+        })
     }
 
     /// The words of the loaded rows that `rect` (in the table) crosses, in the table's coordinates; a day divider's own
@@ -1403,7 +1425,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
         view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
-        view.dividerPillHidden = configuration.item.id == stuckSeparator
+        view.dividerPillHidden = hiddenDividerPills.contains(configuration.item.id)
         view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)

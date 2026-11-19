@@ -145,36 +145,53 @@ struct LinkPreviewTimelineTests {
         scene.close()
     }
 
-    /// In an encrypted room nothing is asked with the default settings; once the person turns on previews in encrypted
-    /// conversations the same message asks and shows its card. Turning "Show link previews" off takes the card away.
-    @Test func encryptedRoomAsksOnlyOnceThePersonTurnsItOn() async throws {
+    /// In an encrypted room no preview is asked for, with "Show link previews" on, however the viewport moves (DESIGN
+    /// 3.24.7, fourth audit S-C4): a preview request would hand the server an address out of an encrypted message. (The
+    /// same message in an unencrypted room asks: `cardArrivingAboveTheViewportKeepsTheReadingPosition`.)
+    @Test func anEncryptedRoomNeverAsksForAPreview() async throws {
         // Arrange
         let encryption = ListsMessage(
             "$enc", in: Self.room, from: ListsStore.alice, type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#,
             at: 1_700_000_000_000, stateKey: "")
-        let scene = try await PreviewScene.make(Self.messages(10, links: [9]), state: [encryption])
-        let timeline = scene.window.timeline
-        await scene.window.run { timeline.rowContext.room.encryption == .encrypted }
-        timeline.viewportChanged()
-        let askedByDefault = scene.source.asked
+        let encrypted = try await PreviewScene.make(Self.messages(10, links: [9]), state: [encryption])
+        let encryptedTimeline = encrypted.window.timeline
+        await encrypted.window.run { encryptedTimeline.rowContext.room.encryption == .encrypted }
+        encrypted.settings.settings = LinkPreviewSettings(shown: .on)
 
         // Act
-        scene.settings.settings = LinkPreviewSettings(shown: .on, inEncryptedRooms: .on)
-        timeline.linkPreviewSettingsChanged()
-        await scene.previews.untilSettled()
-        let askedWhenOn = scene.source.asked
-        let updatesWhenOn = timeline.statistics.previewUpdates
-        scene.settings.settings = LinkPreviewSettings(shown: .off, inEncryptedRooms: .on)
-        timeline.linkPreviewSettingsChanged()
-        scene.window.layout()
+        encryptedTimeline.linkPreviewSettingsChanged()
+        encryptedTimeline.viewportChanged()
+        await encrypted.previews.untilSettled()
 
         // Assert
-        #expect(askedByDefault.isEmpty)
-        #expect(askedWhenOn == ["https://example.com/9"])
-        #expect(updatesWhenOn == 1)
-        #expect(timeline.statistics.previewUpdates == 2)
-        #expect(scene.window.rowViews().values.allSatisfy { $0.previewCards.allSatisfy(\.isHidden) })
+        #expect(encrypted.source.asked.isEmpty)
+        #expect(encrypted.window.rowViews().values.allSatisfy { $0.previewCards.allSatisfy(\.isHidden) })
+        encrypted.close()
+    }
+
+    /// A room whose state turns link previews off (`org.matrix.room.preview_urls` with `disable: true`) asks for no
+    /// preview, the room's administrators having said no (fourth audit S-C3, the lead's decision of 2026-11-17): off
+    /// means nothing is asked, not only that nothing shows. The same event with `disable: false` leaves the room asking,
+    /// so the silence is the event's.
+    @Test(arguments: [true, false])
+    func aRoomThatTurnedPreviewsOffAsksForNone(disabled: Bool) async throws {
+        // Arrange
+        let setting = ListsMessage(
+            "$previews", in: Self.room, from: ListsStore.alice, type: "org.matrix.room.preview_urls", content: #"{"disable":\#(disabled)}"#,
+            at: 1_700_000_000_000, stateKey: "")
+        let scene = try await PreviewScene.make(Self.messages(10, links: [9]), state: [setting])
+        let timeline = scene.window.timeline
+
+        // Act
+        timeline.viewportChanged()
+        await scene.previews.untilSettled()
+        let asked = scene.source.asked
+        let read = timeline.rowContext.room.previewSetting
         scene.close()
+
+        // Assert
+        #expect(read == (disabled ? .turnedOff : .allowed))
+        #expect(asked == (disabled ? [] : ["https://example.com/9"]))
     }
 
     /// Messages far from the viewport never ask: in a long room pinned to its newest message, only links within a screen

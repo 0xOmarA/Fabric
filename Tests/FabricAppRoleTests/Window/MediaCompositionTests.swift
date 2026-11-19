@@ -92,6 +92,34 @@ struct MediaCompositionTests {
             Issue.record("the viewer does not say the original failed: \(String(describing: phase))")
         }
         #expect(open.scene.prompts.informations.isEmpty)
+        #expect(open.scene.prompts.retryOffers.isEmpty)
+    }
+
+    /// A document whose download failed is said with Try Again (a picture says it in the media viewer
+    /// instead); Try Again asks the server again and opens the file in Quick Look, and one failure was said.
+    @Test func tryAgainAfterAFailedDocumentAsksTheServerAgainAndOpens() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.document("$late:fabric.test", media: "late")])
+        let path = "/_matrix/client/v1/media/download/fabric.test/late"
+        let notFound = #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
+        open.scene.transport.answerOnce(.get, path, status: 404, body: notFound)
+        open.scene.transport.answer(.get, pathPrefix: path, status: 200, bytes: Array(Self.png))
+        open.scene.prompts.retryAnswer = .tryAgain
+        try await open.showRoomWithRows(open.rooms[0])
+        let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
+
+        // Act
+        open.window.pane.openRow(row, in: open.timelineKey)
+        await open.scene.settle { open.window.statistics.mediaFilesOpened == 1 }
+        let asked = open.scene.transport.paths.filter { $0.contains("/media/download/fabric.test/late") }.count
+        let offers = open.scene.prompts.retryOffers
+        await open.close()
+
+        // Assert
+        #expect(asked == 2)
+        #expect(offers.count == 1)
+        #expect(open.window.statistics.mediaOpenFailures == 1)
+        #expect(open.window.statistics.mediaRetries == 1)
     }
 
     /// A file pasted into the composer is sent with Return: it is staged as ciphertext (never its plaintext) and its
@@ -150,6 +178,14 @@ struct MediaCompositionTests {
         SceneMessage(
             room: try! RoomId("!room0:fabric.test"), id: id, type: "m.room.message",
             content: #"{"msgtype":"m.image","body":"\#(media).png","url":"mxc://fabric.test/\#(media)","info":{"mimetype":"image/png","w":400,"h":300,"size":1234}}"#,
+            timestamp: 1_700_000_100_000)
+    }
+
+    /// Alice's PDF document `media`.pdf in the first room.
+    static func document(_ id: String, media: String) -> SceneMessage {
+        SceneMessage(
+            room: try! RoomId("!room0:fabric.test"), id: id, type: "m.room.message",
+            content: #"{"msgtype":"m.file","body":"\#(media).pdf","url":"mxc://fabric.test/\#(media)","info":{"mimetype":"application/pdf","size":1234}}"#,
             timestamp: 1_700_000_100_000)
     }
 

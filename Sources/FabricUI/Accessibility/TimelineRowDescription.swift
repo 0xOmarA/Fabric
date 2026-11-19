@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricMedia
 package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
@@ -668,6 +669,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         switch self {
         case .notRead: false
         case .read(let capabilities): capabilities != RoomCapabilities.notRead(user: capabilities.user)
+        }
+    }
+
+    /// Whether the room lets the timeline ask for link previews: not once its state says it turned them off
+    /// (`RoomLinkPreviews`); allowed while nothing was read, where the room's encryption is unknown and nothing is asked.
+    package var previewSetting: RoomPreviewSetting {
+        switch self {
+        case .read(let capabilities) where capabilities.linkPreviews == .turnedOff: .turnedOff
+        case .read, .notRead: .allowed
         }
     }
 

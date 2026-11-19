@@ -199,6 +199,7 @@ struct ActivityLinesCompositionTests {
     /// off gets Always Hide for exactly joins and leaves and name and picture changes, which the server takes; one whose
     /// switch was on gets nothing; a second run records nothing; and setting both kinds back to Same as Settings (Reset
     /// to Settings in that conversation's sheet) undoes it at the server.
+    /// Sync stays held so the test proves server read-back. The retry timer can outlast a settle's one-second patience.
     @Test func oldSwitchIsCarriedOnceAndOnlyWhereItWasOff() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, _ in
@@ -208,30 +209,42 @@ struct ActivityLinesCompositionTests {
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
         }
         await open.waitUntilOwned()
-        let (off, on) = (open.rooms[0], open.rooms[1])
+        let off = try checked(0, of: open.rooms, "seeded rooms")
+        let on = try checked(1, of: open.rooms, "seeded rooms")
         let switches = ConversationPreferences.memory()
         switches.set(.joinsAndLeaves, of: off, account: open.account.key, to: false)
         switches.set(.joinsAndLeaves, of: on, account: open.account.key, to: true)
         let backend = open.session.surface.activityLines
+        let path = Self.roomPath(off)
+        let transport = open.scene.transport
+        transport.hold(.get, Self.syncPath)
+        let deadlineLimit = 40
 
         // Act
-        let first = await open.scene.settled {
+        let carry = open.scene.begin("test.carryActivityLines") {
             await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: .member)
         }
-        let write = await open.scene.transport.firstWrite(under: Self.roomPath(off))
+        await open.scene.run(until: { carry.value != nil }, passingAtMost: deadlineLimit)
+        let first = carry.value
+        carry.cancel()
         let second = await open.scene.settled {
             await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: .member)
         }
+        let write = transport.writeStarted(under: path)
+        let writesBeforeReset = transport.requests(.put, path).count
+        let readsBeforeReset = transport.requests(.get, path).count
         let undo = await backend.set([.joinsAndLeaves: ActivityLineOverride?.none, .profileChanges: ActivityLineOverride?.none], in: off, capabilities: .member)
-        await open.scene.transport.waitForRequests(2, .put, prefix: Self.roomPath(off))
-        let undoBody = try open.scene.transport.requests(.put, Self.roomPath(off)).last.map { try JSONDocument.parse($0.body).root.value() }
-        let untouched = open.scene.transport.requests(.put, Self.roomPath(on)).count
+        await open.scene.run(until: { transport.requests(.put, path).count > writesBeforeReset }, passingAtMost: deadlineLimit)
+        let undoBody = transport.requests(.put, path).last?.json
+        let untouched = transport.requests(.put, Self.roomPath(on)).count
         await open.close()
 
         // Assert
         #expect(first == .carried(rooms: [off]))
         #expect(try Self.kinds(of: write) == ["joins_and_leaves": "always_hide", "profile_changes": "always_hide"])
         #expect(second == .alreadyCarried)
+        #expect(writesBeforeReset == 1)
+        #expect(readsBeforeReset >= 2)
         if case .queued = undo {} else {
             Issue.record("the undo was not recorded: \(undo)")
         }
