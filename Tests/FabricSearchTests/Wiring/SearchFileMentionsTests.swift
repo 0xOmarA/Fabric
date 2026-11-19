@@ -371,7 +371,7 @@ private enum MentionTestSession: StoreStatement {
         INSERT INTO inbound_megolm
           (session_id, room_nid, sender_user_nid, sender_curve, claimed_ed25519, signing_key,
            first_index, ratchet, capability, provenance, provenance_ref, shared_history, row_version)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0, X'', 2, 2, X'', 1, 1)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0, X'', 2, 2, X'7B7D', 1, 1)
         """
     }
 
