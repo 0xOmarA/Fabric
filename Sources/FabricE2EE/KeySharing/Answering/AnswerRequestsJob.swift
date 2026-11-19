@@ -13,7 +13,11 @@ internal import os
 /// master key this Mac holds or verified) gets `m.forwarded_room_key` exported at our first index over Olm (after a key claim when no Olm session to
 /// it exists); an unverified own device gets `m.room_key.withheld` with `m.unauthorised`; a session this device
 /// does not hold is refused without an answer. Requests from devices not stored yet stay open until their list
-/// arrives; other users' requests are never recorded at all. Either owner drains it (`anyOwner`).
+/// arrives; other users' requests are never recorded at all. Every request waits while the own device list is being
+/// read again (`tracked_user.list_state` other than 2, fresh), as secret requests do (`AnswerSecretRequestsJob`): a
+/// batch that names the own user in `device_lists.changed` (another device reset the identity, or signed a device out)
+/// may carry a request from a device that is no longer trusted, which the stale list would still trust (the audit's
+/// S-2). Either owner drains it (`anyOwner`).
 ///
 /// ```swift
 /// try jobs.register(AnswerRequestsJob(device: own, creator: creator))
@@ -40,7 +44,7 @@ package struct AnswerRequestsJob: DeferredJob {
         self.creator = creator
     }
 
-    /// Whether any request from a stored own device is open.
+    /// Whether any request from a stored own device is open while the own list is fresh.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<Int> {
         guard case .interned(let user) = try snapshot.lookup(device.user),
             !(try snapshot.query(OpenRequestsQuery.answerable, Parameters(user, Int64(1)))).isEmpty
@@ -161,12 +165,13 @@ private enum OpenRequestsQuery: StoreQuery {
     /// The request.
     typealias Row = OpenKeyRequest
 
-    /// The SQL.
+    /// The SQL: open room-key requests of stored own devices, once the own list is fresh (`list_state` 2).
     var sql: StaticString {
         """
         SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
         WHERE r.state = 1 AND r.kind = 1
           AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
+          AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
         ORDER BY r.requester, r.request_id LIMIT ?2
         """
     }

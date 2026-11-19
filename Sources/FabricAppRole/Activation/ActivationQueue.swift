@@ -383,6 +383,8 @@ nonisolated package enum LinkRefusal: Sendable, Equatable {
     case unreadable
     /// A `matrix:` URI arrived while no signed-in account is shown, so there is no account to open it in.
     case noAccount
+    /// A message's `ftp:` or `magnet:` link: Fabric opens web and mail links only, so nothing is handed to another app.
+    case kindNotOpened
     /// The newest of a burst of `matrix:` URIs was unreadable, and so were this many of the burst: said once.
     case unreadableLinks(Int)
 }

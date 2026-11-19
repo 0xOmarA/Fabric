@@ -167,9 +167,13 @@ package final class SearchPageCardView: NSView {
     package private(set) var whole = false
     /// The excerpt laid out last.
     package private(set) var excerpt: SearchCardExcerpt?
-    /// Whether the card is chosen.
+    /// Whether the card is chosen: drawn so, and the selected cell for VoiceOver and every assistive application (the
+    /// real window's check of 2026-11-19 saw no change on any card when ⌘G or Find Next chose one).
     package var chosen = false {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            setAccessibilitySelected(chosen)
+        }
     }
     /// Whether the pointer is over it.
     package var hovered = false {
@@ -448,9 +452,9 @@ package final class SearchPageCardView: NSView {
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         if drawsRow {
             let text = row.textView
-            // A link or pill under the point: the click is the text's, whatever other part of the row a deeper hit
-            // test meets there (one landed elsewhere in the row, at some timings, round 0dd5).
-            if text.activatesRegion(at: text.convert(local, from: self)) {
+            let textPoint = text.convert(local, from: self)
+            // Prepared regions can arrive before AppKit places the row. Only the visible text can take a press.
+            if row.frame.contains(local), !text.isHidden, text.bounds.contains(textPoint), text.activatesRegion(at: textPoint) {
                 return text
             }
             if !rowShowMore.isHidden, rowShowMore.frame.contains(local) {

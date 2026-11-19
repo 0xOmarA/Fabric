@@ -41,10 +41,21 @@ extension DesignCorpus {
             try await corpus.verifyBySas(.priya)
             corpus.manifest.made(.priyaVerified)
         }
-        let lines = [
-            CorpusLine(from: .priya, at: CorpusTime.tuesday(hour: 11, minute: 0), text: "Can you look at the onboarding copy today?"),
+        let incoming = action(at: CorpusTime.tuesday(hour: 11, minute: 0)) { corpus in
+            let room = try corpus.room(.priyaDirect)
+            let event = try await corpus.peerSends("Can you look at the onboarding copy today?", from: .priya, in: room)
+            let surface = corpus.session.surface
+            let account = surface.account.userId
+            try await corpus.scene.settle("Priya's message is readable before the reset", untilAsync: {
+                (try? await surface.readers.read { snapshot throws(StoreFailure) in
+                    try CorpusPresence.holds(.decrypted(event, in: room), account: account, in: snapshot)
+                }.value) == true
+            })
+            corpus.manifest.expect(.senderIdentityChanged(event, in: room), for: .priyaDirect)
+        }
+        let reply = deferredMessage(
             CorpusLine(from: .noor, at: CorpusTime.tuesday(hour: 11, minute: 5), text: "Yes, after lunch."),
-        ]
+            row: .priyaDirect, room: .priyaDirect, expectation: .stored)
         let reset = action(at: CorpusTime.wednesday(hour: 9, minute: 45)) { corpus in
             let user = try corpus.user(.priya)
             try await corpus.settleIdentity(of: user, "Priya's identity verified") { $0 == .verified }
@@ -66,8 +77,7 @@ extension DesignCorpus {
             corpus.manifest.expect(.blockedSend(room), for: .priyaDirect)
             corpus.manifest.made(.trustBlockedSend)
         }
-        let messages = lines.map { line in deferredMessage(line, row: .priyaDirect, room: .priyaDirect, expectation: .decrypted) }
-        return [setUp, verify] + messages + [reset, blocked]
+        return [setUp, verify, incoming, reply, reset, blocked]
     }
 
     /// Settles until Fabric's store reads `user`'s identity as `accept` takes it.

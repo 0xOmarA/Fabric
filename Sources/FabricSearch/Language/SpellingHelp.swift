@@ -1,0 +1,94 @@
+package import FabricCore
+
+/// The corrected query of a query (SP9): its text with every corrected word replaced, and the words it put in.
+package struct QueryCorrection: Sendable, Hashable {
+    /// The query's text with each corrected word replaced by its correction, every other character as typed.
+    package let text: UserText
+    /// The word each corrected word became, in the order typed (SP7).
+    package let words: [UserText]
+
+    /// A corrected query.
+    package init(text: UserText, words: [UserText]) {
+        self.text = text
+        self.words = words
+    }
+}
+
+/// What the results page offers for a query its spelling help corrected (T4, T5, T9, SP8).
+package enum SpellingOffer: Sendable, Hashable {
+    /// T4: the query as typed found nothing; the corrected query's results are shown under "Showing results for …",
+    /// with the link "Search for “…” instead" that runs the query as typed (T9).
+    case showingResultsFor(UserText)
+    /// T5: the query as typed found one or two messages, shown as typed; "Did you mean …?" runs the corrected query.
+    case didYouMean(UserText)
+}
+
+/// Spelling help over a parsed query (search spec T1 to T9, design SP4, SP5, SP8, SP9): which words it looks at, the
+/// corrected query, and what the page offers.
+///
+/// ```swift
+/// var work = CorrectionWork()
+/// let correction = SpellingCorrector.correct(parsed, with: lexicon, work: &work)  // in FabricSearchEngine
+/// let found = correction.map { count($0.text) } ?? 0
+/// let offer = SpellingHelp.offer(typedFinds: typedFinds, correctedFinds: found, correction: correction)
+/// ```
+package enum SpellingHelp {
+    /// T1, SP4: the shortest typed word spelling help looks at, in letters.
+    package static let shortestTyped = 5
+    /// T1, SP4, SP11: the longest typed word spelling help looks at, in letters; the word list keeps no longer word.
+    package static let longestTyped = 32
+    /// T3, T5, SP5: a query that finds this many messages as typed is never corrected.
+    package static let enoughFound = 3
+    /// T5, SP8: how many times the messages of the query as typed the corrected query must find for "Did you mean".
+    package static let didYouMeanFactor = 3
+
+    /// T1, SP4: whether a folded typed word is one spelling help looks at: 5 to 32 letters, every one a letter outside
+    /// Chinese, Japanese and Korean (so no digit, no compound joiner, no punctuation).
+    package static func isCorrectable(_ folded: String) -> Bool {
+        var letters = 0
+        for scalar in folded.unicodeScalars {
+            guard scalar.properties.isAlphabetic, ScalarClass(scalar) != .cjk else {
+                return false
+            }
+            letters += 1
+        }
+        return (shortestTyped...longestTyped).contains(letters)
+    }
+
+    /// T1, T8, SP4: the words of `query` spelling help looks at, in the order typed. None when the query holds a
+    /// quoted phrase or a filter anywhere, so a careful query is never rewritten under the person; excluded words
+    /// (`-x`) and beginnings (`x*`) are never looked at.
+    package static func correctableWords(in query: ParsedSearchQuery) -> [(index: SearchClauseIndex, word: String)] {
+        var words: [(index: SearchClauseIndex, word: String)] = []
+        for (index, clause) in query.indexedClauses {
+            switch clause.body {
+            case .phrase, .filter:
+                return []
+            case .word(let word):
+                if !clause.excluded, isCorrectable(SearchNormalizer.normalize(word)) {
+                    words.append((index: index, word: word))
+                }
+            case .prefix:
+                continue
+            }
+        }
+        return words
+    }
+
+    /// T3 to T5, T9, SP5, SP8: what the page offers when the query as typed found `typedFinds` messages and the
+    /// corrected query finds `correctedFinds`. Nothing from three messages on, and nothing for a query the person
+    /// chose to search as typed (`asTypedByChoice`, T9's link); "Showing results for" when the query as typed found
+    /// none and the corrected query finds at least one; "Did you mean" when it found one or two and the corrected
+    /// query finds at least three times as many.
+    package static func offer(
+        typedFinds: Int, correctedFinds: Int, correction: QueryCorrection?, asTypedByChoice: Bool = false
+    ) -> SpellingOffer? {
+        guard let correction, typedFinds < enoughFound, !asTypedByChoice else {
+            return nil
+        }
+        if typedFinds == 0 {
+            return correctedFinds >= 1 ? .showingResultsFor(correction.text) : nil
+        }
+        return correctedFinds >= didYouMeanFactor * typedFinds ? .didYouMean(correction.text) : nil
+    }
+}
