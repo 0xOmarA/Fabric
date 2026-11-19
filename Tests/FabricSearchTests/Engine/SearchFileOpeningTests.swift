@@ -226,7 +226,7 @@ struct SearchStoreState: SearchFileStateWriting {
     }
 
     /// One write transaction of the store's writer.
-    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value {
         try await writer.write(.commandImport(TraceID.random()), context: SearchStore.context, body).value
     }
 }

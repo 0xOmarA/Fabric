@@ -92,13 +92,16 @@ struct SearchFileEnginesTests {
             analyzer: SearchAnalyzer(forms: SystemWordForms()), clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
         _ = try await live.recover()
         let move = SearchMove(
-            readers: file.store.readers, writer: SearchFileMoveWriter(live: live, readers: file.handle.file.readers, salt: file.salt.bytes),
+            readers: file.store.readers,
+            writer: SearchFileMoveWriter(live: live, readers: file.handle.file.readers, salt: file.salt, store: SearchStoreState(file.store)),
             me: SearchStore.alice)
         let search = MessageSearchEngines(choice: .searchFile, searchFile: SearchFileEngines(now: { 1_735_689_600_000 })).account(file.parts)
 
         // Act
         let before = await search.answering(.rooms(SearchRooms(single: room)), visible: .everything)
-        while try await move.step(first: [room]) != .finished {}
+        try #require(try await move.step(first: [room]) == .begun(conversations: 1))
+        _ = try await move.step(first: [room])
+        try #require(try await move.step(first: [room]) == .finished)
         let after = await search.answering(.rooms(SearchRooms(single: room)), visible: .everything)
         let outcome = try await search.pager().page(Self.request("pricing", sort: .newest))
         await file.close()

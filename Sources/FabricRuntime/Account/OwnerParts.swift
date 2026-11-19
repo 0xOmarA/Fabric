@@ -487,7 +487,8 @@ struct OwnerParts: Sendable {
         }
         if let searchOwner, let searchFile {
             let work = SearchFileOwnerLoopParts(
-                owner: searchOwner, handle: searchFile, readers: readers, feed: feed,
+                owner: searchOwner, handle: searchFile, readers: readers, storeState: OwnerSearchFileState(writer: writer, time: environment.time),
+                feed: feed,
                 clock: HomeserverReceiveClock(clock: context.homeserverClock),
                 world: OwnerSearchMoveWorld(account: context.key, attention: environment.attention, time: environment.time),
                 activity: environment.time.activity)
@@ -573,7 +574,7 @@ struct PassiveRefreshRequests: RefreshRequesting {
     func requestRefresh(for account: AccountKey) async {}
 }
 
-/// The store side of opening the search file: the owner's writer, under the acquisition job.
+/// The store side of opening the search file and recording its move: the owner's writer, under the acquisition job.
 private struct OwnerSearchFileState: SearchFileStateWriting {
     /// The owner's writer.
     let writer: FencedWriter
@@ -581,7 +582,7 @@ private struct OwnerSearchFileState: SearchFileStateWriting {
     let time: TimeSource
 
     /// One write transaction of the owner's writer.
-    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value {
         try await writer.write(.job(OwnerParts.acquisitionJob, TraceID.random()), context: OwnerParts.plainContext(time), body).value
     }
 }
