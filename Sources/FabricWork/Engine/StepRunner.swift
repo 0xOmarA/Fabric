@@ -315,7 +315,8 @@ struct StepRunner: Sendable {
     }
 
     /// Records a remote response in a guarded transaction; the attempt is complete, so `mustAttemptFirst`
-    /// dependents may run (C31).
+    /// dependents may run (C31). A record that ended the intent (succeeded or failed) lets the kind release what it
+    /// kept outside the store once the transaction committed (`IntentKind.recordedEnd`).
     func record(_ plan: StepPlan, response: ErasedResponse, payload: ErasedPayload) async throws(StoreFailure)
         -> StepCompletion
     {
@@ -325,6 +326,12 @@ struct StepRunner: Sendable {
             let transition = try kind.behaviour.record(step, response, payload, in: &txn)
             try IntentWrites.releaseAttemptDependents(of: loaded.header.id, in: &txn)
             return try IntentWrites.apply(transition, to: loaded, kind: kind, kinds: kinds, in: &txn)
+        }
+        switch applied {
+        case .applied(.settled(.succeeded)), .applied(.settled(.failed)):
+            kind.behaviour.recordedEnd(of: step, payload)
+        case .applied, .superseded:
+            break
         }
         return completion(of: applied)
     }

@@ -135,7 +135,7 @@ struct GeneratedPictureInventoryTests {
         "FabricAppRole/Dock/DockMenuBuilder.swift": [0, 0, 1, 1, 0],
         "FabricAppRole/Window/MainWindowController+Details.swift": [0, 0, 2, 0, 0],
         "FabricAppRole/Window/MainWindowController+PersonProfile.swift": [0, 0, 1, 0, 0],
-        "FabricAppRole/Window/MainWindowController+Shell.swift": [0, 0, 2, 1, 0],
+        "FabricAppRole/Window/MainWindowController+Shell.swift": [0, 0, 2, 2, 0],
         "FabricAppRole/Window/MentionsListViewController.swift": [1, 0, 1, 0, 0],
         "FabricPresentation/Threads/ThreadRepliers.swift": [0, 0, 0, 0, 1],
         "FabricPresentation/Timeline/TimelineSource.swift": [0, 0, 0, 0, 3],

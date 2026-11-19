@@ -137,7 +137,7 @@ extension MainWindowController {
                     message: L10n.serverAdminLockQuestion(name: person), detail: L10n.serverAdminLockDetail(name: person),
                     confirmTitle: L10n.serverAdminLockConfirm(), destructive: true)
             }
-        session.ui.confirm(question, on: window) { [weak self, weak sheet, weak session] answer in
+        session.ui.confirm(question, on: detailsQuestionWindow) { [weak self, weak sheet, weak session] answer in
             guard let sheet else {
                 return
             }

@@ -30,6 +30,14 @@ package final class FindStepTarget: NSObject, NSMenuItemValidation {
         return FindStepTarget(controller)
     }
 
+    /// The window whose results page Find Next and Find Previous step while Fabric has no key and no main window (an
+    /// assistive application choosing the item while Fabric was never brought forward, the real window's check of
+    /// 2026-11-19): the one window with the page open; none when no window or several have it.
+    package static func steppingWindow(among windows: [NSWindow], from sender: Any?) -> NSWindow? {
+        let open = windows.filter { window in (window.windowController as? MainWindowController)?.findStep(of: sender) != nil }
+        return open.count == 1 ? open.first : nil
+    }
+
     /// Steps the results page the way `sender`'s action says.
     @objc package func performTextFinderAction(_ sender: Any?) {
         guard let controller, let step = controller.findStep(of: sender) else {
