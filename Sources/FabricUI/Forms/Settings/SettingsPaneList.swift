@@ -117,6 +117,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     private var accounts: [SettingsAccount] = []
     /// The badges the rows show.
     private var badges = SettingsBadges.none
+    /// Each account's photo, once it arrived (the account's own `avatar_url`, drawn at the row's 20 pt): its row draws
+    /// it; an account without one draws its generated picture (the owner's R6, 2026-11-17).
+    private var photos: [AccountKey: CGImage] = [:]
     /// Whether a model change is waiting for the next layout.
     private var stale = true
     /// The window's key state: the window controller reports it as the window becomes and resigns key; a window not on
@@ -176,6 +179,36 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         table.pressAddAccount = { [weak self] in self?.addAccount() }
         scroll.documentView = table
         view = scroll
+    }
+
+    /// Draws `next` as the accounts' photos: each account row whose photo changed is drawn again, keeping the selection;
+    /// an account left out draws its generated picture.
+    package func showPhotos(_ next: [AccountKey: CGImage]) {
+        let changed = Set(next.keys).union(photos.keys).filter { next[$0] !== photos[$0] }
+        guard !changed.isEmpty else {
+            return
+        }
+        photos = next
+        let indexes = IndexSet(rows.indices.filter { index in
+            if case .account(let key) = rows[index] { changed.contains(key) } else { false }
+        })
+        guard !indexes.isEmpty, isViewLoaded else {
+            return
+        }
+        reloading = true
+        table.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
+        reloading = false
+    }
+
+    /// What the account row of `account` draws as its picture now, read from the row's own view (tests): nil when the
+    /// list holds no row of it.
+    package func drawnPicture(of account: AccountKey) -> AvatarContent? {
+        guard let row = rows.firstIndex(of: .account(account)),
+            let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true) as? SettingsAccountCell
+        else {
+            return nil
+        }
+        return cell.picture
     }
 
     /// Applies the model's accounts, badges and chosen row before each layout.
@@ -267,7 +300,8 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
                 return nil
             }
             let name = SettingsCopy.name(of: account)
-            return SettingsAccountCell(account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name })
+            return SettingsAccountCell(
+                account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name }, photo: photos[key])
         case .accountsUnreadable:
             return SettingsNoteCell(text: SettingsCopy.accountsUnreadable)
         case .unendedSession(let user):
@@ -955,13 +989,13 @@ final class SettingsAccountCell: SettingsRowCell {
     private let detailText: String?
 
     /// A row for `account`, whose user ID follows its name when `sharesName` (another listed account has its display
-    /// name).
-    init(account: SettingsAccount, sharesName: Bool) {
+    /// name), drawing `photo`, the account's own photo, or its generated picture while it has none.
+    init(account: SettingsAccount, sharesName: Bool, photo: CGImage? = nil) {
         self.account = account
         let named = SettingsCopy.name(of: account) != account.userId.rawValue
         detailText = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
         super.init(frame: .zero)
-        avatar.show(.defaultAvatar(userID: account.userId))
+        avatar.show(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: account.userId))
         title.lineBreakMode = named ? .byTruncatingTail : .byTruncatingMiddle
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
         detail.maximumNumberOfLines = 1
@@ -974,6 +1008,11 @@ final class SettingsAccountCell: SettingsRowCell {
     /// Cells are never decoded from archives.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// What the avatar draws: the account's photo, or its generated picture.
+    var picture: AvatarContent {
+        avatar.content
     }
 
     /// The least width the user ID keeps beside a long name.
