@@ -4,15 +4,14 @@ internal import FabricSearch
 internal import FabricSearchEngine
 internal import FabricStore
 internal import FabricSync
-internal import Foundation
 internal import Synchronization
 
 /// Query-time mention evidence. It reads the account's current ledger and event store without changing the search file.
 final class WiredMentions: SearchMentionMatching {
     /// The signed-in user.
     let account: UserId
-    /// The retained highlight IDs, as an SQL JSON set.
-    let highlightIDs: String
+    /// The bounded highlight IDs the Mentions tab can still show.
+    let highlightIDs: Set<String>
     /// The first key in the ledger's oldest millisecond. If the ledger is empty, only evicted events may fall back.
     let olderThan: Int64
     /// Whether even a held event may fall back when it predates a full ledger.
@@ -26,11 +25,7 @@ final class WiredMentions: SearchMentionMatching {
         let history = try NotificationHistory.searchHighlights(in: snapshot)
         ledgerIsFull = history.full
         olderThan = history.oldest.map { min(max(0, $0), SearchDocKey.timestampLimit) << 16 } ?? .max
-        do {
-            highlightIDs = String(decoding: try JSONEncoder().encode(history.eventIDs.map(\.rawValue)), as: UTF8.self)
-        } catch {
-            throw .corrupt
-        }
+        highlightIDs = Set(history.eventIDs.map(\.rawValue))
     }
 
     /// Checks a retained event through the Mentions tab's classifier, then applies the older rule only for eligible bodies.
