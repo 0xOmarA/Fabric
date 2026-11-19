@@ -267,6 +267,7 @@ struct OwnerParts: Sendable {
                 }
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
                 if case .member = profile {
+                    try SecretRequests.retireBackupRequest(in: &txn)
                     try backupReads.request(in: &txn)
                 }
             }
@@ -465,6 +466,9 @@ struct OwnerParts: Sendable {
                     BackupFetchRetriesLoop(
                         retries: BackupFetchRetries(creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time))
                 })
+            let backupSecret = BackupSecretAcquisition(
+                own: own, creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time)
+            loops.append(Self.supervised(supervisor) { BackupSecretAcquisitionLoop(acquisition: backupSecret) })
             let keyRequests = context.access.keyRequests
             let homeserver = context.homeserverClock
             loops.append(
