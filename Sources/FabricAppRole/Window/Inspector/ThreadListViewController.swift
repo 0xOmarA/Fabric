@@ -61,9 +61,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// The table.
     package let table = ThreadsTabTable()
     /// The line shown while the room has no thread.
-    /// [C38]'s text-only state, "No Threads" over "Replies in threads appear here.", once a read found no thread; none
-    /// while the first read runs, so the tab never says the room has no threads before it knows.
-    package private(set) var emptyState: TextStateView?
+    /// The empty state as Slack's `threads/040` (C38, C54): 🧵 over "Replies in threads you follow appear here.", once a
+    /// read found no thread; none while the first read runs, so the tab never says the room has no threads before it
+    /// knows.
+    package private(set) var emptyState: EmojiStateView?
     /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
     package private(set) var model: ThreadListModel?
     /// The threads the table shows.
@@ -119,6 +120,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Called after every update the table applied, before any text is prepared again (tests read every update's frame).
     package var didApply: () -> Void = {}
 
+    /// Opens the thread of the first root in the panel with the second event in view (a click on a card's message).
+    package var openThreadAt: (EventId, EventId) -> Void = { _, _ in }
+    /// Goes to a message in the conversation: the Messages tab at it, flashed (a click on a card message's time).
+    package var goToMessage: (EventId) -> Void = { _ in }
     /// Copies a thread root's permalink (the card menu's Copy Link), as the message menu's Copy Link does.
     package var copyLink: (EventId) -> Void = { _ in }
 
@@ -162,6 +167,15 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
         table.unreadSpans = { [weak self] in
             self?.unreadSpans ?? []
+        }
+        table.messageAt = { [weak self] index in
+            guard let self, rows.indices.contains(index), let item = rows[index].item, item.id != .readMarker else {
+                return nil
+            }
+            return rows[index].id
+        }
+        table.onRowClick = { [weak self] index in
+            self?.openThread(fromRow: index)
         }
         table.keyMove = { [weak self] move in
             self?.key(move) ?? false
@@ -344,6 +358,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         keepingReadingPlace(target) {
             let wasEmpty = rows.isEmpty
             rows = target
+            services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
             if let width = layoutWidth {
                 for row in target where heights[row.id] == nil || plan.updates.contains(where: { target.indices.contains($0) && target[$0].id == row.id }) {
                     heights[row.id] = height(of: row, width: width)
@@ -363,7 +378,6 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         statistics.updates += 1
         didApply()
         prepareText()
-        services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
     }
 
     /// Runs `change` with the first row in view held at its place: its distance from the visible top is the same after.
@@ -536,7 +550,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                     }
                 },
                 summary: { [weak self] in self?.summary(of: root) },
-                view: { [weak self] in self?.openThread(root) },
+                // VoiceOver's press on the card's top opens the thread once its call is answered (row B49).
+                view: { [weak self] in
+                    TimelineMessageElement.afterAnswering { self?.openThread(root) }
+                },
                 actions: { [weak self] in self?.cardActions(of: root) },
                 head: head(of: row.part))
         }
@@ -609,6 +626,23 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         open(root)
     }
 
+    /// Opens the thread of the message row at `index` in the panel with that message in view; false for any other row
+    /// (a card's head, top, "more" line, reply box, bottom, the New line).
+    @discardableResult
+    package func openThread(fromRow index: Int) -> Bool {
+        guard rows.indices.contains(index), let item = rows[index].item, item.id != .readMarker else {
+            return false
+        }
+        let root = rows[index].id.root
+        let event = item.shownEvent ?? root
+        // A click or VoiceOver's press: the thread opens on the next turn, after an assistive call that asked for it has
+        // been answered (an opening during the call reads as a failed action, AXError -25200; row B49).
+        TimelineMessageElement.afterAnswering { [weak self] in
+            self?.openThreadAt(root, event)
+        }
+        return true
+    }
+
     /// Opens the thread of the card holding the row at `index` (VoiceOver's press on a card row).
     package func openThread(at index: Int) {
         guard rows.indices.contains(index) else {
@@ -627,7 +661,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             emptyState = nil
             return
         }
-        let state = TextStateView(title: L10n.threadsTabEmpty(), body: L10n.threadsTabEmptyBody(), appearance: DesignAppearance(view.effectiveAppearance))
+        let state = EmojiStateView(emoji: L10n.threadsTabEmptyEmoji(), line: L10n.threadsTabEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance))
         state.frame = view.bounds
         view.addSubview(state)
         emptyState = state
@@ -717,6 +751,27 @@ extension ThreadListViewController: TimelineRowHandling {
 
     /// Accessibility focus moves nothing.
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
+
+    /// One click on a card's message (its root or a reply, outside a link, a pill, a picture, a button or a selection
+    /// drag), or VoiceOver's press on it, opens the thread in the thread panel with that message in view (the owner's
+    /// report of 2026-11-18: the tab must take him to the message and its thread). Opening reads the thread as View thread
+    /// does; the arrow keys and the pointer passing over read nothing.
+    package func messageClicked(_ row: TimelineRowView) -> Bool {
+        openThread(fromRow: table.row(for: row))
+    }
+
+    /// A card's message times are links, as Slack's are.
+    package var timesAreLinks: Bool {
+        true
+    }
+
+    /// A click on a message's time goes to the message in the conversation: the Messages tab at it, flashed.
+    package func timeClicked(of item: TimelineItem) {
+        guard let event = item.shownEvent else {
+            return
+        }
+        goToMessage(event)
+    }
 
     /// The replies bar opens the thread card of the card the row is in.
     package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {
@@ -909,6 +964,39 @@ package final class ThreadsTabTable: NSTableView {
     package override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))
         return cardMenu(row) ?? super.menu(for: event)
+    }
+
+    /// The message under a pointer at a row index, identified across table updates.
+    var messageAt: (Int) -> ThreadsTabRowKey? = { _ in nil }
+    /// Opens the message at the row of a completed click.
+    var onRowClick: (Int) -> Void = { _ in }
+    /// The message and the window position where a press began.
+    private var pressedMessage: (id: ThreadsTabRowKey, point: NSPoint)?
+
+    /// Tracks message padding on the ordinary mouse event path. Other rows retain the table's own behavior.
+    package override func mouseDown(with event: NSEvent) {
+        let point = event.locationInWindow
+        let index = row(at: convert(point, from: nil))
+        guard event.clickCount == 1, !event.modifierFlags.contains(.control), let id = messageAt(index) else {
+            pressedMessage = nil
+            super.mouseDown(with: event)
+            return
+        }
+        pressedMessage = (id, point)
+    }
+
+    /// Opens the pressed message only when the release is still on the same row and within the click slop.
+    package override func mouseUp(with event: NSEvent) {
+        guard let pressed = pressedMessage else {
+            super.mouseUp(with: event)
+            return
+        }
+        pressedMessage = nil
+        let point = event.locationInWindow
+        let index = row(at: convert(point, from: nil))
+        if messageAt(index) == pressed.id, abs(point.x - pressed.point.x) < 3, abs(point.y - pressed.point.y) < 3 {
+            onRowClick(index)
+        }
     }
 
     /// Return opens the selected row's thread, ⌥↓ and ⌥↑ move between cards; every other key as the table handles it.

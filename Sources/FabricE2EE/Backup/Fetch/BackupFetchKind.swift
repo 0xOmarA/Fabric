@@ -193,14 +193,29 @@ package struct BackupFetches: Sendable {
     /// `backupCopyUnusable`, which nothing asks again for that version. Returns whether a fetch started now.
     @discardableResult
     package func ensureOnce(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let version = try unasked(session, in: txn) else {
+            return false
+        }
+        try txn.execute(AskedInsert.insert, Parameters(session.rawValue, version), effect: .bookkeeping)
+        return try ensure(session, room: room, in: &txn)
+    }
+
+    /// Whether `ensureOnce` would start a fetch of `session` now, writing nothing (the bound on fetched history's asks,
+    /// `HistoryKeyRequests`, queues only what would be asked).
+    func wouldStart(_ session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        try unasked(session, in: txn) != nil
+    }
+
+    /// The current backup version's ID when a fetch of `session` may start against it: a key that opens it is held, the
+    /// backup is not turned off, and no fetch of the session was started against it before.
+    private func unasked(_ session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> String? {
         let state = try BackupStateStore.current(in: txn)
         guard creator.registers(BackupFetchKind.self), let version = state.known, state.preference != .disabled,
             try BackupKeys.openingKey(for: version, in: txn) != nil, try txn.query(AskedProbe.probe, Parameters(session.rawValue, version.version.rawValue)).first == nil
         else {
-            return false
+            return nil
         }
-        try txn.execute(AskedInsert.insert, Parameters(session.rawValue, version.version.rawValue), effect: .bookkeeping)
-        return try ensure(session, room: room, in: &txn)
+        return version.version.rawValue
     }
 
     /// The idempotency key of the fetch of `session`: one live fetch per session.

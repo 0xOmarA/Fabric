@@ -48,6 +48,20 @@ package struct IntentBoundMark: Sendable, Equatable {
         IntentBoundMark(since: reading.wall, waited: .zero, machine: reading.machine, read: reading.wall)
     }
 
+    /// The act's instant on the mark of an act an older or another build wrote (U-A-1): unknown, the epoch.
+    package static let unknownAct = ServerInstant(milliseconds: 0)
+
+    /// The mark of an act an older or another build wrote, imported at `reading`, `waited` already: its act's moment is
+    /// unknown (`unknownAct`), which its row reads as "written in an older version of Fabric".
+    package static func writtenInOlderVersion(at reading: BoundReading, waited: Duration) -> IntentBoundMark {
+        IntentBoundMark(since: unknownAct, waited: waited, machine: reading.machine, read: reading.wall)
+    }
+
+    /// Whether an older or another build wrote the act.
+    package var isWrittenInOlderVersion: Bool {
+        since == Self.unknownAct
+    }
+
     /// The longest time with the Mac off (or Fabric not running) the wall clock may count across a restart: a forward
     /// move of the wall clock longer than this, or any backward move, counts nothing.
     package static let longestTimeOff: Duration = .seconds(7 * 24 * 3_600)
@@ -198,7 +212,7 @@ enum IntentBound {
 
 /// What happens to a bounded intent still unsent when its bound passed (`IntentKind.connectivityBound`).
 package enum ConnectivityBound: Sendable, Hashable {
-    /// The person's act: held for them (`ParkReason.noConnection`) once it waited this long, on the wall clock from the
+    /// The person's act: held for them (`ParkReason.noConnection`) once it waited this long, on the bound's clock from the
     /// act, while no connection was known to work; an intent whose hour passed while the connection worked (it waited
     /// behind a held one, a slow server) goes in order instead.
     case hold(after: Duration)
@@ -211,6 +225,11 @@ package enum ConnectivityBound: Sendable, Hashable {
         switch self {
         case .hold(let length), .drop(let length): length
         }
+    }
+
+    /// Whether it is a `drop` bound.
+    package var isDrop: Bool {
+        if case .drop = self { true } else { false }
     }
 }
 
@@ -272,8 +291,11 @@ package struct IntentWallClock: Sendable {
 /// try IntentWallTime.$reading.withValue(wallClock.reading()) { try handler.handle(...) }
 /// ```
 package enum IntentWallTime {
-    /// The bound clock's reading of the current import, `nil` outside one.
+    /// The bound clock's reading of the current import, `nil` outside one: the act's own moment when its command carries
+    /// this build's stamp, else the import's.
     @TaskLocal package static var reading: BoundReading?
+    /// Whether the command imported now was written by an older or another build (`InboxStamp`, U-A-1).
+    @TaskLocal package static var writtenInOlderVersion = false
 }
 
 /// One row of `intent_bound`.

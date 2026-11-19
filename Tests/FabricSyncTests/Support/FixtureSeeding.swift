@@ -29,7 +29,7 @@ enum FixtureSeeding {
             InboxCommand(
                 id: FixtureContent.commandID, kind: InboxCommandKind("fixture.send"), payloadVersion: try PayloadVersion(1),
                 lane: .serial("room:!alpha:fixture.example"), envelope: Array("{\"body\":\"fixture\"}".utf8), origin: .app,
-                trace: try TraceID(bytes: Array(repeating: 7, count: 16))))
+                trace: try TraceID(bytes: Array(repeating: 7, count: 16)), stamp: FixtureContent.inboxStamp))
     }
 
     /// Interns the sample rooms, users and events in order.

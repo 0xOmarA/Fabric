@@ -8,7 +8,8 @@ import Testing
 /// A message whose deletion the Mac holds never counts toward unread or toward mentions (DC 11.2; the owner's report
 /// of counts that reading does not clear): whether the deletion came in the batch that brought the message, before it
 /// in that batch, or in a later sync, and whether the message is in the conversation or a reply in a thread the account
-/// follows. Only Alice's other message counts.
+/// follows. Only Alice's other message counts: in the room's total in the conversation, and in its thread alone in a
+/// followed thread, whose plain replies count in no total (R18, Slack's rule).
 @Suite(.scratchDirectory)
 struct UnreadDeletedMessageTests {
     /// The room.
@@ -86,7 +87,13 @@ struct UnreadDeletedMessageTests {
         }
 
         // Assert
-        #expect(counts.total.unread == .exact(1))
+        switch place {
+        case .conversation:
+            #expect(counts.total.unread == .exact(1))
+        case .followedThread:
+            #expect(counts.total.unread == .exact(0))
+            #expect(counts.threads.values.map(\.unread) == [.exact(1)], "\(counts.threads)")
+        }
         #expect(counts.total.highlight == .exact(0))
         #expect(try await fixture.auditMatches(Self.room))
     }

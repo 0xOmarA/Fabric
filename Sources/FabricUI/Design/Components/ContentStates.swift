@@ -76,7 +76,7 @@ func statePushButton(_ action: StateAction, size: NSControl.ControlSize, appeara
     return button
 }
 
-/// The card text state of C38 ("No Conversation Selected", "No Threads", search's "No Results"): centred in the space it
+/// The card text state of C38 ("No Conversation Selected", search's "No Results"): centred in the space it
 /// replaces, the title in 17 pt Bold `metaText`, 8 pt, the body in 13/18 pt `metaText` (two lines, 360 pt wide at
 /// most), 16 pt, at most two small push buttons side by side. Text only: no symbol, no illustration.
 package final class TextStateView: NSView {
@@ -147,6 +147,62 @@ package final class TextStateView: NSView {
                 x += button.frame.width + 8
             }
         }
+    }
+}
+
+/// The card state of C38 that follows a Slack reference with an emoji (the Threads tab's empty state, `threads/040`):
+/// centred in the space it replaces, one emoji at 28 pt, 12 pt, one line in 17 pt Bold `metaText` (two lines, 360 pt
+/// wide at most). No button. The emoji is decoration: VoiceOver reads the line alone.
+package final class EmojiStateView: NSView {
+    /// The emoji, hidden from accessibility.
+    package let emojiLabel: NSTextField
+    /// The line.
+    package let lineLabel: NSTextField
+
+    /// A state of `emoji` over `line`.
+    package init(emoji: String, line: String, appearance: DesignAppearance) {
+        let emojiField = NSTextField(labelWithString: emoji)
+        emojiField.font = FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard)
+        emojiField.alignment = .center
+        emojiField.hideFromVoiceOver(because: .readByItsCard)
+        emojiLabel = emojiField
+        lineLabel = stateLabel(line, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 2)
+        super.init(frame: CGRect(x: 0, y: 0, width: 480, height: 200))
+        addSubview(emojiLabel)
+        addSubview(lineLabel)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(line)
+    }
+
+    /// States are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The emoji's size.
+    package static let emojiSize: CGFloat = 28
+    /// The space between the emoji and the line.
+    package static let gap: CGFloat = 12
+
+    /// Centres the emoji and the line in the bounds.
+    override package func layout() {
+        super.layout()
+        let width = min(TextStateView.maximumWidth, bounds.width - 32)
+        let fits = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let emoji = emojiLabel.sizeThatFits(fits)
+        let line = lineLabel.sizeThatFits(fits)
+        let total = emoji.height.rounded(.up) + Self.gap + line.height.rounded(.up)
+        let x = ((bounds.width - width) / 2).rounded()
+        var y = ((bounds.height - total) / 2).rounded()
+        emojiLabel.frame = CGRect(x: x, y: y, width: width, height: emoji.height.rounded(.up))
+        y += emoji.height.rounded(.up) + Self.gap
+        lineLabel.frame = CGRect(x: x, y: y, width: width, height: line.height.rounded(.up))
     }
 }
 

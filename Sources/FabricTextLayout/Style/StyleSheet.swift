@@ -12,16 +12,17 @@
 package struct StyleSheet: Sendable, Hashable {
     /// The size of body text; headings, code and large emoji scale from it.
     package let textSize: TextSize
+    /// The inline code point size at this body size.
+    let inlineCodePointSize: Double
     /// Light or dark: decides the colours baked into the lines (links).
     package let appearance: Appearance
-    /// The colours baked into link and mention text. The app passes its colour roles' (`link`, `mentionOtherText`), so
-    /// a link in a message is the blue of every other link; `TextInks.standard(for:)` holds the same values for a sheet
-    /// built without them.
+    /// The colours baked into link, mention and inline code text. The app passes the values of its design roles.
     package let inks: TextInks
 
-    /// A sheet of `textSize` and `appearance`, with `inks`, or the appearance's standard inks.
-    package init(textSize: TextSize, appearance: Appearance, inks: TextInks? = nil) {
+    /// A sheet with optional transcript inks and inline code size.
+    package init(textSize: TextSize, appearance: Appearance, inks: TextInks? = nil, inlineCodePointSize: Double? = nil) {
         self.textSize = textSize
+        self.inlineCodePointSize = inlineCodePointSize ?? textSize.points
         self.appearance = appearance
         self.inks = inks ?? .standard(for: appearance)
     }
@@ -31,21 +32,24 @@ package struct StyleSheet: Sendable, Hashable {
 
     /// The identity of everything in this sheet that changes a layout result, for cache keys.
     package var revision: StyleRevision {
-        StyleRevision(textSize: textSize, appearance: appearance, inks: inks)
+        StyleRevision(textSize: textSize, inlineCodePointSize: inlineCodePointSize, appearance: appearance, inks: inks)
     }
 }
 
-/// The colours a layout bakes into link and mention text, as sRGB components.
+/// The colours a layout bakes into styled text, as sRGB components.
 package struct TextInks: Sendable, Hashable {
     /// A link's text.
     package let link: InkColour
     /// The text of a pill naming a person, a room or a message.
     package let mention: InkColour
+    /// The appearance's inline code ink, when supplied by the transcript.
+    package let inlineCode: InkColour?
 
     /// Inks from their colours.
-    package init(link: InkColour, mention: InkColour) {
+    package init(link: InkColour, mention: InkColour, inlineCode: InkColour? = nil) {
         self.link = link
         self.mention = mention
+        self.inlineCode = inlineCode
     }
 
     /// The colour roles' values for `appearance` (DESIGN.md 2.6.7, 2.6.9): `link` #1264A3 and #2BA5CE, `mentionOtherText`
@@ -85,6 +89,8 @@ package struct InkColour: Sendable, Hashable {
 package struct StyleRevision: Sendable, Hashable {
     /// The sheet's text size.
     let textSize: TextSize
+    /// The inline code point size.
+    let inlineCodePointSize: Double
     /// The sheet's appearance.
     let appearance: Appearance
     /// The sheet's inks.
