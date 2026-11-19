@@ -954,7 +954,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
-| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-10-28 (was: the sidebar field). |
+| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-11-19 (the suggestions panel is 3.6.8.2's: quick filters, recent searches, filters, people and message previews, 3.6.2; was: recent conversations and photos). Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
@@ -1378,7 +1378,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `fileNameAbove` | 2 | yes | above the file name over media | [C40] |
 | `mediaAbove` | 4 | yes | above media | [C40] |
 | `blockAbove` | 6 | yes | above code blocks and link previews | [C40] |
-| `repliesAbove` | 6 | yes | above the replies bar (`threads/017`) | [C40] |
+| `repliesAbove` | 6 | yes | above the replies bar's content (`threads/017`). The hover edge extends 3 pt into this gap. | [C40], [C53] |
 | `reactionsAbove` | 5 | yes | above the reaction row | [C40] |
 | `reactionGap` | 4 | yes | between reaction pills, across and between wrapped rows | [C49]; [SM35] |
 | `reactionPadding` | 8 | yes | inside a reaction pill, each side; emoji to count 4 | [C49] |
@@ -1606,9 +1606,9 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `rowTintBar` | 3 | the leading bar of the mention-of-you, open-thread-root and jump-flash tints | [C40] |
 | `codeCopyButton` | 24 | a code block's copy cell | [C41] |
 | `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
-| `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
+| `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); hovered, its outline starts 6 before the text column, reaches the column's end or 520, and stands 3 above and below the content (30 high) | [C53]; [SM39] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
-| `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
+| `dateDivider` | 41; inline pill 24; sticky pill 24 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
 | `hoverBar` | 40; cells 32 wide; separators 1 × 16 | | [C51]; [SM36] |
 | `jumpPill` | 28 | 12 pt symbol, 13 pt label, 12 pt padding | [C62] |
@@ -1911,8 +1911,8 @@ A row shows one fill and one bar, in C40's order: jump flash, open thread root, 
 | `jumpFlashTint` [T], `jumpFlashBar` [T] | #F6ECF9; bar #8C3D98 | white 6%, renders #282B2E; bar #8A8D91 | #EEDCF3; bar #6E2079 | white 9%; bar #B0B3B7 | card | body L 14.98 m, D 9.40; meta D 6.21; bar on the tint L 5.65, D 4.27, L IC 7.53, D IC 6.19 | C40, C43, C64; D52 |
 | `pinnedTint`, `pinnedGlyph` [Design] | #FCFAEF; glyph #946510 | #E28F20 8%, renders #2A2621; glyph #E8A23A | #FAF3DA; glyph #7A5300 | #E28F20 12%; glyph #F0B04C | card | meta L 6.18, D 6.55; glyph 3:1: L 4.86, D 6.91, L IC 6.17, D IC 7.33 | C40 |
 
-The flash fades over 1 s to its resting tint, which is the role at 35 percent of its opacity, and stays until the next
-selection (C40). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
+The flash lasts 1 s and then leaves nothing: the row returns to its ordinary fill, no tint stays (C40; owner,
+2026-11-17, after a highlight in another client that never stopped). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
 the last plum mark in the content column [J1], [J2]. In light it keeps its lilac: there the frame and the list pane are
 aubergine, and the flash is one of the two theme marks a card may carry (principle 13). Pinned rows follow Slack's warm pinned
 row (CR17).
@@ -2420,6 +2420,8 @@ with other light values. A theme a person makes needs no build of Fabric: it is 
 | `aBroughtInThemeAppliesInLightAndDarkAndLeavesIncreaseContrastFabricsOwn`, `increaseContrastSaysFabricShowsItsOwnColoursAndTheThemeComesBack` (new) | 2.7.6's applied theme: the file's colours in light and dark, Aubergine's under Increase Contrast and for every role left out, the field flat without glows, the list pane opaque, the content roles named as not applied; the pane's Increase Contrast line in both directions | W14.1 unit tests |
 | `aThemeIsKeptOnlyOnceItPassesAndARefusedFileIsNamedByLine`, `exportWritesTheSameFileAndRemoveAndAubergineAreOneClickAway`, `aRefusedFileChangesNothing` (new) | the import sheet: a refused file named by line and nothing kept or drawn; the nearest colour per pair, nothing kept until every pair passes; Export writes the same file; Remove and Aubergine | W14.1 unit tests; app role |
 | `themesAndTheChoiceSurviveReopeningAndRemoval`, `aFileFromBeforeThemesGainsTheModuleAndKeepsItsSelection`, `aChosenThemeIsKeptOnThisMacAndDrawnAgainAfterARelaunch` (new) | the themes module of `ui.sqlite`, its upgrade from a file without it, and a relaunch that draws the chosen theme again | app role |
+| `everyContentRoleAThemeSetsReachesTheDrawing`, `meadowPassesItsChecksAndSetsTheCardsColours` (new) | every content role a theme sets reaches `FabricColor` in light and dark, Fabric's own under Increase Contrast and where left out; a role drawn as "none" draws once a theme gives it a colour; the second example theme passes its check | W14.1 unit tests |
+| `twoMadeUpThemesDrawTheWholeWindow` (new) | the main window with a conversation open under Harbour and Meadow (`docs/design/themes/*.example.json`), light and dark, beside Aubergine: every shown view keeps its frame, the field takes each theme's hue, Meadow's card is its own colour | `design` (shard `themes`) |
 | `aChosenThemeRedrawsEveryOpenWindowInPlace` (new) | with Design Review and Settings open, choosing a theme keeps every window open at its frame and every view at its frame; the field takes the theme's colour in light and dark; Increase Contrast draws Aubergine's high-contrast window pixel for pixel (but for the band's search field and the selected row, which an offscreen render cannot draw high-contrast) and turning it off brings the theme back; Aubergine chosen again draws Aubergine's window pixel for pixel | `design` (shard `themes`) |
 | `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `darkThemeMarksNoBrighterThanSlack` (new), `ThemeDriftCheck` | 2.6.13 | W14.1 unit tests; every render |
 | `textPairsMeetContrast` | 2.6.12, for every value of every role, an "on `listSelected`" value against the pill; `listFocusRing` against `listPane` and `listHover`, and as `listSelectedText` against `listSelected`, at 3:1 in all four appearances; `inputError` at 4.5:1 on the card, `rowHover` and the sheet; `callControlOnGlyph` on `callControlOn` at 3:1 | W14.1 unit tests; 3.32.5's `focusRingsMeetThreeToOne` on renders |
@@ -2468,12 +2470,15 @@ of text; its current one is two colours chosen in Settings); the format is Fabri
 - Where themes live. In the app's own data on this Mac (`ui.sqlite`), not an account's: a theme paints the window, which
   every account shares. Settings > Appearance lists them with Remove and Export, which writes the same file back.
   Aubergine is the default; a theme the person brought in is the only other kind (3.24.9).
-- The running theme. One theme value for the process (`RunningTheme`), which every [T] role reads as it resolves and
-  the field reads as it draws; choosing a theme replaces it and redraws every view of every open window in place, as a
-  change of appearance does, so nothing closes, moves or resizes. A brought-in theme applies in light and dark; under
-  Increase Contrast every role keeps Fabric's own value. Its `field` and `fieldEnd` replace the field's gradient (flat
-  in `field` alone) without Aubergine's glows, and `listPane` makes the list pane one opaque fill. The content roles a
-  file sets are accepted and named in Appearance as not applied yet.
+- The running theme. One theme value for the process (`RunningTheme`), which every role reads as it resolves (the [T]
+  roles from the record, the content roles from its `content`, else their own definitions) and the field reads as it
+  draws; choosing a theme replaces it and redraws every view of every open window in place, as a change of appearance
+  does, so nothing closes, moves or resizes. A brought-in theme applies in light and dark; under Increase Contrast
+  every role keeps Fabric's own value. Its `field` and `fieldEnd` replace the field's gradient (flat in `field` alone)
+  without Aubergine's glows, and `listPane` makes the list pane one opaque fill. Every content role a file may set is
+  drawn (`everyContentRoleAThemeSetsReachesTheDrawing`) but `link` and `mentionOtherText`: the transcript bakes those
+  two into its lines once per text size and appearance (`TextInks.roles`), so a theme switch or Increase Contrast would
+  not reach them. A file that sets them is accepted, and Appearance names them as not applied.
 
 ### 2.8 Symbols
 
@@ -2669,7 +2674,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Join bar and the other replacement bars: invite, preview, knock, held room, upgraded room, guest, no permission, trust pause | [C60], 3.15 | the composer's shape, size and slot; push buttons and at most one caption inside | the composer's container holding buttons instead of a field | the bar's one forward action as [C60] names it (Join, Accept, Rejoin, Send Request, Go to New Room), `primaryGreen`; none on a bar without one | REC §11.7 |
 | Hover bar [C51] | react, reply in thread, forward, reply, the message menu [C65] (3.8.5) | 40 pt bar with 6 pt corners and a 1 pt `hairline` edge, 32 pt cells, at the hovered row's top trailing corner (3.8); one per card | `NSGlassEffectView` bar (`effectIsInteractive = true`) in the bar's own view, which floats over the rows and names the card's floating-controls host (`fabric.design.floating-controls`), borderless buttons, the separators and the 1 pt edge in its `contentView`, so they draw over the glass | none. The three recent emoji are the one place colour sits on glass: they are the reactions themselves | REC §10, §15 |
 | Jump pills [C62]: "↑ 27 new messages", "↓ 3 new messages" or "↓ Jump to latest", "@ 2" | the New line above, the live end below, unseen highlights (3.8) | 28 pt capsules, 8 pt apart, centred 8 pt under the header's edge; one container, `spacing = 0` | `NSGlassEffectView` capsules, each with a transparent full-size button (W14.1's `NewMessagesCapsule` pattern) | none | REC §5.2, `messages/008` |
-| Sticky date pill [C45], floating | the date menu of Jump to Date (3.8.6), only where it is offered | 26 pt capsule. Glass only while it floats during a scroll and only where it opens the date menu. At rest, and wherever Jump to Date is not offered (a server without v1.6, a guest), it is [C45]'s content pill | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
+| Sticky date pill [C45], floating | the date menu of Jump to Date (3.8.6), only where it is offered | 24 pt capsule. Glass only while it floats during a scroll and only where it opens the date menu. At rest, and wherever Jump to Date is not offered (a server without v1.6, a guest), it is [C45]'s content pill | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | "Unread mentions" capsule | highlights scrolled out of view in the list | 28 pt capsule at the bottom of the list pane, above the health lines; present only while such rows are out of view | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | Call window controls and the title capsule over video | 3.25 | one container of clear glass; `mediaDim` behind it while the video is bright; region `call-controls` | `NSGlassEffectView.style = .clear` | End: `systemRed`, `tintProminence = .primary` | GLASS §3 [g077, g078] |
 | Audio call window controls | a call with no negotiated video (3.25.4) | the call control 44 pt circles and the 84 x 44 pt End capsule, regular glass, one container, `spacing = 0`, region `call-audio-controls` | as the video window's controls with `NSGlassEffectView.style = .regular` | End: `systemRed`, `tintProminence = .primary` | `huddles/031`, `huddles/032` |
@@ -3139,7 +3144,7 @@ For readers of citations to revision 2's 2.9:
 | `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
-| `jumpFlash` | 1 s | a message reached from search, a link or a quote fades from the jump flash tint to its resting tint, which stays until the next selection |
+| `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
 | `datePillLinger` | 1.5 s | the sticky date pill stays this long after scrolling stops, then fades over `quick` |
 | `newLineLinger` | 1 s | after the New line has scrolled above the visible rows, it waits this long, then fades over `quick` |
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
@@ -4447,11 +4452,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   Alice" (EI 1.30, [C46]'s shared-history line).
 - Blocks, in this order, inside the text column: the quote [C52]; the body
   [C41]; the file name and the media, file or card [C42]; the code block
-  [C41]; the link preview [C42]; the poll [C44]; the replies bar [C53]; the
-  reactions [C49]; on a failed message, the failure line [C48]. Spacing
+  [C41]; the link preview [C42]; the poll [C44]; the reactions [C49]; the
+  replies bar [C53]; on a failed message, the failure line [C48]. Spacing
   above each: 2 pt above the file name, 4 pt above media, 6 pt above a code
-  block and a link preview, 4 pt above the replies bar, 5 pt above the
-  reactions. Nothing sits under a sent or read message (D11).
+  block and a link preview, 5 pt above the reactions, and 6 pt above the
+  replies bar's content. Nothing sits under a sent or read message (D11).
 - Hover. The row takes `rowHover` across the full card width and the hover
   bar [C51] materialises. Hover never changes a row's height: the bar
   floats, the gutter time uses the gutter, the Add Reaction pill appears in
@@ -4475,7 +4480,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   | State | Fill and bar | When |
   |-------|--------------|------|
   | Open thread root | `threadRootTint`, `threadRootBar` | its thread is open in the thread card [C54] |
-  | Jump flash | `jumpFlashTint` fading over 1 s to a faint tint that stays until the next selection; `jumpFlashBar` | the row was reached by a jump: a search result [C64], a quote [C52], a permalink or a notification (focus, [S8.6]) |
+  | Jump flash | `jumpFlashTint` with `jumpFlashBar` for 1 s, then nothing: the row's ordinary fill, no tint stays; a second landing flashes again, and a click, a scroll or a key during the second neither ends nor keeps it | the row was reached by a jump: a search result [C64], a quote [C52], a link in a message or from another app, a thread reply in the thread card, Mentions, Pins or a notification (focus, [S8.6]) |
   | Pinned | `pinnedTint`, no bar; a 12 pt `pinnedLabel` line ("Pinned by Ava Chen") above the name row after a 10 pt `pin.fill` in `pinnedGlyph` | the event is in `m.room.pinned_events` |
 
   When several hold, the row shows one fill and one bar in this order: jump
@@ -4563,7 +4568,18 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   Clicking a person pill opens the profile card [S13]; a room pill opens the
   room or its preview [S15]. A pill reads the person's or room's name as this
   Mac knows it, else its identifier, never the text the sender wrapped the link
-  in. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
+  in. For a person in a shown row of whom the Mac holds nothing in that room,
+  the app asks the account's own homeserver once for their member state there
+  (never a profile) and the pill takes the name in place, without moving the
+  line. A link to a message is a pill too, reading "Message in" and its
+  conversation's name (its address when no name is known); when its sender wrote
+  words of their own over it, the words stay as ordinary link text that opens
+  the message, and the pill follows them, so the true target is always on
+  screen and opening asks nothing (owner's decision, 2026-11-18,
+  `MentionShape`). The row's label reads both: "the first message, Message in
+  Big Room". A bare address (no words, or the address of the same message) is
+  the pill alone. `@room` is drawn as a pill but is no link: the arrow, nothing
+  to press.
 - The pointer over a link, a person pill or a room pill is the pointing hand,
   as Slack's, and the arrow over the rest of the text; the hand shows only
   where a click would reach the link (the rule of the hover, [C51]), so never
@@ -4716,6 +4732,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   previews draw at 88 percent so white backgrounds do not glare; people's
   photos and sent images draw as they are. Click or Space opens the media
   viewer [C71] at this item, paging through the conversation's pictures.
+- A video tile keeps its play circle and any declared duration while it waits
+  and when no picture can be shown. It uses the sender's thumbnail first,
+  including an encrypted thumbnail. Without a usable thumbnail, Fabric makes
+  a poster from the original when its declared size is at most 25 MB.
+  Visible rows request media first. The poster stays in the decoded memory
+  cache, and the decrypted scratch file is deleted after frame extraction.
+  A video without a picture shows its declared file size when available.
 - What an image's box shows (owner's report of 2026-11-16: pictures came
   late, never, or as an empty box). Never nothing, and never a change of the
   row's height:
@@ -5087,7 +5110,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   messages". It replaces revision 2's "Unread Messages" caption.
 - Sticky date pill: while the list scrolls, the divider of the day at the
   top of the visible rows floats centred 8 pt under the header's hard edge as
-  a 26 pt glass capsule (`NSGlassEffectView` with a transparent full-size
+  a 24 pt glass capsule (`NSGlassEffectView` with a transparent full-size
   button, regular, in the card's floating-controls view, 2.9) with the same
   label and chevron. It crossfades from
   the content pill as it detaches (`quick`). As Slack's, it floats over its
@@ -5533,7 +5556,14 @@ of the message's More actions menu [C65].
   already gave (`event_annotations.md`, "Avoiding duplicate annotations");
   while a redaction is on its way the pill shows unselected, and clicking it
   again goes through `toggleReaction`, which never leaves two annotations
-  with one key. Secondary click on a pill opens the reactions popover [C66].
+  with one key. Secondary click on a pill opens the message menu, whose View
+  reactions (after Add reaction…, on a message with reactions) opens the
+  reactions list [C66] from the pills: every reaction with every person who
+  gave it, the earliest first, the user as "You" (owner report R3). VoiceOver
+  reaches the same list as the message's View Reactions action and as each
+  pill's. The list and the card read only what this Mac holds: a person whose
+  name is not known yet shows as their Matrix ID until it arrives, and
+  nothing is asked of the server for a hover or for the list.
 - Gating. Two facts decide what the pills and every add path offer, read
   from the room's `RoomCapabilities` (DC 9.7, with the room version's power
   rules, so a room-version-12 creator counts above every level), the room's
@@ -5541,11 +5571,11 @@ of the message's More actions menu [C65].
   membership (`RoomFacts.ownMembership`):
   - adding a reaction needs the account joined and its power at least the
     level of the event type that goes on the wire (from `events`, or else
-    `events_default`, 0 when absent; `RoomCapabilities.send`). In a room
-    that is not encrypted that type is `m.reaction`. In an encrypted room
-    Fabric encrypts reactions (EI 1.17), so the server checks only
-    `m.room.encrypted`, and adding follows that level; the room's
-    `m.reaction` level has no effect there. This is the rule [C60] uses for
+    `events_default`, 0 when absent; `RoomCapabilities.send`). That type is
+    `m.reaction` in every room: Fabric sends a reaction bare, in clear,
+    also in an encrypted room (DC 9.4's first named exception, the owner's
+    report R19), so adding follows the `m.reaction` level everywhere and the
+    `m.room.encrypted` level has no effect on it. This is the rule [C60] uses for
     the composer, so adding and the field never disagree. In an upgraded room
     (an `m.room.tombstone` with a `replacement_room`) adding is denied for
     every power level ([S8.5]'s upgraded-room rule, CR-W14-20);
@@ -5576,10 +5606,8 @@ of the message's More actions menu [C65].
   - A held conversation [S4] (membership not `join`: left on this Mac,
     removed or banned, the owner's 2026-10-22 decision) has no adding and no
     taking back: every pill is display.
-  - While an answer is not yet known (`RoomCapabilities` unknown, or the
-    encryption `unknown` while the `m.reaction` and `m.room.encrypted`
-    levels give different answers; when both agree, that answer decides at
-    once), the add paths and the pills are disabled, a temporary state. The
+  - While an answer is not yet known (`RoomCapabilities` unknown), the add
+    paths and the pills are disabled, a temporary state. The
     facts are read again each time the row is drawn or a menu opens.
 - Refused removal: when the server refuses the redaction of a reaction (for
   example `M_FORBIDDEN` after the levels changed), the redaction is
@@ -5634,9 +5662,8 @@ of the message's More actions menu [C65].
   `refusedReactionRemovalRestoresTheBadge`; `removeReactionIsAVoiceOverAction`;
   `selectedReactionIsNotAControlWithoutTheRedactionLevel`;
   `ownReactionsStayRemovableWithoutTheReactionLevel`;
-  `paletteAbsentBelowTheReactionLevel` (now: no add paths, both kinds of
-  room: the `m.reaction` level unencrypted, the `m.room.encrypted` level
-  encrypted); `actionItemsDisabledWhileLevelsAreUnknown`;
+  `paletteAbsentBelowTheReactionLevel` (now: no add paths below the
+  `m.reaction` level, in every kind of room; `aReactionReadsTheReactionLevelInEveryRoom`); `actionItemsDisabledWhileLevelsAreUnknown`;
   `guestRedactionFollowsTheAdvertisedVersion`;
   `threadsEditsAndReactionsNeedNoAdvertisedVersion` (section 4.3's W14.6
   row); `whoReactedTooltipNamesTheReactors`; render of own, others',
@@ -6028,8 +6055,8 @@ of the message's More actions menu [C65].
  [B][M][D] 4 replies  Last reply today at 9:12 AM   View thread › hovered
 ```
 
-- Under a thread root (an event with `m.thread` children), 4 pt below the
-  last block before it: a 26 pt line. Up to three 20 pt repliers (radius 5,
+- Under a thread root (an event with `m.thread` children), the 24 pt content line starts 6 pt below the preceding
+  block. Up to three 24 pt repliers (radius 5,
   4 pt apart, most recent first), 8 pt, the count in 13 pt Bold `link`
   ("4 replies", "1 reply"), 8 pt, "Last reply today at 9:12 AM" in 13 pt
   `metaText` (`lastReply`; the day words of [C45]: "today", "yesterday", the weekday,
@@ -6046,13 +6073,13 @@ of the message's More actions menu [C65].
   line keeps its height. Replies in a thread the person does not follow show
   nothing new and count nowhere; those in a followed thread count on the
   conversation's row until a Threads place outside the conversation exists.
-- The whole line is one button (`threads/017`, `threads/021`). Hovered (only
-  where a click would reach it, so not where the next message's hover bar
-  rises over its lower part, and not once a scroll moved it from under a
-  still pointer) or keyboard-focused, it takes a `cardBackground` fill with a 1 pt `hairline`
-  edge, radius 6, extended to the text column's end or 520 pt, whichever is
-  less, and "View thread" with `chevron.right` in 12 pt `metaText` at its
-  trailing end.
+- The whole line is one button (`threads/017`, `threads/021`). Hover shows a `cardBackground` fill with a
+  one-pixel `hairline` edge and a 6 pt radius wherever a click reaches the button. The outline starts 6 pt before
+  the content and extends 3 pt above and below it, for a height of 30 pt. It reaches the text column's end with a
+  maximum width of 520 pt. The avatars, count and last-reply text stay in place, and the row keeps its height.
+  "View thread" is vertically centred in 12 pt `metaText`. Its 10 pt chevron follows the label by 4 pt and
+  sits 6 pt in from the trailing edge. The outline and label placement mirror in right-to-left layouts, where
+  the chevron points left.
 - Unread: when the thread has replies the user has not read (threaded
   receipts [C48]), the count turns Bold `labelColor` and a 6 pt `accent` dot
   follows it.
@@ -6259,7 +6286,15 @@ of the message's More actions menu [C65].
   thread card (320 to 520 pt) therefore uses two rows below 480 pt.
 - Field: ES's `ComposerTextView` in a borderless `NSScrollView`, 14/21
   (`composerText`), with every rule of ES 1.8.6 (IME, ES C103) and the
-  Markdown shortcuts of ES 1.7.7 unchanged.
+  Markdown shortcuts of ES 1.7.7 unchanged; a block marker typed at the
+  start of an empty list item or quote line (the new-line key continues
+  them) changes its kind as on a plain line. Blocks are drawn as sent
+  (3.11.8, "Blocks as drawn"). Spelling follows the app's one choice
+  (Settings › Messages & Media › Typing, 3.24.7, and Edit › Spelling and
+  Grammar): automatic correction and text replacement together, the red
+  underline and the grammar marks each on their own; smart quotes and
+  dashes are always off and their Edit › Substitutions items unavailable
+  in a box.
 - Placeholder (D4; 3.11.5 is the table), in `placeholder` (the vibrant
   `secondaryLabelColor`, legible on glass at 4.5:1, because this is where the
   "(not encrypted)" fact shows every time the user types):
@@ -6312,7 +6347,9 @@ of the message's More actions menu [C65].
 - Keyboard: Return or the swapped key sends as set; ⇧Return and ⌥Return
   insert a line break; Escape closes an open panel, then cancels the reply
   row [C56]; Up in an empty field edits the card's last own message in place
-  [C61]; the Format menu's keys format; ⌃⌘Space shows the Character Viewer.
+  [C61]; the Format menu's keys format, Slack's (3.11.12: ⌘B, ⌘I, ⌘U, ⇧⌘X, ⇧⌘U, ⇧⌘7, ⇧⌘8, ⇧⌘9, ⇧⌘C,
+  ⌥⇧⌘C), on a selection or as the typing state, each toggling off again; lists continue and quotes and code blocks
+  are left by keyboard as 3.11.12's table says; ⌃⌘Space shows the Character Viewer.
   The text context menu is `NSTextView`'s with a palette row of Bold, Italic,
   Underline and Strikethrough at the top (an `NSMenu` of `.palette`
   presentation, each item the formatting row's action on the selection,
@@ -7442,6 +7479,8 @@ Additions of CR-W14-22:
   never drawn as a token.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
+- Since 2026-11-19 the app draws 3.6.8.2's suggestions panel (3.6.2); the panel described next is today's, drawn only in
+  a test composition that does not turn the new one on, until it is removed.
 - Suggestions panel (`search/005`, `search/006`): 2.9.1 layer 4's menu-style panel, a
   borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
   field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
@@ -7465,8 +7504,10 @@ Additions of CR-W14-22:
     [C64]; then "Conversations", up to eight matches from DC's local index
     with the matched characters on `searchMatchFill` (the quick switcher). In
     a scoped search only the query row shows.
-- Escape clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened (3.6.6).
+- Escape: with 3.6.8.2's panel, the first Escape closes the panel and keeps
+  the text; a second clears the field, closes the results and restores the
+  content area as it was before search opened (3.6.8.6). Today's panel clears
+  at once (3.6.6).
 - VoiceOver: the panel is a list with section headings; its result count is
   announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
@@ -7619,7 +7660,8 @@ Additions of CR-W14-22:
   until the card closes). ↑ ↓ move, → opens a
   submenu (Seen by) beside its row, Return chooses, Escape, a click outside
   or a scroll close it. Words are Slack's sentence case: Edit message;
-  Add reaction…, Reply in thread, Reply, Forward message…; Copy link, Copy
+  Add reaction…, View reactions (where the message has reactions), Reply in
+  thread, Reply, Forward message…; Copy link, Copy
   message; Pin to conversation; View source; Delete message….
 - Every other menu is a system `NSMenu`; the system draws the glass, Fabric
   sets no background. Items 13.5 pt on 26 pt rows with the accent highlight, key
@@ -8607,10 +8649,16 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   draws nothing for a huddle; the header's call button and the docked call
   bar show the call (3.25). Check: [S25]'s `toolbarDrawsNothingWhileACallTicks`.
 - Back and Forward walk the window's navigation history: conversations,
-  threads opened in the right card, search results and the Mentions view.
-  History is kept per account; switching accounts adds no entry [S19].
+  messages landed on (a link, also one inside the conversation already shown,
+  a search result, a notification), threads opened in the right card, search
+  results and the Mentions view. History is kept per account; switching
+  accounts adds no entry [S19]. An entry keeps where the person was reading
+  when the window moved on: Back returns to that row at the same offset (or
+  to the newest message when the view followed it); Forward to a message
+  landed on lands on it again with its flash [C40].
   Check: `backAndForwardWalkTheHistory` (⌘[ and ⌘] and the capsule over a
-  sequence of conversation, thread, search and Mentions destinations).
+  sequence of conversation, thread, search and Mentions destinations);
+  `backReturnsToTheRowBeingReadAtItsOffsetAndForwardLandsOnTheLinkAgain`.
 
 #### 3.3.3 Split view and cards
 
@@ -9743,16 +9791,14 @@ subspaces, one holding a third; a room in two subspaces);
   and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
-  [C34 Sidebar row] (Slack's DMs list, `people/001`), by
-  their latest activity, the most recent first, as Slack's DMs list is
-  (sidebar/009: 5:41 PM, 4:45 PM, 11:12 AM, Yesterday, Tuesday, Apr 24),
-  whatever section the Home list puts them in, so a favourite or Low
-  Priority conversation sorts by its time like any other; equal times keep
-  the room list order; invitations to direct conversations first; the server
-  notices room at the top while unread; held direct rows as [S4] says. The
-  order is over the rows the list has read, as the Home list's name order
-  is (3.4.3): past the first page a favourite or Low Priority conversation
-  joins in its place as the list reads on.
+  [C34 Sidebar row] (Slack's DMs list, `people/001`). The list dates each row
+  by the event its preview shows, newest first across pages, with room ID
+  breaking ties. Dates show the time today, the weekday in the past six days,
+  and day and month for older dates, with the year for dates before this year.
+  Rooms without a dated preview follow, by creation or own membership date.
+  The date stays visible when the name needs to truncate. An unnamed one-to-one
+  DM keeps the other person's last known name and picture after they leave.
+  The Home list section does not affect the order.
 - Empty: "No Direct Messages" with an outlined New Message button; with
   Unread on and none unread, "No Unread Direct Messages".
 
@@ -10026,7 +10072,21 @@ draws it.
 
 #### 3.6.2 Suggestions
 
-The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
+Since 2026-11-19 the app draws the owner's order's panel, 3.6.8.2 (`SearchPanelView`; `InterfaceParts.searchPanel` is
+on in the app): the quick filters, recent searches, filters, conversations, people, message previews, values after a
+colon, the one-line notices and the key hints. The field's text is read at the caret by the query language
+(`SearchPanelQueryReader`, part F's parser), the one the results page runs, so what the panel offers is what the page
+runs. People are the ones this Mac knows at once, then the people of the account's own homeserver (its user directory,
+asked once typing rests for 300 ms, never for each letter, never by a guest), each with their picture. While typing, a
+row that stays keeps its view and its place and is drawn again only when what it shows changed (the owner's report of
+2026-11-18: the panel flickered with every letter). Recent searches are kept in memory per account and go at once when
+the account signs out (V4; kept across launches once their store step lands). Checks:
+`typingLetterByLetterKeepsTheRowsThatStay`, `typingANameListsTheHomeserversPeopleWithTheirPictures`,
+`signingOutLeavesNoRecentSearchInTheWindow`, `theAppsWindowDrivesTheNewPanelAndATestCompositionDoesNot`,
+`theQueryLanguagesReaderReadsAsThePageRuns`, and 3.6.8.2's.
+
+The rest of this section is today's panel (`SearchSuggestionsView`), drawn only in a test composition that does not
+turn the new one on, until it is removed. The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
 child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
 560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
 layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
@@ -10059,7 +10119,9 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
      name or of its address's local part, or, for one with neither, of its members' names (the account's own
      excepted). Never by its topic, a member of a named conversation, or a server's name in an
      address: one typed letter offers only conversations whose shown name has a word beginning with it. Recomputed on
-     each keystroke off the main actor, with the matched word beginnings in `searchMatchFill`. This replaces ES's quick switcher, as in
+     each keystroke off the main actor, with the matched word beginnings in `searchMatchFill`; a conversation offered
+     by its address, nothing in its name matching, shows that address after the name in `metaText`, its local part's
+     match marked (`SearchMarking.conversationName`, every conversation row alike). This replaces ES's quick switcher, as in
      revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears
      the field.
   The first row is selected when the text changes. In a scoped search (Find in Conversation) only the query row shows.
@@ -10319,6 +10381,10 @@ it supersedes, and updates `SetAStates` in the same change (the render matrix, `
 then this part's tables are headed "Coverage" and "Situation", not "State", so the render matrix does not read them as
 states of a drawn surface. Where this part names "3.6.8.x", it means its own subsections.
 
+3.6.8.2, the suggestions panel, is drawn since 2026-11-19: it is the app's panel (`InterfaceParts.searchPanel`), and 3.6.2
+and C63 point to it. Its subsection stays here, where the code cites it; it has no state table, so the render matrix's
+Set A is unchanged. The rest of this part is still being built.
+
 
 References: `search/006`, `search/008`, `search/009`, `search/010`, `search/013`, `search/016`, `search/020`,
 `search/021`, `search/022`, `search/023`, `search/024`, `search/029`, `search/030`, `search/031`, `search/034`, `search/035`,
@@ -10405,13 +10471,13 @@ The panel's states, top to bottom:
 
 - **Focused, empty (S2).**
   1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
-     "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me", "Has a Link", "In a Thread",
+     "In This Conversation" (only while a conversation is open), "From Me", "Has a Link", "In a Thread",
      then a 30 pt square "More" chip (`plus`). Each chip is DESIGN C64's filter chip (3.6.8.3) at 30 pt: a 13 pt symbol
-     (`number`, `person.fill`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
-     (`in:#design-review`, `from:me`, `mentions:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
+     (`number`, `person.fill`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
+     (`in:#design-review`, `from:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
      "More" shows the filter list (below) in the panel. Slack: chips 30 pt, radius 6, 1 pt outline, glyph and words
-     "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred). Fabric
-     says "Mentions Me" because `mentions:me` is what it means (Q, 2.3).
+     "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred).
+     Fabric offers Mentions Me once search can find the same mentions as the Mentions view.
   2. "Recent Searches" (O6, V4): up to five rows, newest first: `clock` 13 pt, 10 pt, the query in 13.5 pt with its
      modifier clauses token-drawn as in the field. The header has "Clear" trailing (12 pt Semibold `link`), which
      removes them all. The selected row shows a trailing `xmark` (12 pt, the row's ink) that removes that one search.
@@ -10559,10 +10625,12 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      shows "…" until it is. Messages is chosen when the results open; the choice lasts while the results are open.
      There is no "All" kind (no current capture shows one). Slack: the chooser is the row's first chip, "Messages ⌄"
      with its product mark (`search/022`, inferred); Fabric draws the kind's own symbol.
-  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
-     ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions" sections of 26 pt rows with a checkbox,
-     an 18 pt avatar or glyph and the name; checking a row applies at once and the popover stays open; several checked
-     are ORed (Q5). Chosen, the chip reads "From Ava Chen", "From 2 People", "In #design-review" and its chevron stays.
+  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 270 pt wide: a 32 pt search field 16 pt
+     from the top and 20 pt from the sides ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions"
+     headers on the checkboxes' column and 30 pt rows with a checkbox at 24 pt, a 20 pt avatar or glyph at 47 pt and the
+     name in 13.5 pt at 74 pt (`search/038` and `search/036` measured at about 0.36 px a point, then 0.9); checking a
+     row applies at once and the popover stays open; several checked are ORed (Q5). Chosen, the chip reads "From Ava
+     Chen", "From 2 People", "In #design-review" and its chevron stays.
      Slack's popovers: a search input, "Recent" and "Suggestions", checkbox rows, applied at once (`search/036`,
      `search/038`, documented).
   3. A divider: 1 pt `hairline`, 20 pt tall, 8 pt each side (`search/022`, inferred).
@@ -10574,8 +10642,8 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      | Has a Link | `link` | `has:link` | "Has a link" |
      | In a Thread | `text.bubble` | `is:thread` | "Threads only" |
      | Last 7 Days | `calendar` | `after:` the day before the seventh day back, so today and the six days before it are in (Q12, O2); on 2026-11-16 it writes `after:2026-11-09` | "Last 7 days" |
-     Fabric says "Mentions Me" because `mentions:me` is what it searches; Slack's "Includes me" maps to its `with:`
-     (`search/008`), which in Fabric's words is a filter of More.
+     The results page offers quick toggles only when the answering engine supports them. The search file is the
+     default engine and omits Mentions Me because its index does not cover every mention.
   5. **More ⌄** (`line.3.horizontal.decrease`): a system menu of the remaining filters, each item checkable or opening
      its choice: Date (Any Time, Today, Yesterday, Last 30 Days, This Year, Custom Range… with a sheet of two date
      pickers, After and Before, Q12), Has (Link, File, Image, Video, Audio, Poll, Location, Pinned, Reaction; ANDed),
@@ -10852,7 +10920,7 @@ These replace C63 and C64 when the two branches land.
   accent. ↑, ↓, Return, Tab and Escape reach it through the field's
   `doCommand(by:)`.
   - Focused and empty (S2): the quick-filter row (30 pt chips "In This
-    Conversation", "From Me", "Mentions Me", "Has a Link", "In a Thread",
+    Conversation", "From Me", "Has a Link", "In a Thread",
     "More"); "Recent Searches" (up to five, `clock`, "Clear" trailing the
     header, `xmark` on the selected row); "Recent Conversations" (up to six);
     "Recent Photos" with "Show More"; the key-hint footer (28 pt keycaps and
@@ -11064,6 +11132,14 @@ as Slack fills none of its header's buttons (revised 2026-11-10; owner/02, galle
  │ ━━━━━━━━──────────────────────────────────────────────────────────────────────────────────── │ hairline at y 78; 2 pt underline under the selected tab
 ```
 
+- The header never names a conversation other than the one whose messages and message box are shown (revised
+  2026-11-17). When another conversation is shown, its header comes at once, whole: the name, the kind and the person
+  as its list row gives them (no name and no kind while the list does not show it, never the room's ID), with the
+  message box's placeholder. The parts its facts decide (the star, the bell, the facepile, the topic, the chevron and the
+  details button, the seal and the "Not encrypted" badge) come when the facts are read, and nothing not yet read can be
+  pressed. Until then the star's place before the kind and the bell's before Find are held, empty, where the facts will
+  show them, so the title and Find do not move when the parts arrive. Checks: `headerChangesToTheShownConversationAtOnce`,
+  `headerPartsArriveWithoutMovingAnything`.
 - The header is 78 pt: a 44 pt title row, a 34 pt tab row and a 1 pt `hairline` at its foot. It is the conversation
   card's top `NSSplitViewItemAccessoryViewController` with `preferredScrollEdgeEffectStyle = .hard` and
   `automaticallyAppliesContentInsets = false`. Rows that scroll under it are cut cleanly, never ghosted. The thread
@@ -11383,6 +11459,19 @@ has not seen lie above them (a click jumps to the nearest with the jump flash), 
 list scrolled away from the live end (a click is Jump to Latest, ⌘↓). None shows at the live end with nothing unseen.
 Check: `jumpPillsFollowTheScrollState` [C62].
 
+The unread bar (the owner's report R10, Slack's banner over a channel opened with unread messages): while the
+conversation has unread messages, one glass strip of the jump pills' height and glass, 8 pt under the header's edge and
+16 pt from each side, says "12 new messages since 9:14 AM" (the date with the time when the first unread message was
+sent before today, "1000+" at the count's cap) on its leading side and Mark as Read on its trailing side. A click on the
+words scrolls to the New line (the window moves to the first unread message when it does not hold it); Mark as Read
+marks the conversation read as Conversation › Mark as Read does, and so does Escape in the transcript with no message
+chosen. The New line rests just under the bar, which never covers it, and the bar gives way while the list shows the
+top of its history, which it would cover with nothing to scroll out from under it. The line and the bar stay where they were while
+the messages under them are read, and go together, in one update, once nothing is counted unread or Mark as Read is
+pressed; the rows do not move for either. The unread-above pill gives way to the bar; the other pills sit under it.
+Opening a conversation, hovering and an inactive window mark nothing read, and Mark as Read refuses the click that only
+brings the window forward. Checks: `UnreadSinceBarTests`, `UnreadSinceBarSceneTests`.
+
 Row tints ([C40]): the open thread root (3.9), the jump flash (3.8.6) and a pinned message each tint the row's full
 width with their own role and leading bar or line, one at a time in [C40]'s order; hover and
 keyboard selection draw `rowHover` over them. Check: `rowTintPrecedence` [C40].
@@ -11429,7 +11518,7 @@ edit history; [C46] draws the removal row.
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
-| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; in an account without key storage, which has nothing to restore from, "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there." with Import Keys…, and its messages' Why? offers Import Keys… and, on a verified Mac, Set Up Recovery…; never Restore from Recovery Key… without key storage. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
+| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage and the recovery key may bring the backup key. An unverified Mac offers it when secret storage has a backup-key copy under its default key. Entering the recovery key checks the copy against the current backup. Otherwise, "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; in an account without key storage, which has nothing to restore from, "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there." with Import Keys…, and its messages' Why? offers Import Keys… and, on a verified Mac, Set Up Recovery… (each fix opens its own sheet over the main window: Enter Recovery Key…, Import Keys…, Set Up Recovery…; while another form is up the window says "Finish or close the window that is open, then try again." and opens nothing); never Restore from Recovery Key… without key storage. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
@@ -11826,8 +11915,7 @@ the user is in, follows this section's alert, over the old room's live end.
 
 - While it resolves, the transcript keeps its rows (3.0's loading rule: nothing for 150 ms, then skeleton rows). When
   the event is placed, the list scrolls so the message sits in the middle of the visible rows and its row takes the
-  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then the faint tint until the next
-  selection). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
+  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then nothing of it). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
   selection [S6]. A date jump flashes the day divider's pill instead (below). Reduce Motion: the flash without the
   scroll animation.
 - An event in a thread (its `m.relates_to` has `rel_type` `m.thread`): the conversation focuses the thread's root,
@@ -11905,8 +11993,8 @@ Checks: `focusFailureShowsAnAlertAndKeepsTheRows` (from a fault proxy answering 
 injected store failure, a link followed inside a conversation: the rows that showed before are still there, the alert
 has the table's title, text and buttons, and no empty state replaces the transcript; a link from a notification: the
 conversation shows its live end under the alert; renders light and dark); `tryAgainRefocuses`;
-`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashFadesToAFaintTint` (an
-injected clock: full tint and bar for 1 s, then the faint tint without the bar until the next selection);
+`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashEndsCompletely` (an
+injected clock: full tint and bar for 1 s, then the row's ordinary fill, in pixels);
 `jumpToDateSheetRendersItsStates` (render, light and dark: the picker, the resolving spinner, the no-message line and
 a failure); `jumpToDateScrollsToThatDaysFirstMessage` (the divider's pill flashes, no row does);
 `jumpToDateWithNoLaterMessageSaysSo`; `jumpToDateToAnEmptyDayLandsOnTheNextDay` (a day with no messages followed by
@@ -12006,6 +12094,8 @@ Rules that cut across the kinds, in order (the first that applies decides):
    stays folded: it shows nothing today and shows nothing with every kind shown.
 3. Otherwise the line's kind decides, by the conversation's effective choice (3.8.8.3).
 
+Joins, voluntary leaves and profile changes follow their kind for every member, including the account's user.
+
 ##### 3.8.8.2 Never hidden
 
 These lines show whatever is chosen, and no row offers them:
@@ -12015,9 +12105,8 @@ These lines show whatever is chosen, and no row offers them:
 - the conversation being replaced and continued: the tombstone row, the predecessor row ("This conversation continues
   from an earlier room", with its Go to Earlier Room), and the creation row "… created the room" (the top of history,
   which carries that way back);
-- anything that happened to the person themselves: every membership line whose member is the account's user ("You
-  were invited", "Bob removed you", "Bob banned you", "You joined", "You left", your own name or picture), including the
-  held conversation's last row (3.8.1);
+- incoming membership notices about the account, such as an invitation, removal or ban ("You were invited", "Bob
+  removed you", "Bob banned you"), including the held conversation's last row (3.8.1);
 - calls ([C46]'s call rows, silenced and missed calls included);
 - anything with a button the person may need: a deleted thread root keeps its replies bar [C53], so its "This message
   was deleted." row shows; the predecessor's Go to Earlier Room; a failed own message's fixes;
@@ -12071,7 +12160,7 @@ there is no pop-up and the section simply follows Media.
   line "Fabric couldn't save this choice to your account." and Try Again under the row (3.24's
   `failedSettingsWriteRestoresTheRowAndSaysWhy`). The rows are drawn under the Messages & media pane's existing
   sections, after Media (built on `activity-lines-settings`).
-- Encryption, calls and the person's own lines are not offered (3.8.8.2).
+- Encryption, calls and the incoming membership notices in 3.8.8.2 have no controls.
 - A guest account has no account data to keep them in (DC 13.1: a guest edits only room state), so with a guest
   chosen the section is absent and the pane's guest line reads "With a full account you can also choose which activity
   shows in conversations." (3.24's Guests; when every signed-in account is a guest it joins the existing line: "Guest
@@ -12080,6 +12169,9 @@ there is no pop-up and the section simply follows Media.
 - VoiceOver: the section title is a level-2 heading; each row reads its title and help.
 
 ##### 3.8.8.5 Where a conversation holds them (its details)
+
+View › Show Joins and Leaves turns Settings' choice for people joining and leaving; a conversation's own choices are
+made in its Activity sheet.
 
 A conversation's own choices are personal, like its Send read receipts switch, and every member must be able to set
 them. The details' Settings tab (3.13.9, 3.18.1) is absent for a member who cannot change the room's state, and a
@@ -12130,7 +12222,7 @@ sits today and which it replaces, and the profile panel's "This conversation" ca
   joined or held (3.13.17). Every kind can happen in any of them (Matrix lets any room carry each of these events), so
   each kind is offered in each. A space's details have no row (a space has no message list); a preview and an
   invitation have no details. A guest has no row (3.8.8.4's reason).
-- Never offered: encryption, calls, the person's own lines (3.8.8.2).
+- Encryption, calls and the incoming membership notices in 3.8.8.2 have no controls.
 - VoiceOver: the row reads "Activity, Same as Settings, button"; each pop-up reads its kind and its choice ("People
   joining and leaving, Same as Settings, shown").
 
@@ -12176,11 +12268,18 @@ people, and nothing here is sent into a conversation.
   shown item follows), no run broken by a hidden line (a hidden line between two joins does not split them).
 - Nothing is sent differently: the read position the list reports when the person reads to the end, and every read
   receipt, are what they would be with every kind shown (the newest event of the room the person did not send, DC
-  11.5), so another device's and other people's view of what was read does not depend on this choice.
+  11.5), so another device's and other people's view of what was read does not depend on this choice. Not yet built:
+  when the newest events of a conversation are hidden lines, the receipt names the last shown row, not the hidden
+  line after it (the window names that event, `TimelineOutput.newestLeftOutEvent`; the attention facts do not carry
+  it yet). The person's unread count is not affected, since no activity line counts.
 - No unread, no badge, no move: none of these lines counts as unread or bumps a conversation in the list (DC 11.2,
-  10.4: state events, membership and redacted or unsupported events never count, and only the account's own membership
-  is a candidate, which is never hidden), and a hidden kind adds nothing to the sidebar, the Dock badge or the jump
+  10.4: state events, membership and redacted or unsupported events never count as unread, and hidden membership
+  candidates cannot bump the room), and a hidden kind adds nothing to the sidebar, the Dock badge or the jump
   pills. Notifications follow the account's push rules as today; the choice changes no rule.
+- The sidebar's last line is the newest eligible candidate (DC 10.3). It skips hidden joins-and-leaves activity,
+  including the account's own joins and voluntary leaves, and hidden unsupported events. The account's incoming
+  invitation stays eligible. The sidebar follows a choice once the server has stored it. The conversation and its
+  open thread panel follow the choice at once.
 - A stretch of history with no shown line: the list keeps fetching older history until it has a screen of shown rows,
   reaches the start of history, or reaches a gap, within the pagination's bounds, and never shows an empty window.
 - Changing a choice (here or on the other Mac) rebuilds the open lists from what they hold, keeping the row the person
@@ -12785,13 +12884,50 @@ removed" with `trash`). A 24 pt ✕ cell (`xmark`, 12 pt) at 6 pt from the trail
 by 1 x 16 pt hairlines: Bold `bold`, Italic `italic`, Underline `underline`, Strikethrough `strikethrough` │ Add Link…
 `link` │ Bulleted List `list.bullet`, Numbered List `list.number` │ Quote `text.quote` │ Inline Code
 `chevron.left.forwardslash.chevron.right`, Code Block `curlybraces.square`. These are exactly the Format menu's items (3.29),
-grouped as Slack groups them, with the menu's key equivalents in their tooltips ("Bold ⌘B", "Add Link… ⌘K",
-"Inline Code ⌥⌘K"). A cell
+grouped as Slack groups them, with the menu's key equivalents, Slack's (3.11.12), in their tooltips ("Bold ⌘B",
+"Add Link… ⇧⌘U", "Numbered List ⇧⌘7", "Inline Code ⇧⌘C", "Code Block ⌥⇧⌘C"). A cell
 whose format covers the selection shows the pressed fill (radius 6). While the field is not first responder the
 glyphs drop to `disabledGlyph`, as Slack greys its toolbar (`composer/018`). No headings cell (headings are a
 Markdown setting, ES 1.7.7) and no spoiler cell (`/spoiler`). Check: `formattingRowMatchesFormatMenu` (the set of
 items and their keys equal the Format menu's; the pressed state follows the selection; each cell applies the same document change
 as its menu item).
+
+**Blocks as drawn** (the owner's report of 2026-11-18: a numbered list showed no numbers). Every format the bar offers
+is drawn in the text as the sent message will look, from the message list's own roles and proportions (C41), and
+none of these marks is a character of the text, so the text is exactly what is sent:
+
+- Bold, italic, underline and strikethrough: the font's weight and slant and the line styles, as typed.
+- Link: the run carries its link and keeps its formatting.
+- Numbered list: "1.", "2.", … in the composer's text colour at the start of a 28 pt step (twice the text size, the
+  message list's `listStep`) before each item, counted from the list's start and counted again whenever an item comes
+  or goes. Bulleted list: a disc, then a white circle one level in, then a small square, the message list's bullets.
+  Items nest under the item before them, one step per level, up to four levels; a nested list is numbered from 1 and
+  carries its own bullet.
+- Quote: a bar in `quoteBar` (a fifth of the text size, at least 2 pt, round-ended) beside all the quote's lines,
+  the text 1.2 text sizes in.
+- Inline code: Monaco in `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners,
+  and the message chip's padding of 3 pt on each side, 2 pt above and 1 pt below. The field reserves room for the
+  chip and its border on every wrapped line and keeps adjacent text and insertion points clear of the border.
+- Code block: Monaco in `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
+  all the block's lines, across the text's whole width whatever the lines' lengths; the code sits 7 pt inside the
+  box's sides (the message list's `codeInset`).
+- The empty line the caret stands on in a block is drawn as that block (an empty next item shows its number, an empty
+  last code line sits in the box), so one look tells which block the caret is in.
+- Sent: the same structure. A numbered list is an `ol` (with `start` when it does not start at 1) and `1. ` items in
+  `body`; a nested list is a list inside the item before it in `formatted_body` and indented under it in `body`; a quote
+  is a `blockquote` and `> ` lines; inline code `code`; a code block `pre` and `code`.
+- VoiceOver: entering a block says it ("Numbered list, item 2 of 3", "Bulleted list, level 2, item 1 of 2",
+  "Quote", "Code block"), leaving one says "Plain text"; nothing is said while the caret stays in one block or while
+  VoiceOver does not run. Each line also carries the text attributes VoiceOver reads a list by (`AXListItemPrefix`,
+  `AXListItemIndex`, `AXListItemLevel`) and a quote's `AXBlockQuoteLevel`.
+- An empty box is always one plain paragraph with no format on: after Select All and Delete, after Backspace to
+  nothing, after a send and after a draft is cleared; the bar then shows nothing pressed. A format turned on in an
+  empty box (a code block from the bar, ⌘B) stays on until something is typed and deleted again.
+
+Checks: `ComposerDrawnAsSentTests` (each format typed or keyed into a box in a window of the test's own; the marks laid
+over the text, the pixels of a render and the text's attributes read against `body` and `formatted_body` from the send
+path; numbers renumbered when an item goes; a restored draft drawn as sent; VoiceOver's sentences);
+`ComposerBlockKeysTests.anEmptiedBoxIsPlain`.
 
 **Attachment chips** (`composer/009`, `020`, `rich-content/063`). Files, audio and anything that is not an image or a
 video: 232 x 60 pt, radius 10, `card` fill with a 1 pt `hairline` edge; [C42]'s file tile for the kind at 32 pt, 12 pt
@@ -12987,9 +13123,15 @@ Keyboard (ES rules 1 to 3 unchanged; while text is marked by an input method no 
 | Escape | closes the autocomplete panel; else removes the reply row; else closes the poll editor (as its ✕); else, in the thread composer, closes the thread card (the card's draft is kept) and returns focus to the conversation's composer |
 | Up in an empty field | edits that card's last own message in place [C61] |
 | ⌘B ⌘I ⌘U ⇧⌘X | Bold, Italic, Underline, Strikethrough |
-| ⌘K, ⌥⌘K | Add Link… [D15], Inline Code |
+| ⇧⌘U | Add Link… (Slack's key; the box takes it while it has the keyboard, 3.29.8) |
+| ⇧⌘7, ⇧⌘8, ⇧⌘9 | Numbered List, Bulleted List, Quote |
+| ⇧⌘C, ⌥⇧⌘C | Inline Code, Code Block |
 | ⌃⌘Space | the system Character Viewer |
-| Tab, ⇧Tab | to the next or previous key view (the + circle, the tools, Send); ⌥Tab inserts a tab character |
+| Tab, ⇧Tab | to the next or previous key view (the + circle, the tools, Send); ⌥Tab inserts a tab character. In a list item they nest it under the item before it and bring it back one level (only where the list can carry it: under an item at least as deep, at most four levels), and otherwise do nothing and keep the keyboard in the box; in a code block Tab inserts a tab |
+| the new-line key (⇧Return or ⌥Return; Return with the setting swapped) | in a list, the next item at the same level, numbered on; on an empty item, out of the list to a plain line (an empty nested item moves out one level first); in a quote, its next line; on its empty last line, out of the quote |
+| Return in a code block | a new code line whatever the setting (⌘Return sends); on the empty last line, out of the block to a plain line; ``` and Return opens a block, a closing ``` and Return ends one |
+| ↓ or → at the very end of a quote or code block | a plain line after it, the caret on it (on the block's empty last line, that line becomes plain) |
+| Backspace at a line's start | an empty list item loses its marker; a quote's first line leaves the quote; an empty code block goes; anywhere else, the text system's deletion |
 | F6 | moves focus between rail, list, conversation, thread card and composer (direction 4.5) |
 
 VoiceOver:
@@ -13128,9 +13270,9 @@ What changed from revision 2:
 | `queued`, `sending` | normal for 2 s, then the pending look | after 2 s "Sending…" | | |
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
-| Held: it waited for a connection for an hour of the Mac's continuous clock since the act, across quits, sleeps and restarts (a clock set by hand, a time correction or a homeserver's clock moves nothing; time with the Mac off counts, taken from the wall clock, when it moved forward by less than a week. Rule, lead's decision 2026-11-16: a clock set forward across a restart by less than a week cannot be told from time off and counts as waited too, because held only asks the person (Send Now or Delete), while the other reading would let something written days ago go out unasked after a long shutdown. A clock set back across a restart takes back only time off, never what the continuous clock proved was waited. Should the kernel ever refuse the boot session (no supported macOS does), every judgement uses this restart rule on the wall clock alone: an hour by the wall clock, a clock set forward by less than a week counted, a clock set back taking back at most the five minutes since the last mark) (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
+| Held: it waited for a connection for an hour of the Mac's continuous clock since the act, across quits, sleeps and restarts (a clock set by hand, a time correction or a homeserver's clock moves nothing; time with the Mac off counts, taken from the wall clock, when it moved forward by less than a week. Rule, lead's decision 2026-11-16: a clock set forward across a restart by less than a week cannot be told from time off and counts as waited too, because held only asks the person (Send Now or Delete), while the other reading would let something written days ago go out unasked after a long shutdown. A clock set back across a restart takes back only time off, never what the continuous clock proved was waited. Should the kernel ever refuse the boot session (no supported macOS does), every judgement uses this restart rule on the wall clock alone: an hour by the wall clock, a clock set forward by less than a week counted, a clock set back taking back at most the five minutes since the last mark) (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act. Whatever became of the pane, the conversation list's top keeps one row per held new conversation, under its header and over the list, the red glyph and "Not sent: a message to Ava Chen" in `failure`, Delete at its trailing end in `link`: pressing the words removes the held creation and opens New Message to the same people with the text back after any draft; Delete drops it. A room the Create Room form made offline with no first message gets the same row, "Not created: the room “Design”" as plain words, then Create Now (creates it once more with a new hour) and Delete. Sign Out's count of unsent messages includes the first message of every new conversation not made yet, waiting, held or failed |
 | Waiting behind a held one: a message, reaction, edit or deletion queued after a held message or a held room act of the room (`behindHeld`) | the pending look after 2 s | "Waiting for the message before it", or "Waiting for the change before it" behind a held room act | | never red; it keeps the room's order and goes once the held one is sent, done or deleted. It is held itself only if its own hour passed while no connection was known to work; an hour that passed while the connection worked (it waited behind the held one) does not hold it |
-| A held room act (audit row 14): an invitation, a removal, a ban, a join, a leave, a room setting, a room document (pins, who may do what), the room's picture or an administration act, made offline and still unsent an hour later (`HeldActs`) | a row of its own at the conversation's end, the account's name row, its text saying what it was ("Invite @ava:example.org", "Change the topic") | (the failure line) | "Not done. There was no connection for over an hour."; inline Try Again, then Delete; "May not be done. …" when a request of it may have reached the server before the connection went; "Not done, and it can't be done any more." with Delete alone once the account is no longer in the room as the act needs | first item "Fabric held this. It's done only if you choose Try Again."; Try Again does it once more with a new hour; Delete removes it and it is never done; Delete is named "Delete" (it is no message). Only acts made in a conversation show here; a room created offline, a profile edit and the profile picture have no line yet |
+| A held room act (audit row 14): an invitation, a removal, a ban, a join, a leave, a room setting, a room document (pins, who may do what), the room's picture or an administration act, made offline and still unsent an hour later (`HeldActs`) | a row of its own at the conversation's end, the account's name row, its text saying what it was ("Invite @ava:example.org", "Change the topic") | (the failure line) | "Not done. There was no connection for over an hour."; inline Try Again, then Delete; "May not be done. …" when a request of it may have reached the server before the connection went; "Not done, and it can't be done any more." with Delete alone once the account is no longer in the room as the act needs | first item "Fabric held this. It's done only if you choose Try Again."; Try Again does it once more with a new hour; Delete removes it and it is never done; Delete is named "Delete" (it is no message). An act still waiting in the room's queue behind a message that was not sent (refused, held or blocked) or a change that was not done shows the same row with "Waiting behind a message that was not sent" (or "…a change that was not done") in grey, no Try Again, and Delete in its menu and VoiceOver actions, which takes it back; the queue keeps the room's order (turning encryption on or narrowing who reads history must land before the next message), so it goes once that one is sent, done or deleted, and the Settings tab shows the room's settings as the server has them meanwhile. Only acts made in a conversation show here; a room created offline shows at the conversation list's top (the row above); a profile edit and the profile picture have no line yet |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
@@ -13515,7 +13657,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   above the foot. The card shows the presence, profile and time zone Fabric already holds and asks the server nothing
   but the photo its member event names, which the media repository fetches as every avatar (MEDIA-05); View Profile
   opens the person page in the profile panel, which asks. On the user's own card Message is absent. Return presses
-  Message where present, else View Profile; Escape closes.
+  Message where present, else View Profile; Escape closes. The display name and Matrix ID can be selected and copied.
 - Checks: `personPageFromTheMemberListHoldsOnlyPersonRows` (kept: clicking Bob in "Design Review"'s Members tab pushes
   his page inside the sheet holding the identity with presence and status, Local Time, Verify, Shared conversations,
   Block and Report… in the overflow and Server Administration where each gate holds, and no notification level,
@@ -14300,7 +14442,7 @@ above, and no shield-family symbol appears at those positions. It fails on any r
 | History shared on invite (`sharedByInviter`, CR-W14-26) | a [C46] row above the first such message; each message's tooltip and VoiceOver label | "Ava Chen shared earlier messages with you"; "Shared with you by Ava Chen" |
 | History visible to new members (`shared`, `world_readable`) in an encrypted room | the details sheet's encryption row and page only [S13] | 3.14.4 |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step [S23], then a badge on Settings' Privacy & Security and one dismissible health line [C36 Health line] | "This Mac isn't verified" with Verify… (3.14.15) |
-| This Mac verified without the key backup's key (`CryptoConfigurationVerdict.backupKeyNotHeld` with recovery set up; the owner's report and the lead's decision of 2026-11-17) | one dismissible health line [C36 Health line], the account's one notice for messages this Mac cannot read yet, never a line per conversation | "Your key backup may have the keys to messages this Mac can't read yet." with Restore from Recovery Key…, which opens Enter Recovery Key… in Privacy & Security. A closed line, and a closed "This Mac isn't verified", stay closed across launches until their state changes (the key came here, the Mac was verified), then show again if it returns |
+| This Mac verified without the key backup's key (`CryptoConfigurationVerdict.backupKeyNotHeld` with recovery set up; the owner's report and the lead's decision of 2026-11-17) | one dismissible health line [C36 Health line], the account's one notice for messages this Mac cannot read yet, never a line per conversation | "Your key backup may have the keys to messages this Mac can't read yet." with Restore from Recovery Key…, which opens Enter Recovery Key… over the main window, as each of these fixes opens its own sheet over the window it was pressed in, never Settings. A closed line, and a closed "This Mac isn't verified", stay closed across launches until their state changes (the key came here, the Mac was verified), then show again if it returns |
 | An open request from another of the user's own devices | a tier-2 health line of that account [S20]; the notification [S27] | 3.14.8 |
 | A notified bridged message (`otherUsersDevice`) | the notification body [S27] | "Unconfirmed sender, via Telegram Bridge" on its own line above the preview, as 3.27 words it; the row's shield popover keeps its own text |
 | Own identity changed | the account status card (tier 3) [S20] | never a notice band |
@@ -14934,14 +15076,33 @@ count is unknown; it has no bell, Find or ⋯.
 
 #### 3.15.4 Room links
 
-Room links (W14.3 routes them, CR-W14-24). A link to a room, by alias or room ID, clicked in a message or opened from
-outside Fabric, opens in the account it was clicked in (an outside link in the account the window shows). It shows the
-conversation at once when the account has joined it, the invite when it holds one, and otherwise this preview with its
-bar and no question: a link without `action` only names the room (`appendices.md`, Matrix URI scheme: "Lack of an
-`action` simply indicates that the URI is identifying a resource"). The preview opens with the link's `via` servers,
-and the bar's Join and Ask to Join use them. This replaces the join question that alias links asked before and that the
-A99 repair (R020) gives room-ID links. Event links keep that repair's path (the join question, then the transcript at
-the event), because only a joined room can show the event.
+Room links (W14.3 routes them, CR-W14-24). A link to a room or a message, by alias or room ID, clicked in a message or
+opened from outside Fabric, asks no server anything before the person agreed: nothing another party can see happens
+because someone opened something (the owner's rule, 2026-11-17). Every signed-in account's store is read first; an alias
+is known when exactly one stored room publishes it (`KnownRoomAddresses`).
+
+- An account in the conversation (joined, invited, or refused) opens it at once, with no question: the conversation,
+  around the linked message when there is one (asked of the account's own server when it is not stored), or the
+  invite. A link clicked in the window opens in the account it was clicked in when that account is in the conversation,
+  else in the only account that is; when several are, a sheet asks "Open this link in which account?", the accounts
+  by user ID in a menu.
+- When none is, a room by ID whose link names a message, or that the account may not preview, asks its join question
+  (the A99 repair's path, R020: the question is the consent, then the transcript at the event). Anything else asks
+  first, naming the server that would be asked: "This link points to a conversation on example.org that you are not
+  in. Look it up?", with Look Up and Cancel, Cancel the default and asking nobody. From outside Fabric with several
+  accounts signed in, the sheet's menu picks the account that looks it up. Look Up resolves an alias and opens this
+  preview with its bar and no further question: a link without `action` only names the room (`appendices.md`, Matrix URI
+  scheme: "Lack of an `action` simply indicates that the URI is identifying a resource"). The preview opens with the
+  link's `via` servers, and the bar's Join and Ask to Join use them.
+- A person link opened from outside Fabric opens the profile at once when an account on this Mac has met the person
+  (a member event of theirs in its store); otherwise "This link points to a person on example.org you haven't met in
+  Fabric. Look them up?" comes first, since the profile is asked of their server.
+- A link opened from outside Fabric says so in its question, "This link was opened from outside Fabric:" with the
+  address as the link gave it, and says what it would do: open the conversation, open a message, or ask to join.
+- One link at a time: a newer link takes down an older link's question or notice, and the older one lands nowhere. A
+  burst of `matrix:` links handed over at once collapses to its newest, the earlier ones dropped unread; links Fabric
+  cannot read are said in one notice with their count ("Fabric can't open 3 links it was given."), and a link that
+  replaces an older link's sheet does not bring the app forward again.
 
 #### 3.15.5 Links that ask to join (`action=join`)
 
@@ -15852,7 +16013,10 @@ from outside Fabric: when the account already has a direct conversation with tha
 `DirectRooms.existing`, joined or invited), that conversation is selected and nothing is created. Otherwise the card
 shows New Message with the person's chip in the To row and the composer focused; the conversation is created only when
 the user sends (the confirmation the spec asks for), and Escape cancels as in 3.17.1. A person link without an action
-keeps opening the person's profile (3.13). W14.9 adds the `Destination` case and W14.3 routes it (their checks are
+keeps opening the person's profile (3.13). From outside Fabric a chat link never acts by itself: an existing
+conversation in exactly one account opens; in several, the account question of 3.15.4; with none, "Start a conversation
+with @name:example.org?" (Start, and Cancel the default) comes before New Message, its menu picking the account when
+several are signed in. W14.9 adds the `Destination` case and W14.3 routes it (their checks are
 listed in CR-W14-19, and W14.10 depends on both); this pane reads the existing-conversation lookup through
 `RoomLinks`, as New Message's body already does. A guest opening a `chat` link gets ES 1.4.7's sheet for starting a
 direct chat.
@@ -16551,15 +16715,22 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   needs one, the sheet explains it and offers "Create Account…" (3.22).
 - Settings > Accounts lists the accounts with + and − and shows the chosen
   account's details [S24].
-- An account signed out of this Mac whose session the server has not ended yet
-  (the sign-out's server step failed at least once and keeps trying, EI 1.11)
-  gets a notice under the account rows, before Add Account…: its user ID over
-  "This Mac is signed out, but the server still lists its session. Fabric keeps
-  trying. You can also remove it from Sessions on another device." in the
-  pane list's note style, never chosen, read by VoiceOver as text, and gone once
-  the session ended. Slack has no counterpart; the notice follows the line that
-  says the accounts cannot be read. Check:
-  `aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice`.
+- An account signed out of this Mac whose session the server has not ended
+  (EI 1.11) gets a notice under the account rows, before Add Account…: its user
+  ID over its sentence in the pane list's note style, with one small push button
+  under it; never chosen, read by VoiceOver as text, its button pressable. While
+  the sign-out's server step keeps trying (it failed at least once): "This Mac
+  is signed out, but the server still lists its session. Fabric keeps trying.
+  You can also remove it from Sessions on another device." with Stop Trying,
+  which destroys the kept tokens at once and turns the notice into the next one.
+  After thirty days, after Stop Trying, or when the sign-out could not even try
+  (its credentials could not be read): "Fabric could not end this Mac's session
+  at the server. Remove it from Sessions on another device." with Dismiss. For an
+  OAuth session this Mac can neither renew nor end: "This Mac's session can't be
+  ended from this Mac. Remove it from Sessions on another device." with Dismiss.
+  Settings opens with no account signed in, so the notice is reachable after the
+  last sign-out. Slack has no counterpart; the notice follows the line that says
+  the accounts cannot be read. Check: `aSignOutNoticeIsDrawnWholeWithItsButton`.
 
 Keyboard: the tile is in the key-view loop; Space or Return opens the menu;
 type-select works in the menu. VoiceOver: the tile reads "Account, Noor
@@ -18604,6 +18775,12 @@ alert.
   Cancel (default), and the UIA sheet follows (MAP §22). The sign-out is sent once: when the server accepted it but
   its `/devices` still lists the device, it is not sent again (the operation ends `notConfirmed`) and the pane says
   "Your server accepted the sign-out but still lists the session. It may take a moment to go; look again later."
+  The time the person spends on the UIA sheet never counts against the sign-out's 60 s. Past them, without an answer
+  from the server, the sign-out goes on: the pane says "Your server hasn't answered yet. Fabric keeps waiting for it."
+  with Stop Sign-Out, never that it "may still go through". Stop gives the operation up in the owner while nothing it
+  sent can have taken effect (waiting behind another account operation), and otherwise answers Cancel to the server's
+  next challenge, so no operation is left at the head of the account-security lane with nobody to answer it; the pane
+  then says "The sign-out was stopped before it reached your server. Nothing was changed."
 - OAuth with an account page: the list, Last seen and Rename… stay as above. With another device selected, its button
   opens `account_management_uri` in the default browser with the first listed of these actions, and carries
   `arrow.up.forward.app` trailing, which says the button leaves Fabric for the server's website:
@@ -18992,6 +19169,11 @@ media pane (`preferences/040`, `preferences/045`).
   Thumbnails always show. Larger pictures, videos and files download when you open them.
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
   ─────────────────────────────────────────────────────────────────────────────────
+  Typing
+  [✓] Correct spelling automatically
+      When this is off, Fabric never replaces a word you typed, and your text replacements from System
+      Settings › Keyboard aren't applied either. Misspelt words are still underlined.
+  ─────────────────────────────────────────────────────────────────────────────────
   Account  [ (AC) Ava Chen        v ]                       two or more accounts only
   Activity in conversations
   Each conversation can be set differently in its details.
@@ -19010,7 +19192,10 @@ media pane (`preferences/040`, `preferences/045`).
   overrides it (3.13.2). Checks: `sendReadReceiptsAlsoControlsTyping`, `sendReadReceiptsOffSendsPrivateReceipts`.
 - Link previews. "Show link previews in unencrypted conversations" (ES 1.5.8's setting "Link previews in unencrypted
   rooms", default on): a checkbox row, help text "Your server fetches a preview of the first link in a message.
-  Encrypted conversations never show previews." `PreviewPolicy` reads it; a room that turned previews off stays off.
+  Encrypted conversations never show previews." `PreviewPolicy` reads it; encrypted conversations never preview,
+  whatever it says (there is no setting for them); a room that turned previews off stays off: its state event
+  `org.matrix.room.preview_urls` (state key `""`) with `disable: true`, which Fabric reads and honours but shows no
+  control to set, since it is not in the specification. Off means no preview is asked for, not only that none is shown.
   Check: `linkPreviewSettingGatesUnencryptedPreviews` (off: no `preview_url` request in an unencrypted room; on: one
   request for the first link; an encrypted room never requests).
 - The guest line of 3.24 replaces Read receipts and Link previews when every signed-in account is a guest; their
@@ -19028,6 +19213,18 @@ media pane (`preferences/040`, `preferences/045`).
   again when you open them.", Clear Media Cache (destructive) and Cancel (default); only that confirmation constructs
   the `DestructiveConsent` the deletion takes (ES 1.5.3, backbone 5.4). Checks: `automaticDownloadLimitAppliesToNewRows`,
   `clearMediaCacheAsksFirst`.
+- Typing (the owner's report of 2026-11-18: no way to turn autocorrect off). "Correct spelling automatically", a
+  checkbox, on by default as the system's own text fields start, with the help text above. It is one choice for every
+  message box of the app (the conversation's, the thread's, an edit in place's), applied at once and kept across
+  launches beside the text size. Off, the text system's automatic correction and its text replacement are both off,
+  since each changes what was typed without being asked. The red underline and the grammar marks change nothing and
+  stay, each with its own item in Edit › Spelling and Grammar (Check Spelling While Typing, Check Grammar With
+  Spelling), which is likewise one choice for every box and kept. Smart quotes and smart dashes are always off in a
+  box (they corrupt code, ES 1.8.6 rule 6), so no switch is offered for them, and Edit › Substitutions shows them
+  unavailable while a box has the keyboard. Edit › Spelling and Grammar › Correct Spelling Automatically and Edit ›
+  Substitutions › Text Replacement show and change this same choice, and the row follows a change made there. Slack
+  keeps its spelling choice in Language & Region; Fabric has no such pane, and Messages & Media is where its typing
+  rows live. Checks: `spellingCorrectionAppliesToEveryBoxAndIsKept` (FabricAppRoleTests), `ComposerSpellingTests`.
 
 #### 3.24.8 Refused by an account restriction
 
@@ -19067,6 +19264,7 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   The colours of the window's frame and conversation list. Bring in a theme as a JSON file.
   Theme  [ Aubergine (default)              v ]
   [ Import Theme… ]  [ Export… ]  [ Remove ]                    Export… and Remove only for a theme brought in
+  [ Copy Schema ]  [ Save Schema… ]                             the theme file's JSON schema, always
   ─────────────────────────────────────────────────────────────────────────────────
   Text size
   Message text in conversations and threads.
@@ -19096,13 +19294,18 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   themes module, never an account's) and a relaunch draws it before the first frame of content. Under the pop-up, for
   a theme brought in, one help line each: while Increase Contrast is on, "Increase Contrast is on, so Fabric is
   showing its own high-contrast colours." (the theme comes back by itself when it is turned off); for a theme with one
-  palette, that the other appearance keeps Aubergine; and the colours this Fabric does not apply from a theme yet
-  ("Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel for one file. A file that fails the format's checks opens a sheet titled "“file” can't be brought
-  in" that lists every problem by its line and changes nothing; a theme whose pairs are under their floor opens a sheet
+  palette, that the other appearance keeps Aubergine; and the colours this Fabric does not apply from a theme
+  (`link` and `mentionOtherText`: "Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel for one file. A file that fails the
+  format's checks opens a sheet titled "“file” can't be brought in" that lists every problem by its line and changes nothing; a theme whose pairs are under their floor opens a sheet
   that lists each pair (its line, ratio and role) with "Use #RRGGBB", the nearest passing colour, and offers Add Theme
   only once every pair passes; the kept theme records each moved colour. A theme that passes is kept and chosen at
   once. Export… writes the chosen theme's file (the same file back, with its adjustments); Remove removes it, and the
-  window goes back to Aubergine. Errors and unverified, the reds, presence, focus rings and warnings are Fabric's own
+  window goes back to Aubergine. Under them, always, Copy Schema and Save Schema… (the owner's request of
+  2026-11-18): both give the theme file's JSON schema, the text `ThemeSchema.document()` generates and
+  `docs/design/themes/fabric-theme-1.schema.json` holds, so a person can write a theme against it. Copy Schema puts it
+  on the pasteboard; Save Schema… asks for a JSON file (offering "fabric-theme-1.schema.json") and writes exactly that
+  text, or says "Fabric couldn't write the schema file there." under the rows; Cancel writes nothing. Checks:
+  `schemaButtonsGiveThePublishedSchema`, `copySchemaUsesTheWindowsPasteboard`. Errors and unverified, the reds, presence, focus rings and warnings are Fabric's own
   under any theme (2.7.6). Checks: 2.7.5's theme rows.
 
 #### 3.24.10 Calls
@@ -19216,6 +19419,10 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   [ ] Show View Source in message menus
       Shows the event a message came from, for troubleshooting.
   ─────────────────────────────────────────────────────────────────────────────────
+  Message search
+  [ Use Earlier Search ]
+  Fabric will use the new search the next time you open it.
+  ─────────────────────────────────────────────────────────────────────────────────
   Logs
   [ Export Logs… ]
   Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people,
@@ -19238,6 +19445,9 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   message came from, for troubleshooting." It adds View Source to the message menu (3.8.5) and the unsupported-message
   row's menu (3.8.3). Check: `viewSourceFollowsTheDeveloperSetting` (the menu item is present exactly while the box is
   checked).
+- Message search defaults to the new search. "Use Earlier Search" saves the earlier choice and changes the button to
+  "Use New Search". The help line names the saved choice and says it applies the next time Fabric opens. The choice
+  applies to every account on this Mac and lives in the app's user defaults.
 - Logs: Export Logs… (also in the Help menu, 3.29), a push button with the help line "Saves the last 24 hours of
   Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not
   contain message text, names, keys or tokens." (On a Mac set to keep private log data, an administrator's export shows
@@ -20499,6 +20709,11 @@ window.
   (`refreshCurrentPreviewItem()`); until then the panel shows its own loading state. A download or decryption that
   fails shows Quick Look's own no-preview state for that item; the reason shows in the row [C42], not in the panel.
 - Open with: Quick Look's button opens the decrypted temporary copy in the file's default application.
+- A fetch that fails before a file is shown, saved (Save…) or copied (Copy) says why in an alert [C68]. When the cause
+  may pass (`mayHelpToRetry`: the network, a server that was not ready), the alert has Try Again, which asks the server
+  again (the kept failure does not answer it) and then does what was asked, saving to the place already chosen; a
+  cause that cannot pass (damaged, too large, cannot decrypt) has OK only. A picture says it in the viewer [C71].
+  Check: `tryAgainAfterAFailedDocumentAsksTheServerAgainAndOpens`.
 - Escape and Space close the panel. Focus returns to the row, tile or file it opened from.
 - Animated images animate in Quick Look (from the media menu) and in the viewer [C71] whatever the transcript's
   autoplay setting, since the user opened them.
@@ -20626,6 +20841,8 @@ an Open button. PN's table with that change:
   the conversation, where the ring mirror shows Decline alone, and sends nothing; Call Back opens the conversation
   and places nothing; neither shows an alert.
 - With two or more accounts, acting on a notification first switches the window to its account (3.19).
+- A message notification offers Reply only where the account may post the reply (the room's power levels allow its
+  messages, or are not known yet); elsewhere it carries Mark as Read alone, in the `placeholder` category.
 - Every action above sends, answers, joins or changes something, so each requires an unlocked Mac (the system's
   authentication-required option): nobody at a locked Mac acts for the account from the lock screen. Dismissing a
   notification needs no unlock. What a locked screen shows of the text follows the system's own preview setting.
@@ -20886,7 +21103,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Fabric | About Fabric \| Settings… ⌘, \| Services › \| Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All \| Quit Fabric ⌘Q |
 | File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link… ⌘O \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
-| Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
+| Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⇧⌘U, Inline Code ⇧⌘C \| Quote ⇧⌘9, Bulleted List ⇧⌘8, Numbered List ⇧⌘7, Code Block ⌥⇧⌘C; each the message box's own action, checked while its format is on at the selection |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
 | Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Add Reaction… ⌘T, Edit Last Message ⌘E \| Add to Favourites, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M \| Move to Low Priority, Tags › \| Copy Link to Conversation \| Start Video Call, Start Voice Call, Share My Screen… \| Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Favourite › \| Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T \| Back ⌘[, Forward ⌘] \| Verify Ava Chen… \| Leave Conversation…, or over a held conversation Forget Conversation… or Remove from List… |
 | Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window, Answer Call ⌃⌘A, Decline Call ⌃⌘X \| Bring All to Front |
@@ -20986,8 +21203,18 @@ Changed from revision 2, each for the reason given:
   once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
   "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
   field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
-  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Check: 3.3's
-  `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`.
+  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Two
+  more ways in reach the same entry: the Service "Open in Fabric" (a link selected in any app, from its Services menu;
+  text or a link dropped on Fabric's Dock icon arrives through it too), which reads only the pasteboard macOS hands it
+  for that request, and a link dragged onto the main window where no view inside takes the drag (the rail, the list,
+  the transcript, the right card; the message box keeps text it is given and the conversation card keeps files), which
+  shows Copy only for a link and takes nothing under a sheet or an in-window modal. Text from the Service that is no
+  link is said on the window ("Fabric can't open this link. …"), and any text longer than 4096 bytes is no link
+  wherever it enters, refused before it is read. With no account signed in, the window says "Sign in to Fabric to
+  open this link." and opens nothing; with the window closed, the link reopens it and lands; before the window is
+  ready the newest link waits and opens after its first frame. Test copies carry no Service (`app_strip_suite_claims`).
+  Check: 3.3's `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`; `LinkServiceTests`,
+  `LinkDropTests`.
 - Format's items act on the focused composer or edit field and are disabled while neither is first responder. They
   are the composer's formatting row, item for item and key for key (3.11.8). Check: 3.11's
   `formattingRowMatchesFormatMenu`.
@@ -21253,14 +21480,21 @@ Keys that are not menu items:
 | Return, Escape, ⌘. | alerts and sheets | the default button; Cancel | 3.30.2, 3.30.3 |
 | Escape | the right card, a popover, the search results | close it and return focus where it came from | 3.3.6, [C66], [S6] |
 
-- One key, one meaning. No `keyDown` handler takes a key a menu owns (ES 1.8.8). While an input method has marked
-  text in the composer, no command runs (C103).
+- One key, one meaning. No `keyDown` handler takes a key a menu owns (ES 1.8.8), with one exception the owner ordered
+  (2026-11-18, Slack's format keys): ⇧⌘U is Slack's Add Link… and also Conversation › Mark as Read or Unread, so the
+  message box takes it while it has the keyboard (`performKeyEquivalent`, before the menu bar), and anywhere else it
+  marks the conversation; both items show it. The Format menu's other keys are Slack's and collide with nothing:
+  ⇧⌘C (no Show Colors in Fabric's Format menu), ⌥⇧⌘C, ⇧⌘7 to ⇧⌘9 (the system's screenshot keys are ⇧⌘3 to ⇧⌘6) and
+  ⇧⌘X; ⌘K and ⌥⌘K, revision 2's Add Link… and Inline Code, are free again. ⌘B, ⌘I and ⌘U are the box's own toggles,
+  not the font manager's (whose `addFontTrait:` left the box unchanged). While an input method has marked text in the
+  composer, no command runs (C103).
 - Window > Minimize has no Minimize All alternate: Hide Alerts holds ⌥⌘M (revision 2's key), and an alternate would
   share it.
 
 Checks: the ES menu test, as CR-W14-6 updated it: key equivalents unique across the menu bar and its alternates, none
-reserved (⌘\`, ⇧⌘\`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, and ⌘M as Minimize only), the text system's standard equivalents
-bound to their standard actions except ⌘F (Search) and ⌘E (Edit Last Message), and every item reachable in the
+reserved (⌘\`, ⇧⌘\`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, and ⌘M as Minimize only), but ⇧⌘U shared by exactly Add Link… and Mark as
+Read or Unread, the text system's standard equivalents bound to their standard actions except ⌘F (Search) and ⌘E (Edit
+Last Message) and ⌘B, ⌘I, ⌘U (the box's toggles), and every item reachable in the
 responder chain; 3.3's `shellKeysReachTheirTargets`; 3.4's `listKeysReachTheirTargets`; 3.11's `escapeClosesInOrder`;
 3.0's `f6CyclesTheFiveRegions`; `f6LeavesAComposingComposerAlone` (F6 and ⇧F6 go to the input method while the
 composer has marked text, C103).
@@ -22263,6 +22497,11 @@ The audit and its helpers, which every package that builds a control uses:
   `hideFromVoiceOver(because:)` (a control that shows) and `hideTreeFromVoiceOver()` (a row's parts that its own label
   reads). `setAccessibilityLabel`, `setAccessibilityRole` and `setAccessibilityElement(false)` called on a control with
   a cell are lint L44 findings. A view that is no control (a row, a card, a group) keeps AppKit's own setters.
+  Custom actions are the exception: an outside client (VoiceOver) asks an element for them through
+  `accessibilityCustomActions()`, a control's through its cell, and never gets a list set on it. So a row, a card or a
+  table answers its actions by overriding that getter, and a control gives itself a cell class whose cell answers them
+  (the room photo's Edit); `setAccessibilityCustomActions(` anywhere, and the getter overridden on a control with no cell
+  class, are lint L44 findings.
 - `VoiceOverGroup`. Controls that share a view with other controls and make one choice (the rail's Views, the header's
   Conversation Views, the search results' tabs, the details' sections) are gathered into a tab group or radio group
   named for what they choose, with no view of its own: the host hands its children through `gather`. A form's radio

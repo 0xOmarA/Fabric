@@ -55,6 +55,8 @@ package enum Signposts {
     package static let agentAccess = make(.agentAccess)
     /// Hover (no intervals of its own today; one signposter per category).
     package static let hover = make(.hover)
+    /// Main-window movement.
+    package static let windowMove = make(.windowMove)
     /// The points-of-interest category for user-visible intervals.
     package static let pointsOfInterest = SignpostSwitch.process.signposter(
         subsystem: BuildIdentity.bundleIdentifier, category: .pointsOfInterest)
@@ -84,6 +86,7 @@ package enum Signposts {
         case .ui: ui
         case .agentAccess: agentAccess
         case .hover: hover
+        case .windowMove: windowMove
         }
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -9,8 +10,9 @@ import Foundation
 import Testing
 
 /// The thread card, frame by frame (the owner's report of 2026-11-18, "the app seems to be full of these flickers"):
-/// opened from a conversation, the card shows in one frame with its header, its root and its replies, never empty and
-/// never without its header; closed, it goes in one frame. The conversation beside it keeps every message row's view.
+/// opened from a conversation, the card shows with its header and its root in its first frame, then its replies as the
+/// thread is read (DESIGN.md 3.9, "the root when held"), never empty, never without its header, and never with fewer
+/// rows than a frame before; closed, it goes in one frame. The conversation beside it keeps every message row's view.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadCardFramesCompositionTests {
@@ -37,8 +39,9 @@ struct ThreadCardFramesCompositionTests {
         return views
     }
 
-    /// The root with three replies, opened and closed: three changes of what shows, the card whole when it shows, and
-    /// every message row on screen keeps its view.
+    /// The root with three replies, opened and closed: the card's rows only grow while it opens (measured before the
+    /// fix: the card's header over 0 rows, then 4 rows), it goes in one frame, and every message row on screen keeps
+    /// its view.
     @Test func openingAndClosingTheThreadCardShowsItWholeOrNotAtAll() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3, laterMessages: 6)
@@ -63,7 +66,9 @@ struct ThreadCardFramesCompositionTests {
             record()
             return window.threadCard.timeline.displayed.contains { $0.id == .item(.event(ThreadCardCompositionTests.reply)) }
         }
-        let opened = frames.count
+        let opening = frames.dropFirst().map { frame in
+            frame.split(separator: " ").reversed().dropFirst().first.flatMap { Int($0) } ?? -1
+        }
         window.closeThread()
         record()
         await open.scene.settle {
@@ -75,16 +80,16 @@ struct ThreadCardFramesCompositionTests {
         await open.close()
 
         // Assert
-        #expect(opened == 2, "the conversation, then the card whole: \(frames)")
-        #expect(frames.count == 3, "\(frames)")
+        #expect(opening.first.map { $0 > 0 } == true, "the card's first frame shows rows: \(frames)")
+        #expect(zip(opening, opening.dropFirst()).allSatisfy { $0 <= $1 }, "the card's rows only grow while it opens: \(frames)")
+        #expect(frames.last == frames.first, "closed in one frame, as it was: \(frames)")
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") }, "\(frames)")
         #expect(lost.isEmpty, "\(lost.prefix(4))")
     }
 
     /// The thread of "lunch at noon?" open, then the thread of "who is coming on friday?" opened in its place: the card
     /// stays open, and no frame shows it with its header over no row (measured before the fix: the card's 1 row, then
-    /// 0 rows, then the other thread's 1 row). While the picture of the thread shown before covers the card
-    /// (`threadCardPictureShows`), that thread is what a frame shows.
+    /// 0 rows, then the other thread's 1 row).
     @Test func anotherThreadOpenedInTheOpenCardShowsNoEmptyFrame() async throws {
         // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
@@ -97,13 +102,8 @@ struct ThreadCardFramesCompositionTests {
         window.openThread(ThreadsTabCardsCompositionTests.newer, in: key)
         await open.scene.settle { window.split.isRightCardShown && window.threadCard.timeline.displayed.contains { $0.id == newer } }
         var frames: [String] = []
-        var uncovered = ""
         let record = {
-            let drawn = Self.frame(of: window)
-            let now = window.threadCardPictureShows ? uncovered : drawn
-            if !window.threadCardPictureShows {
-                uncovered = drawn
-            }
+            let now = Self.frame(of: window)
             if frames.last != now {
                 frames.append(now)
             }
@@ -115,11 +115,58 @@ struct ThreadCardFramesCompositionTests {
         record()
         await open.scene.settle {
             record()
-            return window.threadCard.timeline.displayed.contains { $0.id == older } && !window.threadCardPictureShows
+            return window.threadCard.timeline.displayed.contains { $0.id == older }
         }
         await open.close()
 
         // Assert
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") || $0.hasSuffix("no card") }, "\(frames)")
+    }
+
+    /// The old header, rows and composer stay together while the next root is held. Releasing only that root opens
+    /// the new card immediately. Its reply is added after the separate history request completes.
+    @Test func switchingThreadsWaitsForTheRootAndShowsItBeforeTheReplies() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 3)
+        let room = open.rooms[0]
+        let root = try EventId("$next:fabric.test")
+        let reply = try EventId("$next-reply:fabric.test")
+        let rootPath = "/_matrix/client/v3/rooms/\(room.rawValue)/event/\(root.rawValue)"
+        let repliesPath = "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(root.rawValue)"
+        open.scene.transport.hold(.get, rootPath)
+        open.scene.transport.hold(.get, repliesPath)
+        await open.waitUntilOwned()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 4)
+        let window = open.window
+        let oldRows = window.threadCard.timeline.displayed.map(\.id)
+        let oldComposer = try #require(window.threadCard.composer)
+
+        // Act
+        window.openThread(root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.scene.settle { open.scene.transport.count(.get, rootPath) == 1 }
+        await open.scene.time.advance(by: .seconds(1))
+        let keptCard = window.split.isRightCardShown && window.threadCard.content?.root == ThreadCardCompositionTests.root
+        let keptRows = window.threadCard.timeline.displayed.map(\.id)
+        let keptComposer = window.threadCard.composer === oldComposer
+        let rootEvent = #"{"event_id":"\#(root.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.text","body":"Another thread"}}"#
+        open.scene.transport.answerOnce(.get, rootPath, status: 200, body: rootEvent)
+        await open.scene.settle { window.threadCard.content?.root == root }
+        let first = Self.frame(of: window)
+        let firstRows = window.threadCard.timeline.displayed.map(\.id)
+        let newComposer = window.threadCard.composer.map { $0 !== oldComposer } == true
+        let history = #"{"chunk":[{"event_id":"\#(reply.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000400000,"content":{"msgtype":"m.text","body":"A reply","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}}]}"#
+        open.scene.transport.answerOnce(.get, repliesPath, status: 200, body: history)
+        await open.scene.settle { window.threadCard.timeline.displayed.contains { $0.shownEvent == reply } }
+        let finalRows = window.threadCard.timeline.displayed.compactMap(\.shownEvent)
+        await open.close()
+
+        // Assert
+        #expect(keptCard)
+        #expect(keptRows == oldRows)
+        #expect(keptComposer)
+        #expect(newComposer)
+        #expect(first.hasSuffix("card with its header and 1 rows"), "\(first)")
+        #expect(firstRows == [.item(.event(root))])
+        #expect(finalRows == [root, reply])
     }
 }

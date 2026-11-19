@@ -28,7 +28,7 @@ package import FabricUI
 /// threads.show(ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter,
 ///     history: threads, events: loader, clock: time.continuous, cardReplies: ThreadListViewController.cardReplies))
 /// ```
-package final class ThreadListViewController: NSViewController, FrameClient {
+package final class ThreadListViewController: NSViewController, FrameClient, TabContentWait {
     /// How many of a thread's newest replies its card shows.
     package static let cardReplies = 1
     /// The height of a card's top and bottom rows, which hold its rounded edges.
@@ -90,6 +90,16 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private var loading = false
     /// Whether the last frame found the first read under way: the frame starts and ends the loading state on a change.
     private var framedLoading = false
+    /// Whether a frame has applied the model's content.
+    private var framed = false
+    /// Called each time the list may have stopped showing nothing (`TabContentWait`).
+    package var mayShowSomething: (() -> Void)?
+
+    /// Whether the list shows nothing yet: no frame applied the model, or its first read is under way and the loading
+    /// wait has not passed (`TabContentWait`).
+    package var showsNothingYet: Bool {
+        !framed || (loading && skeleton == nil)
+    }
     /// The skeleton cards, shown while the first read takes longer than 150 ms (C38: nothing for 150 ms, then skeletons).
     package private(set) var skeleton: SkeletonView?
     /// What the table did (tests and diagnostics).
@@ -255,6 +265,10 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
+        defer {
+            framed = true
+            mayShowSomething?()
+        }
         let content = withObservationTracking {
             _ = services.textLayout.style
             return model.content
@@ -281,6 +295,22 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             Log.ui.fault("the Threads tab left out \(unique.dropped, privacy: .public) repeated rows")
         }
         let target = unique.rows
+        // The people the cards mention, named as the store holds them; a name that arrived late re-lays only the rows
+        // whose pills name them, in place (owner report R14).
+        let renamed = services.textLayout.names.learn(people: output?.mentionedNames ?? [:])
+        if !renamed.isEmpty, !rows.isEmpty, let width = layoutWidth {
+            let mentioning = IndexSet(rows.indices.filter { index in
+                guard let item = rows[index].item, case .message(let message) = item.content else {
+                    return false
+                }
+                return TimelineTextLayout.pillUsers(of: message).contains(where: renamed.contains)
+            })
+            for index in mentioning {
+                heights[rows[index].id] = height(of: rows[index], width: width)
+            }
+            table.noteHeightOfRows(withIndexesChanged: mentioning)
+            reconfigure(mentioning)
+        }
         let style = services.textLayout.style.revision
         if style != shownStyle {
             let restyled = shownStyle != nil
@@ -460,6 +490,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         view.addSubview(shown)
         skeleton = shown
         statistics.skeletons += 1
+        mayShowSomething?()
     }
 
     /// Configures the views of `indices` again, with no layout.

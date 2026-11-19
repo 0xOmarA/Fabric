@@ -54,6 +54,7 @@ struct FirstClickInventoryTests {
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",
+        "SelectableDetailsLabel": "the profile card's name, ID, status and local time: the click starts a text selection on this Mac, nothing is sent",
         "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again on a list the person reads), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
         "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
         "DetailsFindField": "the members page's find field",
@@ -243,7 +244,7 @@ struct FirstClickInventoryTests {
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
         "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
-        "LocalPanes.swift": (2, 0, "Clear Media Cache and Open Privacy Settings act on this Mac only"),
+        "LocalPanes.swift": (3, 0, "Clear Media Cache, Open Privacy Settings and the next-launch search choice act on this Mac only"),
         "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
         "NotificationSettingsView.swift": (2, 0, "the delivery fix and Open Notification Settings open something on this Mac"),
         "OwnDeviceRequestLineView.swift": (1, 0, "answers a request of the account's own device"),
@@ -256,11 +257,11 @@ struct FirstClickInventoryTests {
         "VerificationSheetView.swift": (0, 8, "its content buttons (`FormButton`, no SwiftUI `Button`): Accept and Decline of a request, Compare Emoji, They Match, They Don't Match, Yes, They Saw It and the three Cancels the other side sees refuse; Scan Their Code, Try Again (this account's own devices) and Done take it"),
         "SecurityEncryptionCard.swift": (3, 1, "the card's action button (set up, reset) refuses; Export Keys… and Import Keys… ask for a file first"),
         "SecurityInputSheetView.swift": (4, 2, "Confirm and Reset Without Key refuse; Not Now and Choose File… take it"),
-        "SessionsView.swift": (8, 2, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled"),
+        "SessionsView.swift": (9, 2, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did"),
         "SettingsPreferences.swift": (1, 0, "Try Again reads the preferences again"),
         "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
         "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),
-        "ThemePane.swift": (7, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme… and Export… ask for a file first; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
+        "ThemePane.swift": (9, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme…, Export… and Save Schema… ask for a file first; Copy Schema writes this Mac's clipboard; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {

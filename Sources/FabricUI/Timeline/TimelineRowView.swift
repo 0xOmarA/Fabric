@@ -234,6 +234,9 @@ package final class TimelineRowView: NSTableRowView {
         pills.onAdd = { [weak self] anchor in
             self?.interact(.addReaction, anchor: anchor)
         }
+        pills.onViewReactions = { [weak self] in
+            self?.perform(.viewReactions)
+        }
         pills.onHoverCard = { [weak self] content, view in
             guard let handler = self?.configuration?.handler else {
                 HoverCards.immediate(content, view)
@@ -317,21 +320,19 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
-    /// flashing, at its resting share without the bar after.
+    /// flashing, nothing at all after.
     private func applyJump() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let tint = FabricColor.color(.jumpFlashTint)
             switch jumpFlash {
             case .flashing:
                 jumpTint.layer?.backgroundColor = tint.cgColor
-            case .resting:
-                jumpTint.layer?.backgroundColor = tint.withAlphaComponent(tint.alphaComponent * FabricMotion.jumpFlashRestingShare).cgColor
-            case .waiting, nil:
+            case .ended, .waiting, nil:
                 jumpTint.layer?.backgroundColor = nil
             }
             jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
         }
-        jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
+        jumpTint.isHidden = jumpFlash != .flashing
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
@@ -657,6 +658,11 @@ package final class TimelineRowView: NSTableRowView {
         }
         if case .media(let box) = kind {
             media.isHidden = false
+            if case .media(let item) = configuration.item.content, item.kind == .video {
+                media.setVideo(true, info: item.media.info)
+            } else {
+                media.setVideo(false, info: nil)
+            }
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
         } else {
             media.isHidden = true
@@ -1008,11 +1014,20 @@ package final class TimelineRowView: NSTableRowView {
             case .showMessage: L10n.timelineShowMessageHelp()
             case .openInMaps: L10n.timelineOpenInMapsHelp()
             case .explainUnreadable: L10n.timelineUndecryptableWhyHelp()
+            case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac: control.title
             default: L10n.timelineEncryptionSettingsHelp()
             }
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
         inlineActionButton.frame = control.frame
+        if let baseline = control.baseline, let cell = inlineActionButton.cell {
+            // AppKit centres the title rect in the button and measures its baseline from the title's top.
+            let titleTop = cell.titleRect(forBounds: inlineActionButton.bounds).minY
+            let titleBaseline = control.frame.minY + titleTop + inlineActionButton.firstBaselineOffsetFromTop
+            var backing = convertToBacking(NSPoint(x: control.frame.minX, y: baseline))
+            backing.y = backing.y.rounded()
+            inlineActionButton.setFrameOrigin(NSPoint(x: control.frame.minX, y: control.frame.minY + convertFromBacking(backing).y - titleBaseline))
+        }
         inlineActionButton.isHidden = false
     }
 
@@ -1314,7 +1329,15 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The row's links and pills, the gap button and the failure line, each the child of `accessibilityHost`.
     package override func accessibilityChildren() -> [Any]? {
-        let host = accessibilityHost
+        accessibilityParts(listedBy: accessibilityHost)
+    }
+
+    /// The row's parts as `host` lists them to an assistive client, each naming `host` as its parent: the message
+    /// element of the cell AppKit presents for the row (`TimelineRowCell`), or the row itself outside a table. The element
+    /// that lists the parts names itself, so a part never names another (row K6: a row view that also held a second cell,
+    /// one AppKit no longer presented, had every picture name that cell's element, off screen, while the presented one
+    /// listed it, and VoiceOver's move up from a picture went there).
+    package func accessibilityParts(listedBy host: NSView) -> [Any] {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: host)
         if let picture = pictureElement(parent: host) {
             children.append(picture)
@@ -1362,8 +1385,12 @@ package final class TimelineRowView: NSTableRowView {
     /// The element Accessibility shows for this row: the message element of the row's cell once the table placed one
     /// (`TimelineRowCell`, which explains why), the row view itself outside a table.
     package var messageElement: TimelineMessageElement? {
-        subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
+        presentedCell?.element ?? subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
     }
+
+    /// The cell the table placed in the row last, which is the one AppKit presents: a row view can hold a second, older
+    /// cell AppKit no longer presents (seen from outside in row K6), whose element must not become the parts' parent.
+    private weak var presentedCell: TimelineRowCell?
 
     /// The editor of the row's message while it is edited in place: the last of the message's parts, so VoiceOver finds
     /// it where it reads the message, although it floats over the row outside the table (`InlineEditCover`).
@@ -1377,7 +1404,12 @@ package final class TimelineRowView: NSTableRowView {
     /// The table placed the row's cell: its message element answers from this row.
     package override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        (subview as? TimelineRowCell)?.element.row = self
+        if let cell = subview as? TimelineRowCell {
+            cell.element.row = self
+            presentedCell = cell
+            cell.element.standIn = nil
+            cell.placedIn = self
+        }
     }
 
     /// The table took the row's cell away: its element no longer answers from this row.
@@ -1385,6 +1417,12 @@ package final class TimelineRowView: NSTableRowView {
         super.willRemoveSubview(subview)
         if let cell = subview as? TimelineRowCell, cell.element.row === self {
             cell.element.row = nil
+        }
+        if subview === presentedCell {
+            presentedCell = subviews.last { $0 !== subview && $0 is TimelineRowCell } as? TimelineRowCell
+        }
+        if let cell = subview as? TimelineRowCell, cell.placedIn === self {
+            cell.placedIn = nil
         }
     }
 
@@ -1422,7 +1460,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         let item = configuration.item
         let handler = configuration.handler
-        let content = UnreadableWhyController(why) { handler?.perform(.openEncryptionSettings, on: item) }
+        let content = UnreadableWhyController(why) { fix in handler?.perform(fix.action, on: item) }
         shownWhy = content
         guard FormKit.window(of: self) != nil else {
             return

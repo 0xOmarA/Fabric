@@ -3,7 +3,12 @@ package import FabricSearch
 package import FabricStore
 
 /// The search file attached to a store connection of the writer's own, as the app writes it.
-extension SearchFileConnection: SearchFileStorage {}
+extension SearchFileConnection: SearchFileStorage {
+    /// Attempts to checkpoint the last move batch without waiting on a reader that pins the log.
+    package func checkpointMove() async {
+        await checkpointer.searchPassNow()
+    }
+}
 
 /// The search file writer as the owner runs it (search engine options 4.4): the store stage that writes the outbox in
 /// the store's own transactions, and the live index that drains it into the file. Both halves share one
@@ -57,37 +62,37 @@ extension SearchFileLiveIndex {
 
 /// The move's calls on the live index (`SearchMoveWriting`, `docs/research/search-spec-proposal.md#the-search-engine-contract`), for the
 /// file whose salt is `salt`: the state from the file's rows and the store's `moved`, the first transaction, and one
-/// batch at a time, each through the live index's one gate. After every batch and every read of the state it asks the
-/// live index to mirror a finished move (`mirrorMoved(salt:)`), so the store says moved once a checkpoint made the
-/// finish durable.
+/// batch at a time, and the completion stamp once a checkpoint has made the finish durable.
 package struct SearchFileMoveWriter: SearchMoveWriting {
     /// The live index.
     let live: SearchFileLiveIndex
     /// The store's readers, for `moved`.
     let readers: ReaderPool
     /// The current file's salt.
-    let salt: [UInt8]
+    let salt: SearchFileSalt
+    /// The account store's writer, for the completion stamp.
+    let store: any SearchFileStateWriting
 
     /// The move's writer over `live`, for the file of `salt`.
-    package init(live: SearchFileLiveIndex, readers: ReaderPool, salt: [UInt8]) {
+    package init(live: SearchFileLiveIndex, readers: ReaderPool, salt: SearchFileSalt, store: any SearchFileStateWriting) {
         self.live = live
         self.readers = readers
         self.salt = salt
+        self.store = store
     }
 
     /// The file's rows, the salt, and whether the store's `moved` names it.
     package func moveState() async throws(StoreFailure) -> SearchMoveState {
-        _ = try await live.mirrorMoved(salt: salt)
         let rows = try await live.moveRows()
         let moved = try await readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(StoreMovedQuery.value, SearchStateKey.moved.rawValue).first
+            try SearchMoveMirror.moved(in: snapshot)
         }.value == salt
         var conversations: [RoomId: SearchMoveProgress] = [:]
         for (room, row) in rows {
             conversations[room] = SearchMoveProgress(
                 below: row.below.flatMap { try? EventNid($0) }, done: row.done > 0, toMove: Int(row.toMove), moved: Int(row.moved))
         }
-        return SearchMoveState(salt: salt, conversations: conversations, moved: moved)
+        return SearchMoveState(salt: salt.bytes, conversations: conversations, moved: moved)
     }
 
     /// The first transaction: each conversation's row at its start, and the seeded use facts.
@@ -97,13 +102,17 @@ package struct SearchFileMoveWriter: SearchMoveWriting {
             uses: uses.map(Self.use))
     }
 
-    /// One batch, then the mirror of a finished move.
+    /// One batch of the walk.
     package func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork {
         let work = try await live.writeMoveBatch(
             conversation: batch.conversation, events: batch.events, below: batch.below?.value, done: batch.done,
             uses: batch.uses.map(Self.use))
-        _ = try await live.mirrorMoved(salt: salt)
         return SearchMoveBatchWork(written: Int(work.written), unchanged: Int(work.unchanged), statementSteps: work.readerSteps)
+    }
+
+    /// Records the salt in the account store once the finished walk is durable.
+    package func finishMove() async throws(StoreFailure) -> Bool {
+        try await live.finishMove(salt: salt, store: store)
     }
 
     /// The writer's use event of a seeded fact.
@@ -113,20 +122,4 @@ package struct SearchFileMoveWriter: SearchMoveWriting {
         case .sent(let room, let atMs): .sent(room, atMs: atMs)
         }
     }
-}
-
-/// The store's `SearchStateKey.moved` (a salt, as bytes).
-enum StoreMovedQuery: StoreQuery {
-    /// By key.
-    case value
-
-    /// The key.
-    typealias Bindings = String
-    /// The salt.
-    typealias Row = [UInt8]
-
-    /// The SQL; a seek on the primary key.
-    var sql: StaticString { "SELECT value FROM search_state WHERE key = ? AND typeof(value) = 'blob'" }
-    /// The search module.
-    var module: SchemaModuleID { .search }
 }

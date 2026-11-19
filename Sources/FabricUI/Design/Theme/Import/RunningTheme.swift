@@ -17,7 +17,7 @@ nonisolated package final class RunningTheme: Observable, Sendable {
     /// Observation bookkeeping: SwiftUI bodies that resolve a colour read `theme` through `observe()`.
     private let registrar = ObservationRegistrar()
     /// The theme and the number of changes so far.
-    private let state = Mutex(RunningThemeState(theme: .aubergine, changes: 0))
+    private let state = Mutex(RunningThemeState(theme: .aubergine, changes: 0, content: [:]))
 
     /// A running theme at Aubergine; the app has one (`shared`), tests may make their own.
     package init() {}
@@ -26,6 +26,12 @@ nonisolated package final class RunningTheme: Observable, Sendable {
     package var theme: FabricTheme {
         registrar.access(self, keyPath: \.theme)
         return state.withLock { $0.theme }
+    }
+
+    /// The colour the running theme gives the content role `role` in `appearance`, or nil where Fabric's own value
+    /// stays; read under the lock without copying the theme, as every drawing of a content colour asks.
+    package func content(_ role: ColourRole, in appearance: DesignAppearance) -> SRGBValue? {
+        state.withLock { $0.content[role]?.value(in: appearance) ?? nil }
     }
 
     /// How many times the theme changed in this process: an unchanged theme counts nothing.
@@ -47,9 +53,11 @@ nonisolated package final class RunningTheme: Observable, Sendable {
             return false
         }
         registrar.withMutation(of: self, keyPath: \.theme) {
+            let content = Self.content(of: theme)
             state.withLock { stored in
                 stored.theme = theme
                 stored.changes += 1
+                stored.content = content
             }
         }
         return true
@@ -76,6 +84,21 @@ nonisolated private struct RunningThemeState: Sendable {
     var theme: FabricTheme
     /// The changes so far.
     var changes: Int
+    /// The theme's content colours by role, in light and dark (`FabricTheme.content`).
+    var content: [ColourRole: AppearanceValues<SRGBValue?>]
+}
+
+nonisolated extension RunningTheme {
+    /// `theme`'s content colours by role; a name that is no content role is left out.
+    fileprivate static func content(of theme: FabricTheme) -> [ColourRole: AppearanceValues<SRGBValue?>] {
+        var content: [ColourRole: AppearanceValues<SRGBValue?>] = [:]
+        for (name, values) in theme.content ?? [:] {
+            if let role = ColourRole(rawValue: name) {
+                content[role] = AppearanceValues(values.light?.value, values.dark?.value, nil, nil)
+            }
+        }
+        return content
+    }
 }
 
 /// Redrawing a window in place after the theme changed: what a change of the window's appearance does, without one.

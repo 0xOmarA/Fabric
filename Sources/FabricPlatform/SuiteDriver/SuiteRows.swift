@@ -61,6 +61,15 @@ package struct SuiteRowState: Sendable, Equatable {
     }
 }
 
+/// A picture laid over part of a window that shows rows as they were drawn when it was taken (the conversation pane's
+/// picture while the window switches conversations): the driver reads the rows it shows in place of the views it
+/// covers, as the screen shows them.
+@MainActor
+package protocol SuiteRowsPicture: NSView {
+    /// The rows the picture shows, as `SuiteRows.rows(under:in:)` read them when it was taken.
+    var pictured: [[String: Any]] { get }
+}
+
 /// The driver's reads of drawn rows: `rows <pid>` answers every row the windows show now, one JSON line each;
 /// `rows-record <pid> start` reads them at every tick of a 60 Hz timer on the main run loop (in every mode, the rate of
 /// a test copy's timer frames, `FABRIC_SUITE_FRAMES=timer`), and `rows-record <pid> stop` answers the reads, one JSON
@@ -73,15 +82,6 @@ package struct SuiteRowState: Sendable, Equatable {
 ///
 /// A real-app row reads from it that a send leaves every other row's view, configuration and frame alone in every
 /// frame, and that the sent message is one row with its text drawn throughout (owner 2026-11-17).
-/// A picture laid over part of a window that shows rows as they were drawn when it was taken (the conversation pane's
-/// picture while the window switches conversations): the driver reads the rows it shows in place of the views it
-/// covers, as the screen shows them.
-@MainActor
-package protocol SuiteRowsPicture: NSView {
-    /// The rows the picture shows, as `SuiteRows.rows(under:in:)` read them when it was taken.
-    var pictured: [[String: Any]] { get }
-}
-
 @MainActor
 package enum SuiteRows {
     /// The ticks a recording keeps at most: a minute of frames, after which its timer stops by itself, so a recording a
@@ -159,6 +159,57 @@ package enum SuiteRows {
         return found
     }
 
+    /// The accessibility label of the search field's suggestions list, the panel `panels` reads (today's
+    /// `SearchSuggestionsView` and the new `SearchPanelView` both carry it).
+    static let suggestionsList = "Search suggestions"
+
+    /// The search suggestions panels `windows` show now, one JSON object each: its frame in its window, its window, and
+    /// its rows, each a view in it with the row role that shows (its accessibility label and its frame in the window), in
+    /// the views' order. A panel is a view with the list role and the label `suggestionsList`; a hidden one is not read.
+    /// The panels' own views are not changed for the read: both mark their rows with the row role and a spoken label (the
+    /// owner's report of 2026-11-18: the panel flickers with each letter typed, read per frame by row H21).
+    static func panels(in windows: [NSWindow]) -> [[String: Any]] {
+        /// The panels found, in the windows' order.
+        var found: [[String: Any]] = []
+        for window in windows {
+            guard let content = window.contentView else {
+                continue
+            }
+            /// The views left to visit.
+            var pending: [NSView] = [content]
+            while let view = pending.popLast() {
+                if view.isHidden {
+                    continue
+                }
+                if view.accessibilityRole() == .list, view.accessibilityLabel() == suggestionsList {
+                    found.append(panel(view, in: window))
+                    continue
+                }
+                pending.append(contentsOf: view.subviews)
+            }
+        }
+        return found
+    }
+
+    /// One shown panel's object: its frame, its window and its shown rows.
+    private static func panel(_ panel: NSView, in window: NSWindow) -> [String: Any] {
+        /// The panel's rows, in the views' order.
+        var rows: [[String: Any]] = []
+        /// The views left to visit, deepest last, so the rows come in the order the panel holds them.
+        var pending: [NSView] = panel.subviews.reversed()
+        while let view = pending.popLast() {
+            if view.isHidden {
+                continue
+            }
+            if view.accessibilityRole() == .row {
+                rows.append(["label": view.accessibilityLabel() ?? "", "frame": rounded(view.convert(view.bounds, to: nil))])
+                continue
+            }
+            pending.append(contentsOf: view.subviews.reversed())
+        }
+        return ["frame": rounded(panel.convert(panel.bounds, to: nil)), "window": window.windowNumber, "rows": rows]
+    }
+
     /// One table's placement object.
     static func placement(of table: NSTableView, in window: NSWindow) -> [String: Any] {
         /// The loaded row views.
@@ -228,14 +279,14 @@ package enum SuiteRows {
         [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }
     }
 
-    /// `rows-record start` and `stop`.
-    static func record(_ argument: String?, windows: @escaping @MainActor @Sendable () -> [NSWindow]) -> SuiteDriverCommands.Answer {
-        switch argument {
-        case "start":
+    /// `rows-record start [pictures]` and `stop`.
+    static func record(_ argument: String?, _ option: String? = nil, windows: @escaping @MainActor @Sendable () -> [NSWindow]) -> SuiteDriverCommands.Answer {
+        switch (argument, option) {
+        case ("start", nil), ("start", "pictures"):
             recording?.stop()
-            recording = Recording(windows: windows)
+            recording = Recording(windows: windows, pictures: option == "pictures")
             return .done("recording\n")
-        case "stop":
+        case ("stop", nil):
             guard let running = recording else {
                 return .failed(3, "no recording runs")
             }
@@ -243,7 +294,7 @@ package enum SuiteRows {
             running.stop()
             return .done(running.lines())
         default:
-            return .failed(64, "usage: axdrive rows-record <pid> start|stop")
+            return .failed(64, "usage: axdrive rows-record <pid> start [pictures]|stop")
         }
     }
 
@@ -266,11 +317,14 @@ package enum SuiteRows {
         private let started = Stopwatch.start()
         /// The windows it reads.
         private let windows: @MainActor @Sendable () -> [NSWindow]
+        /// Whether each tick reads the windows' pictures too.
+        private let pictures: Bool
 
-        /// Starts reading `windows`' rows at every tick.
-        init(windows: @escaping @MainActor @Sendable () -> [NSWindow]) {
+        /// Starts reading `windows`' rows, and their pictures when `pictures`, at every tick.
+        init(windows: @escaping @MainActor @Sendable () -> [NSWindow], pictures: Bool) {
             /// The windows each tick reads.
             self.windows = windows
+            self.pictures = pictures
             /// The 60 Hz timer on the main run loop, in every mode.
             let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
                 // The current recording's tick: a recording replaced by a new start has had its timer invalidated.
@@ -297,7 +351,14 @@ package enum SuiteRows {
                 stop()
                 return
             }
-            ticks.append(["tick": ticks.count, "at": started.elapsed().milliseconds.rounded() / 1_000, "rows": SuiteRows.rows(in: windows)])
+            var read: [String: Any] = [
+                "tick": ticks.count, "at": started.elapsed().milliseconds.rounded() / 1_000, "rows": SuiteRows.rows(in: windows),
+                "tables": SuiteRows.placements(in: windows), "panels": SuiteRows.panels(in: windows),
+            ]
+            if pictures {
+                read["pictures"] = SuitePictures.pictures(in: windows, colour: false)
+            }
+            ticks.append(read)
             if ticks.count >= SuiteRows.limit {
                 stop()
             }

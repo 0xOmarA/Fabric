@@ -22,12 +22,12 @@ struct OperationChecks {
         case .publication, .masterStillOurs: [.ownKeys]
         case .switchConfirmed: [.document(.defaultKey)] + SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
         case .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
-        case .carryDecision: [.document(.secret(.megolmBackupV1)), .version]
+        case .carryDecision: [.document(.secret(.megolmBackupV1)), .version, .document(.defaultKey)]
         case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.version, .ownKeys]
         case .unlockBackupKey: [.document(.secret(.megolmBackupV1)), .version]
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
         case .stillWinning: [.version]
-        case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
+        case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1)), .document(.defaultKey)]
         case .backupCopiesWithoutKey: [.document(.secret(.megolmBackupV1))]
         case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1)), .version]
         }
@@ -91,6 +91,15 @@ struct OperationChecks {
         case .switchConfirmed(let retryFrom):
             return try switchConfirmed(results, keys: keys, retryFrom: retryFrom, payload, in: &txn)
         case .carryDecision:
+            // The repair writes under the default the user entered: one another device changed since step 1 would get the
+            // held secrets under the old key (the audit's S-4). The default is read last, so a check in flight from a
+            // build before that read reads it on resuming.
+            if case .changeRecoveryKey(.currentDefault) = payload.kind, let target = payload.facts.target,
+                DefaultKeyRead(content: content(document(results, 2))) != .key(target)
+            {
+                Log.identity.notice("the default secret-storage key changed since the repair began; nothing is written")
+                return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
+            }
             return try carryDecision(SecretEntries(content: content(document(results, 0))).keyIds, version(results, 1), payload, in: &txn)
         case .unlockSecrets:
             return try OperationUnlock(context: context).decide(results, keys: keys, payload, in: &txn)
@@ -112,7 +121,8 @@ struct OperationChecks {
         case .stillWinning:
             return try stillWinning(version(results, 0), payload, in: &txn)
         case .backupKeyStored:
-            return try OperationUnlock(context: context).backupKeyStored(version(results, 0), document(results, 1), payload, in: &txn)
+            return try OperationUnlock(context: context).backupKeyStored(
+                version(results, 0), document(results, 1), defaultKey: document(results, 2), payload, in: &txn)
         case .backupCopiesWithoutKey:
             let copies = SecretEntries(content: content(document(results, 0))).keyIds
             if !copies.isEmpty {

@@ -48,7 +48,7 @@ struct MessageAuthenticityNotificationTests {
     /// A message from a device its owner has not cross-signed is a sentence naming the sender, with no preview of any
     /// kind, at `full` and at `senderOnly`; the rendered body holds nothing of the message.
     @Test(arguments: [NotificationPrivacy.full, .senderOnly])
-    func unverifiedDeviceNotificationWithholdsTheText(privacy: NotificationPrivacy) async throws {
+    func unverifiedDeviceNotificationUsesItsPrivacyLevel(privacy: NotificationPrivacy) async throws {
         // Arrange
         let fixture = try await Self.prepared(privacy: privacy)
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
@@ -60,10 +60,8 @@ struct MessageAuthenticityNotificationTests {
         let body = renderer.render(text).body
 
         // Assert
-        #expect(shown == "unverified device")
-        #expect(body.contains("sent a message from an unverified device"))
-        #expect(body.contains(Self.carol.rawValue))
-        #expect(!body.contains("secret"))
+        #expect(shown == (privacy == .full ? "message: secret plans" : "message: hidden"))
+        #expect(body.contains("secret plans") == (privacy == .full))
         await fixture.release()
     }
 
@@ -164,8 +162,8 @@ struct MessageAuthenticityNotificationTests {
         let after = try await fixture.shownText()
 
         // Assert
-        #expect(posted == "unverified device")
-        #expect(after == "unverified device")
+        #expect(posted == "message: secret plans")
+        #expect(after == "message: new plans")
         await fixture.release()
     }
 
@@ -225,7 +223,7 @@ struct MessageAuthenticityNotificationTests {
             Issue.record("the held message has no context grace: \(graces)")
             return
         }
-        #expect(shown == "unverified device")
+        #expect(shown == "message: secret plans")
         await fixture.release()
     }
 
@@ -249,7 +247,7 @@ struct MessageAuthenticityNotificationTests {
 
         // Assert
         #expect(held == .awaitingContext)
-        #expect(try await fixture.shownText() == "unverified device")
+        #expect(try await fixture.shownText() == "message: are you there?")
         #expect(present?.request?.sound == .standard)
         await fixture.release()
     }

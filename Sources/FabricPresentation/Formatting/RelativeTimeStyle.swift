@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricOrdering
 package import Foundation
 internal import Synchronization
 
@@ -18,7 +19,7 @@ internal import Synchronization
 /// row.time = style.listTime(of: item.timestamp, now: Date())
 /// line.text = style.timeLine(of: message.originTimestamp, now: Date())
 /// ```
-nonisolated package struct RelativeTimeStyle: Sendable, Equatable {
+nonisolated package struct RelativeTimeStyle: Sendable, KeyedEquatable {
     /// The calendar, time zone and locale the times are formatted in.
     package let formatter: TimeFormatter
     /// The ordinal words of the style's locale ("28th"), one formatter for every result date the style dates.
@@ -30,9 +31,10 @@ nonisolated package struct RelativeTimeStyle: Sendable, Equatable {
         ordinals = OrdinalWords(locale: formatter.locale)
     }
 
-    /// Styles over the same calendar and locale are the same style.
-    package static func == (left: RelativeTimeStyle, right: RelativeTimeStyle) -> Bool {
-        left.formatter == right.formatter
+    /// Styles over the same calendar and locale are the same style: the formatter is compared, the ordinal cache is not
+    /// (`KeyedEquatable` owns the operator).
+    package var equalityKey: TimeFormatter {
+        formatter
     }
 
     /// How many ordinal formatters this style made (tests and diagnostics): one at most, however many dates it dates.

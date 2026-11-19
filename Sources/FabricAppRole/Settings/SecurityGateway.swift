@@ -103,7 +103,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 Log.identity.info("create identity answers the authentication the identity setup waits for")
                 return await follow(waiting, prepared: nil, responder: responder)
             }
-            if let settled = await identityBeforeBootstrap() {
+            if let settled = await identityBeforeBootstrap(responder: responder) {
                 return settled
             }
             return await identity(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.bootstrapCrossSigning() }
@@ -301,7 +301,13 @@ nonisolated package struct SecurityGateway: SecurityOperating {
     /// device published ends it as that device's (`identityCreatedElsewhere`: verify this Mac instead); with none at all,
     /// nil: the press makes it. A wait that gives up changes nothing and says this Mac is still setting up its keys
     /// (`firstIdentityStillPublishing`, which says nothing of recovery).
-    private func identityBeforeBootstrap() async -> SecurityResult? {
+    ///
+    /// The setup it waits for may be waiting itself, out a backoff after server errors (it never gives up, and after a
+    /// minute of them its next try can be two minutes off): the press, the person acting, asks it to try again at once
+    /// (`AccountRuntime.retryNow`), so a server that recovered publishes the identity within seconds. If that try meets
+    /// a server asking for the person's password or single sign-on, the wait ends and the press answers it through
+    /// `responder`, as it answers a setup it found waiting so.
+    private func identityBeforeBootstrap(responder: any UIAResponder) async -> SecurityResult? {
         let readers = readers
         let device = device
         let feed = feed
@@ -309,21 +315,26 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         let read: @Sendable () async -> BootstrapStanding? = {
             try? await readers.read { snapshot throws(StoreFailure) in
                 BootstrapStanding(
-                    readiness: try SecretStorageReadiness.of(device, in: snapshot), publishing: try IdentityOperations.identityBeingPublished(in: snapshot))
+                    readiness: try SecretStorageReadiness.of(device, in: snapshot), publishing: try IdentityOperations.identityBeingPublished(in: snapshot),
+                    publisher: try IdentityOperations.operationPublishingIdentity(in: snapshot),
+                    waitingForYou: try IdentityOperations.identityWaitingForAuthentication(in: snapshot).flatMap { $0.answerable ? $0.operation : nil })
             }.value
         }
         guard var standing = await read() else {
             return .failed(.internalFault)
         }
         if standing.publishing {
-            Log.identity.info("create identity waits for the identity this Mac is still publishing")
+            Log.identity.info("create identity waits for the identity this Mac is still publishing, and asks its setup to try again now")
+            if let publisher = standing.publisher {
+                await owner.runtime()?.retryNow(publisher)
+            }
             let outcome = await withTrackedTaskGroup(in: activity, of: IdentityWait.self) { group -> IdentityWait in
                 group.addTask("identity.ownPublished") {
                     let settled = await CommitWait.until(feed: feed) { () async -> Bool? in
                         guard let now = await read() else {
                             return nil
                         }
-                        return now.publishing ? nil : true
+                        return now.publishing && now.waitingForYou == nil ? nil : true
                     }
                     return settled == true ? .ready : .cancelled
                 }
@@ -343,6 +354,10 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             case .ready:
                 guard let now = await read() else {
                     return .failed(.internalFault)
+                }
+                if let waiting = now.waitingForYou {
+                    Log.identity.info("create identity answers the authentication the identity setup now waits for")
+                    return await follow(waiting, prepared: nil, responder: responder)
                 }
                 standing = now
             case .gaveUp:
@@ -632,12 +647,19 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return .failed(.storage(.ownershipLost))
         }
         let ticket = runtime.importKeys(request)
-        switch await Self.outcome(of: ticket, in: runtime.keyImports) {
-        case .some(.imported(let counts)): return .completed(.imported(counts))
-        case .some(.failed(.file, _)): return .failed(.file)
-        case .some(.failed(.notAnIntactExport, _)): return .refused(.keyFileRejected)
-        case .some(.failed): return .failed(.internalFault)
-        case .none: return .timedOut
+        return Self.result(of: await Self.outcome(of: ticket, in: runtime.keyImports))
+    }
+
+    /// What an import's outcome tells the pane; nil while it did not end. An import that stopped after merging some
+    /// sessions says so with its counts (second audit F9): never "Something went wrong inside Fabric", which hid them.
+    package static func result(of outcome: KeyImportOutcome?) -> SecurityResult {
+        switch outcome {
+        case .some(.imported(let counts)): .completed(.imported(counts))
+        case .some(.failed(.file, let before)) where before == KeyImportCounts(): .failed(.file)
+        case .some(.failed(.file, let before)): .failed(.importStopped(.fileUnreadable, importedBefore: before))
+        case .some(.failed(.notAnIntactExport, _)): .refused(.keyFileRejected)
+        case .some(.failed(.fileChanged, let before)): .failed(.importStopped(.fileChanged, importedBefore: before))
+        case .none: .timedOut
         }
     }
 
@@ -708,6 +730,10 @@ private struct BootstrapStanding: Sendable {
     let readiness: SecretStorageReadiness
     /// Whether an operation of this Mac is publishing an identity it has not confirmed yet.
     let publishing: Bool
+    /// That operation, which a press may ask to try again at once.
+    let publisher: IntentID?
+    /// That operation while it waits for the person's password or single sign-on, which Fabric can answer.
+    let waitingForYou: IntentID?
 }
 
 /// How the wait for this Mac's identity ended.
