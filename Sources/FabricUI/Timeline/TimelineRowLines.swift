@@ -83,6 +83,8 @@ nonisolated package struct InlineFix: Equatable {
     package let title: String
     /// Its frame.
     package let frame: NSRect
+    /// The baseline for a title drawn with the history keys sentence.
+    package var baseline: CGFloat? = nil
 }
 
 /// The conversation intro's avatar: what it shows and where.
@@ -452,19 +454,25 @@ nonisolated package enum TimelineRowLines {
                 // Once per conversation, under the newest message from before this Mac: what may bring their keys.
                 // Its words wrap at the text column, never cut, and its fix follows the last line, or takes a line of its
                 // own when it does not fit there.
-                let below = top + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.historyKeysAbove
+                let lineHeight = TimelineRowMetrics.noticeHeight
+                // The history block occupies the space after the notice, including the row's bottom padding.
+                let blockTop = line + lineHeight + (TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.runBottom) / 2
+                let wordsFont = RowLineStyle.secondary.font
+                let linkFont = RowLineStyle.historyKeysLink.font
+                let ascent = max(wordsFont.ascender, linkFont.ascender)
+                let descent = min(wordsFont.descender, linkFont.descender)
+                let baselineOffset = (lineHeight + ascent + descent) / 2
                 let layout = historyKeysLayout(history, width: textWidth)
                 for (index, words) in layout.lines.enumerated() {
+                    let lineTop = blockTop + CGFloat(index) * lineHeight
                     drawing.lines.append(
                         RowLine(
-                            text: words, frame: NSRect(x: leading, y: below + CGFloat(index) * TimelineRowMetrics.noticeHeight, width: textWidth, height: height),
-                            style: .secondary))
+                            text: words, frame: NSRect(x: leading, y: lineTop, width: textWidth, height: lineHeight),
+                            style: .secondary, baseline: lineTop + baselineOffset))
                 }
-                drawing.inlineAction = InlineFix(
-                    action: history.fix.action, title: history.fix.title,
-                    frame: NSRect(
-                        x: leading + layout.linkX, y: below + CGFloat(layout.linkLine) * TimelineRowMetrics.noticeHeight - 1.5, width: layout.linkWidth,
-                        height: height + 2))
+                let linkTop = blockTop + CGFloat(layout.linkLine) * lineHeight
+                let linkFrame = NSRect(x: leading + layout.linkX, y: linkTop, width: layout.linkWidth, height: lineHeight)
+                drawing.inlineAction = InlineFix(action: history.fix.action, title: history.fix.title, frame: linkFrame, baseline: linkTop + baselineOffset)
             }
         case .unsupported:
             drawing.marks.append(
@@ -520,7 +528,7 @@ nonisolated package enum TimelineRowLines {
     package static func historyKeysLayout(_ history: HistoryKeysLine, width: CGFloat) -> HistoryKeysLayout {
         let font = RowLineStyle.secondary.font
         let title = history.fix.title
-        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
+        let linkWidth = min(ceil(measure(title, font: RowLineStyle.historyKeysLink.font)) + 2, width)
         let lines = wrapped(history.words, font: font, width: width)
         let last = lines.last.map { ceil(measure($0, font: font)) + 1 } ?? 0
         if !lines.isEmpty, last + 8 + linkWidth <= width {

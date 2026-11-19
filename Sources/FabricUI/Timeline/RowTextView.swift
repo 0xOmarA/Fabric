@@ -95,8 +95,39 @@ package final class RowTextView: NSView {
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: line.style.font, .foregroundColor: line.style.color, .paragraphStyle: paragraph,
             ]
-            (line.text as NSString).draw(with: line.frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+            if let baseline = line.baseline {
+                draw(line, on: baseline, attributes: attributes, rightToLeft: rightToLeft)
+            } else {
+                (line.text as NSString).draw(with: line.frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+            }
         }
+    }
+
+    /// Draws a line of the history keys notice on its shared baseline, rounded to the nearest backing pixel.
+    private func draw(_ line: RowLine, on baseline: CGFloat, attributes: [NSAttributedString.Key: Any], rightToLeft: Bool) {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        let text = CTLineCreateWithAttributedString(NSAttributedString(string: line.text, attributes: attributes))
+        let drawn: CTLine
+        if CTLineGetTypographicBounds(text, nil, nil, nil) > Double(line.frame.width) {
+            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
+            drawn = CTLineCreateTruncatedLine(text, Double(line.frame.width), .end, ellipsis) ?? ellipsis
+        } else {
+            drawn = text
+        }
+        let offset = CTLineGetPenOffsetForFlush(drawn, rightToLeft ? 1 : 0, Double(line.frame.width))
+        var backing = convertToBacking(NSPoint(x: line.frame.minX, y: baseline))
+        backing.y = backing.y.rounded()
+        let y = convertFromBacking(backing).y
+        context.saveGState()
+        context.clip(to: line.frame)
+        context.translateBy(x: line.frame.minX + CGFloat(offset), y: y)
+        context.scaleBy(x: 1, y: -1)
+        context.textMatrix = .identity
+        context.textPosition = .zero
+        CTLineDraw(drawn, context)
+        context.restoreGState()
     }
 }
 
@@ -110,18 +141,21 @@ nonisolated package struct RowLine: Equatable {
     package let style: RowLineStyle
     /// How it aligns in its frame.
     package let alignment: RowLineAlignment
+    /// The shared baseline from the row's top for the history keys notice.
+    package let baseline: CGFloat?
 
     /// A line from its parts.
-    package init(text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading) {
+    package init(text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading, baseline: CGFloat? = nil) {
         self.text = text
         self.frame = frame
         self.style = style
         self.alignment = alignment
+        self.baseline = baseline
     }
 
     /// The line at its mirror: its frame reflected by `mirror`, its alignment still to its leading or trailing edge.
     func mirrored(_ mirror: LayoutMirror) -> RowLine {
-        RowLine(text: text, frame: mirror(frame), style: style, alignment: alignment)
+        RowLine(text: text, frame: mirror(frame), style: style, alignment: alignment, baseline: baseline)
     }
 }
 
@@ -148,6 +182,8 @@ nonisolated package enum RowLineStyle: Equatable {
     case mention
     /// A link-coloured control: the replies count, the gap row's pill.
     case link
+    /// The history keys notice's inline fix in the link colour.
+    case historyKeysLink
     /// A quiet one-line status in 12 pt `metaText`: the typing line.
     case status
     /// The file name line over media.
@@ -204,7 +240,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .status: FabricFont.font(.receiptLine)
         case .fileName: FabricFont.font(.fileName)
         case .reaction, .ownReaction: FabricFont.font(.reactionCountLabel)
-        case .failure: FabricFont.font(.failureLine)
+        case .failure, .historyKeysLink: FabricFont.font(.failureLine)
         case .introTitle: FabricFont.font(.introTitle)
         case .introPersonTitle: FabricFont.font(.introPersonTitle)
         case .introSentence: FabricFont.font(.messageBody)
@@ -232,7 +268,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)
-        case .link, .mention: FabricColor.color(.link)
+        case .link, .mention, .historyKeysLink: FabricColor.color(.link)
         case .reaction: FabricColor.color(.reactionCountOther)
         case .ownReaction: FabricColor.color(.reactionCountOwn)
         case .failure: FabricColor.color(.failure)
