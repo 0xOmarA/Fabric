@@ -4733,8 +4733,12 @@ a candidate. The same type gives the window its two lists, the people after a
 person modifier and the conversations after `in:` (the panel and the results
 page's From and In popovers): word beginnings as above, ordered as R12 says (a
 name that begins with what was typed, then by use, then alphabetical), from at
-most 200 ranked directory rows; with nothing typed, the most used ones, then
-the rest alphabetically. Use comes from `SearchUseHistory` (the last ten
+most 200 ranked directory rows, then the names a typed word of four letters or
+more begins but for one typing mistake from its fourth letter on (spec T7:
+a letter added, removed, replaced or two swapped; `TypoQuery` and `NameTypos`,
+from one more statement on the words' first three letters, at most 200 rows,
+under the same access); with nothing typed, the most used ones, then the rest
+alphabetically. Use comes from `SearchUseHistory` (the last ten
 openings of each item, weighed by `SearchFrecency`); until the new search store
 keeps openings, `NoSearchUse` answers that nothing was opened. A resolution
 that cannot read the directories answers `.lookupFailed` (the echo's
