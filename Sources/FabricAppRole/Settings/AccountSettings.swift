@@ -337,6 +337,11 @@ package final class AccountSettings {
         }
     }
 
+    /// Dismisses Rename Device if the Devices pane has been built.
+    package func closeDeviceSheet() {
+        sessionsModel?.renameSheetDevice.value = nil
+    }
+
     /// Settings › Accounts' sessions, loading the list the first time.
     package var sessions: SessionsModel {
         if let sessionsModel {
@@ -348,7 +353,7 @@ package final class AccountSettings {
         let model = SessionsModel(
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
-                restrictions: surface.owner, permissions: serverPermissions, reads: reads),
+                restrictions: surface.owner, permissions: serverPermissions, reads: reads, readers: surface.readers),
             stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
         sessionsModel = model
         model.load()

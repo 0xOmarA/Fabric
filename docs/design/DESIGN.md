@@ -14978,7 +14978,9 @@ sheet, Get Sign-In Code… and the old session data row).
 - States: loading (two skeleton rows [C38 Empty, loading and locked states]); a read failure (3.21's idiom with Try Again under the card).
 
 Checks: renders of the list with This Mac, a verified phone and an unverified laptop, a selected row in a key and a
-non-key window (the same blue in both), light and dark; 3.24.3's checks for rename and sign-out.
+non-key window (the same blue in both), light and dark; 3.24.3's checks for rename and sign-out;
+`theSealShowsOnlyForADeviceTheAccountCrossSigned` (Settings › Devices against tuwunel: the seal on This Mac once its
+identity signed it, none on a phone that was never cross-signed); `devicesRowsCarryTheOldSessionNoteAndTheListingsSeal`.
 
 #### 3.14.14 Sign-In Code
 

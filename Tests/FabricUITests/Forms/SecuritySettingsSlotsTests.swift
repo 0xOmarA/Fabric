@@ -218,4 +218,22 @@ struct SecuritySettingsSlotsTests {
         #expect(rows.map(\.glyph) == [.desktop, .phone, .desktop, .desktop])
         #expect(rows.map(\.isVerified) == [true, false, false, true])
     }
+
+    /// Settings › Devices draws its rows from the sessions it lists (3.24.3): an old session of this Mac keeps its note
+    /// after its ID, and a session the listing found cross-signed carries the seal while the others do not.
+    @Test func devicesRowsCarryTheOldSessionNoteAndTheListingsSeal() throws {
+        // Arrange
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let old = DeviceSession(id: try DeviceId("OLD"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true))
+        let signed = DeviceSession(id: try DeviceId("PHONE"), name: UserText("Phone"), lastSeen: now - 60, isCurrent: false).verified(true)
+        let unsigned = signed.verified(false)
+
+        // Act
+        let rows = [old, signed, unsigned].map { DeviceRowContent($0, verified: $0.isVerified, now: now, locale: Locale(identifier: "en_US")) }
+
+        // Assert
+        #expect(rows[0].detail == "OLD · " + SessionsCopy.oldSession)
+        #expect(rows.map(\.isVerified) == [false, true, false])
+        #expect(signed.id == unsigned.id && signed.name == unsigned.name && signed.lastSeen == unsigned.lastSeen)
+    }
 }
