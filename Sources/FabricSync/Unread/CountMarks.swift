@@ -80,6 +80,7 @@ struct RoomMarks: Sendable {
             case .receipts: levels.insert(.receipts)
             case .membership: levels.insert(.membership)
             case .accountData: levels.insert(.accountData)
+            case .pushRules: levels.insert(.coarse)
             case .decryption, .redactions, .relations:
                 if events[kind]?.isEmpty ?? true {
                     levels.insert(.coarse)
@@ -102,7 +103,8 @@ enum RoomLevelMark: Sendable, Hashable {
     case membership
     /// Room account data changed (`m.marked_unread`).
     case accountData
-    /// A whole-room change that names no event (decryption, redactions or relations): the room is rebuilt.
+    /// A whole-room change that names no event (decryption, redactions or relations), or a change of whose events
+    /// count (a sender ignored or no longer ignored, marked as `pushRules` at the room): the room is rebuilt.
     case coarse
 }
 

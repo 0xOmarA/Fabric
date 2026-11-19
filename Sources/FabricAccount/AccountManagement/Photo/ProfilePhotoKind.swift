@@ -18,8 +18,9 @@ internal import os
 /// | `upload` | remote | `PUT /_matrix/media/v3/upload/{serverName}/{mediaId}` to the created URI (idempotent, so a resend after a lost response reuses the same `mxc`), or `POST /_matrix/media/v3/upload` |
 /// | `setAvatar` | remote | crash point `profilePhoto.afterUpload`, then `PUT /profile/{userId}/avatar_url` with the uploaded `mxc`; the recording transaction succeeds the intent and the staged copy is deleted |
 ///
-/// A profile photo is public, so the bytes are uploaded unencrypted. The intent runs in `.serial(.accountSecurity)`,
-/// ordered with the user's profile edits (`edge.profileEdit`). Removing the photo is `edge.profileEdit`'s `remove` of
+/// A profile photo is public, so the bytes are uploaded unencrypted. The intent runs in `.serial(.profile)`, ordered
+/// with the user's profile edits (`edge.profileEdit`) and never behind an identity operation, a password change or a
+/// device's removal, which run in `.serial(.accountSecurity)`. Removing the photo is `edge.profileEdit`'s `remove` of
 /// `avatar_url`.
 ///
 /// ```swift
@@ -34,8 +35,8 @@ package struct ProfilePhotoKind: IntentKind {
     package static let initialStep = ProfilePhotoStep.prepare
     /// Nothing asks the user: every request authenticates with the access token.
     package static let userParking = UserParking.never
-    /// `.serial(.accountSecurity)` only.
-    package static let permittedLanes: Set<LaneKind> = [.accountSecurity]
+    /// `.serial(.profile)` only.
+    package static let permittedLanes: Set<LaneKind> = [.profile]
     /// One payload encoding so far.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
@@ -60,9 +61,9 @@ package struct ProfilePhotoKind: IntentKind {
         }
     }
 
-    /// The account-security lane.
+    /// The profile's lane.
     package func lane(for payload: ProfilePhotoPayload) -> Lane {
-        .serial(.accountSecurity)
+        .serial(.profile)
     }
 
     /// No local step.

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
 
@@ -210,12 +210,15 @@ package final class MediaViewerView: NSView {
 
     /// Shows `item`, `position` of `count` pictures, with `preview` (what its row draws) until the original arrives;
     /// `hasPrevious` and `hasNext` decide the arrows.
-    package func show(_ item: MediaViewerItem, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool) {
+    package func show(
+        _ item: MediaViewerItem, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool,
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil
+    ) {
         self.item = item
         place = (position, count)
         title.stringValue = item.fileName
         subtitle.stringValue = L10n.mediaViewerSenderAndTime(sender: item.media.header.senderLabel.userText, time: item.time)
-        avatar.show(.defaultAvatar(userID: item.sender))
+        avatar.show(person: item.sender, photo: item.media.header.senderAvatar, in: room, from: avatars)
         previousButton.isHidden = !hasPrevious
         nextButton.isHidden = !hasNext
         copyButton.isHidden = item.kind != .image

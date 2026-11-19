@@ -141,13 +141,22 @@ package final class MediaViewer {
     private var fader: any MediaViewerFading = LayerFading()
     /// Hears the close, once.
     private var onClose: () -> Void
+    /// The account's avatar source and the conversation whose media is shown.
+    private weak var avatars: (any RoomAvatarImages)?
+    /// The conversation whose member records name the senders' photos.
+    private let room: RoomId?
 
     /// A viewer of `sequence` in `window`.
-    private init(sequence: MediaViewerSequence, window: NSWindow, source: any MediaViewerSource, onClose: @escaping () -> Void) {
+    private init(
+        sequence: MediaViewerSequence, window: NSWindow, source: any MediaViewerSource, avatars: (any RoomAvatarImages)?, room: RoomId?,
+        onClose: @escaping () -> Void
+    ) {
         view = MediaViewerView()
         self.sequence = sequence
         self.source = source
         self.window = window
+        self.avatars = avatars
+        self.room = room
         self.onClose = onClose
     }
 
@@ -174,6 +183,7 @@ package final class MediaViewer {
     @discardableResult
     package static func show(
         _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource,
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil,
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         fader: any MediaViewerFading = LayerFading(),
         onClose: @escaping () -> Void = {}
@@ -182,7 +192,7 @@ package final class MediaViewer {
             return nil
         }
         showing(in: window)?.close()
-        let viewer = MediaViewer(sequence: sequence, window: window, source: source, onClose: onClose)
+        let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.fader = fader
         viewer.view.fader = fader
@@ -358,7 +368,7 @@ package final class MediaViewer {
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
-            hasNext: sequence.hasNext)
+            hasNext: sequence.hasNext, avatars: avatars, room: room)
         load()
     }
 
