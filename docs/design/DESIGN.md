@@ -13178,6 +13178,11 @@ window for New message, two rows with chips, the reply row and the notice row; `
   and while the composer is disabled.
 - When the typing line and the hint can't both fit with 16 pt between them, the hint hides: who is typing matters
   more than a key reminder.
+- In an encrypted conversation, while the field holds `/kick`, `/ban` or `/unban` with a reason after the person it
+  names, the hint's place says "The reason is not encrypted." in the hint's 12 pt `metaText`: the reason goes into the
+  membership event, which is never encrypted (DC 9.4), as the reason field of Remove and Ban says. VoiceOver
+  reads it as the field's help. Unlike the Return hint it never gives way to the typing line, which is cut 16 pt
+  before it instead. Check: `ModerationReasonLineTests`.
 - Checks: `returnHintMatchesKeyHandling` (for both setting values the hint names the key that sends and the key that
   breaks the line, and pressing each does that); `typingLineWinsOverReturnHint` (at 320 pt with "Ava Chen and Ben
   Ortiz are typing…" the hint is hidden and the typing line whole).
