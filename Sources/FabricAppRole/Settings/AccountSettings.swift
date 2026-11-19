@@ -192,7 +192,7 @@ package final class AccountSettings {
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, registry: context.environment.registry,
             signals: context.environment.signals, journal: context.journal, identity: surface.identity, stages: StageResponders(stages),
-            opener: SettingsPageOpener(settings: self), open: { [weak self] url in self?.openPage(url) })
+            opener: SettingsPageOpener(settings: self), time: context.environment.time, open: { [weak self] url in self?.openPage(url) })
         model.endCalls = { [weak self] in await self?.endCalls() }
         accountSecurityModel = model
         return model

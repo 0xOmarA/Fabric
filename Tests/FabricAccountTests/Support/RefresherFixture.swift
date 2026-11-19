@@ -37,7 +37,7 @@ struct RefresherFixture {
     let refresher: TokenRefresher
 
     /// The fixture with a row holding `state` and the given API.
-    static func make(state: RefreshState = .idle, api: CredentialAPI = .legacy) async throws -> RefresherFixture {
+    static func make(state: RefreshState = .idle, api: CredentialAPI = .legacy, access: AccountAccess = .member) async throws -> RefresherFixture {
         let time = ManualTimeSource()
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -55,7 +55,7 @@ struct RefresherFixture {
             }
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
-        try await ActiveAccount.register(account, in: registry)
+        try await ActiveAccount.register(account, in: registry, access: access)
         let sender = ScriptedSender()
         let estimate = ServerClockEstimate(time: time.timeSource)
         let refresher = try await TokenRefresher.start(

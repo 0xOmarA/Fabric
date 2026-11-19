@@ -75,14 +75,31 @@ final class RecordingRequests: AccessRequestSink {
         writes.withLock { $0 }
     }
 
-    /// Records a row.
-    func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async {
-        writes.withLock { $0.append(.recorded(fields)) }
+    /// The writes still to fail, in order: each record or touch takes the first, failing while it is `true`.
+    private let failures = Mutex<[Bool]>([])
+
+    /// Fails the next writes as `pattern` says, one entry per write (`true` fails it).
+    func failNext(_ pattern: [Bool]) {
+        failures.withLock { $0 = pattern }
     }
 
-    /// Records a touch.
-    func touch(_ client: ClientKey) async {
+    /// Records a row, unless this write is to fail.
+    @discardableResult
+    func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async -> Bool {
+        writes.withLock { $0.append(.recorded(fields)) }
+        return !nextFails()
+    }
+
+    /// Records a touch, unless this write is to fail.
+    @discardableResult
+    func touch(_ client: ClientKey) async -> Bool {
         writes.withLock { $0.append(.touched(client)) }
+        return !nextFails()
+    }
+
+    /// Whether the write under way fails.
+    private func nextFails() -> Bool {
+        failures.withLock { $0.isEmpty ? false : $0.removeFirst() }
     }
 }
 

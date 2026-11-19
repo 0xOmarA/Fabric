@@ -33,6 +33,23 @@ extension AccountRuntime {
         }
     }
 
+    /// A retirement's teardown (EI 1.34): the gate of the intent engine's requests closes, so no request starts and no
+    /// step is started, and the requests already on the wire get at most `wireSettleBound` to finish and record their
+    /// answers before the engine is stopped. A deactivation or a sign-out everywhere whose 2xx was on its way when
+    /// another request had the device's end recorded is then recorded as succeeded, as the server said; a parked or
+    /// queued command has nothing on the wire and does not hold the teardown.
+    func settleRequestsOnTheWire() async {
+        let wire = owner.wire
+        let onWire = wire.onWire
+        guard await wire.close(settlingWithin: Self.wireSettleBound, on: environment.time) else {
+            Log.intents.notice("a request was still on the wire at the retirement's bound; its answer is not recorded")
+            return
+        }
+        if onWire > 0 {
+            Log.intents.notice("the requests on the wire at the retirement recorded their answers before the owner let go")
+        }
+    }
+
     /// EI 1.10 step 4, before the lease's first sync and first intent: a refresh a kill, a yield or a transient failure
     /// left `inFlight` is replayed as this owner's first request, inside the server's reuse grace, and a token the
     /// homeserver-clock estimate shows expired is refreshed before any request is spent on a certain rejection

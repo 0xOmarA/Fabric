@@ -2171,7 +2171,12 @@ Disk: `~/Library/Caches/Fabric/<AccountKey>/media/`, one file per resource
 named by the SHA-256 of the key's encoding, with an index in
 `media-index.sqlite` beside it (through FabricSQLite; requested dependency,
 6.3). The index is written only by the app's `MediaRepository` (holder of
-`app.lock`), is not fenced, and is never needed for correctness. The cache
+`app.lock`), is not fenced, and is never needed for correctness: it runs
+WAL with `synchronous = NORMAL` and `checkpoint_fullfsync = 1`, an index SQLite
+finds damaged (`SQLITE_CORRUPT`, `SQLITE_NOTADB`) is deleted and started empty
+(the launch sweep then deletes its files), and a lookup whose file is gone or
+no longer has the size its row recorded deletes the row and the file, so the
+media is fetched again. The cache
 makes `media/` and its import folder `media/tmp/` one level at a time inside
 `<AccountKey>/`, which only the account's owner makes (at acquisition, backbone
 3.1); when that directory is missing (the logout wipe moved it) every write
@@ -2823,7 +2828,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
 | any non-ended | capture or engine failure | send hangup `user_media_failed` | `ended(.mediaFailed(reason))` |
-| any non-ended | a signalling send whose transmit request has been attempted and has not succeeded within 10 s of its first attempt (time spent before the first transmit attempt, waiting for key shares or the once-per-boot identity gate, does not count, attack R1-IC-12), or an invite or answer still unsent when the invite's lifetime ends | cancel pending signalling intents | `ended(.signallingFailed)` |
+| any non-ended | a signalling send whose transmit request has been attempted and has not succeeded within 10 s of its first attempt (time spent before the first transmit attempt, waiting for key shares or the once-per-boot identity gate, does not count, attack R1-IC-12), or an invite or answer still unsent when the invite's lifetime ends | cancel pending signalling intents; then, when this device had submitted its invite (`inviting`) or its answer (`connecting` and later), one untracked `m.call.hangup` (`user_hangup`), which its send's retry delivers when the network returns | `ended(.signallingFailed)` |
 | any non-ended | any ending | first cancel the call's sends still waiting from earlier steps (candidates, negotiations, metadata), then send what this step sends (a reject, a `select_answer`, the hangup): nothing about a call that is over reaches the other person but its hangup | `ended(...)` |
 | `connecting`, `connected`, `renegotiating` | the call answers a negotiate offer of the peer | local candidates collect anew for the answer (once the earlier batching finished; always when this device's own restart turns into answering, whose candidates belong to the offer it gives up); an own offer rolled back drops the candidates gathered for it | unchanged |
 

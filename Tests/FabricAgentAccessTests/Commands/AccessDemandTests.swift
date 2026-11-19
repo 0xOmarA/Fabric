@@ -11,6 +11,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricWork
+import Synchronization
 import Testing
 
 /// `AccessDemand` on the manual clock (agent access 2.4): a call demands its account for 120 seconds; a queued,
@@ -71,6 +72,33 @@ struct AccessDemandTests {
         #expect(demanded == [true, false, false, true, true, false, false])
     }
 
+    /// The account is taken away from programs while its operation statuses are being read: the reading, which says
+    /// a queued operation demands the account, lands after `follow` dropped it and is not applied, so the account is not
+    /// demanded and the background part stops owning it. Before, the late reading put it back with no watch left to
+    /// remove it, and the account stayed owned and syncing until the background part restarted.
+    @Test
+    func aStatusReadThatLandsAfterTheAccountWasTakenAwayIsDropped() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let operations = HeldDemandOperations()
+        let sink = RecordingDemandSink()
+        let demand = AccessDemand(time: time.timeSource, operations: operations, sink: sink)
+        await demand.follow([AccessWorld.aliceKey])
+        var entered = operations.entered.makeAsyncIterator()
+        _ = await entered.next()
+
+        // Act
+        await demand.follow([])
+        operations.release()
+        await time.settle()
+        let demanded = await demand.demanded
+        await demand.stop()
+
+        // Assert
+        #expect(demanded == [])
+        #expect(!sink.published.contains { $0.contains(AccessWorld.aliceKey) })
+    }
+
     /// A hold demands its account until it is released, and a merely followed account with no call, hold or
     /// operation demands nothing.
     @Test func holdDemandsUntilReleased() async throws {
@@ -107,5 +135,52 @@ struct AccessDemandTests {
 
         // Assert
         #expect(demanded == [AccessWorld.bobKey])
+    }
+}
+
+/// Operation statuses whose read holds until `release()`: the read says a queued operation, which demands its account.
+private final class HeldDemandOperations: DemandOperationsSource {
+    /// The held read and whether the reads are released.
+    private let state = Mutex<(waiting: CheckedContinuation<Void, Never>?, released: Bool)>((nil, false))
+    /// Where each read's arrival is told.
+    private let arrivals: AsyncStream<Void>.Continuation
+    /// One element per read that arrived.
+    let entered: AsyncStream<Void>
+
+    /// Reads held until released.
+    init() {
+        (entered, arrivals) = AsyncStream<Void>.makeStream()
+    }
+
+    /// Waits for `release()`, then answers one queued operation.
+    func statuses(of account: AccountKey) async throws(StoreFailure) -> [KindStatus] {
+        await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+            let released = state.withLock { state -> Bool in
+                if !state.released {
+                    state.waiting = waiter
+                }
+                return state.released
+            }
+            arrivals.yield(())
+            if released {
+                waiter.resume()
+            }
+        }
+        return [.queued]
+    }
+
+    /// No wakeups.
+    func changes(of account: AccountKey) -> TrackedStream<Void> {
+        TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1)).stream
+    }
+
+    /// Lets the held read and every later one answer.
+    func release() {
+        let waiting = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            state.released = true
+            defer { state.waiting = nil }
+            return state.waiting
+        }
+        waiting?.resume()
     }
 }

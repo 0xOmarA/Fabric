@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Synchronization
 import Testing
@@ -20,7 +21,7 @@ struct DepartureCancelTests {
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawal: .removed, endOnceCancelled: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
         let seen = ProgressLog()
         let consent = DestructiveConsent(confirming: .account(account))
         async let outcome = departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder()) { seen.append($0) }
@@ -46,7 +47,7 @@ struct DepartureCancelTests {
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawal: .tooLate, endOnceCancelled: .interrupted(.mayHaveLeft))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
         let consent = DestructiveConsent(confirming: .account(account))
         async let outcome = departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
         await runner.queued()
@@ -69,7 +70,7 @@ struct DepartureCancelTests {
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawal: .removed, endOnceCancelled: .interrupted(.held(.queued)), endsAtOnce: true)
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
         let consent = DestructiveConsent(confirming: .account(account))
 
         // Act
@@ -98,7 +99,7 @@ struct DepartureCancelTests {
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawals: [.noIntent, race.second], endOnceCancelled: .interrupted(.held(race.hold)))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
         let consent = DestructiveConsent(confirming: .account(account))
         async let outcome = departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder())
         await runner.queued()
@@ -128,7 +129,7 @@ struct DepartureCancelTests {
         let account = try AccountDepartureTests.account
         let runner = WithdrawableRunner(withdrawals: [.noIntent, late.second], endOnceCancelled: .interrupted(.held(.queued)))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
         let consent = DestructiveConsent(confirming: .account(account))
         async let outcome = departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
         await runner.queued()

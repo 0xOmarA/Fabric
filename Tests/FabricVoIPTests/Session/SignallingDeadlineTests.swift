@@ -64,6 +64,35 @@ import Testing
         #expect(harness.sender.log.suffix(2) == ["cancel", "m.call.hangup"])
     }
 
+    /// An invite whose send was attempted and never confirmed (the server may have delivered it and its answer was lost)
+    /// fails its signalling 10 s later: the call's pending sends are cancelled first and then one `m.call.hangup` is
+    /// submitted that nothing tracks, so the peer stops ringing once it is delivered. Before, the call ended here with
+    /// "could not reach the server" and the peer rang out its 90 s for nobody.
+    @Test
+    func aSignallingFailureAfterTheInviteWasSentCancelsAndThenHangsUp() async throws {
+        // Arrange
+        let harness = SessionHarness()
+        let call = try await harness.registry.startCall(
+            in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
+        await harness.advance(.milliseconds(200))
+        let invite = harness.sender.last("m.call.invite")
+        await invite.reporter.report(.transmitAttempted)
+        let submittedBefore = harness.sender.submissions.count
+
+        // Act
+        await harness.advance(.seconds(10))
+        let outcome = await harness.registry.outcome(of: call)
+        let after = Array(harness.sender.submissions.dropFirst(submittedBefore))
+
+        // Assert
+        #expect(outcome == .signallingFailed)
+        #expect(harness.sender.cancelled == [call])
+        #expect(harness.sender.cancelledAfter == [submittedBefore])
+        #expect(after.map(\.signal.eventType) == ["m.call.hangup"])
+        #expect(after.map(\.signal.call) == [call])
+        #expect(await harness.registry.activity() == .quiescent)
+    }
+
     /// An invite never transmitted is still unsent when its lifetime ends: the call fails its signalling.
     @Test func inviteStillUnsentWhenItsLifetimeEndsFailsSignalling() async throws {
         // Arrange

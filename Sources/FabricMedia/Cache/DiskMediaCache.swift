@@ -91,17 +91,24 @@ package actor DiskMediaCache {
         directory.appending(path: key.hex, directoryHint: .notDirectory)
     }
 
-    /// The cached file of `key`, marked as just used, or `nil` when it is not cached. A row whose file is gone
-    /// is deleted.
+    /// The cached file of `key`, marked as just used, or `nil` when it is not cached. A row whose file is gone, or
+    /// whose file no longer has the size the row recorded (a download installed without a flush loses its bytes in a
+    /// power cut, leaving an empty or short file), is deleted with its file, so the media is fetched again instead of
+    /// failing to decode, or failing its hash, on every try.
     package func lookup(_ key: MediaKeyDigest) throws(MediaStorageFailure) -> CachedFile? {
         let opened = try openIndex()
         guard let entry = try opened.entry(key) else {
             return nil
         }
         let url = file(for: key)
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? NSNumber)?.int64Value
+        guard size == entry.bytes else {
             try opened.delete([key])
             countEntries(opened)
+            if size != nil {
+                Log.media.error("a cached media file had lost bytes and is fetched again")
+                try? FileManager.default.removeItem(at: url)
+            }
             return nil
         }
         pendingAccesses[key] = opened.takeSequence()

@@ -1,3 +1,4 @@
+internal import FabricMCPRelay
 internal import Foundation
 internal import Security
 
@@ -10,22 +11,23 @@ internal import Security
 /// Safety: each out-pointer is a local optional that outlives its call, and Swift owns the object Security returns
 /// through it.
 enum OwnSignature {
-    /// The bridge's team identifier, when it is signed with one.
-    static func team() -> String? {
+    /// The bridge's team: its identifier when it is signed with one, `noTeam` when its signature names none, and
+    /// `unreadable` when a Security call failed, which proves nothing about this build.
+    static func team() -> OwnTeamReading {
         var code: SecCode?
         guard unsafe SecCodeCopySelf([], &code) == errSecSuccess, let code else {
-            return nil
+            return .unreadable
         }
         var staticCode: SecStaticCode?
         guard unsafe SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
-            return nil
+            return .unreadable
         }
         var information: CFDictionary?
         guard unsafe SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
             let info = information as? [String: Any]
         else {
-            return nil
+            return .unreadable
         }
-        return info[kSecCodeInfoTeamIdentifier as String] as? String
+        return (info[kSecCodeInfoTeamIdentifier as String] as? String).map { .team($0) } ?? .noTeam
     }
 }

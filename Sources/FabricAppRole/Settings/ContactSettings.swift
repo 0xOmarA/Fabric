@@ -56,6 +56,11 @@ package final class ContactSettings {
     package private(set) var findMe = FindMeOffer.unknown
     /// Whether the chosen identity server finds the account by each listed address, as last looked up.
     package internal(set) var findable: [String: FindMeLookup] = [:]
+    /// The order of the find-me lookups: one that lands after a later one landed is dropped.
+    var findableReads = ReadOrder()
+    /// Runs once a find-me lookup answered and before its answer lands (`readFindable`); nothing in the app. Tests hold a
+    /// lookup here, as a slow identity server would, and let a later one land first.
+    package var findableRead: @MainActor () async -> Void = {}
 
     /// The backend over `parts`.
     package init(parts: ContactParts) {

@@ -5,6 +5,7 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Synchronization
 import Testing
@@ -105,6 +106,59 @@ struct AccountDepartureCompositionTests {
         #expect(logouts == 0)
     }
 
+    /// The order the integration test `deactivationFromSettingsThroughThePasswordStageEntersTheJournal` met once on a
+    /// loaded Mac, forced at the wire: the deactivation's password answer is out and its 200 held, the server's end of the
+    /// session reaches the registry first, as it would after sync rejects the old token. The test waits for the owner to
+    /// begin retirement while the POST is still held. The teardown starts no request and lets the one on the wire record
+    /// its answer, and the departure waits for the run's own answer, so it enters the journal confirmed, with the receipt
+    /// the answer carries. The scene passes only short waits before releasing the 200 within the teardown's bound;
+    /// cancelled sleepers can still unwind, including the request's deadline watch. Before, the teardown cancelled the request and the session's end cancelled
+    /// the run, and the person who had deactivated their account was told the server didn't confirm it and to sign in
+    /// on another device to check.
+    @Test func aDeactivationAnsweredAfterTheSessionEndedIsConfirmedWithItsReceipt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let scene = open.scene
+        let parts = try DepartureParts(open)
+        let coordinator = try #require(open.composition.process?.runtime.coordinator)
+        let path = "/_matrix/client/v3/account/deactivate"
+        scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
+        scene.transport.answerOnce(.post, path, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        scene.transport.hold(.post, path)
+        let sheet = ParkedSheet(answering: .password(Passphrase("correct horse")))
+        let departure = parts.departure
+        let consent = DestructiveConsent(confirming: .account(parts.account))
+        let deactivation = scene.begin("test.deactivate") {
+            await departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: sheet)
+        }
+        await scene.settle { sheet.wasAsked }
+        sheet.answer()
+        let request = "\(HTTPMethod.post) \(path)"
+        await scene.settle { scene.transport.heldKeys.contains(request) }
+        let heldAt = scene.time.timeSource.continuousNow
+        _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
+        await scene.settle(untilAsync: { await coordinator.state(of: parts.account) == .yielding(.retired) })
+        await scene.settle { open.window.session == nil }
+
+        // Act
+        let answerWasStillHeld = scene.transport.heldKeys.contains(request)
+        let heldFor = heldAt.duration(to: scene.time.timeSource.continuousNow)
+        scene.transport.answerOnce(.post, path, status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
+        let ended = await scene.result(of: deactivation)
+        let stage = try await parts.stage()
+        let loggingOut = if case .loggingOut = stage { true } else { false }
+        let deactivations = scene.transport.count(.post, path)
+        await open.close()
+
+        // Assert
+        #expect(answerWasStillHeld)
+        #expect(heldFor < AccountRuntime.wireSettleBound)
+        #expect(ended == .journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.noSupport)))
+        #expect(loggingOut)
+        #expect(deactivations == 2)
+    }
+
     /// The number of live intents of `kind` in the account's store.
     nonisolated static func liveIntents(of kind: IntentKindID, in readers: ReaderPool) async -> Int {
         do {
@@ -141,7 +195,7 @@ struct DepartureParts: Sendable {
             context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         departure = AccountDeparture(
             account: surface.key, runner: operations, journal: process.runtime.journal,
-            session: RegistrySessionWatch(registry: process.registry, signals: process.signals))
+            session: RegistrySessionWatch(registry: process.registry, signals: process.signals), time: process.environment.time)
     }
 
     /// The account's registry stage.

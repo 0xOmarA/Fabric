@@ -59,6 +59,9 @@ struct OwnerParts: Sendable {
     let importWakeups: TrackedFanOut<Void>
     /// The drain's wakeups.
     let drainWakeups: TrackedFanOut<Void>
+    /// The gate of the intent engine's requests on the wire, one for every engine of the lease: a retirement's teardown
+    /// closes it and lets the requests already out record their answers (EI 1.34).
+    let wire = WireGate()
     /// The recoveries that end the drain's backoffs (the path returned or changed, the Mac woke), each followed by a
     /// wakeup (`followRecoveries(_:)`).
     let drainRecoveries: RecoveryRequests
@@ -427,12 +430,13 @@ struct OwnerParts: Sendable {
         let limits = context.limits
         let board = environment.board
         let resources = environment.resources
+        let wire = wire
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop {
                     IntentEngine(
                         writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time,
-                        jitter: JitterSource { backoff.next() }, context: contexts, census: resources, wallClock: boundClock)
+                        jitter: JitterSource { backoff.next() }, context: contexts, census: resources, wallClock: boundClock, wire: wire)
                 }
             },
             Self.supervised(supervisor) {

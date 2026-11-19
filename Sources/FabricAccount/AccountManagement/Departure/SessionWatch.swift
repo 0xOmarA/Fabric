@@ -52,7 +52,7 @@ package enum DeviceSessionEnd: Sendable, Equatable {
 ///
 /// ```swift
 /// let watch = RegistrySessionWatch(registry: environment.registry, signals: environment.signals)
-/// let departure = AccountDeparture(account: key, runner: operations, journal: process.journal, session: watch)
+/// let departure = AccountDeparture(account: key, runner: operations, journal: process.journal, session: watch, time: environment.time)
 /// ```
 package struct RegistrySessionWatch: SessionWatch {
     /// The account registry.

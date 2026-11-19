@@ -262,6 +262,8 @@ package actor CallSessionRegistry {
     /// Applies one call event of `room`, decoded after decryption: `age` is its age as the server reported it at
     /// receipt and `sinceReceipt` the time since then (the wait for its key), which shorten an invite's ring and expire
     /// a negotiation; `joinRule` is the room's, read with the event, since an invite in a public room is not presented.
+    /// A new invite from the caller of the invite still presented in the room replaces it: the earlier one ends as
+    /// expired with nothing sent.
     package func receive(
         _ signal: CallSignal, in room: RoomId, age: Knowledge<EventAge>, sinceReceipt: Duration, joinRule: InviteJoinRule
     ) async {
@@ -277,6 +279,14 @@ package actor CallSessionRegistry {
         guard let received = presentable(signal, invite, in: room, age: age, sinceReceipt: sinceReceipt, joinRule: joinRule)
         else {
             return
+        }
+        if let serial = rooms[room], let presented = slots[serial]?.session, case .incoming(let ringing) = presented.phase,
+            presented.call.call != received.call, ringing.caller.user == received.caller.user
+        {
+            // The same person calls again while their earlier invite still rings here: that call was abandoned (its
+            // hangup lost when their app quit or crashed), so it stops ringing, sending nothing, and the new one rings
+            // in its place, the one Answer and Decline then act on.
+            await process(serial, .user(.stopRinging))
         }
         if let serial = rooms[room] {
             await process(serial, .invite(received))

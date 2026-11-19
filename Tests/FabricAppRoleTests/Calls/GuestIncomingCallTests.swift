@@ -106,6 +106,35 @@ struct GuestIncomingCallTests {
         #expect(entry.account.offered || !kinds.contains(SendRoomEventKind.id.rawValue))
     }
 
+    /// A notification's Answer or Decline names its own call: when another call of the room is the one presented here
+    /// (the caller's earlier invite, or someone else's), that one is neither answered nor declined. Before, both acted on
+    /// whatever call the room had, so Answer on one notification could connect to another call and Decline reject it.
+    @Test(arguments: [CallAction.answer, .decline])
+    func aNotificationsActionForAnotherCallLeavesThePresentedOneAlone(_ action: CallAction) async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let ringing = try CallID("stored-call")
+        let another = try CallID("another-call")
+        let open = try await Self.launch(.memberOnOne, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: room, at: 1_700_000_100_000)])
+        let calls = open.session.calls
+        await open.scene.settled { await calls.handle(.open, call: ringing, in: room) }
+        let presented = await calls.registry.sessions().map(\.call)
+
+        // Act
+        await open.scene.settled { await calls.handle(action, call: another, in: room) }
+        let sessions = await calls.registry.sessions()
+        let outcome = await calls.registry.outcome(of: CallKey(room: room, call: ringing))
+        let prepared = open.scene.callMedia.engine.prepared
+        await open.close()
+
+        // Assert
+        try #require(presented == [CallKey(room: room, call: ringing)], "the stored invite was not presented: \(presented)")
+        #expect(sessions.map(\.call) == [CallKey(room: room, call: ringing)])
+        #expect(sessions.map { CallPhaseName($0.phase) } == [.incoming])
+        #expect(outcome == nil)
+        #expect(prepared.isEmpty)
+    }
+
     /// What reached the intake's far side first, settling `scene` until either came: the registry's first session or
     /// the admission's refusal (whose milestone wakes the scene); `nothing`, with the issue recorded, when the scene comes
     /// to rest with neither.
