@@ -291,6 +291,8 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// The held room act this row stands for (an invitation, a setting, a join made offline that waited an hour), nil
     /// for a send: its row says what it was and that it was not done (DESIGN 3.12.3).
     package var heldAct: HeldAct?
+    /// Whether an older or another build wrote it (U-A-1): held, its line says so instead of the hour without a connection.
+    package var writtenInOlderVersion = false
 }
 
 /// Whether a Delete of a waiting message was refused.
@@ -310,12 +312,15 @@ nonisolated package struct HeldPerson: Sendable, Equatable {
     /// Whether the account had verified the identity that changed (`verifiedThenChanged`): accepting the change removes
     /// that verification, so Send Anyway warns first.
     package let verified: Bool
+    /// The replacement master key read by the held row. Send Anyway requires it for a named person.
+    package let master: [UInt8]?
 
     /// A person from their parts.
-    package init(user: UserId, name: UserText, verified: Bool) {
+    package init(user: UserId, name: UserText, verified: Bool, master: [UInt8]? = nil) {
         self.user = user
         self.name = name
         self.verified = verified
+        self.master = master
     }
 }
 
@@ -413,15 +418,8 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// read so a verification or a better copy of a session shows on the next frame (EI 1.23).
     package let authenticity: AuthenticityMark
 
-    /// Whether the row shows its content or collapses it behind Show Message (owner decision 16, answer 5): a message
-    /// from a device its owner has not cross-signed collapses (spec "messages sent from non-cross-signed devices
-    /// cannot be trusted and SHOULD NOT be displayed"); its authenticity stays readable, so the shield still shows.
-    package var disclosure: MessageDisclosure {
-        switch authenticity {
-        case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
-        case .notEncrypted, .decrypted, .sentInClear: .shown
-        }
-    }
+    /// Decrypted messages that passed sender checks are shown with their authenticity mark.
+    package var disclosure: MessageDisclosure { .shown }
 
     /// A redaction of the event still queued or sending (CR-W14-20), read in the snapshot of the row's other facts, so it
     /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused. A header built
@@ -896,6 +894,9 @@ nonisolated package struct PollItem: Sendable, Equatable {
     package var maxSelections: Int = 1
     /// The results, nil while the row was read without them (a quote, a test's row).
     package var tally: PollTally? = nil
+    /// The first voters each answer shows, at most `PollVoter.shownLimit`, the latest first, by answer ID; empty while the
+    /// row was read without results.
+    package var faces: [String: [PollVoter]] = [:]
 
     /// Whether the poll has ended.
     package var hasEnded: Bool {

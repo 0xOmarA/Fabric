@@ -47,6 +47,44 @@ struct HeldSendRowTests {
         #expect(line == "Not sent. There was no connection for over an hour. Fabric held this message. It goes only if you choose Send Now.")
     }
 
+    /// A held message an older version of Fabric queued (U-A-1): its line says so, not the hour without a connection, with
+    /// the same Send Now and Delete, and VoiceOver hears why it was held.
+    @Test func aMessageAnOlderVersionQueuedSaysSo() throws {
+        // Arrange
+        let row = try TranscriptSendingTests.echo("older", phase: .queued, queue: .parked(.noConnection), writtenInOlderVersion: true)
+        let view = TranscriptSendingTests.rowView(showing: row, handler: SendingRowHandler())
+
+        // Act
+        let words = view.drawnLines.first { $0.style == .failure }?.text
+        let line = view.failureLineElement?.accessibilityLabel()
+
+        // Assert
+        #expect(words == "Not sent: it was written in an older version of Fabric.")
+        #expect(view.inlineFixButton?.title == "Send Now")
+        #expect(view.inlineDeleteButton?.title == "Delete")
+        #expect(
+            line
+                == "Not sent: it was written in an older version of Fabric. An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now.")
+    }
+
+    /// A held room act an older version queued says so; one it can no longer do says that instead.
+    @Test func aRoomActAnOlderVersionQueuedSaysSo() throws {
+        // Arrange
+        let older = HeldAct(intent: IntentID.random(), act: .invite(try UserId("@ava:example.org")), standing: .stillPossible, reach: .nothingLeft, writtenInOlderVersion: true)
+        let gone = HeldAct(intent: older.intent, act: older.act, standing: .noLongerPossible, reach: .nothingLeft, writtenInOlderVersion: true)
+
+        // Act
+        let words = [HeldActWords.line(of: older), HeldActWords.reason(of: older), HeldActWords.line(of: gone)]
+
+        // Assert
+        #expect(
+            words == [
+                "Not done: it was written in an older version of Fabric.",
+                "An older version of Fabric queued this, perhaps long ago, so Fabric held it. It's done only if you choose Try Again.",
+                "Not done, and it can't be done any more.",
+            ])
+    }
+
     /// A held message whose request may have left this Mac offers Send Now and no Delete: the cancel would be refused
     /// (`too_late_to_cancel`), so the row never shows a Delete it cannot honour.
     @Test func heldMessageThatMayHaveLeftOffersNoDelete() throws {
@@ -119,6 +157,31 @@ struct HeldSendRowTests {
         #expect(handler.performed == [.sendNow, .deleteUnsent])
         #expect(SendingFixes.transaction(of: row) == held.transaction)
         #expect(label?.hasPrefix("\(noun) not sent. There was no connection for over an hour. Fabric held this") == true)
+    }
+
+    /// A reaction, edit or deletion an older version of Fabric queued: the message's line names it and says an older
+    /// version wrote it, with Send Now and Delete; VoiceOver hears why it was held.
+    @Test(arguments: [HeldRelationKind.reaction, .edit, .deletion])
+    func aHeldActAnOlderVersionQueuedOnAMessageSaysSo(_ kind: HeldRelationKind) throws {
+        // Arrange
+        let held = HeldRelation(transaction: try TransactionId("older-act"), kind: kind, withdrawal: .possible, writtenInOlderVersion: true)
+        let view = TranscriptSendingTests.rowView(showing: try Self.message(held: held), handler: SendingRowHandler())
+
+        // Act
+        let words = view.drawnLines.first { $0.style == .failure }?.text
+        let label = view.failureLineElement?.accessibilityLabel()
+
+        // Assert
+        let noun = switch kind {
+        case .reaction: "Reaction"
+        case .edit: "Edit"
+        case .deletion: "Deletion"
+        }
+        #expect(words == "\(noun) not sent: it was written in an older version of Fabric.")
+        #expect(view.inlineFixButton?.title == "Send Now")
+        #expect(
+            label
+                == "\(noun) not sent: it was written in an older version of Fabric. An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now.")
     }
 
     /// In the real timeline window, a held message's row draws its line with Send Now and Delete inside the text column
@@ -269,6 +332,44 @@ struct HeldSendRowTests {
         #expect(line == "Not done. There was no connection for over an hour. Fabric held this. It's done only if you choose Try Again.")
         #expect(goneFixes.actions == [.deleteUnsent])
         #expect(goneFixes.inline == nil)
+        window.close()
+        await store.release()
+    }
+
+    /// In the real timeline window, a rename still waiting behind a message the server refused: its row says what it is
+    /// ("Rename this conversation") and, in grey, "Waiting behind a message that was not sent", with no failure
+    /// line and no Try Again; its menu and VoiceOver offer Delete, which hands the window the row, and VoiceOver hears
+    /// the wait.
+    @Test func aRoomActWaitingBehindAFailedMessageSaysSo() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!waiting-act:example.org")
+        try await store.join(room, name: "Waiting", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(2, in: room))
+        let act = HeldAct(
+            intent: IntentID.random(), act: .setting(try EventType("m.room.name")), standing: .stillPossible, reach: .nothingLeft, wait: .behind(.message))
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: room, echoes: HeldActEcho(room: room, act: act), clock: ListsFixedClock(instant: ServerInstant(milliseconds: 1_700_000_200_000)))
+        window.timeline.show(model, history: window.pagination)
+        let id = TimelineRowID.item(.outgoing(act.rowTransaction))
+        await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
+
+        // Act
+        let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
+        let lines = view.drawnLines.map(\.text)
+        let failure = view.drawnLines.first { $0.style == .failure }
+        let actions = view.accessibilityCustomActions() ?? []
+        actions.first { $0.name == "Delete" }.map { _ = $0.handler?() }
+        let label = TranscriptSendingTests.withoutIsolates(view.accessibilityLabel() ?? "")
+
+        // Assert
+        #expect(lines.contains("Waiting behind a message that was not sent"))
+        #expect(failure == nil)
+        #expect(view.inlineFixButton == nil)
+        #expect(actions.map(\.name).contains("Delete"))
+        #expect(!actions.map(\.name).contains("Try Again"))
+        #expect(window.actions.performed == [PerformedAction(action: .deleteUnsent, row: id)])
+        #expect(label.contains("Waiting behind a message that was not sent"))
         window.close()
         await store.release()
     }

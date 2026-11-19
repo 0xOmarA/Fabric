@@ -22,6 +22,32 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReactionsListTests {
+    /// A reactor with a known photo draws it on the first render and takes a later decode on the same view.
+    @Test func aReactorsKeptPhotoDrawsAndUpdatesInPlace() throws {
+        // Arrange
+        let uri = try MxcUri("mxc://example.org/tern")
+        let user = try UserId("@tern:example.org")
+        let image = try RoomListAvatarTests.image()
+        let lateImage = try RoomListAvatarTests.image()
+        let source = SearchPersonPhotoTests.LateAvatars()
+        source.kept[uri] = image
+        let person = ReactionListPerson(user: user, label: .named(UserText("Tern")), isAccount: false, time: ServerInstant(milliseconds: 1), avatar: uri)
+        let list = ReactionsListController(reactions: [], times: .current, avatars: source)
+
+        // Act
+        list.show(.groups([ReactionListGroup(key: "🎉", people: [person])]))
+        let view = try #require(SearchPersonPhotoTests.avatars(in: list.view).first)
+        let drawn = view.content
+        source.deliver(lateImage)
+        let updated = SearchPersonPhotoTests.avatars(in: list.view).first
+
+        // Assert
+        #expect(drawn == .photo(image))
+        #expect(source.waiting.map(\.uri) == [uri])
+        #expect(updated === view)
+        #expect(view.content == .photo(lateImage))
+    }
+
     /// The room.
     static let room = try! RoomId("!reactions-list:example.org")
     /// The people who reacted with 🎉 after the account, in order.

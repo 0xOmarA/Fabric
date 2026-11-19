@@ -1,5 +1,6 @@
 import FabricCore
 import FabricPresentation
+import FabricSearch
 import Foundation
 import Testing
 
@@ -8,8 +9,8 @@ import Testing
 /// reading comes from the stand-in reader, the seam part F's parser takes over. Each test names the mistake it fails on.
 @MainActor
 struct SearchPanelRulesTests {
-    /// The reader.
-    static let reader = SearchTextReaderStandIn()
+    /// The reader the window gives the panel: the query language's, as the results page reads the text.
+    static let reader = SearchPanelQueryReader { QueryDateContext(now: Date(timeIntervalSince1970: 1_763_510_400), timeZone: .gmt) }
     /// Monday 16 November 2026, noon UTC.
     static let now = Date(timeIntervalSince1970: 1_794_830_400)
     /// A UTC calendar.
@@ -82,11 +83,11 @@ struct SearchPanelRulesTests {
         let closed = Self.content("  ", SearchPanelInputs())
 
         // Assert
-        #expect(opened.chips == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more])
+        #expect(opened.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
         #expect(opened.sections.map(\.header) == [.recentSearches, .recentConversations])
         #expect(opened.rows == [.recentSearch("six"), .recentSearch("five"), .recentSearch("four"), .recentSearch("three"), .recentSearch("two"), .recentConversation(Self.conversation("glass"))])
         #expect(opened.footer)
-        #expect(closed.chips == [.fromMe, .mentionsMe, .hasLink, .inThread, .more])
+        #expect(closed.chips == [.fromMe, .hasLink, .inThread, .more])
         #expect(closed.sections.isEmpty)
     }
 
@@ -103,17 +104,17 @@ struct SearchPanelRulesTests {
         // Assert
         #expect(
             actions == [
-                .write(SearchFieldEdit(text: "budget in:\"Design review\" ", caret: 26)), .write(SearchFieldEdit(text: "budget from:me ", caret: 15)),
+                .write(SearchFieldEdit(text: "budget in:!Designreview:example.org ", caret: 36)), .write(SearchFieldEdit(text: "budget from:me ", caret: 15)),
                 .write(SearchFieldEdit(text: "budget mentions:me ", caret: 19)), .write(SearchFieldEdit(text: "budget has:link ", caret: 16)),
                 .write(SearchFieldEdit(text: "budget is:thread ", caret: 17)), .showFilterList,
             ])
     }
 
     /// S3: typing keeps the quick filters under the field (the lead's decision, Slack's `search/008`) and lists the
-    /// address first, the query row, "Search in" the open conversation (absent once `in:` is written), then Filters,
-    /// Conversations (five), People (three), Messages (three). Fails if the chips go while typing, a section moves, a
+    /// address first, the query row, "Search in" the open conversation (absent once `in:` is written), then Conversations
+    /// (five), Filters, Messages (three), People (three). Fails if the chips go while typing, a section moves, a
     /// limit is exceeded, or "Search in" shows beside an `in:` clause.
-    @Test func typingListsRowsInTheSpecsOrder() {
+    @Test func typingListsRowsInStableOrder() {
         // Arrange
         var inputs = SearchPanelInputs(open: Self.open)
         inputs.conversations = (1...7).map { SearchPanelConversation(Self.conversation("glass \($0)"), alias: nil) }
@@ -127,10 +128,10 @@ struct SearchPanelRulesTests {
         let address = Self.content("#glass:example.org", inputs)
 
         // Assert
-        #expect(typed.chips == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more])
-        #expect(typed.sections.map(\.header) == [nil, .filters, .conversations, .people, .messages])
+        #expect(typed.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
+        #expect(typed.sections.map(\.header) == [nil, .conversations, .filters, .messages, .people])
         #expect(typed.sections[0].rows == [.query("glass"), .queryIn("glass", Self.open)])
-        #expect(typed.sections.map(\.rows.count) == [2, 1, 5, 3, 3])
+        #expect(typed.sections.map(\.rows.count) == [2, 5, 1, 3, 3])
         #expect(!scoped.rows.contains { if case .queryIn = $0 { true } else { false } })
         #expect(address.rows.first == .address(.openRoom(try! RoomAlias("#glass:example.org"))))
     }
@@ -153,7 +154,7 @@ struct SearchPanelRulesTests {
         // Assert
         #expect(one.sections.map(\.header) == [nil, .conversations])
         #expect(two.sections.map(\.header) == [nil, .conversations])
-        #expect(three.sections.map(\.header) == [nil, .filters, .conversations, .messages])
+        #expect(three.sections.map(\.header) == [nil, .conversations, .filters, .messages])
     }
 
     /// S5: after a modifier's colon only its values show, filtered by what follows; choosing one writes the clause and a
@@ -304,8 +305,9 @@ struct SearchPanelRulesTests {
         #expect(afterClear.isEmpty)
     }
 
-    /// The stand-in reader: the caret's clause, a quoted value with its spaces, an excluded modifier, and the terms outside
-    /// filters. Fails if a quoted name splits at its space or `-` is taken as part of the modifier's name.
+    /// The query language's reader: the caret's clause, a quoted value with its spaces read up to the caret, an excluded
+    /// modifier, and the terms outside filters. Fails if a quoted name splits at its space or `-` is taken as part of the
+    /// modifier's name.
     @Test func readerFindsTheClauseAtTheCaret() {
         // Arrange
         let text = "budget in:\"Design review\" -from:ben roadm"
@@ -320,7 +322,27 @@ struct SearchPanelRulesTests {
         #expect(atEnd.terms == ["budget", "roadm"])
         #expect(atEnd.lastTerm?.text == "roadm")
         #expect(atEnd.hasConversationFilter)
-        #expect(inQuote.place == .modifierValue(.in, value: "\"Design review\"", range: 7..<25))
+        #expect(inQuote.place == .modifierValue(.in, value: "Design re", range: 7..<25))
         #expect(excluded.place == .modifierValue(.from, value: "ben", range: 26..<35))
+    }
+
+    /// The query language's reader reads as the results page runs the text (part F's parser): a modifier Fabric does not
+    /// have, a prefix too short, a modifier's name begun, a phrase and a prefix as terms, an excluded word left out, and
+    /// `in:` as the conversation filter. Fails if the panel reads a clause otherwise than the parser the page runs.
+    @Test func theQueryLanguagesReaderReadsAsThePageRuns() {
+        // Arrange
+        let texts = ["to:ben", "bu*", "budget fro", "\"design review\" -old budg* in:general"]
+
+        // Act
+        let readings = texts.map(Self.read)
+
+        // Assert
+        #expect(readings[0].place == .missing(.to))
+        #expect(readings[1].place == .prefixTooShort)
+        #expect(readings[2].place == .modifierName([.from], range: 7..<10))
+        #expect(readings[2].lastTerm?.text == "fro")
+        #expect(readings[3].terms == ["design review", "budg"])
+        #expect(readings[3].hasConversationFilter)
+        #expect(!readings[0].hasConversationFilter)
     }
 }

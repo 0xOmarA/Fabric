@@ -142,6 +142,25 @@ struct RoomCapabilitiesTests {
         #expect(answers[5] == .allowed)
     }
 
+    /// A reaction reads `m.reaction`'s level in every room, encrypted, unencrypted or not yet known, never
+    /// `m.room.encrypted`'s: Fabric sends it bare, as `m.reaction`, wherever it may send at all (DC 9.4's first named
+    /// exception; the owner's report R19), so React is offered exactly where the server takes the reaction.
+    @Test func aReactionReadsTheReactionLevelInEveryRoom() throws {
+        // Arrange
+        let reactionHigh = #"{"events":{"m.reaction":50,"m.room.encrypted":0}}"#
+        let reactionLow = #"{"events":{"m.reaction":0,"m.room.encrypted":50}}"#
+        let reaction = try EventType("m.reaction")
+        let rooms: [CapabilityEncryption] = [.encrypted, .unencrypted, .unknown]
+
+        // Act
+        let high = try rooms.map { try PowerRoom(version: .v10, levels: reactionHigh, encryption: $0).capabilities().send(reaction) }
+        let low = try rooms.map { try PowerRoom(version: .v10, levels: reactionLow, encryption: $0).capabilities().send(reaction) }
+
+        // Assert
+        #expect(high == Array(repeating: .denied(.belowLevel(RequiredLevel(source: .send(wireType: "m.reaction"), level: 50))), count: rooms.count))
+        #expect(low == Array(repeating: .allowed, count: rooms.count))
+    }
+
     /// A send reads the type on the wire: in an encrypted room `m.room.encrypted`'s level, whatever the plaintext type's;
     /// in an unencrypted room the type's own; while the encryption is unknown, the shared answer when both readings agree
     /// and unknown when they differ. A redaction keeps its own type in an encrypted room.
@@ -426,6 +445,51 @@ struct RoomCapabilitiesTests {
         #expect(parsedBefore == 1)
         #expect(after == .allowed)
         #expect(memo.computations == 2)
+    }
+}
+
+extension RoomCapabilitiesTests {
+    /// A room whose stored state holds a tombstone naming its replacement reads as upgraded, whatever the account's
+    /// power; one without reads as not upgraded (DESIGN 3.8.5, CR-W14-20: voting and the other additions freeze there).
+    @Test func aTombstoneNamingAReplacementReadsAsUpgraded() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make(rules: KnownRoomVersion.v10.rules)
+        let me = RelationsFixture.alice
+        let old = RoomID.make("upgraded-old")
+        let plain = RoomID.make("not-upgraded")
+        func state(of room: RoomId, tombstone: Bool) throws -> [Decoded<TimelineEvent>] {
+            var events = try [
+                RoomEvents.state("m.room.create", "", #"{"room_version":"10"}"#, id: "$create-\(room.rawValue)", sender: me.rawValue, in: room),
+                RoomEvents.state("m.room.member", me.rawValue, #"{"membership":"join"}"#, id: "$me-\(room.rawValue)", sender: me.rawValue, in: room),
+                RoomEvents.state(
+                    "m.room.power_levels", "", #"{"users":{"\#(me.rawValue)":100}}"#, id: "$power-\(room.rawValue)", sender: me.rawValue, in: room),
+            ]
+            if tombstone {
+                events.append(
+                    try RoomEvents.state(
+                        "m.room.tombstone", "", #"{"body":"moved","replacement_room":"!new:example.org"}"#, id: "$tomb-\(room.rawValue)",
+                        sender: me.rawValue, in: room))
+            }
+            return events
+        }
+        let facts = RoomFacts(account: me)
+        let ingest = RoomStateIngest(account: me)
+        for (room, tombstone) in [(old, true), (plain, false)] {
+            let delta = try RoomEvents.join(RoomEvents.fullSnapshot(try state(of: room, tombstone: tombstone)), in: room)
+            try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+                _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                }
+            }
+        }
+
+        // Act
+        let read = try await fixture.read { txn throws(StoreFailure) in
+            [try facts.capabilities(of: old, in: txn).upgrade, try facts.capabilities(of: plain, in: txn).upgrade]
+        }
+
+        // Assert
+        #expect(read == [.upgraded, .notUpgraded])
     }
 }
 

@@ -32,6 +32,8 @@ nonisolated package struct RoomFormBackends: Sendable {
     private let readers: ReaderPool
     /// The account's UI feed, which the relay keeps moving whoever owns the store.
     private let feed: ChangeFeed
+    /// The account's owner, which takes a refused room setting off the room's lane once read.
+    private let owner: OwnerAccess
     /// The directory reader of the account's device.
     private let directory: DirectoryReader
     /// The account's media, whose preparer stages a room photo the user chose.
@@ -44,13 +46,14 @@ nonisolated package struct RoomFormBackends: Sendable {
     /// `feed`, searching the directory through `directory`, staging room photos through `media`, and bounding a
     /// directory join's wait on `outcomeClock`.
     package init(
-        user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, directory: DirectoryReader, media: AccountMedia,
-        outcomeClock: any Clock<Duration>
+        user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, owner: OwnerAccess, directory: DirectoryReader,
+        media: AccountMedia, outcomeClock: any Clock<Duration>
     ) {
         self.user = user
         self.commands = commands
         self.readers = readers
         self.feed = feed
+        self.owner = owner
         self.directory = directory
         self.media = media
         self.outcomeClock = outcomeClock
@@ -60,7 +63,8 @@ nonisolated package struct RoomFormBackends: Sendable {
     /// tells "queued" apart from a server's answer by moving it, and one that never moves it gets the server's answer
     /// however long the server takes, with no race against a real-time bound.
     package func timingJoins(on clock: any Clock<Duration>) -> RoomFormBackends {
-        RoomFormBackends(user: user, commands: commands, readers: readers, feed: feed, directory: directory, media: media, outcomeClock: clock)
+        RoomFormBackends(
+            user: user, commands: commands, readers: readers, feed: feed, owner: owner, directory: directory, media: media, outcomeClock: clock)
     }
 
     /// File › New Room.
@@ -122,7 +126,9 @@ nonisolated package struct RoomFormBackends: Sendable {
 
     /// Room › Room Info.
     package var settings: any RoomSettingsEditing {
-        CommandRoomSettings(user: user, commands: commands, readers: readers, media: media)
+        CommandRoomSettings(
+            user: user, commands: commands, readers: readers, media: media, follower: IntentFollower(readers: readers, feed: feed),
+            dismissal: FailedIntentDismissal(owner: owner))
     }
 
     /// The settings of `room` as the store holds them, or that they cannot be read.
@@ -157,7 +163,10 @@ nonisolated package struct RoomFormBackends: Sendable {
                     case .known(.canJoin): .allowed
                     case .known(.forbidden), .known(.unrecognised), .confirmedAbsent, .unknown, .unavailable: .notAllowed
                     }
-                return .settings(RoomSettings(name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests))
+                let failedChange = try FailedEncryptionChange.failure(in: room, in: snapshot) != nil
+                return .settings(
+                    RoomSettings(
+                        name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(cases: error)")
@@ -536,8 +545,14 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     let readers: ReaderPool
     /// The account's media, whose preparer stages a chosen photo.
     let media: AccountMedia
+    /// Follows each state write to the server's answer.
+    let follower: IntentFollower
+    /// Takes a refused state write off the room's lane once its refusal was read.
+    let dismissal: FailedIntentDismissal
 
-    /// Queues `change`.
+    /// Queues `change` and, for a state write, follows it until the server took or refused it (second audit S8): a
+    /// refusal is the change's answer, so the tab says it and stops showing the value, and the refused write is taken
+    /// off the room's lane, where it would hold the room's later sends (C54). A photo is queued as before.
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
         switch change {
         case .photo(let choice):
@@ -555,16 +570,54 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             }
         case .joinRule(let rule):
             return await setJoinRule(rule, in: room)
-        case .name, .history, .enableEncryption, .guests:
+        case .enableEncryption:
+            // A person without the right is told at once and nothing is queued, so no hold is recorded (DC 9.4): the
+            // room's messages go as before. An unknown answer queues it; the server decides, and its refusal ends the hold.
+            if case .denied(let denial) = await stateVerdict("m.room.encryption", in: room) {
+                return .refused(.notPermitted(denial))
+            }
+        case .name, .history, .guests:
             break
+        case .retryEncryptionChange:
+            return await queue(RetryEncryptionChangeCommand(room: room))
+        case .keepUnencrypted:
+            return await queue(KeepUnencryptedCommand(room: room))
         }
+        let command: SetStateCommand
         do {
-            let command = try Self.state(of: change, in: room)
-            _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
-            return .applied
+            command = try Self.state(of: change, in: room)
+        } catch {
+            Log.ui.error("a room setting could not be made: \(cases: error)")
+            return .failed(.storage)
+        }
+        return await submitFollowing(command, in: room)
+    }
+
+    /// Follows `command` to the server's answer. Encryption changes run independently of the room's messages
+    /// and keep their failed intent for the room's recovery actions.
+    private func submitFollowing(_ command: SetStateCommand, in room: RoomId) async -> RoomSettingOutcome {
+        let changesEncryption = SetStateKind.changesEncryption(command)
+        let lane: Lane = changesEncryption ? .independent : .serial(.room(room))
+        let intent: IntentID
+        let bound: CommitSeq
+        do {
+            bound = try await readers.read { _ throws(StoreFailure) in }.version.commitSeq
+            intent = IntentID(try await commands.submit(try RoomCommands.command(command, lane: lane)).id)
         } catch {
             Log.ui.error("a room setting could not be recorded: \(cases: error)")
             return .failed(.storage)
+        }
+        switch await follower.end(of: intent, shownBy: StateWriteLanded(write: command, syncedAfter: bound)) {
+        case .accepted, .stoppedWaiting:
+            return .applied
+        case .withdrawn:
+            return .failed(.connection(.cancelled))
+        case .failed(let failure):
+            Log.ui.notice("a room setting was refused: \(cases: failure)")
+            if !changesEncryption {
+                await dismissal.dismiss(intent)
+            }
+            return .failed(failure)
         }
     }
 
@@ -625,26 +678,45 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             case .invalidType: return .failed(.storage)
             }
         }
-        do {
-            _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
-            return .applied
-        } catch {
-            Log.ui.error("a join rule could not be recorded: \(cases: error)")
-            return .failed(.storage)
+        return await submitFollowing(command, in: room)
+    }
+
+    /// Whether the room lets the account set its photo: not when its power is known to be below the `m.room.avatar` state
+    /// level (`avatarVerdict`).
+    func photoAllowed(in room: RoomId) async -> Bool {
+        if case .denied = await avatarVerdict(in: room) {
+            return false
         }
+        return true
     }
 
     /// What the room's capabilities answer for writing `m.room.avatar` now; unknown when the store cannot be read.
     private func avatarVerdict(in room: RoomId) async -> CapabilityVerdict {
+        await stateVerdict("m.room.avatar", in: room)
+    }
+
+    /// What the room's capabilities answer for writing the state `type` now; unknown when the store cannot be read.
+    private func stateVerdict(_ typeName: String, in room: RoomId) async -> CapabilityVerdict {
         let facts = RoomFacts(account: user)
         do {
-            let type = try EventType("m.room.avatar")
+            let type = try EventType(typeName)
             return try await readers.read { snapshot throws(StoreFailure) in
                 try facts.capabilities(of: room, in: snapshot).sendState(type, stateKey: "")
             }.value
         } catch {
-            Log.ui.error("a room's rules could not be read before a photo change: \(cases: error)")
+            Log.ui.error("a room's rules could not be read before a state change: \(cases: error)")
             return .unknown(.power(.partialData))
+        }
+    }
+
+    /// Queues one of the choices on a failed change of the room's encryption (DC 9.4), which are not state writes.
+    private func queue<Payload: CommandPayload>(_ payload: Payload) async -> RoomSettingOutcome {
+        do {
+            _ = try await commands.submit(try RoomCommands.command(payload, lane: .independent))
+            return .applied
+        } catch {
+            Log.ui.error("a choice on a failed encryption change could not be recorded: \(cases: error)")
+            return .failed(.storage)
         }
     }
 
@@ -663,7 +735,8 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         case .history(.joined): (type, member, value) = ("m.room.history_visibility", "history_visibility", "joined")
         case .history(.shared): (type, member, value) = ("m.room.history_visibility", "history_visibility", "shared")
         case .history(.worldReadable): (type, member, value) = ("m.room.history_visibility", "history_visibility", "world_readable")
-        case .enableEncryption: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
+        case .enableEncryption, .retryEncryptionChange: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
+        case .keepUnencrypted: throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "Keep Unencrypted writes no state")))
         }
         return try RoomSettingsStates.textCommand(type, member: member, value: value, in: room)
     }

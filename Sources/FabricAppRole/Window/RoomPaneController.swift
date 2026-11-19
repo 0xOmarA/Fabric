@@ -93,6 +93,8 @@ package final class RoomPaneController: NSViewController {
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Asks for consent before sending a message that was held and then kept unencrypted.
+    package var sendUnencrypted: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on a room act held for want of a connection: it is done once more, with a new hour.
@@ -101,6 +103,9 @@ package final class RoomPaneController: NSViewController {
     package var dropHeldAct: (IntentID, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
+    /// Marks a conversation read (the bar's Mark as Read, Escape in the transcript, R10): the window marks it as
+    /// Conversation › Mark as Read does.
+    package var markConversationRead: (TimelineKey) -> Void = { _ in }
     /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
     package var saveMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
@@ -137,6 +142,9 @@ package final class RoomPaneController: NSViewController {
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
     /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.fix`).
     package var openEncryptionSettings: () -> Void = {}
+    /// Carries out an unreadable message's fix (Restore from Recovery Key…, Import Keys…, Set Up Recovery…, Verify This
+    /// Mac…): the window opens its sheet over itself, as the same control does at the window's foot.
+    package var openUnreadableFix: (TimelineRowAction) -> Void = { _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
     /// The `via` servers of a link to a room of the shown account (spec appendices, "Routing"): the window reads them
@@ -451,6 +459,14 @@ extension RoomPaneController: TimelineActionHandling {
         openRow(timeline.displayed[row], in: model.key)
     }
 
+    /// Marks the conversation of `timeline` read, while the window draws its rows (a locked account's page marks nothing).
+    package func markRead(_ timeline: TimelineKey) {
+        guard drawsRows(of: timeline) else {
+            return
+        }
+        markConversationRead(timeline)
+    }
+
     /// Opens `item` of `timeline` when it is media; other rows have nothing to open.
     package func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         guard case .media(let media) = item.content else {
@@ -482,13 +498,16 @@ extension RoomPaneController: TimelineActionHandling {
         case .explainUnreadable:
             // The row opens Why? over its own link (`TimelineRowView.perform`); nothing reaches the window.
             return
+        case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac:
+            openUnreadableFix(action)
+            return
         case .openEncryptionSettings:
             openEncryptionSettings()
             return
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -515,7 +534,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .viewReactions:
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
             break
         }
         guard let event = item.shownEvent else {
@@ -566,8 +585,9 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions:
+        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+            .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
             break
         }
     }
@@ -651,6 +671,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendNow:
             // Send Now on a message held after an hour without a connection reopens it as Try Again does, with a new hour.
             retryOutgoing(echo.transaction, timeline)
+        case .sendUnencrypted:
+            sendUnencrypted(echo.transaction, timeline)
         case .deleteUnsent, .dismissNotice:
             // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)
@@ -672,8 +694,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
-            .viewReactions:
+            .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
+            .viewReactions, .pollDetails:
             break
         }
     }

@@ -3,6 +3,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricMedia
+internal import FabricSearch
 internal import FabricStrings
 
 /// The toolbar's search field ([C63], DESIGN.md 3.6.1, 3.6.2): its placeholder naming the account, its scope (Find in
@@ -29,14 +30,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         didSet {
             suggestions.avatars = avatars
             driver.panel.avatars = avatars
+            if oldValue !== avatars {
+                driver.resetConversationBadges()
+            }
         }
     }
-    /// The panel the app ships: the one switch the lead turns when the owner's order's panel replaces today's.
-    package static let shippedPanel = SearchPanelGeneration.current
-    /// Which panel this field drives (tests and renders choose the new one before the switch).
-    package var panelGeneration = SearchFieldController.shippedPanel {
+    /// The panel a field drives until its window says otherwise: today's. The app's window turns the owner's order's panel
+    /// on (`InterfaceParts.searchPanel`); a test's field keeps today's unless the test turns the new one on, as the results
+    /// page's switch does.
+    package static let defaultPanel = SearchPanelGeneration.current
+    /// Which panel this field drives.
+    package var panelGeneration = SearchFieldController.defaultPanel {
         didSet {
             hidePanel()
+            if panelGeneration == .current {
+                driver.resetConversationBadges()
+            }
             applyScopeLabel()
         }
     }
@@ -44,6 +53,30 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package let driver: SearchPanelDriver
     /// The band the field sits in, which widens it while it is the new panel's first row.
     package weak var band: ToolbarBandView?
+    /// The people listed for the field's text: the ones this Mac knows at once, the homeserver's after a pause in
+    /// typing (the owner's report of 2026-11-18: people he never wrote to did not appear).
+    package var people: SearchPeopleLookup? {
+        didSet {
+            wirePeople()
+        }
+    }
+    /// The panel that shows draws again whenever the people listed change; the new panel reads the same lookup.
+    private func wirePeople() {
+        driver.people = people
+        people?.changed = { [weak self] in
+            self?.peopleChanged()
+        }
+    }
+
+    /// The people listed changed: today's panel refreshes, the new panel draws them.
+    private func peopleChanged() {
+        if panelGeneration == .current {
+            refresh()
+        } else {
+            driver.peopleChanged()
+        }
+    }
+
     /// A person's profile was chosen in the new panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
     /// A message was chosen in the new panel: the results open for the text with it chosen beside them.
@@ -141,6 +174,23 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver = SearchPanelDriver(field: field, census: census)
         super.init()
         field.delegate = self
+        if let tokenField = field as? SearchTokenField {
+            tokenField.tokenizer = { text in
+                SearchFilterText(text).clauses.compactMap { clause in
+                    guard case .filter(let modifier, _) = clause.kind else {
+                        return nil
+                    }
+                    let kind: SearchFieldTokenKind
+                    switch modifier.rawValue {
+                    case "in": kind = .conversation
+                    case "from", "with", "mentions": kind = .person
+                    case "before", "after", "on", "during": kind = .date
+                    default: kind = .other
+                    }
+                    return SearchFieldToken(range: NSRange(clause.range, in: text), kind: kind)
+                }
+            }
+        }
         wireDriver()
         // The controller answers the field's action itself. Return reaches it through `doCommand(by:)`; the action is
         // sent only for the whole string (never while typing pauses): by the clear button, with the field empty, and by
@@ -243,6 +293,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onOpenProfile = { _ in }
         onOpenMessage = { _, _ in }
         driver.feeds = SearchPanelFeeds()
+        people?.clear()
+        people = nil
         directAnswers = [:]
         directAsked = []
         returnResponder = nil
@@ -275,6 +327,11 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Shows `text` in the field as if typed, the caret after it.
     package func show(text: String) {
+        if panelGeneration == .ordered {
+            driver.showQuery(text)
+            hadText = !text.isEmpty
+            return
+        }
         field.stringValue = text
         hadText = !text.isEmpty
         (window?.firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
@@ -283,6 +340,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Clears the field, ends the scope and closes the panel.
     package func clear() {
+        matches = ("", [])
+        people?.clear()
+        driver.resetConversationBadges()
         field.stringValue = ""
         hadText = false
         scope = .everywhere
@@ -304,11 +364,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             driver.textChanged(selectFirst: false)
             return
         }
-        let matched = matches.text == text ? matches.value : []
+        // While the new text's matches are on their way, the last answer's stay listed: dropping them for an instant
+        // collapsed the panel to its query row and grew it again with every letter (the owner's report of 2026-11-18,
+        // "the app seems to be full of these flickers"). An answer for an older text is still never applied
+        // (`matched(_:for:)`), and the matches go with the text (`clear()`, an emptied field).
+        let matched = text.isEmpty ? [] : matches.value
         let content = SearchSuggestionRules.content(
             text: text, scoped: scope != .everywhere, recents: recentConversations, photos: recentPhotoList, photosExpanded: photosExpanded,
             matches: matched,
-            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false })
+            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false }, people: scope == .everywhere ? (people?.people ?? []) : [])
         show(content)
     }
 
@@ -370,7 +434,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             applyPlaceholder()
         }
         hadText = !text.isEmpty
+        if text.isEmpty {
+            matches = ("", [])
+        }
         askForMatches(text)
+        if scope == .everywhere {
+            people?.ask(text)
+        }
         refresh()
     }
 
@@ -539,6 +609,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             case .openLink(let link):
                 clear()
                 onOpenLink(link.link)
+            case .person(let person):
+                clear()
+                onOpenProfile(person.user)
             case .messagePerson(let user):
                 clear()
                 onMessage(user)

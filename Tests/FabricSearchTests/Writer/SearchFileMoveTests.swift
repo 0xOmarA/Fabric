@@ -129,31 +129,34 @@ struct SearchFileMoveTests {
     }
 
     /// The store records the file's salt as moved (`SearchStateKey.moved`) only once every conversation's walk ended
-    /// and a checkpoint made the finishing batch durable (`checkpointedMoveBatch`), and a generation change forgets it.
+    /// and a checkpoint made the finishing batch durable (`checkpointedMoveBatch`). A stale writer cannot stamp a
+    /// replacement file.
     /// Fails if the mirror follows the file's own `done` instead of the checkpoint (the deliberate mistake: reading
     /// `moveBatch`), which a power cut could take back while the store already says moved.
     @Test func theStoreSaysMovedOnlyOnceTheFinishIsCheckpointed() async throws {
         // Arrange
         let harness = try await SearchFileHarness.make()
         let other = TestIDs.room("move-mirror-other")
-        let salt = [UInt8](repeating: 7, count: 16)
+        let salt = try await harness.store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn).salt }
+        let store = SearchStoreState(harness.store)
         try await harness.live.beginMove(
             [SearchFileMoveStart(room: Self.room, toMove: 0), SearchFileMoveStart(room: other, toMove: 0)], uses: [])
         _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: nil, done: true, uses: [])
 
         // Act
-        let oneLeft = try await harness.live.mirrorMoved(salt: salt)
+        let oneLeft = try await harness.live.finishMove(salt: salt, store: store)
         _ = try await harness.live.writeMoveBatch(conversation: other, events: [], below: nil, done: true, uses: [])
-        let notCheckpointed = try await harness.live.mirrorMoved(salt: salt)
+        let notCheckpointed = try await harness.live.finishMove(salt: salt, store: store)
         try await Self.checkpointMoveBatch(1, in: harness)
-        let firstOnly = try await harness.live.mirrorMoved(salt: salt)
+        let firstOnly = try await harness.live.finishMove(salt: salt, store: store)
         let rows = try await harness.live.moveRows()
-        try await harness.store.store([TestEvent.text("mirror-before", "before the finish", at: 1_700_000_000_000)], in: Self.room)
         let movedBefore = try await Self.storeMoved(harness)
         try await Self.checkpointMoveBatch(2, in: harness)
-        let finished = try await harness.live.mirrorMoved(salt: salt)
-        try await harness.store.store([TestEvent.text("mirror-after", "after the finish", at: 1_700_000_001_000)], in: Self.room)
+        let finished = try await harness.live.finishMove(salt: salt, store: store)
         let movedAfter = try await Self.storeMoved(harness)
+        _ = try await harness.store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
+        let stale = try await harness.live.finishMove(salt: salt, store: store)
+        let movedAfterReplacement = try await Self.storeMoved(harness)
 
         // Assert
         #expect(!oneLeft)
@@ -163,21 +166,18 @@ struct SearchFileMoveTests {
         #expect(rows[other]?.isMoved(checkpointed: 1) == false)
         #expect(movedBefore == nil)
         #expect(finished)
-        #expect(movedAfter == salt)
-        #expect(harness.progress.movedSalt == salt)
-        let next = try await SearchFileOutboxTests.copy(harness, at: 0, named: "next.sqlite")
-        _ = try await harness.live.finishGenerationChange(next)
-        #expect(harness.progress.movedSalt == nil)
+        #expect(movedAfter == salt.bytes)
+        #expect(!stale)
+        #expect(movedAfterReplacement == nil)
         await harness.close()
-        await next.close()
     }
 
     /// The move (`SearchMove`) run against the real writer through the seam (`SearchFileMoveWriter`): the begin
     /// counts each conversation's walk events, the walk moves every message into the file in batches until `moved`
     /// reaches `to_move` and every row is done, a message arriving after the begin is left to the live path, and the
-    /// store says moved only once the finish is checkpointed and a store transaction followed. Fails if the seam loses a
+    /// store says moved only once the finish is checkpointed. Fails if the seam loses a
     /// start's position (the deliberate mistake: the walk starting from the top, which takes the newer message), its
-    /// count or a batch's events, or never mirrors the finish (the deliberate mistake: no `mirrorMoved`).
+    /// count or a batch's events, or never records the finish.
     @Test func theMoveRunsThroughTheWriter() async throws {
         // Arrange
         let harness = try await SearchFileHarness.make()
@@ -186,35 +186,34 @@ struct SearchFileMoveTests {
         let there = (0..<3).map { TestEvent.text("run-other-\($0)", "other message \($0)", at: 1_700_000_100_000 + Int64($0)) }
         try await harness.store.store(here, in: Self.room)
         try await harness.store.store(there, in: other)
-        let salt = [UInt8](repeating: 9, count: 16)
-        let writer = SearchFileMoveWriter(live: harness.live, readers: harness.store.readers, salt: salt)
+        let salt = try await harness.store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn).salt }
+        let writer = SearchFileMoveWriter(
+            live: harness.live, readers: harness.store.readers, salt: salt, store: SearchStoreState(harness.store))
         let move = SearchMove(readers: harness.store.readers, writer: writer, me: SearchStore.alice)
 
         // Act
         var steps: [SearchMoveStep] = []
         steps.append(try await move.step(first: []))
         try await harness.store.store([TestEvent.text("run-newer", "arrived after the begin", at: 1_700_000_150_000)], in: Self.room)
-        while steps.count < 12, steps.last != .finished {
+        while steps.count < 5 {
             steps.append(try await move.step(first: []))
         }
         let rows = try await harness.live.moveRows()
         let movedAfterWalk = try await Self.storeMoved(harness)
         try await Self.checkpointMoveBatch(try await harness.metaInteger("moveBatch") ?? 0, in: harness)
-        let checkpointed = try await writer.moveState()
-        try await harness.store.store([TestEvent.text("run-late", "after the move", at: 1_700_000_200_000)], in: other)
+        let finished = try await move.step(first: [])
         let mirrored = try await writer.moveState()
         let afterMirror = try await move.step(first: [])
 
         // Assert
         #expect(steps.first == .begun(conversations: 2))
-        #expect(steps.last == .finished)
-        #expect(steps.count == 5)
+        #expect(steps.last == .waitingForCheckpoint)
         #expect(rows[Self.room].map { [$0.toMove, $0.moved] } == [300, 300])
         #expect(rows[other].map { [$0.toMove, $0.moved] } == [3, 3])
         #expect(rows.values.allSatisfy { $0.done > 0 })
         #expect(try await harness.records().count == 303)
         #expect(movedAfterWalk == nil)
-        #expect(!checkpointed.moved)
+        #expect(finished == .finished)
         #expect(mirrored.moved)
         #expect(afterMirror == .finished)
         await harness.close()

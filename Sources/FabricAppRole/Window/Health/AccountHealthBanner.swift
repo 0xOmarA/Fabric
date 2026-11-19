@@ -100,18 +100,29 @@ package final class AccountHealthBanner {
     /// (as this process's board or the registry last learned), its sign-in ended (signed out, asked to sign in again,
     /// its device revoked or its store retired, signing in or out), its secrets cannot be read, or a newer Fabric wrote
     /// its store. A registry that cannot be read leaves the decision to the server.
+    ///
+    /// The account's opening wait (`HealthBanner.waitsForOpening`: this process has not opened the account's store yet)
+    /// counts only once the window shows it (`OpeningWaitHold`); until then it reads as a session not read yet. Right
+    /// after a launch the first session read can land before the store is opened, and a mirror shown for a ring was taken
+    /// away and drawn again a moment later, its Join and Window › Answer Call with it.
     package var sending: AccountSending {
         guard case .unrestricted = restriction, !storeIsNewer else {
             return .cannotSend
         }
         let presentation: SessionPresentation? =
             switch session?.state {
+            case .some(.account(let presentation)) where HealthBanner.waitsForOpening(presentation) && !openingHold.shown: loadingFact
             case .some(.account(let presentation)): presentation
             case .some(.loading), .none: loadingFact
             case .some(.notRegistered): nil
             case .some(.registryUnreadable): .active
             }
         return presentation == .active ? .maySend : .cannotSend
+    }
+
+    /// The account's session as last read, nil before the health started: what `sending` and the banners read.
+    package var sessionState: SessionModelState? {
+        session?.state
     }
     /// Called when `storeIsNewer` changes, so the room pane follows it.
     package var storeStandingChanged: () -> Void = {}
@@ -167,19 +178,21 @@ package final class AccountHealthBanner {
         clock = .continuous(of: inputs.time)
     }
 
-    /// Stops following the account's facts (the account left): its listeners and its session's end, and a later start
-    /// does nothing.
+    /// Stops following the account's facts (the account left): its listeners, the hold's wake, the model's grace wait and
+    /// its session's end; a reading still in flight is dropped when it finishes, and a later start does nothing.
     package func stop() {
         started = true
         stopped = true
         tasks.cancelAll()
         holdWake.cancelAll()
+        model.stop()
         session?.stop()
     }
 
-    /// The listeners still running, the session's included (tests check it returns to zero once stopped).
+    /// The listeners still running, the model's grace wait and the session's included (tests check it returns to zero
+    /// once stopped).
     package var runningTasks: Int {
-        tasks.count + holdWake.count + (session?.runningTasks ?? 0)
+        tasks.count + holdWake.count + model.runningTasks + (session?.runningTasks ?? 0)
     }
 
     /// Starts following the account's facts.
@@ -260,7 +273,8 @@ package final class AccountHealthBanner {
             health: health, delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
             problems: Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference), catchingUp: progress)
         await deliveryRead()
-        guard deliveryReading == reading else {
+        // The banner may have stopped while the reads were awaited: a cancelled listener's reading still finishes.
+        guard !stopped, deliveryReading == reading else {
             return
         }
         lastRead = facts.delivery
@@ -269,8 +283,11 @@ package final class AccountHealthBanner {
     }
 
     /// Hands the facts the delivery hold shows to the model when they changed, and wakes the holds at the earlier of their
-    /// next decisions.
+    /// next decisions; nothing once stopped.
     private func showHeld() {
+        guard !stopped else {
+            return
+        }
         let shown = hold.shown
         if shown.health != heldHealth {
             heldHealth = shown.health
@@ -376,7 +393,10 @@ package final class AccountHealthBanner {
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self] in
-                    self?.observeModels()
+                    guard let self, !self.stopped else {
+                        return
+                    }
+                    self.observeModels()
                 }
             }
         }
@@ -394,8 +414,12 @@ package final class AccountHealthBanner {
         if case .restricted(.locked, _) = inputs.restrictions.report(of: account) { .restricted(.locked) } else { .active }
     }
 
-    /// Hands the current facts to the model and tells the session when the selected banner changed.
+    /// Hands the current facts to the model and tells the session when the selected banner changed; nothing once stopped,
+    /// so the model starts no grace wait and the opening hold no wake for an account that left.
     private func refresh() {
+        guard !stopped else {
+            return
+        }
         let sessionFact: SessionPresentation =
             switch session?.state {
             case .some(.account(let presentation)): presentation
@@ -447,7 +471,10 @@ package final class AccountHealthBanner {
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self] in
-                    self?.followSelection()
+                    guard let self, !self.stopped else {
+                        return
+                    }
+                    self.followSelection()
                 }
             }
         }

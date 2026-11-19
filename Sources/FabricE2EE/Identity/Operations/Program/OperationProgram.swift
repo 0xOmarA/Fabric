@@ -57,7 +57,7 @@ enum OperationProgram {
         ProgramStep(10, .check(.switchConfirmed(retryFrom: 8))),
         ProgramStep(11, .patches(.removeStaleCrossSigning, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(12, .check(.carryDecision)),
-        ProgramStep(12, .patches(.carryBackupKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(12, .patches(.carryBackupKey, resume: .refetch, onPrecondition: .recheck(at: 12))),
         ProgramStep(12, .signBackup),
         ProgramStep(13, .finish),
     ]
@@ -72,7 +72,7 @@ enum OperationProgram {
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(3, .check(.carryDecision)),
-        ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .recheck(at: 3))),
         ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.recoveryCreatedElsewhere))),
         ProgramStep(5, .finish),
     ]
@@ -88,9 +88,9 @@ enum OperationProgram {
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(3, .check(.carryDecision)),
-        ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .recheck(at: 3))),
         ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.concurrentRecoveryKeyChange))),
-        ProgramStep(5, .patches(.removeOldCopies, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(5, .patches(.removeOldCopies, resume: .refetch, onPrecondition: .recheck(at: 3))),
         ProgramStep(6, .finish),
     ]
 
@@ -104,7 +104,7 @@ enum OperationProgram {
         ProgramStep(1, .prepareSecretStorage),
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .check(.carryDecision)),
-        ProgramStep(2, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(2, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .recheck(at: 2))),
         ProgramStep(3, .finish),
     ]
 
@@ -273,7 +273,8 @@ enum CheckKind: Sendable, Equatable {
     /// Still current and the key under the default opens it: on. Still current but the key was overwritten (a
     /// device that lost late wrote its own): the key is stored again, at most five rounds. Another version current:
     /// ours lost late and yields from step 5. Without the default key the write was a removal: still current and no
-    /// copy left: on; a copy written since is removed again, in the same rounds.
+    /// copy left: on; a copy written since is removed again, in the same rounds. The default key is read too: another
+    /// than the one the key went under ends the operation `concurrentRecoveryKeyChange` (the audit's S-4).
     case backupKeyStored
     /// `enableBackup` whose version won and which the user started without the default key: no version existed
     /// before ours and our key is stored nowhere, so every copy in `m.megolm_backup.v1` is of a key that opens no
@@ -333,6 +334,10 @@ enum PatchResume: Sendable, Equatable {
 enum PreconditionPolicy: Sendable, Equatable {
     /// Undo the operation's entries, then end this way.
     case compensate(IdentityOperationEnd)
+    /// Back to the check at this step number, which reads again and decides again (the backup-key patches, whose
+    /// expected entries another device changed since the check read them: the audit's S-3); at most five rounds, as for
+    /// an overwritten write (`overwriteRounds`), then `concurrentEditing`.
+    case recheck(at: Int64)
     /// A Fabric bug: the phase's patches have no precondition that can fail.
     case fault
 }

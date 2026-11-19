@@ -3,6 +3,8 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
@@ -133,6 +135,32 @@ struct ThreadsTabCardsCompositionTests {
         #expect(rootTime == "2 years ago", "\(String(describing: rootTime))")
         #expect(fresh == "now", "\(String(describing: fresh))")
         #expect(later == "2 minutes ago", "\(String(describing: later))")
+    }
+
+    /// A thread whose root was deleted keeps its card, the root drawn as Slack's (`threads/030`): the conversation's
+    /// tombstone row [C40], its trash tile where the avatar goes and "This message was deleted.", the replies under it.
+    @Test func aDeletedRootShowsAsSlacksTombstoneInItsCard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.redactionSync)
+        await open.scene.settle {
+            list.rows.contains { row in row.item.map { if case .redacted = $0.content { true } else { false } } ?? false }
+        }
+        _ = await open.scene.rest()
+        let root = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(Self.older)) })
+        let view = list.table.rowView(atRow: root, makeIfNecessary: true) as? TimelineRowView
+        let words = view?.drawnLines.map(\.text) ?? []
+        let trash = view?.drawnMarks.contains { if case .symbol(.trash, _, _, _) = $0.shape { true } else { false } } ?? false
+        let parts = list.rows.filter { $0.id.root == Self.older }.map(Self.describe)
+        await open.close()
+
+        // Assert
+        #expect(words.contains(L10n.timelineRedacted()), "\(words)")
+        #expect(trash)
+        #expect(parts.contains("row $older-2:fabric.test"), "\(parts)")
     }
 
     /// A reply arrives in the older thread: its card goes to the top with the new reply in place of the old one, and in
@@ -347,8 +375,8 @@ struct ThreadsTabCardsCompositionTests {
         }
     }
 
-    /// Launches over one room holding the two threads, the server's thread list empty.
-    static func launch() async throws -> OpenWindow {
+    /// Launches over one room holding the two threads, with their live reply order when the test opens the threads.
+    static func launch(seedingThreadOrder: Bool = false) async throws -> OpenWindow {
         let messages = [
             message("$older", body: "who is coming on friday?", at: 1_700_000_100_000),
             reply("$older-1", body: "me", to: older, at: 1_700_000_110_000),
@@ -356,8 +384,19 @@ struct ThreadsTabCardsCompositionTests {
             message("$newer", body: "lunch at noon?", at: 1_700_000_200_000),
             reply("$newer-1", body: "yes", to: newer, at: 1_700_000_210_000),
         ]
-        let open = try await OpenWindow.launch(rooms: 1, extra: messages) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, extra: messages) { scene, account in
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: #"{"chunk":[]}"#)
+            if seedingThreadOrder {
+                let replies = try [
+                    ThreadLiveReply(event: EventId("$older-1:fabric.test"), root: older),
+                    ThreadLiveReply(event: EventId("$older-2:fabric.test"), root: older),
+                    ThreadLiveReply(event: EventId("$newer-1:fabric.test"), root: newer),
+                ]
+                let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+                try await scene.writeAsOwner(of: account.key, projections: false) { transaction throws(StoreFailure) in
+                    try ThreadOrder.appendLive(replies, batch: batch, in: &transaction)
+                }
+            }
         }
         await open.waitUntilOwned()
         return open
@@ -367,7 +406,7 @@ struct ThreadsTabCardsCompositionTests {
     static func showThreadsTab(_ open: OpenWindow) async throws -> ThreadListViewController {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.rows.filter { $0.item != nil && !Self.isNewLine($0) }.count == 4 }
@@ -386,6 +425,11 @@ struct ThreadsTabCardsCompositionTests {
             room: room, id: "\(id):fabric.test", type: "m.room.message", content: ThreadRootFetchCompositionTests.threadReply(body, to: root),
             timestamp: timestamp)
     }
+
+    /// A `/sync` bringing Alice's deletion of the older thread's root.
+    static let redactionSync = #"""
+        {"next_batch":"s-redact","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$redaction:fabric.test","type":"m.room.redaction","sender":"@alice:fabric.test","origin_server_ts":1700000500000,"redacts":"$older:fabric.test","content":{"redacts":"$older:fabric.test"}}],"limited":false}}}}}
+        """#
 
     /// A `/sync` bringing a third reply to the older thread, sent at 1 700 000 300 000.
     static let newReplySync = replySync(at: 1_700_000_300_000)

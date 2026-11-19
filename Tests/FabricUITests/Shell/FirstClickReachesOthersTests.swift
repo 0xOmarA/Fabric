@@ -337,7 +337,8 @@ struct FirstClickReachesOthersTests {
     /// something, or touch only what never left this Mac, take it; an act added later refuses until it is decided.
     @Test func theFixesRuleReadsTheAct() {
         // Arrange
-        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable]
+        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+        ]
 
         // Act
         let answers = Dictionary(uniqueKeysWithValues: TimelineRowAction.allCases.map { ($0, $0.takesFirstClick) })
@@ -625,6 +626,31 @@ struct FirstClickReachesOthersTests {
         // Assert
         #expect(answers == [false, true, true], "Save, Cancel, Done: \(answers)")
         #expect(between == [false, false])
+    }
+
+    /// A Settings checkbox (Show when I'm online and Share my time zone change what others see at once) refuses the first
+    /// click from another app on its mark and on its title alike (second audit S13): the title presses the mark through a
+    /// tap, and the hosting view takes no click anywhere along the row's line, so that click only brings the window
+    /// forward. With help under it the help line takes no click either.
+    @Test func aSettingsCheckboxRefusesTheFirstClickOnItsMarkAndItsTitle() throws {
+        // Arrange
+        var on = false
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let row = PrefsCheckboxRow("Show when I'm online", help: "People see a green dot while you're active.", isOn: Binding(get: { on }, set: { on = $0 }))
+        let host = NSHostingView(rootView: row.frame(width: 400, alignment: .topLeading).padding(10))
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 420, height: 120))
+        host.layoutSubtreeIfNeeded()
+
+        // Act
+        let titleLine = Self.takingRuns(in: host, window: window, y: 10 + PrefsChoiceMark.side / 2 + PrefsChoiceMark.top)
+        let helpLine = Self.takingRuns(in: host, window: window, y: 10 + 22 + 11)
+        window.close()
+
+        // Assert
+        #expect(titleLine.isEmpty, "the row's line takes the first click at \(titleLine)")
+        #expect(helpLine.isEmpty, "the help line takes the first click at \(helpLine)")
     }
 
     /// The places along the line at `y` (the hosting view's top-down points) where the hosting view takes the first

@@ -306,6 +306,10 @@ extension MainWindowController {
                 return
             }
             let settings = await self.settingsForm(of: room, facts: facts, session: session)
+            // The Members tab's first page is read before the sheet appears, led by the people the tab leads with, so
+            // the sheet's first frame lists them instead of an empty tab that fills a frame later.
+            let members = facts.isSpace ? nil : self.memberList(of: room, facts: facts, in: session)
+            await members?.firstRead()
             guard self.details.ticket == ticket else {
                 return
             }
@@ -313,7 +317,7 @@ extension MainWindowController {
             guard self.session === session, !shownOnly || session.shownRoom == room else {
                 return
             }
-            self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            self.openSheet(of: room, facts: facts, settings: settings, members: members, tab: tab, session: session)
             if let settingsTab = settings?.controller as? RoomSettingsTabController {
                 settingsTab.roomRules = facts.capabilities
                 settingsTab.onShown = { [weak self, weak settingsTab, weak session] in
@@ -377,7 +381,9 @@ extension MainWindowController {
 
     /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab), one of the account's sheets:
     /// it ends when the account leaves, and nothing opens once it left.
-    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: DetailsSettingsForm?, tab: DetailsTab, session: AccountSession) {
+    private func openSheet(
+        of room: RoomId, facts: DetailsRoomFacts, settings: DetailsSettingsForm?, members model: MemberListModel?, tab: DetailsTab, session: AccountSession
+    ) {
         let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
         let sheet = DetailsSheetController(content: content, tab: tab, settings: settings?.controller) {
             [weak self] command in
@@ -388,6 +394,11 @@ extension MainWindowController {
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
         _ = sheet.view
+        sheet.members.avatars = session.avatars
+        // The feed takes everything that shapes a row (presence, trust, the filter) before it hands on its first rows,
+        // which the sheet shows before it appears: no row is drawn again a frame later for a dot or a seal.
+        let feed = model.map { membersFeed(of: $0, room: room, facts: facts, sheet: sheet, session: session) }
+        feed?.showNow()
         let slot = PresentationSlot()
         slot.presentation = session.ui.attach(sheetWindow, to: window, as: .detailsSheet) { [weak self] in
             guard let self, let shown = slot.presentation, self.details.presentation === shown else {
@@ -405,32 +416,7 @@ extension MainWindowController {
         details.presentation = presentation
         details.sheet = sheet
         details.sheetWindow = sheetWindow
-        sheet.members.avatars = session.avatars
-        if !facts.isSpace {
-            let model = MemberListModel(
-                room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
-            let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
-                guard let self, let sheet, let session, let facts = self.details.facts else {
-                    return
-                }
-                sheet.showMembers(rows)
-                sheet.show(self.sheetContent(of: room, facts: facts, members: rows, settings: sheet.settings != nil, in: session))
-            }
-            sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
-            sheet.members.onFind = { [weak feed] text in feed?.find(text) }
-            sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
-            feed.withoutKeys = { [weak self] in
-                let names = Self.unverifiedDeviceNames(in: self?.timeline.model?.trust?.state)
-                return { names[$0] ?? [] }
-            }
-            feed.only = details.membersFilter
-            details.membersFilter = nil
-            sheet.members.onShowEveryone = { [weak feed] in feed?.only = nil }
-            feed.presence = Self.memberPresence(in: session)
-            feed.verified = { [weak self] in
-                let trust = self?.peopleTrust
-                return { user in trust?.trust(of: user).isVerified ?? false }
-            }
+        if let feed {
             details.presenceWatch = EphemeralWatch(session: session) { [weak self, weak feed, weak session] in
                 feed?.presenceChanged()
                 if let self, let session, self.session === session {
@@ -458,6 +444,47 @@ extension MainWindowController {
         }
     }
 
+    /// The member list of `room`'s Members tab, led by the people the tab leads with (`DetailsMembersFeed.privileged`),
+    /// so its first read is already the page the tab shows.
+    private func memberList(of room: RoomId, facts: DetailsRoomFacts, in session: AccountSession) -> MemberListModel {
+        let model = MemberListModel(
+            room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
+        model.lead(DetailsMembersFeed.privileged(memberFacts(facts, in: session)))
+        return model
+    }
+
+    /// The Members tab's feed of `model` for `sheet`, with everything that shapes a row: presence, trust, the devices not
+    /// verified and the filter the open asked for. Its rows go to the sheet's Members tab and to the About tab's count.
+    private func membersFeed(
+        of model: MemberListModel, room: RoomId, facts: DetailsRoomFacts, sheet: DetailsSheetController, session: AccountSession
+    ) -> DetailsMembersFeed {
+        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
+            guard let self, let sheet, let session else {
+                return
+            }
+            // Before the sheet appears the window's details hold no facts yet: the open's own are the room's then.
+            let current = self.details.room == room ? self.details.facts ?? facts : facts
+            sheet.showMembers(rows)
+            sheet.show(self.sheetContent(of: room, facts: current, members: rows, settings: sheet.settings != nil, in: session))
+        }
+        sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+        sheet.members.onFind = { [weak feed] text in feed?.find(text) }
+        sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
+        feed.withoutKeys = { [weak self] in
+            let names = Self.unverifiedDeviceNames(in: self?.timeline.model?.trust?.state)
+            return { names[$0] ?? [] }
+        }
+        feed.only = details.membersFilter
+        details.membersFilter = nil
+        sheet.members.onShowEveryone = { [weak feed] in feed?.only = nil }
+        feed.presence = Self.memberPresence(in: session)
+        feed.verified = { [weak self] in
+            let trust = self?.peopleTrust
+            return { user in trust?.trust(of: user).isVerified ?? false }
+        }
+        return feed
+    }
+
     /// The sheet's content for `facts`, with the room's photo once it arrived.
     private func sheetContent(of room: RoomId, facts: DetailsRoomFacts, members: DetailsMembersContent?, settings: Bool, in session: AccountSession)
         -> DetailsSheetContent
@@ -475,7 +502,7 @@ extension MainWindowController {
         let key = session.surface.key
         return DetailsSwitches(
             readReceipts: parts.conversations.value(.readReceipts, of: room, account: key) ?? facts.accountSendsReceipts,
-            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true, activityOffered: parts.activityLinesOffered)
+            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true, activityOffered: parts.conversationActivityOffered)
     }
 
     /// What the Members tab reads besides the members, from `facts`.
@@ -1115,11 +1142,14 @@ struct DetailsSettingsForm {
 /// room's settings again and hands a reading that differs from the last to the tab's model, which shows it unless it is
 /// saving (`RoomSettingsModel.update`). So a name, topic or rule another member changes shows in the open tab at once,
 /// as it does in the About tab, and the next edit starts from it. Each later commit that changed the room's state also
-/// runs `changed`, which reads the window's cards again (a ban or an unban, a member event, changes Banned People).
+/// runs `changed`, which reads the window's cards again (a ban or an unban, a member event, changes Banned People). While a
+/// change of the room's settings this account made is held or waits behind something of the room not sent (`HeldActs`,
+/// DESIGN 3.12.3), the tab shows the room's settings as the server has them, not the change: the change has its own row in
+/// the conversation saying why it has not gone.
 @MainActor
 package final class RoomSettingsWatch {
-    /// What the Settings tab shows: the room's state.
-    nonisolated static let kinds: Set<InputKind> = [.roomState]
+    /// What the Settings tab shows: the room's state, and the room's queue, whose held or waiting settings it leaves out.
+    nonisolated static let kinds: Set<InputKind> = [.roomState, .outgoing]
 
     /// The reads.
     private let tasks = ModelTasks()
@@ -1129,15 +1159,18 @@ package final class RoomSettingsWatch {
     init(session: AccountSession, room: RoomId, model: RoomSettingsModel, first: RoomSettings, changed: @escaping @MainActor () -> Void = {}) {
         let commits = session.surface.feed.subscribe(Self.kinds)
         let forms = session.surface.forms
+        let readers = session.surface.readers
         tasks.spawn { [weak model] in
             var last = first
+            var lastStuck = false
             var wakeups = commits.wakeups.makeAsyncIterator()
             var concerned = true
             var started = false
             repeat {
                 let records = commits.drain()
                 let touched = records.contains { ChangeMatch.touches($0.changes, kinds: Self.kinds, room: room) }
-                if started, touched {
+                // The cards follow the room's state only; the queue's changes only decide what the tab shows.
+                if started, records.contains(where: { ChangeMatch.touches($0.changes, kinds: [.roomState], room: room) }) {
                     changed()
                 }
                 started = true
@@ -1147,14 +1180,29 @@ package final class RoomSettingsWatch {
                 }
                 concerned = false
                 let reading = await forms.currentSettings(of: room)
+                let stuck = await Self.settingsStuck(in: room, readers: readers)
                 guard !Task.isCancelled, let model else {
                     return
                 }
-                if case .settings(let settings) = reading, settings != last {
+                if case .settings(let settings) = reading, settings != last || stuck != lastStuck {
                     last = settings
-                    model.update(settings)
+                    lastStuck = stuck
+                    model.update(settings, changesStuck: stuck)
                 }
             } while await wakeups.next() != nil
+        }
+    }
+}
+
+extension RoomSettingsWatch {
+    /// Whether a change of `room`'s settings, name, topic, rules or picture, is held or waits behind something not sent.
+    nonisolated package static func settingsStuck(in room: RoomId, readers: ReaderPool) async -> Bool {
+        let acts = try? await readers.read { snapshot throws(StoreFailure) in try HeldActs.inRoom(room, in: snapshot) }.value
+        return (acts ?? []).contains { held in
+            switch held.act {
+            case .setting, .picture: true
+            case .join, .knock, .leave, .forget, .invite, .remove, .ban, .unban, .administration: false
+            }
         }
     }
 }

@@ -142,7 +142,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
         return DirectoryReads(
             account: grant.account, user: registered.userId, device: registered.deviceId, source: access, time: access.time,
-            reach: DirectoryReach(scope: grant.scope), access: registered.access)
+            reach: DirectoryReach(scope: grant.scope), rooms: grant.rooms, access: registered.access)
     }
 
     /// Whether a read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): a homeserver read
@@ -184,6 +184,15 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
             state = capabilities != nil && sealed ? .ready : .unavailable
         }
         return AccountStanding(state: state, kind: kind, device: registered.deviceId, capabilities: capabilities)
+    }
+
+    /// `grant`'s account's message search (15.17): built for this call over the grant's scope, through the process's
+    /// one search seam (`ProcessMessageSearch`); an account the registry no longer holds is `account_not_found`.
+    package func messageSearch(under grant: AccessGrant) async throws(ToolError) -> any MessageSearchSource {
+        guard let registered = try await registration(of: grant.account) else {
+            throw .accountNotFound
+        }
+        return await ProcessMessageSearch(scope: try await scope(under: grant), user: registered.userId, access: access)
     }
 
     /// The registry row of `account`, `nil` when the registry no longer holds it; a registry that cannot be read is

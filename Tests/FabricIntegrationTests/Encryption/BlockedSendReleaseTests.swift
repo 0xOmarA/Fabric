@@ -1,5 +1,7 @@
 import FabricCore
+import FabricCrypto
 import FabricE2EE
+import FabricJSON
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
@@ -52,6 +54,8 @@ struct BlockedSendReleaseTests {
         let first = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         let second = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: first, own: Self.alice), to: [Self.bob, Self.carol], in: store)
+        try await EncryptionInspection.pinVerified(Self.bob, in: store)
+        try await EncryptionInspection.pinVerified(Self.carol, in: store)
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: second, own: Self.alice), to: [Self.bob, Self.carol], in: store)
         let directSend = try await GatedSends.insert(in: Self.direct, gatedBy: [Self.bob], parking: .blockedByPolicy, kinds: kinds, store: store)
         let groupSend = try await GatedSends.insert(in: Self.group, gatedBy: [Self.bob, Self.carol], parking: .blockedByPolicy, kinds: kinds, store: store)
@@ -78,6 +82,70 @@ struct BlockedSendReleaseTests {
         #expect(try await store.read { txn throws(StoreFailure) in try TrustGraph.userIdentity(of: Self.bob, in: txn) } == .pinned)
     }
 
+    /// bob's verified identity changes, the warning shows his second key, and it changes again before the user accepts:
+    /// the acceptance names the second key, so nothing is accepted and the send stays held; accepting the third key, the
+    /// one the store now pins, releases it (the audit's C-10: before, accepting pinned whatever key was stored).
+    @Test func acceptingAKeyReplacedSinceAcceptsNothing() async throws {
+        // Arrange
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let store = try await E2EEStore.create(account: account)
+        let own = OwnDevice(user: Self.alice, device: try DeviceId("ALICEDEV"), account: account)
+        let board = RoomRecipientsBoard()
+        board.set(Self.direct, joined: [Self.alice, Self.bob])
+        var kinds = IntentKindRegistry()
+        try kinds.register(GatedSendKind())
+        let context = EncryptionContext(device: own, facts: board, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: ManualTimeSource().timeSource)
+        var handlers = CommandHandlerRegistry()
+        try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: context, kinds: kinds)))
+        let inbox = try await InboxWriter.open(store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
+        let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: ManualTimeSource().timeSource)
+        let identities = try (0..<3).map { _ in try TestIdentity(user: Self.bob) }
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[0]], own: Self.alice), to: [Self.bob], in: store)
+        try await EncryptionInspection.pinVerified(Self.bob, in: store)
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[1]], own: Self.alice), to: [Self.bob], in: store)
+        let send = try await GatedSends.insert(in: Self.direct, gatedBy: [Self.bob], parking: .blockedByPolicy, kinds: kinds, store: store)
+        let parked = try await GatedSends.settle(send, kinds: kinds, store: store)
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[2]], own: Self.alice), to: [Self.bob], in: store)
+
+        // Act
+        let shown = identities[1].master.publicKey.bytes
+        _ = try await submitter.submit(try Command(PinCommand(.acknowledgeChange, user: Self.bob, master: shown), lane: .independent, origin: .ui))
+        _ = try await importer.importPending()
+        let afterStale = try await GatedSends.state(of: send, in: store)
+        let standing = try await store.read { txn throws(StoreFailure) in try TrustGraph.userIdentity(of: Self.bob, in: txn) }
+        let current = identities[2].master.publicKey.bytes
+        _ = try await submitter.submit(try Command(PinCommand(.acknowledgeChange, user: Self.bob, master: current), lane: .independent, origin: .ui))
+        _ = try await importer.importPending()
+        let afterCurrent = try await GatedSends.state(of: send, in: store)
+        let accepted = try await store.read { txn throws(StoreFailure) in try TrustGraph.userIdentity(of: Self.bob, in: txn) }
+
+        // Assert
+        #expect(parked == .parked(.blockedByPolicy))
+        #expect(afterStale == .parked)
+        #expect(standing == .verifiedThenChanged)
+        #expect(afterCurrent == .pending)
+        #expect(accepted == .pinned)
+    }
+
+    /// The command's JSON form keeps the key, and the form without it, a build's before the key existed, reads as none.
+    @Test func thePinCommandKeepsTheKeyItNames() throws {
+        // Arrange
+        let master: [UInt8] = Array(repeating: 7, count: 32)
+        let named = PinCommand(.acknowledgeChange, user: Self.bob, master: master)
+        let older: JSONValue = ["action": "acknowledge", "user": Self.bob.jsonValue()]
+
+        // Act
+        let decoded = try PinCommand(json: try JSONDocument.parse(named.jsonValue().encoded()).root)
+        let fromOlder = try PinCommand(json: try JSONDocument.parse(older.encoded()).root)
+
+        // Assert
+        #expect(decoded.master == master)
+        #expect(decoded.user == Self.bob)
+        #expect(fromOlder.master == nil)
+        #expect(PinCommand(.acknowledgeChange, user: Self.bob).jsonValue() == older)
+    }
+
     /// A send of a room whose member list is not known complete is reopened: no block is provable, and the send
     /// decides again from the store when it runs (EI 1.17 waits for the list before anything is shared).
     @Test func sendOfARoomWithoutACompleteMemberListIsReopened() async throws {
@@ -91,9 +159,9 @@ struct BlockedSendReleaseTests {
             context: EncryptionContext(device: own, facts: RoomRecipientsBoard(), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: ManualTimeSource().timeSource),
             kinds: kinds)
         let identities = [try TestIdentity(user: Self.carol), try TestIdentity(user: Self.carol)]
-        for identity in identities {
-            try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identity], own: Self.alice), to: [Self.carol], in: store)
-        }
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[0]], own: Self.alice), to: [Self.carol], in: store)
+        try await EncryptionInspection.pinVerified(Self.carol, in: store)
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[1]], own: Self.alice), to: [Self.carol], in: store)
         let send = try await GatedSends.insert(in: Self.group, gatedBy: [Self.carol], parking: .blockedByPolicy, kinds: kinds, store: store)
         let parked = try await GatedSends.settle(send, kinds: kinds, store: store)
 

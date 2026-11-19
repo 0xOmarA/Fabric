@@ -55,7 +55,7 @@ struct ConversationTrustCompositionTests {
     /// goes and the message is released.
     @Test func theComposerSaysAVerifiedPersonsIdentityChangedUntilTheChangeIsAccepted() async throws {
         // Arrange
-        let (open, send, row) = try await HeldMessageCompositionTests.heldMessage(verifiedAlice: true)
+        let (open, send, row) = try await HeldMessageCompositionTests.heldMessage()
         var changed = ConversationTrust.quiet
         await open.scene.settle {
             changed = open.window.timeline.model?.trust?.state ?? .quiet
@@ -95,6 +95,7 @@ struct ConversationTrustCompositionTests {
         let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop, phone], in: &txn)
             }
         }
@@ -143,6 +144,7 @@ struct ConversationTrustCompositionTests {
         let signedTablet = try identity.deviceKeys(try DeviceId("TABLET"), secrets: secrets[2], crossSigned: true)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop], in: &txn)
             }
         }
@@ -200,6 +202,7 @@ struct ConversationTrustCompositionTests {
         let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop], in: &txn)
             }
         }
@@ -258,6 +261,7 @@ struct ConversationTrustCompositionTests {
         let tablet = try identity.deviceKeys(try DeviceId("TABLET"), secrets: secrets[2], crossSigned: false)
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop, phone], in: &txn)
             }
         }
@@ -301,6 +305,7 @@ struct ConversationTrustCompositionTests {
         let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop, phone], in: &txn)
             }
         }
@@ -341,6 +346,7 @@ struct ConversationTrustCompositionTests {
         let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption] + members]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop, phone], in: &txn)
             }
         }

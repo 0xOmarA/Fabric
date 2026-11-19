@@ -13,6 +13,13 @@ struct SearchPersonPhotoTests {
     final class LateAvatars: RoomAvatarImages {
         /// The deliveries waiting, by the photo they asked for.
         private(set) var waiting: [(uri: MxcUri, deliver: (CGImage) -> Void)] = []
+        /// The pictures already available to the window.
+        var kept: [MxcUri: CGImage] = [:]
+
+        /// Returns an already decoded picture.
+        func keptPhoto(_ uri: MxcUri) -> CGImage? {
+            kept[uri]
+        }
 
         /// Records the subscription; delivers nothing yet.
         func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
@@ -33,6 +40,13 @@ struct SearchPersonPhotoTests {
 
     /// Alice's photo.
     static let photo = "mxc:" + "//example.org/alice"
+
+    /// Two different filter conversations can have the same visible name.
+    static func filterConversation(_ id: String) throws -> SearchConversation {
+        SearchConversation(
+            room: try RoomId("!\(id):example.org"), name: "Nest", mark: .person(try UserId("@\(id):example.org")), line: .members(2),
+            membership: .joined, encrypted: true, photo: try MxcUri("mxc://example.org/\(id)"))
+    }
 
     /// Alice's conversation with her photo.
     static func conversation() throws -> SearchConversation {

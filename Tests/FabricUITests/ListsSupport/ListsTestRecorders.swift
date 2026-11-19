@@ -31,6 +31,14 @@ final class RecordingPoster: AccessibilityPosting {
         posts.append(PostedNotification(notification: notification, element: element))
     }
 
+    /// Each element the screen reader was moved to, in order.
+    private(set) var screenReaderMoves: [any NSAccessibilityElementProtocol] = []
+
+    /// Records a move of the screen reader.
+    func moveScreenReader(to element: any NSAccessibilityElementProtocol) {
+        screenReaderMoves.append(element)
+    }
+
     /// Records an announcement.
     func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         announcements.append(text)
@@ -90,6 +98,14 @@ final class RecordingTimelineActions: TimelineActionHandling {
     /// Records an interaction.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
         interactions.append((interaction, item.id))
+    }
+
+    /// Each conversation the timeline asked the app to mark read, in order.
+    private(set) var markedRead: [TimelineKey] = []
+
+    /// Records a Mark as Read.
+    func markRead(_ timeline: TimelineKey) {
+        markedRead.append(timeline)
     }
 }
 

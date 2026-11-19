@@ -20,7 +20,7 @@ internal import FabricStore
 /// the time; while the Mac's clock stands in, the period is told as `SessionAging` says.
 ///
 /// ```swift
-/// switch try PreparedSessionCheck(context: context).standing(of: stored, room: room, purpose: purpose, in: txn) {
+/// switch try PreparedSessionCheck(context: context).standing(of: stored, room: room, purpose: purpose, in: &txn) {
 /// case .usable: ...
 /// case .retire(let trigger): ...                 // mark retiring, refuse
 /// case .homeserverTimeUnknown: ...               // refuse
@@ -31,7 +31,7 @@ struct PreparedSessionCheck {
     let context: EncryptionContext
 
     /// The standing of `stored`, the room's active session, for a send of `purpose`.
-    func standing(of stored: StoredOutboundSession, room: RoomId, purpose: SendPurpose, in txn: borrowing WriteTransaction)
+    func standing(of stored: StoredOutboundSession, room: RoomId, purpose: SendPurpose, in txn: inout WriteTransaction)
         throws(StoreFailure) -> PreparedStanding
     {
         guard let aging = SessionAging(reading: context.homeserverClock.reading(), standIns: context.standIns) else {
@@ -40,6 +40,11 @@ struct PreparedSessionCheck {
         let history = HistorySharingRule.sessions(under: try context.facts.historyVisibility(of: room, in: txn))
         if let trigger = OutboundLifecycle.trigger(of: stored, history: history, aging: aging) {
             return .retire(trigger)
+        }
+        if case .roomEvent = purpose,
+            case .blocked = try SharePrerequisites(context: context).pinBlock(room: room, in: &txn)
+        {
+            return .retire(.recipientNoLongerQualifies)
         }
         let rows = try KeyShareStore.rows(of: try SessionText.of(stored.sessionId), in: txn)
         var users: [UserNamed] = []

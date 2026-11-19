@@ -91,6 +91,11 @@ struct SuiteRowsTests {
         #expect(started.status == 0 && started.out == "recording\n")
         let ticks = stopped.out.split(separator: "\n")
         #expect(stopped.status == 0 && !ticks.isEmpty && ticks.allSatisfy { $0.contains("\"rows\"") && $0.contains("\"tick\"") })
+        let tables = ticks.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.map { tick in
+            ((tick["tables"] as? [[String: Any]]) ?? []).filter { ($0["window"] as? Int) == window.window.windowNumber }
+        }
+        #expect(tables.count == ticks.count && tables.allSatisfy { $0.contains { (($0["loaded"] as? Int) ?? 0) >= 5 } },
+                "each tick reads the window's tables with their loaded rows: \(tables)")
         #expect(none.status == 3)
         #expect(unknown.status == 64)
         #expect(!SuiteRows.isRecording)

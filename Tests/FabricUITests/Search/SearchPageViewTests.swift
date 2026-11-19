@@ -13,6 +13,62 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageViewTests {
+    /// The title and the reused In chip share the current query's subscription, including after it is cleared.
+    @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
+        // Arrange
+        let gull = try SearchPersonPhotoTests.filterConversation("gull")
+        let tern = try SearchPersonPhotoTests.filterConversation("tern")
+        let gullURI = try #require(gull.photo)
+        let ternURI = try #require(tern.photo)
+        let cached = try RoomListAvatarTests.image()
+        let late = try RoomListAvatarTests.image()
+        let avatars = SearchPersonPhotoTests.LateAvatars()
+        avatars.kept[gullURI] = cached
+        let page = try Self.loadedPage(avatars: avatars)
+        page.conversationName = { value in [gull, tern].first { $0.room.rawValue == value } }
+        page.model.search("pricing in:\(gull.room.rawValue)")
+        page.refresh()
+        let chip = try #require(page.chips.first { $0.role == .in })
+        let picture = try #require(SearchPersonPhotoTests.avatars(in: chip).first)
+        let first = picture.content
+        let cachedTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+
+        // Act
+        page.model.search("pricing in:\(tern.room.rawValue)")
+        page.refresh()
+        let second = picture.content
+        let fallbackTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+        avatars.waiting.first { $0.uri == gullURI }?.deliver(cached)
+        let afterStale = picture.content
+        avatars.waiting.first { $0.uri == ternURI }?.deliver(late)
+        let received = picture.content
+        let receivedTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+        let reused = SearchPersonPhotoTests.avatars(in: chip).first === picture
+        page.model.search("pricing")
+        page.refresh()
+        avatars.waiting.first { $0.uri == ternURI }?.deliver(late)
+
+        // Assert
+        #expect(avatars.waiting.map(\.uri) == [gullURI, ternURI])
+        #expect(first == .photo(cached))
+        #expect(second == .defaultAvatar(userID: try UserId("@tern:example.org")))
+        #expect(afterStale == second)
+        #expect(received == .photo(late))
+        #expect(reused)
+        #expect(cachedTitle != nil && receivedTitle == cachedTitle && fallbackTitle != cachedTitle)
+        #expect(SearchPersonPhotoTests.avatars(in: chip).isEmpty)
+        #expect(picture.content == .personNotKnown)
+        #expect(Self.attachmentPicture(page.titleLabel.attributedStringValue) == nil)
+    }
+
+    /// Image bytes for the title's single conversation attachment.
+    private static func attachmentPicture(_ title: NSAttributedString) -> Data? {
+        guard let attributed = try? AttributedString(title, including: \.appKit) else {
+            return nil
+        }
+        return attributed.runs.compactMap { $0.appKit.attachment?.image?.tiffRepresentation }.first
+    }
+
     /// Mistake: a coverage sentence that differs from the table's words, a missing link, or the ranking bound left
     /// out. Every state's sentence, in the table's order.
     @Test func coverageNoteSaysEachStateInTheTablesWords() throws {
@@ -216,6 +272,103 @@ struct SearchPageViewTests {
         #expect(none.divider.isHidden)
     }
 
+    /// The real window's check (2026-11-19, today's engine: VoiceOver said only "Newest", and the switch's check found no
+    /// control named "Sorted by"). Mistake: the sort control named by the order it shows when the engine honours one
+    /// order and it is no menu; it is "Sorted by" with the order as its value, menu or not.
+    @Test func theSortControlIsNamedSortedByWhateverItShows() async throws {
+        // Arrange
+        let one = try Self.loadedPage(sorts: [.newest])
+        let every = try Self.loadedPage()
+
+        // Act
+        await Self.until { if case .shown = one.model.state { one.model.sorts == [.newest] } else { false } }
+        one.refresh()
+        await Self.shown(every)
+
+        // Assert
+        #expect(one.sortButton.cell?.accessibilityLabel() == "Sorted by")
+        #expect(one.sortButton.cell?.accessibilityValue() as? String == "Newest")
+        #expect(!one.sortButton.isEnabled)
+        #expect(every.sortButton.cell?.accessibilityLabel() == "Sorted by")
+        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most Relevant (default)")
+    }
+
+    /// DESIGN.md 3.6.8.6. Mistake: the count never announced, announced again for the same search shown again,
+    /// not announced when a filter changes it, announced while VoiceOver does not run, or spoken above medium priority.
+    @Test func theCountIsAnnouncedOncePerSearchWhileVoiceOverRuns() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        let poster = RecordingPoster()
+        page.poster = poster
+        page.screenReader = SwitchedScreenReader()
+        let silent = try Self.loadedPage()
+        let unheard = RecordingPoster()
+        silent.poster = unheard
+        silent.screenReader = SwitchedScreenReader(running: false)
+        await Self.shown(page)
+        await Self.shown(silent)
+        let firstLine = page.countLine.stringValue
+
+        // Act
+        page.refresh()
+        page.model.toggle(.hasLink)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.text == "pricing has:link" } else { false } }
+        page.refresh()
+        let secondLine = page.countLine.stringValue
+
+        // Assert
+        #expect(poster.announcements == [firstLine, secondLine])
+        #expect(poster.priorities == [.medium, .medium])
+        #expect(unheard.announcements.isEmpty)
+    }
+
+    /// DESIGN.md 3.6.8.3 item 5. Mistake: More's items written as clauses ("has:file") rather than words, Date, Has,
+    /// With…, Mentions… or Direct Messages Only missing, Type offered outside Files, or With… opening a popover that
+    /// writes `from:`.
+    @Test func moreOffersTheDesignsFiltersInWords() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+
+        // Act
+        let titles = page.moreMenu().items.map(\.title)
+        let dates = page.moreMenu().items.first?.submenu?.items.map(\.title)
+        let has = page.moreMenu().items.dropFirst().first?.submenu?.items.map(\.title)
+        page.model.choose(SearchResultKind.files)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .files } else { false } }
+        page.refresh()
+        let filesTitles = page.moreMenu().items.map(\.title)
+        let with = try #require(page.moreMenu().items.first { $0.title == "With…" })
+        page.peopleChosen(with)
+        let written = page.popover?.modifier
+
+        // Assert
+        #expect(titles == ["Date", "Has", "With…", "Mentions…", "Direct Messages Only"])
+        #expect(dates == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
+        #expect(has == ["Link", "File", "Image", "Video", "Audio", "Poll", "Location", "Pinned", "Reaction"])
+        #expect(filesTitles == ["Date", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
+        #expect(written == .with)
+    }
+
+    /// The real window's check (2026-11-19: Find Next changed nothing an assistive application could read). Mistake: the
+    /// chosen result only drawn, never the selected cell VoiceOver reads, or the one chosen before left selected.
+    @Test func theChosenResultIsTheSelectedCellForVoiceOver() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+
+        // Act
+        page.step(1)
+        let first = page.cards.map { $0.isAccessibilitySelected() }
+        page.step(1)
+        let second = page.cards.map { $0.isAccessibilitySelected() }
+
+        // Assert
+        #expect(Array(first.prefix(2)) == [true, false])
+        #expect(Array(second.prefix(2)) == [false, true])
+        #expect(second.filter { $0 }.count == 1)
+    }
+
     /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
     @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
         // Arrange
@@ -306,6 +459,32 @@ struct SearchPageViewTests {
         #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
     }
 
+    /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the
+    /// checkbox, picture and name at 24, 47 and 74.
+    @Test func thePopoversAreAtSlacksMeasure() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+
+        // Act
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let popover = try #require(page.popover)
+        popover.layoutSubtreeIfNeeded()
+        let row = try #require(popover.rows.first)
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(popover.frame.width == 270)
+        #expect(popover.frame.minY == chip.frame.maxY + 4)
+        #expect(popover.field.frame == CGRect(x: 20, y: 16, width: 230, height: 32))
+        #expect(popover.rows.allSatisfy { $0.frame.height == 30 && $0.frame.width == 270 })
+        #expect(row.checkbox.frame.minX + 2 == 24)
+        #expect(row.subviews.map(\.frame.minX).contains(47))
+        #expect(row.subviews.map(\.frame.minX).contains(74))
+    }
+
     // MARK: Support
 
     /// `text` without the isolation marks the strings put around every value they insert (U+2068, U+2069): the words
@@ -327,13 +506,16 @@ struct SearchPageViewTests {
     }
 
     /// A page over the stand-in's company that searched "pricing", laid out 900 by 700, its pages ranked as `ranked`.
-    static func loadedPage(ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every) throws -> SearchResultsPageController {
+    static func loadedPage(
+        ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every, sorts: [SearchPageSort] = SearchPageSort.allCases,
+        avatars: (any RoomAvatarImages)? = nil
+    ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         var corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
         corpus.ranked = ranked
-        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, filters: filters), today: { today }, calendar: calendar)
-        let page = SearchResultsPageController(model: model)
+        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts, filters: filters), today: { today }, calendar: calendar)
+        let page = SearchResultsPageController(model: model, avatars: avatars)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
         model.search("pricing")

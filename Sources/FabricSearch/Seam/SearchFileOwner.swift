@@ -25,6 +25,8 @@ package struct SearchFileOwnerWork: Sendable {
     package let handle: SearchFileHandle
     /// The account store's readers (the store alone, for planning).
     package let readers: ReaderPool
+    /// The account store's writer for the move's completion stamp.
+    package let storeState: any SearchFileStateWriting
     /// Decrypted payloads of encrypted messages.
     package let plaintext: any SearchPlaintextSource
     /// The homeserver's receive clock, which bounds document keys.
@@ -38,11 +40,12 @@ package struct SearchFileOwnerWork: Sendable {
 
     /// Work from its parts.
     package init(
-        handle: SearchFileHandle, readers: ReaderPool, plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock, commits: ChangeSubscription,
-        world: any SearchMoveWorld, activity: Activity
+        handle: SearchFileHandle, readers: ReaderPool, storeState: any SearchFileStateWriting, plaintext: any SearchPlaintextSource,
+        clock: any SearchReceiveClock, commits: ChangeSubscription, world: any SearchMoveWorld, activity: Activity
     ) {
         self.handle = handle
         self.readers = readers
+        self.storeState = storeState
         self.plaintext = plaintext
         self.clock = clock
         self.commits = commits

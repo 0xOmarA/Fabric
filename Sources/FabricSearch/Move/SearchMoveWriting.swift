@@ -16,7 +16,7 @@ package import FabricStore
 /// 3. Both run on the file's one serial writer (`SearchFileLiveIndex`, as `refreshForms` does), so no live drain
 ///    writes the file between a batch's planning and its commit.
 /// 4. `moveState` reads the rows and the salt from the file, and `moved` from the store's `SearchStateKey.moved`; the
-///    writer writes `moved` (the salt) once every row is done and that commit is checkpointed.
+///    move calls `finishMove` once every row is done, and the writer records `moved` after a checkpoint.
 /// 5. An event the batch names that the store no longer holds, or that is not searchable now, is skipped, not an
 ///    error; an event already current in the file counts as `unchanged`.
 /// 6. A damaged page (`StoreFailure.io(code: 8202)`) fails the call; the caller starts a new file (new salt) and the
@@ -30,6 +30,8 @@ package protocol SearchMoveWriting: Sendable {
     func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure)
     /// One batch of a conversation's walk, in one search-file transaction.
     func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork
+    /// Checkpoints the finished walk and records its salt. False means the step must retry.
+    func finishMove() async throws(StoreFailure) -> Bool
 }
 
 /// The move's state in one search file.

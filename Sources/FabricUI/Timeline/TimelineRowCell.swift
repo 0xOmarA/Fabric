@@ -58,7 +58,7 @@ package final class TimelineMessageElement: NSView {
     /// reused cell each time; such a cell answers its own row's words, read from the row's item, and lists no parts
     /// until the row is loaded. Without it every row not loaded answered the words and parts of the row view its reused
     /// cell had last served (row K6: rows 18 to 39 all read row 18).
-    package internal(set) var standIn: String?
+    package internal(set) var standIn: TimelineRowDescription?
 
     /// An element; the cell gives it its frame.
     package override init(frame frameRect: NSRect) {
@@ -84,7 +84,12 @@ package final class TimelineMessageElement: NSView {
 
     /// The row's label, or the words of the row the table has no row view for (`standIn`).
     package override func accessibilityLabel() -> String? {
-        row?.accessibilityLabel() ?? standIn
+        row?.accessibilityLabel() ?? standIn?.label
+    }
+
+    /// The current or offscreen row's shield explanation.
+    package override func accessibilityHelp() -> String? {
+        row?.accessibilityHelp() ?? standIn?.help
     }
 
     /// The row's actions, each once, each answering the assistive application before it acts
@@ -122,21 +127,16 @@ package final class TimelineMessageElement: NSView {
         guard let row, row.messageElement === self else {
             return []
         }
-        let parts = row.accessibilityChildren() ?? []
+        let parts = row.accessibilityParts(listedBy: self)
         guard let table = row.enclosingScrollView?.documentView as? NSTableView, row.frame.intersects(table.preparedContentRect) else {
             return parts.filter { !($0 is NSAccessibilityElement) }
         }
         return parts
     }
 
-    /// The row's press: a picture, video, audio or file opens in its viewer, as a double click does
-    /// (`TimelineRowView.pressAction`), once the press has been answered (`afterAnswering`).
+    /// The row's press opens its thread from a Threads card, or opens its media in the viewer.
     package override func accessibilityPerformPress() -> Bool {
-        guard let row, let action = row.pressAction else {
-            return false
-        }
-        Self.afterAnswering { row.perform(action) }
-        return true
+        row?.accessibilityPerformPress() ?? false
     }
 
     /// A menu while the row has one, so AppKit lists Show Menu among the element's actions: it lists that action only
@@ -161,16 +161,26 @@ package final class TimelineMessageElement: NSView {
         return nil
     }
 
-    /// A client's Show Menu, as AppKit hands an assistive application's request over (VoiceOver's VO-Shift-M): the
-    /// element answers it itself (`accessibilityPerformShowMenu`), so the card opens on the main queue's next turn after
-    /// the answer. Left to AppKit, the request is answered and the element is asked for its menu later, from a delayed
-    /// perform on a run loop timer (`_accessibilityShowMenu:`), which the main queue's work can overtake: a test that
-    /// looked one turn after the answer found no card in a whole-target run (2026-11-15). Any other action goes to
-    /// AppKit. Deprecated with AppKit's method, which it overrides.
+    /// Lists Press when the message can open, including in a Threads card whose cell role doesn't imply Press.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's action names")
+    nonisolated package override func accessibilityActionNames() -> [NSAccessibility.Action] {
+        let names = super.accessibilityActionNames()
+        let offersPress = MainActor.assumeIsolated { row?.offersMessagePress == true }
+        return offersPress && !names.contains(.press) ? names + [.press] : names
+    }
+
+    /// Press and Show Menu dispatch to the element so the window updates after AppKit answers the client.
+    /// AppKit's default Show Menu waits for a run-loop timer, which may fire after the next turn of the main queue.
     @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
     nonisolated package override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
-        let shown = action == .showMenu && MainActor.assumeIsolated { accessibilityPerformShowMenu() }
-        if !shown {
+        let performed = MainActor.assumeIsolated {
+            switch action {
+            case .press: accessibilityPerformPress()
+            case .showMenu: accessibilityPerformShowMenu()
+            default: false
+            }
+        }
+        if !performed {
             super.accessibilityPerformAction(action)
         }
     }
@@ -189,7 +199,7 @@ package final class TimelineMessageElement: NSView {
     /// a row with a menu (not a day divider or the conversation's beginning).
     package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         switch selector {
-        case #selector(accessibilityPerformPress): row?.pressAction != nil
+        case #selector(accessibilityPerformPress): row?.offersMessagePress == true
         case #selector(accessibilityPerformShowMenu): row?.hasMessageMenu ?? false
         default: super.isAccessibilitySelectorAllowed(selector)
         }

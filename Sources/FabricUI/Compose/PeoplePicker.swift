@@ -46,6 +46,7 @@ package final class PeoplePicker {
         self.people = people
         self.server = server
         self.style = style
+        field.photos = photos
         panel.photos = photos
         panel.isHidden = true
         panel.onChoose = { [weak self] suggestion in self?.choose(suggestion) }
@@ -75,8 +76,8 @@ package final class PeoplePicker {
 
     /// A picker over `box`'s field whose box draws its plain edge while the panel is open under it, as Slack's field does
     /// under its autocomplete (`channel-management/015`).
-    package convenience init(box: PeopleFieldBox, people: PeopleSuggestionsModel?, server: String) {
-        self.init(field: box.tokens, people: people, server: server)
+    package convenience init(box: PeopleFieldBox, people: PeopleSuggestionsModel?, server: String, photos: (any SuggestionPhotos)? = nil) {
+        self.init(field: box.tokens, people: people, server: server, photos: photos)
         box.suggestionsShown = !panel.isHidden
         panel.onShownChange = { [weak box] shown in box?.suggestionsShown = shown }
     }

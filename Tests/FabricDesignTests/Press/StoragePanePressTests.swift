@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTestTime
 import FabricUI
 import Foundation
 import SwiftUI
@@ -10,6 +11,7 @@ import Testing
 /// account whose report could not be read says so with Try Again, which measures that account again; a choice that
 /// could not be recorded says so under its checkbox.
 @MainActor
+@Suite(.serialized)
 struct StoragePanePressTests {
     /// The unmeasured account shows its sentence and Try Again, whose press asks for that account; the failed choice's
     /// sentence shows under the other account's checkbox.
@@ -20,7 +22,7 @@ struct StoragePanePressTests {
         let failedChoice = StorageAccountFigures(
             account: Self.ben, store: .measured(StorageRetentionFacts(usedBytes: 2_048, encryptedBytes: 1_024, keepsAll: false, budgetBytes: 4_000_000_000)),
             keepFailed: true)
-        let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts())
+        let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         var remeasured: [AccountKey] = []
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
             SettingsPaneViews.storage(model, accounts: [unmeasured, failedChoice], keepAll: { _, _ in }, remeasure: { remeasured.append($0) })

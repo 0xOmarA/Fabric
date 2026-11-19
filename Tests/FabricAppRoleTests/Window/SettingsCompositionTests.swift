@@ -11,6 +11,7 @@ import FabricJSON
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
@@ -21,6 +22,7 @@ import FabricUI
 import FabricVoIP
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 /// The Settings window composed in the bundle (ES 1.8.11): every pane is a view over its subsystem's model, and the
@@ -144,6 +146,133 @@ struct SettingsCompositionTests {
         #expect(remains == false)
     }
 
+    /// Clear Media Cache… clears "from this Mac" (fourth audit S-C7): the cache of an account signed in on this Mac that
+    /// no window opened is cleared too, and nothing is said against it.
+    @Test func clearMediaCacheClearsAnAccountNoWindowOpened() async throws {
+        // Arrange
+        let second = SecondAccountKey()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            second.key = try await scene.signInSecondAccount().key
+        }
+        let key = try #require(second.key)
+        let cacheFolder = open.scene.paths.account(key).mediaCache
+        try FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: cacheFolder.appending(path: "leftover"))
+        open.scene.prompts.confirmation = .confirmed
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let opened = open.window.openedSessions().map(\.surface.key)
+
+        // Act
+        local.actions.clearMediaCache()
+        await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let remains = FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false))
+        let notCleared = local.facts.mediaCacheNotCleared
+        await open.close()
+
+        // Assert
+        #expect(!opened.contains(key))
+        #expect(remains == false)
+        #expect(notCleared == false)
+    }
+
+    /// A cache Clear Media Cache… cannot clear is said under the row with Try Again (fourth audit S-C7), never only
+    /// logged: a folder stands where the second account's cache index goes, so the index cannot be opened.
+    @Test func aMediaCacheThatCannotBeClearedIsSaid() async throws {
+        // Arrange
+        let second = SecondAccountKey()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            second.key = try await scene.signInSecondAccount().key
+        }
+        let key = try #require(second.key)
+        let cacheFolder = open.scene.paths.account(key).mediaCache
+        let index = cacheFolder.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: index, withIntermediateDirectories: true)
+        open.scene.prompts.confirmation = .confirmed
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+
+        // Act
+        local.actions.clearMediaCache()
+        await open.scene.settle { local.facts.mediaCacheNotCleared }
+        let notCleared = local.facts.mediaCacheNotCleared
+        await open.close()
+
+        // Assert
+        #expect(notCleared)
+    }
+
+    /// Settings › Messages & Media › Typing › Correct spelling automatically (the owner's report of 2026-11-18): on at
+    /// first; turned off, the conversation's box stops correcting and replacing text at once and keeps its underline,
+    /// the thread's box shares the one choice, the choice is kept in the window's preferences and a window built again
+    /// over them (a relaunch) starts with it off; Edit › Spelling and Grammar › Correct Spelling Automatically in a box
+    /// turns it back on and the Settings row follows. The app's user defaults keep it across a new reading of them.
+    @Test func spellingCorrectionAppliesToEveryBoxAndIsKept() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        let box = try #require(open.window.pane.composerSurface.composer?.textView)
+        let shownFirst = local.values.correctsSpelling
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "spelling")))
+
+        // Act
+        local.change { $0.correctsSpelling = false }
+        let applied = (box.isAutomaticSpellingCorrectionEnabled, box.isAutomaticTextReplacementEnabled, box.isContinuousSpellCheckingEnabled)
+        let kept = open.scene.preferences.composerSpelling.correctsAutomatically
+        let shared = open.window.threadCard.composerSurface.formatting.spelling === open.window.pane.composerSurface.formatting.spelling
+        let relaunched = MainWindowController(parts: EditLifetimeCompositionTests.relaunchedParts(open.window.parts))
+        let afterRelaunch = relaunched.parts.formatting.spelling.choices.correctsAutomatically
+        relaunched.close()
+        box.toggleAutomaticSpellingCorrection(nil)
+        let backOn = (box.isAutomaticSpellingCorrectionEnabled, local.values.correctsSpelling)
+        let stored = DefaultsWindowPreferences(defaults: defaults)
+        let fresh = stored.composerSpelling
+        stored.composerSpelling.correctsAutomatically = false
+        let reread = DefaultsWindowPreferences(defaults: defaults).composerSpelling
+        await open.close()
+
+        // Assert
+        #expect(shownFirst)
+        #expect(applied == (false, false, true))
+        #expect(!kept)
+        #expect(shared)
+        #expect(!afterRelaunch)
+        #expect(backOn == (true, true))
+        #expect(fresh == .standard)
+        #expect(reread == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
+    }
+
+    /// Advanced keeps both choices in the window's preferences. The running process keeps the engine it launched with.
+    @Test func advancedKeepsBothSearchChoicesForTheNextLaunch() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let engines = try SeamResultsPageWindowTests.launchEngines(time: time.timeSource)
+        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines)
+        await open.scene.settled { open.window.openSettings(.advanced) }
+        let settings = try #require(open.window.settings)
+        let local = settings.panes.local
+        let defaultChoice = local.values.searchEngine
+
+        // Act
+        local.change { $0.searchEngine = .blindIndex }
+        let storedEarlier = open.scene.preferences.searchEngine
+        let active = open.composition.process?.environment.search.choice
+        local.change { $0.searchEngine = .searchFile }
+        let storedNew = open.scene.preferences.searchEngine
+        await open.close()
+
+        // Assert
+        #expect(defaultChoice == .searchFile)
+        #expect(storedEarlier == .blindIndex)
+        #expect(storedNew == .searchFile)
+        #expect(active == .searchFile)
+    }
+
     /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,
     /// and it is kept in the window's preferences.
     @Test func automaticDownloadLimitAppliesToTheWindowAndIsKept() async throws {
@@ -163,8 +292,33 @@ struct SettingsCompositionTests {
         #expect(kept == 20_971_520)
     }
 
-    /// Settings › Messages & Media › Link previews starts at its defaults (shown, not in encrypted conversations); a
-    /// change is what the window's timelines read from then on, and it is kept in the window's preferences.
+    /// The download limit reaches search as soon as it changes (fourth audit S-C5): search's results and the field's
+    /// recent photos fetch under "Never" once it is chosen, without the account being shown again.
+    @Test func aDownloadLimitChangeReachesSearch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        let search = try #require(open.window.search)
+        let resultsBefore = search.results.downloadLimit
+        let fieldBefore = open.window.searchField.downloadLimit
+
+        // Act
+        local.change { $0.downloadLimit = 0 }
+        let resultsAfter = search.results.downloadLimit
+        let fieldAfter = open.window.searchField.downloadLimit
+        await open.close()
+
+        // Assert
+        #expect(resultsBefore > 0)
+        #expect(fieldBefore > 0)
+        #expect(resultsAfter == 0)
+        #expect(fieldAfter == 0)
+    }
+
+    /// Settings › Messages & Media › Link previews starts at its default (shown); a change is what the window's timelines
+    /// read from then on, and it is kept in the window's preferences. There is no row for encrypted conversations, which
+    /// never preview (fourth audit S-C4).
     @Test func linkPreviewSettingsApplyToTheWindowAndAreKept() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -173,14 +327,14 @@ struct SettingsCompositionTests {
         let shownFirst = local.values.linkPreviews
 
         // Act
-        local.change { $0.linkPreviews.inEncryptedRooms = .on }
+        local.change { $0.linkPreviews.shown = .off }
         let applied = open.window.linkPreviewSettings.settings
         let kept = open.scene.preferences.linkPreviewSettings
         await open.close()
 
         // Assert
         #expect(shownFirst == .standard)
-        #expect(applied == LinkPreviewSettings(shown: .on, inEncryptedRooms: .on))
+        #expect(applied == LinkPreviewSettings(shown: .off))
         #expect(kept == applied)
     }
 
@@ -855,5 +1009,17 @@ private final class HeldHolderBox {
     func take() -> ForeignLeaseHolder? {
         defer { holder = nil }
         return holder
+    }
+}
+
+/// The second account's key, once the scene signed it in.
+private final class SecondAccountKey: Sendable {
+    /// The key, under a lock.
+    private let stored = Mutex<AccountKey?>(nil)
+
+    /// The key.
+    var key: AccountKey? {
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
     }
 }

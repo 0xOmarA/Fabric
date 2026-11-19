@@ -112,7 +112,7 @@ struct ReaderWorkTests {
                 best = Array(every.prefix(30).map(\.key))
             } else {
                 let ranking = RelevanceRanking(plan: plan, use: use, rankedAt: ReaderFixture.now)
-                best = every.map { (score: ranking.score($0), key: $0.key) }
+                best = every.map { (score: ranking.score($0), whole: ranking.isWhole($0), key: $0.key) }
                     .sorted(by: ReaderFixture.ranksBefore).prefix(30).map(\.key)
             }
             results[measured] = Measurement(page: page, matches: every.count, best: best)

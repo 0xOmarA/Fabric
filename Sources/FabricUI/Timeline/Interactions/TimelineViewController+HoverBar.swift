@@ -5,17 +5,19 @@ internal import FabricRichText
 internal import FabricSync
 internal import FabricTextLayout
 
-/// The card's hover bar and the rows' interactions (DESIGN.md C51 to C54): the timeline places its one bar 18 pt above
-/// the hovered row's top and 18 pt inside the card's trailing edge (8 pt inside the row when the row is the first under
-/// the header), its emoji the first three of the window's recent reactions (the account's `m.recent_emoji`, then Slack's
-/// defaults), keeps it while the pointer is over the row or the bar, and hands the bar's cells and the rows'
-/// interactions to the app with the timeline they came from.
+/// The card's hover bar and the rows' interactions (DESIGN.md C51 to C54): the timeline places its one bar at the
+/// hovered row's top trailing corner, within the visible list. It shows the first three of the window's recent
+/// reactions (the account's `m.recent_emoji`, then Slack's defaults), keeps the bar while the pointer is over the row
+/// or the bar, and hands the bar's cells and the rows' interactions to the app with the timeline they came from.
 ///
 /// Which message the pointer hovers is decided in one place, `pointerPlace(at:crossing:)`, from where the pointer is: the
 /// bar's whole area belongs to the message it shows for, so the part of it over the row before never hovers that row;
 /// anywhere else the row under the pointer is hovered. The rows' and the bar's enter and exit events each report the
 /// pointer's place and the timeline applies it, so the answer never depends on the order AppKit sends them in.
 extension TimelineViewController {
+    /// The distance in points below the row or list top when the bar cannot rise above the row.
+    private static let hoverBarTopInset: CGFloat = 8
+
     /// Adds the bar above the scroll view, hidden.
     func installHoverBar(in container: NSView) {
         hoverBar.isHidden = true
@@ -46,8 +48,6 @@ extension TimelineViewController {
             hoveredItem = item.id
             hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
             placeHoverBar()
-            hoverBar.isHidden = false
-            followPointerInBar()
         } else if hoveredItem == row.item?.id, menuItem != row.item?.id {
             hideHoverBar()
         }
@@ -137,7 +137,7 @@ extension TimelineViewController {
     /// The rows were updated: the bar shows its message's cells as the message now has them (a reaction the account
     /// gave arrived and draws pressed, one it took back no longer does), or goes when the message offers none.
     func refreshHoverBar() {
-        guard !hoverBar.isHidden, let hoveredItem, let item = displayed.first(where: { $0.id == hoveredItem }) else {
+        guard let hoveredItem, let item = displayed.first(where: { $0.id == hoveredItem }) else {
             return
         }
         let shown = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
@@ -271,6 +271,7 @@ extension TimelineViewController {
         menuCard = card
         menuCardItem = item.id
         menuCardTimeline = model?.key
+        menuGrowth = row.messageMenuGrowth(of: menu)
         return true
     }
 
@@ -287,6 +288,7 @@ extension TimelineViewController {
         menuCard = card
         menuCardItem = id
         menuCardTimeline = model?.key
+        menuGrowth = itemMenuGrowth(of: id, menu: menu)
         return true
     }
 
@@ -301,6 +303,7 @@ extension TimelineViewController {
         menuCard = nil
         menuCardItem = nil
         menuCardTimeline = nil
+        menuGrowth = nil
     }
 
     /// A secondary click on `row` at `point`: its message menu opens there.
@@ -316,6 +319,7 @@ extension TimelineViewController {
         menuCard = nil
         menuCardItem = nil
         menuCardTimeline = nil
+        menuGrowth = nil
         hoverBar.pressMore(false)
         let place = pointerReport.map { pointerPlace(at: $0.point, crossing: $0.crossing) } ?? .nothing
         pointerOver = place
@@ -332,7 +336,9 @@ extension TimelineViewController {
             return
         }
         let rowInTable = table.rect(ofRow: index)
-        guard rowInTable.intersects(scrollView.contentView.documentVisibleRect) else {
+        /// The clip view that defines the list's viewport.
+        let clip = scrollView.contentView
+        guard rowInTable.intersects(clip.documentVisibleRect) else {
             hideHoverBar()
             return
         }
@@ -341,19 +347,36 @@ extension TimelineViewController {
         let height = TimelineHoverBar.height
         let width = hoverBar.width
         let rowRect = view.convert(rowInTable, from: table)
-        let visible = view.convert(scrollView.contentView.documentVisibleRect, from: table)
-        let flipped = view.isFlipped
-        let rowTop = flipped ? rowRect.minY : rowRect.maxY
-        let visibleTop = flipped ? visible.minY : visible.maxY
-        var top = flipped ? rowTop - rise : rowTop + rise
-        let crossesTop = flipped ? top < visibleTop : top > visibleTop
-        if crossesTop {
-            top = flipped ? rowTop + 8 : rowTop - 8
+        /// The list's viewport in the overlay's parent coordinates.
+        let visible = view.convert(clip.bounds, from: clip).intersection(view.bounds)
+        guard visible.width >= width, visible.height >= height else {
+            hoverBar.isHidden = true
+            followPointerInBar()
+            return
         }
-        let y = flipped ? top : top - height
-        // At the row's trailing end: its top left corner in a right-to-left language (C40).
-        hoverBar.frame = LayoutMirror(view)(CGRect(x: view.bounds.maxX - inset - width, y: y, width: width, height: height))
+        let flipped = view.isFlipped
+        /// The distance down from the viewport's top to the row's top, negative when the row starts above it.
+        let rowTopOffset = flipped ? rowRect.minY - visible.minY : visible.maxY - rowRect.maxY
+        /// The distance down from the viewport's top to the bar's top.
+        let topOffset = Self.hoverBarTopOffset(rowTopOffset: rowTopOffset, rise: rise, maximumOffset: visible.height - height)
+        /// The bar's vertical origin in the overlay's parent coordinates.
+        let y = flipped ? visible.minY + topOffset : visible.maxY - topOffset - height
+        /// The usual trailing position, mirrored in right-to-left layouts.
+        let trailingX = LayoutMirror(view).x(view.bounds.maxX - inset - width, width: width)
+        /// The bar's horizontal origin within the viewport.
+        let x = min(max(trailingX, visible.minX), visible.maxX - width)
+        hoverBar.frame = CGRect(x: x, y: y, width: width, height: height)
+        hoverBar.isHidden = false
         followPointerInBar()
+    }
+
+    /// Places the bar's top below the viewport's top, measured downwards. The maximum offset keeps its bottom visible.
+    static func hoverBarTopOffset(rowTopOffset: CGFloat, rise: CGFloat, maximumOffset: CGFloat) -> CGFloat {
+        /// The usual position above the row's top.
+        let raisedTop = rowTopOffset - rise
+        /// The usual position if it clears the list top, or the inset from the row or list top.
+        let top = raisedTop >= 0 ? raisedTop : max(rowTopOffset, 0) + hoverBarTopInset
+        return min(top, maximumOffset)
     }
 
     /// Takes the bar away.
@@ -402,6 +425,41 @@ extension TimelineViewController {
             ?? NSMenu()
         addReceipts(to: menu, for: item)
         return menu.items.isEmpty ? nil : menu
+    }
+
+    /// The growth of `menu`, the message menu of the shown row `id` (`messageMenu(of:)`): it gains, as its last group,
+    /// what the room's rules allow when they are read while it shows (DESIGN.md C65).
+    func itemMenuGrowth(of id: TimelineRowID, menu: NSMenu) -> MessageMenuGrowth? {
+        guard let model, let item = displayed.first(where: { $0.id == id }) else {
+            return nil
+        }
+        let timeline = model.key
+        return MessageMenuGrowth(
+            item: id, menu: menu, offered: TimelineRowAction.available(for: item, in: rowContext), rulesRead: rowContext.room.rulesRead,
+            target: self, selector: #selector(itemMenuAction(_:))
+        ) { ItemMenuChoice(action: $0, item: item, timeline: timeline) }
+    }
+
+    /// The room's rules were read while a message menu card shows: the menu gains what they allow (DESIGN.md C65).
+    func menuGainsWhatTheRulesAllow() {
+        for growth in [menuGrowth, contextMenuGrowth].compactMap(\.self) {
+            guard let item = displayed.first(where: { $0.id == growth.item }) else {
+                continue
+            }
+            growth.rulesArrived(offering: TimelineRowAction.available(for: item, in: rowContext))
+        }
+    }
+
+    /// A row's system context menu opened: it follows the room's rules while it shows.
+    package func messageMenuOpened(_ growth: MessageMenuGrowth) {
+        contextMenuGrowth = growth
+    }
+
+    /// A row's system context menu closed.
+    package func messageMenuClosed(_ growth: MessageMenuGrowth) {
+        if contextMenuGrowth === growth {
+            contextMenuGrowth = nil
+        }
     }
 
     /// Adds the More actions menu's last section for `item` (owner 2026-11-08): the delivery row on the account's own

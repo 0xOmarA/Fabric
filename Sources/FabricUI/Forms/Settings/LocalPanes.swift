@@ -1,6 +1,7 @@
 internal import FabricAccount
 internal import FabricCore
 internal import FabricMedia
+internal import FabricSearch
 internal import AppKit
 internal import FabricStrings
 internal import Foundation
@@ -15,14 +16,16 @@ nonisolated package enum LocalPaneCopy {
     package static let textSizeDescription = "Message text in conversations and threads."
     /// Link previews.
     package static var linkPreviews: String { L10n.settingsLinkPreviews() }
+    /// "Typing".
+    package static var typing: String { L10n.settingsTyping() }
+    /// "Correct spelling automatically".
+    package static var correctSpelling: String { L10n.settingsCorrectSpelling() }
+    /// What turning it off does.
+    package static var correctSpellingHelp: String { L10n.settingsCorrectSpellingHelp() }
     /// "Show link previews".
     package static var showLinkPreviews: String { L10n.settingsShowLinkPreviews() }
     /// Its help.
     package static var showLinkPreviewsHelp: String { L10n.settingsShowLinkPreviewsHelp() }
-    /// "Also in encrypted conversations".
-    package static var encryptedLinkPreviews: String { L10n.settingsEncryptedLinkPreviews() }
-    /// Its help.
-    package static var encryptedLinkPreviewsHelp: String { L10n.settingsEncryptedLinkPreviewsHelp() }
     /// The line in place of the rows when no account's server offers previews.
     package static var linkPreviewsNotOffered: String { L10n.settingsLinkPreviewsNotOffered() }
     /// Media.
@@ -49,6 +52,16 @@ nonisolated package enum LocalPaneCopy {
     package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice."
     /// Logs.
     package static let logs = "Logs"
+    /// Advanced › Message search.
+    package static let messageSearch = "Message search"
+    /// Switch to the earlier engine.
+    package static let useEarlierSearch = "Use Earlier Search"
+    /// Switch to the new engine.
+    package static let useNewSearch = "Use New Search"
+    /// The next launch will use the new engine.
+    package static let newSearchAfterReopening = "Fabric will use the new search the next time you open it."
+    /// The next launch will use the earlier engine.
+    package static let earlierSearchAfterReopening = "Fabric will use the earlier search the next time you open it."
 
     /// The download limit's items, in `SettingsLocalPanes.limits`' order: Never, then each limit in whole megabytes.
     package static var limits: [String] {
@@ -56,6 +69,9 @@ nonisolated package enum LocalPaneCopy {
             bytes == 0 ? L10n.settingsDownloadNever() : L10n.settingsDownloadUpTo(megabytes: Int(bytes / SettingsLocalPanes.megabyte))
         }
     }
+
+    /// The line under the media cache's row when Clear Media Cache… could not remove everything (fourth audit S-C7).
+    package static let mediaCacheNotCleared = "Fabric couldn't clear all of the media cache. Some downloaded files are still on this Mac."
 
     /// The media cache line.
     package static func mediaCache(_ use: MediaCacheUse) -> String {
@@ -126,7 +142,9 @@ struct AppearancePane: View {
 
 /// Settings › Messages & Media (3.24.7): link previews and media, where Slack keeps its preview settings (Messages &
 /// media › Inline media & links). "Show link previews" is on by default; its dependent "Also in encrypted conversations"
-/// is off by default and says what turning it on shares. The rows give way to one line when every signed-in account is
+/// is off by default and says what turning it on shares. Typing's "Correct spelling automatically" is on by default, as
+/// the system's text fields start; off, no message box replaces a word or applies a text replacement, and misspelt words
+/// are still underlined (Slack keeps its spelling choice in Language & Region; Fabric has no such pane). The rows give way to one line when every signed-in account is
 /// a guest (a guest never previews, ES 1.4.7) or every full account's server is known to offer no previews: never a
 /// control nothing can honour. Read receipts are left out until the app follows them. After the app-wide sections, the
 /// chosen account's activity choices (DESIGN 3.8.8.4), headed by the Account pop-up with two or more accounts, as
@@ -147,12 +165,6 @@ struct MessagesAndMediaPane: View {
                     PrefsCheckboxRow(
                         LocalPaneCopy.showLinkPreviews, help: LocalPaneCopy.showLinkPreviewsHelp,
                         isOn: Binding(get: { model.values.linkPreviews.shown == .on }, set: { on in model.change { $0.linkPreviews.shown = on ? .on : .off } }))
-                    PrefsCheckboxRow(
-                        LocalPaneCopy.encryptedLinkPreviews, help: LocalPaneCopy.encryptedLinkPreviewsHelp,
-                        isOn: Binding(
-                            get: { model.values.linkPreviews.inEncryptedRooms == .on },
-                            set: { on in model.change { $0.linkPreviews.inEncryptedRooms = on ? .on : .off } }),
-                        placement: .dependent(parent: values.linkPreviews.shown == .on ? .on : .off))
                 case .guestsOnly:
                     PrefsText(GuestCopy.needsFullAccount(.linkPreviews), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 case .notOfferedByServer:
@@ -168,6 +180,15 @@ struct MessagesAndMediaPane: View {
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
                 PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
+                if model.facts.mediaCacheNotCleared {
+                    PrefsErrorLine(LocalPaneCopy.mediaCacheNotCleared, retry: model.actions.clearMediaCache).padding(.top, 6)
+                }
+            }
+            PrefsSectionDivider()
+            PrefsSection(LocalPaneCopy.typing) {
+                PrefsCheckboxRow(
+                    LocalPaneCopy.correctSpelling, help: LocalPaneCopy.correctSpellingHelp,
+                    isOn: Binding(get: { model.values.correctsSpelling }, set: { on in model.change { $0.correctsSpelling = on } }))
             }
             switch activity {
             case .notOffered:
@@ -257,9 +278,10 @@ nonisolated package enum CameraRow {
     }
 }
 
-/// Settings › Advanced (3.24.12): Export Logs. The input options and the developer toggle are left out until the composer
-/// and the message menus follow them.
+/// Settings › Advanced (3.24.12): the message search choice and Export Logs.
 struct AdvancedPane: View {
+    /// The app-wide settings.
+    let model: SettingsLocalModel
     /// Export Logs….
     let logs: LogExportModel
     /// The save panel.
@@ -268,6 +290,17 @@ struct AdvancedPane: View {
     /// The pane.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            PrefsSection(LocalPaneCopy.messageSearch) {
+                let usesNewSearch = model.values.searchEngine == .searchFile
+                PrefsButtonRow([
+                    PrefsButton(usesNewSearch ? LocalPaneCopy.useEarlierSearch : LocalPaneCopy.useNewSearch) {
+                        model.change { $0.searchEngine = usesNewSearch ? .blindIndex : .searchFile }
+                    },
+                ])
+                PrefsText(
+                    usesNewSearch ? LocalPaneCopy.newSearchAfterReopening : LocalPaneCopy.earlierSearchAfterReopening,
+                    role: .prefsHelp, colour: .fixed(.metaText))
+            }
             PrefsSection(LocalPaneCopy.logs) {
                 LogExportRows(model: logs, chooser: chooser)
             }

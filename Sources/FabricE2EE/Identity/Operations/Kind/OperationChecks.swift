@@ -22,12 +22,12 @@ struct OperationChecks {
         case .publication, .masterStillOurs: [.ownKeys]
         case .switchConfirmed: [.document(.defaultKey)] + SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
         case .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
-        case .carryDecision: [.document(.secret(.megolmBackupV1)), .version]
+        case .carryDecision: [.document(.secret(.megolmBackupV1)), .version, .document(.defaultKey)]
         case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.version, .ownKeys]
         case .unlockBackupKey: [.document(.secret(.megolmBackupV1)), .version]
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
         case .stillWinning: [.version]
-        case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
+        case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1)), .document(.defaultKey)]
         case .backupCopiesWithoutKey: [.document(.secret(.megolmBackupV1))]
         case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1)), .version]
         }
@@ -91,7 +91,18 @@ struct OperationChecks {
         case .switchConfirmed(let retryFrom):
             return try switchConfirmed(results, keys: keys, retryFrom: retryFrom, payload, in: &txn)
         case .carryDecision:
-            return try carryDecision(SecretEntries(content: content(document(results, 0))).keyIds, version(results, 1), payload, in: &txn)
+            // The repair writes under the default the user entered: one another device changed since step 1 would get the
+            // held secrets under the old key (the audit's S-4). The default is read last, so a check in flight from a
+            // build before that read reads it on resuming.
+            if case .changeRecoveryKey(.currentDefault) = payload.kind, let target = payload.facts.target,
+                DefaultKeyRead(content: content(document(results, 2))) != .key(target)
+            {
+                Log.identity.notice("the default secret-storage key changed since the repair began; nothing is written")
+                return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
+            }
+            let backup = content(document(results, 0))
+            return try carryDecision(
+                SecretEntries(content: backup).keyIds, seen: Self.entries(of: backup), version(results, 1), payload, in: &txn)
         case .unlockSecrets:
             return try OperationUnlock(context: context).decide(results, keys: keys, payload, in: &txn)
         case .unlockBackupKey:
@@ -112,7 +123,8 @@ struct OperationChecks {
         case .stillWinning:
             return try stillWinning(version(results, 0), payload, in: &txn)
         case .backupKeyStored:
-            return try OperationUnlock(context: context).backupKeyStored(version(results, 0), document(results, 1), payload, in: &txn)
+            return try OperationUnlock(context: context).backupKeyStored(
+                version(results, 0), document(results, 1), defaultKey: document(results, 2), payload, in: &txn)
         case .backupCopiesWithoutKey:
             let copies = SecretEntries(content: content(document(results, 0))).keyIds
             if !copies.isEmpty {
@@ -388,9 +400,12 @@ struct OperationChecks {
     /// current version never goes into secret storage, and none is left there (EI 1.26). `copies` are the key IDs in
     /// `m.megolm_backup.v1`, read before the version, so in (b) they are frozen as its stale set: each was there before a
     /// version read that found none, so none opens a version, and an entry under a key ID first written after the read
-    /// (by a device that creates a version after it) is never removed.
+    /// (by a device that creates a version after it) is never removed. The entries read (`seen`) are frozen too: every
+    /// backup-key patch planned after the check writes only over them, and one that finds another entry (another device
+    /// reset the backup and wrote its key) brings the operation back here (the audit's S-3).
     private func carryDecision(
-        _ copies: [SecretStorageKeyId], _ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
+        _ copies: [SecretStorageKeyId], seen: [SecretStorageKeyId: JSONValue], _ read: VersionRead, _ payload: IdentityOperationPayload,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
         let decision: CarryDecision
         switch read {
@@ -411,6 +426,7 @@ struct OperationChecks {
         }
         let next = payload.updatingFacts { facts in
             facts.backup.carry = decision
+            facts.backupSeen = seen
             if case .noVersion = decision {
                 facts.staleSets[.megolmBackupV1] = copies
             }
@@ -485,6 +501,20 @@ struct OperationChecks {
         case .absent: nil
         case .present(let object): object
         }
+    }
+
+    /// The entries of a secret document's `encrypted` map by key ID, as stored (an absent document or map has none).
+    private static func entries(of content: JSONObject?) -> [SecretStorageKeyId: JSONValue] {
+        guard case .some(.object(let map)) = content?["encrypted"] else {
+            return [:]
+        }
+        var entries: [SecretStorageKeyId: JSONValue] = [:]
+        for member in map.members {
+            if let id = try? SecretStorageKeyId(member.key.rawValue) {
+                entries[id] = member.value
+            }
+        }
+        return entries
     }
 
     /// The step-10 rounds after which a reset stops (EI 1.28).

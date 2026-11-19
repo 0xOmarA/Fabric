@@ -41,7 +41,7 @@ import Testing
         let room = call.room
 
         // Act
-        let (adding, press) = await call.observe({ await actions.turnOnCamera(in: room) }) { RegistryCall.purpose(of: $0) == .addVideo(.cameraInCallStream) }
+        let (adding, press) = await call.observe({ _ = await actions.turnOnCamera(in: room) }) { RegistryCall.purpose(of: $0) == .addVideo(.cameraInCallStream) }
         await call.registry.hangUp(in: room)
         await press.value
 

@@ -167,9 +167,13 @@ package final class SearchPageCardView: NSView {
     package private(set) var whole = false
     /// The excerpt laid out last.
     package private(set) var excerpt: SearchCardExcerpt?
-    /// Whether the card is chosen.
+    /// Whether the card is chosen: drawn so, and the selected cell for VoiceOver and every assistive application (the
+    /// real window's check of 2026-11-19 saw no change on any card when ⌘G or Find Next chose one).
     package var chosen = false {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            setAccessibilitySelected(chosen)
+        }
     }
     /// Whether the pointer is over it.
     package var hovered = false {
@@ -193,7 +197,6 @@ package final class SearchPageCardView: NSView {
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
         super.init(frame: .zero)
-        avatar.show(.defaultAvatar(userID: result.record.sender))
         name.stringValue = result.senderName
         name.textColor = FabricColor.color(.nameText)
         contextGlyph.image = FabricSymbol.image(SymbolUse(SearchWords.contextSymbol(result.context), 11))
@@ -236,12 +239,7 @@ package final class SearchPageCardView: NSView {
             addSubview(moreFiles)
         }
         if let thread = result.replies {
-            faces = thread.repliers.prefix(4).map { replier in
-                let face = AvatarView(side: SearchPageMetrics.face, surface: .card)
-                // A replier the store knows only by name is the neutral tile, never a picture coloured from a name.
-                face.show(replier.user.map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
-                return face
-            }
+            faces = thread.repliers.prefix(4).map { _ in AvatarView(side: SearchPageMetrics.face, surface: .card) }
             faces.forEach(addSubview)
             replies.stringValue = SearchPageWords.replies(thread.count)
             replies.textColor = FabricColor.color(.link)
@@ -253,6 +251,20 @@ package final class SearchPageCardView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
         setAccessibilityLabel(spoken)
+        showPeople(from: nil)
+    }
+
+    /// Draws the record's faces while the full message is being prepared, or if the event is unavailable here.
+    func showPeople(from avatars: (any RoomAvatarImages)?) {
+        let room = result.record.room
+        avatar.show(person: result.record.sender, in: room, from: avatars)
+        if let thread = result.replies {
+            for (face, replier) in zip(faces, thread.repliers) {
+                if let user = replier.user {
+                    face.show(person: user, in: room, from: avatars)
+                }
+            }
+        }
     }
 
     /// Cards are built in code only.
@@ -440,8 +452,10 @@ package final class SearchPageCardView: NSView {
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         if drawsRow {
             let text = row.textView
-            if text.activatesRegion(at: text.convert(local, from: self)) {
-                return super.hitTest(point)
+            let textPoint = text.convert(local, from: self)
+            // Prepared regions can arrive before AppKit places the row. Only the visible text can take a press.
+            if row.frame.contains(local), !text.isHidden, text.bounds.contains(textPoint), text.activatesRegion(at: textPoint) {
+                return text
             }
             if !rowShowMore.isHidden, rowShowMore.frame.contains(local) {
                 return rowShowMore

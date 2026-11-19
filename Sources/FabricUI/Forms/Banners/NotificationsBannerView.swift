@@ -91,26 +91,53 @@ package final class NotificationsBannerView: NSView {
         true
     }
 
-    /// The bell, the sentence and the link centred as one line, the sentence giving way first; the ✕ trailing.
+    /// Centres the bell, sentence and link in one line, leaving room for the trailing ✕.
     override package func layout() {
         super.layout()
         let height = bounds.height
         let closeX = bounds.width - Self.closeCentre - Self.closeSide / 2
         close.frame = CGRect(x: closeX, y: ((height - Self.closeSide) / 2).rounded(), width: Self.closeSide, height: Self.closeSide)
         let bellSize = bell.fittingSize
-        let linkSize = link.attributedTitle.size()
+        let linkSize = link.intrinsicContentSize
+        let groupEnd = closeX - FabricMetric[.space8]
+        let fixed = bellSize.width + 2 * Self.gap + linkSize.width
+        let room = max(0, groupEnd - FabricMetric[.space16] - fixed)
+        let shown = sentenceFitting(width: room)
+        sentence.stringValue = shown
+        sentence.toolTip = shown == content.sentence ? nil : content.sentence
         let sentenceSize = sentence.fittingSize
-        let room = max(0, closeX - 8 - 16)
-        let fixed = bellSize.width + Self.gap + Self.gap + ceil(linkSize.width)
-        let sentenceWidth = min(ceil(sentenceSize.width), max(0, room - fixed))
+        let sentenceWidth = min(ceil(sentenceSize.width), room)
         let total = fixed + sentenceWidth
-        var x = max(16, ((bounds.width - total) / 2).rounded())
+        var x = min(((bounds.width - total) / 2).rounded(), groupEnd - total)
         bell.frame = CGRect(x: x, y: ((height - bellSize.height) / 2).rounded(), width: bellSize.width, height: bellSize.height)
         x = bell.frame.maxX + Self.gap
         sentence.frame = CGRect(x: x, y: ((height - sentenceSize.height) / 2).rounded(), width: sentenceWidth, height: sentenceSize.height)
         x = sentence.frame.maxX + Self.gap
-        let linkHeight = ceil(linkSize.height)
-        link.frame = CGRect(x: x, y: ((height - linkHeight) / 2).rounded(), width: ceil(linkSize.width), height: linkHeight)
+        link.frame = CGRect(x: x, y: ((height - linkSize.height) / 2).rounded(), width: linkSize.width, height: linkSize.height)
+    }
+
+    /// The full sentence or its longest fitting prefix of whole words followed by an ellipsis.
+    private func sentenceFitting(width: CGFloat) -> String {
+        let full = content.sentence
+        guard let measure = sentence.cell?.copy() as? NSCell else {
+            return full
+        }
+        measure.stringValue = full
+        guard ceil(measure.cellSize.width) > width else {
+            return full
+        }
+        var shown = "…"
+        full.enumerateSubstrings(in: full.startIndex..<full.endIndex, options: [.byWords, .localized, .substringNotRequired]) { _, word, _, stop in
+            let candidate = String(full[..<word.upperBound]) + "…"
+            measure.stringValue = candidate
+            if ceil(measure.cellSize.width) <= width {
+                shown = candidate
+            } else {
+                stop = true
+            }
+        }
+        measure.stringValue = shown
+        return ceil(measure.cellSize.width) <= width ? shown : ""
     }
 
     /// The colours follow the appearance.

@@ -103,7 +103,7 @@ extension ComposerTextView {
         let kinds: [(ComposerBlock, ComposerFormat)] = [
             (.bulletedItem, .bulletedList), (.numberedItem(.one), .numberedList), (.quote, .quote), (.codeBlock(.unspecified), .codeBlock),
         ]
-        for (block, format) in kinds where blocks.allSatisfy({ $0.map { Self.sameKind($0, block) } ?? false }) {
+        for (block, format) in kinds where blocks.allSatisfy({ $0.map { $0.isSameKind(as: block) } ?? false }) {
             formats.insert(format)
         }
         return formats
@@ -117,7 +117,7 @@ extension ComposerTextView {
             return
         }
         let shown = text.isEmpty ? url.rawValue : text
-        let block = paragraphBlock(at: range.location)
+        let block = paragraph(at: range.location)
         let keepsWords = range.length > 0 && plainText(in: range) == shown
         let start = ComposerRuns.runs(of: storage, in: range).first?.format ?? InlineFormat(attributes: typingAttributes)
         asUserEdit {
@@ -136,7 +136,7 @@ extension ComposerTextView {
         }
         var after = InlineFormat(attributes: typingAttributes)
         after.link = nil
-        typingAttributes = typography.attributes(for: after, in: paragraphBlock(at: selectedRange().location))
+        typingAttributes = typography.attributes(for: after, in: paragraph(at: selectedRange().location))
     }
 
     /// The plain text of `range`, each pill its display text; empty for an empty or out-of-bounds range.
@@ -149,7 +149,7 @@ extension ComposerTextView {
 
     /// Makes `range` a link to `url`, as one undoable edit.
     package func applyLink(_ url: LinkURL, to range: NSRange) {
-        let block = paragraphBlock(at: range.location)
+        let block = paragraph(at: range.location)
         asUserEdit {
             reformat(range, block: block) { format in
                 var linked = format
@@ -165,7 +165,7 @@ extension ComposerTextView {
         guard range.length > 0, let storage else {
             var format = InlineFormat(attributes: typingAttributes)
             format.styles.formSymmetricDifference([style])
-            typingAttributes = typography.attributes(for: format, in: paragraphBlock(at: range.location))
+            typingAttributes = typography.attributes(for: format, in: paragraph(at: range.location))
             return
         }
         let everyRunHasIt = ComposerRuns.runs(of: storage, in: range).allSatisfy { run in
@@ -173,7 +173,7 @@ extension ComposerTextView {
         }
         asUserEdit {
             for paragraph in paragraphs(in: range) {
-                reformat(NSIntersectionRange(paragraph, range), block: paragraphBlock(at: paragraph.location)) { format in
+                reformat(NSIntersectionRange(paragraph, range), block: self.paragraph(at: paragraph.location)) { format in
                     var changed = format
                     if everyRunHasIt { changed.styles.remove(style) } else { changed.styles.insert(style) }
                     return changed
@@ -183,16 +183,19 @@ extension ComposerTextView {
         }
     }
 
-    /// Gives the selected paragraphs `block`, or makes them plain when all of them already have it.
+    /// Gives the selected paragraphs `block`, or makes them plain when all of them already have it. A list item turned
+    /// into the other kind of list keeps its depth; everything else starts at the top level.
     private func toggleBlock(_ block: ComposerBlock) {
         let range = selectedRange()
         let selected = paragraphs(in: range)
-        let allHaveIt = selected.allSatisfy { paragraphBlock(at: $0.location).map { Self.sameKind($0, block) } ?? false }
+        let allHaveIt = selected.allSatisfy { paragraphBlock(at: $0.location).map { $0.isSameKind(as: block) } ?? false }
         asUserEdit {
             for paragraph in selected {
-                setBlock(allHaveIt ? nil : block, ofParagraphAt: paragraph.location)
+                let depth = block.isListItem ? (self.paragraph(at: paragraph.location)?.depth ?? 0) : 0
+                setBlock(allHaveIt ? nil : ComposerParagraph(block, depth: depth), ofParagraphAt: paragraph.location)
             }
             setSelectedRange(range)
+            syncTrailingTypingAttributes()
         }
     }
 
@@ -206,13 +209,5 @@ extension ComposerTextView {
             location = paragraph.location + paragraph.length + 1
         } while location < range.location + range.length && location <= (string as NSString).length
         return result
-    }
-
-    /// Whether two blocks are of one kind, whatever their list start or language.
-    private static func sameKind(_ lhs: ComposerBlock, _ rhs: ComposerBlock) -> Bool {
-        switch (lhs, rhs) {
-        case (.bulletedItem, .bulletedItem), (.numberedItem, .numberedItem), (.quote, .quote), (.codeBlock, .codeBlock), (.heading, .heading): true
-        case (.bulletedItem, _), (.numberedItem, _), (.quote, _), (.codeBlock, _), (.heading, _): false
-        }
     }
 }

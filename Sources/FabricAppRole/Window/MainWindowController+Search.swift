@@ -7,6 +7,7 @@ package import FabricPresentation
 internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
 internal import Foundation
@@ -270,6 +271,7 @@ extension MainWindowController {
             self?.search?.results.choose(preview.event)
         }
         field.driver.feeds = panelFeeds(of: session, describer: describer)
+        field.people = peopleLookup(of: session, census: census)
         nameSearchField(for: session)
         followServerSearch(of: session, census: census)
         if parts.searchResultsPage {
@@ -301,6 +303,15 @@ extension MainWindowController {
         var feeds = SearchPanelFeeds()
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
+        let echo = parts.echoClock
+        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
+        feeds.resolveConversation = { value in
+            let kind: ConversationValue = value.hasPrefix("#") ? .alias(value) : .name(value)
+            guard case .conversations(let matches) = await resolver.resolve(conversation: kind), matches.count == 1 else { return nil }
+            return await describer.conversations(of: matches.map(\.roomID)).first
+        }
+        // The text is read by the query language, with dates read as the results page reads them (3.6.2).
+        feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
         feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
@@ -311,8 +322,38 @@ extension MainWindowController {
         feeds.open = { [weak self, weak session] in
             self?.openPanelConversation(in: session)
         }
+        feeds.conversation = { [weak self, weak session] room in
+            guard let self, let session, session.list.displayed.contains(where: { $0.id == room }) else {
+                return nil
+            }
+            return self.panelConversation(of: room, in: session).conversation
+        }
         return feeds
     }
+
+    /// The people the search field lists for `session`: its local people directory, and its homeserver's user directory
+    /// unless the account may not ask it (a guest), asked once typing rests for 300 ms on the window's clock.
+    private func peopleLookup(of session: AccountSession, census: ResourceCensus) -> SearchPeopleLookup {
+        let clock = OpenedClock.continuous(of: parts.time)
+        return SearchPeopleLookup(source: searchPeople(of: session), pause: Self.peoplePause, census: census) {
+            try await clock.sleep(for: $0)
+        }
+    }
+
+    /// The one people source of search for `session` (the panel's and the results page's People kind): its local people
+    /// directory, and its homeserver's user directory unless the account may not ask it (a guest).
+    func searchPeople(of session: AccountSession) -> AccountSearchPeople {
+        let searches = session.surface.searches
+        let server: (any PeopleDirectorySource)? =
+            switch session.capabilities.availability(of: .searchUsers) {
+            case .offered: searches.profiles
+            case .needsFullAccount, .notOfferedByServer: nil
+            }
+        return AccountSearchPeople(directory: searches.directory, server: server)
+    }
+
+    /// How long typing rests before the homeserver's user directory is asked.
+    static let peoplePause = Duration.milliseconds(300)
 
     /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
     private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
@@ -322,7 +363,7 @@ extension MainWindowController {
         return SearchOpenConversation(panelConversation(of: room, in: session))
     }
 
-    /// `room` as the panel writes it: its name and mark from the list; no address is read yet, so `in:` writes the name.
+    /// `room` as the list shows it, with its ID for a selected filter.
     private func panelConversation(of room: RoomId, in session: AccountSession) -> SearchPanelConversation {
         let name = scopeName(of: room, in: session)
         let item = session.list.displayed.first { $0.id == room }
@@ -339,7 +380,8 @@ extension MainWindowController {
         return SearchPanelConversation(conversation, alias: nil)
     }
 
-    /// The account's recent searches, kept in memory for the window's life until the store step keeps them (O6, V4).
+    /// The account's recent searches, kept in memory while the account is signed in, until the store step keeps them (O6,
+    /// V4); signing out empties and drops them (`forget(_:)`).
     private func recentSearches(of account: AccountKey) -> InMemoryRecentSearches {
         if let kept = panelRecentSearches[account] {
             return kept
@@ -638,11 +680,20 @@ extension MainWindowController {
         toolbar.history(ToolbarNavigation(back: canPerform(.back) ? .enabled : .disabled, forward: canPerform(.forward) ? .enabled : .disabled))
     }
 
-    /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview. Results
-    /// that gave way to the navigation showing it are parked at it, for Back.
-    func visit(_ entry: HistoryEntry) {
+    /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview; the entry
+    /// it leaves keeps `leaving`, where the person was reading it, which Back returns to. Results that gave way to the
+    /// navigation showing it are parked at it, for Back.
+    func visit(_ entry: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
+        }
+        if let step = stepping, step.account == entry.account, step.room == entry.room {
+            stepping = nil
+            return
+        }
+        stepping = nil
+        if histories[entry.account]?.current?.shows(entry) != true {
+            histories[entry.account, default: NavigationHistory()].keepPlace(leaving)
         }
         histories[entry.account, default: NavigationHistory()].visit(entry)
         if let search, let landing = search.landing {
@@ -896,7 +947,7 @@ extension MainWindowController {
     /// name for a private room, the person's name for a direct conversation.
     func scopeName(of room: RoomId, in session: AccountSession) -> SearchScopeName {
         guard let item = session.list.displayed.first(where: { $0.id == room }) else {
-            return SearchScopeName(name: room.rawValue, glyph: nil)
+            return SearchScopeName(name: L10n.searchUnnamedConversation(), glyph: nil)
         }
         let name = RoomListText.title(item.title, locale: parts.locale)
         guard item.directness != .direct else {

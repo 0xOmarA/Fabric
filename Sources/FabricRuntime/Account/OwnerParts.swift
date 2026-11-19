@@ -115,7 +115,12 @@ struct OwnerParts: Sendable {
         } catch {
             throw .store(error)
         }
-        let searchFile = await Self.searchFile(context: context, environment: environment, writer: writer)
+        let searchFile: SearchFileHandle? =
+            if searchOwner != nil {
+                await Self.searchFile(context: context, environment: environment, writer: writer)
+            } else {
+                nil
+            }
         let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
@@ -192,11 +197,13 @@ struct OwnerParts: Sendable {
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, time: environment.time),
             refresher: refresher,
             stagedSweep: StagedMediaSweep(readers: readers, staging: context.store.paths.staging, inbox: inbox),
-            submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
+            submitter: InboxCommandSubmitter(
+                inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger,
+                stamping: environment.commandStamping),
             importer: CommandImporter(
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
                 context: environment.attention.workContexts, wallClock: environment.boundClock,
-                agentGate: agentGate, account: context.key),
+                agentGate: agentGate, account: context.key, build: environment.build.bytes),
             importTrigger: trigger, importWakeups: TrackedFanOut(buffering: .bufferingNewest(1)),
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), drainRecoveries: RecoveryRequests(), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
@@ -230,7 +237,8 @@ struct OwnerParts: Sendable {
     /// only, so it evaluates `identityGateConfirmed` and `deviceKeysPublished` and starts nothing else (no backup read: a
     /// guest has no backup, EI 1.36). A member owner whose store still holds an upgrade journal (an upgraded guest's first
     /// member lease, EI 1.36 step 6) publishes what the guest held (DC 9.10) and deletes the journal in the same
-    /// transaction.
+    /// transaction. The history bundles a store before `e2ee` version 15 left clear are sealed here, so their keys never
+    /// outlive the first ownership after the upgrade (EI 1.30).
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores
     ) async throws(AccountStartFailure) {
@@ -261,12 +269,14 @@ struct OwnerParts: Sendable {
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, evidence: evidence, in: &txn)
+                try PendingBundleStore.sealClearFiles(in: &txn)
                 if case .member = profile, case .found = try GuestUpgradeRecord.read(in: txn) {
                     try held.publish(in: &txn)
                     try GuestUpgradeRecord.delete(in: &txn)
                 }
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
                 if case .member = profile {
+                    try SecretRequests.retireBackupRequest(in: &txn)
                     try backupReads.request(in: &txn)
                 }
             }
@@ -280,9 +290,8 @@ struct OwnerParts: Sendable {
 
     /// The account's search file for the search side: opened as `openSearchFile` opens it, with two store readers that
     /// attach it read-only; a replacement (`SearchFileHandle.replace`) opens the new file's readers the same way. Nil
-    /// when the switch did not choose the file, or it or its readers could not be opened (logged; the account starts
-    /// without it).
-    static func searchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async -> SearchFileHandle? {
+    /// when the file or its readers could not be opened. Acquisition calls this only with a search file owner.
+    private static func searchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async -> SearchFileHandle? {
         guard let opened = await Self.openSearchFile(context: context, environment: environment, writer: writer) else {
             return nil
         }
@@ -320,17 +329,12 @@ struct OwnerParts: Sendable {
             census: environment.resources, searchFile: attachment)
     }
 
-    /// Opens the account's search file at acquisition (`SearchFileOpening`) when the process's engine switch chose the
-    /// search file (`SearchEngineChoice.searchFile`): created at the first launch, found at the next, thrown away and
-    /// created again when damaged or behind the store. With the engine production ships today (`shipped`, the blind
-    /// index) nothing is opened or created, so no build writes a file whose format can still change before the move and
-    /// the switch are ready. A failure is logged and the account starts without it.
-    static func openSearchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async
+    /// Opens the account's search file for a search file owner at acquisition (`SearchFileOpening`): created at the
+    /// first launch, found at the next, thrown away and created again when damaged or behind the store.
+    /// A failure is logged and the account starts without it.
+    private static func openSearchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async
         -> SearchFileOpening.Opened?
     {
-        guard environment.search.choice == .searchFile else {
-            return nil
-        }
         let profile = context.role.connectionProfile
         let census = environment.resources
         do {
@@ -465,6 +469,9 @@ struct OwnerParts: Sendable {
                     BackupFetchRetriesLoop(
                         retries: BackupFetchRetries(creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time))
                 })
+            let backupSecret = BackupSecretAcquisition(
+                own: own, creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time)
+            loops.append(Self.supervised(supervisor) { BackupSecretAcquisitionLoop(acquisition: backupSecret) })
             let keyRequests = context.access.keyRequests
             let homeserver = context.homeserverClock
             loops.append(
@@ -484,7 +491,8 @@ struct OwnerParts: Sendable {
         }
         if let searchOwner, let searchFile {
             let work = SearchFileOwnerLoopParts(
-                owner: searchOwner, handle: searchFile, readers: readers, feed: feed,
+                owner: searchOwner, handle: searchFile, readers: readers, storeState: OwnerSearchFileState(writer: writer, time: environment.time),
+                feed: feed,
                 clock: HomeserverReceiveClock(clock: context.homeserverClock),
                 world: OwnerSearchMoveWorld(account: context.key, attention: environment.attention, time: environment.time),
                 activity: environment.time.activity)
@@ -507,8 +515,8 @@ struct OwnerParts: Sendable {
             conditions: processConditions, time: time, context: { Self.plainContext(time) })
     }
 
-    /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each
-    /// returning when stopped or fenced; they run until the last pass is done.
+    /// The owner's other supervised loops (command import, the ledger's and verification's deadlines, the staged media
+    /// sweep and the removal fold), each returning when stopped or fenced; they run until the last pass is done.
     func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let importer = importer
         let importWakeups = importWakeups
@@ -517,11 +525,15 @@ struct OwnerParts: Sendable {
         let stagedSweep = stagedSweep
         let feed = feed
         let time = environment.time
+        let fold = RemovalFold(
+            writer: writer, readers: readers, feed: feed,
+            checkpointer: WALCheckpointer(writer: writer, profile: context.role.connectionProfile, census: environment.resources), time: time)
         return [
             Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups) },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
             Self.supervised(supervisor) { StagedMediaSweepLoop(sweep: stagedSweep, feed: feed, imports: importer.passEnds, time: time) },
+            Self.supervised(supervisor) { RemovalFoldLoop(fold: fold) },
         ]
     }
 
@@ -570,7 +582,7 @@ struct PassiveRefreshRequests: RefreshRequesting {
     func requestRefresh(for account: AccountKey) async {}
 }
 
-/// The store side of opening the search file: the owner's writer, under the acquisition job.
+/// The store side of opening the search file and recording its move: the owner's writer, under the acquisition job.
 private struct OwnerSearchFileState: SearchFileStateWriting {
     /// The owner's writer.
     let writer: FencedWriter
@@ -578,7 +590,7 @@ private struct OwnerSearchFileState: SearchFileStateWriting {
     let time: TimeSource
 
     /// One write transaction of the owner's writer.
-    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value {
         try await writer.write(.job(OwnerParts.acquisitionJob, TraceID.random()), context: OwnerParts.plainContext(time), body).value
     }
 }

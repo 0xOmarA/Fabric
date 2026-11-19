@@ -32,6 +32,8 @@ nonisolated package enum UndecryptableText {
         case .withheld: .unable(short: L10n.timelineUnreadableNotShared(), explained: true)
         case .backupCopyUnusable: .unable(short: L10n.timelineUnreadableBackupUnusable(), explained: true)
         case .ratchetedPastIndex: .unable(short: L10n.timelineUnreadableLaterOnly(), explained: true)
+        case .invalid(.senderMismatch): .unable(short: L10n.timelineUnreadableSenderMismatch(), explained: true)
+        case .invalid(.senderIdentityChanged): .unable(short: L10n.timelineUnreadableSenderIdentityChanged(), explained: true)
         case .duplicateIndex, .invalid: .unable(short: L10n.timelineUnreadableDamaged(), explained: true)
         case .unsupportedAlgorithm: .unable(short: L10n.timelineUnreadableUnsupported(), explained: true)
         case .unknown: .unable(short: nil, explained: false)
@@ -66,6 +68,8 @@ nonisolated package enum UndecryptableText {
         case .backupCopyUnusable: L10n.timelineUndecryptableBackupUnusable()
         case .ratchetedPastIndex: remedies.keyStorage ? L10n.timelineUndecryptableLaterKeyOnly() : L10n.timelineUndecryptableLaterKeyOnlyBare()
         case .duplicateIndex: L10n.timelineUndecryptableReplayed()
+        case .invalid(.senderMismatch): L10n.timelineUndecryptableSenderMismatch()
+        case .invalid(.senderIdentityChanged): L10n.timelineUndecryptableSenderIdentityChanged()
         case .invalid: L10n.timelineUndecryptableDamaged()
         case .unsupportedAlgorithm: L10n.timelineUndecryptableUnsupported()
         case .unknown: L10n.timelineUndecryptable()
@@ -147,8 +151,10 @@ nonisolated package enum UnreadableShowing: Sendable, Hashable {
     case unable(short: String?, explained: Bool)
 }
 
-/// The one thing the person can do that may bring an unreadable message's key; both open Settings › Privacy & security,
-/// where the recovery key is entered and this Mac verified.
+/// A thing the person can do that may bring an unreadable message's key, each its own control wherever it stands (the
+/// lead's decision of 2026-11-18): Restore from Recovery Key…, Import Keys… and Set Up Recovery… open their sheet over the
+/// window they were pressed in (`TimelineRowAction` of the same names); Verify This Mac… runs the verification as the
+/// foot's Verify… does.
 nonisolated package enum UnreadableFix: Sendable, Hashable {
     /// The account has key storage: the recovery key restores keys from the key backup.
     case restoreFromRecoveryKey
@@ -158,6 +164,17 @@ nonisolated package enum UnreadableFix: Sendable, Hashable {
     case importKeys
     /// The account has no key storage and this verified Mac can set it up, so the next Mac is not in the same place.
     case setUpRecovery
+
+    /// The row action that carries the fix out: the same control as at the window's foot, which opens its sheet over
+    /// the window it was pressed in.
+    package var action: TimelineRowAction {
+        switch self {
+        case .restoreFromRecoveryKey: .restoreFromRecoveryKey
+        case .verifyThisMac: .verifyThisMac
+        case .importKeys: .importKeys
+        case .setUpRecovery: .setUpRecovery
+        }
+    }
 
     /// The fix's button title.
     package var title: String {

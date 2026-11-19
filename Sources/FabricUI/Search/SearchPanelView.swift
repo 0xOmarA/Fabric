@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStrings
@@ -54,6 +54,17 @@ package final class SearchPanelView: NSView {
     package var clearRecents: () -> Void = {}
     /// Names a value as the panel draws it.
     package var label: (SearchValueOffer) -> String = { SearchPanelWords.value($0) }
+    /// The query as its conversation names are shown, including queries saved earlier.
+    var displayQuery: (String) -> String = { SearchConversationQuery($0, conversation: { _ in nil }).shown }
+    /// The room to draw beside the query, when one conversation is named.
+    var queryConversation: (String) -> SearchConversation? = { _ in nil }
+
+    /// Updates query rows when a selected room's name arrives.
+    func refreshQueryNames() {
+        for view in rowViews {
+            view.refreshQueryName()
+        }
+    }
     /// The panel's hover: the row under the pointer.
     package let hover: HoverTracker<SuggestionHoverTarget>
     /// The pointer's shape over the panel: the pointing hand over a row or a chip.
@@ -184,43 +195,52 @@ package final class SearchPanelView: NSView {
         max(Self.preferredWidth, chipRow?.neededWidth ?? 0)
     }
 
-    /// Shows `content` with `selection`.
+    /// Shows `content` with `selection`. A row, header, notice or chip row that stays (by its key: the conversation, the
+    /// person, the message, the header) keeps its view and its place, and is drawn again only when what it shows changed,
+    /// so typing a letter never blanks or redraws what stays (the owner's report of 2026-11-18: the panel flickered with
+    /// every letter).
     package func show(_ content: SearchPanelContent, selection: SearchPanelSelection) {
         self.content = content
-        parts.forEach { $0.removeFromSuperview() }
-        parts = []
+        var keptRows = Dictionary(rowViews.map { (SearchPanelRowView.key(of: $0.row), $0) }, uniquingKeysWith: { first, _ in first })
+        var keptHeaders = Dictionary(headerViews.map { ($0.header, $0) }, uniquingKeysWith: { first, _ in first })
+        var keptNotices = Dictionary(noticeViews.map { ($0.notice, $0) }, uniquingKeysWith: { first, _ in first })
+        let keptChips = chipRow
+        var next: [NSView] = []
         rowViews = []
         headerViews = []
         noticeViews = []
         chipRow = nil
         footer.isHidden = !content.footer
         guard !content.isHidden else {
+            place(next)
             isHidden = true
             self.selection = .none
             rebuilt()
             return
         }
         if !content.chips.isEmpty {
-            let row = SearchPanelChipRow(chips: content.chips)
+            let row = keptChips.flatMap { $0.chips == content.chips ? $0 : nil } ?? SearchPanelChipRow(chips: content.chips)
             row.clicked = { [weak self] chip in self?.chipClicked(chip) }
             chipRow = row
-            add(row)
+            next.append(row)
         }
         for section in content.sections {
             if let header = section.header {
-                let view = SearchPanelHeaderView(header)
+                let view = keptHeaders.removeValue(forKey: header) ?? SearchPanelHeaderView(header)
                 view.clear = { [weak self] in self?.clearRecents() }
                 headerViews.append(view)
-                add(view)
+                next.append(view)
             }
             if let notice = section.notice {
-                let view = SearchPanelNoticeView(notice)
+                let view = keptNotices.removeValue(forKey: notice) ?? SearchPanelNoticeView(notice)
                 noticeViews.append(view)
-                add(view)
+                next.append(view)
             }
             for row in section.rows {
                 let index = rowViews.count
-                let view = SearchPanelRowView(row, label: label, avatars: avatars)
+                let view = keptRows.removeValue(forKey: SearchPanelRowView.key(of: row))
+                    ?? SearchPanelRowView(row, label: label, avatars: avatars, displayQuery: displayQuery, queryConversation: queryConversation)
+                view.show(row)
                 view.pressed = { [weak self] in self?.rowClicked(index) }
                 view.removePressed = { [weak self] in
                     if case .recentSearch(let query) = row {
@@ -228,9 +248,10 @@ package final class SearchPanelView: NSView {
                     }
                 }
                 rowViews.append(view)
-                add(view)
+                next.append(view)
             }
         }
+        place(next)
         isHidden = false
         select(selection)
         needsLayout = true
@@ -351,10 +372,17 @@ package final class SearchPanelView: NSView {
         }
     }
 
-    /// Adds a part.
-    private func add(_ part: NSView) {
-        parts.append(part)
-        rowsView.addSubview(part)
+    /// Makes `next` the parts: the parts that went leave, the new ones are added, the ones that stay are not touched.
+    private func place(_ next: [NSView]) {
+        let staying = Set(next.map(ObjectIdentifier.init))
+        for part in parts where !staying.contains(ObjectIdentifier(part)) {
+            part.removeFromSuperview()
+        }
+        let present = Set(parts.map(ObjectIdentifier.init))
+        for part in next where !present.contains(ObjectIdentifier(part)) {
+            rowsView.addSubview(part)
+        }
+        parts = next
     }
 }
 
@@ -363,6 +391,10 @@ package final class SearchPanelView: NSView {
 package final class SearchPanelChipRow: NSView {
     /// The chips, in order.
     package let chipViews: [SearchPanelChipView]
+    /// The quick filters the chips show, in order.
+    var chips: [SearchQuickFilter] {
+        chipViews.map(\.chip)
+    }
     /// Called when a chip is clicked.
     var clicked: (SearchQuickFilter) -> Void = { _ in }
     /// The chip the keyboard is on.
@@ -822,7 +854,19 @@ package final class SearchPanelRowView: NSView {
     /// Where a person's photo comes from (the sidebar's source), so a conversation shows the photo the sidebar shows.
     private weak var avatars: (any RoomAvatarImages)?
     /// The row.
-    package let row: SearchPanelRow
+    package private(set) var row: SearchPanelRow
+    /// How many times the row's parts were set (tests: a row that stays the same is not drawn again).
+    package private(set) var configurationCount = 0
+    /// Names a value as the panel draws it.
+    private let label: (SearchValueOffer) -> String
+    /// The readable query (the row retains its original query for actions).
+    private let displayQuery: (String) -> String
+    /// The sidebar's facts for the room in a query row.
+    private let queryConversation: (String) -> SearchConversation?
+    /// The glyph drawn for a named room.
+    package private(set) var conversationGlyph: SymbolName?
+    /// The picture drawn for a direct conversation.
+    package var conversationAvatar: AvatarContent? { showsAvatar ? avatar.content : nil }
     /// The tile behind a glyph.
     private let tile = NSView()
     /// The glyph or symbol.
@@ -866,19 +910,22 @@ package final class SearchPanelRowView: NSView {
     }
 
     /// The row of `row`, values named by `label`.
-    init(_ row: SearchPanelRow, label: (SearchValueOffer) -> String, avatars: (any RoomAvatarImages)? = nil) {
+    init(
+        _ row: SearchPanelRow, label: @escaping (SearchValueOffer) -> String, avatars: (any RoomAvatarImages)? = nil,
+        displayQuery: @escaping (String) -> String = { SearchConversationQuery($0, conversation: { _ in nil }).shown },
+        queryConversation: @escaping (String) -> SearchConversation? = { _ in nil }
+    ) {
         self.avatars = avatars
         self.row = row
+        self.label = label
+        self.displayQuery = displayQuery
+        self.queryConversation = queryConversation
         let isMessage = if case .message = row { true } else { false }
         avatar = AvatarView(side: isMessage ? 32 : 20, surface: .card)
         super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: isMessage ? SearchPanelView.messageRowHeight : SearchPanelView.rowHeight))
-        configure(label: label)
         wantsLayer = true
         tile.wantsLayer = true
         tile.layer?.cornerRadius = 5
-        tile.isHidden = !tiled
-        avatar.isHidden = !showsAvatar
-        glyph.isHidden = showsAvatar
         remove.image = FabricSymbol.image(SymbolUse(.xmark, 12))
         remove.isHidden = true
         remove.setAccessibilityElement(true)
@@ -894,14 +941,86 @@ package final class SearchPanelRowView: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
-        setAccessibilityRoleDescription(SearchPanelWords.kind(of: row))
-        setAccessibilityLabel(SearchPanelWords.spoken(row, label: label))
-        refreshColours()
+        apply()
     }
 
     /// Rows are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// What keeps a row's view while the text changes: the conversation, the person, the message, the recent search; the
+    /// search-for row is one row whatever the text. A message keeps its own key, so a view's height never changes kind.
+    package enum Key: Hashable {
+        /// "Search for …", whatever the text.
+        case query
+        /// "Search in …", whatever the text.
+        case queryIn
+        /// A recent search.
+        case recentSearch(String)
+        /// A recent conversation.
+        case recentConversation(RoomId)
+        /// A conversation.
+        case conversation(RoomId)
+        /// A person.
+        case person(UserId)
+        /// A message.
+        case message(EventId)
+        /// Any other row, by itself.
+        case other(SearchPanelRow)
+    }
+
+    /// The key of `row`.
+    package static func key(of row: SearchPanelRow) -> Key {
+        switch row {
+        case .query: .query
+        case .queryIn: .queryIn
+        case .recentSearch(let query): .recentSearch(query)
+        case .recentConversation(let conversation): .recentConversation(conversation.room)
+        case .conversation(let conversation, _): .conversation(conversation.room)
+        case .person(let person, _): .person(person.user)
+        case .message(let preview): .message(preview.event)
+        case .address, .filter, .modifier, .value: .other(row)
+        }
+    }
+
+    /// Shows `row` in this view: its parts are set again only when it differs from the row shown.
+    func show(_ row: SearchPanelRow) {
+        guard row != self.row else {
+            return
+        }
+        self.row = row
+        apply()
+    }
+
+    /// Only these rows use the lookup of a previously stored query.
+    func refreshQueryName() {
+        switch row {
+        case .recentSearch, .query: apply()
+        default: break
+        }
+    }
+
+    /// Sets every part from the row: what a row of another kind set is cleared first.
+    private func apply() {
+        configurationCount += 1
+        tiled = false
+        showsAvatar = false
+        conversationGlyph = nil
+        glyph.image = nil
+        text = NSAttributedString()
+        bodyText = NSAttributedString()
+        trailing.stringValue = ""
+        time.stringValue = ""
+        configure(label: label)
+        tile.isHidden = !tiled
+        avatar.isHidden = !showsAvatar
+        glyph.isHidden = showsAvatar
+        remove.isHidden = !(selected && isRecentSearch)
+        setAccessibilityRoleDescription(SearchPanelWords.kind(of: row))
+        setAccessibilityLabel(SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery))
+        refreshColours()
+        needsLayout = true
     }
 
     /// Whether the row is a recent search.
@@ -919,13 +1038,15 @@ package final class SearchPanelRowView: NSView {
         switch row {
         case .recentSearch(let query):
             glyph.image = FabricSymbol.image(SymbolUse(.clock, 13))
-            text = plain(query)
+            if let room = queryConversation(query) { conversationLead(room) }
+            text = plain(displayQuery(query))
         case .recentConversation(let conversation):
             conversationLead(conversation)
             text = plain(conversation.name)
         case .conversation(let conversation, let query):
             conversationLead(conversation)
-            text = SearchMarking.marked(conversation.name, marks: [query], attributes: [.font: regular], bold: regular)
+            text = SearchMarking.conversationName(
+                conversation, query: query, attributes: [.font: regular], bold: regular, addressColour: FabricColor.color(.metaText))
         case .address(.openLink(let link)):
             glyph.image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
             text = plain(SearchWords.goTo(link))
@@ -937,31 +1058,35 @@ package final class SearchPanelRowView: NSView {
             text = plain(L10n.searchMessagePerson(user: user.rawValue))
         case .query(let query):
             glyph.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 14, .semibold))
-            text = Self.emphasised(L10n.searchForQuery(query: UserText(query)), part: query, regular: regular, bold: semibold)
+            if let room = queryConversation(query) { conversationLead(room) }
+            let shown = displayQuery(query)
+            text = Self.emphasised(L10n.searchForQuery(query: UserText(shown)), part: shown, regular: regular, bold: semibold)
         case .queryIn(_, let open):
-            glyph.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 14, .semibold))
-            let name = SearchWords.conversationName(open.conversation.conversation.name, mark: open.conversation.conversation.mark)
+            conversationLead(open.conversation.conversation)
+            let name = SearchWords.conversationName(open.conversation.conversation)
             text = Self.emphasised(L10n.searchInConversation(conversation: UserText(name)), part: name, regular: regular, bold: semibold)
-            trailing.stringValue = open.clause
+            trailing.stringValue = "in:\(name)"
         case .filter(let offer):
             switch offer {
             case .from(let person):
                 glyph.image = FabricSymbol.image(SymbolUse(.personFill, 13))
                 text = plain(L10n.searchFilterFromPerson(person: UserText(person.name)))
+                trailing.stringValue = offer.clause
             case .inConversation(let conversation):
-                glyph.image = FabricSymbol.image(SymbolUse(.number, 13, .semibold))
-                text = plain(L10n.searchFilterInConversation(conversation: UserText(SearchWords.conversationName(conversation.conversation.name, mark: conversation.conversation.mark))))
+                conversationLead(conversation.conversation)
+                let name = SearchWords.conversationName(conversation.conversation)
+                text = plain(L10n.searchFilterInConversation(conversation: UserText(name)))
+                trailing.stringValue = "in:\(name)"
             }
-            trailing.stringValue = offer.clause
         case .person(let person, let query):
             showsAvatar = true
-            avatar.show(.defaultAvatar(userID: person.user))
+            avatar.show(.defaultAvatar(userID: person.user), photo: person.photo, from: avatars)
             text = SearchMarking.marked(person.name, marks: [query], attributes: [.font: semibold], bold: semibold)
             trailing.stringValue = person.user.rawValue
         case .message(let preview):
             showsAvatar = true
             if let user = preview.sender.user {
-                avatar.show(.defaultAvatar(userID: user))
+                avatar.show(.defaultAvatar(userID: user), photo: preview.sender.photo, from: avatars)
             }
             text = NSAttributedString(string: preview.sender.name, attributes: [.font: FabricFont.font(size: 13.5, weight: .bold, design: .standard)])
             trailing.stringValue = SearchPanelWords.context(preview.context)
@@ -976,7 +1101,7 @@ package final class SearchPanelRowView: NSView {
             switch offer {
             case .person(let person):
                 showsAvatar = true
-                avatar.show(.defaultAvatar(userID: person.user))
+                avatar.show(.defaultAvatar(userID: person.user), photo: person.photo, from: avatars)
                 text = NSAttributedString(string: person.name, attributes: [.font: semibold])
                 trailing.stringValue = person.user.rawValue
             case .conversation(let conversation):
@@ -994,7 +1119,9 @@ package final class SearchPanelRowView: NSView {
         switch conversation.mark {
         case .publicRoom, .privateRoom:
             tiled = true
-            glyph.image = FabricSymbol.image(SymbolUse(conversation.mark == .privateRoom ? .lock : .number, 11, .semibold))
+            let symbol: SymbolName = conversation.mark == .privateRoom ? .lock : .number
+            conversationGlyph = symbol
+            glyph.image = FabricSymbol.image(SymbolUse(symbol, 11, .semibold))
         case .person(let user), .group(let user):
             showsAvatar = true
             avatar.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
@@ -1225,7 +1352,7 @@ package enum SearchPanelWords {
     package static func notice(_ notice: SearchPanelNotice) -> String {
         switch notice {
         case .noPerson(let name): L10n.searchNoPersonNamed(name: UserText(name))
-        case .noConversation(let name): L10n.searchNoConversationNamed(name: UserText(name))
+        case .noConversation(let name): L10n.searchNoConversationNamed(name: UserText(name.hasPrefix("!") ? L10n.searchUnnamedConversation() : name))
         case .unreadableDate(let date): L10n.searchUnreadableDate(date: UserText(date))
         case .severalPeople(let name): L10n.searchSeveralPeople(name: UserText(name))
         case .missing(.to): L10n.searchMissingTo()
@@ -1309,19 +1436,22 @@ package enum SearchPanelWords {
     }
 
     /// What VoiceOver reads for a row.
-    package static func spoken(_ row: SearchPanelRow, label: (SearchValueOffer) -> String) -> String {
+    package static func spoken(
+        _ row: SearchPanelRow, label: (SearchValueOffer) -> String,
+        displayQuery: (String) -> String = { SearchConversationQuery($0, conversation: { _ in nil }).shown }
+    ) -> String {
         switch row {
-        case .recentSearch(let query): query
+        case .recentSearch(let query): displayQuery(query)
         case .recentConversation(let conversation), .conversation(let conversation, _): SearchWords.conversationName(conversation.name, mark: conversation.mark)
         case .address(.openLink(let link)): SearchWords.goTo(link)
         case .address(.openRoom(let alias)): L10n.searchOpenAddress(address: alias.rawValue)
         case .address(.message(let user)): L10n.searchMessagePerson(user: user.rawValue)
-        case .query(let query): L10n.searchForQuery(query: UserText(query))
+        case .query(let query): L10n.searchForQuery(query: UserText(displayQuery(query)))
         case .queryIn(_, let open):
-            L10n.searchInConversation(conversation: UserText(SearchWords.conversationName(open.conversation.conversation.name, mark: open.conversation.conversation.mark)))
+            L10n.searchInConversation(conversation: UserText(SearchWords.conversationName(open.conversation.conversation)))
         case .filter(.from(let person)): L10n.searchFilterFromPerson(person: UserText(person.name))
         case .filter(.inConversation(let conversation)):
-            L10n.searchFilterInConversation(conversation: UserText(SearchWords.conversationName(conversation.conversation.name, mark: conversation.conversation.mark)))
+            L10n.searchFilterInConversation(conversation: UserText(SearchWords.conversationName(conversation.conversation)))
         case .person(let person, _): "\(person.name), \(person.user.rawValue)"
         case .message(let preview): [preview.sender.name, context(preview.context), preview.time, preview.body].joined(separator: ", ")
         case .modifier(let modifier): "\(meaning(of: modifier)), \(modifier.syntax)"

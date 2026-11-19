@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricAccount
 package import FabricCore
 package import FabricPresentation
 internal import SwiftUI
@@ -13,27 +14,27 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     /// The line under the account rows while the list of accounts cannot be read: the rows above are the last ones
     /// known (3.24).
     case accountsUnreadable
-    /// The notice of an account signed out of this Mac whose session the server still lists while Fabric keeps trying to
-    /// end it (H-4): a line of text, never selected.
-    case unendedSession(UserId)
+    /// The notice of a server sign-out (H-4): Fabric keeps trying (with Stop Trying), stopped, could not try or cannot end
+    /// the session from this Mac (each with Dismiss); its words and its one button, never selected.
+    case signOutNotice(SignOutNotice)
     /// The Add Account… command row, never selected, with the hairline between the accounts and the panes at its foot.
     case addAccount
     /// One of the eight panes.
     case pane(SettingsPaneKind)
 
     /// The list for `accounts`, in the registry's order (with the unreadable line under them while the list cannot be
-    /// read, `readable` false), the notice of each user of `unended`, then the fixed panes (`settingsPaneListOrderIsFixed`).
-    package static func rows(accounts: [SettingsAccount], readable: Bool = true, unended: [UserId] = []) -> [SettingsListRow] {
-        accounts.map { .account($0.key) } + (readable ? [] : [.accountsUnreadable]) + unended.map { .unendedSession($0) }
+    /// read, `readable` false), each sign-out notice of `notices`, then the fixed panes (`settingsPaneListOrderIsFixed`).
+    package static func rows(accounts: [SettingsAccount], readable: Bool = true, notices: [SignOutNotice] = []) -> [SettingsListRow] {
+        accounts.map { .account($0.key) } + (readable ? [] : [.accountsUnreadable]) + notices.map { .signOutNotice($0) }
             + [.addAccount] + SettingsPaneKind.allCases.map { .pane($0) }
     }
 
-    /// The row's height: 44 pt for the unreadable line, 112 pt for a notice (the address and the sentence's six lines
-    /// at the list's 173 pt measure), Slack's 32 pt row pitch for every other row, accounts included, and for Add
-    /// Account… the hairline's 17 pt (8, 1, 8) under its 32.
+    /// The row's height: 44 pt for the unreadable line, 140 pt for a sign-out notice (the address, the longest sentence's
+    /// six lines at the list's 173 pt measure and its button), Slack's 32 pt row pitch for every other row, accounts
+    /// included, and for Add Account… the hairline's 17 pt (8, 1, 8) under its 32.
     package var height: CGFloat {
         switch self {
-        case .unendedSession: 112
+        case .signOutNotice: 140
         case .accountsUnreadable: 44
         case .addAccount: SettingsListMetrics.rowHeight + SettingsListMetrics.hairlineBand
         case .account, .pane: SettingsListMetrics.rowHeight
@@ -45,7 +46,7 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
         switch self {
         case .account(let key): .account(key)
         case .pane(let kind): .pane(kind)
-        case .addAccount, .accountsUnreadable, .unendedSession: nil
+        case .addAccount, .accountsUnreadable, .signOutNotice: nil
         }
     }
 }
@@ -117,6 +118,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     private var accounts: [SettingsAccount] = []
     /// The badges the rows show.
     private var badges = SettingsBadges.none
+    /// Each account's photo, once it arrived (the account's own `avatar_url`, drawn at the row's 20 pt): its row draws
+    /// it; an account without one draws its generated picture (the owner's R6, 2026-11-17).
+    private var photos: [AccountKey: CGImage] = [:]
     /// Whether a model change is waiting for the next layout.
     private var stale = true
     /// The window's key state: the window controller reports it as the window becomes and resigns key; a window not on
@@ -178,6 +182,36 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         view = scroll
     }
 
+    /// Draws `next` as the accounts' photos: each account row whose photo changed is drawn again, keeping the selection;
+    /// an account left out draws its generated picture.
+    package func showPhotos(_ next: [AccountKey: CGImage]) {
+        let changed = Set(next.keys).union(photos.keys).filter { next[$0] !== photos[$0] }
+        guard !changed.isEmpty else {
+            return
+        }
+        photos = next
+        let indexes = IndexSet(rows.indices.filter { index in
+            if case .account(let key) = rows[index] { changed.contains(key) } else { false }
+        })
+        guard !indexes.isEmpty, isViewLoaded else {
+            return
+        }
+        reloading = true
+        table.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
+        reloading = false
+    }
+
+    /// What the account row of `account` draws as its picture now, read from the row's own view (tests): nil when the
+    /// list holds no row of it.
+    package func drawnPicture(of account: AccountKey) -> AvatarContent? {
+        guard let row = rows.firstIndex(of: .account(account)),
+            let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true) as? SettingsAccountCell
+        else {
+            return nil
+        }
+        return cell.picture
+    }
+
     /// Applies the model's accounts, badges and chosen row before each layout.
     override package func viewWillLayout() {
         super.viewWillLayout()
@@ -190,15 +224,15 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             return
         }
         stale = false
-        let (accounts, readable, unended, badges, chosen) = withObservationTracking {
-            (model.accounts, model.accountsReadable, model.unendedSessions, model.badges, model.pane.row)
+        let (accounts, readable, notices, badges, chosen) = withObservationTracking {
+            (model.accounts, model.accountsReadable, model.signOutNotices, model.badges, model.pane.row)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.stale = true
                 self?.viewIfLoaded?.needsLayout = true
             }
         }
-        let next = SettingsListRow.rows(accounts: accounts, readable: readable, unended: unended)
+        let next = SettingsListRow.rows(accounts: accounts, readable: readable, notices: notices)
         if next != rows || accounts != self.accounts || badges != self.badges {
             rows = next
             table.rows = next
@@ -267,11 +301,16 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
                 return nil
             }
             let name = SettingsCopy.name(of: account)
-            return SettingsAccountCell(account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name })
+            return SettingsAccountCell(
+                account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name }, photo: photos[key])
         case .accountsUnreadable:
             return SettingsNoteCell(text: SettingsCopy.accountsUnreadable)
-        case .unendedSession(let user):
-            return SettingsNoteCell(text: SettingsCopy.unendedSession(of: user.rawValue), lines: 7)
+        case .signOutNotice(let notice):
+            return SettingsNoticeCell(
+                text: SettingsCopy.signOutNotice(of: notice.user.rawValue, kind: notice.kind), button: SettingsCopy.signOutNoticeButton(notice.kind)
+            ) { [weak self] in
+                self?.model.pressSignOutNotice(notice.account, kind: notice.kind)
+            }
         case .addAccount:
             return SettingsAddAccountCell()
         case .pane(let kind):
@@ -284,7 +323,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         switch row {
         case .account(let key): accounts.first { $0.key == key }.map(SettingsCopy.accessibilityLabel) ?? ""
         case .accountsUnreadable: SettingsCopy.accountsUnreadable
-        case .unendedSession(let user): SettingsCopy.unendedSession(of: user.rawValue)
+        case .signOutNotice(let notice): SettingsCopy.signOutNotice(of: notice.user.rawValue, kind: notice.kind)
         case .addAccount: SettingsCopy.addAccount
         case .pane(let kind): SettingsCopy.accessibilityLabel(kind, badge: badges.badge(of: kind))
         }
@@ -468,7 +507,7 @@ final class SettingsPaneRowView: NSTableRowView {
     var takesClick: Bool {
         switch row {
         case .account?, .addAccount?, .pane?: true
-        case .accountsUnreadable?, .unendedSession?, nil: false
+        case .accountsUnreadable?, .signOutNotice?, nil: false
         }
     }
 
@@ -563,7 +602,7 @@ final class SettingsPaneRowView: NSTableRowView {
         switch row {
         case .account?, .pane?: .choice
         case .addAccount?: .command
-        case .accountsUnreadable?, .unendedSession?: .text
+        case .accountsUnreadable?, .signOutNotice?: .text
         case nil: .none
         }
     }
@@ -709,6 +748,9 @@ enum SettingsRowReading: Equatable {
 final class SettingsRowElement: NSView {
     /// The row view this element answers for, set by the row view when the table places the cell in it.
     weak var row: SettingsPaneRowView?
+    /// Controls of the row an assistive application reaches inside it: a sign-out notice's button (its cell). Every
+    /// other row is read whole and has none.
+    var controls: [Any] = []
 
     /// An element; the cell gives it its frame.
     override init(frame frameRect: NSRect) {
@@ -768,9 +810,9 @@ final class SettingsRowElement: NSView {
         row?.press() ?? false
     }
 
-    /// The row is read whole: its name says everything its cell shows.
+    /// The row is read whole, its name saying everything its cell shows, except for the controls it holds.
     override func accessibilityChildren() -> [Any]? {
-        []
+        controls
     }
 }
 
@@ -955,13 +997,13 @@ final class SettingsAccountCell: SettingsRowCell {
     private let detailText: String?
 
     /// A row for `account`, whose user ID follows its name when `sharesName` (another listed account has its display
-    /// name).
-    init(account: SettingsAccount, sharesName: Bool) {
+    /// name), drawing `photo`, the account's own photo, or its generated picture while it has none.
+    init(account: SettingsAccount, sharesName: Bool, photo: CGImage? = nil) {
         self.account = account
         let named = SettingsCopy.name(of: account) != account.userId.rawValue
         detailText = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
         super.init(frame: .zero)
-        avatar.show(.defaultAvatar(userID: account.userId))
+        avatar.show(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: account.userId))
         title.lineBreakMode = named ? .byTruncatingTail : .byTruncatingMiddle
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
         detail.maximumNumberOfLines = 1
@@ -974,6 +1016,11 @@ final class SettingsAccountCell: SettingsRowCell {
     /// Cells are never decoded from archives.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// What the avatar draws: the account's photo, or its generated picture.
+    var picture: AvatarContent {
+        avatar.content
     }
 
     /// The least width the user ID keeps beside a long name.
@@ -1111,12 +1158,81 @@ final class SettingsNoteCell: SettingsRowCell {
     }
 }
 
+/// A sign-out notice under the account rows (H-4): its words over its one button, Stop Trying or Dismiss, a push button of
+/// the list's small size that a click and an assistive tool's press both reach.
+final class SettingsNoticeCell: SettingsRowCell {
+    /// The words.
+    private let line = NSTextField(wrappingLabelWithString: "")
+    /// The button.
+    let button: NSButton
+    /// The words' text.
+    private let text: String
+    /// What a press does.
+    private let press: () -> Void
+
+    /// A cell reading `text` with a button titled `button` that runs `press`.
+    init(text: String, button title: String, press: @escaping () -> Void) {
+        self.text = text
+        self.press = press
+        button = NSButton(title: title, target: nil, action: nil)
+        super.init(frame: .zero)
+        line.maximumNumberOfLines = 8
+        button.bezelStyle = .push
+        button.controlSize = .small
+        button.target = self
+        button.action = #selector(pressed(_:))
+        addSubview(line)
+        addSubview(button)
+        // The row's element reads the words; the button's cell, which is what VoiceOver reads for a button
+        // (`VoiceOverGroup.element(of:)`), is its own element inside it, so an assistive application finds and presses it.
+        // The button view stays hidden, as the cell hides every part a row reads whole.
+        if let pressable = button.cell {
+            pressable.setAccessibilityElement(true)
+            pressable.setAccessibilityParent(element)
+            element.controls = [pressable]
+        }
+    }
+
+    /// AppKit's element for the cell lists the row's element only; the button is listed inside it.
+    override func accessibilityChildren() -> [Any]? {
+        [element]
+    }
+
+    /// Cells are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The button's press.
+    @objc private func pressed(_ sender: Any?) {
+        press()
+    }
+
+    /// Lays the words out from the row's top and the button under them.
+    override func layout() {
+        super.layout()
+        var attributes = FabricFont.attributes(.prefsNavAccountDetail)
+        attributes[.foregroundColor] = ink(.metaText)
+        line.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+        let left = textLeading
+        let width = max(0, textTrailing - left)
+        let buttonSize = button.fittingSize
+        let textHeight = min(line.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height, max(0, bounds.height - buttonSize.height - 12))
+        let top = isFlipped ? 4 : bounds.height - 4 - textHeight
+        line.frame = NSRect(x: left, y: top, width: width, height: textHeight)
+        let buttonY = isFlipped ? top + textHeight + 4 : top - 4 - buttonSize.height
+        button.frame = NSRect(x: left - 6, y: buttonY, width: buttonSize.width, height: buttonSize.height)
+    }
+}
+
 /// A pane row's badge, in Slack's own blues and never the system accent: the Agents count as a capsule in
 /// `prefsNavSelected` with white digits (4.5:1 in both modes), the Privacy & security dot as an 8 pt `securityMark`
 /// dot. On the chosen row both turn `prefsNavSelectedText`.
 final class SettingsBadgeView: NSView {
-    /// The digits.
-    private let digits = NSTextField(labelWithString: "")
+    /// The font of the count digits.
+    private static let countFont = FabricFont.font(size: 11, weight: .bold, design: .standard)
+    /// The label used to measure the capsule's width.
+    private let countLabel = NSTextField(labelWithString: "")
     /// The badge shown.
     private var badge: SettingsBadge?
     /// The row's state.
@@ -1125,9 +1241,7 @@ final class SettingsBadgeView: NSView {
     /// An empty badge.
     init() {
         super.init(frame: .zero)
-        digits.alignment = .center
-        digits.hideFromVoiceOver()
-        addSubview(digits)
+        countLabel.alignment = .center
         setAccessibilityElement(false)
     }
 
@@ -1141,15 +1255,11 @@ final class SettingsBadgeView: NSView {
         self.badge = badge
         self.state = state
         if case .count(let count) = badge {
+            // Keep the original label measurement for the capsule's width.
             var attributes = FabricFont.attributes(.prefsNavAccountDetail)
-            attributes[.font] = FabricFont.font(size: 11, weight: .bold, design: .standard)
-            attributes[.foregroundColor] = state == .key ? FabricColor.color(.prefsNavSelected) : FabricColor.color(.prefsNavSelectedText)
-            digits.attributedStringValue = NSAttributedString(string: "\(count)", attributes: attributes)
-            digits.isHidden = false
-        } else {
-            digits.isHidden = true
+            attributes[.font] = Self.countFont
+            countLabel.attributedStringValue = NSAttributedString(string: "\(count)", attributes: attributes)
         }
-        needsLayout = true
         needsDisplay = true
     }
 
@@ -1157,17 +1267,10 @@ final class SettingsBadgeView: NSView {
     override var fittingSize: NSSize {
         switch badge {
         case .count:
-            return NSSize(width: max(18, digits.intrinsicContentSize.width + 10), height: 18)
+            return NSSize(width: max(18, countLabel.intrinsicContentSize.width + 10), height: 18)
         case .dot: return NSSize(width: 8, height: 8)
         case nil: return .zero
         }
-    }
-
-    /// Centres the digits.
-    override func layout() {
-        super.layout()
-        let text = digits.intrinsicContentSize
-        digits.frame = NSRect(x: 0, y: (bounds.height - text.height) / 2, width: bounds.width, height: text.height)
     }
 
     /// The badge draws flat.
@@ -1175,7 +1278,7 @@ final class SettingsBadgeView: NSView {
         false
     }
 
-    /// The capsule or the dot.
+    /// Draws the dot or the capsule and its count.
     override func draw(_ dirtyRect: NSRect) {
         let fill: NSColor =
             switch (state, badge) {
@@ -1185,5 +1288,19 @@ final class SettingsBadgeView: NSView {
             }
         fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+
+        guard case .count = badge, let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        let role: ColourRole = state == .key ? .prefsNavSelected : .prefsNavSelectedText
+        let ink = FabricColor.resolved(role, in: DesignAppearance(effectiveAppearance)).color
+        let string = NSAttributedString(string: countLabel.stringValue, attributes: [.font: Self.countFont, .foregroundColor: ink])
+        let line = CTLineCreateWithAttributedString(string)
+        let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        context.saveGState()
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x: bounds.midX - glyphBounds.midX, y: bounds.midY - Self.countFont.capHeight / 2)
+        CTLineDraw(line, context)
+        context.restoreGState()
     }
 }

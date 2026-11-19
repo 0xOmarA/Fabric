@@ -181,11 +181,15 @@ nonisolated package struct SearchPerson: Sendable, Hashable {
     package let user: UserId
     /// The name shown: a display name, or the user ID.
     package let name: String
+    /// Their picture (the store's by the one picture rule, or the user directory's), which takes their default avatar's
+    /// place once decoded; nil for none.
+    package let photo: MxcUri?
 
     /// A person of these facts.
-    package init(user: UserId, name: String) {
+    package init(user: UserId, name: String, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
+        self.photo = photo
     }
 }
 
@@ -193,7 +197,7 @@ nonisolated package struct SearchPerson: Sendable, Hashable {
 nonisolated package struct SearchPanelConversation: Sendable, Hashable {
     /// The conversation's facts.
     package let conversation: SearchConversation
-    /// Its address, when it has one: `in:` writes it (Q11).
+    /// Its address, when it has one.
     package let alias: RoomAlias?
 
     /// A conversation with its address.
@@ -202,13 +206,9 @@ nonisolated package struct SearchPanelConversation: Sendable, Hashable {
         self.alias = alias
     }
 
-    /// The `in:` clause's value: the address where there is one, else the quoted name (Q11, Q14).
+    /// A selected conversation keeps its ID, even when other conversations share its name.
     package var written: String {
-        if let alias {
-            return alias.rawValue
-        }
-        let name = conversation.name.replacingOccurrences(of: "\"", with: "")
-        return name.contains(where: \.isWhitespace) || name.isEmpty ? "\"\(name)\"" : name
+        conversation.room.rawValue
     }
 }
 
@@ -620,9 +620,15 @@ nonisolated package enum SearchPanelRules {
         return SearchPanelContent(chips: chips(open: inputs.open), sections: state.sections, footer: true)
     }
 
-    /// The quick filters: In This Conversation only while one is open.
+    /// In This Conversation needs an open conversation. Mentions Me needs a complete mention index.
     package static func chips(open: SearchOpenConversation?) -> [SearchQuickFilter] {
-        SearchQuickFilter.allCases.filter { $0 != .inConversation || open != nil }
+        SearchQuickFilter.allCases.filter { chip in
+            switch chip {
+            case .inConversation: open != nil
+            case .mentionsMe: false
+            default: true
+            }
+        }
     }
 
     /// The state's sections, below the quick filters.
@@ -663,8 +669,9 @@ nonisolated package enum SearchPanelRules {
         return SearchPanelContent(chips: chips, sections: sections, footer: true)
     }
 
-    /// Typing a term (S3): the address, the query rows, Filters, Conversations, People, Messages; a field of one or two
-    /// letters shows no Filters and no Messages (M17).
+    /// Typing a term (S3): the address, the query rows, Conversations, Filters, Messages, People. Filters and message
+    /// previews become eligible at three letters (M17), below the conversations that can already be on screen. The
+    /// homeserver can add to People after the local answer, so People goes last.
     static func typing(reading: SearchTextReading, inputs: SearchPanelInputs) -> SearchPanelContent {
         let query = reading.trimmed
         var top: [SearchPanelRow] = []
@@ -676,6 +683,11 @@ nonisolated package enum SearchPanelRules {
             top.append(.queryIn(query, open))
         }
         var sections = [SearchPanelSection(header: nil, rows: top)]
+        let terms = reading.terms.joined(separator: " ")
+        let conversations = inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit)
+        if !conversations.isEmpty {
+            sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
+        }
         let short = reading.termCharacters <= shortQuery
         if !short {
             var filters: [SearchPanelRow] = []
@@ -689,20 +701,15 @@ nonisolated package enum SearchPanelRules {
                 sections.append(SearchPanelSection(header: .filters, rows: filters))
             }
         }
-        let terms = reading.terms.joined(separator: " ")
-        let conversations = inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit)
-        if !conversations.isEmpty {
-            sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
-        }
-        let people = inputs.people.prefix(peopleLimit)
-        if !people.isEmpty {
-            sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
-        }
         if !short {
             let messages = inputs.messages.prefix(messageLimit)
             if !messages.isEmpty {
                 sections.append(SearchPanelSection(header: .messages, rows: messages.map(SearchPanelRow.message)))
             }
+        }
+        let people = inputs.people.prefix(peopleLimit)
+        if !people.isEmpty {
+            sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
         }
         return SearchPanelContent(chips: [], sections: sections, footer: true)
     }
@@ -776,9 +783,10 @@ nonisolated package enum SearchPanelRules {
         return parts.allSatisfy { !$0.isEmpty && $0.count <= 4 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
     }
 
-    /// The address row of `text` (3.6.8.2 row 1): a pasted link first, then a room address or a user ID.
+    /// The address row of `text` (3.6.8.2 row 1): a pasted link first, then a room address or a user ID. A text longer
+    /// than any link (`PastedLink.maximumLength`) offers none, and is not read.
     package static func address(of text: String, canMessage: (UserId) -> Bool) -> SearchAddressOffer? {
-        guard text.contains(":"), !text.contains(where: \.isWhitespace) else {
+        guard !PastedLink.isTooLong(text), text.contains(":"), !text.contains(where: \.isWhitespace) else {
             return nil
         }
         if let link = PastedLink(text) {

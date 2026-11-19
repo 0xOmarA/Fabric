@@ -96,6 +96,8 @@ final class AppScene {
     let prompts = ScriptedPrompts()
     /// The Share submenu's stand-in: it records each shared file and opens nothing.
     let sharing = StandInSharing()
+    /// The browser and the apps links and files open in: recorded, nothing opens.
+    let links = StandInLinks()
     /// Where the window's sheets begin, held as AppKit holds them without the window server (`QueuedSheets`): a question
     /// `prompts` holds open begins its stand-in alert here once a test sets `prompts.sheets`.
     let sheets = QueuedSheets()
@@ -165,7 +167,7 @@ final class AppScene {
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
-        plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped)
+        plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex)
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
@@ -223,7 +225,7 @@ final class AppScene {
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, appActivity: activity, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking, attention: attention, sharing: sharing)
+            menuTracking: menuTracking, attention: attention, links: links, sharing: sharing)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
@@ -311,7 +313,7 @@ final class AppScene {
             recording: recording, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking, sharing: sharing)
+            menuTracking: menuTracking, links: links, sharing: sharing)
         var own = parts
         own.runningTheme = RunningTheme()
         return AppComposition(parts: own, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
@@ -326,7 +328,7 @@ final class AppScene {
             recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking, sharing: sharing)
+            menuTracking: menuTracking, links: links, sharing: sharing)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
@@ -905,7 +907,10 @@ final class AppScene {
 
     /// Places `messages` at the live ends of their rooms in one live sync commit, published to `feed`; `history` says
     /// whether the batch follows on from what the store holds or is a limited batch with older history above it.
-    func sync(_ messages: [SceneMessage], in account: AccountKey, history: SceneSyncHistory = .continuous, feed: ChangeFeed = ChangeFeed()) async throws {
+    func sync(
+        _ messages: [SceneMessage], in account: AccountKey, history: SceneSyncHistory = .continuous, arrival: Arrival = .liveSync,
+        feed: ChangeFeed = ChangeFeed()
+    ) async throws {
         var order: [RoomId] = []
         var byRoom: [RoomId: [SceneMessage]] = [:]
         for message in messages {
@@ -921,7 +926,7 @@ final class AppScene {
                 SyncTimelineEdges(limited: .limited, prevBatch: try PaginationToken(token), requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
             }
         let batches = try order.map { room in
-            try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: .liveSync, edges: .sync(edges))
+            try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: arrival, edges: .sync(edges))
         }
         let origin = CommitOrigin.syncBatch(
             TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
@@ -1303,6 +1308,35 @@ enum IntentKinds: StoreQuery {
 }
 
 /// The states of the intents of one kind.
+/// Every intent row of an account, as a failure message names them: kind, state, step, attempts and last failure.
+enum IntentRowsReport: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One row as text.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT kind || ' state ' || state || ' step ' || step || ' attempts ' || attempts || ' last ' || ifnull(last_failure, '-') || ' end ' || ifnull(terminal_reason, '-') FROM intent ORDER BY created_commit"
+    }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+extension AppScene {
+    /// Every intent of `account` as one line each, for a failure message: which work is stuck, at which step, and why.
+    func intentReport(of account: AccountKey) async -> String {
+        guard let pool = try? readers(of: account) else {
+            return "no readers"
+        }
+        let rows = (try? await pool.read { snapshot throws(StoreFailure) in try snapshot.query(IntentRowsReport.all, NoBindings()) }.value) ?? []
+        return rows.isEmpty ? "no intents" : rows.joined(separator: "; ")
+    }
+}
+
 enum IntentStatesOfKind: StoreQuery {
     /// By kind.
     case byKind

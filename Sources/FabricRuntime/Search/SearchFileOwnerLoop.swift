@@ -11,6 +11,8 @@ struct SearchFileOwnerLoopParts: Sendable {
     let handle: SearchFileHandle
     /// The account store's readers.
     let readers: ReaderPool
+    /// The account store's writer for the move's completion stamp.
+    let storeState: any SearchFileStateWriting
     /// The lease's change feed.
     let feed: ChangeFeed
     /// The homeserver's receive clock.
@@ -37,7 +39,7 @@ struct SearchFileOwnerLoop: SupervisedLoop {
         liveness.progressed()
         await parts.owner.run(
             SearchFileOwnerWork(
-                handle: parts.handle, readers: parts.readers, plaintext: DecryptedPayloadSearchSource(), clock: parts.clock,
+                handle: parts.handle, readers: parts.readers, storeState: parts.storeState, plaintext: DecryptedPayloadSearchSource(), clock: parts.clock,
                 commits: parts.feed.subscribeToEveryCommit(), world: parts.world, activity: parts.activity))
     }
 }

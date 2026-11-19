@@ -367,6 +367,67 @@ struct SearchPageModelTests {
         #expect(page.text.text == "launch is:thread")
     }
 
+    /// DESIGN.md 3.6.8.3 item 5, More's Date. Mistake: a Date choice written beside another date clause (an `after:`
+    /// kept under Today), Any Time leaving a date, Last 30 Days or This Year writing the wrong day, or the chosen choice
+    /// not read back from the text.
+    @Test func moreDateChoicesReplaceEveryDateClause() async throws {
+        // Arrange
+        let page = try Self.page()
+        try await Self.search("pricing after:2026-11-01", on: page)
+
+        // Act
+        page.choose(SearchDatePreset.today)
+        let today = (page.text.text, page.datePreset)
+        page.choose(SearchDatePreset.last30Days)
+        let lastThirty = (page.text.text, page.datePreset)
+        page.choose(SearchDatePreset.thisYear)
+        let year = (page.text.text, page.datePreset)
+        page.choose(SearchDatePreset.anyTime)
+        let anyTime = (page.text.text, page.datePreset)
+
+        // Assert
+        #expect(today.0 == "pricing on:today")
+        #expect(today.1 == .today)
+        #expect(lastThirty.0 == "pricing after:2026-10-17")
+        #expect(lastThirty.1 == .last30Days)
+        #expect(year.0 == "pricing during:2026")
+        #expect(year.1 == .thisYear)
+        #expect(anyTime.0 == "pricing")
+        #expect(anyTime.1 == .anyTime)
+    }
+
+    /// OWNER 2026-11-18, item 4 (row H20: Return on a name never written to said "Nothing turned up" while the panel
+    /// offered the person). Mistake: a search that finds no message but finds people left on an empty Messages page; the
+    /// next search kept on People; or the page turning away from a kind the person chose.
+    @Test func aSearchFindingOnlyPeopleListsPeople() async throws {
+        // Arrange
+        let page = try Self.page()
+
+        // Act
+        try await Self.search("priya", on: page)
+        await page.settled()
+        let turned = (page.kind, Self.shown(page).map { Self.people(in: $0) } ?? [])
+        try await Self.search("pricing", on: page)
+        await page.settled()
+        let back = page.kind
+        page.choose(SearchResultKind.messages)
+        try await Self.search("priya", on: page)
+        await page.settled()
+        let chosen = (page.kind, Self.shown(page)?.items.count)
+
+        // Assert
+        #expect(turned.0 == .people)
+        #expect(turned.1 == [try UserId("@priya:example.org")])
+        #expect(back == .messages)
+        #expect(chosen.0 == .messages)
+        #expect(chosen.1 == 0)
+    }
+
+    /// The people a shown page lists.
+    static func people(in shown: SearchPageShown) -> [UserId] {
+        shown.items.compactMap { item in if case .person(let hit) = item { hit.user } else { nil } }
+    }
+
     /// OWNER 2026-11-18, item 3. Mistake: the chosen sort forgotten at the next search (it is kept for the session).
     @Test func theChosenSortLastsForTheSession() async throws {
         // Arrange

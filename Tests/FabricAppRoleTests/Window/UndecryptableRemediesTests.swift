@@ -47,10 +47,7 @@ struct UndecryptableRemediesTests {
         #expect(lacking == UndecryptableRemedies(thisMac: .verified, keyStorage: true))
     }
 
-    /// The recovery key is offered only where it brings message keys: a trusted backup whose key is in key storage and
-    /// not held here. Every other verdict of an account with recovery set up (no backup key in storage, an untrusted or
-    /// turned-off backup, a key that opens no version, the identity's repairs, still loading) offers no restore, which
-    /// would bring nothing (the review of 2026-11-18, finding 1).
+    /// A verified Mac keeps the recovery offer for a trusted backup whose key is missing.
     @Test func theRecoveryKeyIsOfferedOnlyWhereItRestores() {
         // Arrange
         let configured = SecretStorageState.loaded(.configured)
@@ -66,5 +63,24 @@ struct UndecryptableRemediesTests {
         // Assert
         #expect(restoring.keyStorage)
         #expect(offered.isEmpty, "the recovery key was offered where it restores nothing: \(offered)")
+    }
+
+    /// A new Mac can use its recovery key to establish trust in the backup after verification was skipped.
+    @Test func aNewMacCanOfferRecoveryBeforeTrustingTheBackup() {
+        // Arrange
+        let recovery = SecretStorageState.loaded(.configured)
+        let newMac = OwnIdentityState.thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured))
+
+        // Act
+        let offered = MainWindowController.remedies(identity: newMac, recovery: recovery, keys: .backupUntrusted, backupKeyInDefaultStorage: true)
+        let withoutCopy = MainWindowController.remedies(identity: newMac, recovery: recovery, keys: .backupUntrusted, backupKeyInDefaultStorage: false)
+        let disabled = MainWindowController.remedies(identity: newMac, recovery: recovery, keys: .backupDisabledByPreference, backupKeyInDefaultStorage: true)
+        let verified = MainWindowController.remedies(identity: .verified, recovery: recovery, keys: .backupUntrusted, backupKeyInDefaultStorage: true)
+
+        // Assert
+        #expect(UndecryptableText.fix(of: .sentBeforeThisDevice, remedies: offered) == .restoreFromRecoveryKey)
+        #expect(!withoutCopy.keyStorage)
+        #expect(!disabled.keyStorage)
+        #expect(!verified.keyStorage)
     }
 }

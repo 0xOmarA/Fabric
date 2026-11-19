@@ -39,7 +39,7 @@ struct FilesTabActionsTests {
     static func showFilesTab(in open: OpenWindow, count: Int) async throws -> FilesTabViewController {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { window.filesTab?.shownEntries.count == count }

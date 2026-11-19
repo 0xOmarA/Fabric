@@ -124,6 +124,35 @@ class FailedReads(unittest.TestCase):
             with self.assertRaises(kit.ReadFailed, msg=f"find, status {status}"):
                 self.app.find(role="AXButton", exact="Join")
 
+    def test_a_partial_tree_is_read_again_and_only_a_whole_one_is_handed_back(self) -> None:
+        # Status 7: some of the app's answers timed out, so elements' children are missing (B29, 2026-11-18).
+        calls: List[int] = []
+        answers = [kit.PARTIAL_TREE, 0]
+
+        def driver(argv: list, overrides: object = None, timeout: float = 60, check: bool = False) -> subprocess.CompletedProcess:
+            calls.append(1)
+            status = answers.pop(0)
+            out = '{"path": "w0/1", "role": "AXButton", "title": "Send"}\n'
+            return subprocess.CompletedProcess(argv, status, out, "the app did not answer 3 read(s)" if status else "")
+
+        with mock.patch.object(kit, "drive", driver):
+            self.assertEqual([n["title"] for n in self.app.tree()], ["Send"])
+        self.assertEqual(len(calls), 2)
+
+    def test_a_tree_partial_on_every_read_fails_naming_it(self) -> None:
+        calls: List[int] = []
+
+        def driver(argv: list, overrides: object = None, timeout: float = 60, check: bool = False) -> subprocess.CompletedProcess:
+            calls.append(1)
+            return subprocess.CompletedProcess(argv, kit.PARTIAL_TREE, '{"path": "w0", "role": "AXWindow"}\n',
+                                               "the app did not answer 2 read(s) within the 5.0 s messaging timeout")
+
+        with mock.patch.object(kit, "drive", driver), self.assertRaises(kit.ReadFailed) as caught:
+            self.app.tree()
+        self.assertEqual(caught.exception.status, kit.PARTIAL_TREE)
+        self.assertIn("messaging timeout", str(caught.exception))
+        self.assertEqual(len(calls), kit.PARTIAL_TREE_READS)
+
     def test_find_answers_none_only_for_a_read_that_matched_nothing(self) -> None:
         self.answers = [3]
         self.assertIsNone(self.app.find(role="AXButton", exact="Join"))
@@ -298,13 +327,39 @@ class BlockedMessages(unittest.TestCase):
 
 
 class RowsElements(unittest.TestCase):
-    def test_d6_takes_no_warning_from_the_room_list(self) -> None:
+    def test_d6_reads_the_full_message_then_its_shield_in_the_transcript(self) -> None:
         import rows_d6
-        app = FakeApp(window(ROOM, ["from bob's signed laptop"], [f"{ROOM}, bob sent a message from an unverified device"]))
-        self.assertEqual(rows_d6.warned_cells(app), [])
-        self.assertEqual(rows_d6.message_rows(app, "unverified"), [])
-        marked = FakeApp(window(ROOM, ["Hidden: sent from a device bob hasn't verified."], [ROOM]))
-        self.assertTrue(rows_d6.warned_cells(marked))
+        body = "the test message has a second sentence."
+        marked = f"{body}, unverified device"
+        row = fake_row()
+        checks = rows_d6.Expectations(row)
+        rows_d6.check_unsigned_message(row, FakeApp(window(ROOM, [marked], [ROOM])), ROOM, body, checks)
+        checks.settle()
+        self.assertIn(marked, row.notes[-1])
+
+        for reason, tree in (
+            ("shield only in the room preview", window(ROOM, [body], [f"{ROOM}, {marked}"])),
+            ("message cut short", window(ROOM, ["the test message, unverified device"], [ROOM])),
+            ("shield before the body", window(ROOM, [f"unverified device, {body}"], [ROOM])),
+            ("shield on another row", window(ROOM, [body, "unverified device"], [ROOM])),
+            ("shield in another conversation", window(OTHER, [marked], [ROOM, OTHER])),
+            ("old explanation", window(ROOM, [f"{body}, sent from a device the sender hasn't verified"], [ROOM])),
+            ("hidden disclosure still present", window(ROOM, [marked, "Hidden: Show Message"], [ROOM])),
+        ):
+            with self.subTest(reason=reason), quick_clock(), \
+                    mock.patch.object(kit.time, "monotonic", side_effect=itertools.count(0.0, 31.0)):
+                row = fake_row()
+                checks = rows_d6.Expectations(row)
+                with self.assertRaises(kit.Fail):
+                    rows_d6.check_unsigned_message(row, FakeApp(tree), ROOM, body, checks)
+                    checks.settle()
+
+    def test_d6_reads_refusals_from_the_transcript_only(self) -> None:
+        import rows_d6
+        app = FakeApp(window(ROOM, ["the test message"], [f"{ROOM}, Sender could not be confirmed"]))
+        self.assertEqual(rows_d6.refused_rows(app, rows_d6.SENDER_MISMATCH), [])
+        refused = FakeApp(window(ROOM, ["probe, Sender could not be confirmed"], [ROOM]))
+        self.assertEqual(rows_d6.refused_rows(refused, rows_d6.SENDER_MISMATCH), ["carol, 3:25 AM, probe, Sender could not be confirmed"])
 
     def test_b22_measures_only_inside_the_transcript(self) -> None:
         import rows_b18_b22

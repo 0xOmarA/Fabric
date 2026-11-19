@@ -611,7 +611,7 @@
 "callDefaultCamera" = "System default camera";
 
 /* The heading of the camera entries in the device menu. */
-"callCameraSection" = "Camera";
+"callCameraSection" = "Camera for Your Next Call";
 
 /* The device menu entry shown when no camera is connected. */
 "callNoCameras" = "No cameras found";
@@ -693,6 +693,10 @@
 
 /* The status of a call the Mac slept through: it ended while the Mac was asleep. */
 "callEndedAsleep" = "The call ended while your Mac was asleep";
+
+/* The status of a call that ended because the other person's identity changed: the trust policy holds the call's events, as it holds messages, until the user verifies them again or chooses Send Anyway in the conversation (DESIGN 3.12.2). */
+/* @args person:user */
+"callEndedIdentityChanged" = "%1$@'s identity changed, so Fabric stopped the call. Make sure it's really them, then call again.";
 
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
@@ -815,6 +819,12 @@
 
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
+
+/* The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9). */
+"callCameraFailed" = "Couldn't turn on the camera";
+
+/* The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9). */
+"callCameraRefused" = "Fabric isn't allowed to use the camera";
 
 /* The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either. */
 "callToneNotSent" = "Couldn't send the keypad tone";
@@ -972,6 +982,9 @@
 /* The text when the encrypted file cannot be decrypted. */
 "mediaOpenCannotDecrypt" = "The file could not be decrypted";
 
+/* The button that fetches a file again after its download failed. */
+"mediaOpenTryAgain" = "Try Again";
+
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 
@@ -1061,6 +1074,9 @@
 
 /* Why Save, Copy and Share are disabled while the original is still loading. */
 "mediaViewerAvailableAfterDownload" = "Available when the download finishes";
+
+/* The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once. */
+"mediaViewerPlay" = "Play";
 
 
 
@@ -1452,6 +1468,10 @@
 /* The button under the Mentions list's end line that asks the server for older mentions again. */
 "mentionsOlderRetry" = "Try Again";
 
+/* The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name. */
+/* @args conversation:user */
+"messagePillName" = "Message in %1$@";
+
 /* A Mentions row's context line: the conversation's name and the message's time. */
 /* @args room:text, time:text */
 "mentionsContext" = "%1$@ · %2$@";
@@ -1643,6 +1663,35 @@
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
 
+/* The Encryption row's value, and the line of the bar in the composer's place, when this account's change turning encryption on failed at the server. */
+"encryptionChangeFailed" = "Couldn't turn on encryption.";
+
+/* The line under the Encryption row when turning encryption on failed: the conversation is held. */
+"encryptionChangeFailedLine" = "Nothing is sent until you try again or keep it unencrypted.";
+
+/* The button that sends a failed change turning encryption on again. */
+"encryptionChangeTryAgain" = "Try Again";
+
+/* The button that keeps the conversation unencrypted after turning encryption on failed: what is sent afterwards goes unencrypted; what was held stays not sent. */
+"encryptionChangeKeepUnencrypted" = "Keep Unencrypted";
+
+/* The line under a message held while turning encryption on failed and kept unencrypted. */
+"timelineNotSentKeptUnencrypted" = "Not sent. This conversation is not encrypted.";
+
+/* The line under a message the last check refused to send in clear in an encrypted conversation. */
+"timelineNotSentCouldNotEncrypt" = "Not sent. This conversation is encrypted and the message could not be encrypted.";
+
+/* The fix of a message held while turning encryption on failed and kept unencrypted: it asks first, then sends. */
+"timelineFixSendUnencrypted" = "Send…";
+
+/* The question before sending a message that was held while turning encryption on failed. */
+"sendUnencryptedQuestion" = "Send without encryption?";
+
+/* What sending a held message into an unencrypted conversation means. */
+"sendUnencryptedDetail" = "This conversation is not encrypted. The server and everyone in it can read this message.";
+
+/* The confirming button of the question before sending a held message without encryption. */
+"sendUnencryptedConfirm" = "Send";
 /* Title of the Server Administration page and its menu item, for a server administrator. */
 "serverAdminTitle" = "Server Administration";
 
@@ -2247,11 +2296,11 @@
 /* Title of the Pins tab with no pinned message. */
 "pinsTabEmpty" = "No Pinned Messages";
 
-/* Title of the Threads tab with no thread in the conversation. */
-"threadsTabEmpty" = "No Threads";
+/* The emoji over the Threads tab's empty line, decoration only (VoiceOver reads the line alone; DESIGN.md C38, C54, Slack's `threads/040`). */
+"threadsTabEmptyEmoji" = "🧵";
 
-/* Body of the Threads tab's empty state, under its title. */
-"threadsTabEmptyBody" = "Replies in threads appear here.";
+/* The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words). */
+"threadsTabEmptyLine" = "Replies in threads you follow appear here.";
 
 /* The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you"). */
 "threadsTabPeopleYou" = "you";
@@ -2783,6 +2832,40 @@
 /* @args count:int */
 "composerUploadingMany" = "Uploading %1$d files";
 
+/* VoiceOver, when the caret enters an item of a bulleted list in the message box: its place in its list. */
+/* @args position:int, count:int */
+"composerBlockBulletedItem" = "Bulleted list, item %1$d of %2$d";
+
+/* VoiceOver, when the caret enters an item of a numbered list in the message box: its place in its list. */
+/* @args position:int, count:int */
+"composerBlockNumberedItem" = "Numbered list, item %1$d of %2$d";
+
+/* VoiceOver, when the caret enters an item of a list nested in another list item: the level (2 for the first nesting) and its place. */
+/* @args level:int, position:int, count:int */
+"composerBlockNestedBulletedItem" = "Bulleted list, level %1$d, item %2$d of %3$d";
+
+/* VoiceOver, when the caret enters an item of a numbered list nested in another list item. */
+/* @args level:int, position:int, count:int */
+"composerBlockNestedNumberedItem" = "Numbered list, level %1$d, item %2$d of %3$d";
+
+/* VoiceOver, when the caret enters a quote in the message box. */
+"composerBlockQuote" = "Quote";
+
+/* VoiceOver, when the caret enters a code block in the message box. */
+"composerBlockCode" = "Code block";
+
+/* VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box. */
+"composerBlockPlain" = "Plain text";
+
+/* Settings › Messages & Media: the heading of the message box's spelling choice. */
+"settingsTyping" = "Typing";
+
+/* Settings › Messages & Media: the checkbox that lets the system correct misspelt words in every message box. */
+"settingsCorrectSpelling" = "Correct spelling automatically";
+
+/* Settings › Messages & Media: what turning automatic correction off does, under its checkbox. */
+"settingsCorrectSpellingHelp" = "When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined.";
+
 /* The formatting row's Bold cell. */
 "composerFormatBold" = "Bold ⌘B";
 
@@ -2796,22 +2879,22 @@
 "composerFormatStrikethrough" = "Strikethrough ⇧⌘X";
 
 /* The formatting row's Add Link cell. */
-"composerFormatLink" = "Add Link… ⌘K";
+"composerFormatLink" = "Add Link… ⇧⌘U";
 
 /* The formatting row's Bulleted List cell. */
-"composerFormatBulleted" = "Bulleted List";
+"composerFormatBulleted" = "Bulleted List ⇧⌘8";
 
 /* The formatting row's Numbered List cell. */
-"composerFormatNumbered" = "Numbered List";
+"composerFormatNumbered" = "Numbered List ⇧⌘7";
 
 /* The formatting row's Quote cell. */
-"composerFormatQuote" = "Quote";
+"composerFormatQuote" = "Quote ⇧⌘9";
 
 /* The formatting row's Inline Code cell. */
-"composerFormatInlineCode" = "Inline Code ⌥⌘K";
+"composerFormatInlineCode" = "Inline Code ⇧⌘C";
 
 /* The formatting row's Code Block cell. */
-"composerFormatCodeBlock" = "Code Block";
+"composerFormatCodeBlock" = "Code Block ⌥⇧⌘C";
 
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
@@ -3042,6 +3125,9 @@
 /* A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported. */
 "timelineImportKeys" = "Import Keys…";
 
+/* What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed. */
+"encryptionSheetWaitsForForm" = "Finish or close the window that is open, then try again.";
+
 /* A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history. */
 "timelineSetUpRecovery" = "Set Up Recovery…";
 
@@ -3057,36 +3143,63 @@
 /* Timeline row of an encrypted message using an encryption algorithm Fabric does not support. */
 "timelineUndecryptableUnsupported" = "This message uses encryption Fabric doesn't support.";
 
-/* VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked. */
+/* The help VoiceOver reads after a pause on a message whose sender's account publishes no verification identity, so its device cannot be checked (DESIGN 3.8.3, `identitylessDevice`). */
 /* @args name:user */
 "a11yAuthenticityIdentityless" = "%1$@ doesn't use verification, so Fabric can't confirm this message came from them.";
 
-/* VoiceOver's warning on a shown message from a device its sender has not verified. */
+/* The help VoiceOver reads after a pause on a message from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`). */
 /* @args name:user */
-"a11yAuthenticityUnverifiedDevice" = "Sent from a device %1$@ hasn't verified.";
+"a11yAuthenticityUnverifiedDevice" = "%1$@ hasn't verified the device that sent this message, so Fabric can't be sure %1$@ sent it.";
 
-/* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
-"a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
+/* The help VoiceOver reads after a pause on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed (DESIGN 3.8.3, `unauthenticatedSource`). */
+"a11yAuthenticityUnconfirmedKey" = "The key to this message came from a backup or another device, so Fabric can't confirm who sent it.";
 
 /* The red mark on the name row of a message that arrived without encryption in an encrypted conversation. */
 "timelineNotEncryptedMark" = "Not encrypted";
 
-/* The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation. */
+/* The tooltip and the VoiceOver help on a message that arrived without encryption in an encrypted conversation. */
 "timelineNotEncryptedMessage" = "This message was sent without encryption.";
 
-/* The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied. */
+/* The tooltip and the VoiceOver help on an edit that arrived without encryption in an encrypted conversation and was not applied. */
 "timelineNotEncryptedEdit" = "This edit was sent without encryption and was ignored.";
 
-/* VoiceOver's warning on a message sent from a device that has since been removed. */
-"a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
+/* The help VoiceOver reads after a pause on a message sent from a device that has since been signed out (DESIGN 3.8.3, `deletedDevice`). */
+"a11yAuthenticityDeletedDevice" = "The device that sent this message has been signed out, so Fabric can't check it anymore.";
 
-/* VoiceOver's warning on a message encrypted by another person's device (a bridge). */
-/* @args owner:user */
-"a11yAuthenticityOtherUsersDevice" = "Encrypted by a device of %1$@, not of the sender.";
+/* The help VoiceOver reads after a pause on a message encrypted by another person's device, a bridge's perhaps (DESIGN 3.8.3, `otherUsersDevice`): the device's owner, then the sender. */
+/* @args owner:user, name:user */
+"a11yAuthenticityOtherUsersDevice" = "This message was encrypted by %1$@'s device, not %2$@'s. A bridge may have sent it.";
 
-/* VoiceOver's warning on a message whose sender's identity has changed since. */
+/* The help VoiceOver reads after a pause on a message whose sender's identity changed since it arrived (DESIGN 3.8.3, `senderIdentityChanged`). */
 /* @args name:user */
-"a11yAuthenticityIdentityChanged" = "%1$@'s identity has changed since this message was sent.";
+"a11yAuthenticityIdentityChanged" = "%1$@'s identity changed after this message arrived.";
+
+/* The shield's word in a message row's VoiceOver label: its sender does not use verification (DESIGN 3.8.3, `identitylessDevice`); the row's help says the sentence. */
+"a11yShieldNoVerification" = "no verification";
+
+/* The shield's word in a message row's VoiceOver label: sent from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`). */
+"a11yShieldUnverifiedDevice" = "unverified device";
+
+/* Short VoiceOver shield label for a cross-signed device whose sender is unverified. */
+"a11yShieldUnverifiedIdentity" = "unverified identity";
+
+/* The shield's word in a message row's VoiceOver label: its key came from a backup or another device (DESIGN 3.8.3, `unauthenticatedSource`). */
+"a11yShieldUnconfirmedKey" = "unconfirmed key";
+
+/* The shield's word in a message row's VoiceOver label: sent from a device since signed out (DESIGN 3.8.3, `deletedDevice`). */
+"a11yShieldSignedOutDevice" = "signed-out device";
+
+/* The shield's word in a message row's VoiceOver label: encrypted by another person's device (DESIGN 3.8.3, `otherUsersDevice`). */
+"a11yShieldOtherPersonsDevice" = "another person's device";
+
+/* The shield's word in a message row's VoiceOver label: the sender's identity changed since (DESIGN 3.8.3, `senderIdentityChanged`). */
+"a11yShieldIdentityChanged" = "identity changed";
+
+/* The mark's word in a message row's VoiceOver label: it arrived without encryption in an encrypted conversation (DESIGN 3.8.3, `sentInClear`). */
+"a11yShieldNotEncrypted" = "not encrypted";
+
+/* The mark's word in an edit row's VoiceOver label: the edit arrived without encryption and was ignored (DESIGN 3.8.3, `sentInClear(.ignoredEdit)`). */
+"a11yShieldEditNotEncrypted" = "unencrypted edit ignored";
 
 /* The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
 "timelineEncryptionSettings" = "Encryption Settings…";
@@ -3118,6 +3231,9 @@
 
 /* Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08). */
 "timelineSending" = "Sending…";
+
+/* The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted. */
+"timelineWaitingBehindNotSent" = "Waiting for the messages above that weren't sent. Send or delete them first.";
 
 /* Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08). */
 "timelineDelivered" = "Delivered";
@@ -3175,11 +3291,40 @@
 /* @args names:text */
 "heldConversationRow" = "Not sent: a message to %1$@";
 
+/* A row at the top of the conversation list for a room the Create Room form made offline, held because it waited an hour without a connection; Create Now and Delete follow it (DESIGN 3.12.3). */
+/* @args name:text */
+"heldRoomRow" = "Not created: the room “%1$@”";
+
+/* The same row for a held room made without a name (DESIGN 3.12.3). */
+"heldRoomRowUnnamed" = "Not created: a new room";
+
+/* The button on a held room's row at the top of the conversation list that creates it now (DESIGN 3.12.3). */
+"heldRoomCreateNow" = "Create Now";
+
+/* The button on a held new conversation's or room's row at the top of the conversation list that drops it: nothing is created or sent (DESIGN 3.12.3). */
+"heldCreationDelete" = "Delete";
+
+/* VoiceOver's name for the Delete of a held new conversation's row, naming its people (DESIGN 3.12.3). */
+/* @args names:text */
+"a11yHeldMessageDelete" = "Delete the message to %1$@";
+
+/* VoiceOver's name for the Delete of a held room's row (DESIGN 3.12.3). */
+"a11yHeldRoomDelete" = "Delete the room that was not created";
+
+/* VoiceOver's name for the Create Now of a held room's row (DESIGN 3.12.3). */
+"a11yHeldRoomCreateNow" = "Create the room now";
+
 /* New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3). */
 "newConversationHeldNoConnection" = "Not sent. There was no connection for over an hour. Press Send to send it now.";
 
 /* Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3). */
 "timelineNotSentNoConnection" = "Not sent. There was no connection for over an hour.";
+
+/* The failure line of a message, reaction, edit or deletion an older version of Fabric queued (or another build), which Fabric held instead of sending: it may be days old (U-A-1). */
+"timelineNotSentOlderVersion" = "Not sent: it was written in an older version of Fabric.";
+
+/* The failure line of a room act (an invitation, a join, a setting) an older version of Fabric queued, which Fabric held instead of doing (U-A-1). */
+"timelineNotDoneOlderVersion" = "Not done: it was written in an older version of Fabric.";
 
 /* Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3). */
 "timelineNotDoneNoConnection" = "Not done. There was no connection for over an hour.";
@@ -3248,8 +3393,29 @@
 /* Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2). */
 "timelineWaitingBehindHeldAct" = "Waiting for the change before it";
 
+/* The status line of a room act (a rename, an invitation) still waiting in its room's queue behind a message that was not sent; it goes once that message is sent or deleted (DESIGN 3.12.3). */
+"timelineActWaitingBehindMessage" = "Waiting behind a message that was not sent";
+
+/* The status line of a room act still waiting in its room's queue behind an earlier change that was not done; it goes once that change is done or deleted (DESIGN 3.12.3). */
+"timelineActWaitingBehindAct" = "Waiting behind a change that was not done";
+
+/* The fix menu's reason on a room act waiting behind a message that was not sent (DESIGN 3.12.3). */
+"timelineReasonActWaitingBehindMessage" = "Fabric keeps the order of this conversation. This is done once the message before it is sent or deleted.";
+
+/* The fix menu's reason on a room act waiting behind a change that was not done (DESIGN 3.12.3). */
+"timelineReasonActWaitingBehindAct" = "Fabric keeps the order of this conversation. This is done once the change before it is done or deleted.";
+
 /* Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineReactionNotSentNoConnection" = "Reaction not sent. There was no connection for over an hour.";
+
+/* The failure line under a message whose reaction an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineReactionNotSentOlderVersion" = "Reaction not sent: it was written in an older version of Fabric.";
+
+/* The failure line under a message whose edit an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineEditNotSentOlderVersion" = "Edit not sent: it was written in an older version of Fabric.";
+
+/* The failure line under a message whose deletion an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineDeletionNotSentOlderVersion" = "Deletion not sent: it was written in an older version of Fabric.";
 
 /* Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineEditNotSentNoConnection" = "Edit not sent. There was no connection for over an hour.";
@@ -3533,6 +3699,12 @@
 "timelineReasonServerNotAnswering" = "Your server isn't answering, so this message wasn't sent. Nothing left this Mac.";
 /* First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3). */
 "timelineReasonNoConnection" = "Fabric held this message. It goes only if you choose Send Now.";
+
+/* The fix menu's reason on a message an older version of Fabric queued, which Fabric held (U-A-1). */
+"timelineReasonOlderVersion" = "An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now.";
+
+/* The fix menu's reason on a room act an older version of Fabric queued, which Fabric held (U-A-1). */
+"timelineReasonActOlderVersion" = "An older version of Fabric queued this, perhaps long ago, so Fabric held it. It's done only if you choose Try Again.";
 /* First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3). */
 "timelineReasonReactionNoConnection" = "Fabric held this reaction. It goes only if you choose Send Now.";
 /* First, disabled item of the fix menu of an edit held after an hour without a connection (DESIGN 3.12.3). */
@@ -3572,6 +3744,14 @@
 /* The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5). */
 /* @args reason:text */
 "a11yNotSent" = "not sent, %1$@";
+
+/* The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since"). */
+/* @args count:int, time:text */
+"timelineNewMessagesSince" = "%1$d new messages since %2$@";
+
+/* The same bar while the count is a lower bound (more than the 1,000 the count stops at). */
+/* @args count:int, time:text */
+"timelineNewMessagesSinceAtLeast" = "%1$d+ new messages since %2$@";
 
 /* The jump pill shown while one unread message lies above the visible rows (DESIGN C62). */
 "timelineUnreadAboveOne" = "1 new message";
@@ -4677,6 +4857,9 @@
 /* @args conversation:user */
 "searchPageInOne" = "In %1$@";
 
+/* Neutral name while the conversation in a search filter is unknown. */
+"searchUnnamedConversation" = "a conversation";
+
 /* Filter chip of the results page with several conversations chosen. */
 /* @args count:int */
 "searchPageInMany" = "In %1$d Conversations";
@@ -4695,6 +4878,93 @@
 
 /* Menu chip of the results page holding the other filters. */
 "searchPageMore" = "More";
+
+/* Submenu of More choosing the dates searched. */
+"searchPageMoreDate" = "Date";
+
+/* Date choice of More: no date filter. */
+"searchPageMoreAnyTime" = "Any Time";
+
+/* Date choice of More: messages sent today. */
+"searchPageMoreToday" = "Today";
+
+/* Date choice of More: messages sent yesterday. */
+"searchPageMoreYesterday" = "Yesterday";
+
+/* Date choice of More: messages of today and the 29 days before it. */
+"searchPageMoreLast30Days" = "Last 30 Days";
+
+/* Date choice of More: messages sent this year. */
+"searchPageMoreThisYear" = "This Year";
+
+/* Submenu of More: what a message holds (each chosen one is required). */
+"searchPageMoreHas" = "Has";
+
+/* Has choice of More: a link. */
+"searchPageMoreHasLink" = "Link";
+
+/* Has choice of More: a file. */
+"searchPageMoreHasFile" = "File";
+
+/* Has choice of More: an image. */
+"searchPageMoreHasImage" = "Image";
+
+/* Has choice of More: a video. */
+"searchPageMoreHasVideo" = "Video";
+
+/* Has choice of More: audio. */
+"searchPageMoreHasAudio" = "Audio";
+
+/* Has choice of More: a poll. */
+"searchPageMoreHasPoll" = "Poll";
+
+/* Has choice of More: a location. */
+"searchPageMoreHasLocation" = "Location";
+
+/* Has choice of More: pinned in its conversation. */
+"searchPageMoreHasPin" = "Pinned";
+
+/* Has choice of More: a reaction. */
+"searchPageMoreHasReaction" = "Reaction";
+
+/* Item of More opening the people list for people in the conversation or thread with you. */
+"searchPageMoreWith" = "With…";
+
+/* Item of More opening the people list for messages that mention someone. */
+"searchPageMoreMentions" = "Mentions…";
+
+/* Submenu of More while Files is chosen: the kinds of file (any chosen one). */
+"searchPageMoreType" = "Type";
+
+/* File type choice of More. */
+"searchPageMoreTypeImages" = "Images";
+
+/* File type choice of More. */
+"searchPageMoreTypeVideos" = "Videos";
+
+/* File type choice of More. */
+"searchPageMoreTypeAudio" = "Audio";
+
+/* File type choice of More. */
+"searchPageMoreTypeDocuments" = "Documents";
+
+/* File type choice of More. */
+"searchPageMoreTypePdfs" = "PDFs";
+
+/* File type choice of More. */
+"searchPageMoreTypeSpreadsheets" = "Spreadsheets";
+
+/* File type choice of More. */
+"searchPageMoreTypePresentations" = "Presentations";
+
+/* File type choice of More. */
+"searchPageMoreTypeArchives" = "Archives";
+
+/* File type choice of More. */
+"searchPageMoreTypeCode" = "Code";
+
+/* Item of More: only messages in direct conversations. */
+"searchPageMoreDirectOnly" = "Direct Messages Only";
 
 /* Link after the filter chips removing every filter and keeping the words. */
 "searchPageClearFilters" = "Clear Filters";
@@ -6025,12 +6295,6 @@
 /* Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom. */
 "settingsShowLinkPreviewsHelp" = "Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it.";
 
-/* Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations. */
-"settingsEncryptedLinkPreviews" = "Also in encrypted conversations";
-
-/* Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares. */
-"settingsEncryptedLinkPreviewsHelp" = "Your server sees every link it previews, so with this on it learns the links in your encrypted messages.";
-
 /* Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews. */
 "settingsLinkPreviewsNotOffered" = "Your server doesn't offer link previews.";
 
@@ -6415,6 +6679,15 @@
 /* The message menu's item and VoiceOver action on a poll that ends it for everyone. */
 "actionEndPoll" = "End Poll…";
 
+/* The message menu's item and VoiceOver action on a poll that lists who voted for each answer, and who has not. */
+"actionPollDetails" = "Poll Details";
+
+/* The title of the popover listing a poll's voters. */
+"pollDetailsTitle" = "Poll Details";
+
+/* The last group of a poll's Poll Details: the conversation's members who have not voted. */
+"pollDetailsNoVotes" = "No Votes";
+
 /* Title of the alert that confirms ending a poll. */
 "pollEndConfirmTitle" = "End this poll?";
 
@@ -6608,3 +6881,17 @@
 
 /* Tooltip and VoiceOver help of the End Poll… button in a poll. */
 "timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
+
+/* Shield for a cross-signed device whose owner this account has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedIdentity" = "You haven't verified %1$@'s identity.";
+
+/* A message is hidden because its sender or device does not own the session. */
+"timelineUnreadableSenderMismatch" = "Sender could not be confirmed";
+/* Explanation when the claimed sender and the session owner differ. */
+"timelineUndecryptableSenderMismatch" = "The device that encrypted this message does not match its claimed sender.";
+
+/* A message is hidden while a previously verified identity change remains unresolved. */
+"timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
+/* Explanation when a verified sender changes identity. */
+"timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";

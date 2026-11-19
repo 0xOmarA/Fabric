@@ -199,6 +199,41 @@ struct AnalyzerTermTests {
         #expect(MatchGrade.folded < MatchGrade.accented)
     }
 
+    /// M17, M24, a coworker's name: a typed word's own base form shorter than three letters is never searched, so
+    /// "Ana", whose base form the system gives as "an", lists no message that only holds "an" (and so marks no "an");
+    /// a three-letter base form still matches either way, and `go` still finds "went" by the message word's form
+    /// (M17's own example). Fails if a typed word's short base form is searched, or a message word loses its form.
+    @Test func shortBaseFormsAreNeverSearched() {
+        // Arrange
+        let cases = [
+            Case("Ana", in: "an apple a day", nil), Case("Ana", in: "Ana wrote it", .accented),
+            Case("run", in: "she ran", .form), Case("ran", in: "we run daily", .form), Case("go", in: "we went home", .form),
+        ]
+
+        // Act
+        let wrong = mismatches(cases)
+
+        // Assert
+        #expect(wrong == [])
+    }
+
+    /// M24: one or two letters never match inside a longer word: "i" does not find "iPhone", nor "os" "iOS"; a
+    /// camelCase part of three letters or more still matches, and one letter still finds a compound's own word
+    /// ("x" in "x-ray") as a part. Fails if a camelCase part shorter than three letters is indexed.
+    @Test func oneOrTwoLettersNeverMatchInsideALongerWord() {
+        // Arrange
+        let cases = [
+            Case("i", in: "my new iPhone", nil), Case("os", in: "on iOS now", nil), Case("phone", in: "my new iPhone", .part),
+            Case("x", in: "an x-ray", .part),
+        ]
+
+        // Act
+        let wrong = mismatches(cases)
+
+        // Assert
+        #expect(wrong == [])
+    }
+
     /// M19: case never decides.
     @Test func m19CaseNeverDecides() {
         // Arrange

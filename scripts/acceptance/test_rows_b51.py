@@ -27,7 +27,7 @@ class TimeElement(unittest.TestCase):
             self.assertEqual(b51.time_element(tree, ROW)["path"], ROW + "/1", said)
 
     def test_a_message_that_says_now_is_no_time(self) -> None:
-        tree = [{"path": ROW + "/0", "role": "AXStaticText", "value": "do it now"}]
+        tree = [{"path": ROW + "/0", "role": "AXStaticText", "value": "now"}]
         self.assertIsNone(b51.time_element(tree, ROW))
 
 

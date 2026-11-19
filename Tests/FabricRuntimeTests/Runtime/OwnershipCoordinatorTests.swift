@@ -123,8 +123,9 @@ struct OwnershipCoordinatorTests {
     /// The process owns the account, its `/sync` request waits for a first byte that never comes, and its reconciler's
     /// pass waits in the delivered list. The account enters `loggingOut` while the journal is held at its pending-logout
     /// item, so only the owner's own yield can act: it yields at once as a logout (its requests cancelled by the stop,
-    /// never by a requested yield's byte-less cancellation, and no reconciler last pass reads the delivered list again).
-    /// Then the journal of the same process takes the lock and wipes the account locally.
+    /// never by a requested yield's byte-less cancellation, and no reconciler last pass reads the delivered list again),
+    /// after waiting once for the center to list its adds, so the wipe finds the last of them (N-4). Then the journal of
+    /// the same process takes the lock and wipes the account locally.
     @Test
     func anOwnerYieldsAsALogoutAtOnceWhenItsAccountEntersLoggingOut() async throws {
         // Arrange
@@ -146,6 +147,7 @@ struct OwnershipCoordinatorTests {
         try await unit.beginLogout(account.key)
         let history = await recorder.waitFor { $0 == .observing(.blocked(.stageNotOwnable)) }
         let listingsAfterYield = unit.presenter.listings.count
+        let listingWaits = await unit.presenter.listingWaits
         let cancelledByYield = unit.server.cancelledByYield
         let storeKeptByHeldJournal = unit.storeExists(account.key)
         unit.presenter.listings.open()
@@ -158,6 +160,7 @@ struct OwnershipCoordinatorTests {
         #expect(history.filter(\.isOwning).count == 1)
         #expect(history.last == .observing(.blocked(.stageNotOwnable)))
         #expect(listingsAfterYield == listingsBeforeLogout)
+        #expect(listingWaits == 1)
         #expect(cancelledByYield == 0)
         #expect(storeKeptByHeldJournal)
         #expect(!unit.storeExists(account.key))

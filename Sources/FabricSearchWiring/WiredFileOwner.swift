@@ -116,7 +116,7 @@ final class WiredFileOwner: SearchFileOwner {
         while !Task.isCancelled {
             await follower.follow()
             let file = work.handle.file
-            let writer = SearchFileMoveWriter(live: follower.index, readers: file.readers, salt: file.identity.salt.bytes)
+            let writer = SearchFileMoveWriter(live: follower.index, readers: file.readers, salt: file.identity.salt, store: work.storeState)
             let run = SearchMoveRun(move: SearchMove(readers: work.readers, writer: writer, me: me), world: work.world)
             let end = await withTrackedTaskGroup(in: work.activity, of: MoveEnd.self) { group in
                 group.addTask("searchFile.move.run") {

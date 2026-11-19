@@ -18,7 +18,9 @@ internal import os
 /// room's sessions wait in memory until a transaction has merged them (one that fails leaves them for the next
 /// chunk); a killed restore fetches that room again and resumes at the first room not done. Counts are persisted
 /// per room; a refused copy shows on the events waiting for it as `backupCopyUnusable`, and when a room is done
-/// its events still awaiting the backup are classified again.
+/// its events still awaiting the backup are classified again, a hundred per transaction: a chunk takes the next
+/// hundred of any room or session left with more (`BackupReclassification.continueFollowUp`) before anything else,
+/// whatever the backup's state, since those events show "Restoring from backup" until it does.
 ///
 /// It runs only in the app (`appOnly`). Copies it stores are marked as held by the version they came from, so
 /// the upload job never sends them back.
@@ -62,6 +64,9 @@ package struct BackupRestoreJob: DeferredJob {
     /// The next chunk: seeding the rooms, or the pending room with the newest activity. Held copies of rooms
     /// the snapshot no longer shows pending for the current version are dropped first.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<BackupRestorePlan> {
+        if try BackupReclassification.hasFollowUp(in: snapshot) {
+            return .chunk(.reclassify)
+        }
         let state = try BackupStateStore.current(in: snapshot)
         guard let version = state.known, state.trust != .notApplicable, let key = try BackupKeys.openingKey(for: version, in: snapshot) else {
             held.retain([])
@@ -89,6 +94,8 @@ package struct BackupRestoreJob: DeferredJob {
     /// them for the next chunk.
     package func compute(_ plan: BackupRestorePlan) async throws(JobFailure) -> BackupRestoreOutput {
         switch plan {
+        case .reclassify:
+            return .reclassify
         case .seed(let version):
             return .seed(version)
         case .room(let room):
@@ -110,11 +117,19 @@ package struct BackupRestoreJob: DeferredJob {
     /// Applies the chunk in one transaction.
     package func commit(_ output: BackupRestoreOutput, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         switch output {
+        case .reclassify:
+            let taken = try BackupReclassification.continueFollowUp(decryption: decryption, in: &txn)
+            Log.backup.info("backup reclassification follow-up: \(taken, privacy: .public) events classified again")
+            return .progressed(processed: taken)
         case .seed(let version):
             try RestoreProgressStore.seed(version, in: &txn)
             Log.backup.info("backup restore started for version \(version.rawValue, privacy: .public)")
             return .progressed(processed: 0)
         case .wrongVersion(let version):
+            // The answer is about `version`: once another version is read, it says nothing about that one (the audit's C-8).
+            guard try BackupStateStore.current(in: txn).known?.version == version else {
+                return .discardedStale
+            }
             try BackupStateStore.setTrust(.notApplicable, in: &txn)
             try reads.request(in: &txn)
             Log.backup.notice("backup restore of \(version.rawValue, privacy: .public) answered M_WRONG_ROOM_KEYS_VERSION; the version is read again")
@@ -187,9 +202,12 @@ package struct BackupRestoreJob: DeferredJob {
             switch error {
             case .rejected(.notFound, _): return .sessions([])
             case .rejected(.wrongRoomKeysVersion, _): return .wrongVersion
-            case .rejected: return .refused
-            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
+            case .rejected(.forbidden, _): return .refused
+            case .rejected, .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
                 .protocolViolation, .cancelled, .localFault:
+                // Only `M_FORBIDDEN` is final for the room (the audit's C-7: before, any refusal marked the room's
+                // restore failed for good); anything else fails the chunk, and the drain fetches the room again after
+                // its growing pause.
                 throw .classified(error.failureClass ?? .outcomeUnknown)
             }
         }
@@ -209,6 +227,8 @@ package struct BackupRestoreJob: DeferredJob {
 
 /// What one restore chunk does.
 package enum BackupRestorePlan: Sendable {
+    /// Classify again the next events of a room or session left with more than one call takes.
+    case reclassify
     /// Create the pending rows for the restore against this version.
     case seed(BackupVersion)
     /// Restore one room.
@@ -232,6 +252,8 @@ package struct RestoreRoomPlan: Sendable, CustomReflectable {
 
 /// What one restore chunk produced.
 package enum BackupRestoreOutput: Sendable {
+    /// Classify again the next events of a follow-up.
+    case reclassify
     /// Seed the rows of this version.
     case seed(BackupVersion)
     /// Merge these sessions.
@@ -274,7 +296,7 @@ package struct RestoredSession: Sendable {
 private enum RoomFetch {
     /// The room's decrypted sessions.
     case sessions([RestoredSession])
-    /// The server refused for good.
+    /// The server refused for good (`M_FORBIDDEN`).
     case refused
     /// The version is no longer current.
     case wrongVersion

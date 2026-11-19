@@ -23,7 +23,7 @@ package final class TimelinePeoplePhotos {
     package static let introPixels = 200
 
     /// Where pictures are subscribed from: the window's source, which sends them to the shown account.
-    private let source: any RoomAvatarImages
+    package let source: any RoomAvatarImages
     /// The pictures decoded so far.
     package private(set) var images: [PersonPhoto: CGImage] = [:]
     /// The subscriptions, by picture.
@@ -98,6 +98,7 @@ package final class TimelinePeoplePhotos {
             images[photo] = nil
         }
         for photo in wanted where tokens[photo] == nil {
+            images[photo] = source.keptPhoto(photo.uri)
             tokens[photo] = source.subscribe(photo.uri, pixels: photo.pixels) { [weak self] image in
                 guard let self, self.tokens[photo] != nil else {
                     return
@@ -123,8 +124,8 @@ package final class TimelinePeoplePhotos {
         return wanted
     }
 
-    /// The pictures one row shows: its sender's on a run's first row, the account's on an echo that starts a run, and its
-    /// repliers'.
+    /// The pictures one row shows: its sender's on a run's first row, the account's on an echo that starts a run, its
+    /// repliers', and on a poll showing its results the faces of its answers' voters.
     package static func photos(of row: TimelineItem) -> [MxcUri] {
         var uris: [MxcUri] = []
         if case .outgoing = row.content {
@@ -140,6 +141,9 @@ package final class TimelinePeoplePhotos {
             uris.append(sender)
         }
         uris += header.replies?.repliers.compactMap(\.avatar) ?? []
+        if case .poll(let poll) = row.content, poll.showsResults {
+            uris += poll.answers.flatMap { (poll.faces[$0.id] ?? []).prefix(PollVoter.shownLimit) }.compactMap(\.avatar)
+        }
         return uris
     }
 }

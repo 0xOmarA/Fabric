@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
 
@@ -99,6 +99,9 @@ package final class MediaViewerView: NSView {
     package let fitButton = MediaViewerView.plainButton(.arrowUpLeftAndArrowDownRight, MediaStrings.viewerActualSize)
     /// Zoom In.
     package let zoomInButton = MediaViewerView.plainButton(.plusMagnifyingglass, MediaStrings.viewerZoomIn)
+    /// Play over an animated picture that Reduce Motion keeps still: a 24 pt `mediaDim` circle with `play.fill` in
+    /// white, 6 pt inside the picture's bottom trailing corner, as C42 draws it inline; it plays the picture once.
+    package let playButton = MediaViewerPlayButton()
     /// The loading bar along the picture's bottom edge.
     package let progressBar = MediaViewerProgressBar()
     /// The indicator while there is nothing to show yet.
@@ -130,11 +133,39 @@ package final class MediaViewerView: NSView {
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
     private var place: (Int, Int) = (1, 1)
+    /// What fades the original in over its preview (`LayerFading`; tests record).
+    package var fader: any MediaViewerFading = LayerFading()
+    /// Where the place announcements go (tests record them).
+    package var poster: any AccessibilityPosting = SystemAccessibilityPoster()
+    /// Whether VoiceOver runs, read before an announcement (DESIGN.md 3.32.6: announcements only while it runs).
+    package var screenReader: any ScreenReaderStatus = SystemScreenReaderStatus()
+    /// Increase Contrast, read on each picture shown: the controls' symbols and the opaque shapes' fill and `hairline`
+    /// edge take their high-contrast values (DESIGN.md 2.6), which offscreen no appearance reports; the glass is the
+    /// system's.
+    package var contrast: ContrastSetting = .standard {
+        didSet {
+            if contrast != oldValue {
+                needsLayout = true
+            }
+        }
+    }
+    /// Reduce Transparency, read on each picture shown: under `.reduced` every glass control is an opaque shape in
+    /// `floatingPillOpaque`'s dark value with a 1 pt `hairline` edge, the same frame and the same button (DESIGN.md
+    /// 2.9.9), since the controls sit over a picture or a video that moves.
+    package var transparency: TransparencySetting = .standard {
+        didSet {
+            if transparency != oldValue {
+                applyTransparency()
+            }
+        }
+    }
 
     /// A viewer with nothing shown.
     package init() {
         super.init(frame: .zero)
         appearance = NSAppearance(named: .darkAqua)
+        // A layer of its own, so a page crossfades the header and the picture together (`MediaViewer.fade`).
+        wantsLayer = true
         identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer")
         buildHeader()
         buildControls()
@@ -179,16 +210,21 @@ package final class MediaViewerView: NSView {
 
     /// Shows `item`, `position` of `count` pictures, with `preview` (what its row draws) until the original arrives;
     /// `hasPrevious` and `hasNext` decide the arrows.
-    package func show(_ item: MediaViewerItem, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool) {
+    package func show(
+        _ item: MediaViewerItem, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool,
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil
+    ) {
         self.item = item
         place = (position, count)
         title.stringValue = item.fileName
         subtitle.stringValue = L10n.mediaViewerSenderAndTime(sender: item.media.header.senderLabel.userText, time: item.time)
-        avatar.show(.defaultAvatar(userID: item.sender))
+        avatar.show(person: item.sender, photo: item.media.header.senderAvatar, in: room, from: avatars)
         previousButton.isHidden = !hasPrevious
         nextButton.isHidden = !hasNext
         copyButton.isHidden = item.kind != .image
         showsOriginal = false
+        playButton.isHidden = true
+        picture.imageView.animates = true
         let size = Self.pictureSize(item: item, preview: preview)
         if let preview, let size {
             picture.show(NSImage(cgImage: preview, size: size), size: size, keepingScale: false)
@@ -211,19 +247,22 @@ package final class MediaViewerView: NSView {
         updatePictureAccessibility()
     }
 
-    /// Shows the original `image` of the shown picture in place of its preview, in one crossfade, keeping the zoom.
-    package func showOriginal(_ image: NSImage) {
+    /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
+    /// Motion), keeping the zoom.
+    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
         guard let item else {
             return
         }
         let size = item.declaredSize?.cgSize ?? image.size
         let wasShowing = showsPicture
         picture.show(image, size: size, keepingScale: wasShowing)
-        if wasShowing, let layer = picture.imageView.layer {
-            let fade = CATransition()
-            fade.type = .fade
-            fade.duration = MotionToken.quick.seconds
-            layer.add(fade, forKey: "original")
+        // An animated picture plays whatever the autoplay setting, since the person opened it; with Reduce Motion it shows
+        // its first frame and Play, which plays it once (C71, C42).
+        let still = reducesMotion && Self.isAnimated(image)
+        picture.imageView.animates = !still
+        playButton.isHidden = !still
+        if wasShowing, !reducesMotion {
+            fader.fade(picture.imageView)
         }
         showsPicture = true
         showsOriginal = true
@@ -276,6 +315,22 @@ package final class MediaViewerView: NSView {
         retry.isHidden = hidden
     }
 
+    /// Whether `image` has more than one frame.
+    static func isAnimated(_ image: NSImage) -> Bool {
+        image.representations.contains { rep in
+            ((rep as? NSBitmapImageRep)?.value(forProperty: .frameCount) as? Int ?? 1) > 1
+        }
+    }
+
+    /// Play: the still animated picture plays once and Play goes.
+    package func playOnce() {
+        for rep in picture.imageView.image?.representations ?? [] {
+            (rep as? NSBitmapImageRep)?.setProperty(.loopCount, withValue: 1)
+        }
+        picture.imageView.animates = true
+        playButton.isHidden = true
+    }
+
     /// The size the picture is laid out at: the original's declared size, else the preview's own.
     static func pictureSize(item: MediaViewerItem, preview: CGImage?) -> CGSize? {
         if let declared = item.declaredSize {
@@ -291,7 +346,7 @@ package final class MediaViewerView: NSView {
     override package func layout() {
         super.layout()
         // The symbols take the viewer's own text colour, resolved, so a glass bezel draws them in every render.
-        let ink = FabricColor.resolved(.viewerText, in: DesignAppearance(effectiveAppearance)).color
+        let ink = FabricColor.resolved(.viewerText, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color
         for button in [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, zoomOutButton, fitButton, zoomInButton] {
             button.contentTintColor = ink
         }
@@ -329,6 +384,8 @@ package final class MediaViewerView: NSView {
 
         let shown = shownPictureFrame()
         failureDim.frame = shown
+        playButton.frame = CGRect(x: shown.maxX - 6 - MediaViewerPlayButton.side, y: shown.maxY - 6 - MediaViewerPlayButton.side,
+                                  width: MediaViewerPlayButton.side, height: MediaViewerPlayButton.side)
         progressBar.frame = CGRect(x: shown.minX, y: shown.maxY - Self.barHeight, width: shown.width, height: Self.barHeight)
         spinner.frame = CGRect(x: area.midX - 16, y: area.midY - 16, width: 32, height: 32)
         let failureWidth = min(420, area.width)
@@ -336,9 +393,75 @@ package final class MediaViewerView: NSView {
         failureTitle.frame = CGRect(x: area.midX - failureWidth / 2, y: area.midY - 26, width: failureWidth, height: 20)
         let reasonHeight = ceil(failureReason.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: failureWidth, height: 200)).height ?? 18)
         failureReason.frame = CGRect(x: area.midX - failureWidth / 2, y: area.midY - 2, width: failureWidth, height: reasonHeight)
-        let retryWidth = max(96, retryButton.fittingSize.width + 24)
+        let retryWidth = retryGlassWidth
         retry.frame = CGRect(x: area.midX - retryWidth / 2, y: failureReason.frame.maxY + 14, width: retryWidth, height: Self.controlSide)
         retryButton.frame = retry.bounds
+        placeOpaqueShapes()
+    }
+
+    /// Try Again's width as its glass capsule draws it, whether or not the glass shows: under Reduce Transparency the
+    /// opaque shape keeps the glass's frame (DESIGN.md 2.9.9), though a borderless button fits narrower.
+    private lazy var retryGlassWidth: CGFloat = Self.glassCapsuleWidth(of: MediaStrings.viewerTryAgain)
+
+    /// The width of a large glass capsule button titled `title`, as `retry` lays Try Again out: at least 96 pt.
+    private static func glassCapsuleWidth(of title: String) -> CGFloat {
+        let button = KeyStopButton()
+        button.bezelStyle = .glass
+        button.borderShape = .capsule
+        button.controlSize = .large
+        button.title = title
+        return max(96, button.fittingSize.width + 24)
+    }
+
+    // MARK: Reduce Transparency (DESIGN.md 2.9.9)
+
+    /// The views that draw the controls' glass: the five glass buttons draw their own bezel; the two capsules' contents
+    /// cover their glass in the opaque form.
+    private var glassShapes: [NSView] {
+        [moreButton, closeButton, previousButton, nextButton, retryButton, actionsCapsule.contentView, zoomCapsule.contentView].compactMap { $0 }
+    }
+
+    /// The buttons whose bezel is glass, with the shape it takes.
+    private var glassButtons: [(KeyStopButton, NSControl.BorderShape)] {
+        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle), (retryButton, .capsule)]
+    }
+
+    /// Gives every glass control the form `transparency` asks for: the glass bezel, or none over an opaque shape.
+    private func applyTransparency() {
+        let reduced = transparency == .reduced
+        for (button, shape) in glassButtons {
+            button.isBordered = !reduced
+            if !reduced {
+                button.bezelStyle = .glass
+                button.borderShape = shape
+            }
+        }
+        for view in glassShapes {
+            view.wantsLayer = true
+            if reduced, view.layer?.sublayers?.contains(where: { $0 is InsideEdgeLayer }) != true {
+                view.layer?.addSublayer(InsideEdgeLayer())
+            }
+        }
+        needsLayout = true
+    }
+
+    /// The opaque shapes' fill and edge at their laid-out frames, in the viewer's own (dark) appearance; nothing on
+    /// glass.
+    private func placeOpaqueShapes() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        let reduced = transparency == .reduced
+        let fill = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
+        let hairline = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        for view in glassShapes {
+            guard let layer = view.layer else {
+                continue
+            }
+            let radius = min(view.bounds.width, view.bounds.height) / 2
+            layer.backgroundColor = reduced ? fill : nil
+            layer.cornerRadius = reduced ? radius : 0
+            let edge = layer.sublayers?.lazy.compactMap { $0 as? InsideEdgeLayer }.first
+            edge?.place(in: view.bounds, radius: radius, width: reduced ? 1 : 0, colour: hairline)
+        }
     }
 
     /// Where the picture shows in the viewer: its scaled size, centred in its area, clipped to it.
@@ -384,7 +507,51 @@ package final class MediaViewerView: NSView {
         if place.1 > 1 {
             parts.append(L10n.mediaViewerPosition(position: place.0, count: place.1))
         }
-        picture.imageView.setAccessibilityLabel(parts.joined(separator: ", "))
+        picture.imageView.setVoiceOverLabel(parts.joined(separator: ", "))
+        picture.imageView.viewerActions = pictureActions()
+    }
+
+    /// The picture's custom actions (C71): Zoom In, Zoom Out, Actual Size and Zoom to Fit on a shown image, Previous
+    /// Picture and Next Picture, each only while it can act; each acts once VoiceOver's call has its answer, as a
+    /// message row's do (`TimelineMessageElement.afterAnswering`), since a page or a zoom changes the elements.
+    private func pictureActions() -> [NSAccessibilityCustomAction] {
+        var offered: [(String, MediaViewerCommand)] = []
+        if item?.kind == .image, showsPicture, let zoom = picture.zoom {
+            if zoom.canZoomIn {
+                offered.append((MediaStrings.viewerZoomIn, .zoomIn))
+            }
+            if zoom.canZoomOut {
+                offered.append((MediaStrings.viewerZoomOut, .zoomOut))
+            }
+            if abs(zoom.scale - 1) > 0.001 {
+                offered.append((MediaStrings.viewerActualSize, .actualSize))
+            }
+            if !zoom.isFitted {
+                offered.append((MediaStrings.viewerZoomToFit, .zoomToFit))
+            }
+        }
+        if !previousButton.isHidden {
+            offered.append((MediaStrings.viewerPrevious, .previous))
+        }
+        if !nextButton.isHidden {
+            offered.append((MediaStrings.viewerNext, .next))
+        }
+        return offered.map { name, command in
+            NSAccessibilityCustomAction(name: name) { [weak self] in
+                TimelineMessageElement.afterAnswering { self?.onCommand(command) }
+                return true
+            }
+        }
+    }
+
+    /// Tells VoiceOver where the shown picture stands, while it runs and there are several: "3 of 12" on opening, the
+    /// file name and the place on a new page (C71).
+    package func announcePlace(paging: Bool) {
+        guard screenReader.state == .running, place.1 > 1, let item else {
+            return
+        }
+        let spot = L10n.mediaViewerPosition(position: place.0, count: place.1)
+        poster.announce(paging ? item.fileName + ", " + spot : spot, priority: .medium, from: picture.imageView)
     }
 
     // MARK: Building
@@ -464,6 +631,13 @@ package final class MediaViewerView: NSView {
         spinner.setAccessibilityLabel(MediaStrings.viewerLoading)
         progressBar.setAccessibilityLabel(MediaStrings.viewerLoading)
         addSubview(picture)
+        // A layer of its own from the start, so the original replacing the preview crossfades whether or not the
+        // window has drawn yet.
+        picture.imageView.wantsLayer = true
+        playButton.isHidden = true
+        playButton.target = self
+        playButton.action = #selector(playClicked(_:))
+        addSubview(playButton)
         addSubview(progressBar)
         addSubview(spinner)
         addSubview(paging)
@@ -496,6 +670,11 @@ package final class MediaViewerView: NSView {
             addSubview(view)
         }
         setFailureHidden(true)
+    }
+
+    /// Play was clicked.
+    @objc private func playClicked(_ sender: NSButton) {
+        playOnce()
     }
 
     /// A control was clicked.
@@ -611,6 +790,45 @@ package final class MediaViewerProgressBar: NSView {
         switch progress {
         case .waiting, .downloading(.none): true
         case .downloading(.some), .finishing: false
+        }
+    }
+}
+
+/// The viewer's Play (C71): a 24 pt `mediaDim` circle with `play.fill` in white, as C42's inline Play.
+@MainActor
+package final class MediaViewerPlayButton: KeyStopButton {
+    /// The circle's side.
+    static let side: CGFloat = 24
+
+    /// A Play circle.
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = Self.side / 2
+        image = FabricSymbol.image(SymbolUse(.playFill, 11))
+        imagePosition = .imageOnly
+        title = ""
+        contentTintColor = .white
+        toolTip = MediaStrings.viewerPlay
+        setVoiceOverLabel(MediaStrings.viewerPlay)
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The circle's fill.
+    override package var wantsUpdateLayer: Bool {
+        true
+    }
+
+    /// Fills the circle with `mediaDim`.
+    override package func updateLayer() {
+        super.updateLayer()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
         }
     }
 }

@@ -4,6 +4,7 @@ internal import FabricCore
 internal import FabricNotify
 internal import FabricPlatform
 internal import FabricRuntime
+internal import FabricSearch
 internal import FabricStore
 internal import os
 
@@ -50,7 +51,8 @@ package enum AgentRole {
         TestCrashFile.installInTestsChannel()
         let options: AgentLaunchOptions
         do {
-            options = try AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
+            options = try AgentLaunchOptions.read(
+                bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system, searchPreference: SearchEngineChoice.preference(in: .standard))
         } catch {
             SuiteIsolation.refuse(error)
         }
@@ -110,9 +112,32 @@ enum AgentMain {
     ///
     /// The standing signals are subscribed right after composition (`StandingSignals`), before `AgentTasks.run` starts
     /// the lifecycle and so before its first read of the standing (backbone 2.5, CR-W13-146 item 4).
+    ///
+    /// `agent.lock` is taken first: a second instance (launchd starting the new build while the old agent still finishes
+    /// during a re-registration) writes nothing and listens to nothing. Composing deletes the activation requests and
+    /// the role's tasks start the relay and the agent-access listener, so a second instance that did those before the
+    /// lifecycle's own lock step could delete the pending activations of the instance that runs, and a notification
+    /// click would open Fabric without its conversation (U-C-6).
     @MainActor
     static func run(system: AgentSystem, events: AgentEventFeed) async -> Int32 {
         let options = system.options
+        let lock: AgentRoleLock
+        do {
+            lock = AgentRoleLock(paths: try options.paths())
+        } catch {
+            Log.launch.fault("the headless role found no data root: \(cases: error)")
+            return EX_CONFIG
+        }
+        switch await lock.take() {
+        case .acquired:
+            break
+        case .heldByAnotherInstance:
+            Log.launch.notice("another agent instance holds agent.lock; this instance exits before it opens anything")
+            return EXIT_SUCCESS
+        case .failed(let failure):
+            Log.launch.fault("agent.lock could not be taken: \(cases: failure)")
+            return EXIT_SUCCESS
+        }
         let process: AgentProcess
         let runtimes: AgentRuntimes
         do {
@@ -127,7 +152,7 @@ enum AgentMain {
         let router = NotificationResponseRouter(
             routing: .headless(relay), resolver: StoreDestinationResolver(readers: runtimes.accounts), submitters: runtimes.accounts)
         await system.responses.install(NotificationResponseDelegate(router: router))
-        let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
+        let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes, lock: lock))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
         var companions = companions(process: process, system: system, relay: relay, events: events)
         if let access {

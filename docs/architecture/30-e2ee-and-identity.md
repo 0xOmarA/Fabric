@@ -734,7 +734,8 @@ CREATE TABLE incoming_request (          -- m.room_key_request and m.secret.requ
   request_id     TEXT    NOT NULL,
   kind           INTEGER NOT NULL,       -- IncomingRequestKind: 1 roomKey, 2 secret
   subject        BLOB    NOT NULL,       -- session ID or secret name
-  state          INTEGER NOT NULL,       -- IncomingState: 1 open, 2 answered, 3 refused, 4 cancelled
+  state          INTEGER NOT NULL,       -- IncomingState: 1 open, 2 answered, 3 refused, 4 cancelled, 5 answering, 6 undelivered
+  answer_batch   BLOB,                   -- the to-device intent carrying the answer while answering (version 16)
   PRIMARY KEY (requester, request_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -762,7 +763,7 @@ CREATE TABLE verification_flow (
 CREATE TABLE backup_state (
   id             INTEGER PRIMARY KEY CHECK (id = 1),
   version        TEXT,                   -- current server version as last read; NULL when the server has none
-  read_state     INTEGER NOT NULL,       -- BackupReadState: 1 neverRead, 2 known, 3 confirmedAbsent
+  read_state     INTEGER NOT NULL,       -- BackupReadState: 1 neverRead, 2 known, 3 confirmedAbsent, 4 unusable (v15)
   auth_data      BLOB,                   -- raw auth_data of `version`
   trust          INTEGER NOT NULL,       -- BackupTrust code (1.27)
   generation     INTEGER NOT NULL,       -- BackupGeneration: +1 whenever the version we upload to changes (O(1) reset)
@@ -822,9 +823,10 @@ CREATE TABLE identity_operation (        -- journal (1.28)
 CREATE TABLE pending_bundle (            -- history sharing receive side (1.30)
   room_nid       INTEGER NOT NULL,
   inviter_nid    INTEGER NOT NULL,
-  file           BLOB    NOT NULL,       -- EncryptedFile raw bytes
+  file           BLOB    NOT NULL,       -- EncryptedFile bytes as file_form says
   received_at    INTEGER NOT NULL,       -- ServerInstant ms
   state          INTEGER NOT NULL,       -- BundleState: 1 stored, 2 importing, 3 imported, 4 expired
+  file_form      INTEGER NOT NULL DEFAULT 1, -- 1 clear (written before e2ee 15), 2 sealed for its row, 3 discarded (empty)
   PRIMARY KEY (room_nid, inviter_nid)
 ) STRICT, WITHOUT ROWID;
 
@@ -876,7 +878,15 @@ CREATE TABLE pending_server_logout (     -- server logout after the local wipe (
   homeserver     TEXT    NOT NULL,
   auth_api       INTEGER NOT NULL,
   attempts       INTEGER NOT NULL,
-  last_failure   TEXT                    -- FailureClass case name
+  last_failure   TEXT,                   -- FailureClass case name
+  begun_at       INTEGER                 -- Mac clock ms of the sign-out (registry v4); NULL in a row an older build
+                                         --   wrote, set at its first failed attempt, from which its 30 days count
+) STRICT;
+
+CREATE TABLE server_logout_notice (      -- what Settings says about a server sign-out until dismissed (1.11, v4)
+  account_key    TEXT    PRIMARY KEY,
+  user_id        TEXT    NOT NULL,
+  kind           INTEGER NOT NULL        -- SignOutNoticeKind: 1 gave up, 2 could not try, 3 not from this Mac
 ) STRICT;
 
 CREATE TABLE pending_guest_leave (       -- a removed guest's rooms to leave after the local wipe (1.11, 1.36);
@@ -1807,10 +1817,10 @@ Confirmation constructs `DestructiveConsent`; dismissal changes nothing.
 
 | Step | Effect | Idempotence | Executor |
 |------|--------|-------------|----------|
-| `stoppingOwners` | Registry CAS. Every process whose coordinator owns the account yields it with `YieldReason.loggingOut` on the `accountsChanged` that carries the new stage: `/sync` work is cancelled at once (a logging-out account finishes no response), the reconciler's last pass is skipped, `CustodyMirror` finishes its in-flight write, the writer closes and `owner.lock` is released; the stage re-check under the lock keeps every process from owning it again (PN 1.3.2). Nothing about notifications happens here. | Re-entering re-posts the signal. | app |
+| `stoppingOwners` | Registry CAS. Every process whose coordinator owns the account yields it with `YieldReason.loggingOut` on the `accountsChanged` that carries the new stage: `/sync` work is cancelled at once (a logging-out account finishes no response), the reconciler's last pass is skipped, but the owner waits, within the last pass's 1 s bound, until the center lists its adds (`PresentationReconciler.awaitListingBeforeWipe()`: macOS lists an add some time after it completes, and the wipe that follows lists the delivered notifications, N-4), `CustodyMirror` finishes its in-flight write, the writer closes and `owner.lock` is released; the stage re-check under the lock keeps every process from owning it again (PN 1.3.2). Nothing about notifications happens here. | Re-entering re-posts the signal. | app |
 | `savingServerLogout` | Reads credentials and writes Keychain item `<bundle id>.logout` (`auth_api`, homeserver, access token, refresh token of a legacy or OAuth session, revocation endpoint); `pending_server_logout` row. | Item add-or-replace for this account only. | app or agent |
-| `wipingLocal` | Obtains the account's exclusive lease from its own process's `OwnershipCoordinator` (`acquireForWipe`, PN 1.3.2), never by opening `owner.lock` a second time (a second open in the same process conflicts with its own descriptor, backbone F1): if this process still owns the account (the `stoppingOwners` signal not yet handled), the coordinator yields it as above and hands the held lock to the wipe; otherwise it takes the lock, first asking any other holder to yield (`YieldReason.loggingOut`, backbone 3.3). Holding it proves that no owner, and so no reconciler, of the account exists in any process (attack R2-INTEGRITY-13). Under that lease, in this order: PN's `NotificationWipe.removeDelivered(account:)`, reached through EI's `NotificationWiping` protocol, removes every delivered notification with the account's identifier prefix (no ledger write: the store is deleted next, and no process can add a notification for the account after the removal, attack R3-NOTIFICATIONS-10); then it deletes `accounts/<AccountKey>/` (store, inbox, staging), `~/Library/Caches/Fabric/<AccountKey>/` (moved first to `~/Library/Caches/Fabric/.wipe-<AccountKey>` in one rename, so a media fetch still running in a window cannot make a folder in it again; only an acquisition makes that directory, BB 3.1, CR-W13-116), the sealing-key item. The `DestructiveConsent` these calls require is rebuilt by `RegistryJournalRunner` from the persisted `loggingOut` stage, which only the confirmation dialog can enter (the runner's file is on the consent allowlist). | The removal and each deletion tolerate "already gone", so a kill anywhere repeats them; a Keychain deletion the agent cannot perform (`unavailable`, `-25244`) leaves the sub-step for the app. When both processes run the step, the one that comes second finds the directory gone, either before it asks for the lease or from the lease itself (`WipeLeaseFailure.alreadyWiped`: the directory left while it waited for the first one's lock, and taking `owner.lock` never creates the directory, backbone 3.2), and goes on without a lease: no owner can exist once the directory is gone (CR-W13-71). | app or agent |
-| `serverLogout` | `POST /logout` (legacy) or token revocation (OAuth: RFC 7009 at the persisted revocation endpoint, the access token and then the refresh token, with the client ID; `POST /logout` only when the metadata declared no revocation endpoint) using the pending item (`ServerLogoutRequest`). On 2xx, or `401 M_UNKNOWN_TOKEN` without `soft_logout` (the token is unknown: the device is gone), delete the item and the registry rows. `401 M_UNKNOWN_TOKEN` with `soft_logout: true` says the access token is merely invalid (it expired while the Mac was offline, or the server soft-logged-out the session) and the device is still listed (S2): a legacy session is renewed with the item's refresh token (`POST /refresh`, anonymous), the renewed pair replaces the item, and the logout is sent again at once. A refusal of the logout or of the renewal, any other 401, and an expired token with nothing to renew it (no refresh token, or an OAuth session without a revocation endpoint) leave the session listed: the attempt stays open and is made again at the `mustSucceed` pace, counted in the `pending_server_logout` row across relaunches, so the session ends when it is removed from another device (the next logout then meets an unknown token). Transient failures wait out the central retry policy. The first failed attempt posts `accountsChanged`, and while an owed row has failed attempts Settings' pane list says under the account rows: "This Mac is signed out, but the server still lists its session. Fabric keeps trying. You can also remove it from Sessions on another device." | A repeated logout of a dead token returns `401 M_UNKNOWN_TOKEN`, which completes the step. A revocation endpoint answers 200 for a dead token (RFC 7009 2.2), so its 401 is `invalid_client` and counts as a refusal, not as an ended session. | app or agent, `RegistryJournalRunner` |
+| `wipingLocal` | Obtains the account's exclusive lease from its own process's `OwnershipCoordinator` (`acquireForWipe`, PN 1.3.2), never by opening `owner.lock` a second time (a second open in the same process conflicts with its own descriptor, backbone F1): if this process still owns the account (the `stoppingOwners` signal not yet handled), the coordinator yields it as above and hands the held lock to the wipe; otherwise it takes the lock, first asking any other holder to yield (`YieldReason.loggingOut`, backbone 3.3). Holding it proves that no owner, and so no reconciler, of the account exists in any process (attack R2-INTEGRITY-13). Under that lease, in this order: PN's `NotificationWipe.removeDelivered(account:)`, reached through EI's `NotificationWiping` protocol, removes every delivered notification with the account's identifier prefix (no ledger write: the store is deleted next, and no process can add a notification for the account after the removal, attack R3-NOTIFICATIONS-10), and lists again 1 s and 5 s later in the background of the wiping process to remove what macOS listed after the owner's wait (N-4; the next start's prefix sweep remains the last net); then it deletes `accounts/<AccountKey>/` (store, inbox, staging), `~/Library/Caches/Fabric/<AccountKey>/` (moved first to `~/Library/Caches/Fabric/.wipe-<AccountKey>` in one rename, so a media fetch still running in a window cannot make a folder in it again; only an acquisition makes that directory, BB 3.1, CR-W13-116), the sealing-key item. The `DestructiveConsent` these calls require is rebuilt by `RegistryJournalRunner` from the persisted `loggingOut` stage, which only the confirmation dialog can enter (the runner's file is on the consent allowlist). | The removal and each deletion tolerate "already gone", so a kill anywhere repeats them; a Keychain deletion the agent cannot perform (`unavailable`, `-25244`) leaves the sub-step for the app. When both processes run the step, the one that comes second finds the directory gone, either before it asks for the lease or from the lease itself (`WipeLeaseFailure.alreadyWiped`: the directory left while it waited for the first one's lock, and taking `owner.lock` never creates the directory, backbone 3.2), and goes on without a lease: no owner can exist once the directory is gone (CR-W13-71). | app or agent |
+| `serverLogout` | `POST /logout` (legacy) or token revocation (OAuth: RFC 7009 at the persisted revocation endpoint, the access token and then the refresh token, with the client ID; `POST /logout` only when the metadata declared no revocation endpoint) using the pending item (`ServerLogoutRequest`). On 2xx, or `401 M_UNKNOWN_TOKEN` without `soft_logout` (the token is unknown: the device is gone), delete the item and the registry rows. `401 M_UNKNOWN_TOKEN` with `soft_logout: true` says the access token is merely invalid (it expired while the Mac was offline, or the server soft-logged-out the session) and the device is still listed (S2): a legacy session is renewed with the item's refresh token (`POST /refresh`, anonymous), the renewed pair replaces the item, and the logout is sent again at once. A refusal of the logout or of the renewal, any other 401, and an expired token of a legacy session with no refresh token leave the session listed: the attempt stays open and is made again, counted in the `pending_server_logout` row across relaunches, so the session ends when it is removed from another device (the next logout then meets an unknown token). Transient failures wait out the central retry policy. The pauses grow at the `mustSucceed` pace (to five minutes) on the sign-out's first day and at the `maintenance` pace (to an hour) after it. Thirty days after the sign-out (`begun_at`), or at once when the person presses Stop Trying, the attempt stops: the pending-logout item (the kept tokens) is deleted and the rows are removed with a `server_logout_notice` row in the same transaction. An OAuth session whose metadata named no revocation endpoint and whose token expired cannot be renewed or ended from this Mac: it stops at once with its own notice. The first failed attempt posts `accountsChanged`, and while an owed row has failed attempts Settings' pane list says under the account rows: "This Mac is signed out, but the server still lists its session. Fabric keeps trying. You can also remove it from Sessions on another device." with Stop Trying; a stopped attempt, and a `savingServerLogout` that could not read the credentials (the sealing key missing, the row unreadable or never written), say "Fabric could not end this Mac's session at the server. Remove it from Sessions on another device." and the OAuth case "This Mac's session can't be ended from this Mac. Remove it from Sessions on another device.", each with Dismiss, which deletes its notice row. Settings opens with no account signed in too, so the notice stays reachable after the last sign-out. | A repeated logout of a dead token returns `401 M_UNKNOWN_TOKEN`, which completes the step. A revocation endpoint answers 200 for a dead token (RFC 7009 2.2), so its 401 is `invalid_client` and counts as a refusal, not as an ended session. | app or agent, `RegistryJournalRunner` |
 
 Ownership for sync never starts on an account that is logging out: the
 coordinator re-reads the registry stage after it holds `owner.lock` and before
@@ -2323,7 +2333,12 @@ the old state; re-delivery of committed to-device events is filtered by
 One function decides whether an outgoing room event is encrypted, for every
 content type and sender path: text, media, reactions, edits, replies, call
 signalling, verification (Law 18, C94). DC's room-send intent kind calls it;
-nothing else can produce `m.room.encrypted` or decide plaintext.
+nothing else can produce `m.room.encrypted` or decide plaintext. Two events
+leave in clear by name (`serverReadable`): `m.room.redaction`, which servers
+must read, and a reaction in its bare form (its content exactly the
+annotation relation) where a message would be encrypted, DC 9.4's first
+named exception (the owner's report R19); the last check before the bytes
+leave reads the same form (`EncryptionDecision.goesInClear`).
 
 ```swift
 /// What may happen to one outgoing room event.
@@ -2472,28 +2487,15 @@ package enum PolicyBlock: Sendable, Equatable {
 }
 ```
 
-The account default is the spec's (`SharingPolicy.accountDefault`, owner
-decision 15; spec lines 54 to 62): only devices their owner cross-signed
-receive keys, and every other device, including every device of a user who
-publishes no cross-signing identity, gets an `m.unverified` withheld notice,
-which also blocks device injection by a server (C64). The policy is an
-account setting with a per-room override, stored in `sharing_policy_account`
-and `sharing_policy_room` (1.5; a code Fabric cannot read is `corruptRow`,
-never a looser policy). `StoredSharingPolicy`, the source the account runtime
-composes (`OwnerAssembly.sharingPolicy`), reads the room's override, else the
-account's choice, else the default, in the transaction that plans each share;
-`EncryptionContext` takes its source with no default, so no production path
-can leave the setting out. The user may loosen the policy to
-`crossSignedOrIdentityless` (Fabric then also talks to clients without
-cross-signing, such as nio, N1), open it to `allDevices` (every device of
-every member, whether or not its owner verified it: no `m.unverified` notice
-goes out, a changed identity still blocks a send, C69, and the composer's row
-and a sent message's menu say nothing of unverified devices in a conversation
-where it is in force, since they read the messages) or tighten it to `verifiedUsersOnly`, in
-Settings or for one conversation (DESIGN 3.13, 3.24.6), through the command
-`setSharingPolicy` (`SharingPolicyCommand`, kind `e2ee.sharingPolicy`:
-`.account(policy)`, `.roomOverride(room, policy)`, `.clearRoomOverride(room)`),
-whose handler only writes the setting in the import transaction. The views
+The account default is `allDevices` (owner decision of 2026-11-19).
+Every eligible device of a room recipient gets the key, including devices
+that are unsigned by their owner's identity. Settings and room overrides
+can explicitly choose `crossSignedOnly`, `crossSignedOrIdentityless` or
+`verifiedUsersOnly`. `StoredSharingPolicy` reads the room override, then the
+account choice, then the default, in the share transaction. A verified
+identity change pauses the send while the user reviews it. The setting
+is written by `SharingPolicyCommand`.
+The views
 follow it through `SharingPolicyModel`. A policy change re-evaluates every
 active outbound session at its room's next `prepareShares`, which plans
 under the new policy: a device that may hold the key and no longer qualifies
@@ -2568,7 +2570,10 @@ place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
 unparks it. The transaction that settles the pin does the unparking:
 `PinCommandHandler` (`e2ee.pin`, `acknowledgeChange`) after
-`IdentityPins.acknowledge`, and `VerificationService`'s `verifyPeerMaster`
+`IdentityPins.acknowledge` (the command names the master key the held message's
+row read, `HeldPerson.master`, and a pin whose key changed again since is left
+changed and the send held: the user accepts the key they were shown, never a
+newer one, `BlockedSendReleaseTests`, the audit's C-10), and `VerificationService`'s `verifyPeerMaster`
 effect after `IdentityPins.markVerified`, each call
 `BlockedSendRelease.release(in:)`, which reopens (`IntentControl.reopen`) every
 intent parked `blockedByPolicy` on a room or call lane whose room's recipients
@@ -2863,6 +2868,22 @@ Merge rules, applied by the single upsert used by every path:
   (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).
+- History fetched for search (`HistoryKeyRequests`, `e2ee.historyKeyRequests`):
+  a message of a page committed with origin `pagination(_, .searchBackfill)`
+  does not ask at once. Where the usual path would ask (the backup's on-demand
+  fetch would start, or a request would open), its session is queued as a
+  `job_mark` of `e2ee.historyKeyRequests` at minus the message's time, and the
+  message's undecryptable reason is recorded as usual. `KeyRequestStore.asking`
+  reads a queued session as asked for, so the row says "Waiting for this
+  message…" (DESIGN 3.8.3), never "Unable to decrypt" while the request only
+  waits its turn. The job takes at most ten sessions a minute (this process's
+  count, from its clock), newest first, and decrypts each session's waiting
+  messages again in its own transaction, where the usual path asks; from then on
+  the message waits through its first request's answer window and then says why,
+  and the later asks follow `KeyRequestRetries` below. With no mark, or the
+  minute's ten spent, it is drained and holds no timer; the next commit wakes it.
+  A page the person scrolls to, a permalink, a thread or a notification gap fill
+  asks at once as before.
 - Asking again (`KeyRequestRetries`, the owner's timer of every member account,
   pace `KeyRequestPace`): a request that went unanswered (`sent`), could not be
   sent (`cancelled`), or whose intent ended before it went out (`pending` with no
@@ -2884,7 +2905,15 @@ Merge rules, applied by the single upsert used by every path:
   trusts (`OwnTrustedDevices`, 1.23) gets `m.forwarded_room_key` exported at our
   first index (with the `withheld` object when the key had been withheld);
   an unverified own device gets `m.room_key.withheld` with `m.unauthorised`;
-  other users get nothing.
+  other users get nothing. A forward or a secret sent over Olm counts as
+  given only once it left: the request is `answering` with the to-device
+  intent that carries it, the send marks it `answered`, and one whose intent
+  ended without it leaving (no Olm session to the requester, the requester
+  no longer trusted when it was to leave, the intent failed) is marked
+  `undelivered` by the next pass of `e2ee.answerRequests`; the same request
+  delivered again opens again. A cancellation that arrives while a request is
+  answering closes it, and the send then carries nothing
+  (`AnswerDeliveryTests`; the audit's S-5).
 - Accepting forwards: only for an outstanding request, only from an own
   device this Mac trusts, only over an authenticated Olm channel (1.16).
 - A guest account (1.36) neither sends nor answers key requests. It has one
@@ -3150,22 +3179,12 @@ After the MACs (or the QR check) pass:
    a member device before it holds the key) marks the pin `verified` without
    a signature, and `heldVerificationsSigned` signs it once the device holds
    the key (1.12).
-2. Self-verification of this new device: `secret_request` rows are upserted
-   by secret name (`m.cross_signing.master`, `.self_signing`,
-   `.user_signing`, `m.megolm_backup.v1`) and sent to the verified device.
-   The backup key is asked for whenever a backup may exist: when the store
-   read a version (the flow waits for it), and while it has not read one
-   yet (asked for but not waited for, so a server without backup never ends
-   the flow `verifiedWithoutSecrets`; the answer is held until the read
-   judges it, 1.27, CR-W8-14). A store that read that the server has no
-   backup does not ask for it. A persisting failure of one request can never roll back the verification
-   result, because the request and the flow are separate rows written in
-   separate statements (matrix-rust-sdk#6518). Received secrets are accepted
-   only from that device over Olm, validated (a cross-signing private key
-   must derive the published public key; the backup key must derive the
-   current `auth_data.public_key`), stored in `private_key`, and then this
-   device signs itself with the self-signing key (read back). A valid backup
-   key starts the restore job (1.27).
+2. Self-verification of this new device requests the three cross-signing
+   keys from the verifier. Each `secret_request` is upserted by secret name.
+   Replies must answer a live request over Olm and derive the published
+   public key for their role. The Mac stores the key in `private_key` and
+   signs itself with the self-signing key. The signature is read back.
+   Backup key acquisition runs independently (1.27).
 3. `done(.verified)` only when steps 1 and 2 are confirmed; otherwise
    `done(.verifiedWithoutSecrets(missing:))` after the timeout.
 
@@ -3329,7 +3348,17 @@ version that holds every key, so its old value leaves secret storage only after
 a new version holds everything the old one did (1.27, 1.28). Every writer of the
 held secrets (`setupRecovery`, both `changeRecoveryKey`s, `resetIdentity` step 12)
 first reads `m.megolm_backup.v1`, then the backup version, and writes the held
-backup key only when it derives that version's public key. With a version it
+backup key only when it derives that version's public key. Every patch of
+`m.megolm_backup.v1` it then plans expects the entries that read found (and,
+under the target, its own copies): another device that reset the backup and
+wrote its key since fails the patch's precondition, and the operation reads and
+decides again (`PreconditionPolicy.recheck`, at most five rounds, then
+`concurrentEditing`), so that key is never overwritten or removed; a second
+decision that no longer carries the key removes the copy the operation wrote
+under the target, and the old key's copy stays. Account data has no
+compare-and-set on the server, so a write landing between a patch's own read and
+its write is still not seen (`BackupKeyRaceTests`, `SecretPatchExpectationTests`;
+the audit's S-3). With a version it
 does not open, `m.megolm_backup.v1` is left as it is, so a device still holding a
 replaced version's key never overwrites, or by `changeRecoveryKey`'s removal of
 O's copies removes, the copy that opens the current version (tuwunel test with
@@ -3372,11 +3401,12 @@ package enum BackupTrust: Sendable, Equatable {
 
 | Operation | Mechanism |
 |-----------|-----------|
-| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes (`BackupPreferences`, called by the account-data step, CR-W8-14). A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). `adoptIdentity` never decides from a store that has not read a version: its unlock check reads `GET /room_keys/version` with the secrets, before the own keys, and records the answer in its decision transaction: when the backup key in secret storage under the entered key derives the version's public key, the key is held, the version is recorded as the one uploads go to (`keyMatchesTrustedKey`) and its restore starts; otherwise the read is recorded with the trust evaluated then (CR-W8-14). A new device verified before its acquisition read answered asks the verified device for `m.megolm_backup.v1` with the cross-signing keys without waiting for it (1.24 step 2). Its answer (`m.secret.send`) cannot be checked yet and the sender will not send it again, so it is held (source `secretShare`) until the read judges it: a key that derives the version's public key makes it `keyMatchesTrustedKey`; one that does not opens nothing and the verdict reports the mismatch (1.26). Once a version is known or known absent, a shared key is checked at once (CR-W8-14). |
+| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes (`BackupPreferences`, called by the account-data step, CR-W8-14); a differing value from a sync request issued before this process confirmed the user's own toggle is not applied, since it may be the document as it was before that write (`BackupToggleConfirmations`, kept in memory: a relaunch or a change of owner ends every such request; the audit's S-6). A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). A version whose `auth_data` does not decode (no `public_key`, which only an off-spec server sends) is recorded as `unusable` with its version, never as no backup: nothing uploads to it or restores from it, no held copy is dropped, and the configuration verdict reads it as `backupUntrusted`, whose repair offers Reset Key Backup (store version 15, the audit's Y-1). `adoptIdentity` never decides from a store that has not read a version: its unlock check reads `GET /room_keys/version` with the secrets, before the own keys, and records the answer in its decision transaction: when the backup key in secret storage under the entered key derives the version's public key, the key is held, the version is recorded as the one uploads go to (`keyMatchesTrustedKey`) and its restore starts; otherwise the read is recorded with the trust evaluated then (CR-W8-14). |
+| Acquiring the backup key from own devices | After the acquisition version read, a verified Mac missing the current backup key asks only its other verified devices for `m.megolm_backup.v1`. Each lease tries one device at a time with at most three requests per device and version and reply windows of 5, 15 and 45 seconds. A newly trusted device becomes eligible, and a new backup generation starts a fresh pass. Replies must arrive over Olm from the currently trusted device addressed by the outstanding request. The request ID is scoped to the version, public key and generation. A fresh server version read must confirm that version and key before adoption, which starts the existing restore. Entering the recovery key remains available while the Mac lacks the backed-up key. |
 | What needs upload | `inbound_megolm.backed_up_gen IS NULL OR backed_up_gen < generation` (index `inbound_megolm_by_backup`). A version change is the O(1) `generation + 1`; there is no per-session flag to rewrite (C72, element-web#26892). Every stored session is eligible, whatever path delivered it, including sessions received by the agent (backup report mode 7). |
 | Upload | Deferred job `e2ee.backupUpload` (`anyOwner`, profile `maintenance`, triggered by newly stored sessions and version changes, never by a timer): take up to 100 eligible sessions from a reader snapshot, encrypt `session_data` in a `@concurrent` function, `PUT /room_keys/keys?version=v` (with `first_message_index`, `forwarded_count`, `is_verified` true only for direct sessions from devices of verified users), then one chunk transaction for those 100 sessions (a count; its 10 ms is a reported target, 1.33) sets `backed_up_gen = generation` for the sessions whose `row_version` did not change. Logs carry counts only. The job yields to sync and sends (backbone 6.6). |
 | Upload rejected with `M_WRONG_ROOM_KEYS_VERSION`, or with `404 M_NOT_FOUND` (the version was deleted: another client's reset, Turn Off Key Storage or Delete Backup) | Re-read the version; uploads pause until trust is evaluated for the new version (stored trust `notApplicable`, which the upload wait of `resetBackup` reads as the version to read again). `M_NOT_FOUND` is never retried as a failure: the version is gone, and nothing else would ask for the read before the next relaunch. Fabric never creates a version in response (C73). |
-| Full restore | Deferred job `e2ee.backupRestore` (`appOnly`, profile `maintenance`), started by every path that yields a trusted backup key (recovery key, secret storage unlock, secret sharing after verification, the backup key itself typed where the recovery key goes: `EnteredBackupKey` adopts it with source `userEntry` when it derives the current version's public key, restarts that version's restore, and never writes it to secret storage, CR-W8-15): `restore_progress` rows for every room the store knows, newest activity first (a store that knows no room plans no seed and the job is drained until the first room is stored, since a seed of no room would leave the version unseeded and be planned again on every pass, CR-W13-157); per room `GET /room_keys/keys/{roomId}`; each session decrypted and validated independently with a per-session outcome (`imported`, `skippedWorseCopy`, `failed(BackupImportFailure)`) and merged through 1.21; counts per reason persisted and shown; a copy whose owner `SessionAttribution` cannot name (its creating device is one the store does not list: never queried, or signed out before this Mac signed in) is held as the server answered it, still encrypted to the backup key (`backup_held_copy`, one row per session and version), and when the first message of its session arrives, in any order relative to the restore and with the server out of reach, `DecryptionService` decrypts the copy with the held backup key, binds it to that message's sender and merges it with provenance `backup(version)`, so a later message of the session from anyone else is refused (`senderMismatch`); a copy that names no signing key is counted and not stored, as nothing could bind it, and one whose signing key is not an Ed25519 key is refused as `invalidClaimedKey`; a held copy opens only with its own version's key and binds only while that version is current, so when the store records another current version, or that none exists, the copies held from every other version are dropped (`HeldBackupCopies.keepOnly`): they are at most one per session of the current version, the server's own backup, about 1.35 KB each on disk (13.5 MB for 10,000 sessions, measured); a store of `e2ee` version 3 or older restores every room again after its upgrade to version 4, from the key it holds, because its restore dropped the copies it could not attribute; a killed restore resumes at the first room not `done` (backup report mode 4). |
+| Full restore | Deferred job `e2ee.backupRestore` (`appOnly`, profile `maintenance`), started by every path that yields a trusted backup key (recovery key, secret storage unlock, secret sharing after verification, the backup key itself typed where the recovery key goes: `EnteredBackupKey` adopts it with source `userEntry` when it derives the current version's public key, restarts that version's restore, and never writes it to secret storage, CR-W8-15): `restore_progress` rows for every room the store knows, newest activity first (a store that knows no room plans no seed and the job is drained until the first room is stored, since a seed of no room would leave the version unseeded and be planned again on every pass, CR-W13-157); per room `GET /room_keys/keys/{roomId}` (a room the server answers `M_FORBIDDEN` is failed; any other refusal fails the chunk and the room is fetched again after the drain's pause, `BackupRestoreRefusalTests`, the audit's C-7); each session decrypted and validated independently with a per-session outcome (`imported`, `skippedWorseCopy`, `failed(BackupImportFailure)`) and merged through 1.21; counts per reason persisted and shown; a copy whose owner `SessionAttribution` cannot name (its creating device is one the store does not list: never queried, or signed out before this Mac signed in) is held as the server answered it, still encrypted to the backup key (`backup_held_copy`, one row per session and version), and when the first message of its session arrives, in any order relative to the restore and with the server out of reach, `DecryptionService` decrypts the copy with the held backup key, binds it to that message's sender and merges it with provenance `backup(version)`, so a later message of the session from anyone else is refused (`senderMismatch`); a copy that names no signing key is counted and not stored, as nothing could bind it, and one whose signing key is not an Ed25519 key is refused as `invalidClaimedKey`; a held copy opens only with its own version's key and binds only while that version is current, so when the store records another current version, or that none exists, the copies held from every other version are dropped (`HeldBackupCopies.keepOnly`): they are at most one per session of the current version, the server's own backup, about 1.35 KB each on disk (13.5 MB for 10,000 sessions, measured); a store of `e2ee` version 3 or older restores every room again after its upgrade to version 4, from the key it holds, because its restore dropped the copies it could not attribute; a killed restore resumes at the first room not `done` (backup report mode 4); when a room is done, or an on-demand fetch finds no copy of a session, the events still awaiting the backup are classified again a hundred per transaction, and more are left as a follow-up (a `job_mark` of this job naming the room or the session, its priority the last event taken) that the job's next chunk takes before anything else, forward from that event only, so every such event stops saying "Restoring from backup" and none is taken twice while its own fetch is out (`BackupReclassification`, `BackupReclassificationFollowUpTests`; the audit's B-5). |
 | On-demand fetch | `e2ee.backupFetch(session)` (`anyOwner`, profile `userVisible`), started once per session and backup version (`backup_fetch_asked`) by the process that records a message undecryptable for a reason the backup can answer (`keyNotYetReceived`, `sentBeforeThisDevice`, `ratchetedPastIndex`) while it holds a key that opens the current version, backup is not turned off and the fetch's kind is registered there; so a key added to the backup after the restore is fetched for its message, and the agent can show a notification's content: `GET /room_keys/keys/{roomId}/{sessionId}`. It preempts the restore job, including when the held copy is ratcheted past the needed index (matrix-rust-sdk#3446). A fetch that found no key is not final: the device that sent the message often backs its key up seconds after it sends, so the first fetch can run before the key is there (the lead's loaded run of 2026-11-15). The owner's retry timer (`BackupFetchRetries`, member owners, both roles, run for the lease) asks again for every session with a `backup_fetch_asked` row for the current version whose messages still wait for a reason the backup can answer, at the pace `BackupFetchPace` sets: 1 minute, then 5 minutes, then 30 minutes after each ask, then not again in that lease; a session already waiting when a lease starts (each launch, and the agent taking the account over) is asked once at the start and then follows the same steps; and every waiting session is asked at once when a version read answers the same version with another `etag` or `count` than the read before it (`backup_keys_mark`, written by `e2ee.readBackupVersion`). No read is added for this: the version is read only for its own reasons (each acquisition, an `m.key_backup` change, `M_WRONG_ROOM_KEYS_VERSION`), and this Mac's own uploads also move the etag, so such a read may ask once more than needed. However many sessions are due, at most 20 are asked in any 60 seconds across the account, the focused room's messages first; later messages of a session never start another fetch. A copy the backup holds but that fails to decrypt or verify leaves its messages showing `backupCopyUnusable`, which the timer never asks again. The timer keeps its pace in memory, so the steps restart with each lease; with 1,000 sessions waiting a launch asks them over 50 minutes. |
 | Import strictness | Lenient for `sender_claimed_keys` (optional) and a string-encoded forwarding chain; strict for MAC, padding and key lengths exactly as vodozemac `PkDecryption` decides (element-meta#2338). A failed session is surfaced on its events as `backupCopyUnusable`. |
 | Creating a version | Only inside `setupRecovery`, `enableBackup` or `resetBackup` identity operations started by the user, never from login or verification (element-web#26814). The operation reads the current version, posts the new one with `auth_data` signed by the master key and this device, reads the current version again, and if a concurrent device's version won it deletes its own still-empty version and adopts the winner (needs that version's key from secret storage). The winner stores its key in `m.megolm_backup.v1` only after its own read-back, so the loser may read the document before the key is there: a read that finds no copy under the entered default key that derives the winner's public key pauses and reads again (`WinnerKeyWait`: up to 2 s a pause, ended early when sync stores a changed `m.megolm_backup.v1` and never by a commit that leaves it as it was, such as other account data or the same content stored again, 15 reads in all, the count kept in the payload so a restart does not reset it), and only after the last read does the operation end `backupKeyUnavailable`. A version found before the create (another device's create landed first) is adopted the same way: nothing is created, so there is no read-back after a create, and its key is read and awaited as a winner's is. A version that won its read-back can still lose late: a device that read no version before ours existed creates a later one, which becomes current. So the winner reads the current version again before it adopts its own (another version current: it deletes its own and yields to that one as a loser does, writing no key), and once more after its key write, together with `m.megolm_backup.v1`: another version current means it lost late and yields the same way; its own version current but the copy under the default key not opening it (a late loser wrote its key over ours) means the key is stored again, at most five rounds, then `concurrentEditing`. A late loser whose key write lands after the winner's last read leaves secret storage opening no current version; the window is the loser's two requests (fetch, put) between its read before adoption and its write, and the configuration verdict then reports `backupKeyMismatchesBackupVersion` with its repairs. Both devices thus end on the one version. Started without the default key (the security pane holds none after a relaunch), `enableBackup` cannot store the new key; no version existed before its create, so every copy in `m.megolm_backup.v1` opens no version (such as a deleted version's key that a client which deletes backups without clearing secret storage left behind), and the operation removes them all in its key step instead, its read-back removing again any copy written since, in the same rounds. The verdict is then `backupKeyMissingFromSecretStorage`, whose repair writes the held key once the user enters the recovery key; a stale copy left in place would read as `consistent` while a new device that enters the recovery key gets a key that opens nothing. Exactly one version remains (C73 test). |
@@ -3596,9 +3626,18 @@ the deferred job `e2ee.importBundle` (`appOnly`) downloads, verifies the
 hash, decrypts, and imports only R's sessions with provenance
 `historyBundle(inviter: U)`, merged through 1.21; messages decrypted with
 them show "keys shared by U". Otherwise the row waits for a later
-invite-and-join from U (the spec's DoS rule). A download failure because the
-media expired marks the row `expired` and the affected events keep their UTD
-reason (`sentBeforeJoin`).
+invite-and-join from U (the spec's DoS rule). The row's `EncryptedFile` holds
+the key that opens a file of room keys, so it is sealed for its row like every
+stored secret (`CryptoStateCodec`, A4), opened only for the import, and
+discarded in the transaction that marks the bundle `imported` or `expired`; a
+row an older build wrote clear is sealed by the owner's first transaction
+(`PendingBundleStore.sealClearFiles`). The download's ciphertext lives in a
+`staging/bundle-*` file only while the download runs, and a file a crash left
+is removed when the next download starts. A download failure because the
+media expired (404 `M_NOT_FOUND`) marks the row `expired` and the affected events
+keep their UTD reason (`sentBeforeJoin`); any other refusal of the download fails
+the chunk and leaves the row `importing`, and the drain tries again after its
+growing pause (`BundleDownloadRefusalTests`; the audit's C-6).
 
 DC forgets U once the join replaces the invite, so EI records each join DC
 reports (`HistoryBundles.joined`) for 24 hours itself: durable work marks of
@@ -3732,8 +3771,10 @@ Intent kinds (backbone 4.7), with profile, lane and verification:
 | `e2ee.readBackupVersion` | mustSucceed | independent | response |
 | `e2ee.backupFetch` | userVisible | independent | response |
 | `e2ee.shareHistory` | userVisible | independent | response |
-| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
+| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
 | `edge.profileEdit`, `edge.profilePhoto` | userVisible | `.serial(.profile)` (userInteractive) | response; the profile's own lane, so a profile edit never waits behind an identity operation that waits for the person or that the server keeps refusing (K11, 2026-11-18) |
+| `account.renameDevice` | userVisible | `.serial(.deviceRenames)` (userInteractive) | response; a lane of its own: no authentication and no identity, so never behind an identity operation |
+| `edge.adminModeration` | userVisible | `.serial(.administration)` (userInteractive) | response; a lane of its own, for the same reason |
 
 Only `.serial(.accountSecurity)` holds kinds with `userParking == .mayPark`;
 every lane that outbound crypto or the gate waits on is `automatic`, and lint
@@ -4864,7 +4905,7 @@ From PN:
 |---|------|-----|
 | P1 | The ownership coordinator runs `StoreCustody.check` before acquisition and `IdentityGate.onAcquire(bootSession:)` in the first fenced transaction; tears down EI owner components on yield and fence, after an in-flight refresh committed or 5 s (1.10) and after `CustodyMirror` finished its in-flight Keychain write (1.7); re-reads the registry stage under `owner.lock` and refuses accounts that are not `active` or `softLoggedOut`; yields an owned account at once when its stage becomes `loggingOut(_)` (cancel `/sync` work, no reconciler last pass, mirror finished, lock released); provides `acquireForWipe(account)` for the logout journal, which consumes the process's own lease when it still owns the account (1.11) | 1.7, 1.11 |
 | P2 | Health notices while the app is closed for `waitingForKey` (interaction required, denied, locked), `keyMissing`, `retired(reason)` and `softLoggedOut` | C2, C56 |
-| P3 | `NotificationWipe.removeDelivered(account:)`, conforming to EI's `NotificationWiping` protocol and called by `wipingLocal` under the wipe lease, removes every delivered notification with the account's prefix and writes nothing to the store; `RegistryJournalRunner` hosted in both app and agent runtimes | 1.11 |
+| P3 | `NotificationWipe.removeDelivered(account:)`, conforming to EI's `NotificationWiping` protocol and called by `wipingLocal` under the wipe lease, removes every delivered notification with the account's prefix, lists again 1 s and 5 s later for an add macOS listed late, and writes nothing to the store; `RegistryJournalRunner` hosted in both app and agent runtimes | 1.11 |
 | P4 | A notification for verification requests recorded by the agent; activating it opens the flow in the app after handover (designed: PN 1.7.3 `verificationRequest` alert, PN-S49) | 1.24 |
 | P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). In the unattended platform suite of wave 0 (PLAN W0.7), PN-P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` (headless-role permission and silent Keychain read of an item the UI role created, before and after a rebuild) re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
 | P6 | `SystemEvents` session-unlock and wake events delivered to `KeyCustodian` | 1.6 |

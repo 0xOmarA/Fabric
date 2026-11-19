@@ -1206,8 +1206,10 @@ package struct SettingsWindowParts {
     /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
     /// cannot be read now.
     package let accounts: () async -> AccountsReading
-    /// The users of the accounts signed out of this Mac whose session the server still lists (`AppProcess.unendedSessions`).
-    package var unendedSessions: () async -> [UserId] = { [] }
+    /// What Settings says about server sign-outs (`AppProcess.signOutNotices`).
+    package var signOutNotices: () async -> [SignOutNotice] = { [] }
+    /// A press on a sign-out notice's button (`WindowProcessParts.signOutNoticeAction`).
+    package var signOutNoticeAction: (AccountKey, SignOutNoticeKind) async -> Void = { _, _ in }
     /// Reads which message keys a sign-out would lose (`WindowProcessParts.signOutRisk`).
     package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Opens an account's session for its panes without showing it in the main window.
@@ -1221,8 +1223,8 @@ package struct SettingsWindowParts {
     /// Applies and keeps a change of the app-wide rows, from the values before it to the values after it: only the rows
     /// that changed are applied.
     package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
-    /// The media caches of the opened accounts.
-    package let mediaCaches: () -> [DiskMediaCache]
+    /// The media caches of every account signed in on this Mac, opened or not.
+    package let mediaCaches: () async -> [DiskMediaCache]
     /// The connected cameras.
     package let cameras: any CameraListing
     /// The capture permissions.
@@ -1234,7 +1236,7 @@ package struct SettingsWindowParts {
     /// The Settings window, which the panes' questions are asked on.
     package let settingsWindow: () -> NSWindow?
     /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
-    package var activityLinesOffered = false
+    package var activityLinesOffered = true
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.
@@ -1356,16 +1358,20 @@ enum SettingsDeparture {
 
 /// Clear Media Cache… once the person confirmed it (3.24.7): only that confirmation constructs the consent the deletion
 /// takes (ES 1.5.3, backbone 5.4).
-enum SettingsMediaCache {
-    /// Deletes every cached file of `caches`.
-    static func clear(_ caches: [DiskMediaCache]) async {
+package enum SettingsMediaCache {
+    /// Deletes every cached file of `caches`; whether every cache was cleared (a cache that could not be is logged and
+    /// the others are still cleared).
+    package static func clear(_ caches: [DiskMediaCache]) async -> Bool {
         let consent = DestructiveConsent(confirming: .mediaCache)
+        var cleared = true
         for cache in caches {
             do {
                 try await cache.clear(consent)
             } catch {
                 Log.media.error("a media cache could not be cleared: \(cases: error)")
+                cleared = false
             }
         }
+        return cleared
     }
 }
