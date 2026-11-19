@@ -15,10 +15,12 @@ package struct ServerSearchRequest: Sendable, Equatable {
     package static let contextBefore = 3
     /// Events of context requested after each result.
     package static let contextAfter = 3
-    /// The results asked of one page (the filter's `limit`): as many as fit, each with its full context, in one
-    /// transaction's inline indexing budget, so every event a page stores is indexed in the commit that stores it
-    /// (64 / 7 = 9 results).
-    package static let resultLimit = InlineIndexBudget.eventLimit / (1 + contextBefore + contextAfter)
+    /// The maximum number of results requested in one page (the filter's `limit`). The account runtime stores
+    /// them `resultsPerCommit` at a time, so every event a page stores is still indexed by the commit that stores it.
+    package static let resultLimit = 20
+    /// The results stored in one commit: as many as fit, each with its full context, in one transaction's inline
+    /// indexing budget (64 / 7 = 9 results).
+    package static let resultsPerCommit = InlineIndexBudget.eventLimit / (1 + contextBefore + contextAfter)
 
     /// The user's text, sent as `search_term`.
     package let term: UserText

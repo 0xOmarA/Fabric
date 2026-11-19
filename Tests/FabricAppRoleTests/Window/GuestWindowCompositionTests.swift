@@ -10,6 +10,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Foundation
@@ -301,6 +302,38 @@ struct GuestWindowCompositionTests {
         #expect(local == .none)
         #expect(directory == 0)
         #expect(suggestions == .found(people: [], serverFailure: nil))
+    }
+
+    /// The search field's people for a typed name (the owner's report of 2026-11-18): a member's window asks its
+    /// homeserver's user directory once typing rests and lists the person it answers, whom this Mac does not know; a
+    /// guest's window never asks (`/user_directory/search` is not on the guest list) and lists no one, though its lookup
+    /// asked its source for the same text after the same rest. Fails if a guest's window gives the people lookup the
+    /// server, or if the member's never asks or does not list the answer (the test would then prove nothing).
+    @Test(arguments: [WindowAccess.member, .guest])
+    func theSearchFieldAsksTheUserDirectoryOnlyForAMember(_ access: WindowAccess) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token)
+        let field = open.window.searchField
+        let people = try #require(field.people)
+        let stranger = try UserId("@someone:fabric.test")
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/user_directory/search", status: 200,
+            body: #"{"limited":false,"results":[{"user_id":"@someone:fabric.test","display_name":"Someone Else"}]}"#)
+
+        // Act
+        field.field.stringValue = "someone"
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+        await open.scene.time.advance(by: .seconds(1))
+        await people.settled()
+        let asked = people.directoryAsks
+        let listed = people.people.map(\.user)
+        let directory = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
+        await open.close()
+
+        // Assert
+        #expect(asked == ["someone"])
+        #expect(directory == (access.token == .guest ? 0 : 1))
+        #expect(listed == (access.token == .guest ? [] : [stranger]))
     }
 
     /// The server refuses a guest's token-less profile read (401 `M_MISSING_TOKEN`, a server that needs a token for

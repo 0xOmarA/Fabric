@@ -370,6 +370,8 @@ package actor IntentEngine {
             }
         case .condition(.wake), .condition(.networkChanged):
             return await resetAttempts(.recovery)
+        case .condition(.retryNow(let id)):
+            return await retryNow(id)
         case .poke:
             break
         }

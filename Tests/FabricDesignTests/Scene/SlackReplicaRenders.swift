@@ -407,7 +407,7 @@ final class ReplicaWorld {
                 throw CorpusFailure.world("the shown room has no timeline to open the thread from")
             }
             await scene.operate("scene.openThread") { window.openThread(thread, in: key) }
-            try await scene.settle("the thread card's root") { window.threadCard.timeline.displayed.contains(row: .item(.event(thread))) }
+            try await scene.settle("the thread card's root") { TimelineItem.contains(row: .item(.event(thread)), in: window.threadCard.timeline.displayed) }
         }
         try await ShellRenders.appear(appearance, in: scene)
         let key = try RenderKey(surface: "replica", state: capture.state, appearance: appearance, size: capture.windowSize)

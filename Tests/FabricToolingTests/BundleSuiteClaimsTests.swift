@@ -2,10 +2,10 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// A test copy claims no URL scheme and no document type (`scripts/bundle-app.sh`'s `app_strip_suite_claims` and
+/// A test copy claims no URL scheme, no document type and no Service (`scripts/bundle-app.sh`'s `app_strip_suite_claims` and
 /// `app_check_suite_claims`, which `bundle.sh` runs for every `--suite` bundle and in every verification): LaunchServices
-/// then never chooses one for a `matrix:` link, a sign-in callback or a file, so nothing but a test starts it. The real
-/// app keeps its two schemes. The tests run the script's own functions on an `Info.plist` rendered from the checked-in
+/// then never chooses one for a `matrix:` link, a sign-in callback or a file, and never lists its "Open in" Service in
+/// the owner's Services menu, so nothing but a test starts it. The real app keeps its two schemes and its Service. The tests run the script's own functions on an `Info.plist` rendered from the checked-in
 /// template and `Identity.plist` by `app_render_info_plist`.
 @Suite(.scratchDirectory)
 struct BundleSuiteClaimsTests {
@@ -33,8 +33,22 @@ struct BundleSuiteClaimsTests {
             init(from decoder: any Decoder) throws {}
         }
 
+        /// One Service.
+        struct Service: Decodable {
+            /// Its menu item's titles.
+            let NSMenuItem: [String: String]?
+            /// The method it calls.
+            let NSMessage: String?
+            /// The port it is sent to.
+            let NSPortName: String?
+            /// The types it takes.
+            let NSSendTypes: [String]?
+        }
+
         /// The URL types.
         let CFBundleURLTypes: [URLType]?
+        /// The Services.
+        let NSServices: [Service]?
         /// The document types.
         let CFBundleDocumentTypes: [AnyEntry]?
         /// The suite mark.
@@ -63,8 +77,8 @@ struct BundleSuiteClaimsTests {
         return Rendered(status: result.status, standardError: result.standardError, info: try PropertyListDecoder().decode(RenderedInfo.self, from: data))
     }
 
-    /// A test copy's `Info.plist` after the strip step holds no URL type at all, the sign-in callback's included, and
-    /// passes the check.
+    /// A test copy's `Info.plist` after the strip step holds no URL type at all, the sign-in callback's included, and no
+    /// Service, and passes the check.
     @Test func copyClaimsNoSchemeAfterTheStrip() async throws {
         // Arrange
         let suite = "gui"
@@ -76,6 +90,7 @@ struct BundleSuiteClaimsTests {
         #expect(rendered.status == 0, "\(rendered.standardError)")
         #expect(rendered.info.CFBundleURLTypes == nil)
         #expect(rendered.info.CFBundleDocumentTypes == nil)
+        #expect(rendered.info.NSServices == nil)
         #expect(rendered.info.FabricTestSuite == suite)
     }
 
@@ -104,5 +119,50 @@ struct BundleSuiteClaimsTests {
         // Assert
         #expect(rendered.status == 0, "\(rendered.standardError)")
         #expect(schemes.sorted() == ["app.fabric.mac.dev", "matrix"])
+    }
+
+    /// A test copy that carries the template's Service but no URL type is refused by the check, which names the key: a
+    /// copy that listed "Open in" in the owner's Services menu could be started by it.
+    @Test func copyStillOfferingTheServiceIsRefused() async throws {
+        // Arrange
+        let app = try Tooling.makeScratchDirectory().appending(path: "Fabric.app", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+        let lines = [
+            "set -uo pipefail",
+            "REPO_ROOT='\(Tooling.repositoryRoot.path(percentEncoded: false))'",
+            "IDENTITY_PLIST=\"$REPO_ROOT/Packaging/Identity.plist\"",
+            "IDENTITY_KEY=development",
+            "source \"$REPO_ROOT/scripts/bundle-app.sh\"",
+            "app_render_info_plist \"$1\" || exit 2",
+            "plutil -replace FabricTestSuite -string gui \"$1/Contents/Info.plist\" || exit 3",
+            "plutil -remove CFBundleURLTypes \"$1/Contents/Info.plist\" || exit 4",
+            "app_check_suite_claims \"$1\" || exit 5",
+        ]
+
+        // Act
+        let result = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: ["-c", lines.joined(separator: "\n"), "bash", app.path(percentEncoded: false)])
+
+        // Assert
+        #expect(result.status == 5)
+        #expect(result.standardError.contains("carries NSServices"))
+    }
+
+    /// The real app offers one Service, "Open in" and its display name, taking plain text and URLs, sent to its own port
+    /// as `openLinkService`, the method its Service provider answers; no template placeholder is left in it.
+    @Test func realAppOffersOpenInItsNameAsAService() async throws {
+        // Arrange
+        let suite: String? = nil
+
+        // Act
+        let rendered = try await Self.render(suite: suite, strip: false)
+        let services = rendered.info.NSServices ?? []
+
+        // Assert
+        #expect(rendered.status == 0, "\(rendered.standardError)")
+        #expect(services.count == 1)
+        #expect(services.first?.NSMessage == "openLinkService")
+        #expect(services.first?.NSMenuItem?["default"]?.hasPrefix("Open in Fabric") == true)
+        #expect(services.first?.NSPortName?.hasPrefix("Fabric") == true)
+        #expect(services.first?.NSSendTypes == ["public.utf8-plain-text", "public.url"])
     }
 }

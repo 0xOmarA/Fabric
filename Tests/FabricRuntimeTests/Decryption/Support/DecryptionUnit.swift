@@ -44,7 +44,7 @@ struct DecryptionUnit {
             events: events, membership: UnitVisibleMembership(), relevance: relevance, backup: backup ? KeyBackupStatus() : NoKeyBackup())
         if backup {
             let decryption = CryptoIngest(device: unit.own, creator: IntentCreator(kinds: kinds), sources: sources).decryption
-            try kinds.register(BackupFetchKind(device: unit.own, sender: UnreachableServer(), decryption: decryption))
+            try kinds.register(BackupFetchKind(device: unit.own, sender: UnreachableServer(), decryption: decryption, creator: IntentCreator(kinds: kinds)))
         }
         let creator = IntentCreator(kinds: kinds)
         let own = unit.own
@@ -184,6 +184,11 @@ final class UnitStoredEvents: EncryptedEventSource {
     /// Registers `stored`.
     func add(_ stored: [StoredEncryptedEvent]) {
         events.withLock { table in stored.forEach { table[$0.event.nid] = $0 } }
+    }
+
+    /// Forgets `nid`'s message, as DC does once it no longer holds it.
+    func remove(_ nid: EventNid) {
+        _ = events.withLock { $0.removeValue(forKey: nid) }
     }
 
     /// The registered events among `nids`.

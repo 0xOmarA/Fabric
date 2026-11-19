@@ -83,14 +83,18 @@ package enum FormHosting {
     /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People
     /// step, and closed by `close`.
     package static func createRoom(
-        _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil, close: (() -> Void)? = nil
+        _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil,
+        photos: (any SuggestionPhotos)? = nil, close: (() -> Void)? = nil
     ) -> NSViewController {
-        CreateRoomSheetController(model: model, context: context, people: people, close: close)
+        CreateRoomSheetController(model: model, context: context, people: people, photos: photos, close: close)
     }
 
     /// Add People to the room or space `title` names, naming `server` while its user directory is read.
-    package static func invite(_ model: InviteModel, title: InviteTitle? = nil, server: String = "", close: @escaping () -> Void) -> NSViewController {
-        InviteSheetController(model: model, title: title, server: server, close: close)
+    package static func invite(
+        _ model: InviteModel, title: InviteTitle? = nil, server: String = "", photos: (any SuggestionPhotos)? = nil,
+        avatars: (any RoomAvatarImages)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
+        InviteSheetController(model: model, title: title, server: server, photos: photos, avatars: avatars, close: close)
     }
 
     /// The room settings form, whose Choose Photo… asks `chooser` for a picture.
@@ -133,6 +137,15 @@ package enum FormHosting {
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
         SlackDialogHostingController(rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle())
+    }
+
+    /// One of Privacy & Security's encryption input sheets (Enter Recovery Key…, Import Keys…, Set Up Recovery…) over the
+    /// account's security actions, for a sheet of the main window: the sheet an unreadable message's fix and the foot's
+    /// reminder open where they were pressed, the same sheet as the pane's (the lead's decision of 2026-11-18).
+    package static func encryptionSheet(
+        _ sheet: EncryptionSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void
+    ) -> NSViewController {
+        NSHostingController(rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close))
     }
 }
 

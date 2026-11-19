@@ -33,6 +33,8 @@ package enum AskRules {
             return [.newPeople, .creating]
         case CreateRoomCommand.kind:
             return [.creating]
+        case JoinAddressCommand.kind:
+            return [.joining]
         case MembershipCommand.kind:
             guard let membership = try? MembershipCommand(json: json) else {
                 return []

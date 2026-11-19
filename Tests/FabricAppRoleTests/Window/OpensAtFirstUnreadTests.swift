@@ -1,0 +1,291 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRichText
+import FabricSync
+import FabricTestScratchTesting
+import FabricWork
+import FabricUI
+import Testing
+
+/// R10 (owner 2026-11-17: "no way to see where the unread messages start"): a conversation chosen in the list while it
+/// has unread messages opens at the first of them, under the New line at the top of the transcript, as Slack opens a
+/// channel; a conversation with nothing unread opens at its newest message, as before. A message sent from there shows
+/// at the newest end at once, as Slack does. Every update the list applies is judged (`TimelineViewController.onApplied`),
+/// not only the one standing when the test looks: a person sees each of them.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct OpensAtFirstUnreadTests {
+    /// The account read the conversation up to its own message; Alice then wrote 330 more, over three pages. Chosen in
+    /// the list, every update the transcript applies from the first that shows the conversation has the New line at
+    /// the top, the first unread message on screen under it at the same place, and the newest message off screen; the
+    /// opening moves no read position (the list still counts the conversation unread).
+    @Test func aConversationWithThreePagesOfUnreadOpensAtTheFirstUnreadUnderTheNewLine() async throws {
+        // Arrange
+        let open = try await Self.launchWithThreePagesUnread()
+        let recorder = Recorder(open: open, room: Self.room)
+        open.window.timeline.onApplied = { recorder.record() }
+
+        // Act
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { recorder.updates.last?.lineAtTop == true }
+        _ = await open.scene.rest()
+        let updates = recorder.updates
+        let stillUnread = Self.counted(open, Self.room)
+        await open.close()
+
+        // Assert
+        #expect(!updates.isEmpty)
+        #expect(updates.allSatisfy { $0.lineAtTop }, "\(updates)")
+        #expect(updates.allSatisfy { $0.firstOffset != nil }, "\(updates)")
+        #expect(Set(updates.compactMap { $0.firstOffset.map { Int($0.rounded()) } }).count == 1, "the first unread message moved: \(updates)")
+        #expect(updates.allSatisfy { !$0.newestShown }, "\(updates)")
+        #expect(stillUnread)
+    }
+
+    /// After landing at the first of 330 unread messages, a reply sent from the composer shows at the newest end: from
+    /// the first update that shows it, it is the one own message of the list, its last message, on screen, in every
+    /// update, and no row kept from one update to the next is given a new view.
+    @Test func aReplySentAfterLandingShowsOnceAtTheNewestEnd() async throws {
+        // Arrange
+        let open = try await Self.launchWithThreePagesUnread()
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { open.window.timeline.displayed.contains { $0.content == .readMarker } }
+        _ = await open.scene.rest()
+        let composer = try #require(open.window.pane.composer)
+        let recorder = Recorder(open: open, room: Self.room)
+        open.window.timeline.onApplied = { recorder.record() }
+
+        // Act
+        composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("my reply"))])]))
+        composer.send()
+        await open.scene.settled { await composer.sendsSettled() }
+        await open.scene.settle { recorder.updates.last?.ownRows == 1 }
+        _ = await open.scene.rest()
+        let updates = recorder.updates
+        let showing = updates.drop { $0.ownRows == 0 }
+        await open.close()
+
+        // Assert
+        #expect(!showing.isEmpty, "\(updates)")
+        #expect(showing.allSatisfy { $0.ownRows == 1 && $0.ownIsLast && $0.ownShown }, "\(updates)")
+        #expect(updates.allSatisfy { $0.ownRows <= 1 }, "\(updates)")
+        #expect(recorder.rebuilt.isEmpty, "rows given a new view between two updates: \(recorder.rebuilt)")
+    }
+
+    /// A message that enters the conversation's outbox from anywhere but this window's own message box (a reply typed
+    /// into a notification banner, a message a connected program sends) leaves the reader at the first unread: in every
+    /// update the list applies from the send on, the New line stays at the top, the first unread message at its place, and
+    /// the newest message off screen. Each is submitted through the account's outbox as its path submits it (the scene has
+    /// no banner and no program to drive).
+    @Test(arguments: [OutsideSend.bannerReply, .programMessage])
+    func aMessageSentFromOutsideTheBoxLeavesTheReaderWhereTheyAre(_ origin: OutsideSend) async throws {
+        // Arrange
+        let open = try await Self.launchWithThreePagesUnread()
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { open.window.timeline.displayed.contains { $0.content == .readMarker } }
+        _ = await open.scene.rest()
+        let landed = open.window.timeline.topOffset(of: Self.first)
+        let recorder = Recorder(open: open, room: Self.room)
+        open.window.timeline.onApplied = { recorder.record() }
+        let send = SendRoomEventCommand(
+            room: Self.room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            content: JSONObject(members: [
+                JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(origin.body)),
+            ]))
+
+        // Act
+        _ = try await open.session.surface.sends.submit(send, origin: origin.commandOrigin)
+        _ = await open.scene.rest()
+        let after = open.window.timeline.topOffset(of: Self.first)
+        let updates = recorder.updates
+        await open.close()
+
+        // Assert
+        #expect(landed != nil)
+        #expect(after == landed, "the first unread message moved from \(String(describing: landed)) to \(String(describing: after))")
+        #expect(updates.allSatisfy { $0.lineAtTop && !$0.newestShown && $0.firstOffset == landed }, "\(updates)")
+    }
+
+    /// Where a message came from that this window's message box did not send.
+    enum OutsideSend: Sendable, CustomStringConvertible {
+        /// A reply typed into a notification banner.
+        case bannerReply
+        /// A message a connected program sent.
+        case programMessage
+
+        /// The message's text.
+        var body: String {
+            switch self {
+            case .bannerReply: "on my way"
+            case .programMessage: "summary of the day"
+            }
+        }
+
+        /// The origin its command is recorded with.
+        var commandOrigin: CommandOrigin {
+            switch self {
+            case .bannerReply: .ui
+            case .programMessage: .agent
+            }
+        }
+
+        /// Its name.
+        var description: String {
+            switch self {
+            case .bannerReply: "banner reply"
+            case .programMessage: "program's message"
+            }
+        }
+    }
+
+    /// A conversation with nothing unread opens at its newest message, as before (no New line).
+    @Test func aConversationWithNothingUnreadOpensAtItsNewestMessage() async throws {
+        // Arrange
+        let others = (0..<40).map { index in
+            SceneMessage.text("$m\(index):fabric.test", in: Self.room, body: "message \(index)", at: 1_700_000_200_000 + Int64(index) * 1_000)
+        }
+        let read = SceneMessage.ownText("$mine:fabric.test", in: Self.room, body: "my answer", at: 1_700_000_300_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: others + [read])
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+        let mine = TimelineRowID.item(.event(try EventId("$mine:fabric.test")))
+
+        // Act
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.room && open.window.timeline.displayed.contains { $0.id == mine } }
+        let newestShown = open.window.timeline.showsTop(of: mine)
+        let line = open.window.timeline.displayed.contains { $0.content == .readMarker }
+        await open.close()
+
+        // Assert
+        #expect(newestShown)
+        #expect(!line)
+    }
+
+    /// The conversation opened.
+    static let room = try! RoomId("!room0:fabric.test")
+    /// The conversation shown before it.
+    static let other = try! RoomId("!room1:fabric.test")
+    /// The unread messages Alice wrote: more than three pages of 100.
+    static let unread = 330
+    /// The first of them.
+    static let first = TimelineRowID.item(.event(try! EventId("$u0:fabric.test")))
+    /// The newest of them.
+    static let newest = TimelineRowID.item(.event(try! EventId("$u\(unread - 1):fabric.test")))
+
+    /// A window showing the other conversation, with `room` read up to the account's own message and 330 messages from
+    /// Alice after it, which the list counts unread.
+    static func launchWithThreePagesUnread() async throws -> OpenWindow {
+        let read = SceneMessage.ownText("$read:fabric.test", in: room, body: "where I stopped", at: 1_700_000_100_000)
+        let unread = (0..<Self.unread).map { index in
+            SceneMessage.text("$u\(index):fabric.test", in: room, body: "unread \(index)", at: 1_700_000_200_000 + Int64(index) * 1_000)
+        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read] + unread)
+        open.session.open(other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == other }
+        _ = await open.scene.rest()
+        if await open.scene.settleEnding(until: { counted(open, room) }) != .held {
+            let badges = open.session.list.displayed.map { "\($0.id.rawValue): \(String(describing: $0.badge))" }
+            Issue.record("the list does not count the conversation unread: \(badges)")
+        }
+        return open
+    }
+
+    /// What one update of the transcript showed.
+    struct Update: CustomStringConvertible {
+        /// Whether the New line's top was where it rests: under the bar over the transcript while the bar shows.
+        let lineAtTop: Bool
+        /// How far the first unread message's top lay below the viewport's top, while on screen.
+        let firstOffset: Double?
+        /// Whether the newest unread message's top was on screen.
+        let newestShown: Bool
+        /// How many rows of the account's own messages and sends the list held, apart from the one it was read up to.
+        let ownRows: Int
+        /// Whether the own row was the list's last message row.
+        let ownIsLast: Bool
+        /// Whether the own row's top was on screen.
+        let ownShown: Bool
+
+        /// One line.
+        var description: String {
+            "line at top \(lineAtTop), first at \(firstOffset.map { String($0) } ?? "off screen"), newest shown \(newestShown), "
+                + "own rows \(ownRows) (last \(ownIsLast), shown \(ownShown))"
+        }
+    }
+
+    /// Records every update the transcript applies while it shows the conversation, and the rows given a new view
+    /// between two updates.
+    @MainActor
+    final class Recorder {
+        /// The window.
+        let open: OpenWindow
+        /// The conversation.
+        let room: RoomId
+        /// Every update, in order.
+        private(set) var updates: [Update] = []
+        /// The rows whose view changed between two updates that both had one for them.
+        private(set) var rebuilt: [TimelineRowID] = []
+        /// The view of each row at the last update.
+        private var views: [TimelineRowID: ObjectIdentifier] = [:]
+
+        /// A recorder of nothing yet.
+        init(open: OpenWindow, room: RoomId) {
+            self.open = open
+            self.room = room
+        }
+
+        /// Records the update the transcript just applied.
+        func record() {
+            let timeline = open.window.timeline
+            guard open.session.shownRoom == room, !timeline.displayed.isEmpty else {
+                return
+            }
+            let own = timeline.displayed.filter { item in
+                if case .outgoing = item.content {
+                    return true
+                }
+                guard let header = TimelineRowHeader.header(of: item.content) else {
+                    return false
+                }
+                return header.sender == AppScene.me && item.id != .item(.event(try! EventId("$read:fabric.test")))
+            }
+            let lastMessage = timeline.displayed.last { item in
+                if case .outgoing = item.content {
+                    return true
+                }
+                return TimelineRowHeader.header(of: item.content) != nil
+            }
+            let line = timeline.displayed.first { $0.content == .readMarker }?.id
+            updates.append(
+                Update(
+                    lineAtTop: line.flatMap { timeline.topOffset(of: $0) }.map { abs($0 - Double(timeline.newLineRest)) < 1 } ?? false,
+                    firstOffset: timeline.showsTop(of: OpensAtFirstUnreadTests.first) ? timeline.topOffset(of: OpensAtFirstUnreadTests.first) : nil,
+                    newestShown: timeline.showsTop(of: OpensAtFirstUnreadTests.newest), ownRows: own.count,
+                    ownIsLast: own.first.map { $0.id == lastMessage?.id } ?? false, ownShown: own.first.map { timeline.showsTop(of: $0.id) } ?? false))
+            var now: [TimelineRowID: ObjectIdentifier] = [:]
+            for (index, view) in timeline.loadedRowViews() {
+                guard timeline.displayed.indices.contains(index) else {
+                    continue
+                }
+                let id = timeline.displayed[index].id
+                now[id] = ObjectIdentifier(view)
+                if let before = views[id], before != ObjectIdentifier(view) {
+                    rebuilt.append(id)
+                }
+            }
+            views = now
+        }
+    }
+
+    /// Whether the list counts `room` unread.
+    static func counted(_ open: OpenWindow, _ room: RoomId) -> Bool {
+        switch open.session.list.displayed.first(where: { $0.id == room })?.badge {
+        case .highlight?, .notify?, .quiet?: true
+        default: false
+        }
+    }
+}

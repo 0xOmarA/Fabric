@@ -82,6 +82,8 @@ package final class ComposerController: NSObject {
     package let draftKey: DraftKey?
     /// Where drafts are kept.
     let drafts: any DraftStoring
+    /// Whether the account recorded a send whose draft outlived it.
+    let sent: any SentTransactionReading
     /// The composer's tasks: sends, draft saves and loads, counted in its clock's activity whichever task built the
     /// composer (an edit in place opens from a menu, a click or a key, outside any task of the window): on a manual
     /// clock a send is then work the rest waits for, never a task it cannot see.
@@ -137,6 +139,7 @@ package final class ComposerController: NSObject {
         model = configuration.model
         draftKey = configuration.draftKey
         drafts = configuration.drafts
+        sent = configuration.sent
         time = configuration.time
         tasks = ModelTasks(census: ResourceCensus(activity: configuration.time.activity))
         suggestionSource = configuration.suggestions
@@ -209,6 +212,7 @@ package final class ComposerController: NSObject {
         editor.window = window
         // The edit draws the message's custom emoji with the images its composer reads (DESIGN.md C57, C61).
         editor.textView.emoteImages = textView.emoteImages
+        editor.configureAvatars(autocomplete.popup.avatars)
         editor.beginEdit(of: message)
         editors.add(editor)
         return editor
@@ -297,6 +301,12 @@ package final class ComposerController: NSObject {
     /// The autocomplete popup, whose rows tests and renders read.
     package var autocompletePopup: AutocompletePopup {
         autocomplete.popup
+    }
+
+    /// Gives the mention picker the account's media and the conversation's local member records.
+    package func configureAvatars(_ avatars: (any RoomAvatarImages)?) {
+        autocomplete.popup.avatars = avatars
+        autocomplete.popup.room = model.room
     }
 
     /// Hides the autocomplete popup and forgets its query, and closes the emoji picker, and so does every edit in place

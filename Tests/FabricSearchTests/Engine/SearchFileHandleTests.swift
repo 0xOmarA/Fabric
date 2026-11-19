@@ -33,7 +33,7 @@ struct SearchFileHandleTests {
         let first = Self.file(1, readers: readers)
         let renewals = Mutex<UInt32>(0)
         let handle = SearchFileHandle(
-            file: first, connect: { _ throws(StoreFailure) in throw .io(code: 1) },
+            file: first, connect: { _, _ throws(StoreFailure) in throw .io(code: 1) },
             renew: { _ in
                 let generation = renewals.withLock { count in
                     count += 1
@@ -71,7 +71,7 @@ struct SearchFileHandleTests {
         let first = Self.file(1, readers: readers)
         let attempts = Mutex(0)
         let handle = SearchFileHandle(
-            file: first, connect: { _ throws(StoreFailure) in throw .io(code: 1) },
+            file: first, connect: { _, _ throws(StoreFailure) in throw .io(code: 1) },
             renew: { _ in
                 let attempt = attempts.withLock { count in
                     count += 1

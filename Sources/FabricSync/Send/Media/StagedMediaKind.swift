@@ -27,8 +27,10 @@ package struct StagedMediaKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent of every lane.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 records how the file went up (`mode`), so a plain reference imports only a file that went up in clear
+    /// (C-13); version 1 payloads read with no mode, which imports only through an encrypted reference whose ciphertext
+    /// hash matches.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// How many commits a sent file's ciphertext stays staged at most.
     package static let window: Int64 = 10_000
@@ -52,7 +54,7 @@ package struct StagedMediaKind: IntentKind {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "staged media window out of range"))
         }
         for upload in uploads.uploadedFiles {
-            let payload = StagedMediaPayload(uri: upload.uri, staged: upload.staged, expires: expires)
+            let payload = StagedMediaPayload(uri: upload.uri, staged: upload.staged, mode: uploads.mode, expires: expires)
             _ = try creator.insert(
                 NewIntent<StagedMediaKind>(
                     id: IntentID.random(), payload: payload, key: key(of: upload.uri), source: .internalWork, dependencies: [],
@@ -143,21 +145,24 @@ package struct StagedMediaReleased: Sendable, Equatable {
     package init() {}
 }
 
-/// One uploaded file's hold: where it went, its staged ciphertext, and the commit its window ends at.
+/// One uploaded file's hold: where it went, its staged ciphertext, how it went up, and the commit its window ends at.
 ///
-/// JSON form `{"uri", "staged", "expires"}`.
+/// JSON form `{"uri", "staged", "mode", "expires"}`; `mode` is absent in version 1 payloads and read as nil.
 package struct StagedMediaPayload: IntentPayload {
     /// The URI the file was uploaded to.
     package let uri: MxcUri
     /// The staged ciphertext.
     package let staged: StagedUpload
+    /// How the file went up: its ciphertext (an encrypted room) or its plaintext; nil for a version 1 hold.
+    package let mode: UploadMode?
     /// The commit the window ends at.
     package let expires: CommitSeq
 
     /// A payload from its parts.
-    package init(uri: MxcUri, staged: StagedUpload, expires: CommitSeq) {
+    package init(uri: MxcUri, staged: StagedUpload, mode: UploadMode?, expires: CommitSeq) {
         self.uri = uri
         self.staged = staged
+        self.mode = mode
         self.expires = expires
     }
 
@@ -165,12 +170,20 @@ package struct StagedMediaPayload: IntentPayload {
     package init(json: JSONView) throws(JSONDecodingError) {
         uri = try json.decode(MxcUri.self, at: "uri")
         staged = try json.decode(StagedUpload.self, at: "staged")
+        if let view = json["mode"] {
+            mode = try UploadMode(json: view)
+        } else {
+            mode = nil
+        }
         expires = try SendCommits.decode(json, at: "expires")
     }
 
     /// Encodes the JSON form.
     package func jsonValue() -> JSONValue {
-        ["uri": uri.jsonValue(), "staged": staged.jsonValue(), "expires": SendCommits.json(expires)]
+        guard let mode else {
+            return ["uri": uri.jsonValue(), "staged": staged.jsonValue(), "expires": SendCommits.json(expires)]
+        }
+        return ["uri": uri.jsonValue(), "staged": staged.jsonValue(), "mode": mode.jsonValue(), "expires": SendCommits.json(expires)]
     }
 }
 

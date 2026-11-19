@@ -104,6 +104,12 @@ package final class DetailsMembersFeed: FrameClient {
     /// Reads the model and hands on rows that differ from the last.
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
+        showNow()
+    }
+
+    /// Hands on the rows the model holds now, if they differ from the last, without waiting for a frame: the details
+    /// sheet's Members tab takes its first rows this way before the sheet appears.
+    package func showNow() {
         let content = withObservationTracking {
             model.content
         } onChange: { [weak self] in

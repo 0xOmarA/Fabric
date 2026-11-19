@@ -11,9 +11,7 @@ import FabricWork
 import Foundation
 import Testing
 
-/// The room-list preview of a message from a device its owner has not cross-signed (owner decision 16, answer 5;
-/// EI 1.23; CR-W7-22): the row says the sender sent a message from an unverified device and never shows the text,
-/// while a clear message keeps its text. The message is decrypted by EI's own service in the commit that places it.
+/// A room's first list frame shows cached message text only when the sender checks allow it.
 @MainActor
 @Suite(.scratchDirectory)
 struct UnverifiedDevicePreviewTests {
@@ -22,9 +20,8 @@ struct UnverifiedDevicePreviewTests {
     /// A clear conversation.
     static let open = try! RoomId("!open:example.org")
 
-    /// Alice's message from a device no one cross-signed reads "Alice sent a message from an unverified device" in the
-    /// list, without its text; the clear room's preview is its text.
-    @Test func unverifiedDeviceMessageIsNotPreviewedInTheRoomList() async throws {
+    /// An unsigned device's decrypted message shows its text in the first room-list frame.
+    @Test func unverifiedDeviceMessageIsPreviewedInTheRoomList() async throws {
         // Arrange
         let store = try await PresentationStore.composed()
         let encryption =
@@ -45,16 +42,12 @@ struct UnverifiedDevicePreviewTests {
         let previews = try await Self.previews(of: store)
 
         // Assert
-        #expect(previews[Self.secret] == .fromUnverifiedDevice(UserText("Alice")))
+        #expect(previews[Self.secret] == .text(UserText("secret plans")))
         #expect(previews[Self.open] == .text(UserText("plain words")))
         await store.release()
     }
 
-    /// An open list follows its latest message's authenticity without any other change to the room: Alice's message
-    /// waits undecryptable, then her session arrives from a device whose list the store does not hold yet and the
-    /// message decrypts in that commit, which changes the room's summary, and the row says she sent a message from an
-    /// unverified device; then her device list arrives, which changes only trust (no summary), and the row shows the
-    /// text, her device now listed by an owner with no cross-signing identity.
+    /// A late room key reveals the preview. Listing the device later leaves the text visible.
     @Test func openListFollowsALaterDecryptionAndALaterDeviceList() async throws {
         // Arrange
         let store = try await PresentationStore.composed()
@@ -84,15 +77,92 @@ struct UnverifiedDevicePreviewTests {
         try await store.applyDeviceList(of: PresentationStore.alice, device: try DeviceId("ALICEPHONE"), secrets: secrets)
         let listRecords = listened.drain()
         try #require(!listRecords.isEmpty, "the device list's commit reached no listener of the room list")
-        await frames.run { model.statistics.applications == 3 }
-        let listed = model.content.items.first?.preview
+        let listed = try await Self.previews(of: store)[Self.secret]
 
         // Assert
         #expect(waiting == .undecryptable)
         #expect(decryptionRecords.contains { $0.changes.kinds.contains(.summary) })
-        #expect(decrypted == .fromUnverifiedDevice(UserText("Alice")))
+        #expect(decrypted == .text(UserText("secret plans")))
         #expect(listRecords.allSatisfy { !$0.changes.kinds.contains(.summary) })
         #expect(listed == .text(UserText("secret plans")))
+        await store.release()
+    }
+
+    enum Refusal: CaseIterable, Sendable {
+        case sessionOwnerMismatch
+        case verifiedIdentityChanged
+    }
+
+    /// The first page suppresses cached plaintext for both refusals, including when the preview came from an edit.
+    @Test(arguments: Refusal.allCases, [false, true])
+    func theFirstFrameRefusesAnUnsafeCachedPreview(reason: Refusal, edited: Bool) async throws {
+        // Arrange
+        let store = try await PresentationStore.composed()
+        try await store.join(Self.secret, name: "Preview", members: [PresentationStore.alice, PresentationStore.bob], state: Self.encryptedState)
+        let sender = edited ? PresentationStore.me : PresentationStore.alice
+        let creator = try SessionCreator.of(sender, device: "PHONE")
+        let identity = try CrossSigningIdentity.create(for: creator.user)
+        let keys = try identity.deviceKeys(of: creator, crossSigned: true)
+        try await store.write { txn throws(StoreFailure) in
+            try identity.install([keys], in: &txn)
+            try identity.verify(in: &txn)
+        }
+
+        let crypto = PresentationCrypto(store: store)
+        let initial = try Megolm.newOutbound()
+        var session = initial
+        try await crypto.deliver(initial, room: Self.secret, creator: creator, provenance: creator.direct)
+        let original: TestMessage?
+        let encrypted: TestMessage
+        if edited {
+            let local = try SessionCreator.of(sender, device: PresentationStore.own.device.rawValue)
+            let outbound = try Megolm.newOutbound()
+            var localSession = outbound
+            original = try PresentationCrypto.encrypted(
+                "$original", in: Self.secret, from: sender, type: "m.room.message", content: #"{"msgtype":"m.text","body":"original"}"#,
+                session: &localSession, at: 1_700_000_100_000)
+            try await crypto.deliver(outbound, room: Self.secret, creator: local, provenance: .ownOutbound)
+            encrypted = try PresentationCrypto.encrypted(
+                "$preview", in: Self.secret, from: creator.user, type: "m.room.message",
+                content: #"{"msgtype":"m.text","body":"* cached body","m.new_content":{"msgtype":"m.text","body":"cached body"}}"#,
+                relatesTo: #"{"rel_type":"m.replace","event_id":"$original"}"#, session: &session, at: 1_700_000_200_000)
+        } else {
+            original = nil
+            encrypted = try PresentationCrypto.encrypted(
+                "$preview", in: Self.secret, from: creator.user, type: "m.room.message", content: #"{"msgtype":"m.text","body":"cached body"}"#,
+                session: &session, at: 1_700_000_100_000)
+        }
+        let events = [original, encrypted].compactMap { $0 }
+        try await store.sync(events)
+        try await crypto.decrypt(events, in: Self.secret)
+
+        // Act
+        let replacement = try CrossSigningIdentity.create(for: creator.user)
+        let event = try EventId(encrypted.id)
+        try await store.write { txn throws(StoreFailure) in
+            switch reason {
+            case .sessionOwnerMismatch:
+                guard case .interned(let reference) = try txn.lookup(event) else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "missing preview fixture"))
+                }
+                try txn.execute(
+                    LegacyPreviewOwner.assign, Parameters(PresentationStore.bob.rawValue, reference.nid), effect: .bookkeeping)
+            case .verifiedIdentityChanged:
+                try replacement.install([], in: &txn)
+            }
+        }
+        let room = Self.secret
+        let cached = try await store.readers.read { snapshot throws(StoreFailure) in
+            try RoomSummaryRead.summary(of: room, in: snapshot)
+        }.value
+        // Assert
+        guard case .summarised(let summary) = cached else {
+            Issue.record("missing cached room summary")
+            await store.release()
+            return
+        }
+        #expect(summary.preview == .text(UserText("cached body")))
+        #expect(try await Self.previews(of: store)[Self.secret] == .undecryptable)
         await store.release()
     }
 
@@ -115,6 +185,22 @@ struct UnverifiedDevicePreviewTests {
         }
         return previews
     }
+}
+
+/// Simulates an older build's still-cached preview of a decryption with a different session owner.
+private enum LegacyPreviewOwner: StoreStatement {
+    case assign
+
+    typealias Bindings = Parameters<String, EventNid>
+
+    var sql: StaticString {
+        """
+        UPDATE decrypted_event SET sender_evidence = CAST(json_set(CAST(sender_evidence AS TEXT), '$.owner', ?1) AS BLOB)
+        WHERE event_nid = ?2
+        """
+    }
+
+    var module: SchemaModuleID { .e2ee }
 }
 
 /// Encrypted messages decrypted by EI's own service in the commit that places them.
