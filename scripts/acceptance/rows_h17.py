@@ -27,18 +27,19 @@ def h17(t: Row) -> None:
         t.wait(f"the results for “{words}”", lambda: message_cards(app.tree(), [words]), 30)
         radio = t.wait(f"the rail's {tab}", lambda: next((n for n in app.tree() if n["role"] == "AXRadioButton"
                                                           and label(n).split(" | ")[0].split(",")[0] == tab), None), 10)
-        app.press(f"path={radio['path']}")
+        app.press(h.named_selector(radio))
         try:
             t.wait(f"the results to go after {tab} was pressed", lambda: results_table(app) is None, 10)
             t.note(f"{tab} pressed from the results: the results went")
         except Fail:
             problems.append(f"{tab} pressed from the search results left the results showing (search did not end)")
             continue
-        back = app.find(role="AXButton", exact="Back")
-        if back is None:
+        try:
+            app.wait_for("the toolbar's Back", 10, role="AXButton", exact="Back")
+        except Fail:
             problems.append(f"after {tab} from the results the window offers no Back")
             continue
-        app.press(f"path={back['path']}")
+        app.press("role=AXButton;exact=Back")
         try:
             t.wait(f"Back after {tab} to bring the results for “{words}” back",
                    lambda: results_table(app) is not None and message_cards(app.tree(), [words]), 10)

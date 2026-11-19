@@ -342,6 +342,7 @@ package struct FaultProxy: Sendable {
     /// that cancelled. A listener on its own host also ends the host.
     package func close() async throws(HarnessFailure) -> Int {
         let result = try await host.send("close_listener", to: listener)
+        host.closed(listener, at: url)
         let cancelled = try ProxyHost.decoded("close_listener result") { () throws(JSONDecodingError) in
             try result.decode(Int.self, at: "cancelled")
         }

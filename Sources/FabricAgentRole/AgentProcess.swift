@@ -13,7 +13,7 @@ internal import FabricStringsBase
 /// ```swift
 /// let process = try await AgentProcess.compose(system: try AgentSystem.production(options: options, bundle: .main))
 /// let runtimes = try AgentRuntimes(process: process, safetyPasses: events)
-/// let exit = await AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes)).run(events.events)
+/// let exit = await AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes, lock: lock)).run(events.events)
 /// ```
 package struct AgentProcess: Sendable {
     /// The operating-system parts the process was composed over.
@@ -75,9 +75,9 @@ package struct AgentProcess: Sendable {
     }
 
     /// The lifecycle's parts over this process, its episodes built by `runtimes`.
-    package func lifecycleParts(runtimes: AgentRuntimes) -> AgentLifecycleParts {
+    package func lifecycleParts(runtimes: AgentRuntimes, lock: AgentRoleLock) -> AgentLifecycleParts {
         AgentLifecycleParts(
-            lock: AgentRoleLock(paths: paths), recorder: AgentStatusRecorder(store: agentStore, build: system.builds.running, presenter: system.presenter),
+            lock: lock, recorder: AgentStatusRecorder(store: agentStore, build: system.builds.running, presenter: system.presenter),
             standing: AgentStandingReader(preferences: preferences, registry: registry, own: system.own),
             registration: system.registration, runtimes: runtimes, builds: system.builds,
             updateNotice: PresenterUpdateNotice(presenter: system.presenter, renderer: NotificationTextRenderer(resolver: .main), paths: paths),

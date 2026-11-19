@@ -637,6 +637,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The status of a call the Mac slept through: it ended while the Mac was asleep.
     case callEndedAsleep
 
+    /// The status of a call that ended because the other person's identity changed: the trust policy holds the call's events, as it holds messages, until the user verifies them again or chooses Send Anyway in the conversation (DESIGN 3.12.2).
+    case callEndedIdentityChanged
+
     /// The word on the call window's red End capsule.
     case callEnd
 
@@ -750,6 +753,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
+
+    /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
+    case callCameraFailed
+
+    /// The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9).
+    case callCameraRefused
 
     /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
     case callToneNotSent
@@ -990,6 +999,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Why Save, Copy and Share are disabled while the original is still loading.
     case mediaViewerAvailableAfterDownload
+
+    /// The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once.
+    case mediaViewerPlay
 
     /// Title of the application menu.
     case menuFabric
@@ -2167,11 +2179,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the Pins tab with no pinned message.
     case pinsTabEmpty
 
-    /// Title of the Threads tab with no thread in the conversation.
-    case threadsTabEmpty
+    /// The emoji over the Threads tab's empty line, decoration only (VoiceOver reads the line alone; DESIGN.md C38, C54, Slack's `threads/040`).
+    case threadsTabEmptyEmoji
 
-    /// Body of the Threads tab's empty state, under its title.
-    case threadsTabEmptyBody
+    /// The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words).
+    case threadsTabEmptyLine
 
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
     case threadsTabPeopleYou
@@ -3013,32 +3025,59 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message using an encryption algorithm Fabric does not support.
     case timelineUndecryptableUnsupported
 
-    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    /// The help VoiceOver reads after a pause on a message whose sender's account publishes no verification identity, so its device cannot be checked (DESIGN 3.8.3, `identitylessDevice`).
     case a11yAuthenticityIdentityless
 
-    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    /// The help VoiceOver reads after a pause on a message from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
     case a11yAuthenticityUnverifiedDevice
 
-    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    /// The help VoiceOver reads after a pause on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed (DESIGN 3.8.3, `unauthenticatedSource`).
     case a11yAuthenticityUnconfirmedKey
 
     /// The red mark on the name row of a message that arrived without encryption in an encrypted conversation.
     case timelineNotEncryptedMark
 
-    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    /// The tooltip and the VoiceOver help on a message that arrived without encryption in an encrypted conversation.
     case timelineNotEncryptedMessage
 
-    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    /// The tooltip and the VoiceOver help on an edit that arrived without encryption in an encrypted conversation and was not applied.
     case timelineNotEncryptedEdit
 
-    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    /// The help VoiceOver reads after a pause on a message sent from a device that has since been signed out (DESIGN 3.8.3, `deletedDevice`).
     case a11yAuthenticityDeletedDevice
 
-    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    /// The help VoiceOver reads after a pause on a message encrypted by another person's device, a bridge's perhaps (DESIGN 3.8.3, `otherUsersDevice`): the device's owner, then the sender.
     case a11yAuthenticityOtherUsersDevice
 
-    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    /// The help VoiceOver reads after a pause on a message whose sender's identity changed since it arrived (DESIGN 3.8.3, `senderIdentityChanged`).
     case a11yAuthenticityIdentityChanged
+
+    /// The shield's word in a message row's VoiceOver label: its sender does not use verification (DESIGN 3.8.3, `identitylessDevice`); the row's help says the sentence.
+    case a11yShieldNoVerification
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
+    case a11yShieldUnverifiedDevice
+
+    /// Short VoiceOver shield label for a cross-signed device whose sender is unverified.
+    case a11yShieldUnverifiedIdentity
+
+    /// The shield's word in a message row's VoiceOver label: its key came from a backup or another device (DESIGN 3.8.3, `unauthenticatedSource`).
+    case a11yShieldUnconfirmedKey
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device since signed out (DESIGN 3.8.3, `deletedDevice`).
+    case a11yShieldSignedOutDevice
+
+    /// The shield's word in a message row's VoiceOver label: encrypted by another person's device (DESIGN 3.8.3, `otherUsersDevice`).
+    case a11yShieldOtherPersonsDevice
+
+    /// The shield's word in a message row's VoiceOver label: the sender's identity changed since (DESIGN 3.8.3, `senderIdentityChanged`).
+    case a11yShieldIdentityChanged
+
+    /// The mark's word in a message row's VoiceOver label: it arrived without encryption in an encrypted conversation (DESIGN 3.8.3, `sentInClear`).
+    case a11yShieldNotEncrypted
+
+    /// The mark's word in an edit row's VoiceOver label: the edit arrived without encryption and was ignored (DESIGN 3.8.3, `sentInClear(.ignoredEdit)`).
+    case a11yShieldEditNotEncrypted
 
     /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
     case timelineEncryptionSettings
@@ -3151,6 +3190,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
     case timelineNotSentNoConnection
 
+    /// The failure line of a message, reaction, edit or deletion an older version of Fabric queued (or another build), which Fabric held instead of sending: it may be days old (U-A-1).
+    case timelineNotSentOlderVersion
+
+    /// The failure line of a room act (an invitation, a join, a setting) an older version of Fabric queued, which Fabric held instead of doing (U-A-1).
+    case timelineNotDoneOlderVersion
+
     /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
     case timelineNotDoneNoConnection
 
@@ -3228,6 +3273,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
     case timelineReactionNotSentNoConnection
+
+    /// The failure line under a message whose reaction an older version of Fabric queued and Fabric held (U-A-1).
+    case timelineReactionNotSentOlderVersion
+
+    /// The failure line under a message whose edit an older version of Fabric queued and Fabric held (U-A-1).
+    case timelineEditNotSentOlderVersion
+
+    /// The failure line under a message whose deletion an older version of Fabric queued and Fabric held (U-A-1).
+    case timelineDeletionNotSentOlderVersion
 
     /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
     case timelineEditNotSentNoConnection
@@ -3472,6 +3526,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3).
     case timelineReasonNoConnection
+
+    /// The fix menu's reason on a message an older version of Fabric queued, which Fabric held (U-A-1).
+    case timelineReasonOlderVersion
+
+    /// The fix menu's reason on a room act an older version of Fabric queued, which Fabric held (U-A-1).
+    case timelineReasonActOlderVersion
 
     /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).
     case timelineReasonReactionNoConnection
@@ -4490,6 +4550,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Filter chip of the results page with one conversation chosen.
     case searchPageInOne
+
+    /// Neutral name while the conversation in a search filter is unknown.
+    case searchUnnamedConversation
 
     /// Filter chip of the results page with several conversations chosen.
     case searchPageInMany
@@ -6180,6 +6243,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item and VoiceOver action on a poll that ends it for everyone.
     case actionEndPoll
 
+    /// The message menu's item and VoiceOver action on a poll that lists who voted for each answer, and who has not.
+    case actionPollDetails
+
+    /// The title of the popover listing a poll's voters.
+    case pollDetailsTitle
+
+    /// The last group of a poll's Poll Details: the conversation's members who have not voted.
+    case pollDetailsNoVotes
+
     /// Title of the alert that confirms ending a poll.
     case pollEndConfirmTitle
 
@@ -7181,7 +7253,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .callCameraSection:
             L10nTemplate(segments: [
-                .literal("Camera"),
+                .literal("Camera for Your Next Call"),
             ])
         case .callNoCameras:
             L10nTemplate(segments: [
@@ -7290,6 +7362,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callEndedAsleep:
             L10nTemplate(segments: [
                 .literal("The call ended while your Mac was asleep"),
+            ])
+        case .callEndedIdentityChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity changed, so Fabric stopped the call. Make sure it's really them, then call again."),
             ])
         case .callEnd:
             L10nTemplate(segments: [
@@ -7450,6 +7527,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callShareFailed:
             L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
+            ])
+        case .callCameraFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't turn on the camera"),
+            ])
+        case .callCameraRefused:
+            L10nTemplate(segments: [
+                .literal("Fabric isn't allowed to use the camera"),
             ])
         case .callToneNotSent:
             L10nTemplate(segments: [
@@ -7783,6 +7868,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaViewerAvailableAfterDownload:
             L10nTemplate(segments: [
                 .literal("Available when the download finishes"),
+            ])
+        case .mediaViewerPlay:
+            L10nTemplate(segments: [
+                .literal("Play"),
             ])
         case .menuFabric:
             L10nTemplate(segments: [
@@ -9434,13 +9523,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("No Pinned Messages"),
             ])
-        case .threadsTabEmpty:
+        case .threadsTabEmptyEmoji:
             L10nTemplate(segments: [
-                .literal("No Threads"),
+                .literal("🧵"),
             ])
-        case .threadsTabEmptyBody:
+        case .threadsTabEmptyLine:
             L10nTemplate(segments: [
-                .literal("Replies in threads appear here."),
+                .literal("Replies in threads you follow appear here."),
             ])
         case .threadsTabPeopleYou:
             L10nTemplate(segments: [
@@ -10654,13 +10743,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yAuthenticityUnverifiedDevice:
             L10nTemplate(segments: [
-                .literal("Sent from a device "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" hasn't verified."),
+                .literal(" hasn't verified the device that sent this message, so Fabric can't be sure "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent it."),
             ])
         case .a11yAuthenticityUnconfirmedKey:
             L10nTemplate(segments: [
-                .literal("Fabric can't confirm who sent this message: its key came from a backup or another device."),
+                .literal("The key to this message came from a backup or another device, so Fabric can't confirm who sent it."),
             ])
         case .timelineNotEncryptedMark:
             L10nTemplate(segments: [
@@ -10676,18 +10766,56 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yAuthenticityDeletedDevice:
             L10nTemplate(segments: [
-                .literal("Sent from a device that has since been removed."),
+                .literal("The device that sent this message has been signed out, so Fabric can't check it anymore."),
             ])
         case .a11yAuthenticityOtherUsersDevice:
             L10nTemplate(segments: [
-                .literal("Encrypted by a device of "),
+                .literal("This message was encrypted by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", not of the sender."),
+                .literal("'s device, not "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("'s. A bridge may have sent it."),
             ])
         case .a11yAuthenticityIdentityChanged:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s identity has changed since this message was sent."),
+                .literal("'s identity changed after this message arrived."),
+            ])
+        case .a11yShieldNoVerification:
+            L10nTemplate(segments: [
+                .literal("no verification"),
+            ])
+        case .a11yShieldUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("unverified device"),
+            ])
+        case .a11yShieldUnverifiedIdentity:
+            L10nTemplate(segments: [
+                .literal("unverified identity"),
+            ])
+        case .a11yShieldUnconfirmedKey:
+            L10nTemplate(segments: [
+                .literal("unconfirmed key"),
+            ])
+        case .a11yShieldSignedOutDevice:
+            L10nTemplate(segments: [
+                .literal("signed-out device"),
+            ])
+        case .a11yShieldOtherPersonsDevice:
+            L10nTemplate(segments: [
+                .literal("another person's device"),
+            ])
+        case .a11yShieldIdentityChanged:
+            L10nTemplate(segments: [
+                .literal("identity changed"),
+            ])
+        case .a11yShieldNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("not encrypted"),
+            ])
+        case .a11yShieldEditNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("unencrypted edit ignored"),
             ])
         case .timelineEncryptionSettings:
             L10nTemplate(segments: [
@@ -10852,6 +10980,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour."),
             ])
+        case .timelineNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Not sent: it was written in an older version of Fabric."),
+            ])
+        case .timelineNotDoneOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Not done: it was written in an older version of Fabric."),
+            ])
         case .timelineNotDoneNoConnection:
             L10nTemplate(segments: [
                 .literal("Not done. There was no connection for over an hour."),
@@ -10960,6 +11096,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReactionNotSentNoConnection:
             L10nTemplate(segments: [
                 .literal("Reaction not sent. There was no connection for over an hour."),
+            ])
+        case .timelineReactionNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Reaction not sent: it was written in an older version of Fabric."),
+            ])
+        case .timelineEditNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Edit not sent: it was written in an older version of Fabric."),
+            ])
+        case .timelineDeletionNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Deletion not sent: it was written in an older version of Fabric."),
             ])
         case .timelineEditNotSentNoConnection:
             L10nTemplate(segments: [
@@ -11368,6 +11516,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonNoConnection:
             L10nTemplate(segments: [
                 .literal("Fabric held this message. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonOlderVersion:
+            L10nTemplate(segments: [
+                .literal("An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonActOlderVersion:
+            L10nTemplate(segments: [
+                .literal("An older version of Fabric queued this, perhaps long ago, so Fabric held it. It's done only if you choose Try Again."),
             ])
         case .timelineReasonReactionNoConnection:
             L10nTemplate(segments: [
@@ -12917,6 +13073,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("In "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchUnnamedConversation:
+            L10nTemplate(segments: [
+                .literal("a conversation"),
             ])
         case .searchPageInMany:
             L10nTemplate(segments: [
@@ -15424,6 +15584,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionEndPoll:
             L10nTemplate(segments: [
                 .literal("End Poll…"),
+            ])
+        case .actionPollDetails:
+            L10nTemplate(segments: [
+                .literal("Poll Details"),
+            ])
+        case .pollDetailsTitle:
+            L10nTemplate(segments: [
+                .literal("Poll Details"),
+            ])
+        case .pollDetailsNoVotes:
+            L10nTemplate(segments: [
+                .literal("No Votes"),
             ])
         case .pollEndConfirmTitle:
             L10nTemplate(segments: [
@@ -17944,6 +18116,15 @@ package enum L10n {
         resolver.render(.callEndedAsleep, arguments: [])
     }
 
+    /// The status of a call that ended because the other person's identity changed: the trust policy holds the call's events, as it holds messages, until the user verifies them again or chooses Send Anyway in the conversation (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedIdentityChanged(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedIdentityChanged, arguments: [.user(person)])
+    }
+
     /// The word on the call window's red End capsule.
     ///
     /// - Parameters:
@@ -18254,6 +18435,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callShareFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraFailed, arguments: [])
+    }
+
+    /// The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraRefused, arguments: [])
     }
 
     /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
@@ -18906,6 +19103,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaViewerAvailableAfterDownload(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaViewerAvailableAfterDownload, arguments: [])
+    }
+
+    /// The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPlay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPlay, arguments: [])
     }
 
     /// Title of the application menu.
@@ -22095,20 +22300,20 @@ package enum L10n {
         resolver.render(.pinsTabEmpty, arguments: [])
     }
 
-    /// Title of the Threads tab with no thread in the conversation.
+    /// The emoji over the Threads tab's empty line, decoration only (VoiceOver reads the line alone; DESIGN.md C38, C54, Slack's `threads/040`).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func threadsTabEmpty(resolver: L10nResolver = .main) -> String {
-        resolver.render(.threadsTabEmpty, arguments: [])
+    package static func threadsTabEmptyEmoji(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmptyEmoji, arguments: [])
     }
 
-    /// Body of the Threads tab's empty state, under its title.
+    /// The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func threadsTabEmptyBody(resolver: L10nResolver = .main) -> String {
-        resolver.render(.threadsTabEmptyBody, arguments: [])
+    package static func threadsTabEmptyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmptyLine, arguments: [])
     }
 
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
@@ -24413,7 +24618,7 @@ package enum L10n {
         resolver.render(.timelineUndecryptableUnsupported, arguments: [])
     }
 
-    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    /// The help VoiceOver reads after a pause on a message whose sender's account publishes no verification identity, so its device cannot be checked (DESIGN 3.8.3, `identitylessDevice`).
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
@@ -24422,7 +24627,7 @@ package enum L10n {
         resolver.render(.a11yAuthenticityIdentityless, arguments: [.user(name)])
     }
 
-    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    /// The help VoiceOver reads after a pause on a message from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
@@ -24431,7 +24636,7 @@ package enum L10n {
         resolver.render(.a11yAuthenticityUnverifiedDevice, arguments: [.user(name)])
     }
 
-    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    /// The help VoiceOver reads after a pause on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed (DESIGN 3.8.3, `unauthenticatedSource`).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24447,7 +24652,7 @@ package enum L10n {
         resolver.render(.timelineNotEncryptedMark, arguments: [])
     }
 
-    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    /// The tooltip and the VoiceOver help on a message that arrived without encryption in an encrypted conversation.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24455,7 +24660,7 @@ package enum L10n {
         resolver.render(.timelineNotEncryptedMessage, arguments: [])
     }
 
-    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    /// The tooltip and the VoiceOver help on an edit that arrived without encryption in an encrypted conversation and was not applied.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24463,7 +24668,7 @@ package enum L10n {
         resolver.render(.timelineNotEncryptedEdit, arguments: [])
     }
 
-    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    /// The help VoiceOver reads after a pause on a message sent from a device that has since been signed out (DESIGN 3.8.3, `deletedDevice`).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24471,22 +24676,95 @@ package enum L10n {
         resolver.render(.a11yAuthenticityDeletedDevice, arguments: [])
     }
 
-    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    /// The help VoiceOver reads after a pause on a message encrypted by another person's device, a bridge's perhaps (DESIGN 3.8.3, `otherUsersDevice`): the device's owner, then the sender.
     ///
     /// - Parameters:
     ///   - owner: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yAuthenticityOtherUsersDevice(owner: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yAuthenticityOtherUsersDevice, arguments: [.user(owner)])
+    package static func a11yAuthenticityOtherUsersDevice(owner: UserText, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityOtherUsersDevice, arguments: [.user(owner), .user(name)])
     }
 
-    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    /// The help VoiceOver reads after a pause on a message whose sender's identity changed since it arrived (DESIGN 3.8.3, `senderIdentityChanged`).
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yAuthenticityIdentityChanged(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yAuthenticityIdentityChanged, arguments: [.user(name)])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: its sender does not use verification (DESIGN 3.8.3, `identitylessDevice`); the row's help says the sentence.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldNoVerification(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldNoVerification, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldUnverifiedDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldUnverifiedDevice, arguments: [])
+    }
+
+    /// Short VoiceOver shield label for a cross-signed device whose sender is unverified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldUnverifiedIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldUnverifiedIdentity, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: its key came from a backup or another device (DESIGN 3.8.3, `unauthenticatedSource`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldUnconfirmedKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldUnconfirmedKey, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device since signed out (DESIGN 3.8.3, `deletedDevice`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldSignedOutDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldSignedOutDevice, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: encrypted by another person's device (DESIGN 3.8.3, `otherUsersDevice`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldOtherPersonsDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldOtherPersonsDevice, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: the sender's identity changed since (DESIGN 3.8.3, `senderIdentityChanged`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldIdentityChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldIdentityChanged, arguments: [])
+    }
+
+    /// The mark's word in a message row's VoiceOver label: it arrived without encryption in an encrypted conversation (DESIGN 3.8.3, `sentInClear`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldNotEncrypted, arguments: [])
+    }
+
+    /// The mark's word in an edit row's VoiceOver label: the edit arrived without encryption and was ignored (DESIGN 3.8.3, `sentInClear(.ignoredEdit)`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldEditNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldEditNotEncrypted, arguments: [])
     }
 
     /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
@@ -24794,6 +25072,22 @@ package enum L10n {
         resolver.render(.timelineNotSentNoConnection, arguments: [])
     }
 
+    /// The failure line of a message, reaction, edit or deletion an older version of Fabric queued (or another build), which Fabric held instead of sending: it may be days old (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentOlderVersion, arguments: [])
+    }
+
+    /// The failure line of a room act (an invitation, a join, a setting) an older version of Fabric queued, which Fabric held instead of doing (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotDoneOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDoneOlderVersion, arguments: [])
+    }
+
     /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
     ///
     /// - Parameters:
@@ -25004,6 +25298,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReactionNotSentNoConnection(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReactionNotSentNoConnection, arguments: [])
+    }
+
+    /// The failure line under a message whose reaction an older version of Fabric queued and Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReactionNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReactionNotSentOlderVersion, arguments: [])
+    }
+
+    /// The failure line under a message whose edit an older version of Fabric queued and Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEditNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEditNotSentOlderVersion, arguments: [])
+    }
+
+    /// The failure line under a message whose deletion an older version of Fabric queued and Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDeletionNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDeletionNotSentOlderVersion, arguments: [])
     }
 
     /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
@@ -25709,6 +26027,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonNoConnection(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonNoConnection, arguments: [])
+    }
+
+    /// The fix menu's reason on a message an older version of Fabric queued, which Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonOlderVersion, arguments: [])
+    }
+
+    /// The fix menu's reason on a room act an older version of Fabric queued, which Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActOlderVersion, arguments: [])
     }
 
     /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).
@@ -28590,6 +28924,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageInOne(conversation: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageInOne, arguments: [.user(conversation)])
+    }
+
+    /// Neutral name while the conversation in a search filter is unknown.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchUnnamedConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchUnnamedConversation, arguments: [])
     }
 
     /// Filter chip of the results page with several conversations chosen.
@@ -33260,6 +33602,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionEndPoll(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionEndPoll, arguments: [])
+    }
+
+    /// The message menu's item and VoiceOver action on a poll that lists who voted for each answer, and who has not.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionPollDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionPollDetails, arguments: [])
+    }
+
+    /// The title of the popover listing a poll's voters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsTitle, arguments: [])
+    }
+
+    /// The last group of a poll's Poll Details: the conversation's members who have not voted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsNoVotes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsNoVotes, arguments: [])
     }
 
     /// Title of the alert that confirms ending a poll.

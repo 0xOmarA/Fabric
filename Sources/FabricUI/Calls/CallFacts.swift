@@ -60,7 +60,7 @@ nonisolated package struct CallFacts: Sendable, Equatable {
         case .preparingInvite(let setup):
             self.init(
                 room: room, call: call, stage: .preparing, media: setup.media, counterpart: CallCounterpart(setup.target),
-                microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession, streams: streams)
+                microphone: setup.mute.microphone, camera: setup.mute.camera, session: snapshot.phase.mediaSession, streams: streams)
         case .inviting(let invite):
             self.init(
                 room: room, call: call, stage: .calling, media: invite.media, counterpart: CallCounterpart(invite.target),
@@ -69,10 +69,10 @@ nonisolated package struct CallFacts: Sendable, Equatable {
             self.init(
                 room: room, call: call, stage: .incoming, media: invite.media, counterpart: .user(invite.caller.user),
                 microphone: .unmuted, camera: .unmuted, session: nil, streams: streams)
-        case .answering(let invite, _, _):
+        case .answering(let invite, _, let answer):
             self.init(
                 room: room, call: call, stage: .answering, media: invite.media, counterpart: .user(invite.caller.user),
-                microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession, streams: streams)
+                microphone: answer.mute.microphone, camera: answer.mute.camera, session: snapshot.phase.mediaSession, streams: streams)
         case .connecting(let party, _):
             self.init(
                 room: room, call: call, stage: .connecting, media: party.media, counterpart: .user(party.remote.user),

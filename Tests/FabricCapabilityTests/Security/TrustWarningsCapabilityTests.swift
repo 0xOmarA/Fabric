@@ -20,8 +20,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TrustWarningsCapabilityTests {
-    /// Once Bob resets his identity, the message he sent before shows the warning shield and VoiceOver says his identity
-    /// changed; Alice's next message is held, and Review Devices… on it opens Bob's profile, where she can verify him.
+    /// Once Bob resets his identity, the message he sent before shows the warning shield and VoiceOver says "identity
+    /// changed", with the sentence for help; Alice's next message is held, and Review Devices… on it opens Bob's profile, where she can verify him.
     @Test func anIdentityChangeWarnsOnHisMessagesAndHoldsHersUntilReviewed() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -56,6 +56,7 @@ struct TrustWarningsCapabilityTests {
             let view = try app.rowView(of: earlier, in: .conversation)
             view.layoutSubtreeIfNeeded()
             let label = view.accessibilityLabel() ?? ""
+            let help = (view.accessibilityHelp() ?? "").filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
             try await app.send("After his reset")
             try await app.settle("Alice's message held for Bob") {
                 (try? app.shownEchoes().contains { $0.phase == .blocked(.trustPolicy) }) == true
@@ -74,6 +75,7 @@ struct TrustWarningsCapabilityTests {
             #expect(before == .decrypted(.crossSignedUnverifiedUser))
             #expect(!label.contains("Before my reset"))
             #expect(label.contains("Verified identity changed"))
+            #expect(help == "You verified this person's identity before it changed. Verify them again to read their messages.")
             #expect(held.heldPeople.map(\.user) == [bob.user])
             #expect(heldWords.contains("identity changed, so Fabric paused this message"), "\(heldWords)")
             #expect(!heldWords.contains("new device"))

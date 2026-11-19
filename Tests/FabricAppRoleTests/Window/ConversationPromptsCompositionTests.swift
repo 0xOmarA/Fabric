@@ -144,7 +144,7 @@ struct ConversationPromptsCompositionTests {
         try await open.showHeader(of: room)
         let window = open.window
         window.openThread(root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
-        await open.scene.settle { window.threadCard.composer != nil }
+        await open.scene.settle { window.threadCard.composer != nil && window.split.isRightCardShown }
         let composer = try #require(window.threadCard.composer)
         open.scene.prompts.holds = true
         window.shareLocation(from: composer)

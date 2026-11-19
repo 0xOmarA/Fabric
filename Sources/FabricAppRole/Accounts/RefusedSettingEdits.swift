@@ -1,7 +1,7 @@
-package import FabricCore
+internal import FabricCore
 package import FabricPresentation
 package import FabricStore
-package import FabricSync
+internal import FabricSync
 internal import os
 internal import Synchronization
 
@@ -65,6 +65,10 @@ package final class RefusedSettingEdits {
                 await self?.check()
             }
         }
+        let releases = followed.releases
+        tasks.spawn { [weak self] in
+            for await _ in releases { await self?.check() }
+        }
     }
 
     /// Stops reading (the account left).
@@ -101,9 +105,15 @@ package final class RefusedSettingEdits {
 nonisolated package final class FollowedEdits: Sendable {
     /// The intents followed.
     private let intents = Mutex<Set<IntentID>>([])
+    /// Wakes the footer when a pane leaves a change whose refusal may already be in the store.
+    private let releaseEvents = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    /// A wake to look for refused edits again.
+    package var releases: AsyncStream<Void> { releaseEvents.stream }
 
     /// None followed.
     package init() {}
+
+    deinit { releaseEvents.continuation.finish() }
 
     /// A pane follows `intent`.
     package func follow(_ intent: IntentID) {
@@ -111,8 +121,9 @@ nonisolated package final class FollowedEdits: Sendable {
     }
 
     /// No pane follows `intent` any more.
-    package func release(_ intent: IntentID) {
+    package func release(_ intent: IntentID, mayHaveRefused: Bool = false) {
         _ = intents.withLock { $0.remove(intent) }
+        if mayHaveRefused { releaseEvents.continuation.yield() }
     }
 
     /// Whether a pane follows `intent`.

@@ -72,6 +72,8 @@ package final class AccountSettings {
     private var stageShown = false
     /// The panes' background work.
     private let tasks: ModelTasks
+    /// The Notifications pane's following of its facts, from the pane's first opening until the account leaves.
+    private let notificationFollow: ModelTasks
     /// Counts for tests and diagnostics.
     package private(set) var statistics = AccountSettingsStatistics()
 
@@ -88,6 +90,7 @@ package final class AccountSettings {
     ) {
         self.freshness = freshness
         tasks = ModelTasks(census: surface.feed.census)
+        notificationFollow = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.capabilities = capabilities
         self.context = context
@@ -280,14 +283,17 @@ package final class AccountSettings {
     }
 
     /// Stops following what the panes follow for the account beyond a pane's own reads (the "Show when I'm online"
-    /// choice and its status): the account left.
+    /// choice and its status, and the Notifications pane's facts): the account left. A reading of the Notifications pane
+    /// still in flight changes nothing once it finishes.
     package func stopFollowing() {
         presenceModel?.stopFollowing()
+        notificationFollow.cancelAll()
+        heldHealthSource?.heldHealthChanged = {}
     }
 
     /// The followers' tasks still running (tests check it returns to zero once stopped).
     package var runningFollowers: Int {
-        presenceModel?.runningTasks ?? 0
+        (presenceModel?.runningTasks ?? 0) + notificationFollow.count
     }
 
     /// Settings › Accounts' "Show when I'm online", for every account (a guest's choice rides on `/sync`), following
@@ -331,6 +337,11 @@ package final class AccountSettings {
         }
     }
 
+    /// Dismisses Rename Device if the Devices pane has been built.
+    package func closeDeviceSheet() {
+        sessionsModel?.renameSheetDevice.value = nil
+    }
+
     /// Settings › Accounts' sessions, loading the list the first time.
     package var sessions: SessionsModel {
         if let sessionsModel {
@@ -342,7 +353,7 @@ package final class AccountSettings {
         let model = SessionsModel(
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
-                restrictions: surface.owner, permissions: serverPermissions, reads: reads),
+                restrictions: surface.owner, permissions: serverPermissions, reads: reads, readers: surface.readers),
             stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
         sessionsModel = model
         model.load()
@@ -453,13 +464,11 @@ package final class AccountSettings {
         let board = context.environment.board
         let agent = context.agent
         let account = surface.key
-        let backend = NotificationSettingsBackend(
-            user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
-            preferences: context.preferences)
+        let backend = NotificationSettingsBackend(surface: surface, preferences: context.preferences)
         let commits = feed.subscribeToEveryCommit()
         let agents = agent.changes()
         let wake = WakeStream()
-        tasks.spawn {
+        notificationFollow.spawn {
             for await _ in commits.wakeups {
                 wake.notify()
             }
@@ -468,23 +477,24 @@ package final class AccountSettings {
             banner.heldHealthChanged = { wake.notify() }
         } else {
             let health = board.changes()
-            tasks.spawn {
+            notificationFollow.spawn {
                 for await snapshot in health where snapshot.account == account {
                     wake.notify()
                 }
             }
         }
-        tasks.spawn {
+        notificationFollow.spawn {
             for await _ in agents {
                 wake.notify()
             }
         }
         wake.notify()
-        tasks.spawn { [weak self] in
+        notificationFollow.spawn { [weak self] in
             for await _ in wake.stream {
                 _ = commits.drain()
                 let reading = await facts.snapshot()
-                guard let self else {
+                // The account may have left while the facts were read: its pane takes nothing more.
+                guard let self, !Task.isCancelled else {
                     return
                 }
                 self.statistics.notificationReads += 1

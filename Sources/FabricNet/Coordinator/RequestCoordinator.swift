@@ -121,4 +121,13 @@ package actor RequestCoordinator {
     package nonisolated var callersInFlight: Int {
         inFlight.all.map(\.attachedCallers).reduce(0, +)
     }
+
+    /// Changes to requests waiting for a concurrency slot. Read the generation before taking a queue count
+    /// so its next change cannot be missed.
+    package nonisolated var slotQueueChanges: WakeSignal { slots.queueChanges }
+
+    /// Requests waiting to take a concurrency slot in this scope and class.
+    package nonisolated func queuedRequests(in scope: RequestScope, rateClass: RateClass) -> Int {
+        slots.queued(SlotKey(scope: scope, rateClass: rateClass))
+    }
 }

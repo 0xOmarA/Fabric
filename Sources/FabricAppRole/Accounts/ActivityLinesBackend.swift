@@ -123,7 +123,7 @@ nonisolated package struct ActivityLinesBackend: Sendable {
             // Said at the control: never in the footer too, even while the removal waits for the account's owner.
             await dismissal.dismiss(change.intent)
         } else {
-            followed.release(change.intent)
+            followed.release(change.intent, mayHaveRefused: end == .stoppedWaiting)
         }
         return end
     }
@@ -131,7 +131,7 @@ nonisolated package struct ActivityLinesBackend: Sendable {
     /// Leaves a recorded change unfollowed: a refusal of it is said in the window's health footer
     /// (`RefusedSettingEdits`).
     package func leave(_ change: QueuedActivityLines) {
-        followed.release(change.intent)
+        followed.release(change.intent, mayHaveRefused: true)
     }
 
     /// Records `edit` on its document's lane.

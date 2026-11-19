@@ -31,3 +31,4 @@ search SearchRenders,SearchPageRenders,SearchTokenFieldRenders
 setup SetupWindowRenders,SignInReplicaRenders
 forms FormsRenders,FormsReplicaRenders
 a11y AccessibilityRenders
+notificationspress NotificationsPanePressTests

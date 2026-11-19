@@ -31,7 +31,7 @@ package enum HeldActs {
             acts.append(
                 HeldAct(
                     intent: id, act: read.act, standing: try standing(of: read.act, in: room, snapshot: snapshot), reach: reach,
-                    lanePosition: position))
+                    lanePosition: position, writtenInOlderVersion: try IntentRecords.writtenInOlderVersion(id, in: snapshot)))
         }
         for row in try snapshot.query(WaitingActQuery.all, NoBindings()) {
             guard let id = try? IntentID(bytes: row.intent), let blocker = row.blocker,
@@ -134,10 +134,13 @@ package struct HeldAct: Sendable, Hashable {
     package let lanePosition: Int64?
     /// Whether it is held, or still waiting behind something of its room's queue that was not sent or done.
     package let wait: HeldActWait
+    /// Whether an older or another build wrote it (U-A-1): held, it says so instead of the hour without a connection.
+    package let writtenInOlderVersion: Bool
 
     /// A held act from its parts.
     package init(
-        intent: IntentID, act: HeldActKind, standing: HeldActStanding, reach: HeldActReach, lanePosition: Int64? = nil, wait: HeldActWait = .held
+        intent: IntentID, act: HeldActKind, standing: HeldActStanding, reach: HeldActReach, lanePosition: Int64? = nil, wait: HeldActWait = .held,
+        writtenInOlderVersion: Bool = false
     ) {
         self.intent = intent
         self.act = act
@@ -145,6 +148,7 @@ package struct HeldAct: Sendable, Hashable {
         self.reach = reach
         self.lanePosition = lanePosition
         self.wait = wait
+        self.writtenInOlderVersion = writtenInOlderVersion
     }
 
     /// The transaction its row in the conversation is known by: made from its intent, never sent.

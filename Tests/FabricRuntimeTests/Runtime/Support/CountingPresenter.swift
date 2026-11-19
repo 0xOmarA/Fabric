@@ -3,8 +3,9 @@ import FabricNotify
 import FabricRuntime
 import Synchronization
 
-/// A presenter with permission that delivers nothing and records how many requests were added and how often its
-/// delivered list was read; the reads can be held (`listings`), so a reconciler pass waits in its first step.
+/// A presenter with permission that delivers nothing and records how many requests were added, how often its delivered
+/// list was read and how often an owner waited for its adds to be listed; the reads can be held (`listings`), so a
+/// reconciler pass waits in its first step.
 actor CountingPresenter: NotificationPresenter {
     /// The number of adds.
     private(set) var adds = 0
@@ -39,6 +40,14 @@ actor CountingPresenter: NotificationPresenter {
 
     /// Nothing to remove.
     func remove(_ identifiers: [NotificationIdentifier]) async {}
+
+    /// The calls of `awaitListing()`: a yielding owner waiting for the center to list its adds.
+    private(set) var listingWaits = 0
+
+    /// Counts the wait; this presenter lists every add at once, so there is nothing to wait for.
+    func awaitListing() async {
+        listingWaits += 1
+    }
 }
 
 /// Counts the reads of a presenter's delivered list and holds them on request: while held, every read after the

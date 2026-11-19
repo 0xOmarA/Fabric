@@ -42,8 +42,7 @@ struct KeywordSettingsCompositionTests {
         await open.waitUntilOwned()
         let surface = open.session.surface
         let process = try #require(open.composition.process)
-        let backend = NotificationSettingsBackend(
-            user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner, preferences: process.preferences)
+        let backend = NotificationSettingsBackend(surface: surface, preferences: process.preferences)
 
         // Act
         let outcome = await open.scene.settled { await backend.apply(.rule(.addKeyword(".net"))) }

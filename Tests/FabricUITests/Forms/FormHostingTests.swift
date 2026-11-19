@@ -95,7 +95,7 @@ struct FormHostingTests {
             agent: .unavailable(.loginItemNeedsApproval), groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on,
             keywords: ["fabric"], roomRules: [RoomRuleEntry(room: Self.room, name: UserText("Plans"), setting: .mute)], everythingOff: true)
         let notifications = NotificationSettingsModel(snapshot: snapshot, controller: ScriptedNotificationController { .applied }, time: ManualTimeSource().timeSource)
-        let storage = StorageSettingsModel(access: EmptyDamagedStateAccess(), drafts: EagerDraftRestorer())
+        let storage = StorageSettingsModel(access: EmptyDamagedStateAccess(), drafts: EagerDraftRestorer(), time: ManualTimeSource().timeSource)
         let sessions = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let logs = LogExportModel(exporter: ScriptedLogExporter { .failed(.readFailed) }, time: ManualTimeSource().timeSource)
 

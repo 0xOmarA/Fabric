@@ -38,9 +38,7 @@ struct NothingInClearWireTests {
             // Act
             let sent = try await owner.running { _ in
                 try await owner.submit(first)
-                guard case .sent(let firstEvent)? = try await owner.waitForSent(first.transaction, "the first text") else {
-                    throw WireTestFailure.notSent("the first text")
-                }
+                let firstEvent = try await owner.sentEvent(first.transaction, "the first text")
                 var transactions: [TransactionId] = []
                 for kind in WireKind.allCases where kind != .text {
                     let target = kind == .edit ? firstEvent : anchor
@@ -213,10 +211,4 @@ enum WireKind: String, CaseIterable, Sendable {
         case .file, .text, .emote, .reply, .thread, .edit, .reaction, .sticker, .location, .pollResponse, .callInvite: "application/pdf"
         }
     }
-}
-
-/// Why the wire test stopped.
-enum WireTestFailure: Error {
-    /// A send did not reach `sent`.
-    case notSent(String)
 }
