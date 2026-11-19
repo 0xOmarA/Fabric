@@ -1,4 +1,3 @@
-internal import Accessibility
 package import AppKit
 package import FabricMedia
 internal import FabricPresentation
@@ -51,7 +50,7 @@ nonisolated package struct DisplayOptions: Sendable, Hashable {
             contrast: workspace.accessibilityDisplayShouldIncreaseContrast ? .increased : .standard,
             motion: workspace.accessibilityDisplayShouldReduceMotion ? .reduced : .standard,
             differentiation: workspace.accessibilityDisplayShouldDifferentiateWithoutColor ? .withoutColour : .colour,
-            autoplay: AccessibilitySettings.animatedImagesEnabled ? .on : .off)
+            autoplay: AccessibilityNotificationIsland.animatedImagesEnabled ? .on : .off)
     }
 }
 
@@ -137,7 +136,7 @@ package final class DisplayOptionsSource {
                 source?.refresh()
             },
             NotificationObservation(
-                center: .default, names: [AccessibilitySettings.animatedImagesEnabledDidChangeNotification], object: nil, delivery: .mainQueue
+                center: .default, names: [AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification], object: nil, delivery: .mainQueue
             ) { [weak source] in
                 source?.refresh()
             },
