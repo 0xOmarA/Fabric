@@ -68,6 +68,9 @@ nonisolated package enum MessageMenu {
         case .deleteUnsent:
             // A message still waiting to be sent: it goes from the queue at once, and nothing reaches the server.
             Entry(action: action, title: L10n.messageMenuDeleteUnsent(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
+        case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac:
+            // An unreadable message's fixes stand on its line and in Why?, never in the message menu.
+            Entry(action: action, title: action.title, symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)
         case .explainUnreadable:
             // Why? opens over the row's own link, never from the menu.
             Entry(action: action, title: action.title, symbol: .xmarkShield, key: "", modifiers: [], destructive: false)

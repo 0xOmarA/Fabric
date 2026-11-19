@@ -229,6 +229,12 @@ package final class SearchPageModel: Observable {
         }
     }
 
+    /// Returns once the model's work has returned (its searches, counts and the popover values asked): the event-driven
+    /// wait of a test, as the page's `settled()`.
+    package func settled() async {
+        await tasks.settled()
+    }
+
     /// Runs the shown query again (Try Again).
     package func retry() {
         run()

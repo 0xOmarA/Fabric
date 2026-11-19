@@ -954,7 +954,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
-| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-10-28 (was: the sidebar field). |
+| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-11-19 (the suggestions panel is 3.6.8.2's: quick filters, recent searches, filters, people and message previews, 3.6.2; was: recent conversations and photos). Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
@@ -1606,7 +1606,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `rowTintBar` | 3 | the leading bar of the mention-of-you, open-thread-root and jump-flash tints | [C40] |
 | `codeCopyButton` | 24 | a code block's copy cell | [C41] |
 | `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
-| `repliesBar` | 24 pt content and avatars, three avatars at most. 30 pt hover outline. | The hover outline starts 6 pt before the text column and ends at the column's end, up to 520 pt wide. | [C53], [SM39] |
+| `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); hovered, its outline starts 6 before the text column, reaches the column's end or 520, and stands 3 above and below the content (30 high) | [C53]; [SM39] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
 | `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
@@ -1911,8 +1911,8 @@ A row shows one fill and one bar, in C40's order: jump flash, open thread root, 
 | `jumpFlashTint` [T], `jumpFlashBar` [T] | #F6ECF9; bar #8C3D98 | white 6%, renders #282B2E; bar #8A8D91 | #EEDCF3; bar #6E2079 | white 9%; bar #B0B3B7 | card | body L 14.98 m, D 9.40; meta D 6.21; bar on the tint L 5.65, D 4.27, L IC 7.53, D IC 6.19 | C40, C43, C64; D52 |
 | `pinnedTint`, `pinnedGlyph` [Design] | #FCFAEF; glyph #946510 | #E28F20 8%, renders #2A2621; glyph #E8A23A | #FAF3DA; glyph #7A5300 | #E28F20 12%; glyph #F0B04C | card | meta L 6.18, D 6.55; glyph 3:1: L 4.86, D 6.91, L IC 6.17, D IC 7.33 | C40 |
 
-The flash fades over 1 s to its resting tint, which is the role at 35 percent of its opacity, and stays until the next
-selection (C40). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
+The flash lasts 1 s and then leaves nothing: the row returns to its ordinary fill, no tint stays (C40; owner,
+2026-11-17, after a highlight in another client that never stopped). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
 the last plum mark in the content column [J1], [J2]. In light it keeps its lilac: there the frame and the list pane are
 aubergine, and the flash is one of the two theme marks a card may carry (principle 13). Pinned rows follow Slack's warm pinned
 row (CR17).
@@ -3139,7 +3139,7 @@ For readers of citations to revision 2's 2.9:
 | `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
-| `jumpFlash` | 1 s | a message reached from search, a link or a quote fades from the jump flash tint to its resting tint, which stays until the next selection |
+| `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
 | `datePillLinger` | 1.5 s | the sticky date pill stays this long after scrolling stops, then fades over `quick` |
 | `newLineLinger` | 1 s | after the New line has scrolled above the visible rows, it waits this long, then fades over `quick` |
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
@@ -4475,7 +4475,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   | State | Fill and bar | When |
   |-------|--------------|------|
   | Open thread root | `threadRootTint`, `threadRootBar` | its thread is open in the thread card [C54] |
-  | Jump flash | `jumpFlashTint` fading over 1 s to a faint tint that stays until the next selection; `jumpFlashBar` | the row was reached by a jump: a search result [C64], a quote [C52], a permalink or a notification (focus, [S8.6]) |
+  | Jump flash | `jumpFlashTint` with `jumpFlashBar` for 1 s, then nothing: the row's ordinary fill, no tint stays; a second landing flashes again, and a click, a scroll or a key during the second neither ends nor keeps it | the row was reached by a jump: a search result [C64], a quote [C52], a link in a message or from another app, a thread reply in the thread card, Mentions, Pins or a notification (focus, [S8.6]) |
   | Pinned | `pinnedTint`, no bar; a 12 pt `pinnedLabel` line ("Pinned by Ava Chen") above the name row after a 10 pt `pin.fill` in `pinnedGlyph` | the event is in `m.room.pinned_events` |
 
   When several hold, the row shows one fill and one bar in this order: jump
@@ -4563,7 +4563,18 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   Clicking a person pill opens the profile card [S13]; a room pill opens the
   room or its preview [S15]. A pill reads the person's or room's name as this
   Mac knows it, else its identifier, never the text the sender wrapped the link
-  in. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
+  in. For a person in a shown row of whom the Mac holds nothing in that room,
+  the app asks the account's own homeserver once for their member state there
+  (never a profile) and the pill takes the name in place, without moving the
+  line. A link to a message is a pill too, reading "Message in" and its
+  conversation's name (its address when no name is known); when its sender wrote
+  words of their own over it, the words stay as ordinary link text that opens
+  the message, and the pill follows them, so the true target is always on
+  screen and opening asks nothing (owner's decision, 2026-11-18,
+  `MentionShape`). The row's label reads both: "the first message, Message in
+  Big Room". A bare address (no words, or the address of the same message) is
+  the pill alone. `@room` is drawn as a pill but is no link: the arrow, nothing
+  to press.
 - The pointer over a link, a person pill or a room pill is the pointing hand,
   as Slack's, and the arrow over the rest of the text; the hand shows only
   where a click would reach the link (the rule of the hover, [C51]), so never
@@ -7459,6 +7470,8 @@ Additions of CR-W14-22:
   never drawn as a token.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
+- Since 2026-11-19 the app draws 3.6.8.2's suggestions panel (3.6.2); the panel described next is today's, drawn only in
+  a test composition that does not turn the new one on, until it is removed.
 - Suggestions panel (`search/005`, `search/006`): 2.9.1 layer 4's menu-style panel, a
   borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
   field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
@@ -7482,8 +7495,10 @@ Additions of CR-W14-22:
     [C64]; then "Conversations", up to eight matches from DC's local index
     with the matched characters on `searchMatchFill` (the quick switcher). In
     a scoped search only the query row shows.
-- Escape clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened (3.6.6).
+- Escape: with 3.6.8.2's panel, the first Escape closes the panel and keeps
+  the text; a second clears the field, closes the results and restores the
+  content area as it was before search opened (3.6.8.6). Today's panel clears
+  at once (3.6.6).
 - VoiceOver: the panel is a list with section headings; its result count is
   announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
@@ -8304,7 +8319,7 @@ cannot hide.
 | SM36 | `hoverBar`, its cells | 40; 32 | 36 to 40; 28 to 32 | message-actions/002, message-actions/003, message-actions/004, messages/001 | the hover bar | index | equal; the 2026 build's bar is about 41 pt with 32 pt cells (`message-actions/004`) | 4; 2 |
 | SM37 | `hoverBarRise` | 18 (centred on the row's top edge) | centred on the row's top edge | message-actions/002, messages/003 | the hovered row's top | index; messages/003 "overlaps about 16" | equal | 2 |
 | SM38 | `hoverBarInset` | 18 | about 10 | message-actions/002 | bar to the pane edge | index | deviation: keeps the glass clear of the card's overlay scroll bar [C51] | exact |
-| SM39 | `repliesBar` | 24 pt content line, 24 pt avatars | 24; 20 to 24 | threads/017, threads/019, messages/008 | thread summaries at rest | index | equal | 2; 4 |
+| SM39 | `repliesBar` | 26; avatars 20 | 24; 20 to 24 | threads/017, threads/019, messages/008 | thread summaries | index | equal | 2; 4 |
 | SM40 | `replyCount`, `lastReply` | 13 bold; 13 regular | 13 bold; 13 regular | threads/017, threads/001 | thread summaries | index | equal | 0.5 |
 | SM41 | `dateDivider` pill | 24; label 13 semibold | 24 to 28; about 13 bold | channel-header/002, visual-language/022, messages/001 | date pills | index | equal | 4; 0.5 |
 | SM42 | `newLabel` | 11.5 bold | 11 to 13 | messages/010, threads/014 | the "New" label | index | equal | 1.5 |
@@ -8625,10 +8640,16 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   draws nothing for a huddle; the header's call button and the docked call
   bar show the call (3.25). Check: [S25]'s `toolbarDrawsNothingWhileACallTicks`.
 - Back and Forward walk the window's navigation history: conversations,
-  threads opened in the right card, search results and the Mentions view.
-  History is kept per account; switching accounts adds no entry [S19].
+  messages landed on (a link, also one inside the conversation already shown,
+  a search result, a notification), threads opened in the right card, search
+  results and the Mentions view. History is kept per account; switching
+  accounts adds no entry [S19]. An entry keeps where the person was reading
+  when the window moved on: Back returns to that row at the same offset (or
+  to the newest message when the view followed it); Forward to a message
+  landed on lands on it again with its flash [C40].
   Check: `backAndForwardWalkTheHistory` (⌘[ and ⌘] and the capsule over a
-  sequence of conversation, thread, search and Mentions destinations).
+  sequence of conversation, thread, search and Mentions destinations);
+  `backReturnsToTheRowBeingReadAtItsOffsetAndForwardLandsOnTheLinkAgain`.
 
 #### 3.3.3 Split view and cards
 
@@ -10044,7 +10065,21 @@ draws it.
 
 #### 3.6.2 Suggestions
 
-The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
+Since 2026-11-19 the app draws the owner's order's panel, 3.6.8.2 (`SearchPanelView`; `InterfaceParts.searchPanel` is
+on in the app): the quick filters, recent searches, filters, conversations, people, message previews, values after a
+colon, the one-line notices and the key hints. The field's text is read at the caret by the query language
+(`SearchPanelQueryReader`, part F's parser), the one the results page runs, so what the panel offers is what the page
+runs. People are the ones this Mac knows at once, then the people of the account's own homeserver (its user directory,
+asked once typing rests for 300 ms, never for each letter, never by a guest), each with their picture. While typing, a
+row that stays keeps its view and its place and is drawn again only when what it shows changed (the owner's report of
+2026-11-18: the panel flickered with every letter). Recent searches are kept in memory per account and go at once when
+the account signs out (V4; kept across launches once their store step lands). Checks:
+`typingLetterByLetterKeepsTheRowsThatStay`, `typingANameListsTheHomeserversPeopleWithTheirPictures`,
+`signingOutLeavesNoRecentSearchInTheWindow`, `theAppsWindowDrivesTheNewPanelAndATestCompositionDoesNot`,
+`theQueryLanguagesReaderReadsAsThePageRuns`, and 3.6.8.2's.
+
+The rest of this section is today's panel (`SearchSuggestionsView`), drawn only in a test composition that does not
+turn the new one on, until it is removed. The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
 child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
 560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
 layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
@@ -10337,6 +10372,10 @@ it supersedes, and updates `SetAStates` in the same change (the render matrix, `
 then this part's tables are headed "Coverage" and "Situation", not "State", so the render matrix does not read them as
 states of a drawn surface. Where this part names "3.6.8.x", it means its own subsections.
 
+3.6.8.2, the suggestions panel, is drawn since 2026-11-19: it is the app's panel (`InterfaceParts.searchPanel`), and 3.6.2
+and C63 point to it. Its subsection stays here, where the code cites it; it has no state table, so the render matrix's
+Set A is unchanged. The rest of this part is still being built.
+
 
 References: `search/006`, `search/008`, `search/009`, `search/010`, `search/013`, `search/016`, `search/020`,
 `search/021`, `search/022`, `search/023`, `search/024`, `search/029`, `search/030`, `search/031`, `search/034`, `search/035`,
@@ -10579,10 +10618,12 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      shows "…" until it is. Messages is chosen when the results open; the choice lasts while the results are open.
      There is no "All" kind (no current capture shows one). Slack: the chooser is the row's first chip, "Messages ⌄"
      with its product mark (`search/022`, inferred); Fabric draws the kind's own symbol.
-  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
-     ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions" sections of 26 pt rows with a checkbox,
-     an 18 pt avatar or glyph and the name; checking a row applies at once and the popover stays open; several checked
-     are ORed (Q5). Chosen, the chip reads "From Ava Chen", "From 2 People", "In #design-review" and its chevron stays.
+  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 270 pt wide: a 32 pt search field 16 pt
+     from the top and 20 pt from the sides ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions"
+     headers on the checkboxes' column and 30 pt rows with a checkbox at 24 pt, a 20 pt avatar or glyph at 47 pt and the
+     name in 13.5 pt at 74 pt (`search/038` and `search/036` measured at about 0.36 px a point, then 0.9); checking a
+     row applies at once and the popover stays open; several checked are ORed (Q5). Chosen, the chip reads "From Ava
+     Chen", "From 2 People", "In #design-review" and its chevron stays.
      Slack's popovers: a search input, "Recent" and "Suggestions", checkbox rows, applied at once (`search/036`,
      `search/038`, documented).
   3. A divider: 1 pt `hairline`, 20 pt tall, 8 pt each side (`search/022`, inferred).
@@ -11462,7 +11503,7 @@ edit history; [C46] draws the removal row.
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
-| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; in an account without key storage, which has nothing to restore from, "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there." with Import Keys…, and its messages' Why? offers Import Keys… and, on a verified Mac, Set Up Recovery…; never Restore from Recovery Key… without key storage. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
+| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; in an account without key storage, which has nothing to restore from, "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there." with Import Keys…, and its messages' Why? offers Import Keys… and, on a verified Mac, Set Up Recovery… (each fix opens its own sheet over the main window: Enter Recovery Key…, Import Keys…, Set Up Recovery…; while another form is up the window says "Finish or close the window that is open, then try again." and opens nothing); never Restore from Recovery Key… without key storage. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
@@ -11859,8 +11900,7 @@ the user is in, follows this section's alert, over the old room's live end.
 
 - While it resolves, the transcript keeps its rows (3.0's loading rule: nothing for 150 ms, then skeleton rows). When
   the event is placed, the list scrolls so the message sits in the middle of the visible rows and its row takes the
-  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then the faint tint until the next
-  selection). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
+  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then nothing of it). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
   selection [S6]. A date jump flashes the day divider's pill instead (below). Reduce Motion: the flash without the
   scroll animation.
 - An event in a thread (its `m.relates_to` has `rel_type` `m.thread`): the conversation focuses the thread's root,
@@ -11938,8 +11978,8 @@ Checks: `focusFailureShowsAnAlertAndKeepsTheRows` (from a fault proxy answering 
 injected store failure, a link followed inside a conversation: the rows that showed before are still there, the alert
 has the table's title, text and buttons, and no empty state replaces the transcript; a link from a notification: the
 conversation shows its live end under the alert; renders light and dark); `tryAgainRefocuses`;
-`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashFadesToAFaintTint` (an
-injected clock: full tint and bar for 1 s, then the faint tint without the bar until the next selection);
+`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashEndsCompletely` (an
+injected clock: full tint and bar for 1 s, then the row's ordinary fill, in pixels);
 `jumpToDateSheetRendersItsStates` (render, light and dark: the picker, the resolving spinner, the no-message line and
 a failure); `jumpToDateScrollsToThatDaysFirstMessage` (the divider's pill flashes, no row does);
 `jumpToDateWithNoLaterMessageSaysSo`; `jumpToDateToAnEmptyDayLandsOnTheNextDay` (a day with no messages followed by
@@ -14375,7 +14415,7 @@ above, and no shield-family symbol appears at those positions. It fails on any r
 | History shared on invite (`sharedByInviter`, CR-W14-26) | a [C46] row above the first such message; each message's tooltip and VoiceOver label | "Ava Chen shared earlier messages with you"; "Shared with you by Ava Chen" |
 | History visible to new members (`shared`, `world_readable`) in an encrypted room | the details sheet's encryption row and page only [S13] | 3.14.4 |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step [S23], then a badge on Settings' Privacy & Security and one dismissible health line [C36 Health line] | "This Mac isn't verified" with Verify… (3.14.15) |
-| This Mac verified without the key backup's key (`CryptoConfigurationVerdict.backupKeyNotHeld` with recovery set up; the owner's report and the lead's decision of 2026-11-17) | one dismissible health line [C36 Health line], the account's one notice for messages this Mac cannot read yet, never a line per conversation | "Your key backup may have the keys to messages this Mac can't read yet." with Restore from Recovery Key…, which opens Enter Recovery Key… in Privacy & Security. A closed line, and a closed "This Mac isn't verified", stay closed across launches until their state changes (the key came here, the Mac was verified), then show again if it returns |
+| This Mac verified without the key backup's key (`CryptoConfigurationVerdict.backupKeyNotHeld` with recovery set up; the owner's report and the lead's decision of 2026-11-17) | one dismissible health line [C36 Health line], the account's one notice for messages this Mac cannot read yet, never a line per conversation | "Your key backup may have the keys to messages this Mac can't read yet." with Restore from Recovery Key…, which opens Enter Recovery Key… over the main window, as each of these fixes opens its own sheet over the window it was pressed in, never Settings. A closed line, and a closed "This Mac isn't verified", stay closed across launches until their state changes (the key came here, the Mac was verified), then show again if it returns |
 | An open request from another of the user's own devices | a tier-2 health line of that account [S20]; the notification [S27] | 3.14.8 |
 | A notified bridged message (`otherUsersDevice`) | the notification body [S27] | "Unconfirmed sender, via Telegram Bridge" on its own line above the preview, as 3.27 words it; the row's shield popover keeps its own text |
 | Own identity changed | the account status card (tier 3) [S20] | never a notice band |
@@ -15009,14 +15049,33 @@ count is unknown; it has no bell, Find or ⋯.
 
 #### 3.15.4 Room links
 
-Room links (W14.3 routes them, CR-W14-24). A link to a room, by alias or room ID, clicked in a message or opened from
-outside Fabric, opens in the account it was clicked in (an outside link in the account the window shows). It shows the
-conversation at once when the account has joined it, the invite when it holds one, and otherwise this preview with its
-bar and no question: a link without `action` only names the room (`appendices.md`, Matrix URI scheme: "Lack of an
-`action` simply indicates that the URI is identifying a resource"). The preview opens with the link's `via` servers,
-and the bar's Join and Ask to Join use them. This replaces the join question that alias links asked before and that the
-A99 repair (R020) gives room-ID links. Event links keep that repair's path (the join question, then the transcript at
-the event), because only a joined room can show the event.
+Room links (W14.3 routes them, CR-W14-24). A link to a room or a message, by alias or room ID, clicked in a message or
+opened from outside Fabric, asks no server anything before the person agreed: nothing another party can see happens
+because someone opened something (the owner's rule, 2026-11-17). Every signed-in account's store is read first; an alias
+is known when exactly one stored room publishes it (`KnownRoomAddresses`).
+
+- An account in the conversation (joined, invited, or refused) opens it at once, with no question: the conversation,
+  around the linked message when there is one (asked of the account's own server when it is not stored), or the
+  invite. A link clicked in the window opens in the account it was clicked in when that account is in the conversation,
+  else in the only account that is; when several are, a sheet asks "Open this link in which account?", the accounts
+  by user ID in a menu.
+- When none is, a room by ID whose link names a message, or that the account may not preview, asks its join question
+  (the A99 repair's path, R020: the question is the consent, then the transcript at the event). Anything else asks
+  first, naming the server that would be asked: "This link points to a conversation on example.org that you are not
+  in. Look it up?", with Look Up and Cancel, Cancel the default and asking nobody. From outside Fabric with several
+  accounts signed in, the sheet's menu picks the account that looks it up. Look Up resolves an alias and opens this
+  preview with its bar and no further question: a link without `action` only names the room (`appendices.md`, Matrix URI
+  scheme: "Lack of an `action` simply indicates that the URI is identifying a resource"). The preview opens with the
+  link's `via` servers, and the bar's Join and Ask to Join use them.
+- A person link opened from outside Fabric opens the profile at once when an account on this Mac has met the person
+  (a member event of theirs in its store); otherwise "This link points to a person on example.org you haven't met in
+  Fabric. Look them up?" comes first, since the profile is asked of their server.
+- A link opened from outside Fabric says so in its question, "This link was opened from outside Fabric:" with the
+  address as the link gave it, and says what it would do: open the conversation, open a message, or ask to join.
+- One link at a time: a newer link takes down an older link's question or notice, and the older one lands nowhere. A
+  burst of `matrix:` links handed over at once collapses to its newest, the earlier ones dropped unread; links Fabric
+  cannot read are said in one notice with their count ("Fabric can't open 3 links it was given."), and a link that
+  replaces an older link's sheet does not bring the app forward again.
 
 #### 3.15.5 Links that ask to join (`action=join`)
 
@@ -15927,7 +15986,10 @@ from outside Fabric: when the account already has a direct conversation with tha
 `DirectRooms.existing`, joined or invited), that conversation is selected and nothing is created. Otherwise the card
 shows New Message with the person's chip in the To row and the composer focused; the conversation is created only when
 the user sends (the confirmation the spec asks for), and Escape cancels as in 3.17.1. A person link without an action
-keeps opening the person's profile (3.13). W14.9 adds the `Destination` case and W14.3 routes it (their checks are
+keeps opening the person's profile (3.13). From outside Fabric a chat link never acts by itself: an existing
+conversation in exactly one account opens; in several, the account question of 3.15.4; with none, "Start a conversation
+with @name:example.org?" (Start, and Cancel the default) comes before New Message, its menu picking the account when
+several are signed in. W14.9 adds the `Destination` case and W14.3 routes it (their checks are
 listed in CR-W14-19, and W14.10 depends on both); this pane reads the existing-conversation lookup through
 `RoomLinks`, as New Message's body already does. A guest opening a `chat` link gets ES 1.4.7's sheet for starting a
 direct chat.
@@ -21084,8 +21146,18 @@ Changed from revision 2, each for the reason given:
   once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
   "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
   field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
-  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Check: 3.3's
-  `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`.
+  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Two
+  more ways in reach the same entry: the Service "Open in Fabric" (a link selected in any app, from its Services menu;
+  text or a link dropped on Fabric's Dock icon arrives through it too), which reads only the pasteboard macOS hands it
+  for that request, and a link dragged onto the main window where no view inside takes the drag (the rail, the list,
+  the transcript, the right card; the message box keeps text it is given and the conversation card keeps files), which
+  shows Copy only for a link and takes nothing under a sheet or an in-window modal. Text from the Service that is no
+  link is said on the window ("Fabric can't open this link. …"), and any text longer than 4096 bytes is no link
+  wherever it enters, refused before it is read. With no account signed in, the window says "Sign in to Fabric to
+  open this link." and opens nothing; with the window closed, the link reopens it and lands; before the window is
+  ready the newest link waits and opens after its first frame. Test copies carry no Service (`app_strip_suite_claims`).
+  Check: 3.3's `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`; `LinkServiceTests`,
+  `LinkDropTests`.
 - Format's items act on the focused composer or edit field and are disabled while neither is first responder. They
   are the composer's formatting row, item for item and key for key (3.11.8). Check: 3.11's
   `formattingRowMatchesFormatMenu`.

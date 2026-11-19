@@ -3,6 +3,8 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricPlatform
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
@@ -494,6 +496,80 @@ extension SearchPanelWindowTests {
             #expect(answeredRoom.views[key] == answeredRoo.views[key], "\(key), which stayed, got another view")
         }
         #expect(again.views == answeredRoom.views && again.configured == answeredRoom.configured, "the same text and answer drew rows again")
+    }
+
+    /// An Accessibility client (VoiceOver, the acceptance runner) sets the field's value and confirms it without a text
+    /// change reaching the field: the new panel reads the value then and runs it. Fails if the confirm acts on the text
+    /// read before (nothing runs) or on a row of it.
+    @Test func aValueSetFromOutsideAndConfirmedRunsTheSearch() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 2, messages: 1)
+        await Self.focus(open, field)
+
+        // Act
+        field.field.stringValue = "message"
+        _ = field.field.sendAction(field.field.action, to: field.field.target)
+        await field.driver.settled()
+        await open.scene.settled {}
+        let query = open.window.search?.results.query
+        await open.close()
+
+        // Assert
+        #expect(query == "message")
+    }
+
+    /// The app's window drives the new panel; a test composition keeps today's unless the test turns the new one on, and
+    /// a window built with it on drives it. Mistake: the app left on today's panel, the window not following its parts, or
+    /// every test window moved to the new panel at once.
+    @Test func theAppsWindowDrivesTheNewPanelAndATestCompositionDoesNot() async throws {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "search-panel"))
+
+        // Act
+        let app = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
+        let test = try AppScene().parts
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.searchPanel = .ordered
+        }
+        let turnedOn = open.window.searchField.panelGeneration
+        await open.close()
+
+        // Assert
+        #expect(app.searchPanel == .ordered)
+        #expect(test.searchPanel == .current)
+        #expect(turnedOn == .ordered)
+    }
+
+    /// Sign Out… takes the account's recent searches of the new panel with it, at once: a person's searches never stay
+    /// in the window after they signed out (a privacy fault). Fails if the signed-out account's searches are still kept
+    /// once the sign-in shows.
+    @Test func signingOutLeavesNoRecentSearchInTheWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.searchPanel = .ordered
+        }
+        open.scene.transport.answer(.post, "/_matrix/client/v3/logout", status: 200, body: "{}")
+        let field = open.window.searchField
+        let account = open.account.key
+        let recents = try #require(field.driver.feeds.recents, "the window gives the panel the account's recent searches")
+        await recents.remember("salary review")
+        let before = await recents.recent()
+        let leave = try #require(open.window.processParts?.leaveAccount)
+
+        // Act
+        let left = await open.scene.settled { await leave(account, .signOut) }
+        await open.scene.settle { open.composition.signIn != nil }
+        await open.scene.settled {}
+        let after = await recents.recent()
+        let kept = await field.driver.feeds.recents?.recent() ?? []
+        await open.close()
+
+        // Assert
+        #expect(left)
+        #expect(before == ["salary review"])
+        #expect(after.isEmpty, "the signed-out account's recent searches stayed in memory: \(after)")
+        #expect(!kept.contains("salary review"))
     }
 
     /// The owner's report of 2026-11-18 (people of his server he never wrote to did not appear), for the new panel: it

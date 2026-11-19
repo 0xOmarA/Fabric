@@ -43,7 +43,7 @@ enum SpanGeometry {
                 // `@room` names everyone in the conversation, not a place: it is drawn as a pill but is no link, so
                 // it shows the arrow, takes no press and is no link to VoiceOver (DESIGN C41).
                 case .mention(.roomNotification, _): nil
-                case .mention(let mention, let action): .mention(mention, action: action)
+                case .mention(let mention, let action), .mentionWords(let mention, let action): .mention(mention, action: action)
                 case .spoiler(let id): .spoiler(id)
                 case .disclosure(let id): .disclosure(id)
                 case .inlineCode, .highlight, .strikethrough, .inlineImage, .maths: nil
@@ -64,7 +64,7 @@ enum SpanGeometry {
             let range = boundaries.snap(span.range)
             let boxes = { glyphs.rects(covering: range) }
             return switch span.kind {
-            case .link, .disclosure, .maths: nil
+            case .link, .disclosure, .maths, .mentionWords: nil
             case .mention(let target, _): TextDecoration(kind: .pill(target), rects: boxes())
             case .spoiler(let id): TextDecoration(kind: .spoiler(id), rects: boxes())
             case .inlineCode: TextDecoration(kind: .inlineCode, rects: boxes())

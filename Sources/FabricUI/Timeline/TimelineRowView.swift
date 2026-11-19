@@ -320,21 +320,19 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
-    /// flashing, at its resting share without the bar after.
+    /// flashing, nothing at all after.
     private func applyJump() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let tint = FabricColor.color(.jumpFlashTint)
             switch jumpFlash {
             case .flashing:
                 jumpTint.layer?.backgroundColor = tint.cgColor
-            case .resting:
-                jumpTint.layer?.backgroundColor = tint.withAlphaComponent(tint.alphaComponent * FabricMotion.jumpFlashRestingShare).cgColor
-            case .waiting, nil:
+            case .ended, .waiting, nil:
                 jumpTint.layer?.backgroundColor = nil
             }
             jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
         }
-        jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
+        jumpTint.isHidden = jumpFlash != .flashing
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
@@ -1011,6 +1009,7 @@ package final class TimelineRowView: NSTableRowView {
             case .showMessage: L10n.timelineShowMessageHelp()
             case .openInMaps: L10n.timelineOpenInMapsHelp()
             case .explainUnreadable: L10n.timelineUndecryptableWhyHelp()
+            case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac: control.title
             default: L10n.timelineEncryptionSettingsHelp()
             }
         inlineActionButton.toolTip = help
@@ -1432,7 +1431,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         let item = configuration.item
         let handler = configuration.handler
-        let content = UnreadableWhyController(why) { handler?.perform(.openEncryptionSettings, on: item) }
+        let content = UnreadableWhyController(why) { fix in handler?.perform(fix.action, on: item) }
         shownWhy = content
         guard FormKit.window(of: self) != nil else {
             return
