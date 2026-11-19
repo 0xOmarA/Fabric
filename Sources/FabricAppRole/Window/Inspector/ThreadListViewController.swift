@@ -630,7 +630,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// (a card's head, top, "more" line, reply box, bottom, the New line).
     @discardableResult
     package func openThread(fromRow index: Int) -> Bool {
-        guard rows.indices.contains(index), let item = rows[index].item, item.id != .readMarker else {
+        guard let item = threadMessage(at: index) else {
             return false
         }
         let root = rows[index].id.root
@@ -641,6 +641,14 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             self?.openThreadAt(root, event)
         }
         return true
+    }
+
+    /// The message that a click or an assistive client's press can open.
+    private func threadMessage(at index: Int) -> TimelineItem? {
+        guard rows.indices.contains(index), let item = rows[index].item, item.id != .readMarker else {
+            return nil
+        }
+        return item
     }
 
     /// Opens the thread of the card holding the row at `index` (VoiceOver's press on a card row).
@@ -751,6 +759,11 @@ extension ThreadListViewController: TimelineRowHandling {
 
     /// Accessibility focus moves nothing.
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
+
+    /// A message row offers the same thread opening through VoiceOver as it does through a click.
+    package func canClickMessage(_ row: TimelineRowView) -> Bool {
+        threadMessage(at: table.row(for: row)) != nil
+    }
 
     /// One click on a card's message (its root or a reply, outside a link, a pill, a picture, a button or a selection
     /// drag), or VoiceOver's press on it, opens the thread in the thread panel with that message in view (the owner's

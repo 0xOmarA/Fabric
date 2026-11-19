@@ -78,7 +78,8 @@ def master_signers(alice: matrix.User, bob_id: str) -> Dict[str, Any]:
 
 ROOM_LIST = "Rooms"
 UNVERIFIED_PREVIEW = "sent a message from an unverified device"
-DEVICE_SHIELD = re.compile(r"(?:^|, )unverified device(?:,|$)", re.IGNORECASE)
+DEVICE_SHIELD_WORD = "unverified device"
+DEVICE_SHIELD = re.compile(rf"(?:^|, ){DEVICE_SHIELD_WORD}(?:,|$)", re.IGNORECASE)
 IDENTITY_SHIELD = "unverified identity"
 SENDER_MISMATCH = "Sender could not be confirmed"
 VERIFIED_CHANGE = "Verified identity changed"
@@ -108,12 +109,13 @@ def conversation_texts(app: kit.App) -> List[str]:
     return [label(n) for n in tree if label(n).strip() and not (base and (n["path"] == base or n["path"].startswith(base + "/")))]
 
 
-def transcript_nodes(app: kit.App) -> List[Dict[str, Any]]:
-    """The elements inside the open conversation's transcript (the table "Messages", `steps.conversation`), in one
-    read; none while no transcript is drawn. Never the room list, a banner or the header."""
+def transcript_nodes(app: kit.App, room: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The elements inside the open conversation's transcript, in one read. If given, `room` must be open."""
     tree = app.tree()
-    table = steps.conversation(app, tree).table
-    return [n for n in tree if table is not None and n["path"].startswith(table + "/")]
+    conversation = steps.conversation(app, tree)
+    if conversation.table is None or (room is not None and not conversation.is_of(room)):
+        return []
+    return [n for n in tree if n["path"].startswith(conversation.table + "/")]
 
 
 def message_rows(app: kit.App, text: str) -> List[str]:
@@ -163,6 +165,19 @@ class Expectations:
     def settle(self) -> None:
         if self.failed:
             raise Fail(f"{len(self.failed)} of D6's checks did not hold: " + " | ".join(self.failed))
+
+
+def check_unsigned_message(t: Row, app: kit.App, room: str, body: str, checks: Expectations) -> None:
+    """Requires the full body followed by the device shield in the same transcript cell, with no disclosure control."""
+    spoken = re.compile(rf"(?:^|, ){re.escape(body)}, {DEVICE_SHIELD_WORD}(?:,|$)")
+
+    def marked_rows() -> List[str]:
+        cells = [label(n).strip() for n in transcript_nodes(app, room) if n["role"] == "AXCell"]
+        return [words for words in cells if spoken.search(words)]
+
+    marked = t.wait("the phone's full message followed by its shield label in the transcript", marked_rows, 30)
+    checks.expect(not show_message_controls(app), f"the phone's full message and shield label read {marked[:1]}; "
+                                                   "there is no Hidden line or Show Message control")
 
 
 def stays_absent(t: Row, present: Callable[[], bool], seconds: float) -> bool:
@@ -338,10 +353,7 @@ def d6(t: Row) -> None:
     unsigned.call("send_text", room=room, body=phone_text)
     steps.wait_transcript_shows(t, app, name, phone_text, timeout=90)
     t.wait("the unsigned phone's text in the room preview", lambda: phone_text in room_row(app, name), 30)
-    marked = t.wait("the phone's full message and shield label in the same transcript row",
-                    lambda: [row for row in message_rows(app, phone_text) if DEVICE_SHIELD.search(row)], 30)
-    e.expect(not show_message_controls(app), f"the phone's full message and shield label read {marked[:1]}; "
-                                            "there is no Hidden line or Show Message control")
+    check_unsigned_message(t, app, name, phone_text, e)
     e.expect(UNVERIFIED_PREVIEW not in room_row(app, name), "the room preview shows the phone's message text")
 
     probe = f"to the unsigned phone {secrets.token_hex(3)}"
