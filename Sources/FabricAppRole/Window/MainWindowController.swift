@@ -1196,6 +1196,10 @@ extension MainWindowController: DestinationNavigating {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)
             }
+        case .callBack(let account, let room):
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
+                self?.callBack(in: session)
+            }
         case .settings(let pane, let account):
             openSettings(pane, account: account)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
@@ -1238,6 +1242,8 @@ extension MainWindowController: DestinationNavigating {
             openProfileFromOutside(user, of: account)
         case .event, .call, .settings:
             navigate(to: destination)
+        case .callBack:
+            refuse(.unreadable)
         }
     }
 

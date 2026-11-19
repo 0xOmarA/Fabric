@@ -2584,7 +2584,11 @@ W0-8, F-PN23 superseded, row A14). The URL is
 `x-fabric-open://n?v=1&k=<kind>&a=<AccountKey>&r=<room nid>&e=<event
 nid>&t=<thread root nid>` (parameters in this order, only those the kind
 uses; kind `health` carries an optional `a`, a verification destination
-carries `d=<alert digest>`; decoding is strict: version, kind, exact parameter
+carries `d=<alert digest>`; a ring's Answer is kind `answer` with the ring's `r`
+and `e`, and a missed call's Call Back is kind `callBack` with `x=1` after `r`, so the
+window answers the call or places a voice call through the header button's rules
+instead of only opening the room, while a click on either notification only opens it;
+decoding is strict: version, kind, exact parameter
 set and order, positive nids; the codec lives in FabricNotify, CR-W8-2); the UI resolves nids through a reader, queues the
 destination until its store and window are ready (it can arrive before
 `applicationDidFinishLaunching`), and renders from the store with no network

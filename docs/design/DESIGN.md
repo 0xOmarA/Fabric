@@ -19882,8 +19882,11 @@ and the duration's ticks never rebuild it).
 #### 3.25.3 The ring mirror: Slack's invitation card
 
 The ring mirror is the in-app mirror of the `ring` notification (ES 1.6.7, PN 1.9). It is silent: the system's ring
-notification is the only ringing sound. It takes the place and anatomy of Slack's incoming huddle invitation
-(`huddles/049`, `huddles/050`).
+notification is the only ringing sound. It shows only an invite the system ring would ring for: never one that arrived
+in a catch-up sync (a Mac waking after the call), nor one whose ring the notification ledger suppressed (push rules
+silent for it, as in a muted room or from an ignored sender; a public room; another invitee). Notifications turned off
+for this Mac silence the system ring only; the mirror still shows. It takes the place and anatomy of Slack's incoming
+huddle invitation (`huddles/049`, `huddles/050`).
 
 ```
  ┌ list pane ───────────────────┐
@@ -20082,7 +20085,9 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   "End Call".
 - The more menu is a system `NSMenu` from the control: Hold Call or Resume Call when 3.25.8's facts hold, a
   separator, then the device menu (camera, microphone and speaker, each choice with a checkmark; the camera choice is
-  kept for the next call, ES 1.6.7).
+  kept for the next call, ES 1.6.7, and its heading says so: "Camera for Your Next Call"). A known limit: the camera of
+  a call under way does not change, since the engine has no switch of a running capture's device; the heading keeps
+  the menu from promising one.
 - Check: `callWindowControlsAreLabelledAndActionable` (kept); `callControlsShowOnAndOffByFillAndGlyph` (new: renders
   of each control on, off and disabled; the on disc present exactly when the track is live); rubric 3.25.a.
 
@@ -20114,13 +20119,17 @@ Ended (both layouts):
   it is drawn. A click on Call Back while another app is in front only brings the window forward: it would ring the
   other person (`FirstClick.swift`). Close, and a live call's Mute, Camera, Share Screen, More and Leave, act on that
   click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
+  A Call Back that places no call says why in the ended window's title for 3 s, in the main window's words for the
+  same refusal of its call button ("You're in another call", "Couldn't start the call", and the others); where the
+  room's own call is under way it brings that call forward instead. A failure text of the call itself goes when the
+  call ends.
 - Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
 What the status line says. Each state and each ending says what happened; the words are the string catalogue's
 (`CallStrings`). The duration counts only connected time: it stops while the call reconnects and goes on from where
 it stopped once the connection is back, in the window and in the in-call item (3.25.2). Renders: `s25` with the
-state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused` and
-`ended-slept-through` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
+state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused`,
+`ended-slept-through` and `ended-identity-changed` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
 others.
 
 | State | When | Status line | Duration |
@@ -20142,8 +20151,9 @@ others.
 | Peer media failed | the peer's hangup says `user_media_failed` | "The other person's microphone or camera stopped working" | gone |
 | Media failed here | this Mac's capture or engine failed | "The microphone or camera stopped working" | gone |
 | Server not reached | a call event was not answered in time | "Fabric could not reach the server" | gone |
-| Server refused | the server refused a call event (a power level, a membership, a limit) | "The server didn't allow this call" | gone |
-| Slept through | the Mac slept 30 s or more of the call, which the peer has given up; it hangs up with `ice_timeout` at wake | "The call ended while your Mac was asleep" | gone |
+| Server refused | the server refused a call event (a power level, a membership, a limit), or the connection was lost in a room whose power levels refuse the user `m.call.negotiate`, so the restart it needs would be refused (the call ends when the restart is due, hanging up with `ice_timeout`; with the connection holding, a network change restarts nothing) | "The server didn't allow this call" | gone |
+| Identity changed | the other person's identity changed and the user has not confirmed it, so the trust policy holds the call's events as it holds messages (3.12.2); the call ends at once, its held events are cancelled and no hangup is sent | "Ava Chen's identity changed, so Fabric stopped the call. Make sure it's really them, then call again." | gone |
+| Slept through | the Mac slept 30 s or more of the call, which the peer has given up, or slept past the end of the answer's or the connection's own wait while answering or connecting; at wake it hangs up with `ice_timeout` (`ice_failed` while connecting, nothing while the answer was unsent) | "The call ended while your Mac was asleep" | gone |
 
 A known limit: an answer of the other side is matched to this Mac's change by when the server says it was sent (the
 specification gives a negotiation no identifier). When the server does not report an event's age, a late answer to a
@@ -20213,7 +20223,8 @@ The rules:
   room's power levels refuse that event, the mute still holds and no failure is shown; the peer may then see black
   video.
 - Failure texts ("Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call", "Couldn't
-  turn on the camera", "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
+  turn on the camera", "Fabric isn't allowed to use the camera" when the system's camera privacy setting refused Turn
+  On Camera, "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
   hidden, because a negotiation can fail seconds later. "Couldn't send the keypad tone" shows when the call cannot take
   a key's tone (not connected, on hold or reconnecting, or its audio no longer carries tones), and when the call took
   tones its audio then did not carry (WebRTC refused one, or kept one more than 2 s); the keys pressed after it are not
@@ -20269,6 +20280,9 @@ also share before the call. The two kinds of call lay out their streams differen
   - A stop, a restart or a microphone mute made while the call rings is sent before any answering device has joined,
     and that device may not apply it. So right after an answer is selected, if any mute state differs from the
     invite's `sdp_stream_metadata`, Fabric sends one `m.call.sdp_stream_metadata_changed` with the current states.
+  - A mute chosen before the invite or the answer is sent (while the call is prepared, or while Join makes the answer)
+    is kept: the capture is muted as soon as it exists, and the invite's or the answer's `sdp_stream_metadata`
+    describes it, so the microphone is never live when the call connects.
   - With no camera on, the self view is the share preview alone. After Stop Sharing the preview and its capsule leave
     (with `standard` motion, a `quick` fade under Reduce Motion) and the bottom leading corner stays empty until the
     share restarts or the camera turns on: a tile is drawn only while this side has video to preview.
@@ -20286,7 +20300,9 @@ also share before the call. The two kinds of call lay out their streams differen
     the share on this Mac at once: the screen track stops sending, capture ends, and `video_muted` turns true through
     `m.call.sdp_stream_metadata_changed`, as in a call placed by sharing. No frame of the screen leaves the Mac after
     that moment. Only then is the stream removed through `m.call.negotiate`. Meanwhile the control shows its off
-    state, disabled with "Stopping screen sharing…".
+    state, disabled with "Stopping screen sharing…". While another negotiation runs (a restart after a network
+    change, a camera turning on) Stop Sharing stays enabled and stops the share on this Mac at once the same way; the
+    stream then stays in the call, muted, as after a removal that fails.
   - A removal that fails leaves the share stopped: the stream stays in the call, muted, and no error is shown, because
     nothing the user asked for failed. The control reads "Share My Screen" again; choosing content then feeds that
     muted stream and sets `video_muted` false, without a renegotiation, as in a call placed by sharing.
@@ -20490,7 +20506,7 @@ from the spec, not from the references.
   - "Ava Chen is sharing their screen" and "Ava Chen stopped sharing";
   - "Ava Chen's camera is off";
   - each failure text: "Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call",
-    "Couldn't turn on the camera";
+    "Couldn't turn on the camera", "Fabric isn't allowed to use the camera";
   - the ring mirror's "Video call from Ava Chen" (3.25.3).
 
   The remote view's label carries the current state ("Ava Chen's screen", "Ava Chen's camera is off").

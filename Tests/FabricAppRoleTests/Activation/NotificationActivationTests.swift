@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -86,6 +87,43 @@ struct NotificationActivationTests {
         #expect(resolvedEvent == .destination(.event(account.key, room, try EventId("$r1:fabric.test"), .main)))
         #expect(resolvedUnknown == .lastState)
         #expect(resolvedHealth == .destination(.settings(.notifications)))
+    }
+}
+
+extension NotificationActivationTests {
+    /// A ring's Answer resolves to answering its call, and a missed call's Call Back to placing a call in its room, while
+    /// the clicks on the same notifications open the call and the room as before (K7, K8).
+    @Test func callButtonsResolveToWhatTheyDo() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        let room = try RoomId("!ring:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Ring")], in: account.key)
+        try await scene.sync([.callInvite("$invite:fabric.test", call: "c1", in: room, at: 1_700_000_100_000)], in: account.key)
+        let nids = try await scene.read(account.key) { snapshot throws(StoreFailure) -> (RoomNid, EventNid)? in
+            guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let invite) = try snapshot.lookup(try! EventId("$invite:fabric.test"))
+            else {
+                return nil
+            }
+            return (roomNid, invite.nid)
+        }
+        let (roomNid, inviteNid) = try #require(nids)
+        let ring = NotificationDestination(account: account.key, target: .call(room: roomNid, invite: inviteNid))
+        let missed = NotificationDestination(account: account.key, target: .callBack(room: roomNid))
+        let resolver = StoreActivationResolver(lookups: StoreDestinationResolver(readers: SceneReaders(scene: scene)))
+
+        // Act
+        let answer = await resolver.destination(of: ActivationURL(.callAction(ring, .answer)))
+        let ringClick = await resolver.destination(of: ActivationURL(.notification(ring)))
+        let callBack = await resolver.destination(of: ActivationURL(.callAction(missed, .callBack)))
+        let missedClick = await resolver.destination(of: ActivationURL(.notification(missed)))
+
+        // Assert
+        let call = try CallID("c1")
+        #expect(answer == .destination(.call(account.key, room, call, .answer)))
+        #expect(ringClick == .destination(.call(account.key, room, call, .open)))
+        #expect(callBack == .destination(.callBack(account.key, room)))
+        #expect(missedClick == .destination(.room(account.key, .room(room), via: [])))
     }
 }
 

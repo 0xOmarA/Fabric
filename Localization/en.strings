@@ -611,7 +611,7 @@
 "callDefaultCamera" = "System default camera";
 
 /* The heading of the camera entries in the device menu. */
-"callCameraSection" = "Camera";
+"callCameraSection" = "Camera for Your Next Call";
 
 /* The device menu entry shown when no camera is connected. */
 "callNoCameras" = "No cameras found";
@@ -693,6 +693,10 @@
 
 /* The status of a call the Mac slept through: it ended while the Mac was asleep. */
 "callEndedAsleep" = "The call ended while your Mac was asleep";
+
+/* The status of a call that ended because the other person's identity changed: the trust policy holds the call's events, as it holds messages, until the user verifies them again or chooses Send Anyway in the conversation (DESIGN 3.12.2). */
+/* @args person:user */
+"callEndedIdentityChanged" = "%1$@'s identity changed, so Fabric stopped the call. Make sure it's really them, then call again.";
 
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
@@ -815,6 +819,12 @@
 
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
+
+/* The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9). */
+"callCameraFailed" = "Couldn't turn on the camera";
+
+/* The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9). */
+"callCameraRefused" = "Fabric isn't allowed to use the camera";
 
 /* The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either. */
 "callToneNotSent" = "Couldn't send the keypad tone";
