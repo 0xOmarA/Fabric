@@ -33,7 +33,7 @@ struct BundleSignatureTests {
     }
 
     /// ES-S3: the bundle's `Info.plist` carries the keys of ES 1.12, no `OSLogPreferences` and, being a test copy, no URL
-    /// scheme or document type (`app_strip_suite_claims`); the icon is there (the
+    /// scheme, document type or Service (`app_strip_suite_claims`); the icon is there (the
     /// compiled asset catalog with the default and dark appearances, and the static `AppIcon.icns`, CR-W14-32),
     /// `codesign --verify --deep --strict` passes, the designated requirement names the identifier and `anchor apple
     /// generic` and no `cdhash`, and no nested bundle exists.
@@ -49,7 +49,7 @@ struct BundleSignatureTests {
         let keys = try ["CFBundleExecutable", "CFBundleIconFile", "CFBundleIconName", "NSPrincipalClass", "FabricBuildID", "LSMinimumSystemVersion"].map {
             try ToolRun.run("/usr/bin/plutil", ["-extract", $0, "raw", "-o", "-", plist]).status
         }
-        let claims = try ["CFBundleURLTypes", "CFBundleDocumentTypes"].map { try ToolRun.run("/usr/bin/plutil", ["-extract", $0, "xml1", "-o", "-", plist]).status }
+        let claims = try ["CFBundleURLTypes", "CFBundleDocumentTypes", "NSServices"].map { try ToolRun.run("/usr/bin/plutil", ["-extract", $0, "xml1", "-o", "-", plist]).status }
         let logPreferences = try ToolRun.run("/usr/bin/plutil", ["-extract", "OSLogPreferences", "raw", "-o", "-", plist]).status
         let verify = try ToolRun.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.app.path(percentEncoded: false)])
         let requirement = try ToolRun.run("/usr/bin/codesign", ["-d", "-r-", bundle.app.path(percentEncoded: false)])
@@ -65,7 +65,7 @@ struct BundleSignatureTests {
         // Assert
         #expect(keys.allSatisfy { $0 == 0 })
         #expect(logPreferences != 0)
-        #expect(claims.allSatisfy { $0 != 0 }, "a test copy claims a URL scheme or document type")
+        #expect(claims.allSatisfy { $0 != 0 }, "a test copy claims a URL scheme, a document type or a Service")
         #expect(verify.status == 0)
         #expect(designated.contains("identifier \"\(identifier)\""))
         #expect(designated.contains("anchor apple generic"))

@@ -4,16 +4,12 @@ internal import FabricJSON
 internal import FabricStore
 internal import FabricSync
 
-/// Where a room's latest message came from, as far as its preview cares (owner decision 16, answer 5; EI 1.23;
-/// CR-W7-22): a message from a device its owner has not cross-signed is never previewed, so the room list says the
-/// sender sent a message from an unverified device instead of its text, as its notification does (PN 1.7.10). A latest
-/// event the summary leaves to presentation (a membership change or a call, DC 10.3's `.none`) is described by its type.
+/// How the room preview presents the latest event.
 nonisolated package enum LatestMessageSource: Sendable, Hashable {
     /// Any other message, or one the list does not preview as text or media.
     case ordinary
-    /// A decrypted message whose sending device its owner has not cross-signed, with the sender's name in the room
-    /// (the user ID while the room names nobody).
-    case unverifiedDevice(UserText)
+    /// The stored preview is unsafe to display under the current sender checks.
+    case refused
     /// A membership change or a call, which the row says as its transcript row does.
     case described(LatestEventLine)
     /// A message that arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): its preview is prefixed
@@ -21,8 +17,7 @@ nonisolated package enum LatestMessageSource: Sendable, Hashable {
     case notEncrypted
 }
 
-/// Reads `LatestMessageSource` of a room's latest event at read time, through EI's `TrustReader`, so a device its owner
-/// cross-signs or lists later shows the text again at the next read of the list, which that `trust` change starts.
+/// Checks the stored preview against the current decryption and reads event types the summary leaves to presentation.
 ///
 /// ```swift
 /// let latest = LatestMessageReader(own: device, expected: try ClearArrival.expectedRooms(in: snapshot))   // once per page
@@ -64,7 +59,6 @@ nonisolated struct LatestMessageReader {
         if row.type == "m.room.message", case .request(let to) = VerificationRequestLines.RequestContent(msgtype: row.msgtype, to: row.to) {
             return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
         }
-        let authenticity: AuthenticityRead
         if row.type == "m.room.encrypted" {
             switch try DecryptedPayloadReader().read(reference.nid, in: snapshot) {
             case .decrypted(let decrypted):
@@ -73,23 +67,24 @@ nonisolated struct LatestMessageReader {
                 {
                     return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
                 }
-                authenticity = .decrypted(try TrustReader(device: own).authenticity(of: decrypted, sentBy: sender, in: snapshot))
-            case .undecryptable(let reason):
-                authenticity = .undecryptable(reason)
+            case .undecryptable:
+                return .refused
             case .noRecord:
-                authenticity = .noRecord
+                break
             }
         } else {
             let clear = try ClearArrival.room(room, display: summary.encryption, expected: expected, in: snapshot)
             if try clear.marks(reference.nid, type: row.type, stateKey: .absent, relation: .none, in: snapshot) {
                 return .notEncrypted
             }
-            authenticity = try TrustReader(device: own).authenticity(of: reference.nid, sentBy: sender, in: snapshot)
         }
-        guard case .decrypted(.notCrossSigned) = authenticity else {
-            return .ordinary
+        if case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot),
+            case .edited(let edit) = effective.edit, case .interned(let edited) = try snapshot.lookup(edit),
+            case .undecryptable = try DecryptedPayloadReader().read(edited.nid, in: snapshot)
+        {
+            return .refused
         }
-        return .unverifiedDevice(try Self.name(of: sender, in: room, snapshot: snapshot))
+        return .ordinary
     }
 
     /// What a latest event the summary previews as nothing says (DC 10.3: "one that presentation describes from its

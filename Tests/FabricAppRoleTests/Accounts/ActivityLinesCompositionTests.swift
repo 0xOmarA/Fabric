@@ -42,6 +42,7 @@ struct ActivityLinesCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
         }
@@ -79,6 +80,7 @@ struct ActivityLinesCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.answer(.put, Self.globalPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
         }
@@ -105,6 +107,7 @@ struct ActivityLinesCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.hold(.put, Self.globalPath)
         }
@@ -130,7 +133,10 @@ struct ActivityLinesCompositionTests {
     /// backend refuses before anything is recorded.
     @Test func guestGetsNoActivityChoices() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, _ in scene.parts.activityLinesOffered = true }
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, _ in
+            scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
+        }
 
         // Act
         let section = try await Self.section(of: open, untilRead: false)
@@ -155,6 +161,7 @@ struct ActivityLinesCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.hold(.put, Self.globalPath)
             scene.transport.hold(.put, Self.roomPath(try RoomId("!room0:fabric.test")))
@@ -189,17 +196,16 @@ struct ActivityLinesCompositionTests {
     }
 
     /// The old per-Mac switch is carried over once per account and in both directions: a conversation whose switch was
-    /// off gets Always Hide for exactly joins and leaves and name and picture changes; one whose switch was on gets
-    /// nothing; a second run records nothing; and setting both kinds back to Same as Settings (Reset to Settings in that
-    /// conversation's sheet) undoes it. The conversation's write is held at the server, so the reads show this Mac's own
-    /// record of the edits in their order.
+    /// off gets Always Hide for exactly joins and leaves and name and picture changes, which the server takes; one whose
+    /// switch was on gets nothing; a second run records nothing; and setting both kinds back to Same as Settings (Reset
+    /// to Settings in that conversation's sheet) undoes it at the server.
     @Test func oldSwitchIsCarriedOnceAndOnlyWhereItWasOff() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, _ in
             scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
-            scene.transport.hold(.put, Self.roomPath(try RoomId("!room0:fabric.test")))
         }
         await open.waitUntilOwned()
         let (off, on) = (open.rooms[0], open.rooms[1])
@@ -216,11 +222,9 @@ struct ActivityLinesCompositionTests {
         let second = await open.scene.settled {
             await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: .member)
         }
-        await open.scene.settle(untilAsync: { (try? await backend.conversation(off).conversation.overrides.isEmpty) == false })
-        let carried = try await backend.conversation(off)
         let undo = await backend.set([.joinsAndLeaves: ActivityLineOverride?.none, .profileChanges: ActivityLineOverride?.none], in: off, capabilities: .member)
-        await open.scene.settle(untilAsync: { (try? await backend.conversation(off).conversation.overrides.isEmpty) == true })
-        let undone = try await backend.conversation(off)
+        await open.scene.transport.waitForRequests(2, .put, prefix: Self.roomPath(off))
+        let undoBody = try open.scene.transport.requests(.put, Self.roomPath(off)).last.map { try JSONDocument.parse($0.body).root.value() }
         let untouched = open.scene.transport.requests(.put, Self.roomPath(on)).count
         await open.close()
 
@@ -228,17 +232,119 @@ struct ActivityLinesCompositionTests {
         #expect(first == .carried(rooms: [off]))
         #expect(try Self.kinds(of: write) == ["joins_and_leaves": "always_hide", "profile_changes": "always_hide"])
         #expect(second == .alreadyCarried)
-        #expect(carried.conversation.overrides == [.joinsAndLeaves: .alwaysHide, .profileChanges: .alwaysHide])
         if case .queued = undo {} else {
             Issue.record("the undo was not recorded: \(undo)")
         }
-        #expect(undone.conversation.overrides.isEmpty)
+        if case .object(let object)? = undoBody {
+            #expect(object["kinds"] == .object(JSONObject()))
+        } else {
+            Issue.record("the undo sent no document: \(String(describing: undoBody))")
+        }
         #expect(untouched == 0)
     }
 
     /// A `/sync` answer with next batch `next` whose global account data is the account's activity document `content`.
     nonisolated static func sync(_ next: String, content: String) -> String {
         #"{"next_batch":"\#(next)","account_data":{"events":[{"type":"app.fabric.activity_lines","content":\#(content)}]}}"#
+    }
+
+    /// The review's first finding: the carry-over is done only once the server took its edit. A refused edit leaves the
+    /// carry-over unrecorded, so it runs again, and the next run, whose write the server takes and sync echoes, carries
+    /// the conversation and records it. The scene's sync never echoes account data by itself: once the server took the
+    /// second write, the test answers a `/sync` with the server's copy, as the app's sync would bring it.
+    @Test func refusedCarryOverIsNotRecordedAndRunsAgain() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
+            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
+            scene.transport.answerOnce(.put, Self.roomPath(try RoomId("!room0:fabric.test")), status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        }
+        await open.waitUntilOwned()
+        open.scene.transport.hold(.get, ActivityLinesWiringTests.syncPath)
+        let off = open.rooms[0]
+        let switches = ConversationPreferences.memory()
+        switches.set(.joinsAndLeaves, of: off, account: open.account.key, to: false)
+        let backend = open.session.surface.activityLines
+        let member = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded))
+
+        // Act
+        let refused = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: member) }
+        let markedAfterRefusal = switches.carriedActivityLines(of: open.account.key)
+        let second = Task { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: member) }
+        await open.scene.settle { open.scene.transport.paths(.put, prefix: Self.roomPath(off)).count == 2 }
+        open.scene.transport.answerOnce(.get, ActivityLinesWiringTests.syncPath, status: 200, body: Self.echo(off))
+        let again = await open.scene.settled { await second.value }
+        let marked = switches.carriedActivityLines(of: open.account.key)
+        let intents = await open.scene.intentReport(of: open.account.key)
+        let wire = open.scene.transport.paths(.put, prefix: Self.accountData) + open.scene.transport.paths(.get, prefix: Self.accountData)
+        await open.close()
+
+        // Assert
+        #expect(refused == .refused(carried: []))
+        #expect(!markedAfterRefusal)
+        #expect(again == .carried(rooms: [off]), "intents: \(intents); account data on the wire: \(wire)")
+        #expect(marked)
+    }
+
+    /// A `/sync` answer whose account data for `room` is the server's copy of the carry-over's document.
+    nonisolated static func echo(_ room: RoomId) -> String {
+        let document = #"{"type":"app.fabric.activity_lines","content":{"v":1,"kinds":{"joins_and_leaves":"always_hide","profile_changes":"always_hide"}}}"#
+        return #"{"next_batch":"s9","rooms":{"join":{""# + room.rawValue + #"":{"account_data":{"events":["# + document + "]}}}}}"
+    }
+
+    /// The review's second finding: an access this build cannot read (a code a newer build wrote) is not "nothing to
+    /// carry": the carry-over records nothing and waits; a guest, which has no account data, is recorded as done.
+    @Test func unknownAccessWaitsAndAGuestIsDone() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let switches = ConversationPreferences.memory()
+        switches.set(.joinsAndLeaves, of: open.rooms[0], account: open.account.key, to: false)
+        let backend = open.session.surface.activityLines
+        let unknown = AccountCapabilities(access: .unknown(9), versions: .unknown(.notYetLoaded))
+        let guest = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
+
+        // Act
+        let waiting = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: unknown) }
+        let markedWhileUnknown = switches.carriedActivityLines(of: open.account.key)
+        let asGuest = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: guest) }
+        let markedAsGuest = switches.carriedActivityLines(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(waiting == .notYet)
+        #expect(!markedWhileUnknown)
+        #expect(asGuest == .carried(rooms: []))
+        #expect(markedAsGuest)
+    }
+
+    /// The review's third finding: a conversation whose document a newer build wrote is left for a later run, not
+    /// recorded as carried, so its switch is carried once this build can read the document again.
+    @Test func conversationANewerBuildWroteIsLeftForALaterRun() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            scene.parts.activityLinesOffered = true
+            scene.parts.conversationActivityOffered = true
+            try await scene.syncRoomAccountData(
+                try RoomId("!room0:fabric.test"), type: "app.fabric.activity_lines", content: #"{"v":2,"kinds":{}}"#, in: account.key)
+        }
+        await open.waitUntilOwned()
+        let switches = ConversationPreferences.memory()
+        switches.set(.joinsAndLeaves, of: open.rooms[0], account: open.account.key, to: false)
+        let backend = open.session.surface.activityLines
+        let member = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded))
+
+        // Act
+        let outcome = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: member) }
+        let marked = switches.carriedActivityLines(of: open.account.key)
+        let writes = open.scene.transport.paths(.put, prefix: Self.accountData).filter { $0.hasSuffix("app.fabric.activity_lines") }
+        await open.close()
+
+        // Assert
+        #expect(outcome == .notYet)
+        #expect(!marked)
+        #expect(writes.isEmpty, "\(writes)")
     }
 
     /// With the window's gate off (the default until the message list follows the choices), nothing of the feature is
@@ -250,6 +356,8 @@ struct ActivityLinesCompositionTests {
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
             scene.parts.conversations.set(.joinsAndLeaves, of: try RoomId("!room0:fabric.test"), account: account.key, to: false)
+            scene.parts.activityLinesOffered = false
+            scene.parts.conversationActivityOffered = false
         }
         await open.waitUntilOwned()
         let room = open.rooms[0]

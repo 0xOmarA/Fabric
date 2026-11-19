@@ -81,11 +81,15 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             case .notNamed: .userId(account)
             }
         var output = TimelineOutput(
-            items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
+            items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows, thread: parameters.thread),
             cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel, avatar: page.ownAvatar),
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
+        output.unreadStart = page.unreadStart
+        output.anythingUnread = page.anythingUnread
+        output.mentionedNames = page.mentionedNames
+        output.unknownMentioned = page.unknownMentioned
         output.storedAfter = page.storedAfter
         output.newestLeftOutEvent =
             switch page.liveEdge {
@@ -110,15 +114,23 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         }
     }
 
-    /// What lies before the window's first row.
-    private static func older(of page: TimelinePage, rows: TimelineRows) -> OlderHistory {
+    /// What lies before the window's first row. A main window holds more stored rows before it exactly when the store
+    /// does (`TimelinePage.storedBefore`), however many rows it read: one cut short by the live end (Show Newer Messages
+    /// reading the newest rows, fewer than it may hold) still has history above it, which it once denied, so the list
+    /// neither grew nor showed "Older messages" (B29, 2026-11-18). A thread page counts by its rows: fewer than it asked
+    /// for is the thread's start.
+    private static func older(of page: TimelinePage, rows: TimelineRows, thread: ThreadSelection) -> OlderHistory {
         guard let first = page.rows.first else {
             return .nothingStored
         }
         switch first.content {
         case .gap(let gap, _): return .gap(gap)
         case .boundary(let boundary): return .boundary(boundary)
-        case .event: return page.rows.count >= rows.value && page.storedBefore ? .stored : .nothingStored
+        case .event:
+            if case .main = thread {
+                return page.storedBefore ? .stored : .nothingStored
+            }
+            return page.rows.count >= rows.value && page.storedBefore ? .stored : .nothingStored
         }
     }
 }
@@ -140,6 +152,11 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     /// Whether a main-timeline window `before` or `after` a cursor holds the cursor's own row too, as a window grown
     /// from its own first or last row does (`TimelineModel.loadOlder()`, `loadNewer()`).
     package let anchorRow: AnchorRow
+    /// What the window holds of where the unread messages start and where it landed, across its reads (R10); nil for
+    /// a thread, whose window shows no New line.
+    package var unread: UnreadHoldBox? = nil
+    /// How many times Mark as Read was pressed in this window: each press reads the window again, without its line.
+    package var dismissals = 0
 
     /// Parameters from their parts.
     package init(
@@ -157,12 +174,25 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
 
     /// These parameters with another anchor and row count, the anchor's own row held when `anchorRow` says so.
     func moved(to anchor: TimelineAnchor, rows: TimelineRows, anchorRow: AnchorRow = .excluded) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
+        var moved = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
+        moved.unread = unread
+        moved.dismissals = dismissals
+        return moved
     }
 
     /// These parameters leaving out the activity lines `visibility` hides.
     func showing(_ visibility: ActivityLineVisibility) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
+        var shown = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
+        shown.unread = unread
+        shown.dismissals = dismissals
+        return shown
+    }
+
+    /// These parameters after one more Mark as Read.
+    func dismissing() -> TimelineParameters {
+        var dismissed = self
+        dismissed.dismissals += 1
+        return dismissed
     }
 }
 
@@ -184,6 +214,10 @@ nonisolated package enum TimelineAnchor: Sendable, Hashable {
     case after(WindowCursor)
     /// The rows around an event (a permalink, a search result, a notification).
     case around(EventId)
+    /// The rows from the account's read position on, a few read ones above it, when messages follow it: a conversation
+    /// opened with unread messages lands on the first of them, under the New line (R10, Slack's landing); the newest rows
+    /// when nothing follows the position, or the conversation has none.
+    case readPosition
     /// A thread's rows just before a key of its order: the thread card moved back from its newest replies.
     case threadBefore(OrderKey)
     /// A thread's rows just after a key of its order, or its newest rows once fewer than a window follow the key.
@@ -254,6 +288,15 @@ nonisolated package struct TimelineOutput: Sendable {
     /// run, a gap, a boundary), oldest first, which is how many rows the window draws and where each begins; `nil` for an
     /// output not built from a page, which counts every stored row as a drawn row.
     package var drawnRowStarts: [Int]? = nil
+    /// Where the New line and the bar over the transcript say the unread messages start (R10, `UnreadHold`).
+    package var unreadStart: UnreadStartPosition = .nothingUnread
+    /// Whether the store counts anything of the main timeline unread now.
+    package var anythingUnread = false
+    /// The names of the people the window's messages mention, as the store holds them (`TimelinePage.mentionedNames`),
+    /// which the list teaches its pills before it lays the rows out.
+    package var mentionedNames: [UserId: UserText] = [:]
+    /// The people the window's messages mention of whom the store holds nothing (`TimelinePage.unknownMentioned`).
+    package var unknownMentioned: [UserId] = []
     /// Whether the store holds rows after the window's last row (a main window; true for any other output).
     package var storedAfter = true
     /// The rows the newest stored events beyond a window that does not reach them show, newest last (a main window;

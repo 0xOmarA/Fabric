@@ -57,4 +57,28 @@ struct PastedLinkTests {
         #expect(action == .openLink(link.link))
         #expect(today == .typing([.openLink(link), .query(Self.message)]))
     }
+
+    /// A megabyte of text is no link wherever a link is read (the sheet's reading, both search panels' first row), even
+    /// when it begins as a link to a message and the link parser itself would read it (an unknown query item is ignored),
+    /// while a link of the longest length still reads. Fails if the length cap is missing at any of these readers, or if
+    /// it refuses a link of the longest length.
+    @Test func aMegabyteOfTextIsNoLinkAndOffersNoRow() throws {
+        // Arrange
+        let huge = Self.message + "&pad=" + String(repeating: "a", count: 1 << 20)
+        let longest = Self.message + "&pad=" + String(repeating: "a", count: PastedLink.maximumLength - Self.message.utf8.count - 5)
+        #expect(MatrixLink.parse(huge) != nil)
+        #expect(longest.utf8.count == PastedLink.maximumLength)
+
+        // Act
+        let read = PastedLink(huge)
+        let panel = SearchPanelRules.address(of: huge) { _ in true }
+        let today = SearchSuggestionRules.address(of: huge) { _ in true }
+        let readLongest = PastedLink(longest)
+
+        // Assert
+        #expect(read == nil)
+        #expect(panel == nil)
+        #expect(today == nil)
+        #expect(readLongest != nil && readLongest?.link.target == PastedLink(Self.message)?.link.target)
+    }
 }

@@ -17,6 +17,9 @@ package final class TimelineRowCell: NSView {
 
     /// The message's element.
     package let element = TimelineMessageElement()
+    /// The row view the cell is placed in, set and cleared by that row view (`didAddSubview`, `willRemoveSubview`): a
+    /// cell placed in a row is never made to answer for another (`tableView(_:viewFor:row:)`).
+    package internal(set) weak var placedIn: TimelineRowView?
 
     /// An empty cell; the table places it in its row view.
     package override init(frame frameRect: NSRect) {
@@ -50,6 +53,12 @@ package final class TimelineRowCell: NSView {
 package final class TimelineMessageElement: NSView {
     /// The row view this element lies in, set by the row view when the table places the cell in it.
     package internal(set) weak var row: TimelineRowView?
+    /// What the element says for a row the table has no row view for. AppKit asks the table's delegate for a cell of
+    /// every row an assistive client walks, loaded or not (80,343 times in one walk of row K6), and is handed the same
+    /// reused cell each time; such a cell answers its own row's words, read from the row's item, and lists no parts
+    /// until the row is loaded. Without it every row not loaded answered the words and parts of the row view its reused
+    /// cell had last served (row K6: rows 18 to 39 all read row 18).
+    package internal(set) var standIn: String?
 
     /// An element; the cell gives it its frame.
     package override init(frame frameRect: NSRect) {
@@ -73,9 +82,9 @@ package final class TimelineMessageElement: NSView {
         nil
     }
 
-    /// The row's label.
+    /// The row's label, or the words of the row the table has no row view for (`standIn`).
     package override func accessibilityLabel() -> String? {
-        row?.accessibilityLabel()
+        row?.accessibilityLabel() ?? standIn
     }
 
     /// The row's actions, each once, each answering the assistive application before it acts
@@ -102,9 +111,22 @@ package final class TimelineMessageElement: NSView {
         }
     }
 
-    /// The row's parts, each with this element as its parent.
+    /// The row's parts, each with this element as its parent, while this element is the one its row view lists. A row
+    /// outside what the table keeps loaded (its prepared content) lists only the parts that are controls or views (a
+    /// thread root's replies, the sender's picture), not the ones it draws (its picture, its links, the failure line):
+    /// to read such a row, AppKit configures a reused row view for it and sets it in the table at the row's place for
+    /// the read, and for a drawn part an assistive client gets a parent element that is not equal to the element
+    /// listing it (row K6: 24 pictures). A cell the delegate hands out for a loaded row it is not placed in lists
+    /// none: the row's own element lists them and is their parent.
     package override func accessibilityChildren() -> [Any]? {
-        row?.accessibilityParts(listedBy: self)
+        guard let row, row.messageElement === self else {
+            return []
+        }
+        let parts = row.accessibilityParts(listedBy: self)
+        guard let table = row.enclosingScrollView?.documentView as? NSTableView, row.frame.intersects(table.preparedContentRect) else {
+            return parts.filter { !($0 is NSAccessibilityElement) }
+        }
+        return parts
     }
 
     /// The row's press: a picture, video, audio or file opens in its viewer, as a double click does
@@ -199,6 +221,7 @@ extension TimelineMessageElement: SuiteDrawnRow {
             view: "\(ObjectIdentifier(row))", configurations: row.configurationCount, label: accessibilityLabel() ?? "",
             kind: row.identifier?.rawValue ?? "", textDrawn: !row.textView.isHidden && !row.textView.lineFrames.isEmpty,
             lines: drawn.lines.map { SuiteDrawnPart(name: $0.text, frame: $0.frame) },
-            marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) })
+            marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) },
+            parts: row.partsInWindow.map { SuiteDrawnPart(name: $0.name, frame: $0.frame) })
     }
 }
