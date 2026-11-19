@@ -64,6 +64,26 @@ struct ProcessAccountSourcesTests {
         #expect(lookups == 0)
     }
 
+    /// The registry cannot be read once (busy or damaged): `list_accounts`' standing of the granted account says it is
+    /// unavailable, as its doc promises, where a readable registry lists it. Before, a failed read left the account out
+    /// of the list, and the program was told it had no such account.
+    @Test func anAccountWhoseRegistryCannotBeReadIsListedUnavailable() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-unreadable")
+        let grant = try world.grant(rooms: .everyRoom)
+        let failure = RegistryFailure.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the registry could not be read")))
+        let readable = await world.sources.standing(under: grant)
+
+        // Act
+        await world.host.environment.runtime.registry.failReads([failure])
+        let unread = await world.sources.standing(under: grant)
+        await world.stop()
+
+        // Assert
+        #expect(readable != nil)
+        #expect(unread == AccountStanding(state: .unavailable, kind: .member, device: nil, capabilities: nil))
+    }
+
     /// Under a grant without encrypted conversations, a joined encrypted room, an invitation whose stripped state shows
     /// encryption and an alias of an encrypted room each answer `conversation_not_found`, exactly what an unknown room
     /// and a room in none of the asked memberships answer; the same rooms are visible under a grant that includes them.

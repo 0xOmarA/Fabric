@@ -164,6 +164,8 @@ nonisolated package enum CallBackOutcome: Sendable, Equatable {
 nonisolated package enum CallBackRefusal: Sendable, Equatable {
     /// The room is no longer one with one other person.
     case notOneToOne
+    /// The conversation's members could not be read.
+    case peerUnreadable
     /// The account is a guest's, which is not offered calls on its server.
     case needsFullAccount
     /// The room's power levels refuse the invite.
@@ -177,6 +179,7 @@ nonisolated package enum CallBackRefusal: Sendable, Equatable {
     @MainActor package var text: String {
         switch self {
         case .notOneToOne: L10n.callNotOneToOne()
+        case .peerUnreadable: L10n.callPeerUnreadable()
         case .needsFullAccount: GuestCopy.needsFullAccount(.placeCall)
         case .belowInviteLevel: L10n.callBelowInviteLevel()
         case .anotherCall: L10n.callAnotherCallReason()

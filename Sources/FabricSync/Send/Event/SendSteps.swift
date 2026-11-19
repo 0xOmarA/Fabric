@@ -194,7 +194,7 @@ struct SendSteps {
         try OutgoingRows.setPhase(.sending, of: record, in: &txn)
         let frozen = FrozenEvent(
             wireType: encrypted.eventType, content: ciphertext, custody: .watermark(encrypted.watermark),
-            emoji: emoji.capture(kind: record.kind, eventType: payload.eventType, content: plaintext.content))
+            emoji: emoji.capture(record, for: payload, content: plaintext.content))
         return .next(.transmit, payload.at(.frozen(frozen)))
     }
 
@@ -216,7 +216,8 @@ struct SendSteps {
         }
         try OutgoingRows.setPhase(.sending, of: record, in: &txn)
         let frozen = FrozenEvent(
-            wireType: payload.eventType, content: content, custody: .none, emoji: emoji.capture(kind: record.kind, eventType: payload.eventType, content: content))
+            wireType: payload.eventType, content: content, custody: .none,
+            emoji: emoji.capture(record, for: payload, content: content))
         return .next(.transmit, payload.at(.frozen(frozen)))
     }
 

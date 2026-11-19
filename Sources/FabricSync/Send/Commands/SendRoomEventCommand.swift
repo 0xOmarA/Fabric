@@ -121,7 +121,7 @@ struct SendRoomEventHandler: CommandHandler {
         }
         let payload = SendRoomEventPayload(
             room: send.room, lane: send.lane, transaction: send.transaction, eventType: send.eventType, target: target,
-            media: SendMedia(send.attachment), stage: .fresh)
+            media: SendMedia(send.attachment), stage: .fresh, inboxSequence: command.context.sequence.value)
         let new = NewIntent<SendRoomEventKind>(command: command.context, payload: payload, dependencies: dependencies)
         guard case .inserted(let id) = try creator.insert(new, in: &txn) else {
             return

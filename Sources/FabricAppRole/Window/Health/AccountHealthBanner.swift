@@ -279,11 +279,7 @@ package final class AccountHealthBanner {
         let health = await inputs.board.health(of: account)
         let boardProblems = await inputs.board.problems(of: account)
         let progress = await inputs.board.catchUp(of: account)
-        let preference: BackgroundDeliveryPreference
-        switch try? await inputs.preferences.backgroundDelivery() {
-        case .some(.known(let known)): preference = known
-        case .some(.unrecognized), .none: preference = .off
-        }
+        let preference = Self.backgroundPreference(try? await inputs.preferences.backgroundDelivery())
         let facts = DeliveryNoticeFacts(
             health: health, delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
             problems: Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference), catchingUp: progress)
@@ -348,6 +344,17 @@ package final class AccountHealthBanner {
                 self.refresh()
             }
             self.showHeld()
+        }
+    }
+
+    /// The background-delivery preference the banner judges by: a code a newer build wrote is off, as the agent treats
+    /// it; one that could not be read (nil) is its default, on, so the helper's problems show rather than hide behind an
+    /// "off" nobody chose.
+    package static func backgroundPreference(_ reading: PreferenceReading?) -> BackgroundDeliveryPreference {
+        switch reading {
+        case .known(let known)?: known
+        case .unrecognized?: .off
+        case nil: .on
         }
     }
 

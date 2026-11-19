@@ -94,7 +94,7 @@ nonisolated package struct AgentActivityReader: Sendable {
         let titles = await toolTitles()
         var entries: [AgentActivityEntry] = []
         for row in rows.prefix(Self.pageSize) {
-            entries.append(await entry(of: row, apps: names.all, users: users, titles: titles))
+            entries.append(await entry(of: row, apps: names.all, appsRead: names.read, users: users, titles: titles))
         }
         let apps = names.decided.map { AgentActivityApp(id: $0.key, name: $0.value) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
         return AgentActivityPage(entries: entries, more: rows.count > Self.pageSize, apps: apps)
@@ -114,9 +114,11 @@ nonisolated package struct AgentActivityReader: Sendable {
         }
     }
 
-    /// One row in words.
+    /// One row in words. An app whose name is not in `apps` is a removed app only when `appsRead` says every source of
+    /// names was read; otherwise, and for a sealed detail that could not be opened, the row says it could not read it,
+    /// never that the app was removed or that no conversation was involved.
     func entry(
-        of row: StoredActivity, apps: [ClientKey: String], users: [AccountKey: String], titles: [String: String]
+        of row: StoredActivity, apps: [ClientKey: String], appsRead: Bool, users: [AccountKey: String], titles: [String: String]
     ) async -> AgentActivityEntry {
         if row.outcome == .historyReset {
             return .reset(id: row.seq)
@@ -124,11 +126,15 @@ nonisolated package struct AgentActivityReader: Sendable {
         let app: String
         switch (row.client, row.outcome) {
         case (.none, .historyCleared), (.none, .appsForgotten): app = AgentActivityCopy.allApps
-        default: app = row.client.flatMap { apps[$0] } ?? AgentActivityCopy.removedApp
+        case (.some(let client), _): app = apps[client] ?? (appsRead ? AgentActivityCopy.removedApp : AgentActivityCopy.couldNotRead)
+        case (.none, _): app = AgentActivityCopy.removedApp
         }
         let account = row.account.map { users[$0] ?? AgentActivityCopy.removedAccount } ?? AgentActivityCopy.noAccount
         var conversation = AgentActivityCopy.noConversation
         let detail = row.account.flatMap { self.detail(of: row, account: $0) }
+        if row.detail != nil, row.account != nil, detail == nil {
+            conversation = AgentActivityCopy.couldNotRead
+        }
         if let account = row.account, let room = detail?.room {
             conversation = await conversationName(account, room) ?? AgentActivityCopy.noConversation
         }
@@ -167,11 +173,17 @@ nonisolated package struct AgentActivityReader: Sendable {
     }
 
     /// The names of the apps: every decided app from the registry and every waiting request verified under the
-    /// accounts' keys (`all`), and the decided ones alone (`decided`, by key), which the pop-up offers.
-    func appNames(accounts: [RegisteredAccount]) async -> (all: [ClientKey: String], decided: [String: String]) {
+    /// accounts' keys (`all`), the decided ones alone (`decided`, by key), which the pop-up offers, and whether both
+    /// sources were read (`read`), so an app missing from them is known to be removed rather than unread.
+    func appNames(accounts: [RegisteredAccount]) async -> (all: [ClientKey: String], decided: [String: String], read: Bool) {
         var all: [ClientKey: String] = [:]
         var decided: [String: String] = [:]
-        if let requests = try? await agentStore.accessRequests() {
+        var read = true
+        let waiting = try? await agentStore.accessRequests()
+        if waiting == nil {
+            read = false
+        }
+        if let requests = waiting {
             let keyrings = accounts.map { AccessKeyring(account: $0.key, source: sealing) }
             for listing in AccessRequestReader.listing(of: requests, accounts: keyrings) {
                 if case .verified(let request) = listing {
@@ -184,8 +196,10 @@ nonisolated package struct AgentActivityReader: Sendable {
                 all[client.identity.key] = client.identity.displayName
                 decided[AgentAppsReader.hex(client.identity.key)] = client.identity.displayName
             }
+        } else {
+            read = false
         }
-        return (all, decided)
+        return (all, decided, read)
     }
 }
 

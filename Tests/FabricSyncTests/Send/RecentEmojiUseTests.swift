@@ -105,6 +105,25 @@ struct RecentEmojiUseTests {
         #expect(harness.server.document(at: Self.document).map(JSONValue.object) == ["recent_emoji": [["emoji": "🎉", "total": 1]]])
     }
 
+    /// Sends imported together can share a commit. The inbox position orders their uses even when the older reply
+    /// arrives last, and a late private use of an emoji preserves its newer synced use.
+    @Test func inboxOrderBreaksTiesBetweenSendsImportedTogether() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+
+        // Act
+        try await harness.write { txn throws(StoreFailure) in
+            try OwnEmojiUses.record(["👍", "🦊"], stayed: false, at: 42, sequence: 2, in: &txn)
+            try OwnEmojiUses.record(["🎉", "🦊"], stayed: true, at: 42, sequence: 1, in: &txn)
+        }
+        let own = try await harness.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }
+
+        // Assert
+        #expect(own.map(\.emoji) == ["🦊", "👍", "🎉"])
+        #expect(own.map(\.lastStayed) == [false, false, true])
+        #expect(own.map(\.stayedTotal) == [1, 0, 1])
+    }
+
     /// Which uses stay on this Mac: the text of a message into a room not known unencrypted (encrypted, or not known
     /// yet), never a reaction, wherever it is sent.
     @Test func onlyTextIntoARoomNotKnownUnencryptedStaysOnThisMac() throws {

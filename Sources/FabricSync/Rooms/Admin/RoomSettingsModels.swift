@@ -69,26 +69,30 @@ package struct RecentEmojiOrder: Sendable, Equatable {
             .map(\.element.emoji)
     }
 
-    /// The orders of `content` with this Mac's own uses `own` (most recent first) joined: each emoji whose last use
-    /// stayed on this Mac placed in the recent order before the first entry this Mac last used earlier, its uses that
-    /// stayed here added to its total.
+    /// This Mac's successful uses `own` in sending order, newest first. The synced entries whose uses are known here
+    /// are ordered within their slots. Each use that stayed here goes before the first older local use, with its
+    /// private count added to the synced total.
     package init(_ content: RecentEmojiContent, own: [OwnEmojiUses.Use]) {
-        guard own.contains(where: { $0.stayedTotal > 0 }) else {
+        guard !own.isEmpty else {
             self.init(content)
             return
         }
-        let mine = Dictionary(own.map { ($0.emoji, $0) }, uniquingKeysWith: { first, _ in first })
-        var order = content.recentEmoji.map(\.emoji)
-        for use in own.reversed() where use.lastStayed {
-            order.removeAll { $0 == use.emoji }
-            let before = order.firstIndex { other in mine[other].map { $0.lastUse < use.lastUse } ?? false }
+        let mine = Dictionary(own.enumerated().map { ($0.element.emoji, $0) }, uniquingKeysWith: { first, _ in first })
+        let syncedEmoji = Set(content.recentEmoji.map(\.emoji))
+        var local = own.lazy.filter { !$0.lastStayed && syncedEmoji.contains($0.emoji) }.map(\.emoji).makeIterator()
+        var order = content.recentEmoji.compactMap { entry in
+            guard let use = mine[entry.emoji] else { return entry.emoji }
+            return use.element.lastStayed ? nil : local.next()
+        }
+        for (position, use) in own.enumerated().reversed() where use.lastStayed {
+            let before = order.firstIndex { other in mine[other].map { $0.offset > position } ?? false }
             order.insert(use.emoji, at: before ?? order.endIndex)
         }
         for use in own where use.stayedTotal > 0 && !order.contains(use.emoji) {
             order.append(use.emoji)
         }
         let synced = Dictionary(content.recentEmoji.map { ($0.emoji, Self.value(of: $0.total)) }, uniquingKeysWith: { first, _ in first })
-        let totals = order.map { emoji in (synced[emoji] ?? 0) + Double(mine[emoji]?.stayedTotal ?? 0) }
+        let totals = order.map { emoji in (synced[emoji] ?? 0) + Double(mine[emoji]?.element.stayedTotal ?? 0) }
         let frequent = order.indices.sorted { left, right in
             totals[left] != totals[right] ? totals[left] > totals[right] : left < right
         }.map { order[$0] }

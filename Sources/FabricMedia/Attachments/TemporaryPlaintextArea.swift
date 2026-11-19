@@ -129,6 +129,10 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
                     removed += 1
                 }
             }
+            // A file still there stays followed, so a later close of the account's media tries it again.
+            if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
+                ledger.add(file)
+            }
         }
         return removed
     }
@@ -181,9 +185,15 @@ package struct TemporaryPlaintext: Sendable, Hashable {
         self.ledger = ledger
     }
 
-    /// Deletes the file (and the folder a named file is alone in).
+    /// Deletes the file (and the folder a named file is alone in). One whose delete failed stays in its area's ledger,
+    /// so its account's media close (sign-out, removal, the app's quit) deletes it, rather than only the next launch's
+    /// sweep.
     package func close() {
         try? FileManager.default.removeItem(at: removal)
+        guard !FileManager.default.fileExists(atPath: removal.path(percentEncoded: false)) else {
+            Log.media.error("a decrypted file could not be deleted: it is deleted again when its account's media close")
+            return
+        }
         ledger?.remove(removal)
     }
 

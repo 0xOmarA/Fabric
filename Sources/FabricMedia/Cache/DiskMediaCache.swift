@@ -259,13 +259,20 @@ package actor DiskMediaCache {
     }
 
     /// Deletes every cached file and row: "Clear media cache" in Settings, which only the confirmation that
-    /// constructs `DestructiveConsent` can reach (backbone 5.4, ES 1.5.3).
+    /// constructs `DestructiveConsent` can reach (backbone 5.4, ES 1.5.3). Files that could not be deleted fail it,
+    /// though the rows are gone: the launch sweep deletes those files as orphans.
     package func clear(_ consent: DestructiveConsent) throws(MediaStorageFailure) {
         let opened = try openIndex()
         try opened.deleteAll()
         countEntries(opened)
         pendingAccesses = [:]
-        try? FileManager.default.removeItem(at: directory)
+        do {
+            try FileManager.default.removeItem(at: directory)
+        } catch where FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) {
+            throw MediaStorageFailure(fileError: error)
+        } catch {
+            return
+        }
     }
 
     /// Evicts least recently used rows of `pool` (never `kept`) until it is at 80% of its budget, 200 rows

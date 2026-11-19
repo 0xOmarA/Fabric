@@ -217,6 +217,12 @@ package final class SettingsPanes {
     private var answering: Set<String> = []
     /// The activity sheet's reads started, so only the newest one's answer is shown.
     private var activityReads = 0
+    /// The Review… reads started, so only the newest one's sheet is shown: the sheet names its program, and a review of
+    /// another program started after it is the one the person asked for last.
+    private var reviewReads = 0
+    /// Runs once a Review… read answered and before its sheet is shown (`review`); nothing in the app. Tests hold an
+    /// earlier review's read here, as a busy Mac or a slow store would, and let a later one land first.
+    package var reviewRead: @MainActor () async -> Void = {}
     /// The oldest seq the activity sheet shows, where Show More reads on from.
     private var activityOldest = Int64.max
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
@@ -936,25 +942,31 @@ package final class SettingsPanes {
     /// Review…: reads the sheet with `code` (a request's, through `parts.approval`, or an app's new abilities', through
     /// `parts.abilities`) as it draws it, for the signed-in accounts, and shows it; a request no longer waiting shows
     /// none and the apps are read again, and one waiting while the agent has published no catalog shows none and says
-    /// the agent hasn't started yet (AA 4.3).
+    /// the agent hasn't started yet (AA 4.3). Only the newest Review…'s read shows its sheet.
     private func review(_ code: String, _ read: @escaping (SettingsAgentParts, String, [RegisteredAccount]) async -> AgentApprovalReading) {
+        reviewReads += 1
+        let number = reviewReads
         let parts = window.agents
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let listed = await accounts().accounts ?? []
             let reading = await read(parts, code, listed)
+            await self?.reviewRead()
+            guard let self, self.reviewReads == number else {
+                return
+            }
             let approval: AgentApproval? =
                 switch reading {
                 case .sheet(let sheet): sheet
                 case .notWaiting, .agentNotStarted: nil
                 }
-            self?.showAgents {
+            showAgents {
                 $0.approval = approval
                 $0.approvalFailed = false
                 $0.agentNotStarted = reading == .agentNotStarted
             }
             if reading == .notWaiting {
-                self?.readAgents()
+                readAgents()
             }
         }
     }

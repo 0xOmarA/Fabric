@@ -101,9 +101,10 @@ struct AgentActivityReaderTests {
         #expect(unnamed("summon_owl").contains("summon_owl"))
     }
 
-    /// A row's detail sealed under another account's key opens to no conversation; a client with no decision yet is
-    /// named from its waiting request, and the App pop-up offers only decided apps.
-    @Test func unopenableDetailShowsNoConversationAndWaitingAppsAreNamed() async throws {
+    /// A row's detail sealed under another account's key cannot be opened: its conversation says it could not be read,
+    /// never "None" as if no conversation was involved; a client with no decision yet is named from its waiting request,
+    /// and the App pop-up offers only decided apps.
+    @Test func unopenableDetailSaysItCouldNotBeReadAndWaitingAppsAreNamed() async throws {
         // Arrange
         let world = try await ApprovalWorld.make(publishing: nil)
         let foreign = AccessKeyring(account: AgentApprovalsTests.bea, source: world.sealing)
@@ -121,10 +122,33 @@ struct AgentActivityReaderTests {
         // Assert
         let entry = try #require(page.entries.first)
         #expect(page.entries.count == 1)
-        #expect(entry.conversation == AgentActivityCopy.noConversation)
+        #expect(entry.conversation == AgentActivityCopy.couldNotRead)
         #expect(entry.app == "Claude Code")
         #expect(entry.result == AgentActivityWords.result(.counted, count: 1))
         #expect(page.apps.isEmpty)
+    }
+
+    /// A row of an app no source names: when every source of app names was read, the app was removed; when one could
+    /// not be read (the registry or the waiting requests), the row says the app could not be read, never that it was
+    /// removed.
+    @Test func anAppNoReadNamesIsRemovedOnlyWhenEveryNameWasRead() async throws {
+        // Arrange
+        let world = try await ApprovalWorld.make(publishing: nil)
+        let stranger = ClientIdentity(
+            code: .signed(team: TeamIdentifier("ZZZZZZZZZZ"), identifier: SigningIdentifier("org.example.stranger")), kind: .commandLineAgent,
+            displayName: "Stranger", iconPath: nil)
+        let record = ActivityRecord(client: stranger.key, account: AgentApprovalsTests.ava, tool: "read_messages", outcome: .counted, operation: nil, at: nil)
+        try await world.store.countActivity(record, aggregate: ActivityAggregate(record, conversation: nil))
+        let row = try #require(try await world.store.activity(before: .max, client: nil, limit: 1).first)
+        let reader = AgentActivityReader(agentStore: world.store, paths: world.paths, sealing: world.sealing) { _, _ in nil }
+
+        // Act
+        let read = await reader.entry(of: row, apps: [:], appsRead: true, users: [:], titles: [:])
+        let unread = await reader.entry(of: row, apps: [:], appsRead: false, users: [:], titles: [:])
+
+        // Assert
+        #expect(read.app == AgentActivityCopy.removedApp)
+        #expect(unread.app == AgentActivityCopy.couldNotRead)
     }
 
     /// The words of results: a counted row says how many times only above one, and a refusal says why.

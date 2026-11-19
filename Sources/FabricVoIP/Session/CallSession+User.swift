@@ -11,13 +11,15 @@ extension CallSession {
         case (.answer(let capture), .incoming(let invite)):
             enter(.answering(invite, .preparingMedia, AnswerSetup(stream: capture.stream, mute: .unmuted)))
             out.append(.prepare(capture))
-        case (.decline, .incoming(let invite)), (.hangUp, .incoming(let invite)):
+        case (.decline, .incoming(let invite)), (.hangUp, .incoming(let invite)), (.decline, .answering(let invite, _, _)),
+            (.hangUp, .answering(let invite, _, _)):
+            // Before the answer went out (its media is still being prepared), End declines as the ring's Decline does:
+            // a reject is what makes the caller stop the account's other devices ringing; a hangup is not.
             decline(invite, &out)
         case (.hangUp, .preparingInvite), (.decline, .preparingInvite):
             end(.localHangup, hangingUp: nil, &out)
-        case (.hangUp, .inviting), (.hangUp, .answering), (.hangUp, .connecting), (.hangUp, .connected),
-            (.hangUp, .renegotiating), (.decline, .inviting), (.decline, .answering), (.decline, .connecting),
-            (.decline, .connected), (.decline, .renegotiating):
+        case (.hangUp, .inviting), (.hangUp, .connecting), (.hangUp, .connected), (.hangUp, .renegotiating), (.decline, .inviting),
+            (.decline, .connecting), (.decline, .connected), (.decline, .renegotiating):
             end(.localHangup, hangingUp: .userHangup, &out)
         case (.setMute(let track, let state), .preparingInvite(let setup)):
             enter(.preparingInvite(setup.muting(setup.mute.setting(track, to: state))))

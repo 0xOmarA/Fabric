@@ -79,7 +79,7 @@ package enum DeviceQueryApplication {
     /// Whether a query issued after `query` has already applied the user's list (`applied_gen` above the generation
     /// `query` was issued at), so `query`'s answer is older than the stored list. A dirty mark alone never supersedes
     /// an answer; a user with no tracking row has no newer list.
-    private static func isSuperseded(_ query: PendingQuery, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+    static func isSuperseded(_ query: PendingQuery, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         guard case .found(let record) = try TrackedUserStore.user(query.nid, in: txn), case .covering(let applied) = record.applied else {
             return false
         }

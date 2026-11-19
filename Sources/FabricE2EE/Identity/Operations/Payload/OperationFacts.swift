@@ -47,6 +47,10 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
     /// operation back to that check. Nil before the check, and in a payload encoded before the field existed, whose
     /// patches then expect nothing.
     var backupSeen: [SecretStorageKeyId: JSONValue]?
+    /// The own device list's dirty generation when the check that reads the own keys was entered: that read's answer is
+    /// not stored over one the device-list query applied later (`OwnKeysRecording`). Absent in a payload encoded before
+    /// the field existed, whose read is then stored as before.
+    var ownListGeneration: Int64?
 
     /// No facts yet.
     init() {}
@@ -76,6 +80,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
         }
         publication = try OperationJSON.optional(PublicationReads.self, json, "publication") ?? PublicationReads()
         masterBefore = try OperationJSON.optional(String.self, json, "masterBefore")
+        ownListGeneration = try OperationJSON.optional(Int64.self, json, "ownListGeneration")
         if let view = json["backupSeen"], !view.isNull {
             var seen: [SecretStorageKeyId: JSONValue] = [:]
             for member in try view.members() {
@@ -101,6 +106,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
             "overwriteRounds": .number(JSONNumber(overwriteRounds)),
             "backup": backup.jsonValue(), "pendingEnd": pendingEnd.map { .number(JSONNumber($0.rawValue)) } ?? .null,
             "publication": publication.jsonValue(), "masterBefore": masterBefore.map { .string($0) } ?? .null,
+            "ownListGeneration": ownListGeneration.map { .number(JSONNumber($0)) } ?? .null,
             "backupSeen": backupSeen.map { seen in
                 .object(JSONObject(members: seen.sorted { $0.key < $1.key }.map { JSONObject.Member(key: JSONKey($0.key.rawValue), value: $0.value) }))
             } ?? .null,

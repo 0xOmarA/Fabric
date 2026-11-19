@@ -57,7 +57,8 @@ package struct SendRoomEventKind: IntentKind {
     /// version 3 build never runs a version 4 payload, whose replaced ID it would not bound. Version 5 adds a send's
     /// confinement to unencrypted rooms (`"only"`, `SendConfinement`): a version 4 payload reads as going into any room,
     /// and a version 4 build never runs a version 5 payload, which it would send into an encrypted room. The optional
-    /// frozen emoji list is compatible with older version 5 payloads and readers: it does not affect the request.
+    /// inbox sequence and frozen emoji list are compatible with older version 5 payloads and readers: neither affects
+    /// the request.
     package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 5)
 
     /// The steps' dependencies.

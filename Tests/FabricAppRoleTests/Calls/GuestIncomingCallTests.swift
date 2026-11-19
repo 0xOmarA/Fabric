@@ -135,6 +135,88 @@ struct GuestIncomingCallTests {
         #expect(prepared.isEmpty)
     }
 
+    /// A notification's Answer or Decline whose call's invite cannot be read (the store fails): nothing is answered or
+    /// declined, and the action says the call could not be read, so the window tells the person instead of opening the
+    /// conversation with no call and no word while the caller's phone rings on.
+    @Test(arguments: [CallAction.answer, .decline])
+    func aNotificationsActionWhoseInviteCannotBeReadSaysSo(_ action: CallAction) async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let call = try CallID("stored-call")
+        let open = try await Self.launch(.memberOnOne, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: room, at: 1_700_000_100_000)])
+        let calls = open.session.calls
+        calls.inviteRead = { _ throws(StoreFailure) in
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the invite could not be read"))
+        }
+
+        // Act
+        let handled = await open.scene.settled { await calls.handle(action, call: call, in: room) }
+        let sessions = await calls.registry.sessions()
+        let prepared = open.scene.callMedia.engine.prepared
+        await open.close()
+
+        // Assert
+        #expect(handled == .inviteUnreadable)
+        #expect(sessions.isEmpty)
+        #expect(prepared.isEmpty)
+    }
+
+    /// The members of a one-to-one conversation cannot be read when Call is pressed: who the call would go to is
+    /// unreadable, not "not one to one", and the press ends saying the conversation could not be read, so the person
+    /// is not told the conversation has more than one other person. Before, a failed read was taken for a room that is
+    /// not one to one: the button turned disabled and the press said so.
+    @Test func aCallWhoseMembersCannotBeReadSaysSoRatherThanNotOneToOne() async throws {
+        // Arrange
+        let open = try await Self.launch(.memberOnOne, extra: [])
+        let room = open.rooms[0]
+        let calls = open.session.calls
+        let readable = await calls.peer(in: room)
+        calls.membersRead = { _ throws(StoreFailure) in
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the members could not be read"))
+        }
+
+        // Act
+        let peer = await calls.peer(in: room)
+        let outcome = await calls.start(.voice, in: room)
+        await open.close()
+
+        // Assert
+        guard case .user = readable else {
+            Issue.record("the conversation is not one to one before the read fails: \(readable)")
+            return
+        }
+        #expect(peer == .unreadable)
+        #expect(outcome == .peerUnreadable)
+    }
+
+    /// The suite bundle's call waits until its conversation is one to one (`peerOnceOneToOne`, ES-S5): members that
+    /// could not be read are waited on as a conversation that is not one to one yet is, and read again at the next
+    /// commit, which finds Alice. Before, the wait ended at the failed read, and the call that followed placed nothing.
+    @Test func aSuiteCallWaitsOutMembersThatCouldNotBeRead() async throws {
+        // Arrange
+        let open = try await Self.launch(.memberOnOne, extra: [])
+        let room = open.rooms[0]
+        let calls = open.session.calls
+        let feed = ChangeFeed()
+        let commit = CommitRecord(commitSeq: try CommitSeq(900), generation: try FabricCore.OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
+        let reads = MemberReads()
+        calls.membersRead = { _ throws(StoreFailure) in
+            reads.count += 1
+            guard reads.count > 1 else {
+                feed.publish(commit)
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the members could not be read"))
+            }
+        }
+
+        // Act
+        let peer = await open.scene.settled { await calls.peerOnceOneToOne(in: room, feed: feed) }
+        await open.close()
+
+        // Assert
+        #expect(reads.count == 2)
+        #expect(peer == AppScene.alice)
+    }
+
     /// What reached the intake's far side first, settling `scene` until either came: the registry's first session or
     /// the admission's refusal (whose milestone wakes the scene); `nothing`, with the issue recorded, when the scene comes
     /// to rest with neither.
@@ -160,6 +242,13 @@ struct GuestIncomingCallTests {
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         return open
     }
+}
+
+/// How many times a call read a conversation's members.
+@MainActor
+final class MemberReads {
+    /// The reads so far.
+    var count = 0
 }
 
 /// What the intake did with an invite, as the test first saw it.

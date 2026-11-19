@@ -180,7 +180,7 @@ nonisolated package struct AgentAppsReader: Sendable {
     }
 
     /// The apps for `accounts`, or unreadable when the requests or the module cannot be read; a decided app's section
-    /// names its accounts by `names` and says when it last acted from the log (a log that cannot be read says nothing).
+    /// names its accounts by `names` and says when it last acted from the log, or that this could not be read.
     package func apps(for accounts: [AccountKey], names: [AccountKey: String] = [:]) async -> AgentAppsState {
         let requests: [StoredAccessRequest]
         let snapshot: AccessRegistrySnapshot
@@ -207,12 +207,12 @@ nonisolated package struct AgentAppsReader: Sendable {
             case .published(let summary): summary
             case .notPublished: nil
             }
-        let lastUsed: [ClientKey: ServerInstant]
+        let lastUsed: [ClientKey: ServerInstant]?
         do throws(StoreFailure) {
             lastUsed = try await agentStore.lastActivity()
         } catch {
             Log.ui.error("the agent activity could not be read: \(cases: error)")
-            lastUsed = [:]
+            lastUsed = nil
         }
         return .listed(Self.rows(listing, clients: snapshot.clients, grants: grants, catalog: summary, names: names, lastUsed: lastUsed))
     }
@@ -224,7 +224,7 @@ nonisolated package struct AgentAppsReader: Sendable {
     /// to review" and can be reviewed (4.2 "No silent widening").
     static func rows(
         _ listing: [AccessRequestListing], clients: [AccessClientRecord], grants: GrantSetReading, catalog: CatalogSummary? = nil,
-        names: [AccountKey: String] = [:], lastUsed: [ClientKey: ServerInstant] = [:]
+        names: [AccountKey: String] = [:], lastUsed: [ClientKey: ServerInstant]? = [:]
     ) -> [AgentAppRow] {
         var rows: [AgentAppRow] = []
         let decided = Set(clients.map(\.identity.key))
@@ -248,7 +248,7 @@ nonisolated package struct AgentAppsReader: Sendable {
             }
         }
         for client in clients.sorted(by: { $0.identity.displayName < $1.identity.displayName }) {
-            let detail = Self.detail(of: client, grants: grants, names: names, lastUsed: lastUsed[client.identity.key])
+            let detail = Self.detail(of: client, grants: grants, names: names, lastUsed: lastUsed.map { $0[client.identity.key] })
             let origin = Self.origin(of: client.identity, declared: declared[client.identity.key])
             if Self.hasNewAbilities(client, grants: grants, catalog: catalog) {
                 rows.append(
@@ -281,7 +281,9 @@ nonisolated package struct AgentAppsReader: Sendable {
     /// and the earliest time one was granted, the ask options every grant turned off, and for Claude Code what its channel
     /// is pushed (AA 16: the push options only for a Claude Code identity; the most any of its grants pushes); and when it
     /// last acted.
-    static func detail(of client: AccessClientRecord, grants: GrantSetReading, names: [AccountKey: String], lastUsed: ServerInstant?) -> AgentAppDetail {
+    /// The section of `client`; `lastUsed` is nil when the activity log could not be read, and holds nil before its first
+    /// action.
+    static func detail(of client: AccessClientRecord, grants: GrantSetReading, names: [AccountKey: String], lastUsed: ServerInstant??) -> AgentAppDetail {
         var held: [VerifiedGrant] = []
         if case .approved = client.decision, case .verified(let set) = grants {
             held = set.grants[client.identity.key] ?? []
@@ -297,8 +299,8 @@ nonisolated package struct AgentAppsReader: Sendable {
         // An ask shows ticked unless every grant turned it off, so the section never claims less asking than a grant does.
         let notAsked = held.isEmpty ? [] : held.map { AgentAsks.notAsked($0.body.options.asks) }.reduce(Set(AgentAsk.allCases)) { $0.intersection($1) }
         return AgentAppDetail(
-            signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date), lastUsed: lastUsed.map(Self.date),
-            pushes: pushes, notAsked: notAsked)
+            signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date),
+            lastUsed: lastUsed.flatMap { $0 }.map(Self.date), pushes: pushes, notAsked: notAsked, lastUsedUnreadable: lastUsed == nil)
     }
 
     /// The signer line of `code`, each value from outside Fabric escaped and capped (`SheetText`).

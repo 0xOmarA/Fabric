@@ -45,6 +45,47 @@ struct SignOutEverywhereKeysCompositionTests {
         #expect(facts != nil && facts?.keysAtRisk == nil)
     }
 
+    /// Sign Out of All Devices… and then Deactivate Account… while the first consent's key read is still running: the
+    /// Deactivate consent, opened second, stays when the read ends. Before, the late read replaced it with Sign Out of All
+    /// Devices? under the person's cursor.
+    @Test func aConsentWhoseKeyReadEndsLastNeverReplacesTheOneShown() async throws {
+        // Arrange
+        let gate = HeldGate()
+        let held: @Sendable (ReaderPool) async -> SignOutRisk? = { readers in
+            await gate.pass()
+            return await SignOutRisk.read(from: readers)
+        }
+        let (open, listing, parts) = try await SettingsOpenersCompositionTests.launch(benFirst: false) { scene, _ in
+            SettingsOpenersCompositionTests.answerLegacyFacts(scene)
+        }
+        var process = SettingsOpenersCompositionTests.parts(parts, listing: listing)
+        process.signOutRisk = held
+        open.window.processParts = process
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        let security = open.session.settings.accountSecurity
+        await open.scene.settle { security.actions.signOutEverywhere == .native && security.actions.deactivation == .native }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        open.window.present(.signOutOfAllDevices, for: key)
+        await open.scene.settle { gate.waiting == 1 }
+        open.window.present(.deactivate, for: key)
+        await open.scene.settle { form.departureSheet != nil }
+        let second = form.departureSheet?.action
+
+        // Act
+        gate.release()
+        _ = await open.scene.rest()
+        let shown = form.departureSheet?.action
+        await open.close()
+
+        // Assert
+        #expect(second == .deactivate)
+        #expect(shown == .deactivate)
+    }
+
     /// Opens Account Information of the launch account on a legacy server, whose Sign Out of All Devices… the server takes,
     /// with the risk read by `readingRisk`, and presses Sign Out of All Devices… through the window's departure slot, the
     /// path of the pane's button; returns the consent's facts once it asks.

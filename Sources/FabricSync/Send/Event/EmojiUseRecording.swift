@@ -40,12 +40,12 @@ package struct EmojiUseRecording: Sendable {
     package static let none = EmojiUseRecording()
 
     /// Captures the emoji of the request as its bytes freeze, for the response that counts them.
-    func capture(kind: OutgoingKind, eventType: EventType, content: JSONObject) -> [RecentEmoji]? {
+    func capture(_ outgoing: OutgoingRecord, for payload: SendRoomEventPayload, content: JSONObject) -> FrozenEmojiUses? {
         guard case .recorded = counting else {
             return nil
         }
-        let uses = RecentEmojiUse.emoji(kind: kind, eventType: eventType, content: content)
-        return uses.isEmpty ? nil : uses
+        let uses = RecentEmojiUse.emoji(kind: outgoing.kind, eventType: payload.eventType, content: content)
+        return uses.isEmpty ? nil : FrozenEmojiUses(values: uses, commit: outgoing.createdCommit, sequence: payload.inboxSequence ?? 0)
     }
 
     /// Counts the emoji of the request the server took. An older payload can still recover them from its outgoing row.
@@ -55,23 +55,24 @@ package struct EmojiUseRecording: Sendable {
         guard case .recorded = counting, case .frozen(let frozen) = payload.stage else {
             return
         }
-        let used: [RecentEmoji]
+        let used: FrozenEmojiUses
         if let captured = frozen.emoji {
             used = captured
-        } else if let outgoing, let content = try? OutgoingRows.content(of: outgoing, in: txn) {
-            used = RecentEmojiUse.emoji(kind: outgoing.kind, eventType: payload.eventType, content: content)
+        } else if let outgoing, let content = try? OutgoingRows.content(of: outgoing, in: txn),
+            let captured = capture(outgoing, for: payload, content: content)
+        {
+            used = captured
         } else {
             return
         }
-        guard !used.isEmpty else { return }
         let kind: OutgoingKind = payload.eventType.rawValue == "m.reaction" ? .reaction : .message
         let encryption = try facts.encryption(of: payload.room, in: txn)
         let stays = (kind != .reaction && frozen.custody != .none) || RecentEmojiUse.staysOnThisMac(kind: kind, encryption: encryption)
-        try OwnEmojiUses.record(used.map(\.rawValue), stayed: stays, at: try PendingCommit.read(in: txn).value, in: &txn)
+        try OwnEmojiUses.record(used.values.map(\.rawValue), stayed: stays, at: used.commit, sequence: used.sequence, in: &txn)
         guard !stays, let documents, documents.queuesEdits else {
             return
         }
-        for emoji in used {
+        for emoji in used.values {
             guard let edit = try? KeyedDocumentEdit(.recentEmoji(.used(emoji))) else {
                 continue
             }

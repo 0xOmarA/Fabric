@@ -57,12 +57,17 @@ package struct CreationRecovery: Sendable {
     /// Resolves every row an earlier process left `creating`, skipping the creations still running in this process;
     /// a registry that cannot be read resolves nothing now.
     package func recoverInterrupted() async -> [CreationResolution] {
+        await recoverInterruptedIfReadable() ?? []
+    }
+
+    /// `recoverInterrupted()`, nil when the registry could not be read, so the caller tries again.
+    package func recoverInterruptedIfReadable() async -> [CreationResolution]? {
         let rows: [RegisteredAccount]
         do throws(RegistryFailure) {
             rows = try await registry.accounts()
         } catch {
             Log.identity.error("creation recovery could not read the registry: \(cases: error)")
-            return []
+            return nil
         }
         var resolutions: [CreationResolution] = []
         for row in rows {

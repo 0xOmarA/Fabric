@@ -136,6 +136,36 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: cache.directory.path(percentEncoded: false)))
     }
 
+    /// Clearing a cache whose folder refuses deletes: the rows are gone and the clear fails, so Settings can say the
+    /// files stay. Before, the failure was swallowed and the size read zero while every file stayed on disk.
+    @Test func clearingACacheWhoseFilesCannotBeDeletedFails() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
+        let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("kept")), variant: .original)
+        try await cache.prepareDirectory()
+        let file = cache.file(for: key.digest)
+        try Data("x".utf8).write(to: file)
+        _ = try await cache.commit(key.digest, pool: .originals, content: .plainBytes)
+        let folder = file.deletingLastPathComponent().path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+
+        // Act
+        let failed: Bool
+        do {
+            try await cache.clear(DestructiveConsent(confirming: .mediaCache))
+            failed = false
+        } catch {
+            failed = true
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+
+        // Assert
+        #expect(failed)
+        #expect(try await cache.lookup(key.digest) == nil)
+        #expect(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    }
+
     /// A cache whose account cache directory is missing (the owner has not made it, or the logout wipe moved it away)
     /// fails every write as `io` and makes nothing: preparing a download, indexing, looking up and importing, whose source
     /// is consumed. Once the directory exists again the cache makes its folder inside it and works.

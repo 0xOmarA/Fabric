@@ -275,14 +275,10 @@ struct OperationChecks {
             return .next(.drain, noted.updatingFacts { $0.publication = reads }.at(.waiting))
         }
         let own = context.device.user
-        try CrossSigningKeys.store(
-            ListedCrossSigningKeys(
-                master: keys.masterKeys[own]?.validValue, selfSigning: keys.selfSigningKeys[own]?.validValue,
-                userSigning: keys.userSigningKeys[own]?.validValue),
-            of: own, nid: try txn.intern(own), in: &txn)
         guard try hold(seeds, in: &txn) else {
             return .failed(.localFault)
         }
+        try OwnKeysRecording.store(keys, of: own, issuedAt: noted.facts.ownListGeneration, in: &txn)
         if let master = try? Ed25519PublicKey(base64: identity.master) {
             try IdentityPins.markVerified(own, master: master, in: &txn)
         }

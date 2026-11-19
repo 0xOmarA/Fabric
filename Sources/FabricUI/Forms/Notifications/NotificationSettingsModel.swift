@@ -93,8 +93,11 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
     package let privacy: NotificationPrivacy
     /// Which receipt type is sent.
     package let receipts: ReceiptVisibility
-    /// The background-delivery preference.
+    /// The background-delivery preference; its default (on) when it could not be read (`backgroundUnread`).
     package let background: BackgroundDeliveryPreference
+    /// Whether the background-delivery preference could not be read, so `background` is its default, said under the
+    /// switch rather than shown as the person's choice.
+    package let backgroundUnread: Bool
     /// The background item's status line.
     package let agent: AgentStatusLine
     /// What group rooms notify for.
@@ -116,13 +119,15 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
     package init(
         effective: EffectiveNotificationState, deviceDelivery: DeviceDelivery, privacy: NotificationPrivacy, receipts: ReceiptVisibility,
         background: BackgroundDeliveryPreference, agent: AgentStatusLine, groupRooms: GroupRoomsSetting, directChats: SettingSwitch,
-        calls: SettingSwitch, invites: SettingSwitch, keywords: [String], roomRules: [RoomRuleEntry] = [], everythingOff: Bool
+        calls: SettingSwitch, invites: SettingSwitch, keywords: [String], roomRules: [RoomRuleEntry] = [], everythingOff: Bool,
+        backgroundUnread: Bool = false
     ) {
         self.effective = effective
         self.deviceDelivery = deviceDelivery
         self.privacy = privacy
         self.receipts = receipts
         self.background = background
+        self.backgroundUnread = backgroundUnread
         self.agent = agent
         self.groupRooms = groupRooms
         self.directChats = directChats
