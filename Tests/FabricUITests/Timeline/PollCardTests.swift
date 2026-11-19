@@ -322,6 +322,41 @@ struct PollCardTests {
         #expect(wednesday.result?.contains(share) == true, "\(wednesday.result ?? "")")
     }
 
+    /// A reused face takes its current answer's voter, and a face that no longer shows drops its old photo.
+    @Test func pollFaceReuseClearsThePreviousVoter() throws {
+        // Arrange
+        let gull = try UserId("@gull:example.org")
+        let tern = try UserId("@tern:example.org")
+        let uri = try MxcUri("mxc://example.org/gull")
+        let photo = try RoomListAvatarTests.image()
+        let first = try Self.poll(tally: Self.tally([1, 0, 0]), faces: ["tue": [PollVoter(user: gull, name: nil, avatar: uri)]])
+        let second = try Self.poll(tally: Self.tally([0, 1, 0]), faces: ["wed": [PollVoter(user: tern, name: nil)]])
+        let hidden = try Self.poll(disclosure: .undisclosed, tally: Self.tally([0, 1, 0]), faces: ["wed": [PollVoter(user: tern, name: nil)]])
+        let context = Self.context(try Self.room())
+        let handler = PollRowHandler()
+        let row = Self.row(first, room: try Self.room(), handler: handler)
+
+        // Act
+        let photos = [PersonPhoto(uri: uri, pixels: TimelinePeoplePhotos.rowPixels): photo]
+        row.configure(TimelineRowConfiguration(item: first, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler, photos: photos))
+        row.layoutSubtreeIfNeeded()
+        let oldFace = try #require(row.shownPollFaces.first)
+        let before = oldFace.content
+        row.configure(TimelineRowConfiguration(item: second, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler, photos: photos))
+        row.layoutSubtreeIfNeeded()
+        let newFace = row.shownPollFaces.first
+        let after = newFace?.content
+        row.configure(TimelineRowConfiguration(item: hidden, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler, photos: photos))
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(before == .photo(photo))
+        #expect(newFace === oldFace)
+        #expect(after == .defaultAvatar(userID: tern))
+        #expect(row.shownPollFaces.isEmpty)
+        #expect(oldFace.content == .personNotKnown)
+    }
+
     /// While results show, each answer draws its first three voters' 16 pt faces, the latest first, 4 pt apart and ending
     /// 6 pt before its count, and the timeline's pictures include theirs; an open undisclosed poll draws none and wants
     /// none. The row shows the faces above the answers' buttons, so a click on a face never votes, even for a button the

@@ -16,6 +16,42 @@ struct PollDetailsTests {
     /// People.
     static let voters = try! (1...4).map { try UserId("@v\($0):example.org") }
 
+    /// Poll Details displays a kept photo, updates a late photo in place and drops later deliveries when closed.
+    @Test func voterAndNonVoterPhotosFollowThePopoverLifetime() throws {
+        // Arrange
+        let gull = try UserId("@gull:example.org")
+        let tern = try UserId("@tern:example.org")
+        let gullURI = try MxcUri("mxc://example.org/gull")
+        let ternURI = try MxcUri("mxc://example.org/tern")
+        let kept = try RoomListAvatarTests.image()
+        let late = try RoomListAvatarTests.image()
+        let source = SearchPersonPhotoTests.LateAvatars()
+        source.kept[gullURI] = kept
+        let content = PopoverListContent(title: "Poll Details", groups: [
+            PopoverListGroup(title: "Tuesday", count: 1, rows: [PopoverListRow(user: gull.rawValue, name: "Gull", photo: gullURI)]),
+            PopoverListGroup(title: "No Votes", count: 1, rows: [PopoverListRow(user: tern.rawValue, name: "Tern", photo: ternURI)]),
+        ])
+        let list = PopoverListController(content: content, avatars: source)
+
+        // Act
+        list.loadViewIfNeeded()
+        let before = list.avatarViews.map(\.content)
+        let lastView = list.avatarViews.last
+        let deliver = source.waiting.first { $0.uri == ternURI }?.deliver
+        deliver?(late)
+        let after = list.avatarViews.map(\.content)
+        let sameView = list.avatarViews.last === lastView
+        list.closed()
+        deliver?(late)
+
+        // Assert
+        #expect(source.waiting.map(\.uri) == [gullURI, ternURI])
+        #expect(before == [.photo(kept), .defaultAvatar(userID: tern)])
+        #expect(after == [.photo(kept), .photo(late)])
+        #expect(sameView)
+        #expect(list.avatarViews.map(\.content) == [.personNotKnown, .personNotKnown])
+    }
+
     /// The menu offers Poll Details on an open disclosed poll and on an ended undisclosed one, never on an open
     /// undisclosed one, whose voters stay hidden until it ends; its item reads "Poll Details" before End Poll….
     @Test func pollDetailsIsOfferedWhileResultsShow() throws {

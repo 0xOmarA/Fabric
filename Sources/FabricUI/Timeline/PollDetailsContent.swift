@@ -28,11 +28,6 @@ nonisolated package enum PollDetailsContent {
         return PopoverListContent(title: L10n.pollDetailsTitle(), groups: groups)
     }
 
-    /// The pictures `content` shows, at the size the timeline decodes them.
-    @MainActor package static func photos(of content: PopoverListContent) -> Set<PersonPhoto> {
-        Set(content.groups.flatMap(\.rows).compactMap(\.photo).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) })
-    }
-
     /// `person`'s row: their name in the room, else their user ID.
     private static func row(_ person: PollDetailsPerson) -> PopoverListRow {
         let name =
