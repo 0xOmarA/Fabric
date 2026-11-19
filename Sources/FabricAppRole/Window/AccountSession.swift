@@ -523,7 +523,10 @@ package final class AccountSession {
             return
         }
         heldConversations = read.map { line in line.held }
-        list.showHeld(read.map { line in ListFormatter.localizedString(byJoining: line.names) })
+        list.showHeld(
+            read.map { line in
+                if let room = line.held.room { .room(name: room) } else { .message(names: ListFormatter.localizedString(byJoining: line.names)) }
+            })
     }
 
     /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;

@@ -189,7 +189,10 @@ nonisolated package enum TimelineRowLines {
             if case .failure(let words) = SendingState(echo) {
                 failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
             } else if case .tooLate = echo.deleteRefused {
-                refusalLine(rowHeight: height, textWidth: textWidth, into: &drawing)
+                quietLine(L10n.timelineDeleteRefused(), rowHeight: height, textWidth: textWidth, into: &drawing)
+            } else if let wait = echo.heldAct?.wait, wait != .held, case .status(let words) = SendingState(echo) {
+                // A room act waiting behind something of its room not sent: why it has not gone, which nothing else says.
+                quietLine(words, rowHeight: height, textWidth: textWidth, into: &drawing)
             }
             return drawing
         case .roomChange:
@@ -723,12 +726,12 @@ nonisolated package enum TimelineRowLines {
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
     }
 
-    /// The quiet line under a waiting message whose Delete came too late (DESIGN 3.12.3), in the failure line's slot: grey
-    /// words, no glyph and no control, since nothing failed and nothing is left to choose.
-    private static func refusalLine(rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
+    /// The quiet line in the failure line's slot (DESIGN 3.12.3): under a waiting message whose Delete came too late, or
+    /// under a room act waiting behind a message not sent. Grey words, no glyph and no control, since nothing failed and
+    /// nothing is to choose there.
+    private static func quietLine(_ text: String, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let height = TimelineRowMetrics.failureHeight
         let top = rowHeight - TimelineRowMetrics.runBottom - height
-        let text = L10n.timelineDeleteRefused()
         let width = min(ceil(measure(text, font: RowLineStyle.secondary.font)) + 1, textWidth)
         drawing.lines.append(RowLine(text: text, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top - 1, width: width, height: height + 2), style: .secondary))
     }

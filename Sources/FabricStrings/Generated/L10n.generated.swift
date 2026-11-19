@@ -3046,6 +3046,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A row at the top of the conversation list for a new conversation held because it waited an hour without a connection; it opens New Message with the text (DESIGN 3.12.3).
     case heldConversationRow
 
+    /// A row at the top of the conversation list for a room the Create Room form made offline, held because it waited an hour without a connection; Create Now and Delete follow it (DESIGN 3.12.3).
+    case heldRoomRow
+
+    /// The same row for a held room made without a name (DESIGN 3.12.3).
+    case heldRoomRowUnnamed
+
+    /// The button on a held room's row at the top of the conversation list that creates it now (DESIGN 3.12.3).
+    case heldRoomCreateNow
+
+    /// The button on a held new conversation's or room's row at the top of the conversation list that drops it: nothing is created or sent (DESIGN 3.12.3).
+    case heldCreationDelete
+
+    /// VoiceOver's name for the Delete of a held new conversation's row, naming its people (DESIGN 3.12.3).
+    case a11yHeldMessageDelete
+
+    /// VoiceOver's name for the Delete of a held room's row (DESIGN 3.12.3).
+    case a11yHeldRoomDelete
+
+    /// VoiceOver's name for the Create Now of a held room's row (DESIGN 3.12.3).
+    case a11yHeldRoomCreateNow
+
     /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
     case newConversationHeldNoConnection
 
@@ -3114,6 +3135,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2).
     case timelineWaitingBehindHeldAct
+
+    /// The status line of a room act (a rename, an invitation) still waiting in its room's queue behind a message that was not sent; it goes once that message is sent or deleted (DESIGN 3.12.3).
+    case timelineActWaitingBehindMessage
+
+    /// The status line of a room act still waiting in its room's queue behind an earlier change that was not done; it goes once that change is done or deleted (DESIGN 3.12.3).
+    case timelineActWaitingBehindAct
+
+    /// The fix menu's reason on a room act waiting behind a message that was not sent (DESIGN 3.12.3).
+    case timelineReasonActWaitingBehindMessage
+
+    /// The fix menu's reason on a room act waiting behind a change that was not done (DESIGN 3.12.3).
+    case timelineReasonActWaitingBehindAct
 
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
     case timelineReactionNotSentNoConnection
@@ -10596,6 +10629,37 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Not sent: a message to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .heldRoomRow:
+            L10nTemplate(segments: [
+                .literal("Not created: the room “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .heldRoomRowUnnamed:
+            L10nTemplate(segments: [
+                .literal("Not created: a new room"),
+            ])
+        case .heldRoomCreateNow:
+            L10nTemplate(segments: [
+                .literal("Create Now"),
+            ])
+        case .heldCreationDelete:
+            L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .a11yHeldMessageDelete:
+            L10nTemplate(segments: [
+                .literal("Delete the message to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yHeldRoomDelete:
+            L10nTemplate(segments: [
+                .literal("Delete the room that was not created"),
+            ])
+        case .a11yHeldRoomCreateNow:
+            L10nTemplate(segments: [
+                .literal("Create the room now"),
+            ])
         case .newConversationHeldNoConnection:
             L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour. Press Send to send it now."),
@@ -10692,6 +10756,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineWaitingBehindHeldAct:
             L10nTemplate(segments: [
                 .literal("Waiting for the change before it"),
+            ])
+        case .timelineActWaitingBehindMessage:
+            L10nTemplate(segments: [
+                .literal("Waiting behind a message that was not sent"),
+            ])
+        case .timelineActWaitingBehindAct:
+            L10nTemplate(segments: [
+                .literal("Waiting behind a change that was not done"),
+            ])
+        case .timelineReasonActWaitingBehindMessage:
+            L10nTemplate(segments: [
+                .literal("Fabric keeps the order of this conversation. This is done once the message before it is sent or deleted."),
+            ])
+        case .timelineReasonActWaitingBehindAct:
+            L10nTemplate(segments: [
+                .literal("Fabric keeps the order of this conversation. This is done once the change before it is done or deleted."),
             ])
         case .timelineReactionNotSentNoConnection:
             L10nTemplate(segments: [
@@ -24252,6 +24332,64 @@ package enum L10n {
         resolver.render(.heldConversationRow, arguments: [.plain(names)])
     }
 
+    /// A row at the top of the conversation list for a room the Create Room form made offline, held because it waited an hour without a connection; Create Now and Delete follow it (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldRoomRow(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldRoomRow, arguments: [.plain(name)])
+    }
+
+    /// The same row for a held room made without a name (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldRoomRowUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldRoomRowUnnamed, arguments: [])
+    }
+
+    /// The button on a held room's row at the top of the conversation list that creates it now (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldRoomCreateNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldRoomCreateNow, arguments: [])
+    }
+
+    /// The button on a held new conversation's or room's row at the top of the conversation list that drops it: nothing is created or sent (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldCreationDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldCreationDelete, arguments: [])
+    }
+
+    /// VoiceOver's name for the Delete of a held new conversation's row, naming its people (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yHeldMessageDelete(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yHeldMessageDelete, arguments: [.plain(names)])
+    }
+
+    /// VoiceOver's name for the Delete of a held room's row (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yHeldRoomDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yHeldRoomDelete, arguments: [])
+    }
+
+    /// VoiceOver's name for the Create Now of a held room's row (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yHeldRoomCreateNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yHeldRoomCreateNow, arguments: [])
+    }
+
     /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
     ///
     /// - Parameters:
@@ -24438,6 +24576,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineWaitingBehindHeldAct(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineWaitingBehindHeldAct, arguments: [])
+    }
+
+    /// The status line of a room act (a rename, an invitation) still waiting in its room's queue behind a message that was not sent; it goes once that message is sent or deleted (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineActWaitingBehindMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineActWaitingBehindMessage, arguments: [])
+    }
+
+    /// The status line of a room act still waiting in its room's queue behind an earlier change that was not done; it goes once that change is done or deleted (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineActWaitingBehindAct(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineActWaitingBehindAct, arguments: [])
+    }
+
+    /// The fix menu's reason on a room act waiting behind a message that was not sent (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActWaitingBehindMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActWaitingBehindMessage, arguments: [])
+    }
+
+    /// The fix menu's reason on a room act waiting behind a change that was not done (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActWaitingBehindAct(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActWaitingBehindAct, arguments: [])
     }
 
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).

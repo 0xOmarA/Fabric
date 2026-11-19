@@ -765,6 +765,22 @@ package final class MainWindowController: NSWindowController {
             }
             self.openHeldConversation(session.heldConversations[index], in: session)
         }
+        session.list.heldStrip.onCreateNow = { [weak session] index in
+            guard let session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            let held = session.heldConversations[index]
+            let actions = session.actions
+            session.ui.spawn { _ in await actions.answerHeldAct(held.intent, .tryAgain) }
+        }
+        session.list.heldStrip.onDelete = { [weak session] index in
+            guard let session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            let held = session.heldConversations[index]
+            let actions = session.actions
+            session.ui.spawn { _ in await actions.answerHeldAct(held.intent, .drop) }
+        }
         session.callPeerChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return

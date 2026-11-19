@@ -3219,6 +3219,29 @@
 /* @args names:text */
 "heldConversationRow" = "Not sent: a message to %1$@";
 
+/* A row at the top of the conversation list for a room the Create Room form made offline, held because it waited an hour without a connection; Create Now and Delete follow it (DESIGN 3.12.3). */
+/* @args name:text */
+"heldRoomRow" = "Not created: the room “%1$@”";
+
+/* The same row for a held room made without a name (DESIGN 3.12.3). */
+"heldRoomRowUnnamed" = "Not created: a new room";
+
+/* The button on a held room's row at the top of the conversation list that creates it now (DESIGN 3.12.3). */
+"heldRoomCreateNow" = "Create Now";
+
+/* The button on a held new conversation's or room's row at the top of the conversation list that drops it: nothing is created or sent (DESIGN 3.12.3). */
+"heldCreationDelete" = "Delete";
+
+/* VoiceOver's name for the Delete of a held new conversation's row, naming its people (DESIGN 3.12.3). */
+/* @args names:text */
+"a11yHeldMessageDelete" = "Delete the message to %1$@";
+
+/* VoiceOver's name for the Delete of a held room's row (DESIGN 3.12.3). */
+"a11yHeldRoomDelete" = "Delete the room that was not created";
+
+/* VoiceOver's name for the Create Now of a held room's row (DESIGN 3.12.3). */
+"a11yHeldRoomCreateNow" = "Create the room now";
+
 /* New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3). */
 "newConversationHeldNoConnection" = "Not sent. There was no connection for over an hour. Press Send to send it now.";
 
@@ -3291,6 +3314,18 @@
 
 /* Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2). */
 "timelineWaitingBehindHeldAct" = "Waiting for the change before it";
+
+/* The status line of a room act (a rename, an invitation) still waiting in its room's queue behind a message that was not sent; it goes once that message is sent or deleted (DESIGN 3.12.3). */
+"timelineActWaitingBehindMessage" = "Waiting behind a message that was not sent";
+
+/* The status line of a room act still waiting in its room's queue behind an earlier change that was not done; it goes once that change is done or deleted (DESIGN 3.12.3). */
+"timelineActWaitingBehindAct" = "Waiting behind a change that was not done";
+
+/* The fix menu's reason on a room act waiting behind a message that was not sent (DESIGN 3.12.3). */
+"timelineReasonActWaitingBehindMessage" = "Fabric keeps the order of this conversation. This is done once the message before it is sent or deleted.";
+
+/* The fix menu's reason on a room act waiting behind a change that was not done (DESIGN 3.12.3). */
+"timelineReasonActWaitingBehindAct" = "Fabric keeps the order of this conversation. This is done once the change before it is done or deleted.";
 
 /* Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineReactionNotSentNoConnection" = "Reaction not sent. There was no connection for over an hour.";
