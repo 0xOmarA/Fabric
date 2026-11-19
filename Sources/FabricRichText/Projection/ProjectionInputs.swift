@@ -118,6 +118,15 @@ package enum ProjectionPurpose: Sendable, Hashable {
         }
     }
 
+    /// Whether the purpose reads what the row draws: the label for assistive tools, and the notification and the
+    /// preview, its lines shortened.
+    var readsAsDrawn: Bool {
+        switch self {
+        case .accessibility, .notification, .preview: true
+        case .searchIndex, .export, .outgoingBody: false
+        }
+    }
+
     /// Whether the purpose is the body of a message Fabric sends.
     var isOutgoingBody: Bool {
         if case .outgoingBody = self { true } else { false }

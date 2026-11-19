@@ -176,7 +176,7 @@ package final class AppComposition {
             self?.windowShows(account)
         }
         window.openLink = { [weak self] text in
-            await self?.queue.open(urls: [text])
+            await self?.queue.open(urls: [text], origin: .window)
         }
         self.window = window
         window.present()

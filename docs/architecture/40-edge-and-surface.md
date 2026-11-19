@@ -4896,6 +4896,7 @@ App `Info.plist` keys:
 | `NSHighResolutionCapable` | true | |
 | `NSSupportsAutomaticTermination`, `NSSupportsSuddenTermination` | false | the app owns sync while running; quitting yields ownership through `applicationShouldTerminate` (backbone 3.3) |
 | `CFBundleURLTypes` | `matrix`, and the bundle identifier as OAuth and SSO callback scheme | external links (1.8.2); a backstop route for callbacks (1.4.6) |
+| `NSServices` | one Service, "Open in" and the display name, taking plain text and URLs (`openLinkService`) | a selected link opened in Fabric from any app, and text or a link dropped on the Dock icon; read only when invoked; test copies carry none |
 | `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` | localised purpose strings | required before AVFoundation capture |
 | `NSAppTransportSecurity` | `NSAllowsLocalNetworking = true` | `insecureLocal` homeservers only (1.2.4) |
 | `LSApplicationCategoryType` | `public.app-category.social-networking` | |

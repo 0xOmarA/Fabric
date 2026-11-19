@@ -1911,8 +1911,8 @@ A row shows one fill and one bar, in C40's order: jump flash, open thread root, 
 | `jumpFlashTint` [T], `jumpFlashBar` [T] | #F6ECF9; bar #8C3D98 | white 6%, renders #282B2E; bar #8A8D91 | #EEDCF3; bar #6E2079 | white 9%; bar #B0B3B7 | card | body L 14.98 m, D 9.40; meta D 6.21; bar on the tint L 5.65, D 4.27, L IC 7.53, D IC 6.19 | C40, C43, C64; D52 |
 | `pinnedTint`, `pinnedGlyph` [Design] | #FCFAEF; glyph #946510 | #E28F20 8%, renders #2A2621; glyph #E8A23A | #FAF3DA; glyph #7A5300 | #E28F20 12%; glyph #F0B04C | card | meta L 6.18, D 6.55; glyph 3:1: L 4.86, D 6.91, L IC 6.17, D IC 7.33 | C40 |
 
-The flash fades over 1 s to its resting tint, which is the role at 35 percent of its opacity, and stays until the next
-selection (C40). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
+The flash lasts 1 s and then leaves nothing: the row returns to its ordinary fill, no tint stays (C40; owner,
+2026-11-17, after a highlight in another client that never stopped). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
 the last plum mark in the content column [J1], [J2]. In light it keeps its lilac: there the frame and the list pane are
 aubergine, and the flash is one of the two theme marks a card may carry (principle 13). Pinned rows follow Slack's warm pinned
 row (CR17).
@@ -3139,7 +3139,7 @@ For readers of citations to revision 2's 2.9:
 | `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
-| `jumpFlash` | 1 s | a message reached from search, a link or a quote fades from the jump flash tint to its resting tint, which stays until the next selection |
+| `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
 | `datePillLinger` | 1.5 s | the sticky date pill stays this long after scrolling stops, then fades over `quick` |
 | `newLineLinger` | 1 s | after the New line has scrolled above the visible rows, it waits this long, then fades over `quick` |
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
@@ -4475,7 +4475,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   | State | Fill and bar | When |
   |-------|--------------|------|
   | Open thread root | `threadRootTint`, `threadRootBar` | its thread is open in the thread card [C54] |
-  | Jump flash | `jumpFlashTint` fading over 1 s to a faint tint that stays until the next selection; `jumpFlashBar` | the row was reached by a jump: a search result [C64], a quote [C52], a permalink or a notification (focus, [S8.6]) |
+  | Jump flash | `jumpFlashTint` with `jumpFlashBar` for 1 s, then nothing: the row's ordinary fill, no tint stays; a second landing flashes again, and a click, a scroll or a key during the second neither ends nor keeps it | the row was reached by a jump: a search result [C64], a quote [C52], a link in a message or from another app, a thread reply in the thread card, Mentions, Pins or a notification (focus, [S8.6]) |
   | Pinned | `pinnedTint`, no bar; a 12 pt `pinnedLabel` line ("Pinned by Ava Chen") above the name row after a 10 pt `pin.fill` in `pinnedGlyph` | the event is in `m.room.pinned_events` |
 
   When several hold, the row shows one fill and one bar in this order: jump
@@ -4566,7 +4566,15 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   in. For a person in a shown row of whom the Mac holds nothing in that room,
   the app asks the account's own homeserver once for their member state there
   (never a profile) and the pill takes the name in place, without moving the
-  line. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
+  line. A link to a message is a pill too, reading "Message in" and its
+  conversation's name (its address when no name is known); when its sender wrote
+  words of their own over it, the words stay as ordinary link text that opens
+  the message, and the pill follows them, so the true target is always on
+  screen and opening asks nothing (owner's decision, 2026-11-18,
+  `MentionShape`). The row's label reads both: "the first message, Message in
+  Big Room". A bare address (no words, or the address of the same message) is
+  the pill alone. `@room` is drawn as a pill but is no link: the arrow, nothing
+  to press.
 - The pointer over a link, a person pill or a room pill is the pointing hand,
   as Slack's, and the arrow over the rest of the text; the hand shows only
   where a click would reach the link (the rule of the hover, [C51]), so never
@@ -8628,10 +8636,16 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   draws nothing for a huddle; the header's call button and the docked call
   bar show the call (3.25). Check: [S25]'s `toolbarDrawsNothingWhileACallTicks`.
 - Back and Forward walk the window's navigation history: conversations,
-  threads opened in the right card, search results and the Mentions view.
-  History is kept per account; switching accounts adds no entry [S19].
+  messages landed on (a link, also one inside the conversation already shown,
+  a search result, a notification), threads opened in the right card, search
+  results and the Mentions view. History is kept per account; switching
+  accounts adds no entry [S19]. An entry keeps where the person was reading
+  when the window moved on: Back returns to that row at the same offset (or
+  to the newest message when the view followed it); Forward to a message
+  landed on lands on it again with its flash [C40].
   Check: `backAndForwardWalkTheHistory` (⌘[ and ⌘] and the capsule over a
-  sequence of conversation, thread, search and Mentions destinations).
+  sequence of conversation, thread, search and Mentions destinations);
+  `backReturnsToTheRowBeingReadAtItsOffsetAndForwardLandsOnTheLinkAgain`.
 
 #### 3.3.3 Split view and cards
 
@@ -11860,8 +11874,7 @@ the user is in, follows this section's alert, over the old room's live end.
 
 - While it resolves, the transcript keeps its rows (3.0's loading rule: nothing for 150 ms, then skeleton rows). When
   the event is placed, the list scrolls so the message sits in the middle of the visible rows and its row takes the
-  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then the faint tint until the next
-  selection). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
+  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then nothing of it). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
   selection [S6]. A date jump flashes the day divider's pill instead (below). Reduce Motion: the flash without the
   scroll animation.
 - An event in a thread (its `m.relates_to` has `rel_type` `m.thread`): the conversation focuses the thread's root,
@@ -11939,8 +11952,8 @@ Checks: `focusFailureShowsAnAlertAndKeepsTheRows` (from a fault proxy answering 
 injected store failure, a link followed inside a conversation: the rows that showed before are still there, the alert
 has the table's title, text and buttons, and no empty state replaces the transcript; a link from a notification: the
 conversation shows its live end under the alert; renders light and dark); `tryAgainRefocuses`;
-`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashFadesToAFaintTint` (an
-injected clock: full tint and bar for 1 s, then the faint tint without the bar until the next selection);
+`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashEndsCompletely` (an
+injected clock: full tint and bar for 1 s, then the row's ordinary fill, in pixels);
 `jumpToDateSheetRendersItsStates` (render, light and dark: the picker, the resolving spinner, the no-message line and
 a failure); `jumpToDateScrollsToThatDaysFirstMessage` (the divider's pill flashes, no row does);
 `jumpToDateWithNoLaterMessageSaysSo`; `jumpToDateToAnEmptyDayLandsOnTheNextDay` (a day with no messages followed by
@@ -15010,14 +15023,33 @@ count is unknown; it has no bell, Find or ⋯.
 
 #### 3.15.4 Room links
 
-Room links (W14.3 routes them, CR-W14-24). A link to a room, by alias or room ID, clicked in a message or opened from
-outside Fabric, opens in the account it was clicked in (an outside link in the account the window shows). It shows the
-conversation at once when the account has joined it, the invite when it holds one, and otherwise this preview with its
-bar and no question: a link without `action` only names the room (`appendices.md`, Matrix URI scheme: "Lack of an
-`action` simply indicates that the URI is identifying a resource"). The preview opens with the link's `via` servers,
-and the bar's Join and Ask to Join use them. This replaces the join question that alias links asked before and that the
-A99 repair (R020) gives room-ID links. Event links keep that repair's path (the join question, then the transcript at
-the event), because only a joined room can show the event.
+Room links (W14.3 routes them, CR-W14-24). A link to a room or a message, by alias or room ID, clicked in a message or
+opened from outside Fabric, asks no server anything before the person agreed: nothing another party can see happens
+because someone opened something (the owner's rule, 2026-11-17). Every signed-in account's store is read first; an alias
+is known when exactly one stored room publishes it (`KnownRoomAddresses`).
+
+- An account in the conversation (joined, invited, or refused) opens it at once, with no question: the conversation,
+  around the linked message when there is one (asked of the account's own server when it is not stored), or the
+  invite. A link clicked in the window opens in the account it was clicked in when that account is in the conversation,
+  else in the only account that is; when several are, a sheet asks "Open this link in which account?", the accounts
+  by user ID in a menu.
+- When none is, a room by ID whose link names a message, or that the account may not preview, asks its join question
+  (the A99 repair's path, R020: the question is the consent, then the transcript at the event). Anything else asks
+  first, naming the server that would be asked: "This link points to a conversation on example.org that you are not
+  in. Look it up?", with Look Up and Cancel, Cancel the default and asking nobody. From outside Fabric with several
+  accounts signed in, the sheet's menu picks the account that looks it up. Look Up resolves an alias and opens this
+  preview with its bar and no further question: a link without `action` only names the room (`appendices.md`, Matrix URI
+  scheme: "Lack of an `action` simply indicates that the URI is identifying a resource"). The preview opens with the
+  link's `via` servers, and the bar's Join and Ask to Join use them.
+- A person link opened from outside Fabric opens the profile at once when an account on this Mac has met the person
+  (a member event of theirs in its store); otherwise "This link points to a person on example.org you haven't met in
+  Fabric. Look them up?" comes first, since the profile is asked of their server.
+- A link opened from outside Fabric says so in its question, "This link was opened from outside Fabric:" with the
+  address as the link gave it, and says what it would do: open the conversation, open a message, or ask to join.
+- One link at a time: a newer link takes down an older link's question or notice, and the older one lands nowhere. A
+  burst of `matrix:` links handed over at once collapses to its newest, the earlier ones dropped unread; links Fabric
+  cannot read are said in one notice with their count ("Fabric can't open 3 links it was given."), and a link that
+  replaces an older link's sheet does not bring the app forward again.
 
 #### 3.15.5 Links that ask to join (`action=join`)
 
@@ -15928,7 +15960,10 @@ from outside Fabric: when the account already has a direct conversation with tha
 `DirectRooms.existing`, joined or invited), that conversation is selected and nothing is created. Otherwise the card
 shows New Message with the person's chip in the To row and the composer focused; the conversation is created only when
 the user sends (the confirmation the spec asks for), and Escape cancels as in 3.17.1. A person link without an action
-keeps opening the person's profile (3.13). W14.9 adds the `Destination` case and W14.3 routes it (their checks are
+keeps opening the person's profile (3.13). From outside Fabric a chat link never acts by itself: an existing
+conversation in exactly one account opens; in several, the account question of 3.15.4; with none, "Start a conversation
+with @name:example.org?" (Start, and Cancel the default) comes before New Message, its menu picking the account when
+several are signed in. W14.9 adds the `Destination` case and W14.3 routes it (their checks are
 listed in CR-W14-19, and W14.10 depends on both); this pane reads the existing-conversation lookup through
 `RoomLinks`, as New Message's body already does. A guest opening a `chat` link gets ES 1.4.7's sheet for starting a
 direct chat.
@@ -21085,8 +21120,18 @@ Changed from revision 2, each for the reason given:
   once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
   "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
   field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
-  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Check: 3.3's
-  `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`.
+  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Two
+  more ways in reach the same entry: the Service "Open in Fabric" (a link selected in any app, from its Services menu;
+  text or a link dropped on Fabric's Dock icon arrives through it too), which reads only the pasteboard macOS hands it
+  for that request, and a link dragged onto the main window where no view inside takes the drag (the rail, the list,
+  the transcript, the right card; the message box keeps text it is given and the conversation card keeps files), which
+  shows Copy only for a link and takes nothing under a sheet or an in-window modal. Text from the Service that is no
+  link is said on the window ("Fabric can't open this link. …"), and any text longer than 4096 bytes is no link
+  wherever it enters, refused before it is read. With no account signed in, the window says "Sign in to Fabric to
+  open this link." and opens nothing; with the window closed, the link reopens it and lands; before the window is
+  ready the newest link waits and opens after its first frame. Test copies carry no Service (`app_strip_suite_claims`).
+  Check: 3.3's `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`; `LinkServiceTests`,
+  `LinkDropTests`.
 - Format's items act on the focused composer or edit field and are disabled while neither is first responder. They
   are the composer's formatting row, item for item and key for key (3.11.8). Check: 3.11's
   `formattingRowMatchesFormatMenu`.

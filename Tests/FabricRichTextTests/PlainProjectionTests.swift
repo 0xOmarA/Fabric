@@ -147,6 +147,27 @@ struct PlainProjectionTests {
         #expect(search == "Alice @alice:example.org and Alice (IT) @bob:example.org")
     }
 
+    /// The row's label reads what the row draws for a message link with the sender's words: the words, then the pill's
+    /// name, and the notification reads the same; a bare message link reads as its pill; without a name for the message
+    /// (no window's names) the words alone (owner's decision, 2026-11-18).
+    @Test func aMessageLinkWithWordsReadsTheWordsThenThePill() {
+        // Arrange
+        let document = RichContent.document(
+            html: "see <a href=\"https://matrix.to/#/!big:example.org/$first:example.org\">the first message</a> or "
+                + "<a href=\"https://matrix.to/#/!big:example.org/$first:example.org\">https://matrix.to/#/!big:example.org/$first:example.org</a>")
+        let names = MessagePillNames()
+
+        // Act
+        let accessibility = Fixtures.project(document, .accessibility(Fixtures.vocabulary), names: names)
+        let notification = Fixtures.project(document, .notification(Fixtures.vocabulary), names: names)
+        let unnamed = Fixtures.project(document, .accessibility(Fixtures.vocabulary))
+
+        // Assert
+        #expect(accessibility == "see the first message, Message in Big Room or Message in Big Room")
+        #expect(notification == accessibility)
+        #expect(unnamed.hasPrefix("see the first message or "), "\(unnamed)")
+    }
+
     /// The export writes quotes with `> `, list items with `- ` or their number, fenced code and blank lines
     /// between blocks; accessibility announces the structure instead.
     @Test func exportMarksStructureAndAccessibilityAnnouncesIt() {
@@ -178,5 +199,16 @@ struct PlainProjectionTests {
             case .quote, .codeBlock, .list, .table, .details, .rule, .maths: false
             }
         }
+    }
+}
+
+/// A message's pill named as the window names it: "Message in" its conversation.
+private struct MessagePillNames: MentionNameLookup {
+    /// The name of a message in !big:example.org.
+    func name(for target: MentionTarget) -> MentionName {
+        if case .event(let room, _, _) = target, room.rawValue == "!big:example.org" {
+            return .known(UserText("Message in Big Room"))
+        }
+        return .unknown
     }
 }

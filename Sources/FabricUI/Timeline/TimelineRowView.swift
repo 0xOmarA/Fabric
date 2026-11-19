@@ -320,21 +320,19 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
-    /// flashing, at its resting share without the bar after.
+    /// flashing, nothing at all after.
     private func applyJump() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let tint = FabricColor.color(.jumpFlashTint)
             switch jumpFlash {
             case .flashing:
                 jumpTint.layer?.backgroundColor = tint.cgColor
-            case .resting:
-                jumpTint.layer?.backgroundColor = tint.withAlphaComponent(tint.alphaComponent * FabricMotion.jumpFlashRestingShare).cgColor
-            case .waiting, nil:
+            case .ended, .waiting, nil:
                 jumpTint.layer?.backgroundColor = nil
             }
             jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
         }
-        jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
+        jumpTint.isHidden = jumpFlash != .flashing
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame

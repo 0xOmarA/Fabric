@@ -167,7 +167,16 @@ private struct LineRenderer<Names: MentionNameLookup> {
             }
             return visible.isEmpty ? target.url.rawValue : "\(visible) (\(target.url.rawValue))"
         case .mention(let target, let children, _):
-            return mention(target, visible: text(of: children))
+            let visible = text(of: children)
+            // The row draws the sender's words, then the message's pill: the label reads both (owner's decision,
+            // 2026-11-18), and the notification and the preview, which are the label's lines shortened, read the same.
+            // A lookup that knows no name for the message (no window's names) reads the words alone.
+            guard purpose.readsAsDrawn, MentionShape.of(target, words: MentionShape.words(of: children)) == .wordsAndPill,
+                case .known(let pill) = names.name(for: target)
+            else {
+                return mention(target, visible: visible)
+            }
+            return "\(visible), \(pill.revealForDisplay())"
         case .spoiler(let reason, let children):
             return switch purpose {
             case .notification(let words), .preview(let words): words.spoiler
