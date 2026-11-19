@@ -405,11 +405,14 @@ struct SearchPageModelTests {
 
         // Act
         try await Self.search("priya", on: page)
+        await page.settled()
         let turned = (page.kind, Self.shown(page).map { Self.people(in: $0) } ?? [])
         try await Self.search("pricing", on: page)
+        await page.settled()
         let back = page.kind
         page.choose(SearchResultKind.messages)
         try await Self.search("priya", on: page)
+        await page.settled()
         let chosen = (page.kind, Self.shown(page)?.items.count)
 
         // Assert

@@ -410,19 +410,19 @@ package final class SearchPageModel: Observable {
         let asTyped = chosenAsTyped == text.text
         let mayTurnToPeople = !kindChosen && request.kind == .messages && !text.hasFilters
         tasks.spawn { [weak self] in
-            var answer = await Self.answer(request, text: text, asTypedByChoice: asTyped, source: source)
-            var turned = false
+            let answer = await Self.answer(request, text: text, asTypedByChoice: asTyped, source: source)
+            self?.finished(request, answer, sequence: sequence)
             // A search that finds no message but finds people lists People (the owner's report of 2026-11-18: Return on a
             // name he never wrote to said "Nothing turned up" while the panel offered the person); never once the person
-            // chose a kind, and never for a filtered search, which People does not answer.
-            if mayTurnToPeople, case .success(let shown) = answer, shown.items.isEmpty, shown.correction == nil {
-                let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
-                if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
-                    answer = .success(found)
-                    turned = true
-                }
+            // chose a kind, and never for a filtered search, which People does not answer. The empty page shows at once:
+            // People may wait on the homeserver's directory, which must never hold the messages' answer.
+            guard mayTurnToPeople, case .success(let shown) = answer, shown.items.isEmpty, shown.correction == nil else {
+                return
             }
-            self?.finished(request, answer, sequence: sequence, turnedToPeople: turned)
+            let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
+            if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
+                self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
+            }
         }
     }
 
