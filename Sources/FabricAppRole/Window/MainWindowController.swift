@@ -597,6 +597,9 @@ package final class MainWindowController: NSWindowController {
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
+        pane.sendUnencrypted = { [weak self] transaction, timeline in
+            self?.sendUnencrypted(transaction, in: timeline)
+        }
         pane.retryHeldAct = { [weak self] intent, timeline in
             self?.heldAct(intent, in: timeline, .tryAgain)
         }
@@ -765,6 +768,22 @@ package final class MainWindowController: NSWindowController {
             }
             self.openHeldConversation(session.heldConversations[index], in: session)
         }
+        session.list.heldStrip.onCreateNow = { [weak session] index in
+            guard let session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            let held = session.heldConversations[index]
+            let actions = session.actions
+            session.ui.spawn { _ in await actions.answerHeldAct(held.intent, .tryAgain) }
+        }
+        session.list.heldStrip.onDelete = { [weak session] index in
+            guard let session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            let held = session.heldConversations[index]
+            let actions = session.actions
+            session.ui.spawn { _ in await actions.answerHeldAct(held.intent, .drop) }
+        }
         session.callPeerChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -773,6 +792,18 @@ package final class MainWindowController: NSWindowController {
         }
         session.personNavigated = { [weak self] in
             _ = self?.startNavigation()
+        }
+        session.shownMediaElsewhere = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return []
+            }
+            return self.mediaEventsShown()
+        }
+        session.mediaDeleted = { [weak self, weak session] events in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.removeDeletedMedia(events)
         }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
@@ -853,6 +884,8 @@ package final class MainWindowController: NSWindowController {
             return
         }
         leaving.composing.releaseAll()
+        shownFacts = nil
+        headerImages.clear()
         stopRecentEmoji()
         closeViewer()
     }
@@ -1066,6 +1099,15 @@ package final class MainWindowController: NSWindowController {
     /// `@`, a look-alike host), first asks, naming the real host, with Cancel the default; only Open Link opens it
     /// (ES 1.7.4).
     func openMessageLink(_ link: LinkTarget) {
+        // Only web and mail links leave Fabric on a press; an ftp or magnet link would start another app at once.
+        switch link.url.destination {
+        case .web(.http, _), .web(.https, _), .mailto:
+            break
+        case .web(.ftp, _), .magnet:
+            Log.ui.info("a message link of a kind Fabric does not open was pressed")
+            sayRefused(.kindNotOpened, on: window)
+            return
+        }
         let question: Confirmation
         switch link.disclosure {
         case .consistent:
@@ -1590,6 +1632,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.
     package var mediaOpenFailures = 0
+    /// Try Again pressed on a failure to open, copy or save a file.
+    package var mediaRetries = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
     /// Locations whose message was recorded.

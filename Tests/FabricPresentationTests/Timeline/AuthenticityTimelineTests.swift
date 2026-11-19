@@ -77,7 +77,7 @@ struct AuthenticityTimelineTests {
         }
         try await Self.decrypted("$identity", from: PresentationStore.alice, creator: device, provenance: device.direct, in: store)
         let timeline = await TimelineProbe.open(store, room: Self.room)
-        let before = timeline.content(of: "$identity")?.eventHeader?.authenticity
+        #expect(timeline.content(of: "$identity")?.eventHeader?.authenticity == .decrypted(.verified))
 
         // Act
         try await store.write { txn throws(StoreFailure) in try replacement.install([], in: &txn) }
@@ -86,7 +86,6 @@ struct AuthenticityTimelineTests {
         await store.release()
 
         // Assert
-        #expect(before == .decrypted(.verified))
         guard case .undecryptable(_, .invalid(.senderIdentityChanged))? = row else {
             Issue.record("expected the verified identity change row")
             return

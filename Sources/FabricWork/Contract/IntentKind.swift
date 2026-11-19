@@ -101,6 +101,10 @@ package protocol IntentKind: Sendable {
     /// Whether an intent whose `drop` bound passed (`ConnectivityBound.drop`) is dropped or kept, asked inside the
     /// transaction that would drop it: a typing kind keeps a stop, which means nothing wrong however late.
     func staleDisposal(_ payload: Payload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal
+    /// Runs once the transaction in which `record` of `step` ended the intent (succeeded, or failed for good) has
+    /// committed, and never after one that rolled back: what the intent kept outside the store (a staged file) goes
+    /// here, so a refused commit never leaves a live intent without it.
+    func recordedEnd(of step: Step, _ payload: Payload)
 }
 
 /// What a kind does with an intent whose `drop` bound passed.
@@ -134,6 +138,9 @@ extension IntentKind {
 
     /// Creation order, the engine's own.
     package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder { .creation }
+
+    /// Nothing outside the store to release.
+    package func recordedEnd(of step: Step, _ payload: Payload) {}
 
     /// A stale intent is dropped.
     package func staleDisposal(_ payload: Payload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal { .drop }

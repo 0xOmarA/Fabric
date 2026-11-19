@@ -114,8 +114,13 @@ nonisolated package struct IntentFollower: Sendable {
     /// kind whose succeeded rows are deleted leaves no other trace); `stoppedWaiting` when the calling task is
     /// cancelled first. `imports` says whether the caller already knows the command was imported (a command it
     /// recorded later was), which an intent without a row otherwise shows only by a read that found it or by its
-    /// `imported_command` tombstone.
-    package func end(of intent: IntentID, shownBy effect: some CommandEffect, imports: ImportKnowledge = .read) async -> CommandEnd {
+    /// `imported_command` tombstone. For a command this caller submitted, `submittedIn` checks the inbox when neither
+    /// survives. The importer removes the inbox entry only after committing the import, so a new snapshot can then
+    /// read the result with the import known.
+    package func end(
+        of intent: IntentID, shownBy effect: some CommandEffect, imports: ImportKnowledge = .read,
+        submittedIn: (command: CommandID, kind: InboxCommandKind, inbox: InboxWriter)? = nil
+    ) async -> CommandEnd {
         let subscription = feed.subscribeToEveryCommit()
         var wakeups = subscription.wakeups.makeAsyncIterator()
         var sighting: IntentSighting =
@@ -127,6 +132,13 @@ nonisolated package struct IntentFollower: Sendable {
             switch await progress(of: intent, shownBy: effect, sighting: sighting) {
             case .ended(let end): return end
             case .running(let seen): sighting = sighting.merged(with: seen)
+            }
+            if case .notYetSeen = sighting, let submittedIn,
+                let entries = try? await submittedIn.inbox.entries(ofKind: submittedIn.kind),
+                !entries.contains(where: { $0.command == submittedIn.command })
+            {
+                sighting = .seen
+                continue
             }
             guard await wakeups.next() != nil else {
                 break
@@ -504,7 +516,9 @@ package enum HeldActChoice: Sendable, Equatable {
 /// Try Again and Delete of a room act held for want of a connection (DESIGN 3.12.3), written by the account's owner as
 /// `FailedIntentDismissal` writes: only an intent still held is touched. Try Again reopens it (`IntentControl.reopen`, its
 /// hour starting again when the engine next looks); Delete removes it (`IntentControl.dismiss`), so it is never done.
-/// While another process owns the account the answer is logged and the act stays held.
+/// Delete of a held Turn On keeps the room unencrypted (`FailedEncryptionChange.dropHeldChange`).
+/// Delete of an act still waiting behind another live intent in its room withdraws it (`IntentControl.withdraw`).
+/// While another process owns the account the answer is logged and the act stays.
 nonisolated package struct HeldActAnswers: Sendable {
     /// The account's owner, when this process owns it.
     private let owner: OwnerAccess
@@ -523,12 +537,24 @@ nonisolated package struct HeldActAnswers: Sendable {
         let control = IntentControl(kinds: runtime.kinds)
         do throws(OwnerWriteFailure) {
             try await owner.write { txn throws(StoreFailure) in
-                guard case .found(let header) = try IntentRecords.header(of: intent, in: txn), OutgoingHeld.isHeld(header) else {
+                guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
+                    return
+                }
+                guard OutgoingHeld.isHeld(header) else {
+                    // A room act still waiting behind something not sent: Delete takes it back while it is pending.
+                    if case .drop = choice, header.state == .pending {
+                        _ = try control.withdraw(intent, in: &txn)
+                    }
                     return
                 }
                 switch choice {
                 case .tryAgain: _ = try control.reopen(intent, in: &txn)
-                case .drop: _ = try control.dismiss(intent, in: &txn)
+                case .drop:
+                    // Drop on a held Turn On keeps the room unencrypted exactly as Keep Unencrypted does (DC 9.4).
+                    guard try !FailedEncryptionChange.dropHeldChange(intent, control: control, in: &txn) else {
+                        return
+                    }
+                    _ = try control.dismiss(intent, in: &txn)
                 }
             }
         } catch {

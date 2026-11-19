@@ -51,6 +51,13 @@ struct SecurityActionModelTests {
             .timedOut,
         ]
 
+    /// An import's counts with twelve keys imported.
+    nonisolated private static let twelveImported: KeyImportCounts = {
+        var counts = KeyImportCounts()
+        counts.imported = 12
+        return counts
+    }()
+
     /// A model over `gateway` with a clock the test controls.
     private static func model(_ gateway: ScriptedSecurityGateway, time: ManualTimeSource = ManualTimeSource()) -> SecurityActionModel {
         SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: time.timeSource)
@@ -89,7 +96,9 @@ struct SecurityActionModelTests {
         #expect(ended.count == Self.actions.count * Self.injected.count)
     }
 
-    /// An operation that never answers ends in `timedOut` at the action's deadline, and its late answer changes nothing.
+    /// An operation that never answers ends in `timedOut` at the action's deadline, and its late answer changes nothing,
+    /// except an import's: the import goes on in the account's runtime, so its late answer is how it ended (second audit
+    /// F8).
     @Test func silentOperationEndsTimedOutAtTheDeadlineAndItsLateAnswerIsDiscarded() async {
         // Arrange
         var stillRunning: [Bool] = []
@@ -123,9 +132,46 @@ struct SecurityActionModelTests {
         // Assert
         #expect(stillRunning.allSatisfy { $0 })
         #expect(ended == Self.actions.map { .finished($0, .timedOut) })
-        #expect(afterLateAnswer == ended)
-        #expect(discarded == Self.actions.map { _ in 1 })
+        #expect(afterLateAnswer == Self.actions.map { $0.showsLateResult ? .finished($0, .completed(.done)) : .finished($0, .timedOut) })
+        #expect(discarded == Self.actions.map { $0.showsLateResult ? 0 : 1 })
+        #expect(Self.actions.filter(\.showsLateResult).count == 1)
         #expect(sleepersLeft == Self.actions.map { _ in 0 })
+    }
+
+    /// An import past its deadline ends with its late result also when the person dismissed the timed-out line, but never
+    /// over another action they began meanwhile (second audit F8).
+    @Test func aLateImportResultShowsUnlessAnotherActionBegan() async {
+        // Arrange
+        let importing = SecurityAction.importKeys(source: URL(filePath: "/keys.txt"), passphrase: Passphrase("file"))
+        let counts = Self.twelveImported
+        var ends: [SecurityActionState] = []
+
+        // Act
+        for beganAnother in [false, true] {
+            let release = Gate()
+            let time = ManualTimeSource()
+            let model = Self.model(
+                ScriptedSecurityGateway { action, _ in
+                    guard case .importKeys = action else {
+                        return .completed(.done)
+                    }
+                    await release.wait()
+                    return .completed(.imported(counts))
+                }, time: time)
+            Self.start(importing, on: model)
+            await model.awaitHeld(at: release)
+            await time.settle()
+            await time.advance(by: importing.deadline)
+            model.dismiss()
+            if beganAnother {
+                model.begin(.resetIdentity)
+            }
+            release.open()
+            ends.append(await Self.settle(model))
+        }
+
+        // Assert
+        #expect(ends == [.finished(importing, .completed(.imported(counts))), .confirming(.resetIdentity)])
     }
 
     /// An authentication prompt pauses the deadline: the user may take as long as they need, and cancelling ends the action.

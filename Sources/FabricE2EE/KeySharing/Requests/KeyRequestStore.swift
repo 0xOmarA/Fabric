@@ -61,10 +61,11 @@ package enum KeyRequestStore {
         try txn.query(ShownProbe.probe, session.rawValue).first != nil
     }
 
-    /// Whether `event`'s key is being asked for now (the snapshot's view).
+    /// Whether `event`'s key is being asked for now (the snapshot's view): its session's first request is under way, or
+    /// its session waits its turn in the bounded queue of fetched history (`HistoryKeyRequests`).
     package static func asking(for event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard let request = try snapshot.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
-            return false
+            return try HistoryKeyRequests.queued(event, in: snapshot)
         }
         guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
             return false
@@ -72,10 +73,11 @@ package enum KeyRequestStore {
         return request.asks(while: header.state)
     }
 
-    /// Whether `event`'s key is being asked for now (a projection's view inside a write transaction).
+    /// Whether `event`'s key is being asked for now (a projection's view inside a write transaction), as the snapshot's
+    /// view says.
     package static func asking(for event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         guard let request = try txn.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
-            return false
+            return try HistoryKeyRequests.queued(event, in: txn)
         }
         guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
             return false
