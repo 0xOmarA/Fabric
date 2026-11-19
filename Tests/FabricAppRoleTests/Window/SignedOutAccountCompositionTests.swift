@@ -183,10 +183,10 @@ struct SignedOutAccountCompositionTests {
         let window = open.window
         try await Self.showSource(in: open.rooms[0], of: open.account.key, open: open)
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
-        await open.scene.settle { window.header.content?.conversation == WindowAccountSwitchTests.others[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == WindowAccountSwitchTests.others[0] }
         try await Self.showSource(in: WindowAccountSwitchTests.others[1], of: AppScene.secondAccount, open: open)
         window.navigate(to: .room(open.account.key, .room(open.rooms[0]), via: []))
-        await open.scene.settle { window.session?.surface.key == open.account.key && window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.session?.surface.key == open.account.key && window.shownFacts?.room == open.rooms[0] }
         let before = (window.sources.map(\.account), window.histories[AppScene.secondAccount]?.entries.count ?? 0)
 
         // Act
@@ -295,7 +295,7 @@ struct SignedOutAccountCompositionTests {
         let second = AppScene.secondAccount
         let first = try #require(window.signedInAccounts.first { $0.key == open.account.key })
         window.navigate(to: .room(second, .room(WindowAccountSwitchTests.others[0]), via: []))
-        await open.scene.settle { window.session?.surface.key == second && window.header.content?.conversation == WindowAccountSwitchTests.others[0].rawValue }
+        await open.scene.settle { window.session?.surface.key == second && window.shownFacts?.room == WindowAccountSwitchTests.others[0] }
 
         // Act
         window.signedInAccounts = [first]
@@ -346,7 +346,7 @@ struct SignedOutAccountCompositionTests {
         window.pane.openRow(try Self.mediaRow("$late:fabric.test", in: window), in: key)
         await open.scene.settle { open.scene.transport.paths.contains { $0.contains("/download/fabric.test/late") } }
         window.navigate(to: .room(open.account.key, .room(open.rooms[0]), via: []))
-        await open.scene.settle { window.session?.surface.key == open.account.key && window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.session?.surface.key == open.account.key && window.shownFacts?.room == open.rooms[0] }
         let before = (first.viewing.quickLookWindows, second.viewing.quickLookWindows)
 
         // Act
@@ -606,9 +606,9 @@ struct SignedOutAccountCompositionTests {
     static func openAndLeaveTheSecondAccount(in open: OpenWindow) async throws {
         let window = open.window
         window.navigate(to: .room(AppScene.secondAccount, .room(WindowAccountSwitchTests.others[0]), via: []))
-        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && window.header.content?.conversation == WindowAccountSwitchTests.others[0].rawValue }
+        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && window.shownFacts?.room == WindowAccountSwitchTests.others[0] }
         window.navigate(to: .room(open.account.key, .room(open.rooms[0]), via: []))
-        await open.scene.settle { window.session?.surface.key == open.account.key && window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.session?.surface.key == open.account.key && window.shownFacts?.room == open.rooms[0] }
     }
 
     /// Removes the second account from the registry, as a removal does, and waits until the window heard it.

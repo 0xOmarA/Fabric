@@ -39,16 +39,15 @@ struct UnverifiedDeviceRowTests {
     func unverifiedMessageDrawsTheBodyAndShield(authenticity: MessageAuthenticity) throws {
         // Arrange
         let message = try Self.row(Self.held, authenticity)
-        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
-
         // Act
         let item = try #require(UnverifiedDeviceHold.collapsed([message], shown: []).first)
         let drawing = TimelineRowLines.drawing(for: item, width: 700, height: 80, context: Self.context, reveal: .resting)
         let description = TimelineRowDescription(item: item, context: Self.context)
-        let text = layout.textRow(for: item, width: try LayoutWidth(points: 600))
 
         // Assert
         #expect(item == message)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
+        let text = layout.textRow(for: item, width: try LayoutWidth(points: 600))
         #expect(text?.document == RichContent.document(plainBody: "the secret plan"))
         #expect(drawing.marks.contains { mark in
             if case .symbol(.exclamationmarkShield, _, _, _) = mark.shape { true } else { false }

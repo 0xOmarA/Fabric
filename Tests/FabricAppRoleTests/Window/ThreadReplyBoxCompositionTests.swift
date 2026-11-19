@@ -78,7 +78,7 @@ struct ThreadReplyBoxCompositionTests {
 
         // Act
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.pane.composerSurface.layoutSubtreeIfNeeded()
         window.threadCard.composerSurface.layoutSubtreeIfNeeded()
         let conversation = window.pane.composerSurface.placeholder
@@ -102,7 +102,7 @@ struct ThreadReplyBoxCompositionTests {
         // Act
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         await open.scene.settle {
-            guard window.header.content?.conversation == open.rooms[0].rawValue, case .person = window.header.content?.kind else {
+            guard window.shownFacts?.room == open.rooms[0], case .person = window.header.content?.kind else {
                 return false
             }
             return window.threadCard.content?.kind == .directMessage

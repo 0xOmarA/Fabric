@@ -217,7 +217,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Before the change" }) == true
             }
-
             // Act
             try await peer.publishIdentity()
             try await app.send("After the change")
@@ -226,7 +225,6 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             }
             let sent = try #require(try app.shownMessages().first { $0.text == "After the change" }?.event)
             let atPeer = try await peer.received(in: room).filter { $0.event == sent }
-
             // Assert
             #expect(atPeer == [NioReceived(event: sent, sender: sender.userID, body: "After the change", decrypted: true)])
         }

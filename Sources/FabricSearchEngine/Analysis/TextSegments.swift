@@ -59,7 +59,7 @@ struct TextSegments {
             switch pieces[index] {
             case .hanOrKana(let run):
                 let all = Self.foldedCharacters(of: run, in: text)
-                let characters = Array(all.prefix(Int(limit - position)))
+                let characters = Array(all.prefix(max(0, Int(limit - position))))
                 stopped = stopped || characters.count < all.count
                 work.count(characters.count)
                 if !characters.isEmpty {
