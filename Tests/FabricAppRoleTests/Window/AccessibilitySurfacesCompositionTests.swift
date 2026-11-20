@@ -11,7 +11,7 @@ import Testing
 
 /// DESIGN.md 3.32's audit over every surface of the production window in turn, carried from W14.15's revision 2 row
 /// (`accessibilityAuditPassesOnEverySurface`): the conversation, its thread, the header's tabs, the rail's three views,
-/// search's results, a person's profile and the conversation's details beside it, File › New Room's sheet and every
+/// search's suggestions and results, a person's profile and the conversation's details beside it, File › New Room's sheet and every
 /// Settings pane each pass `AccessibilityAudit` (roles, labels and tooltips, named images and
 /// lists, grouped radio buttons, no key in a label, every control reachable), the system's own window widgets aside.
 /// SwiftUI's forms build no in-process tree until a client is announced; `SwiftUIFormsAccessibilityTests` covers them.
@@ -51,7 +51,15 @@ struct AccessibilitySurfacesCompositionTests {
             sweep.audit("rail view \(index)", window.window)
         }
         let search = try #require(window.search)
-        await open.scene.settled { search.search(for: "reply") }
+        await open.scene.settled { window.perform(.search) }
+        let suggestions = window.searchField.driver.panel
+        await open.scene.settle { !suggestions.isHidden }
+        try #require(!suggestions.isHidden)
+        sweep.audit("search suggestions", window.window)
+        await open.scene.settled {
+            window.searchField.driver.hide()
+            search.search(for: "reply")
+        }
         await open.scene.settle { search.results.content != nil }
         sweep.audit("search results", window.window)
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
@@ -78,7 +86,7 @@ struct AccessibilitySurfacesCompositionTests {
         // Assert
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
         #expect(sweep.missing.isEmpty, "no window to audit for \(sweep.missing)")
-        #expect(sweep.visited.count == 1 + 1 + 1 + 3 + 3 + 1 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
+        #expect(sweep.visited.count == 1 + 1 + 1 + 3 + 3 + 2 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
     }
 
     /// The sweep fails on a surface with a planted mistake: a symbol-only button with no label or tooltip added to the

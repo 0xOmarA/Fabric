@@ -4,17 +4,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricSearch
 
-/// Which suggestions panel the toolbar's field drives: today's (`SearchSuggestionsView`) or the owner's order's
-/// (`SearchPanelView`, DESIGN.md 3.6.8.2). The app's window drives the owner's order's (`InterfaceParts.searchPanel`); a
-/// test composition keeps today's unless the test turns the new one on.
-nonisolated package enum SearchPanelGeneration: Sendable, Hashable {
-    /// Today's panel: recents, photos, conversations; a scope label for Find in Conversation.
-    case current
-    /// The owner's order: quick filters, recent searches, filters, people, messages; Find in Conversation writes `in:`.
-    case ordered
-}
-
-/// What the new panel reads, one protocol per part still being built elsewhere (`SearchPanelSources.swift`).
+/// The account-scoped inputs the suggestions panel reads.
 package struct SearchPanelFeeds {
     /// Reads the text at the caret (part F's parser; `SearchTextReaderStandIn` until then).
     package var reader: any SearchTextReader = SearchTextReaderStandIn()
@@ -47,7 +37,7 @@ package struct SearchPanelFeeds {
     package init() {}
 }
 
-/// Drives the new panel from the toolbar's field ([C63], 3.6.8.2): reads the text at the caret on each change, asks the
+/// Drives the suggestions panel from the toolbar's field ([C63], 3.6.8.2): reads the text at the caret on each change, asks the
 /// feeds for what that reading needs (the newest text's answers alone apply), shows the panel's content, moves the
 /// selection for ↑ ↓ ← →, acts on Return, completes on Tab, and closes on Escape before the field clears.
 @MainActor
@@ -63,6 +53,7 @@ package final class SearchPanelDriver {
     package var feeds = SearchPanelFeeds() {
         didSet {
             tasks.cancelAll()
+            askNumber &+= 1
             supportsMentions = false
             inputs.supportsMentions = false
             roomFacts = [:]
@@ -124,7 +115,7 @@ package final class SearchPanelDriver {
     /// The panel closed or showed: the host places it.
     var placed: () -> Void = {}
 
-    /// A driver of `field`'s new panel.
+    /// Drives suggestions for `field`.
     init(field: NSSearchField, census: ResourceCensus) {
         self.field = field
         tasks = ModelTasks(census: census)
@@ -283,7 +274,7 @@ package final class SearchPanelDriver {
     }
 
     /// What the feeds answer for `reading`.
-    private nonisolated static func answer(
+    @concurrent private nonisolated static func answer(
         for reading: SearchTextReading, feeds: SearchPanelAskSources, remembers: Bool, rooms: [RoomId], now: Date
     ) async -> SearchPanelAnswer {
         var answer = SearchPanelAnswer()
@@ -382,11 +373,28 @@ package final class SearchPanelDriver {
         placed()
     }
 
-    /// Closes the panel.
+    /// Rebuilds the visible actions after an account capability check finishes.
+    func refreshAvailability() {
+        show(selection: panel.selection)
+    }
+
+    /// Closes the panel and invalidates any pending answer.
     package func hide() {
-        panel.show(.hidden, selection: .none)
+        askNumber &+= 1
         inputs.showsFilterList = false
+        guard !panel.isHidden else {
+            return
+        }
+        panel.show(.hidden, selection: .none)
         placed()
+    }
+
+    /// Clears the displayed data and reads belonging to the departing account.
+    func forgetAccount() {
+        inputs = SearchPanelInputs()
+        knownPeople = []
+        hide()
+        feeds = SearchPanelFeeds()
     }
 
     // MARK: Keyboard
@@ -694,7 +702,10 @@ package final class SearchPanelDriver {
         show(selection: panel.selection)
         tasks.spawn { [weak self] in
             await recents.forget(query)
-            self?.ask()
+            guard let self, !Task.isCancelled, !self.panel.isHidden else {
+                return
+            }
+            self.ask()
         }
     }
 
@@ -707,7 +718,10 @@ package final class SearchPanelDriver {
         show(selection: .none)
         tasks.spawn { [weak self] in
             await recents.forgetAll()
-            self?.ask()
+            guard let self, !Task.isCancelled, !self.panel.isHidden else {
+                return
+            }
+            self.ask()
         }
     }
 }

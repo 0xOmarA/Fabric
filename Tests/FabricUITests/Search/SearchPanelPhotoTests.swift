@@ -15,23 +15,7 @@ struct SearchPanelPhotoTests {
     /// Alice.
     static let alice = try! UserId("@alice:example.org")
 
-    /// Today's panel: a recent photo's sender. Fails if the tile's avatar draws the default avatar alone.
-    @Test func aRecentPhotosSenderShowsTheirPhoto() throws {
-        // Arrange
-        let avatars = SearchPersonPhotoTests.LateAvatars()
-        let uri = try MxcUri(Self.photo)
-        let picture = SearchPhoto(event: try EventId("$p:example.org"), room: try RoomId("!r:example.org"), sender: SearchSender(user: Self.alice, name: "Alice", photo: uri), media: nil)
-
-        // Act
-        let row = SuggestionPhotosView(photos: [picture], pictures: [:], avatars: avatars)
-        let asked = avatars.waiting.map(\.uri)
-        withExtendedLifetime(row) {}
-
-        // Assert
-        #expect(asked == [uri])
-    }
-
-    /// The panel behind the switch: a person, a message's sender and a person offered after `from:`. Fails if any of
+    /// Search suggestions: a person, a message's sender and a person offered after `from:`. Fails if any of
     /// them draws the default avatar alone.
     @Test func thePanelsPeopleAndSendersShowTheirPhotos() throws {
         // Arrange

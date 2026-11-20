@@ -390,42 +390,40 @@ struct AccountLeavingCompositionTests {
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
         let field = window.searchField
-        let firstRoom = open.rooms[0]
+        let firstRoom = try #require(open.rooms.first)
         let gate = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         let held = SearchConversation(room: firstRoom, name: "Room 0", mark: .publicRoom, line: .members(2), membership: .joined, encrypted: false)
-        field.describer = HeldRecents(gate: gate, recents: [held])
+        field.driver.feeds.directory = HeldRecents(gate: gate, recents: [held])
         window.perform(.searchAllRooms)
         try #require(field.focused)
         await open.scene.settle { gate.waiting >= 1 }
 
         // Act
         try await Self.retire(open.account.key, in: open)
-        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && field.describer is StoreSearchDescriber }
+        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount && field.driver.feeds.directory is StoreSearchPanelDirectory }
         gate.release()
         await open.scene.settled { await field.settled() }
-        let afterTheAnswer = field.content
+        let afterTheAnswer = field.driver.panel.content
         window.window?.makeFirstResponder(nil)
         window.perform(.searchAllRooms)
-        let onFocus = field.content
+        let onFocus = field.driver.panel.content
         await open.scene.settled { await field.settled() }
-        let nextRecents = field.content
+        let nextRecents = field.driver.panel.content
         await open.close()
 
         // Assert
         #expect(!Self.rooms(in: afterTheAnswer).contains(firstRoom))
-        #expect(onFocus == .hidden)
+        #expect(Self.rooms(in: onFocus).isEmpty)
         #expect(Set(Self.rooms(in: nextRecents)).isSubset(of: WindowAccountSwitchTests.others))
     }
 
     /// The conversations `content` lists.
-    static func rooms(in content: SearchSuggestionsContent) -> [RoomId] {
-        switch content {
-        case .hidden: []
-        case .recents(let recents, _, _): recents.map(\.room)
-        case .typing(let rows):
-            rows.compactMap { row in
-                if case .conversation(let conversation) = row { conversation.room } else { nil }
+    static func rooms(in content: SearchPanelContent) -> [RoomId] {
+        content.rows.compactMap { row in
+            switch row {
+            case .recentConversation(let conversation), .conversation(let conversation, _): conversation.room
+            default: nil
             }
         }
     }
@@ -726,23 +724,19 @@ enum DepartedCallEnd: Sendable, Equatable {
 
 /// The first account's search describer as a test holds it: its recents wait at `gate`, then answer `recents`; it lists
 /// and matches nothing.
-private struct HeldRecents: SearchResultsDescribing {
+private struct HeldRecents: SearchPanelDirectory {
     /// Where the recents wait.
     let gate: HeldGate
     /// What the recents answer.
     let recents: [SearchConversation]
 
-    /// No listing.
-    @concurrent func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
-        -> SearchListing
-    {
-        .empty
-    }
-
     /// No matches.
-    @concurrent func conversations(matching text: String) async -> [SearchConversation] {
+    @concurrent func conversations(matching text: String) async -> [SearchPanelConversation] {
         []
     }
+
+    /// No people are returned by this fixture.
+    func people(matching text: String) async -> [SearchPerson] { [] }
 
     /// `recents`, once the gate lets the read through.
     @concurrent func conversations(of rooms: [RoomId]) async -> [SearchConversation] {

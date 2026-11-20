@@ -405,39 +405,32 @@ struct WindowHeaderTests {
         #expect(keys == ["[", "]"])
     }
 
-    /// The toolbar's search field searches: Return on its query row opens the results card over every conversation;
-    /// Find in Conversation (the header's magnifying glass) scopes it to the shown conversation, which the placeholder
-    /// names, and Return then searches that conversation only.
+    /// Both toolbar and conversation-header search controls use the query field and results page.
     @Test func toolbarSearchFieldShowsResults() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        try await open.showHeader(of: open.rooms[0])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
+            scene.parts.searchResultsPage = true
+        }
+        try await open.showHeader(of: try #require(open.rooms.first))
         let field = open.window.searchField
         let search = try #require(open.window.search)
+        let page = try #require(search.page)
 
         // Act
         open.window.perform(.search)
         SearchWindowTests.type("message", into: field)
-        await open.scene.settled { field.act(on: 0) }
-        await open.scene.settle { !search.results.displayed.isEmpty }
-        let accountScope = search.results.scope
-        let hits = search.results.displayed.map(\.hit.event)
+        await open.scene.settled { field.driver.confirm() }
+        await open.scene.settle { !page.cards.isEmpty }
+        let hits = page.cards.map(\.result.record.event)
         open.window.header.find.performClick(nil)
-        let scoped = field.scope
-        let placeholder = field.field.placeholderAttributedString?.string
-        SearchWindowTests.type("message", into: field)
-        await open.scene.settled { field.act(on: 0) }
-        let roomScope = search.results.scope
+        let scoped = field.field.stringValue
         let isOpen = search.isOpen
         await open.close()
 
         // Assert
         #expect(isOpen)
-        #expect(accountScope == .everywhere)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
-        #expect(scoped == .conversation(open.rooms[0]))
-        #expect(placeholder == "Search in \u{2068}\u{FFFC}Room 0\u{2069}")
-        #expect(roomScope == .conversation(open.rooms[0]))
+        #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
     }
 
     /// The rail's tabs follow the list's view: DMs shows the direct messages and marks DMs; choosing a space marks no

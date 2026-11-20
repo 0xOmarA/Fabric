@@ -327,14 +327,15 @@ struct SearchNavigationTests {
     @Test func escapeGivesFocusBackAfterTheQueryIsRefinedFromTheResults() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
-        try await open.showRoomWithRows(open.rooms[0])
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
         let controller = open.window
         let window = try #require(controller.window)
         let field = controller.searchField
-        controller.focus.focus(.mainComposer(open.rooms[0]))
+        controller.focus.focus(.mainComposer(room))
         controller.perform(.search)
         SearchWindowTests.type("message", into: field)
-        await open.scene.settled { field.act(on: 0) }
+        await open.scene.settled { field.driver.confirm() }
         let search = try #require(controller.search)
         await open.scene.settle { search.results.content?.cards.count == 2 }
         window.makeFirstResponder(search.results.table)
@@ -556,68 +557,6 @@ struct SearchNavigationTests {
         #expect(onRow.0 == files[3].event)
         #expect(onRow.1)
         #expect(onRow.2 == 1)
-    }
-
-    /// The focused, empty field shows Recent Photos from the conversations opened last: one row of six of the eight
-    /// images, newest first, with Show More, which grows the section to all eight; a click on a photo opens Quick Look
-    /// over the section's eight photos from that one, and so does Space on the photo the keyboard is on (↓ past the
-    /// recent conversations, then →, the panel shown again after the click's Quick Look cleared the field), the field
-    /// keeping no space.
-    @Test func searchSuggestionsShowRecentPhotosAndShowMoreGrowsThem() async throws {
-        // Arrange
-        let images = (0..<8).map { Self.image($0) }
-        let open = try await OpenWindow.launch(rooms: 1, extra: images)
-        try await open.showRoomWithRows(open.rooms[0])
-        let field = open.window.searchField
-        let newest = try (0..<8).reversed().map { try EventId("$photo\($0):fabric.test") }
-
-        // Act
-        open.window.perform(.search)
-        await open.scene.settle { field.recentPhotoList.count == 8 && field.suggestions.photosRow != nil }
-        let collapsed = (Self.photos(in: field.content), field.suggestions.showMoreLink != nil, field.suggestions.photosRow?.photos.map(\.event))
-        field.suggestions.showMoreLink?.performClick(nil)
-        let expanded = (Self.photos(in: field.content), field.suggestions.showMoreLink != nil)
-        let first = try #require(field.suggestions.photosRow?.photos.first)
-        let third = try #require(field.suggestions.photosRow?.photos.dropFirst(2).first)
-        field.suggestions.photosRow?.press(third)
-        let clicked = open.window.statistics.quickLookSeries
-        field.refresh()
-        for _ in 0...field.content.selectableCount {
-            _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
-        }
-        _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveRight(_:)))
-        let focus = field.suggestions.photoFocus
-        field.field.stringValue = " "
-        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
-        let series = open.window.statistics.quickLookSeries
-        let typed = field.field.stringValue
-        await open.close()
-
-        // Assert
-        #expect(collapsed.0?.count == 6)
-        #expect(collapsed.0?.expanded == false)
-        #expect(collapsed.1)
-        #expect(collapsed.2 == Array(newest.prefix(6)))
-        #expect(expanded.0?.count == 8)
-        #expect(expanded.0?.expanded == true)
-        #expect(!expanded.1)
-        #expect(first.event == newest[0])
-        #expect(clicked.count == 1)
-        #expect(clicked.first?.entries.map(\.id) == newest)
-        #expect(clicked.first?.index == 2)
-        #expect(focus == 1)
-        #expect(series.count == 2)
-        #expect(series.last?.entries.map(\.id) == newest)
-        #expect(series.last?.index == 1)
-        #expect(typed.isEmpty)
-    }
-
-    /// The photos the panel lists and whether the section is grown, when it shows Recent Photos.
-    static func photos(in content: SearchSuggestionsContent) -> (count: Int, expanded: Bool)? {
-        guard case .recents(_, let photos, let expanded) = content, !photos.isEmpty else {
-            return nil
-        }
-        return (photos.count, expanded)
     }
 
     /// A document whose name matches "photo": photo-notes.pdf in the first room, older than the photos.

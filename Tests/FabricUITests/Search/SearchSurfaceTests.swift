@@ -19,17 +19,14 @@ struct SearchSurfaceTests {
         SearchHit(event: try! EventId(event), room: room, key: SearchDocKey(rawValue: 1 << 20), text: UserText(text), kind: kind, emphasis: .queryTerms)
     }
 
-    /// A field in a window, with its controller; the field draws with `cell` when one is given.
-    static func field(cell: NSSearchFieldCell? = nil) -> (SearchFieldController, NSWindow) {
+    /// A field in a window, with its controller.
+    static func field() -> (SearchFieldController, NSWindow) {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         window.contentView = host
         let field = NSSearchField(frame: NSRect(x: 200, y: 460, width: 325, height: 28))
-        if let cell {
-            field.cell = cell
-        }
         host.addSubview(field)
         let controller = SearchFieldController(field: field)
         controller.attach(to: window, host: host)
@@ -74,84 +71,6 @@ struct SearchSurfaceTests {
         #expect(shared == "Search \u{2068}@noor:example.org\u{2069}")
     }
 
-    /// Find in Conversation scopes the field: the placeholder and the trailing label name the conversation, the panel
-    /// lists the query row alone, Return submits the query in that conversation, and clearing the text ends the scope.
-    @Test func findInConversationScopesTheField() {
-        // Arrange
-        let (controller, window) = Self.field()
-        controller.name(server: "example.org", user: nil)
-        var submitted: [(String, SearchScopeChoice)] = []
-        controller.onSubmit = { submitted.append(($0, $1)) }
-
-        // Act
-        controller.scope(to: Self.room, name: SearchScopeName(name: "design-review", glyph: .number))
-        let placeholder = controller.field.placeholderString
-        Self.type("glass", into: controller)
-        let content = controller.content
-        let label = controller.scopeLabel.stringValue
-        controller.act(on: 0)
-        Self.type("", into: controller)
-        let cleared = (controller.scope, controller.field.placeholderString)
-        window.close()
-
-        // Assert
-        #expect(placeholder == "Search in \u{2068}#design-review\u{2069}")
-        #expect(content == .typing([.query("glass")]))
-        #expect(label == "in \u{2068}#design-review\u{2069}")
-        #expect(submitted.map(\.0) == ["glass"])
-        #expect(submitted.map(\.1) == [.conversation(Self.room)])
-        #expect(cleared.0 == .everywhere)
-        #expect(cleared.1 == "Search all of \u{2068}example.org\u{2069}")
-    }
-
-    /// The trailing label of a field scoped by Find in Conversation sits on the field's trailing side, just before the
-    /// clear button: at the right end of a left-to-right field, and at the left end, right of the clear button, in a field
-    /// whose cell mirrors for a right-to-left language (its clear button at the left end, its text from the right), so the
-    /// query never runs under it (W13.2's Arabic S4 drew "glass" over the label while it kept the right end).
-    @Test func scopeLabelSitsBeforeTheClearButtonInEitherDirection() {
-        // Arrange
-        let (leftToRight, first) = Self.field()
-        let (rightToLeft, second) = Self.field(cell: ClearAtLeftSearchFieldCell(textCell: ""))
-        leftToRight.name(server: "example.org", user: nil)
-        rightToLeft.name(server: "example.org", user: nil)
-        let name = SearchScopeName(name: "design-review", glyph: .number)
-        leftToRight.scope(to: Self.room, name: name)
-        rightToLeft.scope(to: Self.room, name: name)
-
-        // Act
-        Self.type("glass", into: leftToRight)
-        Self.type("glass", into: rightToLeft)
-        let label = (leftToRight.scopeLabel.frame, rightToLeft.scopeLabel.frame)
-        let hidden = [leftToRight.scopeLabel.isHidden, rightToLeft.scopeLabel.isHidden]
-        let clear = (rightToLeft.field.cell as? NSSearchFieldCell)?.cancelButtonRect(forBounds: rightToLeft.field.bounds) ?? .zero
-        first.close()
-        second.close()
-
-        // Assert
-        #expect(hidden == [false, false])
-        #expect(abs(label.0.maxX - (325 - 26)) < 0.01, "\(label.0)")
-        #expect(label.1.minX == 26, "\(label.1)")
-        #expect(label.1.minX >= clear.maxX, "\(label.1) \(clear)")
-        #expect(label.1.maxX < 325 / 2, "\(label.1)")
-    }
-
-    /// A query of the whole account draws no label beside it: Slack's field holds the query and the clear button only,
-    /// and the server's name is never painted there (the lead saw "example.org" at the field's right end). Fails if the
-    /// label shows, or names the server, while the field is not scoped.
-    @Test func unscopedQueryDrawsNoServerName() {
-        // Arrange
-        let (controller, window) = Self.field()
-        controller.name(server: "example.org", user: nil)
-
-        // Act
-        Self.type("glass", into: controller)
-        let label = (controller.scopeLabel.isHidden, controller.scopeLabel.stringValue)
-        window.close()
-
-        // Assert
-        #expect(label.0, "the field drew \"\(label.1)\" beside the query")
-    }
-
     /// The text of `string` with each attachment written as "[lock]".
     static func drawn(_ string: NSAttributedString?) -> String {
         guard let string, let attributed = try? AttributedString(string, including: \.appKit) else {
@@ -161,9 +80,9 @@ struct SearchSurfaceTests {
     }
 
     /// A private room is never written with "#" in search, as the sidebar and the composer name it: the scoped field's
-    /// placeholder and trailing label, the results' scope chip and a thread's context line each draw the padlock
+    /// placeholder, the results' scope chip and a thread's context line each draw the padlock
     /// straight before "Design Review"; a public room keeps "#design-review".
-    @Test func privateRoomScopeAndThreadDrawThePadlockNotNumber() {
+    @Test func privateRoomScopeAndThreadDrawThePadlockNotNumber() throws {
         // Arrange
         let (controller, window) = Self.field()
         controller.name(server: "example.org", user: nil)
@@ -174,22 +93,21 @@ struct SearchSurfaceTests {
             onServer: false, marks: [])
 
         // Act
-        controller.scope(to: Self.room, name: SearchScopeName(name: "Design Review", glyph: .lock))
+        controller.choose(.conversation(Self.room), name: SearchScopeName(name: "Design Review", glyph: .lock))
         let placeholder = Self.drawn(controller.field.placeholderAttributedString)
-        Self.type("glass", into: controller)
-        let label = Self.drawn(controller.scopeLabel.attributedStringValue)
         header.showScope(conversation: SearchScopeName(name: "Design Review", glyph: .lock), scoped: true)
         header.layoutSubtreeIfNeeded()
-        let segment = (Self.drawn(header.scope.chips[1].words.attributedStringValue), header.scope.chips[1].accessibilityLabel())
+        let privateChip = try #require(header.scope.chips.last)
+        let segment = (Self.drawn(privateChip.words.attributedStringValue), privateChip.accessibilityLabel())
         header.showScope(conversation: SearchScopeName(name: "design-review", glyph: .number), scoped: true)
         header.layoutSubtreeIfNeeded()
-        let publicSegment = (Self.drawn(header.scope.chips[1].words.attributedStringValue), header.scope.chips[1].accessibilityLabel())
+        let publicChip = try #require(header.scope.chips.last)
+        let publicSegment = (Self.drawn(publicChip.words.attributedStringValue), publicChip.accessibilityLabel())
         let context = Self.drawn(SearchMessageCardView(card: thread).context.attributedStringValue)
         window.close()
 
         // Assert
         #expect(placeholder == "Search in \u{2068}[lock]Design Review\u{2069}")
-        #expect(label == "in \u{2068}[lock]Design Review\u{2069}")
         #expect(segment.0 == "In \u{2068}[lock]Design Review\u{2069}")
         #expect(segment.1 == "In \u{2068}Design Review\u{2069}")
         #expect(publicSegment.0 == "In \u{2068}#design-review\u{2069}")
@@ -226,39 +144,7 @@ struct SearchSurfaceTests {
         #expect(inside < 0.2, "the body is filled")
     }
 
-    /// The scoped field's trailing words and their padlock share one colour fixed for the field's appearance, light and
-    /// dark: a system colour left to the toolbar's vibrant drawing would set the words apart from the padlock's picture,
-    /// which is drawn plain (the padlock then showed far brighter than the words). The colour is the band field's
-    /// placeholder ink, light on the aubergine field in both appearances as Slack's words are: the window's light
-    /// secondary ink drew them dark on the band.
-    @Test func scopeWordsAndPadlockShareOneFixedInk() throws {
-        for appearance in [DesignAppearance.light, .dark] {
-            // Arrange
-            let (controller, window) = Self.field()
-            controller.field.appearance = NSAppearance(named: appearance.name)
-            controller.name(server: "example.org", user: nil)
-
-            // Act
-            controller.scope(to: Self.room, name: SearchScopeName(name: "Design Review", glyph: .lock))
-            Self.type("glass", into: controller)
-            let label = controller.scopeLabel.attributedStringValue
-            let words = label.fontAttributes(in: NSRange(location: 0, length: 1))[.foregroundColor] as? NSColor
-            window.close()
-
-            // Assert
-            let expected = BandSearchField.secondaryInk(in: appearance)
-            let field = FabricColor.resolved(.bandSearchFill, in: appearance)
-            let drawn = words.flatMap { $0.usingColorSpace(.sRGB) }.map {
-                SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent, alpha: $0.alphaComponent)
-            }
-            #expect(words?.type == .componentBased, "\(appearance): \(String(describing: words))")
-            #expect(words?.cgColor.components == expected.cgColor.components, "\(appearance)")
-            #expect((drawn.map { $0.over(field).contrast(with: field) } ?? 0) >= 4.5, "\(appearance): the words are dark on the band")
-            #expect(Self.drawn(label) == "in \u{2068}[lock]Design Review\u{2069}")
-        }
-    }
-
-    /// The band field's scope words and clear cross are Slack's slightly translucent light ink on the aubergine field
+    /// The band field's clear cross and secondary ink are Slack's slightly translucent light ink on the aubergine field
     /// (white at 88 percent in light, the gallery's search), never solid #FFFFFF; dark keeps `railLabel`'s #FBEFFF at 90
     /// percent and Increase Contrast keeps the ink solid.
     @Test func bandFieldScopeWordsAndCrossAreSlacksTranslucentInk() {
@@ -285,7 +171,7 @@ struct SearchSurfaceTests {
         // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
-        controller.describer = describer
+        controller.driver.feeds.directory = describer
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         let general = SearchConversation(
             room: try! RoomId("!general:example.org"), name: "general", mark: .publicRoom, line: .members(9), membership: .joined, encrypted: false)
@@ -297,13 +183,13 @@ struct SearchSurfaceTests {
         await describer.answer("gl", with: [glass])
         await describer.answer("g", with: [general, glass])
         await controller.settled()
-        let requests = controller.matchRequests
-        let content = controller.content
+        let requests = controller.driver.asked
+        let content = controller.driver.panel.content
         window.close()
 
         // Assert
         #expect(requests == ["g", "gl"])
-        #expect(content == .typing([.query("gl"), .conversation(glass)]))
+        #expect(content.rows == [.query("gl"), .conversation(glass, query: "gl")])
     }
 
     /// The owner's report of 2026-11-18 ("the app seems to be full of these flickers"): typing letter by letter never
@@ -315,7 +201,7 @@ struct SearchSurfaceTests {
         // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
-        controller.describer = describer
+        controller.driver.feeds.directory = describer
         func conversation(_ name: String) -> SearchConversation {
             SearchConversation(room: try! RoomId("!\(name):example.org"), name: name, mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         }
@@ -323,9 +209,9 @@ struct SearchSurfaceTests {
         let glass = conversation("glass")
         let guide = conversation("guide")
         func seen() -> PanelFrame {
-            PanelFrame(controller.suggestions)
+            PanelFrame(controller.driver.panel)
         }
-        let glassKey = SearchSuggestionRowView.Key.conversation(glass.room)
+        let glassKey = SearchPanelRowView.Key.conversation(glass.room)
 
         // Act
         Self.type("g", into: controller)
@@ -356,45 +242,11 @@ struct SearchSurfaceTests {
         for key in answeredG.rows {
             #expect(waitingGL.views[key] == answeredG.views[key] && waitingGL.tops[key] == answeredG.tops[key], "\(key) was made again or moved while gl's answer was on its way")
         }
-        let expectedRows: [SearchSuggestionRowView.Key] = [.query, glassKey]
+        let expectedRows: [SearchPanelRowView.Key] = [.query, glassKey]
         #expect(answeredGL.rows == expectedRows)
         #expect(answeredGL.views[glassKey] == answeredG.views[glassKey], "glass, which stayed, got another view")
         #expect(answeredGL.configured[glassKey] == waitingGL.configured[glassKey], "glass, showing the same, was configured again when gl's answer came")
         #expect(answeredAgain.views == answeredGL.views && answeredAgain.configured == answeredGL.configured, "the same text and answer drew rows again")
-    }
-
-    /// The owner's report of 2026-11-18: someone on his server he never wrote to did not appear. Typing a name lists,
-    /// under People after the conversations, the people this Mac knows and then the homeserver's user directory's, each
-    /// asking for their photo; choosing one opens their profile. Fails if the panel lists no people, lists the
-    /// directory's before the known ones, draws a person without asking for their photo, or opens something else.
-    @Test func typingANameListsTheHomeserversPeople() async throws {
-        // Arrange
-        let (controller, window) = Self.field()
-        controller.describer = AnsweringRecents(recents: [])
-        let avatars = SearchPersonPhotoTests.LateAvatars()
-        controller.avatars = avatars
-        let photo = try MxcUri("mxc:" + "//example.org/avery")
-        let ava = SearchPerson(user: try UserId("@ava:example.org"), name: "Ava Chen")
-        let avery = SearchPerson(user: try UserId("@avery:example.org"), name: "Avery Park", photo: photo)
-        let people = SearchPeopleLookup(source: AnsweringPeople(knownPeople: ["ava": [ava]], directoryPeople: ["ava": [avery]]), pause: .milliseconds(300)) { _ in }
-        controller.people = people
-        var opened: [UserId] = []
-        controller.onOpenProfile = { opened.append($0) }
-
-        // Act
-        Self.type("ava", into: controller)
-        await people.settled()
-        await controller.settled()
-        let content = controller.content
-        let asked = avatars.waiting.map(\.uri)
-        let index = try #require(controller.suggestions.rowViews.firstIndex { $0.model.key == .person(avery.user) })
-        controller.act(on: index)
-        window.close()
-
-        // Assert
-        #expect(content == .typing([.query("ava"), .person(ava), .person(avery)]))
-        #expect(asked == [photo])
-        #expect(opened == [avery.user])
     }
 
     /// The field asked the account's matches for "gl" when it forgets the account (the account left): the answer, which
@@ -403,7 +255,7 @@ struct SearchSurfaceTests {
         // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
-        controller.describer = describer
+        controller.driver.feeds.directory = describer
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         Self.type("gl", into: controller)
         await describer.waitForAsked(1)
@@ -412,14 +264,40 @@ struct SearchSurfaceTests {
         controller.forgetAccount()
         await describer.answer("gl", with: [glass])
         await controller.settled()
-        let answered = controller.content
-        controller.refresh()
-        let refreshed = controller.content
+        let answered = controller.driver.panel.content
+        Self.type("gl", into: controller)
+        await controller.settled()
+        let refreshed = controller.driver.panel.content
         window.close()
 
         // Assert
         #expect(answered == .hidden)
-        #expect(refreshed == .typing([.query("gl")]))
+        #expect(refreshed.rows == [.query("gl")])
+    }
+
+    /// A reply to a typed query cannot reopen the panel after the field loses focus.
+    @Test func anAnswerAfterFocusLeavesKeepsThePanelClosed() async {
+        // Arrange
+        let (controller, window) = Self.field()
+        let directory = GatedDescriber()
+        controller.driver.feeds.directory = directory
+        window.makeFirstResponder(controller.field)
+        controller.noteFocus()
+        Self.type("gl", into: controller)
+        await directory.waitForAsked(1)
+
+        // Act
+        window.makeFirstResponder(nil)
+        controller.noteFocus()
+        await directory.answer("gl", with: [])
+        await controller.settled()
+        let focused = controller.focused
+        let panelHidden = controller.driver.panel.isHidden
+        window.close()
+
+        // Assert
+        #expect(!focused)
+        #expect(panelHidden)
     }
 
     /// The first account's recents are being read when the account leaves and the field is set up for the next account:
@@ -430,8 +308,8 @@ struct SearchSurfaceTests {
         // Arrange
         let (controller, window) = Self.field()
         let first = GatedRecents()
-        controller.describer = first
-        controller.recents = { [Self.room] }
+        controller.driver.feeds.directory = first
+        controller.driver.feeds.recentRooms = { [Self.room] }
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         let general = SearchConversation(
             room: try! RoomId("!general:example.org"), name: "general", mark: .publicRoom, line: .members(9), membership: .joined, encrypted: false)
@@ -442,21 +320,21 @@ struct SearchSurfaceTests {
 
         // Act
         controller.forgetAccount()
-        controller.describer = AnsweringRecents(recents: [general])
-        controller.recents = { [general.room] }
+        controller.driver.feeds.directory = AnsweringRecents(recents: [general])
+        controller.driver.feeds.recentRooms = { [general.room] }
         await first.answer(with: [glass])
         await controller.settled()
         window.makeFirstResponder(nil)
         window.makeFirstResponder(controller.field)
         controller.noteFocus()
-        let onFocus = controller.content
+        let onFocus = controller.driver.panel.content
         await controller.settled()
-        let nextRecents = controller.content
+        let nextRecents = controller.driver.panel.content
         window.close()
 
         // Assert
-        #expect(onFocus == .hidden)
-        #expect(nextRecents == .recents([general], photos: [], photosExpanded: false))
+        #expect(onFocus.rows.isEmpty)
+        #expect(nextRecents.rows == [.recentConversation(general)])
     }
 
     /// ↓ moves the selection, Return acts on the selected row (a conversation opens and the field clears), Escape
@@ -465,37 +343,40 @@ struct SearchSurfaceTests {
         // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
-        controller.describer = describer
+        controller.driver.feeds.directory = describer
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         var opened: [RoomId] = []
         var escaped = 0
         controller.onOpenConversation = { opened.append($0) }
         controller.onEscape = { escaped += 1 }
-        Self.type("glass", into: controller)
+        Self.type("gl", into: controller)
         await describer.waitForAsked(1)
-        await describer.answer("glass", with: [glass])
+        await describer.answer("gl", with: [glass])
         await controller.settled()
         let editor = NSTextView()
 
         // Act
-        let first = controller.suggestions.selection
+        let first = controller.driver.panel.selection
         let moved = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
-        let second = controller.suggestions.selection
+        let second = controller.driver.panel.selection
         _ = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
         let afterReturn = controller.field.stringValue
-        controller.describer = nil
+        controller.driver.feeds.directory = nil
         Self.type("again", into: controller)
         _ = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
-        let afterEscape = (controller.field.stringValue, controller.content)
+        let firstEscape = (controller.field.stringValue, controller.driver.panel.content)
+        _ = controller.control(controller.field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        let afterEscape = (controller.field.stringValue, controller.driver.panel.content)
         await controller.settled()
         window.close()
 
         // Assert
-        #expect(first == 0)
+        #expect(first == .row(0))
         #expect(moved)
-        #expect(second == 1)
+        #expect(second == .row(1))
         #expect(opened == [Self.room])
         #expect(afterReturn == "")
+        #expect(firstEscape.0 == "again" && firstEscape.1 == .hidden)
         #expect(afterEscape.0 == "")
         #expect(afterEscape.1 == .hidden)
         #expect(escaped == 1)
@@ -514,29 +395,29 @@ struct SearchSurfaceTests {
         // Arrange
         let (controller, window) = Self.field()
         let describer = GatedDescriber()
-        controller.describer = describer
+        controller.driver.feeds.directory = describer
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         var submitted: [String] = []
         var opened: [RoomId] = []
         controller.onSubmit = { text, _ in submitted.append(text) }
         controller.onOpenConversation = { opened.append($0) }
-        Self.type("glass", into: controller)
+        Self.type("gl", into: controller)
         await describer.waitForAsked(1)
-        await describer.answer("glass", with: [glass])
+        await describer.answer("gl", with: [glass])
         await controller.settled()
-        let rows = Self.rows(under: controller.suggestions)
+        let rows = Self.rows(under: controller.driver.panel)
         let labels = rows.map { $0.accessibilityLabel() ?? "" }
         let query = try #require(rows.first)
         let conversation = try #require(rows.first { $0.accessibilityLabel()?.contains("glass-experiments") == true })
 
         // Act
         let pressedQuery = query.accessibilityPerformPress()
-        try #require(pressedQuery && submitted == ["glass"], "the query row's press submitted nothing: \(submitted)")
-        Self.type("glass", into: controller)
+        try #require(pressedQuery && submitted == ["gl"], "the query row's press submitted nothing: \(submitted)")
+        Self.type("gl", into: controller)
         await describer.waitForAsked(2)
-        await describer.answer("glass", with: [glass])
+        await describer.answer("gl", with: [glass])
         await controller.settled()
-        let again = try #require(Self.rows(under: controller.suggestions).first { $0.accessibilityLabel()?.contains("glass-experiments") == true })
+        let again = try #require(Self.rows(under: controller.driver.panel).first { $0.accessibilityLabel()?.contains("glass-experiments") == true })
         let pressedConversation = again.accessibilityPerformPress()
         window.close()
 
@@ -544,7 +425,7 @@ struct SearchSurfaceTests {
         #expect(labels.count >= 2, "\(labels)")
         #expect(conversation !== query)
         #expect(pressedQuery && pressedConversation)
-        #expect(submitted == ["glass"])
+        #expect(submitted == ["gl"])
         #expect(opened == [Self.room])
     }
 
@@ -592,29 +473,30 @@ struct SearchSurfaceTests {
         #expect(controls.count == 1 + 4)
     }
 
-    /// The suggestions' selected row is Slack's full-bleed blue bar with white words (`search/007`: #1163A2), drawn in
-    /// `prefsNavSelected` whatever accent the person chose, light and dark; the other rows draw no fill.
-    @Test func selectedSuggestionIsSlacksBlueBarNotTheAccent() throws {
-        for appearance in [DesignAppearance.light, .dark] {
-            // Arrange
-            let panel = SearchSuggestionsView()
-            panel.appearance = NSAppearance(named: appearance.isDark ? .darkAqua : .aqua)
-            panel.frame = CGRect(x: 0, y: 0, width: 560, height: 120)
+    /// Selecting a visible result fills its row without painting the adjacent row.
+    @Test(arguments: [DesignAppearance.light, .dark, .highContrastLight, .highContrastDark], [CGFloat(420), 720])
+    func suggestedSelectionFillsOnlyTheSelectedRow(appearance: DesignAppearance, width: CGFloat) throws {
+        // Arrange
+        let panel = SearchPanelView()
+        panel.appearance = NSAppearance(named: appearance.name)
+        panel.frame = CGRect(x: 0, y: 0, width: width, height: 120)
+        let content = SearchPanelContent(
+            chips: [], sections: [SearchPanelSection(header: nil, rows: [.query("glass"), .recentSearch("budget")])], footer: false)
 
-            // Act
-            panel.show(.typing([.query("glass"), .messagePerson(try UserId("@ben:example.org"))]), selection: 0)
-            panel.layoutSubtreeIfNeeded()
-            let rows = Self.rows(in: panel)
-            let fills = rows.map { $0.layer?.backgroundColor?.components }
-            let rowWidths = rows.map(\.frame.width)
+        // Act
+        panel.show(content, selection: .row(0))
+        panel.layoutSubtreeIfNeeded()
+        let selected = try #require(panel.rowViews.first)
+        let adjacent = try #require(panel.rowViews.last)
 
-            // Assert
-            let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).color.cgColor.components
-            #expect(rows.count == 2)
-            #expect(fills[0] == blue, "\(appearance)")
-            #expect(fills[1]?.last == 0, "\(appearance)")
-            #expect(rowWidths.allSatisfy { abs($0 - panel.frame.width) <= 2 }, "\(rowWidths)")
-        }
+        // Assert
+        let effective = DesignAppearance(selected.effectiveAppearance)
+        let blue = FabricColor.resolved(.prefsNavSelected, in: effective).color.cgColor.components
+        #expect(panel.rowViews.count == 2)
+        #expect(selected.layer?.backgroundColor?.components == blue)
+        #expect(adjacent.layer?.backgroundColor?.alpha == 0)
+        #expect(selected.frame.height == 32)
+        #expect(abs(selected.frame.width - width) <= 2)
     }
 
     /// A search waiting on the server shows Slack's arc spinner, never the system's (`search/031`): the results card's
@@ -920,14 +802,6 @@ struct SearchSurfaceTests {
     }
 }
 
-/// A search field cell mirrored as a right-to-left field's is: its clear button 6 pt in from the left end.
-private final class ClearAtLeftSearchFieldCell: NSSearchFieldCell {
-    /// The clear button, 16 pt, 6 pt in from the left end.
-    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
-        NSRect(x: rect.minX + 6, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
-    }
-}
-
 /// The suggestions panel as one frame shows it: whether it is hidden, its rows in order, and for each row its view, its
 /// place and how many times it was configured.
 @MainActor
@@ -935,26 +809,27 @@ struct PanelFrame {
     /// Whether the panel is hidden.
     let hidden: Bool
     /// The rows, in order, by what each is.
-    let rows: [SearchSuggestionRowView.Key]
+    let rows: [SearchPanelRowView.Key]
     /// Each row's view.
-    let views: [SearchSuggestionRowView.Key: ObjectIdentifier]
+    let views: [SearchPanelRowView.Key: ObjectIdentifier]
     /// Each row's top.
-    let tops: [SearchSuggestionRowView.Key: CGFloat]
+    let tops: [SearchPanelRowView.Key: CGFloat]
     /// How many times each row's view was configured.
-    let configured: [SearchSuggestionRowView.Key: Int]
+    let configured: [SearchPanelRowView.Key: Int]
 
     /// The frame `panel` shows now.
-    init(_ panel: SearchSuggestionsView) {
+    init(_ panel: SearchPanelView) {
         let shown = panel.rowViews
         hidden = panel.isHidden
-        rows = shown.map(\.model.key)
-        var views: [SearchSuggestionRowView.Key: ObjectIdentifier] = [:]
-        var tops: [SearchSuggestionRowView.Key: CGFloat] = [:]
-        var configured: [SearchSuggestionRowView.Key: Int] = [:]
+        rows = shown.map { SearchPanelRowView.key(of: $0.row) }
+        var views: [SearchPanelRowView.Key: ObjectIdentifier] = [:]
+        var tops: [SearchPanelRowView.Key: CGFloat] = [:]
+        var configured: [SearchPanelRowView.Key: Int] = [:]
         for row in shown {
-            views[row.model.key] = ObjectIdentifier(row)
-            tops[row.model.key] = row.frame.minY
-            configured[row.model.key] = row.configurationCount
+            let key = SearchPanelRowView.key(of: row.row)
+            views[key] = ObjectIdentifier(row)
+            tops[key] = row.frame.minY
+            configured[key] = row.configurationCount
         }
         self.views = views
         self.tops = tops
@@ -962,26 +837,8 @@ struct PanelFrame {
     }
 }
 
-/// People that answer at once: the known ones and the homeserver's, by text.
-struct AnsweringPeople: SearchPeopleSource {
-    /// The known people, by text.
-    let knownPeople: [String: [SearchPerson]]
-    /// The homeserver's people, by text.
-    let directoryPeople: [String: [SearchPerson]]
-
-    /// The known people of `text`.
-    func known(matching text: String) async -> [SearchPerson] {
-        knownPeople[text] ?? []
-    }
-
-    /// The homeserver's people of `text`.
-    func directory(matching text: String) async -> [SearchPerson]? {
-        directoryPeople[text] ?? []
-    }
-}
-
 /// A describer whose conversation answers the test releases one by one, in the order it chooses.
-actor GatedDescriber: SearchResultsDescribing {
+actor GatedDescriber: SearchPanelDirectory {
     /// The texts asked for and not answered, with their waits.
     private var waiting: [String: CheckedContinuation<[SearchConversation], Never>] = [:]
     /// How many texts were asked for.
@@ -989,26 +846,25 @@ actor GatedDescriber: SearchResultsDescribing {
     /// Waits for a number of asks.
     private var askWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
 
-    /// No listing.
-    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
-        .empty
-    }
-
     /// Waits for the test's answer for `text`.
-    func conversations(matching text: String) async -> [SearchConversation] {
-        await withCheckedContinuation { continuation in
+    func conversations(matching text: String) async -> [SearchPanelConversation] {
+        let conversations: [SearchConversation] = await withCheckedContinuation { continuation in
             waiting[text] = continuation
             asked += 1
             let ready = askWaiters.filter { $0.0 <= asked }
             askWaiters.removeAll { $0.0 <= asked }
             ready.forEach { $0.1.resume() }
         }
+        return conversations.map { SearchPanelConversation($0, alias: nil) }
     }
 
     /// No recents.
     func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
         []
     }
+
+    /// There are no people in this fixture.
+    func people(matching text: String) async -> [SearchPerson] { [] }
 
     /// Returns once `count` texts were asked for.
     func waitForAsked(_ count: Int) async {
@@ -1026,7 +882,7 @@ actor GatedDescriber: SearchResultsDescribing {
 
 /// A describer whose recents the test answers when it chooses, every ask so far at once (gaining focus may ask more than
 /// once); it matches nothing.
-actor GatedRecents: SearchResultsDescribing {
+actor GatedRecents: SearchPanelDirectory {
     /// The asks for the recents not answered yet.
     private var waiting: [CheckedContinuation<[SearchConversation], Never>] = []
     /// How many times the recents were asked for.
@@ -1034,13 +890,8 @@ actor GatedRecents: SearchResultsDescribing {
     /// Waits for a number of asks.
     private var askWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
 
-    /// No listing.
-    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
-        .empty
-    }
-
     /// No matches.
-    func conversations(matching text: String) async -> [SearchConversation] {
+    func conversations(matching text: String) async -> [SearchPanelConversation] {
         []
     }
 
@@ -1054,6 +905,9 @@ actor GatedRecents: SearchResultsDescribing {
             ready.forEach { $0.1.resume() }
         }
     }
+
+    /// There are no people in this fixture.
+    func people(matching text: String) async -> [SearchPerson] { [] }
 
     /// Returns once the recents were asked for `count` times.
     func waitForAsked(_ count: Int) async {
@@ -1072,17 +926,12 @@ actor GatedRecents: SearchResultsDescribing {
 }
 
 /// A describer that answers the recents at once with `recents` and matches nothing.
-struct AnsweringRecents: SearchResultsDescribing {
+struct AnsweringRecents: SearchPanelDirectory {
     /// The recents it answers.
     let recents: [SearchConversation]
 
-    /// No listing.
-    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
-        .empty
-    }
-
     /// No matches.
-    func conversations(matching text: String) async -> [SearchConversation] {
+    func conversations(matching text: String) async -> [SearchPanelConversation] {
         []
     }
 
@@ -1090,6 +939,9 @@ struct AnsweringRecents: SearchResultsDescribing {
     func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
         recents
     }
+
+    /// There are no people in this fixture.
+    func people(matching text: String) async -> [SearchPerson] { [] }
 }
 
 /// The main-actor half of the per-keystroke conversation query's budget (3.6.2, BB 6.2): the field asks on each
@@ -1101,10 +953,10 @@ struct SearchSuggestionIsolationTests {
         // Arrange
         let (controller, window) = SearchSurfaceTests.field()
         let describer = ThreadRecordingDescriber()
-        controller.describer = describer
+        controller.driver.feeds.directory = describer
 
         // Act
-        for text in ["g", "gl", "gla"] {
+        for text in ["g", "gl", "ga"] {
             SearchSurfaceTests.type(text, into: controller)
         }
         await controller.settled()
@@ -1118,7 +970,7 @@ struct SearchSuggestionIsolationTests {
 }
 
 /// A describer recording, for each conversation query, whether it ran on the main thread.
-final class ThreadRecordingDescriber: SearchResultsDescribing {
+nonisolated final class ThreadRecordingDescriber: SearchPanelDirectory {
     /// For each ask, in order, whether it ran on the main thread.
     private let recorded = Mutex<[Bool]>([])
 
@@ -1127,13 +979,8 @@ final class ThreadRecordingDescriber: SearchResultsDescribing {
         recorded.withLock { $0 }
     }
 
-    /// No listing.
-    func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async -> SearchListing {
-        .empty
-    }
-
     /// Records the thread, matches nothing.
-    func conversations(matching text: String) async -> [SearchConversation] {
+    func conversations(matching text: String) async -> [SearchPanelConversation] {
         let main = Self.onMainThread()
         recorded.withLock { $0.append(main) }
         return []
@@ -1143,6 +990,9 @@ final class ThreadRecordingDescriber: SearchResultsDescribing {
     func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
         []
     }
+
+    /// There are no people in this fixture.
+    func people(matching text: String) async -> [SearchPerson] { [] }
 
     /// Whether the calling thread is the main thread (read in a synchronous function, where Foundation allows it).
     nonisolated static func onMainThread() -> Bool {

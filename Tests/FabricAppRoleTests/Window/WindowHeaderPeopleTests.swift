@@ -328,31 +328,30 @@ struct WindowHeaderPeopleTests {
         return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 
-    /// Find in Conversation's scope lasts while its conversation is shown: with no conversation shown, the field searches
-    /// the account again, its placeholder naming the account, and Return searches every conversation.
+    /// Find in Conversation writes a conversation filter. An unscoped query then searches the account after the conversation closes.
     @Test func findScopeEndsWithItsConversation() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let window = open.window
-        try await open.showHeader(of: open.rooms[0])
+        try await open.showHeader(of: try #require(open.rooms.first))
         let search = try #require(window.search)
         let field = window.searchField.field
         let accountPlaceholder = field.placeholderString
         window.header.find.performClick(nil)
-        let scoped = window.searchField.scope
+        let scoped = field.stringValue
 
         // Act
         open.session.showNoRoom()
         let afterNone = (window.searchField.scope, field.placeholderString)
         field.stringValue = "message"
         window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
-        await open.scene.settled { window.searchField.act(on: 0) }
+        await open.scene.settled { window.searchField.driver.confirm() }
         await open.scene.settle { search.results.content != nil }
         let searched = search.results.scope
         await open.close()
 
         // Assert
-        #expect(scoped == .conversation(open.rooms[0]))
+        #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
         #expect(afterNone.0 == .everywhere)
         #expect(afterNone.1 == accountPlaceholder)
         #expect(accountPlaceholder == "Search all of \u{2068}fabric.test\u{2069}")
