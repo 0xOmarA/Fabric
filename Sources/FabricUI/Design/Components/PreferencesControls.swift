@@ -1,86 +1,22 @@
 package import AppKit
-import FabricComponents
+internal import FabricComponents
 internal import FabricCore
 package import SwiftUI
 
-/// Slack's Preferences choice marks (C69, `preferences/003`, `004`, `040`, `059`): a 13 pt checkbox of radius 2 and a
-/// 13 pt radio. Checked, the box fills with `prefsChoiceFill` under a `prefsChoiceMark` check; chosen, the radio draws a
-/// 1 pt `prefsChoiceFill` ring around `prefsChoiceMark` and an 8 pt dot of the fill (`preferences/040` and the 2026
-/// capture `059` both measure a 16 px dot in a 26 px radio at 2x) (Slack's own blue, white marks in light and
-/// its pale blue with dark marks in dark, `preferences/005`, `search/055`). Off, both draw a 1 pt `prefsChoiceEdge` edge around
-/// `prefsChoiceWell`. They are Fabric's drawing on system buttons: VoiceOver, the keyboard and the disabled look stay
-/// AppKit's.
-nonisolated package enum PrefsChoiceKind: Sendable, Hashable {
-    /// A checkbox.
-    case checkbox
-    /// A radio.
-    case radio
-}
-
-/// The marks' measures and drawing.
+/// The placement of a choice's label in Preferences (C69).
 package enum PrefsChoiceMark {
-    /// The mark's side (Slack's box and radio measure 26 px at 2x).
-    package static let side: CGFloat = 13
-    /// The gap between the mark and its title (Slack's title starts 26.5 pt from the box's leading edge).
+    /// The mark's side (26 px at 2x).
+    package static let side: CGFloat = ChoiceMarkVariant.preferences(.checkbox).side
+    /// The gap between the mark and its title.
     package static let gap: CGFloat = 13
     /// The title's indent from the mark's leading edge: help lines indent to it.
     package static var titleIndent: CGFloat { side + gap }
-    /// The box's corner radius.
-    package static let boxRadius: CGFloat = 2
-    /// The chosen radio's dot (16 px at 2x in `preferences/040` and `059`).
-    package static let dot: CGFloat = 8
-    /// Where the mark's top sits under its row's top: centred on the title's cap height, which sits 2 pt (half the
-    /// 22 pt line's leading) plus Lato's 4 pt over its cap below the line's top.
+    /// Where the mark's top sits under its row's top, centred on the title's cap height.
     package static let top: CGFloat = 5
 
-    /// The mark of `kind`, on or off, drawn in the appearance it is drawn in.
+    /// The common choice mark as an image for an AppKit form radio.
     package static func image(_ kind: PrefsChoiceKind, on: Bool, contrast: ContrastSetting) -> NSImage {
-        let fill = FabricColor.color(.fixed(.prefsChoiceFill), contrast: contrast)
-        let edge = FabricColor.color(.fixed(.prefsChoiceEdge), contrast: contrast)
-        let well = FabricColor.color(.fixed(.prefsChoiceWell), contrast: contrast)
-        let mark = FabricColor.color(.fixed(.prefsChoiceMark), contrast: contrast)
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
-            let inset = rect.insetBy(dx: 0.5, dy: 0.5)
-            switch (kind, on) {
-            case (.checkbox, true):
-                fill.setFill()
-                NSBezierPath(roundedRect: rect, xRadius: boxRadius, yRadius: boxRadius).fill()
-                let tick = NSBezierPath()
-                tick.move(to: NSPoint(x: 3.1, y: 6.7))
-                tick.line(to: NSPoint(x: 5.5, y: 9.1))
-                tick.line(to: NSPoint(x: 10, y: 4))
-                tick.lineWidth = 1.6
-                tick.lineCapStyle = .round
-                tick.lineJoinStyle = .round
-                mark.setStroke()
-                tick.stroke()
-            case (.checkbox, false):
-                let box = NSBezierPath(roundedRect: inset, xRadius: boxRadius, yRadius: boxRadius)
-                well.setFill()
-                box.fill()
-                edge.setStroke()
-                box.lineWidth = 1
-                box.stroke()
-            case (.radio, true):
-                let ring = NSBezierPath(ovalIn: inset)
-                mark.setFill()
-                ring.fill()
-                fill.setStroke()
-                ring.lineWidth = 1
-                ring.stroke()
-                fill.setFill()
-                NSBezierPath(ovalIn: rect.insetBy(dx: (side - dot) / 2, dy: (side - dot) / 2)).fill()
-            case (.radio, false):
-                let ring = NSBezierPath(ovalIn: inset)
-                well.setFill()
-                ring.fill()
-                edge.setStroke()
-                ring.lineWidth = 1
-                ring.stroke()
-            }
-            return true
-        }
-        return image
+        FabricChoiceMark.image(for: kind.variant, isOn: on, contrast: contrast)
     }
 }
 
@@ -100,21 +36,16 @@ struct PrefsChoiceButton: NSViewRepresentable {
 
     /// The button.
     func makeNSView(context: Context) -> PrefsChoiceMarkButton {
-        let button = PrefsChoiceMarkButton(kind: kind)
+        let button = PrefsChoiceMarkButton(kind: kind, isOn: isOn, label: title)
         button.target = context.coordinator
         button.action = #selector(Coordinator.pressed(_:))
         return button
     }
 
-    /// Updates the title, the marks in the environment's contrast and the state. Setting a radio's image makes AppKit's
-    /// cell report a checkbox, so the role is named after the images.
+    /// Updates the native button from the current binding and environment.
     func updateNSView(_ button: PrefsChoiceMarkButton, context: Context) {
-        let contrast = context.environment.fabricContrast
-        button.setVoiceOverLabel(title)
-        button.image = PrefsChoiceMark.image(kind, on: false, contrast: contrast)
-        button.alternateImage = PrefsChoiceMark.image(kind, on: true, contrast: contrast)
-        button.setVoiceOverRole(kind == .checkbox ? .checkBox : .radioButton)
-        button.state = isOn ? .on : .off
+        button.show(isOn: isOn, label: title, contrast: context.environment.fabricContrast)
+        button.isEnabled = context.environment.isEnabled
         context.coordinator.press = press
     }
 
@@ -146,58 +77,8 @@ struct PrefsChoiceButton: NSViewRepresentable {
     }
 }
 
-/// The mark of a Settings checkbox or radio: a borderless image button that shows the pointing hand where a click on it
-/// acts (`PointerHand`) and, while it has keyboard focus, the system's focus ring round the mark's shape (a 2 pt-radius
-/// square or a circle), since the system's ring round a borderless image button would follow nothing (C69: the keyboard
-/// stays the system's; DESIGN 3.0: every control in the key-view loop shows where focus is).
-final class PrefsChoiceMarkButton: NSButton {
-    /// Checkbox or radio.
-    let kind: PrefsChoiceKind
-    /// The pointing hand.
-    let pointerHand = PointerHand()
-
-    /// A mark of `kind`.
-    init(kind: PrefsChoiceKind) {
-        self.kind = kind
-        super.init(frame: NSRect(x: 0, y: 0, width: PrefsChoiceMark.side, height: PrefsChoiceMark.side))
-        title = ""
-        setButtonType(kind == .checkbox ? .switch : .radio)
-        imagePosition = .imageOnly
-        isBordered = false
-        focusRingType = .exterior
-        pointerHand.install(on: self)
-    }
-
-    /// Marks are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A first click from another app only brings the window forward: some of these switches change at once what other
-    /// people see (Show when I'm online, Share my time zone, Allow invitations, an address others can find me by), and
-    /// one mark serves every switch (the lead's rule of 2026-11-13 21:44: a first click never does what others see).
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// The ring's shape: the whole mark.
-    override var focusRingMaskBounds: NSRect {
-        bounds
-    }
-
-    /// The mark's shape, which the system draws its focus ring round.
-    override func drawFocusRingMask() {
-        Self.markShape(kind, in: bounds).fill()
-    }
-
-    /// The outline of a mark of `kind` filling `rect`: the checkbox's rounded square or the radio's circle.
-    static func markShape(_ kind: PrefsChoiceKind, in rect: NSRect) -> NSBezierPath {
-        switch kind {
-        case .checkbox: NSBezierPath(roundedRect: rect, xRadius: PrefsChoiceMark.boxRadius, yRadius: PrefsChoiceMark.boxRadius)
-        case .radio: NSBezierPath(ovalIn: rect)
-        }
-    }
-}
+/// The shared native choice button hosted by a Preferences row.
+typealias PrefsChoiceMarkButton = FabricChoiceMark
 
 /// One choice line (C69): Slack's mark, its title in `prefsBody` 13 pt after it, and an optional help line under the
 /// title in 15/22 `metaText`, as Slack's "Includes external people…" is (`preferences/057`: 15 pt, the label's cap
