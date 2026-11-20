@@ -18383,9 +18383,8 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
     `preferences/059` #3273F6; dark, its pale blue under a dark check, `search/055`), which `prefsChoiceFill` and
     `prefsChoiceMark` are, never the system blue; the older Aubergine captures' magenta (`preferences/003`, `004`,
     `040`, which predate the Availability pane) is not used. Every checkbox and radio Fabric shows is this drawing:
-    the Settings rows, the room forms' radios (`FormChoiceRow`), the security sheets' radios, `PrefsCheckbox` in
-    sheets, `PrefsCheckboxToggleStyle` for a checkbox whose title is a view (the sign-in terms), and the mark of a
-    checkbox in an alert's accessory; no system checkbox or radio is drawn.
+    the Settings rows, the room forms' radios (`FormChoiceRow`), the security sheets' radios,
+    `PrefsCheckboxRow` in sheets, and the mark of a checkbox in an alert's accessory.
   - Pop-up row: a `prefsLabel` line, 6 pt, then Slack's select (`preferences/003`'s "Everything"): 36 pt tall, radius
     8, a 1 pt `controlEdge` on `cardBackground` (`link` while focused), the chosen item in `prefsBody` 12 pt in and an
     11 pt semibold `chevron.down` 12 pt from the trailing edge, as wide as its widest item with those insets, at least

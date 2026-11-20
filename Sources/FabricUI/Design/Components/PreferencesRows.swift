@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import SwiftUI
 
 /// The rows of DESIGN.md C69, Slack's Preferences idiom: one stacked, left-aligned column, sentence-case labels with no
@@ -123,21 +124,75 @@ package struct PrefsText: View {
     }
 }
 
-/// Where a checkbox row sits (C69): at the top level of its section, or nested under a parent checkbox, as Slack's
-/// nested options are (`preferences/045`).
-nonisolated package enum PrefsCheckboxPlacement: Sendable, Hashable {
-    /// A row of its own.
-    case topLevel
-    /// A row indented 24 pt under its parent, disabled while the parent is off.
-    case dependent(parent: PrefsParentState)
+/// The Settings choice placement, including inline sheet and dependent rows.
+package typealias PrefsCheckboxPlacement = ChoiceRowPlacement
+
+/// Whether the parent checkbox allows changing the dependent choices.
+package typealias PrefsParentState = ChoiceRowParentState
+
+/// Supplies the native choice mark, typography, title activation and help to the C69 layout.
+struct PrefsChoiceLine: View {
+    /// Checkbox or radio.
+    private let kind: PrefsChoiceKind
+    /// The title.
+    private let title: String
+    /// The help line.
+    private let help: String?
+    /// The native mark's value.
+    private let isOn: Bool
+    /// The title's colour.
+    private let titleColour: PaintRole
+    /// The help line's colour.
+    private let helpColour: PaintRole
+    /// The row's place and availability.
+    private let placement: PrefsCheckboxPlacement
+    /// The action shared by the mark and title.
+    private let press: () -> Void
+
+    /// A choice rendered with the app's mark and typography.
+    init(
+        kind: PrefsChoiceKind, title: String, help: String?, isOn: Bool, titleColour: PaintRole, helpColour: PaintRole,
+        placement: PrefsCheckboxPlacement = .inline, press: @escaping () -> Void
+    ) {
+        self.kind = kind
+        self.title = title
+        self.help = help
+        self.isOn = isOn
+        self.titleColour = titleColour
+        self.helpColour = helpColour
+        self.placement = placement
+        self.press = press
+    }
+
+    /// The native mark, active label and optional help.
+    var body: some View {
+        ChoiceRowLayout(
+            markSide: PrefsChoiceMark.side, markGap: PrefsChoiceMark.gap, markTop: PrefsChoiceMark.top, placement: placement,
+            help: help.map { PrefsText($0, role: .prefsDescription, colour: helpColour) }
+        ) {
+            PrefsChoiceButton(kind: kind, title: title, isOn: isOn, press: press)
+        } label: {
+            PrefsChoiceTitle(title: title, colour: titleColour, press: press)
+        }
+    }
 }
 
-/// A parent checkbox's state, which enables or disables its dependent rows.
-nonisolated package enum PrefsParentState: Sendable, Hashable {
-    /// The parent is on: its dependent rows can be changed.
-    case on
-    /// The parent is off: its dependent rows are disabled and keep their value.
-    case off
+/// Activates the native mark's action from its visible label while VoiceOver reads the native button.
+private struct PrefsChoiceTitle: View {
+    /// The visible label.
+    let title: String
+    /// The label's paint.
+    let colour: PaintRole
+    /// Activates the native choice.
+    let press: () -> Void
+    /// Whether this choice is available in the current row.
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// The label, including its full text line's inset within the tap region.
+    var body: some View {
+        PrefsText(title, role: .prefsBody, colour: colour).padding(.vertical, ChoiceRowMetrics.lineInset)
+            .contentShape(Rectangle()).onTapGesture { if isEnabled { press() } }.prefsPointer().accessibilityHidden(true)
+    }
 }
 
 /// A checkbox row (C69): Slack's 13 pt checkbox (`PrefsChoiceMark`), its title 13 pt after it in 15/22 `prefsBody`,
@@ -165,18 +220,11 @@ package struct PrefsCheckboxRow: View {
         self.placement = placement
     }
 
-    /// The leading indent: 24 pt for a dependent row.
-    package var indent: CGFloat {
-        switch placement {
-        case .topLevel: 0
-        case .dependent: Self.dependentIndent
-        }
-    }
+    /// The leading indent of this row.
+    package var indent: CGFloat { placement.indent }
 
-    /// Whether the placement allows changes: not while a dependent row's parent is off.
-    package var placementAllowsChanges: Bool {
-        placement != .dependent(parent: .off)
-    }
+    /// Whether the placement allows changes.
+    package var placementAllowsChanges: Bool { placement.allowsChanges }
 
     /// The title's colour role when the row is `enabled`.
     package static func titleColour(enabled: Bool) -> PaintRole {
@@ -188,22 +236,16 @@ package struct PrefsCheckboxRow: View {
         enabled ? .fixed(.metaText) : .fixed(.disabledGlyph)
     }
 
-    /// A dependent row's indent under its parent (C69; Slack's nested checkbox sits 24 pt in, `preferences/045`).
-    package static let dependentIndent: CGFloat = 24
-    /// The space under a row: Slack's choice rows are 26 pt apart on a 22 pt line.
-    package static let rowGap: CGFloat = 4
-    /// The distance from one row's top to the next row's top when neither has help (`preferences/003`, 52 px at 2x).
-    package static let pitch: CGFloat = 26
+    /// The distance between adjacent one-line choices.
+    package static var pitch: CGFloat { ChoiceRowMetrics.pitch }
 
     /// The row.
     package var body: some View {
         let enabled = environmentEnabled && placementAllowsChanges
         PrefsChoiceLine(
-            kind: .checkbox, title: title, help: help, isOn: isOn, titleColour: Self.titleColour(enabled: enabled), helpColour: Self.helpColour(enabled: enabled)
+            kind: .checkbox, title: title, help: help, isOn: isOn, titleColour: Self.titleColour(enabled: enabled),
+            helpColour: Self.helpColour(enabled: enabled), placement: placement
         ) { isOn.toggle() }
-        .padding(.leading, indent)
-        .disabled(!placementAllowsChanges)
-        .padding(.bottom, Self.rowGap)
     }
 }
 
