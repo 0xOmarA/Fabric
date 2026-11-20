@@ -137,9 +137,11 @@ struct StatusLineGalleryTests {
             #expect(row.barFillWidth == nil)
         }
         if let spinner = row.glyph as? WaitingSpinner {
+            #expect(variant == .waiting || variant == .progress)
             #expect(!spinner.isSpinning && spinner.isDisplayedWhenStopped)
         } else {
             #expect(variant != .waiting && variant != .progress)
+            #expect((row.glyph as? NSImageView)?.image != nil)
         }
     }
 

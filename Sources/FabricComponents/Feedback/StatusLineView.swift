@@ -453,4 +453,3 @@ package final class WaitingSpinner: NSProgressIndicator {
         isSpinning = false
     }
 }
-
