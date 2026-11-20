@@ -59,5 +59,31 @@
       "Sources/FabricUI/Timeline/TimelineRowView+Poll.swift": 1,
       "Sources/FabricUI/Timeline/TimelineRowView.swift": 2
     }
+  },
+  {
+    "name": "ActionButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/ActionButton.swift",
+      "Sources/FabricComponents/Controls/ContentButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift",
+      "Sources/FabricUI/Shell/KeyStopButton.swift"
+    ],
+    "call": "\\b(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,
+      "Sources/FabricUI/Design/Components/Feedback/NotificationsBannerView.swift": 1,
+      "Sources/FabricUI/Design/Components/Notices.swift": 4,
+      "Sources/FabricUI/Design/Components/Sheets.swift": 1,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 2,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 1,
+      "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
+      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
+      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
+      "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
+      "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
+      "Sources/FabricUI/Shell/SideCardController.swift": 1,
+      "Sources/FabricUI/Timeline/TimelineRowView.swift": 4
+    }
   }
 ]

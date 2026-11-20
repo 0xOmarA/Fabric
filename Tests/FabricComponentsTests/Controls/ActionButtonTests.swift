@@ -1,0 +1,126 @@
+import AppKit
+import FabricComponents
+import Foundation
+import Testing
+
+/// Knows the C67 geometry, the visible state ordering and the native action rules.
+@MainActor
+struct ActionButtonTests {
+    /// Which C67 size and label the button uses.
+    enum Placement: CaseIterable, Equatable, Sendable {
+        /// A 28 pt text action with Return.
+        case primary
+        /// A 28 pt destructive action which never takes Return automatically.
+        case destructive
+        /// A 22 pt action in an inline feedback line.
+        case inline
+        /// A 20 pt quiet close or more action.
+        case icon
+
+        /// The measured face expected from production.
+        @MainActor
+        var metrics: ContentButtonMetrics {
+            switch self {
+            case .primary, .destructive: ContentButtonMetrics(height: 28, radius: 6, padding: 12, outlineWidth: 0)
+            case .inline: ContentButtonMetrics(height: 22, radius: 5, padding: 8, outlineWidth: 1)
+            case .icon: ContentButtonMetrics(height: 20, radius: 6, padding: 0, outlineWidth: 0)
+            }
+        }
+
+        /// The pending action's native Return policy.
+        var purpose: ContentButtonPurpose {
+            switch self {
+            case .primary: .defaultAction
+            case .destructive: .destructive
+            case .inline, .icon: .ordinary
+            }
+        }
+    }
+
+    /// Raw colour assertions catch the hover and press precedence and a disabled face retaining either one.
+    @Test(arguments: ComponentGalleryAppearance.allCases, Placement.allCases)
+    func buttonKeepsItsIntrinsicSizeAndDropsInteractionWhileDisabled(appearance: ComponentGalleryAppearance, placement: Placement) throws {
+        // Arrange
+        let title = "Continue"
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let content = placement == .icon ? ContentButtonLabel.icon(nil, "Close") : .title(title, font)
+        let button = ContentButtonView(content, metrics: placement.metrics, purpose: placement.purpose) { _, state, enabled in
+            let fill: NSColor?
+            if !enabled {
+                fill = .black
+            } else {
+                switch state {
+                case .rest: fill = placement == .icon ? nil : .blue
+                case .hovered: fill = .magenta
+                case .pressed: fill = .red
+                }
+            }
+            return ContentButtonColours(fill: fill, ink: .white)
+        }
+        let size = button.intrinsicContentSize
+
+        // Act
+        let rest = try Self.fill(button, size: size, appearance: appearance)
+        button.setHovered(true)
+        let hover = try Self.fill(button, size: size, appearance: appearance)
+        button.highlight(true)
+        let pressed = try Self.fill(button, size: size, appearance: appearance)
+        button.isEnabled = false
+        let disabled = try Self.fill(button, size: size, appearance: appearance)
+        button.isEnabled = true
+        let resumed = try Self.fill(button, size: size, appearance: appearance)
+
+        // Assert
+        #expect(size.height == placement.metrics.height)
+        #expect(placement == .icon ? size.width == 20 : size.width > size.height)
+        #expect(button.keyEquivalent == (placement == .primary ? "\r" : ""))
+        #expect(placement == .icon ? button.cell?.accessibilityLabel() == "Close" && button.toolTip == "Close" : button.title == title)
+        #expect(rest == (placement == .icon ? [0, 0, 0, 0] : [0, 0, 255, 255]))
+        #expect(hover == [255, 0, 255, 255] && pressed == [255, 0, 0, 255])
+        #expect(disabled == [0, 0, 0, 255] && resumed == rest)
+    }
+
+    /// Local and shared reach do not depend on the position of the button in a sheet. A hidden or disabled button
+    /// cannot become a key stop.
+    @Test func reachAndKeyboardAdmissionFollowTheInstalledAction() {
+        // Arrange
+        let button = FirstResponderSample(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
+        button.reach = .local
+        button.keyboardNavigation = { true }
+
+        // Act
+        let local = button.acceptsFirstMouse(for: nil)
+        let focused = button.canBecomeKeyView
+        button.reach = .shared
+        let shared = button.acceptsFirstMouse(for: nil)
+        button.keyboardNavigation = { false }
+        let withoutNavigation = button.canBecomeKeyView
+        button.keyboardNavigation = { true }
+        button.isHidden = true
+        let hidden = button.canBecomeKeyView
+        button.isHidden = false
+        button.isEnabled = false
+
+        // Assert
+        #expect(local && !shared)
+        #expect(focused && !withoutNavigation && !hidden && !button.canBecomeKeyView)
+        #expect(!button.acceptsFirstMouse(for: nil))
+    }
+
+    /// A pixel well inside the plate and outside the title, in the gallery's RGBA space.
+    private static func fill(_ button: ContentButtonView, size: CGSize, appearance: ComponentGalleryAppearance) throws -> [UInt8] {
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let image = try #require(bitmap.cgImage)
+        let data = try #require(image.dataProvider?.data as Data?)
+        try #require(image.bitsPerPixel == 32 && image.bitsPerComponent == 8 && image.alphaInfo == .premultipliedLast)
+        let offset = image.bytesPerRow * (image.height / 2) + 8 * 4
+        try #require(offset + 4 <= data.count)
+        return Array(data[offset..<(offset + 4)])
+    }
+}
+
+/// Makes key-view admission independent of the physical machine's setting.
+private final class FirstResponderSample: ActionButtonView {
+    /// Lets the test control only the host's Keyboard Navigation reading.
+    override var acceptsFirstResponder: Bool { true }
+}

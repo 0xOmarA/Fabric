@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// Placement of button titles beside text.
 extension NSButton {
@@ -81,159 +82,95 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
     package var hasEdge: Bool {
         self == .outlined || self == .smallOutlined
     }
+
+    /// The measured width of the C67 outline.
+    package var edgeWidth: CGFloat {
+        hasEdge ? 1 : 0
+    }
+
+    /// The title's Return policy follows the kind of action.
+    var purpose: ContentButtonPurpose {
+        switch self {
+        case .green: .defaultAction
+        case .destructive: .destructive
+        case .outlined, .smallOutlined, .plain: .ordinary
+        }
+    }
 }
 
-/// A content button of C67: a borderless `NSButton` whose layer draws the style's fill, edge and radius in the
-/// current appearance, with `rowHover` while the pointer is over it and one step more while it is pressed (a filled
-/// button darkens a step on hover and two while pressed, `ContentButtonLook`), and the pointing hand where a click on
-/// it acts. Keyboard focus is the system's ring.
-///
-/// ```swift
-/// let retry = ContentButton(title: "Try Again", style: .smallOutlined)
-/// let send = ContentButton(title: "Send Request", style: .green)    // the sheet's default button
-/// ```
-package final class ContentButton: NSButton, PointerHoverable {
-    /// The hover: only where the pointer is over the view and a click there would reach it.
+/// Connects the C67 button to Fabric's pointer routing and appearance roles.
+package final class ContentButton: ContentButtonView, PointerHoverable {
+    /// The hover route follows the button's actual hit area.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// The pointing hand where a click on the button acts.
+    /// The pointing hand where the button acts.
     package let pointerHand = PointerHand()
-    /// Shows or drops the hover look as the pointer hover changed.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        self.isHovered = hovered
-    }
-    /// The style.
+    /// The button's measured style.
     package let style: ContentButtonStyle
-    /// The display options' contrast, which Fabric's own colours follow.
-    package var contrast: ContrastSetting = .standard {
-        didSet { applyLook() }
-    }
-    /// Whether the pointer is over the button.
-    package private(set) var isHovered = false {
-        didSet { applyLook() }
-    }
-    /// Whether the button is pressed: the cell's tracking highlights it while the mouse is down on it.
-    package private(set) var isPressed = false {
-        didSet { applyLook() }
-    }
-
-    /// The cell's tracking highlights or unhighlights the button: the pressed look follows.
-    override package func highlight(_ flag: Bool) {
-        super.highlight(flag)
-        isPressed = flag
-    }
-
-    /// Sends the button's action for VoiceOver and reports whether the target handled it.
-    override package func accessibilityPerformPress() -> Bool {
-        guard isEnabled else {
-            return false
-        }
-        return sendAction(action, to: target)
-    }
-
-    /// The state the button draws: pressed over hovered over rest.
-    package var lookState: ContentButtonState {
-        isPressed ? .pressed : isHovered ? .hovered : .rest
-    }
-    /// The role of the title or symbol: the style's, or `metaText` for a quiet symbol such as C37's close button.
+    /// The title or symbol's role.
     package let ink: ColourRole
-    /// The 1 pt `controlEdge`, drawn inside the bounds.
-    private let edge = InsideEdgeLayer()
-    /// The title's font: the style's, or the one the button was made with (a banner's Lato Bold action).
+    /// The font of a text button.
     package let titleFont: NSFont
+    /// The contrast used for Fabric's palette roles.
+    package var contrast: ContrastSetting = .standard {
+        didSet { setColours(Self.palette(style: style, ink: ink, contrast: contrast)) }
+    }
 
-    /// A text button of `style`, its title in `font` (the style's when nil).
-    package init(title: String, style: ContentButtonStyle, font: NSFont? = nil) {
+    /// A C67 text action. A green action takes Return and an irreversible action does not.
+    package convenience init(title: String, style: ContentButtonStyle, font: NSFont? = nil, reach: ActionButtonReach = .native) {
+        let titleFont = font ?? style.font
+        self.init(.title(title, titleFont), style: style, ink: style.ink, font: titleFont, reach: reach)
+    }
+
+    /// A C67 icon action whose label names both its button and its tooltip.
+    package convenience init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink, reach: ActionButtonReach = .native) {
+        self.init(.icon(FabricSymbol.image(symbol), label), style: .plain, ink: ink, font: ContentButtonStyle.plain.font, reach: reach)
+    }
+
+    /// A button with a measured face, explicit first-click reach and the common inside edge.
+    private init(_ content: ContentButtonLabel, style: ContentButtonStyle, ink: ColourRole, font: NSFont, reach: ActionButtonReach) {
         self.style = style
-        ink = style.ink
-        titleFont = font ?? style.font
-        super.init(frame: .zero)
-        self.title = title
-        configure()
-    }
-
-    /// A symbol-only plain button in `ink`, labelled for VoiceOver and the tooltip.
-    package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
-        style = .plain
         self.ink = ink
-        titleFont = ContentButtonStyle.plain.font
-        super.init(frame: .zero)
-        title = ""
-        image = FabricSymbol.image(symbol)
-        imagePosition = .imageOnly
-        setVoiceOverLabel(label)
-        toolTip = label
-        configure()
+        titleFont = font
+        let edge = InsideEdgeLayer()
+        let metrics = ContentButtonMetrics(
+            height: style.height, radius: style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
+            fixedWidth: style == .plain ? style.height : nil)
+        super.init(
+            content, metrics: metrics, purpose: style.purpose, reach: reach, edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            },
+            colours: Self.palette(style: style, ink: ink, contrast: .standard))
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
     }
 
-    /// Buttons are never decoded from archives.
+    /// Buttons are built in code only.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// The style's metrics and the hover area.
-    private func configure() {
-        isBordered = false
-        bezelStyle = .regularSquare
-        wantsLayer = true
-        layer?.addSublayer(edge)
-        font = titleFont
-        if style == .green {
-            keyEquivalent = "\r"
-        }
-        let size = intrinsicContentSize
-        setFrameSize(size)
-        pointerHover.install(on: self)
-        pointerHand.install(on: self)
-        applyLook()
-    }
-
-    /// The title's width plus the padding, at the style's height; a plain button is square.
-    override package var intrinsicContentSize: NSSize {
-        guard style != .plain else {
-            return NSSize(width: style.height, height: style.height)
-        }
-        return NSSize(width: (attributedTitle.size().width + 2 * style.padding).rounded(.up), height: style.height)
-    }
-
-    /// Places the edge along the new bounds.
-    override package func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        applyLook()
-    }
-
-    /// Re-resolves the colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyLook()
-    }
-
-    /// The appearance the button's own colours resolve in.
+    /// The appearance recorded by the existing button sidecar and caller tests.
     package var designAppearance: DesignAppearance {
         DesignAppearance(effectiveAppearance, contrast: contrast)
     }
 
-    /// Applies the fill, edge, radius and title colour.
-    private func applyLook() {
-        let appearance = designAppearance
-        layer?.cornerRadius = style.radius
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = ContentButtonLook.fill(of: style, in: lookState, appearance: appearance)?.cgColor
-        layer?.borderWidth = 0
-        edge.place(in: bounds, radius: style.radius, width: style.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
-        let ink = FabricColor.resolved(ink, in: appearance).color
-        contentTintColor = ink
-        attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: titleFont, .foregroundColor: ink, .paragraphStyle: Self.centred])
+    /// Feeds actual hit reach into the same state as AppKit's pressed appearance.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        setHovered(hovered)
     }
 
-    /// A centred paragraph.
-    private static let centred: NSParagraphStyle = centredParagraph()
-
-    /// Builds the centred paragraph.
-    private static func centredParagraph() -> NSParagraphStyle {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        return paragraph
+    /// Resolves C67's role colours at the component's current state.
+    private static func palette(
+        style: ContentButtonStyle, ink: ColourRole, contrast: ContrastSetting
+    ) -> @MainActor (NSAppearance, ContentButtonState, Bool) -> ContentButtonColours {
+        { native, state, _ in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            return ContentButtonColours(
+                fill: ContentButtonLook.fill(of: style, in: state, appearance: appearance),
+                ink: FabricColor.resolved(ink, in: appearance).color,
+                edge: FabricColor.resolved(.controlEdge, in: appearance).color)
+        }
     }
 }
 
@@ -262,15 +199,8 @@ nonisolated package enum ContentButtonLook {
     }
 }
 
-/// A content button's state as it draws.
-nonisolated package enum ContentButtonState: Sendable, Hashable, CaseIterable {
-    /// At rest.
-    case rest
-    /// The pointer is over it where a click reaches it.
-    case hovered
-    /// The mouse is down on it.
-    case pressed
-}
+/// The drawing state shared by AppKit and SwiftUI button hosts.
+package typealias ContentButtonState = FabricComponents.ContentButtonState
 
 /// A system push button tinted through `bezelColor` with a colour role (C38's full page: the one `primaryGreen` push
 /// button [D44]). The role is kept, so the bezel re-resolves when the appearance changes and the render sidecar can
