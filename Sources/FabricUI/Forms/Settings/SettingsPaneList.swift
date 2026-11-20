@@ -1,6 +1,5 @@
 package import AppKit
 package import FabricAccount
-internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import SwiftUI
@@ -953,8 +952,6 @@ final class SettingsPaneCell: SettingsRowCell {
         super.init(frame: .zero)
         self.symbol.imageScaling = .scaleNone
         badgeView.isHidden = badge == nil
-        // The Settings variants use a count or a dot, so the leading glyph stays out of the flat list.
-        badgeView.symbol.removeFromSuperview()
         addSubview(self.symbol)
         addSubview(badgeView)
     }
