@@ -175,13 +175,16 @@ open class CountBadgeView: NSView {
 
     /// The mark fits the measured text and symbol with their style's minimum width and padding.
     override public var fittingSize: NSSize {
-        let height = badgeStyle.height
         if badgeStyle.hidesDigits {
-            return NSSize(width: height, height: height)
+            return NSSize(width: badgeStyle.height, height: badgeStyle.height)
         }
-        let measured = badgeStyle.usesOpticalBaseline ? digitsLabel.intrinsicContentSize.width + 2 * badgeStyle.padding :
+        return NSSize(width: max(badgeStyle.minimumWidth, measuredWidth), height: badgeStyle.height)
+    }
+
+    /// The original line-field width in Settings or the measured ink width in the list and rail.
+    private var measuredWidth: CGFloat {
+        badgeStyle.usesOpticalBaseline ? digitsLabel.intrinsicContentSize.width + 2 * badgeStyle.padding :
             (contentWidth + 2 * badgeStyle.padding).rounded(.up)
-        return NSSize(width: max(badgeStyle.minimumWidth, measured), height: height)
     }
 
     /// The count text's width excluding the native field's line-fragment padding.
