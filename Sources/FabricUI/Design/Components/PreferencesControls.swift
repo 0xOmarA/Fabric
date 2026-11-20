@@ -121,130 +121,65 @@ struct PrefsChoiceLine: View {
     static let halfLeading: CGFloat = 2
 }
 
-/// Slack's select (C69, `preferences/003`'s "Everything"): 36 pt tall, radius 8, a 1 pt `controlEdge` on
-/// `cardBackground`, the chosen item in 15 pt `prefsBody` 12 pt in, a `chevron.down` 12 pt from the trailing edge;
-/// focused, Slack's focus look (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo). An `NSPopUpButton` underneath, so the
-/// menu, the keyboard and VoiceOver are AppKit's. The pointing hand shows over it (`PointerHand`).
-package final class PrefsSelectButton: NSPopUpButton {
+/// Binds the Settings select to its typography, contrast and cursor.
+package final class PrefsSelectButton: MenuPickerView {
     /// The pointing hand while the pointer is over the enabled select.
     package let pointerHand = PointerHand()
-    /// The select's height.
-    package static let height: CGFloat = 36
+    /// The measured C69 select height.
+    package static let height = SelectMetrics.height
     /// The select's least width.
     package static let minimumWidth: CGFloat = 240
-    /// The title's leading inset and the chevron's trailing inset.
-    package static let inset: CGFloat = 12
-    /// The radius.
-    package static let radius: CGFloat = 8
-    /// The chevron.
-    package static let chevron = SymbolUse(.chevronDown, 11, .semibold)
+    /// The trailing glyph.
+    private static let chevron = SymbolUse(.chevronDown, 11, .semibold)
     /// The display options' contrast.
     var contrast: ContrastSetting = .standard {
-        didSet { needsDisplay = true }
+        didSet {
+            setColours(attributes: Self.attributes(in: contrast), colours: Self.colours(in: contrast))
+        }
     }
 
-    /// A select.
+    /// Whether the native picker draws its focused face.
+    package var isFocused: Bool { showsFocus }
+
+    /// Requests the native focused face in the gallery or a host test.
+    package func showFocusLook(_ focused: Bool) {
+        setFocusDecoration(focused)
+    }
+
+    /// A native picker with the measured preferences face.
     package init() {
-        super.init(frame: .zero, pullsDown: false)
-        isBordered = false
-        focusRingType = .none
-        font = FabricFont.font(.prefsBody)
+        super.init(
+            glyph: FabricSymbol.image(Self.chevron), font: FabricFont.font(.prefsBody),
+            attributes: Self.attributes(in: .standard), colours: Self.colours(in: .standard))
         pointerHand.install(on: self)
     }
 
-    /// Not used.
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    /// Selects are never decoded from archives.
+    package required init?(coder: NSCoder) {
         nil
     }
 
-    /// The box is the select's alignment rectangle; the frame reaches `SlackFocus.halo` past it on every side for the
-    /// focus halo, which is drawn inside the bounds, where every capture of the view draws it.
-    override package var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets(top: SlackFocus.halo, left: SlackFocus.halo, bottom: SlackFocus.halo, right: SlackFocus.halo)
-    }
-
-    /// The widest item's title, the insets and the chevron.
-    override package var intrinsicContentSize: NSSize {
-        /// The title's attributes.
-        let attributes = Self.attributes(contrast: contrast)
-        /// The widest item's title.
-        let widest = itemTitles.map { NSAttributedString(string: $0, attributes: attributes).size().width }.max() ?? 0
-        return NSSize(width: (widest + 3 * Self.inset + Self.chevron.pointSize).rounded(.up), height: Self.height)
-    }
-
-    /// Whether the select draws the focus look: it has keyboard focus, or a render shows the look.
-    package private(set) var isFocused = false
-
-    /// Takes focus and draws the focus look.
-    override package func becomeFirstResponder() -> Bool {
-        let took = super.becomeFirstResponder()
-        isFocused = took
-        needsDisplay = true
-        return took
-    }
-
-    /// Gives focus up and drops the focus look.
-    override package func resignFirstResponder() -> Bool {
-        let gave = super.resignFirstResponder()
-        if gave {
-            isFocused = false
-        }
-        needsDisplay = true
-        return gave
-    }
-
-    /// Draws the select as focused without taking focus, so a render shows the look a person sees while it has focus.
-    package func showFocusLook(_ focused: Bool) {
-        isFocused = focused
-        needsDisplay = true
-    }
-
-
-
-    /// The box, the chosen title and the chevron, in place of the system's pop-up.
-    override package func draw(_ dirtyRect: NSRect) {
-        let focused = isFocused
-        let halo = SlackFocus.halo
-        let frame = bounds.insetBy(dx: halo, dy: halo)
-        if focused {
-            let ring = NSBezierPath(roundedRect: bounds, xRadius: Self.radius + halo, yRadius: Self.radius + halo)
-            ring.append(NSBezierPath(roundedRect: frame, xRadius: Self.radius, yRadius: Self.radius))
-            ring.windingRule = .evenOdd
-            FabricColor.color(.fixed(.link), contrast: contrast).withAlphaComponent(SlackFocus.haloOpacity).setFill()
-            ring.fill()
-        }
-        let box = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
-        FabricColor.color(.fixed(.cardBackground), contrast: contrast).setFill()
-        box.fill()
-        FabricColor.color(.fixed(focused ? .link : .controlEdge), contrast: contrast).setStroke()
-        box.lineWidth = 1
-        box.stroke()
-        let title = NSAttributedString(string: titleOfSelectedItem ?? "", attributes: Self.attributes(contrast: contrast, enabled: isEnabled))
-        let size = title.size()
-        let chevronSide = Self.chevron.pointSize
-        let room = frame.width - 3 * Self.inset - chevronSide
-        title.draw(
-            with: NSRect(x: frame.minX + Self.inset, y: frame.minY + (frame.height - size.height) / 2, width: max(0, room), height: size.height),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        if let glyph = FabricSymbol.image(Self.chevron) {
-            let tinted = NSImage(size: glyph.size, flipped: false) { rect in
-                glyph.draw(in: rect)
-                FabricColor.color(.fixed(.bodyText), contrast: self.contrast).set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            let origin = NSPoint(x: frame.maxX - Self.inset - glyph.size.width, y: frame.minY + (frame.height - glyph.size.height) / 2)
-            tinted.draw(in: NSRect(origin: origin, size: glyph.size), from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.5, respectFlipped: true, hints: nil)
+    /// The C69 title's type, with a disabled role for an unavailable select.
+    private static func attributes(in contrast: ContrastSetting) -> (NSAppearance, Bool) -> [NSAttributedString.Key: Any] {
+        { native, enabled in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            var attributes = FabricFont.attributes(.prefsBody)
+            attributes[.paragraphStyle] = nil
+            attributes[.foregroundColor] = FabricColor.resolved(enabled ? .bodyText : .disabledGlyph, in: appearance).color
+            return attributes
         }
     }
 
-    /// The title's attributes: `prefsBody` in `bodyText`, one line.
-    static func attributes(contrast: ContrastSetting, enabled: Bool = true) -> [NSAttributedString.Key: Any] {
-        var attributes = FabricFont.attributes(.prefsBody)
-        attributes[.paragraphStyle] = nil
-        attributes[.foregroundColor] = FabricColor.color(.fixed(enabled ? .bodyText : .disabledGlyph), contrast: contrast)
-        return attributes
+    /// Resolves the settings fill, edge, glyph and halo at their current focus.
+    private static func colours(in contrast: ContrastSetting) -> (NSAppearance, Bool) -> SelectColours {
+        { native, focused in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            let link = FabricColor.resolved(.link, in: appearance).color
+            return SelectColours(
+                fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                edge: focused ? link : FabricColor.resolved(.controlEdge, in: appearance).color,
+                ink: FabricColor.resolved(.bodyText, in: appearance).color, halo: link.withAlphaComponent(SlackFocus.haloOpacity))
+        }
     }
 }
 
@@ -956,7 +891,7 @@ struct PrefsStatefulButton<Content: View>: View {
 extension ContentButtonState {
     /// The state a Settings button draws: pressed over hovered over rest.
     static func of(pressed: Bool, hovered: Bool) -> ContentButtonState {
-        pressed ? .pressed : hovered ? .hovered : .rest
+        ContentButtonState(ButtonFaceState(interaction: InteractionState(isHovered: hovered, isPressed: pressed)))
     }
 }
 

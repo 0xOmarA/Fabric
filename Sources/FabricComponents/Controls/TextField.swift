@@ -161,7 +161,7 @@ package struct TextFieldChrome: ViewModifier {
     package func body(content: Content) -> some View {
         let radius = TextFieldChromeVariant.radius
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
-        let activeFocus = focused && isEnabled
+        let activeFocus = InteractionState(isEnabled: isEnabled, isFocused: focused).drawsFocus
         let line = variant == .line
         content
             .padding(.horizontal, TextFieldChromeVariant.inset)

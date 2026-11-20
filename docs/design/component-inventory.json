@@ -1,5 +1,21 @@
 [
   {
+    "name": "Select",
+    "owners": [
+      "Sources/FabricComponents/Controls/Select.swift",
+      "Sources/FabricComponents/Controls/CommandMenu.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:CommandMenu|CommandSelectView|DetailsSelectBox|MenuPickerView|PrefsSelectButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CommandSelectView|\\w*MenuPickerView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1
+    }
+  },
+  {
     "name": "PersonPicture",
     "owners": [
       "Sources/FabricComponents/Pictures/DefaultAvatar.swift",
@@ -72,6 +88,44 @@
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
       "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
       "Sources/FabricUI/Shell/RailView.swift": 2
+    }
+  },
+  {
+    "name": "ActionButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/ActionButton.swift",
+      "Sources/FabricComponents/Controls/ContentButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift",
+      "Sources/FabricUI/Shell/KeyStopButton.swift"
+    ],
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,
+      "Sources/FabricUI/Design/Components/Feedback/NotificationsBannerView.swift": 1,
+      "Sources/FabricUI/Design/Components/Notices.swift": 4,
+      "Sources/FabricUI/Design/Components/Sheets.swift": 1,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 2,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 1,
+      "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
+      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
+      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
+      "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
+      "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
+      "Sources/FabricUI/Shell/SideCardController.swift": 1,
+      "Sources/FabricUI/Timeline/TimelineRowView.swift": 4
+    }
+  },
+  {
+    "name": "InteractionTreatment",
+    "owners": [
+      "Sources/FabricComponents/Controls/InteractionTreatment.swift"
+    ],
+    "call": "\\bInteractionTreatmentLayer\\s*(?:\\(|\\.\\s*placeFace\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]",
+    "callers": {
+      "Sources/FabricComponents/Controls/ContentButton.swift": 1,
+      "Sources/FabricComponents/Controls/Select.swift": 1
     }
   },
   {
