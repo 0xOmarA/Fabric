@@ -260,6 +260,7 @@ package enum SuiteRows {
         let clipFrame = row.enclosingScrollView.map { $0.contentView.convert($0.contentView.bounds, to: nil) }
         /// Whether its list shows it now.
         let shown = clipFrame?.intersects(frame) ?? true
+        /// The row's geometry and presentation, with its Matrix identities when present.
         var read: [String: Any] = [
             "view": state.view, "configurations": state.configurations, "label": state.label, "kind": state.kind, "text": state.textDrawn,
             "frame": [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }, "shown": shown,
