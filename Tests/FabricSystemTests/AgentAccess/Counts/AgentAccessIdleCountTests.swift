@@ -32,7 +32,15 @@ struct AgentAccessIdleCountTests {
         // Assert
         #expect(with.sleepers == without.sleepers)
         #expect(with.requests == without.requests)
-        #expect(IdleAgentReading.changes(from: without.census, to: with.census) == IdleAgentRun.listenerCensus)
+        #expect(
+            IdleAgentReading.changes(from: without.census, to: with.census) == IdleAgentRun.listenerCensus,
+            """
+            SQL only with access: \(with.statements.subtracting(without.statements).sorted())
+            SQL only without access: \(without.statements.subtracting(with.statements).sorted())
+            Idle SQL only with access: \(with.idleStatements.subtracting(without.idleStatements).sorted())
+            Idle SQL only without access: \(without.idleStatements.subtracting(with.idleStatements).sorted())
+            Census difference before the measured idle stretch: \(IdleAgentReading.changes(from: without.warmedCensus, to: with.warmedCensus))
+            """)
         #expect(with.rows == without.rows)
     }
 
@@ -106,6 +114,8 @@ struct IdleAgentRun: Sendable {
                 try await rig.time.settle()
             }
             let agent = try await rig.launch(.agent, access.arguments, through: { requests.transport(over: $0) })
+            let runs = agent.member.environment.runtime.resources.tally(CensusName("sqlite.runs"))
+            runs.start()
             if case .owned = account {
                 let signedIn = try await rig.signIn("alice", through: agent)
                 _ = try await agent.waitForOwning(signedIn.key)
@@ -114,7 +124,10 @@ struct IdleAgentRun: Sendable {
             try await rig.time.settle()
             try await rig.time.advance(by: Self.idle)
             let mark = requests.sent(by: agent.name).count
+            let warmedCensus = MemberResidue.census(of: agent)
+            let warmedStatements = runs.reading
             try await rig.time.advance(by: Self.idle)
+            let idleStatements = runs.reading.filter { warmedStatements[$0.key] != $0.value }
             let rows: [String: Int]
             if let owned {
                 rows = try await MemberResidue.read(agent, account: owned, rig: rig).rows
@@ -122,9 +135,11 @@ struct IdleAgentRun: Sendable {
                 rows = [:]
             }
             let plan = try await agent.command("probe", ["probe": "servingPlan"]).decode(String.self, at: "plan")
+            let census = MemberResidue.census(of: agent)
             return IdleAgentReading(
                 sleepers: MemberResidue.sleepers(of: agent.time).sorted(), requests: IdleSchedule.tally(requests.sent(by: agent.name).dropFirst(mark)),
-                census: MemberResidue.census(of: agent), rows: rows, plan: plan)
+                census: census, rows: rows, plan: plan, statements: Set(runs.stop().keys),
+                idleStatements: Set(idleStatements.keys), warmedCensus: warmedCensus)
         }
     }
 }
@@ -169,6 +184,13 @@ struct IdleAgentReading: Sendable {
     let rows: [String: Int]
     /// The serving plan the agent reported last (`servingPlan`'s `plan`).
     let plan: String
+    /// The SQL texts the agent's connections ran from its launch to the reading (the census's `sqlite.runs`), so a
+    /// census that differs names the statements one run ran and the other did not.
+    var statements: Set<String> = []
+    /// SQL run during the measured idle stretch, before the test reads the store.
+    var idleStatements: Set<String> = []
+    /// The resource census after warm-up, immediately before the measured idle stretch.
+    var warmedCensus: [String: Int] = [:]
 
     /// The measures whose counts differ from `before` to `after`, each as its change.
     static func changes(from before: [String: Int], to after: [String: Int]) -> [String: Int] {
