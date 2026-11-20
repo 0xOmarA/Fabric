@@ -104,7 +104,7 @@ struct EphemeralCapabilityTests {
                 .map { "\($0.index): \(String(decoding: $0.body, as: UTF8.self))" }
             let exchanges = try await scenario.proxy.log().filter { $0.path.hasSuffix("/sync") || $0.path.contains("/presence/") }
                 .map { entry in
-                    let phase = entry.index < mark ? "before submit" : "after submit"
+                    let phase = entry.index < mark ? "before command mark" : "from command mark"
                     let status = entry.status.map(String.init) ?? "none"
                     let choice = entry.query["set_presence"] ?? ""
                     return "\(entry.index) \(phase): \(entry.method) \(choice), \(entry.progress), HTTP \(status), start \(entry.wallStarted ?? 0), duration \(entry.wallSeconds ?? 0)"
