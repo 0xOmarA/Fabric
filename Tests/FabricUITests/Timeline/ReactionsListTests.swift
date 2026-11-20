@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricStrings
 import FabricSync
@@ -191,7 +192,8 @@ struct ReactionsListTests {
 
         // Assert
         #expect(views.count == 2)
-        #expect(views.allSatisfy { $0.isAccessibilityElement() && $0.accessibilityLabel() == $0.row.spoken })
+        #expect(views.allSatisfy { $0.isAccessibilityElement() })
+        #expect(views.compactMap { $0.accessibilityLabel() } == list.rows.map(\.spoken))
         #expect(views.allSatisfy { $0.subviews.allSatisfy { !$0.isAccessibilityElement() } })
         #expect(views.last?.accessibilityLabel()?.hasPrefix(L10n.actionsReactorYou()) == true)
     }
@@ -225,9 +227,9 @@ struct ReactionsListTests {
     }
 
     /// Every row view under `view`.
-    static func rowViews(in view: NSView) -> [ReactionsListRowView] {
-        view.subviews.flatMap { subview -> [ReactionsListRowView] in
-            if let row = subview as? ReactionsListRowView {
+    static func rowViews(in view: NSView) -> [CompactListRowView] {
+        view.subviews.flatMap { subview -> [CompactListRowView] in
+            if let row = subview as? CompactListRowView {
                 return [row]
             }
             return rowViews(in: subview)
