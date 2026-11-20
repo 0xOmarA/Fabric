@@ -86,6 +86,40 @@ struct ActivityCardGalleryTests {
         #expect(try Self.red(image, at: CGPoint(x: 0, y: 38)) == 70)
     }
 
+    /// The full Mentions view uses the kit's measured picture slot and focused card in every appearance.
+    @Test(arguments: ActivityCardGalleryTests.widths, ComponentGalleryAppearance.allCases)
+    func mountedMentionPaintsItsPictureAndKeyboardEdge(width: CGFloat, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let event = try EventId("$mounted:example.org")
+        let user = try UserId("@tern:example.org")
+        let portrait = PersonPictureView(size: .avatar(28))
+        let font = NSFont.systemFont(ofSize: 13)
+        let style = ActivityMentionCard.Style(
+            contextFont: font, senderFont: font, excerptFont: font,
+            contextInk: .black, senderInk: .black, excerptInk: .black, palette: Self.palette(appearance))
+        let card = ActivityMentionCard(style: style, portrait: portrait) { portrait.show($0) }
+        let photoBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 20, height: 20), appearance: .light) { _ in
+            ActivityCardField(fill: Self.colour(240))
+        })
+        let photo = try #require(photoBitmap.cgImage)
+        let content = ActivityMentionCard.Content(
+            event: event, address: nil, context: "Landing · 09:00", sender: "Tern",
+            excerpt: "A message for the new tide.", picture: .photo(user, photo))
+
+        // Act
+        card.show(content) { true }
+        card.showSelection(true, emphasized: true)
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 99), appearance: appearance) { _ in card })
+        let image = try #require(bitmap.cgImage)
+
+        // Assert
+        #expect(portrait.frame == CGRect(x: 20, y: 34, width: 28, height: 28))
+        #expect(try Self.red(image, at: CGPoint(x: 34, y: 51)) == 240)
+        #expect(try Self.red(image, at: CGPoint(x: 9.5, y: 48)) == 220)
+        #expect(card.spokenLabel == "Tern, Landing · 09:00, A message for the new tide.")
+        #expect(!portrait.isAccessibilityElement())
+    }
+
     /// A stale delivery for the same address cannot change the newly reused event or its accessible open action.
     @Test func reusedMentionCardKeepsTheCurrentEventAndPortrait() throws {
         // Arrange

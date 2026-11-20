@@ -1,9 +1,7 @@
-package import AppKit
+internal import AppKit
 
-/// The shipped sidebar row metrics in DESIGN.md §3.4.4, §3.5.5, §3.5.6 and C34.
-nonisolated package enum SidebarRowMetrics {
-    /// Decode at twice the portrait's point size to keep photos sharp.
-    static let avatarScale: CGFloat = 2
+/// The shipped sidebar row metrics in DESIGN.md §3.4.4, §3.5.5 and C34.
+nonisolated enum SidebarRowMetrics {
     /// The mute glyph is a point smaller than the trailing glyphs.
     static let mutedGlyphReduction: CGFloat = 1
     /// The full-width divider between DM previews.
