@@ -1,7 +1,7 @@
 package import AppKit
 
 /// Draws a transcript row's short texts and marks (ES 1.8.5; DESIGN C40, C45, C46, C48): the name row, a system row's
-/// sentence, the date divider's hairline and pill, the New line, reaction pills, the replies bar and the status line,
+/// sentence, the New line, reaction pills, the replies bar and the status line,
 /// each at the position the row computed, text truncated at the tail.
 ///
 /// It is a plain drawing view: no text fields, no Auto Layout, and no accessibility element of its own, because the
@@ -310,9 +310,6 @@ nonisolated package struct RowMark: Equatable {
         case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
         /// One of Slack's glyphs `width` wide in `colour`, centred in the frame: a call row's outlined headphones.
         case slackGlyph(SlackGlyph, width: CGFloat, colour: ColourRole)
-        /// A rounded rectangle like `rounded`, over a soft shadow 1 pt below it (Slack's date pill: 0 1 3 at 8 percent; the
-        /// card shadow's tight layer draws it).
-        case raised(radius: CGFloat, fill: ColourRole, edge: ColourRole?)
         /// A ring inside the frame, its stroke `width` wide in `colour` (an away presence mark, C29).
         case ring(width: CGFloat, colour: ColourRole)
     }
@@ -328,12 +325,9 @@ nonisolated package struct RowMark: Equatable {
         self.shape = shape
     }
 
-    /// What the mark can touch when drawn: its frame grown by the edge's half width, or by its shadow.
+    /// What the mark can touch when drawn, including its edge.
     var bounds: NSRect {
-        if case .raised = shape {
-            return frame.insetBy(dx: -4, dy: -4).offsetBy(dx: 0, dy: 1)
-        }
-        return frame.insetBy(dx: -1, dy: -1)
+        frame.insetBy(dx: -1, dy: -1)
     }
 
     /// Draws the mark in the current context.
@@ -345,24 +339,6 @@ nonisolated package struct RowMark: Equatable {
                 FabricColor.color(fill).setFill()
                 NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
             }
-            if let edge {
-                FabricColor.color(edge).setStroke()
-                let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))
-                path.lineWidth = 1
-                path.stroke()
-            }
-        case .raised(let radius, let fill, let edge):
-            let shape = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
-            // The card shadow's tight layer (0 1 2), the nearest token to Slack's pill shadow; none under Increase Contrast.
-            if let context = NSGraphicsContext.current?.cgContext, let shadow = CardShadow.shadows(in: DesignAppearance(NSAppearance.currentDrawing())).first {
-                context.saveGState()
-                context.setShadow(offset: CGSize(width: 0, height: -shadow.offsetY), blur: shadow.blur, color: shadow.colour.color.cgColor)
-                FabricColor.color(fill).setFill()
-                shape.fill()
-                context.restoreGState()
-            }
-            FabricColor.color(fill).setFill()
-            shape.fill()
             if let edge {
                 FabricColor.color(edge).setStroke()
                 let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))
