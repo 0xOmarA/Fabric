@@ -10,7 +10,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct SeamYardstickTests {
     /// Today's engine through the seam answers every question of the book, under each sort, with the same messages, in
-    /// the same order and with the same marks as `TodaysSearch` over the same corpus.
+    /// the same order and with the same marks as `TodaysSearch` over the same corpus. Both must find the planted
+    /// answer to search, so parity alone cannot pass when both readers return nothing.
     @Test func todaysEngineThroughTheSeamAnswersAsTodaysSearch() async throws {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
@@ -32,6 +33,9 @@ struct SeamYardstickTests {
                 || seam.firstPageCoverage != today.firstPageCoverage
         }
         #expect(differing.isEmpty, "questions answered differently through the seam: \(differing.prefix(10))")
-        #expect(!direct.answers.isEmpty)
+        let anchor = try #require(corpus.queries.first { $0.id == "q001" && $0.text == "search" })
+        let expected = try #require(anchor.grades.first { $0.value == .answer }?.key)
+        #expect(throughSeam.answers(to: anchor).relevant.contains { $0.message == expected })
+        #expect(direct.answers(to: anchor).relevant.contains { $0.message == expected })
     }
 }
