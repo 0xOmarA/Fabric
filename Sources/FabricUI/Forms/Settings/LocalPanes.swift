@@ -6,6 +6,7 @@ internal import AppKit
 internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
+internal import FabricComponents
 
 /// The sentences of the app-wide panes (3.24.7, 3.24.9, 3.24.10, 3.24.12). Messages & Media's come from
 /// `Localization/en.strings` in the user's language (ES 1.8.13).
@@ -324,11 +325,7 @@ struct ExampleMessage: View {
     /// The row.
     var body: some View {
         HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
-            Image(
-                nsImage: ((try? UserId(Self.ava)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: Self.avatar)
-            )
-            .resizable().frame(width: Self.avatar, height: Self.avatar)
-            .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)
+            PersonPictureHost((try? UserId(Self.ava)).map { .generated($0) } ?? .unknown, size: .avatar(Self.avatar))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     text("Ava Chen", role: .senderName)

@@ -1,0 +1,48 @@
+# Component catalogue
+
+The kit lives in `Sources/FabricComponents`. Its tests run without the app, account runtime, or the screen composition targets. `Sources/FabricUI/Design` holds the existing design tables and components until each family migrates. DESIGN.md remains the reference for measurements and states.
+
+## Using the kit
+
+Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
+
+AppKit callers attach the kit view directly and update it with new inputs as cells are reused. SwiftUI callers embed the same view through its representable with the same sizing rule. Give a component the name of the thing a person sees or uses. Give its role variants semantic names and cite their DESIGN.md C/SM measurements. Avoid caller overrides for appearance or internal spacing. Keep platform-owned fields and menus on their native editing and navigation paths.
+
+Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
+
+## Person picture
+
+| Contract | Implementation |
+| --- | --- |
+| Identity and source | `PersonPicture` binds a typed `UserId` and an optional address and room to a source from the displayed account. It can ask that source for a room-local address. The repository adapters own transport, decoding, account cache, and crop versus full-profile thumbnail policy. |
+| States | Unknown identity uses the neutral tile where the placement supplies one. A known person gets the C28 vector fallback keyed by user ID. Loading and failure retain a kept image for the same address when available. Delivery keeps the identity and replaces the visible pixels. Rebinding, detaching a view, or closing a native menu ends the old demand. |
+| Sizes | `PersonPictureSize.avatar` reads the C28 radius table and accepts a point size from the placement's measured token. `PersonPictureSize.profile` fits the available width with the SM61 cap, margin, and radius. The view reports the same geometry to both host frameworks. |
+| Accessibility | `PersonPictureAccessibility.decorative` delegates naming to adjacent text or an enclosing control. `.labelled` supplies the image role and name for a standalone portrait. Activation and keyboard stay with the enclosing row, menu, or edit button. |
+| AppKit and SwiftUI | AppKit embeds `PersonPictureView` or an `AvatarView` when the placement also supports room tiles or marks. SwiftUI uses `PersonPictureHost`. Menus that need an image use `PersonPictureState.menuImage`. |
+| Virtualized callers | Transcript, thread, Mentions, search badges, headers and details can retain one observation per visible address and pixel size. They project the prepared pixels into the same picture tile. Identity, binding, generation checks and cancellation use the kit. |
+| Callers | `component-inventory.json` records construction and binding calls by source file. The inventory test compares current call counts with the table. `GeneratedPictureInventoryTests` also checks room/person face selection and direct uses of the fallback renderer. |
+
+Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
+
+## Family catalogue and ownership
+
+These are the contracts for subsequent landings. A row or shell owns its arrangement of child components, and the owner of the caller file makes the integration edit. Each landing moves the whole migrated contract, its current and legacy callers, and the applicable views and tests. Delete each displaced implementation with its last caller.
+
+| Owner | Contracts and starting points | First complete change |
+| --- | --- | --- |
+| Rows and lists | Navigation row, DM preview row, activity row, passive people row, choice/result row, and virtualized list spacing. Start with `RoomList/RoomListRowView.swift`, `Window/MentionsListViewController.swift`, `Details/DetailsMembersView.swift`. Preserve current density and scroller gutters. | Home, DM and Mentions on their measured geometry. |
+| Controls and marks | Icon and text button, link, choice/switch, select, field, command model, tab/segment strip, count, unread and status marks. Start with `Design/Components/Buttons.swift`, `Marks.swift`, `FieldView.swift`, `PreferencesControls.swift`, `PreferencesControlRows.swift`. Controls owns these files even where Forms consumes them. | Prepare the measured choice mark in Preferences and Details. Notification marks require the Forms call and painter deletion in `SettingsPaneList.swift` in the same landing. |
+| Feedback | Account reminder and status, feedback line, empty/failed/blocked content, skeleton, spinner and progress. Start with `Design/Components/ContentStates.swift`, `Notices.swift`, `SlackSpinner.swift`, `Forms/Banners/`, and `Window/Health/`. Keep copy, fitting and action availability consistent within each measured placement. | Account reminder. Keep account priority and persistence with WindowHealth. |
+| Sheets, forms and Settings | Sheet and popover host, fitted body, footer, section, form row, Settings navigation and menu presenters. Start with `Forms/Rooms/FormKit.swift`, `Forms/FormHosting.swift`, `Design/Components/PreferencesRows.swift`, `Sheets.swift`, `CardPopover.swift`, `MenuCard.swift`. Forms owns edits in `FormKit.swift`. | AppKit content fitting, including in-place changes to Prompt and Add People. |
+| Message anatomy and transcript overlays | Message and editor text, header, reply context/summary, reaction, date pill, unread line and bar, viewport menu and jump controls, media/file tile and link preview. Start with `Timeline/`, `Threads/`, `Composer/`, `Media/`, and `Window/Inspector/`. Use one measured layout for the row and preserve viewport anchors through changes. | Inline and sticky date pill. |
+| Search and shell | Search field and suggestion panel, result navigation and cards, toolbar band, rail and shell card. Start with `Search/`, `Shell/`, `Window/InterfaceParts.swift` and search routing. Keep results, selection, capability checks and editor state on the shipped path when deleting earlier generations. | Move every suggestion caller onto the ordered panel. |
+
+Kit and gallery tests for the six families use `Rows`, `Controls`, `Feedback`, `Forms`, `Messages` and `SearchShell` under their respective targets. Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, SearchShell owns its frame and route, and Feedback owns its footer contract. Messages owns reply summary and attachment contracts, and SearchShell edits the search card that consumes them. Settings row files remain with Forms and use the row and mark APIs.
+
+## Gallery, lint and inventory
+
+- Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
+- Give each test the name of the mistake it catches. Assert measured geometry or representative pixels independently of the renderer, and assert state transitions, actions and AX where applicable. The picture tests exercise a retained photo during loading and failure, measured role bounds, accessibility reuse, and a late callback after an account change.
+- L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
+- L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory also counts calls, reports file additions and removals, and requires the declared owners. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
+- Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Run the existing UI and design composition suites for a migration. Keep first-click, generated-picture and render-matrix checks current.

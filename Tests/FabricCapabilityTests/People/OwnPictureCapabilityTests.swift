@@ -1,5 +1,7 @@
 import AppKit
 import FabricAppRole
+import enum FabricComponents.DefaultAvatarPalette
+import enum FabricComponents.DefaultAvatarRenderer
 import FabricCore
 import FabricTestHarness
 import FabricTestScratchTesting

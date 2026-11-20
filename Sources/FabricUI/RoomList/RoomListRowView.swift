@@ -48,6 +48,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The item shown.
     package private(set) var item: RoomListItem?
+    /// The account through which the old row's picture was requested.
+    private weak var photoSource: (any RoomAvatarImages)?
     /// How many times the row was configured: a row whose conversation did not change keeps its count across an update
     /// (tests read it).
     package private(set) var configurationCount = 0
@@ -74,8 +76,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     }
     /// Whether accessibility focus sits on the row.
     private var accessibilityFocus = RowFocus.unfocused
-    /// The avatar image the row subscribed to, released when the row shows another room or is reused.
-    private var avatarImage = RowAvatarSubscription.none
     /// Shows or drops the hover look; the room list's one tracker decides which row has it (`HoverTracker`).
     package func showHover(_ hovered: Bool) {
         guard hovered != self.hovered else {
@@ -127,8 +127,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     }
 
     /// The pixels per point avatars are decoded for: a 2× display's, so they stay sharp on every Mac display (the server's
-    /// `crop96` covers both densities).
-    private static let avatarScale: CGFloat = 2
 
     /// The reuse identifier of room rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.row")
@@ -277,6 +275,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     ) {
         configurationCount &+= 1
         let previous = self.item
+        let sourceChanged = photoSource !== avatars
+        photoSource = avatars
         self.item = item
         self.locale = locale
         self.listSize = listSize
@@ -308,7 +308,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         avatar.mark = leading == .serverNotices ? .badge(.seal) : .none
         showPresence(presence)
-        if sideChanged || glyphMade || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
+        if sourceChanged || sideChanged || glyphMade || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
             || previous?.directPeer != item.directPeer || previous?.groupLead != item.groupLead || previous?.personAvatar != item.personAvatar
             || previous?.face != item.face
         {
@@ -319,25 +319,16 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             // neutral tile while the person is not known yet; a group its first member's (`ConversationFaces`). A room,
             // and a group with its own photo until the photo arrives, shows the room's monogram (C28 rules 3 and 4).
             let monogram = AvatarContent.roomMonogram(roomID: item.id.rawValue, name: title)
-            switch item.face {
-            case .person(let user) where leading != .groupPhoto: avatar.show(.defaultAvatar(userID: user))
-            case .group(let lead, _) where leading != .groupPhoto: avatar.show(.defaultAvatar(userID: lead))
-            case .personNotKnown where leading != .groupPhoto: avatar.show(.personNotKnown)
-            case .person, .group, .personNotKnown, .room: avatar.show(monogram)
+            let fallback: AvatarContent = switch item.face {
+            case .person(let user) where leading != .groupPhoto: .defaultAvatar(userID: user)
+            case .group(let lead, _) where leading != .groupPhoto: .defaultAvatar(userID: lead)
+            case .personNotKnown where leading != .groupPhoto: .personNotKnown
+            case .person, .group, .personNotKnown, .room: monogram
             }
-            countTile?.avatar.show(item.groupLead.map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
-            if let photo = photo(of: item) {
-                let target = photo.inGroupGlyph ? countTile?.avatar : avatar
-                let pixels = Int(((target?.side ?? avatar.side) * Self.avatarScale).rounded())
-                let shown = item.id
-                let token = avatars.subscribe(photo.uri, pixels: pixels) { [weak self, weak target] image in
-                    guard let self, self.item?.id == shown else {
-                        return
-                    }
-                    target?.show(.photo(image))
-                }
-                avatarImage = .subscribed(token, AvatarSourceReference(source: avatars))
-            }
+            let photo = photo(of: item)
+            avatar.show(fallback, photo: photo?.inGroupGlyph == false ? photo?.uri : nil, from: avatars)
+            let lead = item.groupLead.map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown
+            countTile?.avatar.show(lead, photo: photo?.inGroupGlyph == true ? photo?.uri : nil, from: avatars)
         }
         restyle()
     }
@@ -439,13 +430,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.frame
     }
 
-    /// Gives the avatar subscription back, to its source while that source is alive: a source that went has cancelled
-    /// its reads and given its subscriptions back itself.
+    /// Releases demand for both possible leading picture placements when the row is reused.
     private func releaseAvatar() {
-        if case .subscribed(let token, let reference) = avatarImage {
-            reference.source?.release(token)
-        }
-        avatarImage = .none
+        avatar.releasePhoto()
+        countTile?.avatar.releasePhoto()
     }
 
     /// The selection changed: the name's weight and every colour follow.
@@ -1074,22 +1062,6 @@ nonisolated enum PreviewLines {
         let second = String(flat[index...]).trimmingCharacters(in: .whitespaces)
         return (first, second.isEmpty ? nil : second)
     }
-}
-
-/// The avatar subscription of a row.
-enum RowAvatarSubscription {
-    /// None.
-    case none
-    /// Subscribed with this token to the referenced source.
-    case subscribed(MediaInterestToken, AvatarSourceReference)
-}
-
-/// A row's reference to the avatar source it subscribed to: weak, because the source belongs to the account's session
-/// and a row view can outlive it (AppKit may keep a table that had keyboard focus after its window went). A strong
-/// reference would keep the source alive, and with it every read it runs (C77, CR-W13-170).
-struct AvatarSourceReference {
-    /// The source while its owner holds it.
-    weak var source: (any RoomAvatarImages)?
 }
 
 /// How tall room rows are (ES 1.8.4; DESIGN.md 3.4.4).

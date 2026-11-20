@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 
@@ -26,8 +27,8 @@ package final class TimelinePeoplePhotos {
     package let source: any RoomAvatarImages
     /// The pictures decoded so far.
     package private(set) var images: [PersonPhoto: CGImage] = [:]
-    /// The subscriptions, by picture.
-    private var tokens: [PersonPhoto: MediaInterestToken] = [:]
+    /// The component observations, by picture. The viewport owns which pictures are wanted.
+    private var pictures: [PersonPhoto: PersonPicture] = [:]
     /// The pictures an open menu wants beside the rows' (the Seen by list's people).
     private var menuWants: Set<PersonPhoto> = []
     /// The pictures the Seen by sheet showing wants: those of every row it holds.
@@ -44,7 +45,7 @@ package final class TimelinePeoplePhotos {
 
     /// The pictures subscribed now (tests and diagnostics).
     package var subscribed: Set<PersonPhoto> {
-        Set(tokens.keys)
+        Set(pictures.keys)
     }
 
     /// What an avatar of `user` shows: their picture `uri` decoded at `pixels` once it arrived, else the default avatar.
@@ -91,21 +92,21 @@ package final class TimelinePeoplePhotos {
     /// Subscribes what is wanted and not held, and releases what is held and not wanted.
     private func update() {
         let wanted = rowWants.union(menuWants).union(sheetWants)
-        for photo in Set(tokens.keys).subtracting(wanted) {
-            if let token = tokens.removeValue(forKey: photo) {
-                source.release(token)
-            }
+        for photo in Set(pictures.keys).subtracting(wanted) {
+            pictures.removeValue(forKey: photo)?.cancel()
             images[photo] = nil
         }
-        for photo in wanted where tokens[photo] == nil {
-            images[photo] = source.keptPhoto(photo.uri)
-            tokens[photo] = source.subscribe(photo.uri, pixels: photo.pixels) { [weak self] image in
-                guard let self, self.tokens[photo] != nil else {
-                    return
+        for photo in wanted where pictures[photo] == nil {
+            let picture = PersonPicture()
+            pictures[photo] = picture
+            picture.changed = { [weak self] state in
+                guard let self, let image = state.pixels else { return }
+                images[photo] = image
+                if case .photo = state {
+                    onPhoto(photo)
                 }
-                self.images[photo] = image
-                self.onPhoto(photo)
             }
+            picture.observe(photo.uri, pixels: photo.pixels, from: source)
         }
     }
 
