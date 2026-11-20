@@ -30,11 +30,15 @@ RETURN = 3.0
 MARK = "before the stretch"
 
 
-def judge(ticks: List[Dict[str, Any]], mine: str, theirs: str) -> Tuple[List[str], str]:
+def judge(ticks: List[Dict[str, Any]], mine: str, theirs: str, room: str, other_room: str) -> Tuple[List[str], str]:
     """(a) and (b) over the recorded `ticks`: rows whose label holds `mine` are this conversation's, `theirs` the other's.
     Returns the problems and a one-line account."""
-    counts = [(tick.get("tick"), sum(mine in str(r.get("label")) for r in tick.get("rows", [])),
-               sum(theirs in str(r.get("label")) for r in tick.get("rows", []))) for tick in ticks]
+    def count(tick: Dict[str, Any], room: str, words: str) -> int:
+        """Count matching events drawn in the intended conversation."""
+        return sum(bool(r.get("event")) and r.get("shown", True) and words in str(r.get("label"))
+                   for r in b30.transcript_rows(tick.get("rows", []), room))
+
+    counts = [(tick.get("tick"), count(tick, room, mine), count(tick, other_room, theirs)) for tick in ticks]
     left = next((i for i, (_, _, other) in enumerate(counts) if other == 0), None)
     if left is None:
         return ["the other conversation's rows never left the window in the recording"], f"{len(ticks)} frame(s), all of the other"
@@ -105,7 +109,7 @@ def b41(t: Row) -> None:
         t.wait(f"{RETURN:.0f} s of frames after the return", lambda: time.monotonic() - back >= RETURN, RETURN + 5, interval=0.2)
     finally:
         ticks = b30.record(app, "stop")
-    problems, account = judge(ticks, f"{MARK} {tag}", theirs)
+    problems, account = judge(ticks, f"{MARK} {tag}", theirs, room, other_room)
     t.note(f"recorded {len(ticks)} frame(s) of the return: {account}")
     if problems:
         raise Fail(" | ".join(problems))

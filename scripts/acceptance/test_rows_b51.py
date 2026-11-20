@@ -31,5 +31,17 @@ class TimeElement(unittest.TestCase):
         self.assertIsNone(b51.time_element(tree, ROW))
 
 
+class ReplyDestination(unittest.TestCase):
+    def test_the_thread_table_cannot_supply_the_missing_conversation(self) -> None:
+        header = {"path": "w0/1", "role": "AXGroup", "description": "Conversation header", "value": "Plans"}
+        card = {"path": "w0/3", "role": "AXGroup", "description": "Thread"}
+        thread_table = {"path": "w0/3/1", "role": "AXTable", "description": "Messages"}
+        reply = {"path": "w0/3/1/2", "role": "AXCell", "description": "a reply"}
+        now = [header, card, thread_table, reply]
+        self.assertFalse(b51.opened_at_reply(now, "Plans", "a reply"))
+        transcript = {"path": "w0/2", "role": "AXTable", "description": "Messages"}
+        self.assertTrue(b51.opened_at_reply(now + [transcript], "Plans", "a reply"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -47,11 +47,12 @@ def misplaced(tick: Dict[str, Any]) -> List[str]:
     return found
 
 
-def judge(ticks: List[Dict[str, Any]], what: str) -> Tuple[List[str], str]:
+def judge(ticks: List[Dict[str, Any]], what: str, room: str) -> Tuple[List[str], str]:
     """Every frame of `ticks`."""
     bad = [(tick.get("tick"), misplaced(tick)) for tick in ticks]
     bad = [(n, found) for n, found in bad if found]
-    reacted = sum(1 for tick in ticks for s in tick.get("rows", []) if any(p.get("name") == "reactions" for p in s.get("parts", [])))
+    reacted = sum(1 for tick in ticks for s in b30.transcript_rows(tick.get("rows", []), room)
+                  if s.get("shown", True) and any(p.get("name") == "reactions" for p in s.get("parts", [])))
     problems = [f"{what}: in {len(bad)} of {len(ticks)} frames a message's reactions left its place, first at frame "
                 f"{bad[0][0]}: {bad[0][1][:2]}"] if bad else []
     if not reacted:
@@ -103,7 +104,7 @@ def b47(t: Row) -> None:
         frames_for(t, 1.0)
     finally:
         dragged = b30.record(app, "stop")
-    found_problems, account = judge(dragged, "dragging the thread panel's divider")
+    found_problems, account = judge(dragged, "dragging the thread panel's divider", room)
     t.note(account)
     problems += found_problems
 
@@ -114,7 +115,7 @@ def b47(t: Row) -> None:
             frames_for(t, 0.3)
     finally:
         resized = b30.record(app, "stop")
-    found_problems, account = judge(resized, "resizing the window")
+    found_problems, account = judge(resized, "resizing the window", room)
     t.note(account)
     problems += found_problems
     if problems:

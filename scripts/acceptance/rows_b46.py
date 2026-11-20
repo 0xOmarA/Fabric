@@ -26,18 +26,19 @@ from kit import Fail, Row, row
 UNREAD = 60
 
 
-def judge(ticks: List[Dict[str, Any]], mark: str, first: str, newest: str) -> Tuple[List[str], str]:
-    """(a) over the recorded frames: from the first frame that draws a row holding `mark`, every frame draws `first`
-    and none draws `newest`."""
-    def holds(tick: Dict[str, Any], words: str) -> bool:
-        return any(words in str(r.get("label") or "") for r in tick.get("rows", []))
+def judge(ticks: List[Dict[str, Any]], room: str, first: str, newest: str) -> Tuple[List[str], str]:
+    """Once the room draws, its transcript draws the first unread event and never the newest event."""
+    ticks = [dict(tick, rows=b30.transcript_rows(tick.get("rows", []), room)) for tick in ticks]
 
-    def draws(tick: Dict[str, Any], words: str) -> bool:
+    def holds(tick: Dict[str, Any], event: str) -> bool:
+        return any(r.get("event") == event for r in tick["rows"])
+
+    def draws(tick: Dict[str, Any], event: str) -> bool:
         """A row holding `words` that its list shows: a row view the table keeps loaded outside the visible part of the
         list (prepared beyond its edge) is not drawn on screen."""
-        return any(words in str(r.get("label") or "") and r.get("shown", True) for r in tick.get("rows", []))
+        return any(r.get("event") == event and r.get("shown", True) for r in tick["rows"])
 
-    start = next((i for i, tick in enumerate(ticks) if holds(tick, mark)), None)
+    start = next((i for i, tick in enumerate(ticks) if any(r.get("event") and r.get("shown", True) for r in tick["rows"])), None)
     if start is None:
         return ["no recorded frame drew the conversation"], f"{len(ticks)} frame(s), none of the conversation"
     shown = ticks[start:]
@@ -53,7 +54,7 @@ def judge(ticks: List[Dict[str, Any]], mark: str, first: str, newest: str) -> Tu
                         f"{at_end[:6]}")
     where = ""
     if loaded:
-        rows = [r for r in loaded[0].get("rows", []) if newest in str(r.get("label") or "")]
+        rows = [r for r in loaded[0].get("rows", []) if r.get("event") == newest]
         where = (f"; {len(loaded)} frame(s) held the newest message's row view loaded but not shown (first: tick "
                  f"{loaded[0].get('tick')}, frame {rows[0].get('frame') if rows else '?'})")
     return problems, f"{len(shown)} frame(s) of the conversation{where}"
@@ -63,8 +64,8 @@ def new_line_above(tree: List[Dict[str, Any]], first: str) -> Tuple[bool, str]:
     """(b): a "New" line in the transcript above the first unread message (Accessibility frames, y down). Both are
     looked for in the open conversation's transcript (the table named "Messages") only: the conversation list's preview
     may quote a message, and a "New" elsewhere is not the line."""
-    table = next((n for n in tree if n["role"] == "AXTable" and kit.name_of(n) == "Messages"), None)
-    inside = [n for n in tree if table is not None and n["path"].startswith(table["path"] + "/")]
+    table = steps.conversation_in(tree).table
+    inside = [n for n in tree if table is not None and n["path"].startswith(table + "/")]
     message = next((n for n in inside if n["role"] in ("AXCell", "AXRow", "AXGroup") and first in kit.name_of(n)), None)
     # The line's row reads "New messages" to assistive tools (`timelineReadMarker`); "New" is the word it draws.
     line = next((n for n in inside if (n["role"] in ("AXStaticText", "AXCell", "AXRow") and kit.name_of(n).strip() in ("New", "New messages"))
@@ -89,9 +90,7 @@ def b46(t: Row) -> None:
     alice.join(room)
     alice.send_text(room, f"alice read up to here {tag}")
     first = f"unread message 0 {tag}"
-    newest = f"unread message {UNREAD - 1} {tag}"
-    for i in range(UNREAD):
-        bob.send_text(room, f"unread message {i} {tag}")
+    unread = [bob.send_text(room, f"unread message {i} {tag}") for i in range(UNREAD)]
     steps.wait_shows_anywhere(t, app, name, 60)
 
     b30.record(app, "start")
@@ -103,7 +102,7 @@ def b46(t: Row) -> None:
         t.wait("2 s of frames", lambda: time.monotonic() - started >= 2.0, 7, interval=0.2)
     finally:
         ticks = b30.record(app, "stop")
-    problems, account = judge(ticks, tag, first, newest)
+    problems, account = judge(ticks, room, unread[0], unread[-1])
     t.note(account)
     above, where = new_line_above(app.tree(), first)
     t.note(where)

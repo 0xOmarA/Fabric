@@ -215,7 +215,11 @@ class Conversation:
 
 def conversation(app: kit.App, tree: Optional[List[Dict[str, Any]]] = None) -> Conversation:
     """The open conversation in one read of the window's tree (`tree` when given)."""
-    nodes = app.tree() if tree is None else tree
+    return conversation_in(app.tree() if tree is None else tree)
+
+
+def conversation_in(nodes: List[Dict[str, Any]]) -> Conversation:
+    """The open conversation in a supplied Accessibility tree."""
     label = lambda n: (n.get("title"), n.get("description"))  # noqa: E731
     header = next((n for n in nodes if n["role"] == "AXGroup" and HEADER in label(n)), None)
     cards = [n["path"] for n in nodes if n["role"] == "AXGroup"

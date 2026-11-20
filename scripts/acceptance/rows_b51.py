@@ -42,6 +42,12 @@ def time_element(tree: List[Dict[str, Any]], row_path: str) -> Optional[Dict[str
                  and TIME.match(plain(n.get("description") or n.get("title") or n.get("value")))), None)
 
 
+def opened_at_reply(tree: List[kit.Node], room: str, reply: str) -> bool:
+    """The named conversation shows its own transcript beside the thread card with the reply."""
+    conversation = steps.conversation_in(tree)
+    return bool(conversation.is_of(room) and conversation.table and b6.card_shows_in(tree, reply))
+
+
 @row("B51", "In a Threads card a message opens its thread and its time goes to the message", unlocked=True)
 def b51(t: Row) -> None:
     server = t.server()
@@ -108,7 +114,7 @@ def b51(t: Row) -> None:
 
     def reply_in_conversation() -> bool:
         # Messages shows the conversation and the reply sits in its thread card beside it.
-        return bool(app.find(role="AXTable", label="Messages") and b6.card_shows(app, reply))
+        return opened_at_reply(app.tree(), name, reply)
 
     show_threads()
     cell = t.wait("the reply's row in the Threads card", reply_row, 30)

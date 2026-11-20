@@ -24,7 +24,6 @@ from __future__ import annotations
 import json
 import secrets
 import time
-from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 import kit
@@ -32,19 +31,19 @@ import matrix
 import rows_b6 as b6
 import steps
 from kit import Fail, Row, row
-from rows_b30 import record
+from rows_b30 import record, transcript_rows
 
 
-def card_rows(rows: List[Dict[str, Any]], edge: float) -> List[Dict[str, Any]]:
-    """The rows a tick draws in the card's column (at or right of `edge`)."""
-    return [r for r in rows if r["frame"][0] >= edge - 1 and r.get("shown", True)]
+def message_tables(tick: Dict[str, Any]) -> int:
+    """The number of conversation and thread tables in this recording of one window."""
+    return sum(t.get("table") == "TimelineTableView" and t.get("tableLabel") == "Messages" for t in tick.get("tables", []))
 
 
-def judge_opening(ticks: List[Dict[str, Any]], tables_before: List[str], edge: float, texts: List[str],
-                  others: List[str]) -> Tuple[List[str], str]:
+def judge_opening(ticks: List[Dict[str, Any]], tables_before: int, room: str, root: str,
+                  previous: Optional[str]) -> Tuple[List[str], str]:
     """The ticks of an opening. A first opening (no `others`): once a table appears that was not drawn before (the
-    card's, by the tick's tables), each tick's card must draw a row holding one of `texts`. A switch (`others`, the
-    thread the card shows): from the first tick, each tick's card must draw a row of `texts` or of `others`. Returns the
+    card's, by the tick's tables), each tick must draw a row owned by the requested thread. A switch (`previous` is
+    the thread the card shows): from the first tick, each tick must draw a row of either thread. Returns the
     problems and a summary."""
     problems: List[str] = []
     seen_card = None
@@ -52,19 +51,20 @@ def judge_opening(ticks: List[Dict[str, Any]], tables_before: List[str], edge: f
     for tick in ticks:
         if "tables" not in tick:
             raise Fail(f"tick {tick.get('tick')} carries no tables: the copy's driver does not read them per tick")
-        new = list((Counter(t.get("tableLabel", "") for t in tick["tables"]) - Counter(tables_before)).elements())
-        mine = card_rows([r for r in tick["rows"] if "label" in r], edge)
-        holds = [r for r in mine if r.get("text") and any(w in (r.get("label") or "") for w in texts + others)]
-        if seen_card is None and (others or new):
+        mine = transcript_rows(tick["rows"], room, root)
+        prior = transcript_rows(tick["rows"], room, previous) if previous else []
+        opened = any(r.get("event") and r.get("text") and r.get("shown", True) for r in mine)
+        holds = opened or any(r.get("event") and r.get("text") and r.get("shown", True) for r in prior)
+        if seen_card is None and (previous or message_tables(tick) > tables_before):
             seen_card = tick
         if seen_card is not None and not holds and len(problems) < 6:
-            what = "the card draws no row of either thread" if others else "the card's table is drawn and the card draws no row of the thread"
+            what = "the card draws no row of either thread" if previous else "the card's table is drawn and the card draws no row of the thread"
             problems.append(f"tick {tick['tick']} ({tick['at']:.3f} s): {what}"
                             f" ({len(mine)} rows in its column: {[r.get('label', '')[:40] for r in mine][:3]})")
-        if drew is None and any(any(w in (r.get("label") or "") for w in texts) for r in holds):
+        if drew is None and opened:
             drew = tick
     summary = (f"{len(ticks)} ticks; "
-               + ("the card shown from the first tick" if others else
+               + ("the card shown from the first tick" if previous else
                   "the card's table first drawn at " + (f"tick {seen_card['tick']} ({seen_card['at']:.3f} s)" if seen_card else "no tick"))
                + "; the opened thread first drawn at "
                + (f"tick {drew['tick']} ({drew['at']:.3f} s)" if drew else "no tick"))
@@ -89,21 +89,20 @@ def b53(t: Row) -> None:
     app.wait_for(f"the conversation list to hold “{name}”", 60, role="AXCell", label=name)
     app.select(f"role=AXCell;label={name}")
     steps.wait_open(t, app, name, 30)
-    roots, replies = [f"the first plan {tag}", f"the second plan {tag}"], {}
+    roots, root_ids = [f"the first plan {tag}", f"the second plan {tag}"], {}
     for root_text in roots:
         root = bob.send_text(room, root_text)
-        replies[root_text] = [f"reply {n} to {root_text}" for n in (1, 2)]
-        for text in replies[root_text]:
+        root_ids[root_text] = root
+        for n in (1, 2):
+            text = f"reply {n} to {root_text}"
             bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{secrets.token_hex(8)}",
                      {"msgtype": "m.text", "body": text, "m.relates_to": {
                          "rel_type": "m.thread", "event_id": root, "is_falling_back": True, "m.in_reply_to": {"event_id": root}}})
     t.wait("both threads' roots in the conversation", lambda: all(b6.message_row(app, r) for r in roots), 30)
     problems: List[str] = []
-    window_width = None
-    tables_before: List[str] = []
+    tables_before = 0
     for index, root_text in enumerate(roots):
-        texts = [root_text] + replies[root_text]
-        others = ([roots[0]] + replies[roots[0]]) if index == 1 else []
+        previous = root_ids[roots[0]] if index == 1 else None
         record(app, "start")
         time.sleep(0.3)
         way = b6.reply_in_thread(t, app, root_text)
@@ -111,12 +110,9 @@ def b53(t: Row) -> None:
         ticks = record(app, "stop")
         (t.folder / f"ticks-{index + 1}.jsonl").write_text("\n".join(json.dumps(tick) for tick in ticks))
         if index == 0:
-            tables_before = [x.get("tableLabel", "") for x in (ticks[0].get("tables", []) if ticks else [])]
-        card = t.wait("the thread card", lambda: b6.thread_card(app), 10)
-        window = next((n for n in app.tree() if n["role"] == "AXWindow" and n.get("frame")), None)
-        # The rows' frames are in the window; across, a window's and the screen's coordinates differ by its left edge.
-        edge = (card.get("frame") or [0])[0] - ((window or {}).get("frame") or [0])[0]
-        found, summary = judge_opening(ticks, tables_before, edge, texts, others)
+            tables_before = message_tables(ticks[0]) if ticks else 0
+        t.wait("the thread card", lambda: b6.thread_card(app), 10)
+        found, summary = judge_opening(ticks, tables_before, room, root_ids[root_text], previous)
         t.note(f"opening “{root_text}” through {way}: {summary}; ticks kept in {t.folder / f'ticks-{index + 1}.jsonl'}")
         problems += [f"opening “{root_text}”: {p}" for p in found]
     if problems:
