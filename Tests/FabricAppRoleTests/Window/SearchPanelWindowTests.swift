@@ -161,7 +161,7 @@ struct SearchPanelWindowTests {
     @Test func fieldAndPanelAreOneSurface() async throws {
         // Arrange
         let (open, field) = try await Self.launch()
-        let band = try #require(field.field as? BandSearchField)
+        let band = field.field
         let restingWidth = band.frame.width
 
         // Act

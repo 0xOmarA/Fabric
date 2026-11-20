@@ -64,7 +64,7 @@ package final class SearchPanelDriver {
         }
     }
     /// The field.
-    private unowned let field: NSSearchField
+    private unowned let field: BandSearchField
     /// The visible field value and the selected IDs behind its displayed names.
     private var presentation = SearchConversationQuery("", conversation: { _ in nil })
     /// Photos for the conversation slots in the field's current projection.
@@ -116,7 +116,7 @@ package final class SearchPanelDriver {
     var placed: () -> Void = {}
 
     /// Drives suggestions for `field`.
-    init(field: NSSearchField, census: ResourceCensus) {
+    init(field: BandSearchField, census: ResourceCensus) {
         self.field = field
         tasks = ModelTasks(census: census)
         reading = SearchTextReaderStandIn().read("", caret: 0)
@@ -130,9 +130,7 @@ package final class SearchPanelDriver {
             let values = SearchFilterText(text).values(of: .in)
             return values.count == 1 ? self?.conversation(values[0]) : nil
         }
-        if let tokenField = field as? SearchTokenField {
-            tokenField.queryBadges = { [weak self] text in self?.fieldBadges(for: text) ?? [:] }
-        }
+        field.queryBadges = { [weak self] text in self?.fieldBadges(for: text) ?? [:] }
     }
 
     /// Returns once every read the driver started has handed its answer back (tests).
@@ -600,7 +598,7 @@ package final class SearchPanelDriver {
 
     /// Updates inline images without changing text, selection or marked text.
     private func refreshConversationBadges() {
-        (field as? SearchTokenField)?.refreshBadges()
+        field.refreshBadges()
     }
 
     /// Display name and mark for a selected room, whatever order names arrived in.

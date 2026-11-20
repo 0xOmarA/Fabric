@@ -21,7 +21,8 @@ struct SearchSurfaceTests {
         window.isReleasedWhenClosed = false
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         window.contentView = host
-        let field = NSSearchField(frame: NSRect(x: 200, y: 460, width: 325, height: 28))
+        let field = BandSearchField()
+        field.frame = NSRect(x: 200, y: 460, width: 325, height: 28)
         host.addSubview(field)
         let controller = SearchFieldController(field: field)
         controller.attach(to: window, host: host)
@@ -34,10 +35,12 @@ struct SearchSurfaceTests {
         controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: controller.field))
     }
 
-    /// The search field is the toolbar band's field, and the window's search controller drives that field.
+    /// The band's field has one action target, installed by the window's search controller.
     @Test func searchFieldIsTheToolbarsCentredItem() {
         // Arrange
         let toolbar = MainToolbar()
+        let previousTarget = toolbar.searchField.target
+        let previousAction = toolbar.searchField.action
 
         // Act
         let controller = SearchFieldController(field: toolbar.searchField)
@@ -45,6 +48,9 @@ struct SearchSurfaceTests {
         // Assert
         #expect(toolbar.searchField === toolbar.band.searchField)
         #expect(controller.field === toolbar.searchField)
+        #expect(previousTarget == nil)
+        #expect(previousAction == nil)
+        #expect(toolbar.searchField.target === controller)
         #expect(toolbar.searchField.delegate === controller)
     }
 

@@ -8,8 +8,7 @@ import Testing
 /// The search field with its query's modifier clauses drawn token-like (DESIGN.md 3.6.1, C63), rendered light and dark:
 /// idle with the placeholder, idle with one and with three tokens, focused with three tokens and the caret after them,
 /// a clause that names no one (its dotted underline), and three tokens at the field's least width, which the narrow
-/// window gives it (the text scrolls in the field). A stand-in tokenizer plays the query language's parser. And with no
-/// token, the field draws exactly as today's band field does, idle and focused.
+/// window gives it (the text scrolls in the field). A stand-in tokenizer plays the query language's parser.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchTokenFieldRenders {
@@ -30,23 +29,29 @@ struct SearchTokenFieldRenders {
     static let standardWidth = ToolbarBandView.searchWidth(leading: 332, windowWidth: 1_440)
     static let narrowWidth = ToolbarBandView.searchWidths.lowerBound
 
-    /// A window holding `field` `width` wide with 12 pt round it, in `appearance`, never shown.
-    static func window(holding field: NSSearchField, width: CGFloat, appearance: FabricTestHarness.DesignAppearance) -> NSWindow {
+    /// A never-shown window holding `field` `width` wide with 12 pt around it, in the named appearance.
+    static func window(holding field: BandSearchField, width: CGFloat, appearance: NSAppearance.Name) -> NSWindow {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width + 24, height: 52), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
+        window.appearance = NSAppearance(named: appearance)
         field.frame = CGRect(x: 12, y: 12, width: width, height: 28)
         window.contentView?.addSubview(field)
         return window
     }
 
-    /// Every state, light and dark: the token field draws, and with no token the placeholder.
+    /// The native field draws its tokens, plain query and placeholder in the supported appearances.
     @Test func tokenFieldRendersEveryState() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-token-field")
         let three = "budget from:@ava in:#design before:2026-11-01"
+        let appearances: [(FabricTestHarness.DesignAppearance, DesignContrast, NSAppearance.Name)] = [
+            (.light, .standard, .aqua), (.dark, .standard, .darkAqua),
+            (.light, .high, .accessibilityHighContrastAqua), (.dark, .high, .accessibilityHighContrastDarkAqua),
+        ]
         let states: [(name: String, text: String, focused: Bool, width: CGFloat)] = [
             ("token-field-idle", "", false, Self.standardWidth),
+            ("plain-token-field-idle", "budget review", false, Self.standardWidth),
+            ("plain-token-field-focused", "budget review", true, Self.standardWidth),
             ("token-field-one-token", "budget from:@ava", false, Self.standardWidth),
             ("token-field-three-tokens", three, false, Self.standardWidth),
             ("token-field-focused-three-tokens", three, true, Self.standardWidth),
@@ -57,64 +62,33 @@ struct SearchTokenFieldRenders {
 
         // Act
         for state in states {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
-                let field = SearchTokenField()
+            for (appearance, contrast, nativeAppearance) in appearances {
+                let field = BandSearchField()
                 field.placeholderString = "Search all of example.org"
                 field.tokenizer = Self.standIn
                 field.stringValue = state.text
-                let window = Self.window(holding: field, width: state.width, appearance: appearance)
+                let window = Self.window(holding: field, width: state.width, appearance: nativeAppearance)
                 if state.focused {
                     window.makeFirstResponder(field)
                     (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: (state.text as NSString).length, length: 0))
                 }
                 let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
-                let key = try RenderKey(surface: "c63", state: state.name, appearance: appearance, size: size)
+                let key = try RenderKey(surface: "c63", state: state.name, appearance: appearance, contrast: contrast, size: size)
                 outputs.append((state.name, try WindowRenderer.render(window, RenderRequest(key: key), into: folder), field.tokenShapes))
                 window.close()
             }
         }
 
         // Assert
-        #expect(outputs.count == states.count * 2)
-        let shapes = Dictionary(outputs.map { ($0.0, $0.2.count) }, uniquingKeysWith: { first, _ in first })
-        #expect(shapes == [
-            "token-field-idle": 0, "token-field-one-token": 1, "token-field-three-tokens": 3, "token-field-focused-three-tokens": 3,
+        #expect(outputs.count == states.count * appearances.count)
+        let expectedShapes: [String: Int] = [
+            "token-field-idle": 0, "plain-token-field-idle": 0, "plain-token-field-focused": 0, "token-field-one-token": 1, "token-field-three-tokens": 3, "token-field-focused-three-tokens": 3,
             "token-field-not-found": 0, "token-field-narrow-three-tokens": 3,
-        ])
+        ]
+        #expect(outputs.allSatisfy { expectedShapes[$0.0] == $0.2.count })
+        let plain = outputs.filter { $0.0.hasPrefix("plain-") }
+        #expect(plain.count == 2 * appearances.count)
+        #expect(plain.allSatisfy { RenderedText.contains("budget review", in: $0.1.sidecar) })
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.1.png.path(percentEncoded: false)) })
-    }
-
-    /// Mistake caught: the token field's own editor or idle drawing placing the text apart from today's field. With text
-    /// and no token, the token field's pixels equal the band field's, idle and focused, light and dark.
-    @Test func withNoTokenTheFieldDrawsAsTodaysField() throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "search-token-field")
-        var differing: [String] = []
-
-        // Act
-        for focused in [false, true] {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
-                var pixels: [RenderPixels] = []
-                for (index, field) in [BandSearchField(), SearchTokenField()].enumerated() {
-                    field.stringValue = "budget review"
-                    let window = Self.window(holding: field, width: Self.standardWidth, appearance: appearance)
-                    if focused {
-                        window.makeFirstResponder(field)
-                        (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: 6, length: 0))
-                    }
-                    let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
-                    let key = try RenderKey(
-                        surface: "c63", state: "plain-\(index == 0 ? "band" : "token")-\(focused ? "focused" : "idle")", appearance: appearance, size: size)
-                    pixels.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder).pixels)
-                    window.close()
-                }
-                if pixels[0] != pixels[1] {
-                    differing.append("\(focused ? "focused" : "idle") \(appearance)")
-                }
-            }
-        }
-
-        // Assert
-        #expect(differing.isEmpty, "the token field draws plain text unlike today's field: \(differing)")
     }
 }

@@ -82,13 +82,13 @@ struct SearchTokenFieldTests {
     }
 
     /// A field in a window kept off screen, editing with the stand-in parser, and its editor.
-    static func editing(_ text: String = "") throws -> (SearchTokenField, SearchTokenFieldEditor, NSWindow) {
+    static func editing(_ text: String = "") throws -> (BandSearchField, SearchTokenFieldEditor, NSWindow) {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 60), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         // The pixels are read in sRGB, as the roles are stated: a window in the display's profile hands them back
         // colour-matched (the fill #0B364B read as #1E455B on a Studio Display).
         window.colorSpace = .sRGB
-        let field = SearchTokenField()
+        let field = BandSearchField()
         field.frame = CGRect(x: 20, y: 16, width: 400, height: 28)
         window.contentView?.addSubview(field)
         field.tokenizer = Self.standIn
@@ -119,7 +119,7 @@ struct SearchTokenFieldTests {
 
     /// What the field draws now, read from its pixels: for each token shape, whether its fill shows just inside its
     /// leading end and whether the token ink shows inside it.
-    static func drawn(_ field: SearchTokenField) -> [(fill: Bool, ink: Bool, seen: String)] {
+    static func drawn(_ field: BandSearchField) -> [(fill: Bool, ink: Bool, seen: String)] {
         field.layoutSubtreeIfNeeded()
         guard let bitmap = field.bitmapImageRepForCachingDisplay(in: field.bounds) else {
             return []
@@ -179,7 +179,7 @@ struct SearchTokenFieldTests {
     }
 
     /// Whether every token of `field` is drawn: its fill and its ink.
-    static func allDrawn(_ field: SearchTokenField) -> Bool {
+    static func allDrawn(_ field: BandSearchField) -> Bool {
         let drawn = drawn(field)
         return !drawn.isEmpty && drawn.allSatisfy { $0.fill && $0.ink }
     }
@@ -544,33 +544,28 @@ struct SearchTokenFieldTests {
         return (band, window)
     }
 
-    /// Tried, not assumed: the band, built with the token field (`ToolbarBandView(searchField:)`), places it exactly where
-    /// it places its own field, edits with the token field's editor where its own editor sits, and draws the tokens.
+    /// The mounted field fits the band and edits at the same inset as its placeholder, even while drawing tokens.
     @Test func dropsIntoTheToolbarBand() throws {
         // Arrange
-        let token = SearchTokenField()
-        token.tokenizer = Self.standIn
-        let (tokenBand, tokenWindow) = Self.band(token)
-        let (plainBand, plainWindow) = Self.band(BandSearchField())
+        let field = BandSearchField()
+        field.tokenizer = Self.standIn
+        let (band, window) = Self.band(field)
+        defer { window.close() }
+        let cell = try #require(field.cell as? NSSearchFieldCell)
+        let textFrame = cell.searchTextRect(forBounds: field.bounds)
 
         // Act
-        for (each, window) in [(tokenBand, tokenWindow), (plainBand, plainWindow)] {
-            window.makeFirstResponder(each.searchField)
-            each.searchField.currentEditor()?.selectedRange = NSRange(location: 0, length: 0)
-            each.searchField.stringValue = "budget from:@ava"
-        }
-        let editors = [tokenBand, plainBand].map { $0.searchField.currentEditor() }
-        let editorFrames = [tokenBand, plainBand].map { band in band.searchField.currentEditor().map { $0.convert($0.bounds, to: band.searchField) } }
-        let drawn = Self.allDrawn(token)
-        let seen = Self.drawn(token).map(\.seen)
-        tokenWindow.close()
-        plainWindow.close()
+        window.makeFirstResponder(field)
+        field.stringValue = "budget from:@ava"
+        let editor = try #require(field.currentEditor() as? SearchTokenFieldEditor)
+        let editorFrame = editor.convert(editor.bounds, to: field)
+        let drawn = Self.allDrawn(field)
 
         // Assert
-        #expect(tokenBand.searchField === token && tokenBand.searchField.frame == plainBand.searchField.frame)
-        #expect(editors.first.map { $0 is SearchTokenFieldEditor } == true && editors.last.map { $0 is SearchTokenFieldEditor } == false)
-        #expect(editorFrames.first == editorFrames.last, "\(editorFrames)")
-        #expect(token.tokens.count == 1 && drawn, "\(seen)")
+        #expect(band.searchField === field)
+        #expect(field.frame == CGRect(x: 332, y: 0, width: 554, height: 28))
+        #expect(editorFrame.minX == textFrame.minX)
+        #expect(field.tokens.count == 1 && drawn)
     }
 
     /// Tried as far as a test may: the system's toolbar search item (`NSSearchToolbarItem`, which DESIGN 3.6.1 names) in
@@ -580,7 +575,7 @@ struct SearchTokenFieldTests {
     /// window server for its device, which lint refuses in tests).
     @Test func theSystemToolbarSearchItemKeepsTheTokenField() throws {
         // Arrange
-        let field = SearchTokenField()
+        let field = BandSearchField()
         field.tokenizer = Self.standIn
         let item = NSSearchToolbarItem(itemIdentifier: NSToolbarItem.Identifier("fabric.test.search"))
         let provider = OneItemToolbar(item: item)

@@ -17,7 +17,7 @@ internal import FabricStrings
 /// ```
 package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// The field.
-    package let field: NSSearchField
+    package let field: BandSearchField
     /// The account's photo source, shared with the sidebar.
     package weak var avatars: (any RoomAvatarImages)? {
         didSet {
@@ -99,27 +99,25 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private var generation: UInt64 = 0
 
     /// A controller of `field`.
-    package init(field: NSSearchField, census: ResourceCensus = .standalone()) {
+    package init(field: BandSearchField, census: ResourceCensus = .standalone()) {
         self.field = field
         tasks = ModelTasks(census: census)
         driver = SearchPanelDriver(field: field, census: census)
         super.init()
         field.delegate = self
-        if let tokenField = field as? SearchTokenField {
-            tokenField.tokenizer = { text in
-                SearchFilterText(text).clauses.compactMap { clause in
-                    guard case .filter(let modifier, _) = clause.kind else {
-                        return nil
-                    }
-                    let kind: SearchFieldTokenKind
-                    switch modifier.rawValue {
-                    case "in": kind = .conversation
-                    case "from", "with", "mentions": kind = .person
-                    case "before", "after", "on", "during": kind = .date
-                    default: kind = .other
-                    }
-                    return SearchFieldToken(range: NSRange(clause.range, in: text), kind: kind)
+        field.tokenizer = { text in
+            SearchFilterText(text).clauses.compactMap { clause in
+                guard case .filter(let modifier, _) = clause.kind else {
+                    return nil
                 }
+                let kind: SearchFieldTokenKind
+                switch modifier.rawValue {
+                case "in": kind = .conversation
+                case "from", "with", "mentions": kind = .person
+                case "before", "after", "on", "during": kind = .date
+                default: kind = .other
+                }
+                return SearchFieldToken(range: NSRange(clause.range, in: text), kind: kind)
             }
         }
         wireDriver()
@@ -317,7 +315,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         guard let responder else {
             return false
         }
-        return responder === field || responder === (field as? SearchTokenField)?.editor
+        return responder === field || responder === field.editor
             || (responder as? NSTextView)?.delegate === field
     }
 
@@ -369,11 +367,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         placingPanel = true
         defer { placingPanel = false }
         let panel = driver.panel
-        let row = field as? BandSearchField
         guard !panel.isHidden, let host else {
             band?.expandedSearchWidth = nil
-            if row?.drawsAsPanelRow == true {
-                row?.drawsAsPanelRow = false
+            if field.drawsAsPanelRow {
+                field.drawsAsPanelRow = false
             }
             return
         }
@@ -387,8 +384,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             band?.expandedSearchWidth = fieldWidth
             band?.layoutSubtreeIfNeeded()
         }
-        if row?.drawsAsPanelRow == false {
-            row?.drawsAsPanelRow = true
+        if !field.drawsAsPanelRow {
+            field.drawsAsPanelRow = true
         }
         let grown = field.convert(field.bounds, to: host)
         // The band stops the grown field before Help, which the toolbar draws over the content: the panel ends 12 pt
