@@ -13,7 +13,7 @@ import Testing
 
 /// Search's results as a place in the main window (DESIGN.md 3.6.3 to 3.6.6) through the production composition: Back
 /// and Forward around the results, a space result choosing its rail tile, the opened event's flash beside the results,
-/// Recent Photos, focus after the query is refined, and server search after a guest upgrades.
+/// and focus after the query is refined.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchNavigationTests {

@@ -23,8 +23,7 @@ struct SeamResultsPageWindowTests {
     /// With the suite variable set to the earlier engine, the rows are the newest 30 of the 80 messages the store holds that
     /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
     /// since today's engine neither ranks nor reads back. Only the conversation scope is offered.
-    /// Mistake: the page left on today's results card, a page of another source, or an order offered that the engine
-    /// cannot honour.
+    /// Mistake: reading an unscoped fixture, or offering an order the engine cannot honour.
     @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -217,9 +216,8 @@ struct SeamResultsPageWindowTests {
         try await scene.sync(messages, in: account)
     }
 
-    /// Going somewhere leaves the new page as it leaves today's results (`SearchGivesWayCompositionTests`): a conversation
-    /// chosen in the list takes the page out of the window and empties the field, and Back shows the same page again with
-    /// its text and scroll.
+    /// A conversation chosen in the list takes the page out of the window and empties the field. Back shows the same
+    /// page again with its text and scroll.
     /// Mistake: the page left in the window after navigating, the field keeping the query, or Back building a new page
     /// (text or scroll lost).
     @Test func choosingAConversationLeavesThePageAndBackReturnsIt() async throws {

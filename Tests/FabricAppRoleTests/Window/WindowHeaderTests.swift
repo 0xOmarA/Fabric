@@ -408,8 +408,7 @@ struct WindowHeaderTests {
     /// Both toolbar and conversation-header search controls use the query field and results page.
     @Test func toolbarSearchFieldShowsResults() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
-        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showHeader(of: try #require(open.rooms.first))
         let field = open.window.searchField
         let search = try #require(open.window.search)
