@@ -36,6 +36,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private let preview = RowLabel()
     /// The mention's wrapped snippet, using the system label's two-line truncation.
     private lazy var mentionSnippet: NSTextField = {
+        /// The label that truncates at the measured snippet frame.
         let label = NSTextField(wrappingLabelWithString: "")
         label.maximumNumberOfLines = SidebarRowMetrics.mentionSnippetLines
         label.lineBreakMode = .byTruncatingTail
