@@ -75,6 +75,7 @@ struct NoticeCardGalleryTests {
         #expect(card.actionControls.map(\.title) == variant.actions)
         #expect(card.actionControls.allSatisfy { $0.keyEquivalent.isEmpty })
         #expect((card.closeControl != nil) == (variant == .quotedWarning))
+        #expect(card.layer?.backgroundColor == Self.fill(variant, appearance: appearance).cgColor)
         #expect(card.layer?.cornerRadius == 12 && card.glyph.image?.size == CGSize(width: 20, height: 20))
         #expect(fixture.edge.isHidden == !appearance.increasedContrast)
         for pass in passes {
@@ -137,7 +138,7 @@ struct NoticeCardGalleryTests {
                                           accessibilityDescription: nil))
         symbol.size = CGSize(width: 20, height: 20)
         let text = appearance == .dark || appearance == .increasedDark ? NSColor.white : .black
-        let look = NoticeCardLook(fill: .systemGray, symbol: .systemOrange, text: text, quote: text, edge: appearance.increasedContrast ? text : nil)
+        let look = NoticeCardLook(fill: fill(variant, appearance: appearance), symbol: .systemOrange, text: text, quote: text, edge: appearance.increasedContrast ? text : nil)
         let actions = variant.actions.map { title in
             (Self.button(title), { action(title) })
         }
@@ -155,6 +156,15 @@ struct NoticeCardGalleryTests {
                 edge.isHidden = ink == nil
             }, announce: announce)
         return (card, edge)
+    }
+
+    /// Distinct fixture colours expose a lost warning or information fill in both appearances.
+    private static func fill(_ variant: Variant, appearance: ComponentGalleryAppearance) -> NSColor {
+        let dark = appearance == .dark || appearance == .increasedDark
+        if variant == .informational {
+            return dark ? .blue : .cyan
+        }
+        return dark ? .brown : .yellow
     }
 
     /// A test action has the same 28-point height as the product's outlined button.

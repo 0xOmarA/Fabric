@@ -26,7 +26,7 @@ package struct NoticeCardLook {
 /// The C37 warning or information card for account status and Settings.
 open class NoticeCardView: NSView {
     /// C37's ink column and symbol point size.
-    package static let glyphSize: CGFloat = 20
+    nonisolated package static let glyphSize: CGFloat = 20
     /// The continuous corner radius of the card.
     package static let radius: CGFloat = 12
 
