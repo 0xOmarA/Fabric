@@ -10,7 +10,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchHeaderPointerWindowTests {
-    /// The filter chips and kind chooser remain reachable beside a conversation. The close circle takes the first click.
+    /// The filter chips and result kinds remain reachable beside a conversation. The close circle takes the first click.
     @Test func headerControlsAnswerThePointerInTheMainWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
@@ -29,9 +29,8 @@ struct SearchHeaderPointerWindowTests {
         await open.scene.settled { page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == other }
         window.layoutIfNeeded()
-        let chips = page.chips
+        let chips = page.categories + page.chips
         let close = search.besideClose.button
-        let kind = chips.first { $0.role == .kind }
 
         // Act
         let reaches = (chips.map { $0 as NSView } + [close]).map { control in
@@ -47,7 +46,7 @@ struct SearchHeaderPointerWindowTests {
         await open.close()
 
         // Assert
-        #expect(kind != nil)
+        #expect(chips.prefix(4).map(\.role) == SearchResultKind.allCases.map(SearchChipRole.kind))
         #expect(reaches.allSatisfy { $0 }, "\(reaches)")
         #expect(firstClicks.allSatisfy { !$0 })
         #expect(closeFirstClick)

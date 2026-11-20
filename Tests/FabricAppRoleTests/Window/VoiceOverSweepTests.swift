@@ -203,7 +203,7 @@ struct VoiceOverSweepTests {
         #expect(lists == [L10n.roomListLabel(), L10n.timelineLabel()], "\(lists) \(texts)")
     }
 
-    /// The results cards and kind chooser are reachable in the composed page. The count is announced once for the query.
+    /// The results cards and kind buttons are reachable in the composed page. The count is announced once for the query.
     @Test func searchResultsAreReachableAndTheirCountIsAnnouncedOnce() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
@@ -217,7 +217,7 @@ struct VoiceOverSweepTests {
         await open.scene.settle { search.page.cards.count == 2 && open.scene.announcements.spoken.contains(count) }
         window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: window)
-        let kind = search.page.chips.first { $0.role == .kind }?.accessibilityValue() as? String
+        let kinds = search.page.categories.filter { $0.accessibilityValue() as? Int == 1 }.map(\.role)
         let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchPageCardView") } }
         let spoken = open.scene.announcements.spoken
         await open.close()
@@ -225,7 +225,7 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(rows.count >= 2, "\(rows.map(\.label))")
-        #expect(kind == SearchPageWords.kind(.messages))
+        #expect(kinds == [.kind(.messages)])
         #expect(spoken.filter { $0 == count }.count == 1, "\(spoken)")
         #expect(open.scene.announcements.priorities.last == .medium)
     }

@@ -33,7 +33,7 @@ extension MainWindowController {
         // A result's message is read and drawn as its conversation shows it (the owner's report of 2026-11-18).
         model.itemReader = StoreSearchMessageItems(
             readers: surface.readers, own: own, formatter: TimeFormatter(calendar: calendar, locale: parts.locale))
-        let page = SearchResultsPageController(model: model, avatars: session.avatars)
+        let page = SearchResultsPageController(model: model, avatars: session.avatars, displayOptions: parts.displayOptions)
         let driver = searchField.driver
         page.conversationName = { [weak driver] value in driver?.conversation(value) }
         driver.conversationNamesChanged = { [weak page] in

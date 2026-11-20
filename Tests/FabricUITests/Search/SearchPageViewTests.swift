@@ -158,11 +158,11 @@ struct SearchPageViewTests {
 
         // Act
         let words = [nil, SearchCount.exact(1), .exact(248), .exact(12_480), .atLeast(1_000)].map { Self.plain(SearchPageWords.count($0, locale: english)) }
-        let menu = [nil, SearchCount.exact(0), .atLeast(1_000)].map { SearchPageWords.menuCount($0, locale: english) }
+        let categories = [nil, SearchCount.exact(0), .atLeast(1_000)].map { SearchPageWords.categoryCount($0, locale: english) }
 
         // Assert
         #expect(words == ["Searching…", "1 result", "248 results", "12,480 results", "1,000+ results"])
-        #expect(menu == ["…", "0", "1,000+"])
+        #expect(categories == ["…", "0", "1,000+"])
     }
 
     /// Mistake: a card marking where the query's words appear instead of the spans the source gave (S17: the engine
@@ -215,7 +215,7 @@ struct SearchPageViewTests {
         let from = SearchFilterChip(role: .from, symbol: .personFill, words: "From", chosen: false, spokenName: "From")
         let page = try Self.loadedPage()
         await Self.shown(page)
-        let kind = try #require(page.chips.first { $0.role == .kind })
+        let kind = try #require(page.categories.first { $0.role == .kind(.messages) })
         let toggle = SearchFilterChip(role: .toggle(.hasLink), symbol: .link, words: "Has a Link", chosen: false, spokenName: "Has a Link")
 
         // Act
@@ -229,8 +229,9 @@ struct SearchPageViewTests {
         #expect(toggle.accessibilityRole() == .checkBox)
         #expect(toggle.accessibilityLabel() == "Has a Link")
         #expect(toggle.accessibilityValue() as? Int == 1)
-        #expect(kind.accessibilityLabel() == "Results")
-        #expect(kind.accessibilityValue() as? String == "Messages")
+        #expect(kind.accessibilityRole() == .radioButton)
+        #expect(kind.accessibilityLabel().map(Self.plain)?.contains("Messages") == true)
+        #expect(kind.accessibilityValue() as? Int == 1)
     }
 
     /// Mistake: a part of the page acting on the click that only brings Fabric forward from another app.
@@ -240,7 +241,7 @@ struct SearchPageViewTests {
         await Self.shown(page)
 
         // Act
-        let parts: [NSView] = [page.document, page.sortButton, page.clearFilters, page.note, page.correction] + page.chips + page.cards
+        let parts: [NSView] = [page.document, page.sortButton, page.clearFilters, page.note, page.correction] + page.categories + page.chips + page.cards
 
         // Assert
         #expect(!page.cards.isEmpty)
@@ -265,10 +266,11 @@ struct SearchPageViewTests {
         none.refresh()
 
         // Assert
-        #expect(partial.chips.map(\.role) == [.kind, .from, .toggle(.hasLink), .toggle(.inThread), .more])
+        #expect(partial.chips.map(\.role) == [.from, .toggle(.hasLink), .toggle(.inThread), .more])
         #expect(!partial.divider.isHidden)
         #expect(partial.divider.frame.minX > (partial.chips.first { $0.role == .from }?.frame.maxX ?? .infinity))
-        #expect(none.chips.map(\.role) == [.kind])
+        #expect(none.chips.isEmpty)
+        #expect(none.categories.map(\.role) == SearchResultKind.allCases.map(SearchChipRole.kind))
         #expect(none.divider.isHidden)
     }
 
@@ -369,8 +371,8 @@ struct SearchPageViewTests {
         #expect(second.filter { $0 }.count == 1)
     }
 
-    /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
-    @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
+    /// Mistake: a filter that changes the list without writing its clause, or a visible result category lacking its count.
+    @Test func theRowWritesItsClausesAndShowsCountsForEveryCategory() async throws {
         // Arrange
         let page = try Self.loadedPage()
         await Self.shown(page)
@@ -380,16 +382,67 @@ struct SearchPageViewTests {
         toggle.performClick(nil)
         await Self.until { if case .shown(let shown) = page.model.state { shown.request.text == "pricing has:link" } else { false } }
         page.refresh()
-        let menu = page.kindMenu().items.map(\.attributedTitle?.string)
+        let categories = page.categories.map { Self.plain($0.words) }
 
         // Assert
         #expect(page.model.text.text == "pricing has:link")
         #expect(page.chips.first { $0.role == .toggle(.hasLink) }?.chosen == true)
         #expect(!page.clearFilters.isHidden)
-        #expect(menu.count == 4)
-        #expect(menu.first??.hasPrefix("Messages  ") == true)
-        #expect(menu.last??.hasPrefix("People  ") == true)
-        #expect(menu.allSatisfy { $0?.last?.isNumber == true })
+        #expect(categories.count == 4)
+        #expect(categories.first?.hasPrefix("Messages ") == true)
+        #expect(categories.last?.hasPrefix("People ") == true)
+        #expect(categories.allSatisfy { $0.last?.isNumber == true })
+    }
+
+    /// Mistake: kind navigation replaces the buttons, retains two selections, or leaves filters that People cannot use.
+    @Test func choosingAKindKeepsTheControlsAndSelectsOnlyThatKind() async throws {
+        // Arrange
+        let page = try Self.loadedPage(filters: .every)
+        await Self.shown(page)
+        let people = try #require(page.categories.first { $0.role == .kind(.people) })
+        let controls = page.categories.map(ObjectIdentifier.init)
+
+        // Act
+        people.performClick(nil)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .people } else { false } }
+        page.refresh()
+
+        // Assert
+        #expect(page.model.kind == .people)
+        #expect(page.categories.map(ObjectIdentifier.init) == controls)
+        #expect(page.categories.filter(\.chosen).map(\.role) == [.kind(.people)])
+        #expect(people.accessibilityValue() as? Int == 1)
+        #expect(page.chips.isEmpty)
+        #expect(page.sortButton.isHidden)
+    }
+
+    /// Mistake: a mounted category ignores the contrast of the window or draws the unselected fill when chosen.
+    @Test func resultCategoriesDrawTheirSelectionInEveryAppearance() async throws {
+        // Arrange
+        let options = DisplayOptionsSource.fixed(.standard)
+        let page = try Self.loadedPage(displayOptions: options)
+        await Self.shown(page)
+        let selected = try #require(page.categories.first { $0.role == .kind(.messages) })
+        let unselected = try #require(page.categories.first { $0.role == .kind(.files) })
+        let appearances: [(NSAppearance.Name, ContrastSetting, UInt32, UInt32)] = [
+            (.aqua, .standard, 0x1264A3, 0xFFFFFF),
+            (.darkAqua, .standard, 0x499FCD, 0x1A1D21),
+            (.aqua, .increased, 0x0B4F84, 0xFFFFFF),
+            (.darkAqua, .increased, 0x5CC0E6, 0x1A1D21),
+        ]
+
+        // Act
+        let fills = try appearances.map { name, contrast, _, _ in
+            page.view.appearance = try #require(NSAppearance(named: name))
+            options.set(DisplayOptions(contrast: contrast))
+            return try [selected, unselected].map { chip in
+                let bitmap = try GalleryRenderer.bitmap(of: chip)
+                return try PixelGrid(bitmap).colour(atPoint: CGPoint(x: chip.bounds.midX, y: 4)).hex
+            }
+        }
+
+        // Assert
+        #expect(fills == appearances.map { [$0.2, $0.3] })
     }
 
     /// Mistake: a bounded page that does not say so, or says it somewhere other than after its last result.
@@ -547,14 +600,14 @@ struct SearchPageViewTests {
     /// A page over the stand-in's company that searched "pricing", laid out 900 by 700, its pages ranked as `ranked`.
     static func loadedPage(
         ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every, sorts: [SearchPageSort] = SearchPageSort.allCases,
-        avatars: (any RoomAvatarImages)? = nil
+        avatars: (any RoomAvatarImages)? = nil, displayOptions: DisplayOptionsSource = .shared
     ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         var corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
         corpus.ranked = ranked
         let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts, filters: filters), today: { today }, calendar: calendar)
-        let page = SearchResultsPageController(model: model, avatars: avatars)
+        let page = SearchResultsPageController(model: model, avatars: avatars, displayOptions: displayOptions)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
         model.search("pricing")

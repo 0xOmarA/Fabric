@@ -36,8 +36,10 @@ struct SearchPageRenders {
             let page = try await Self.open(query, over: corpus, now: SearchPageCompany.now(of: company), in: window, scene: scene)
             var outputs = try await SearchRenders.render("page-unfiltered", in: scene, into: folder)
             let wide = Self.column(of: page)
+            let fullWidthHeader = Self.headerFits(page)
             outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: Self.minimum)
             let narrow = Self.column(of: page)
+            let minimumWidthHeader = Self.headerFits(page)
             outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: Self.medium)
             outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: SearchRenders.narrow)
             outputs += try await Self.search(attached, on: page, scene: scene, state: "page-files-and-replies", folder: folder)
@@ -67,12 +69,14 @@ struct SearchPageRenders {
                 outputs += try await SearchRenders.render(state, in: scene, into: folder)
                 await scene.operate("page.closePopover") { page.closePopover() }
             }
-            return (outputs, chips, field, place, wide, narrow, popovers)
+            return (outputs, chips, field, place, wide, narrow, popovers, fullWidthHeader, minimumWidthHeader)
         }
 
         // Assert
-        let (outputs, chips, field, place, wide, narrow, popovers) = run.value
+        let (outputs, chips, field, place, wide, narrow, popovers, fullWidthHeader, minimumWidthHeader) = run.value
         #expect(outputs.count == 16)
+        #expect(fullWidthHeader)
+        #expect(minimumWidthHeader)
         for output in outputs {
             let render = output.sidecar.render
             switch (render.state, render.appearance) {
@@ -93,6 +97,22 @@ struct SearchPageRenders {
         #expect(field.hasSuffix(toggle == .inThread ? "is:thread" : "has:link"))
         #expect(popovers["page-from-popover"] == SearchFacetPopover.mostRows)
         #expect((popovers["page-in-popover"] ?? 0) > 0)
+    }
+
+    /// Categories draw on their own wrapped row. The sort and result count share the metadata line.
+    private static func headerFits(_ page: SearchResultsPageController) -> Bool {
+        let column = page.titleLabel.frame
+        guard let firstFilter = page.chips.first else {
+            return false
+        }
+        return page.categories.count == 4
+            && page.categories.allSatisfy {
+                $0.frame.width > 0 && $0.frame.minX >= column.minX && $0.frame.maxX <= column.maxX
+                    && $0.frame.maxY < firstFilter.frame.minY
+            }
+            && page.sortButton.frame.minY == page.countLine.frame.minY
+            && page.sortButton.frame.minX > page.countLine.frame.maxX
+            && page.sortButton.frame.maxX == column.maxX
     }
 
     /// A window 1,280 wide, where the list pane would fit beside the results.
