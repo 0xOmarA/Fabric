@@ -28,23 +28,23 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
     var base: L10nTemplate {
         switch self {
         case .a11ySpoiler:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("spoiler"),
             ])
         case .a11yHiddenSpoiler:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("spoiler, hidden"),
             ])
         case .a11yQuote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("quote"),
             ])
         case .a11yCodeBlock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("code block"),
             ])
         case .a11yListItem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("list item"),
             ])
         }
