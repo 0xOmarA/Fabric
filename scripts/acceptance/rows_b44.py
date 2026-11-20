@@ -6,7 +6,7 @@ bob and carol (each with a photo) write in a conversation alice's Fabric shows, 
 The app signs in through the row's recording proxy, which keeps every request. Checked:
 (a) when bob's profile card opens (his message's Show Profile, found by its words just before), the first read of the
     card that finds its picture finds his photo, never a generated picture first (the in-app `pictures` read, polled
-    from the moment of the action);
+    from the moment of the action, while a fresh answer for bob's avatar is held);
 (b) after carol's card has taken its place, opening bob's card again sends no request for bob's picture.
 Nothing is clicked; nothing comes to the front.
 """
@@ -14,6 +14,7 @@ Nothing is clicked; nothing comes to the front.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -22,10 +23,12 @@ import backends
 import kit
 import matrix
 import rows_a16 as a16
+import rows_b40 as b40
 import rows_b7 as b7
 import rows_c2 as c2
 import steps
 from kit import Fail, Row, row
+from rows_i4_i5 import proxy_for
 
 
 def pictures(app: kit.App) -> List[Dict[str, Any]]:
@@ -99,7 +102,8 @@ def b44(t: Row) -> None:
         mxc = c2.upload(user, c2.png(96, 96), "image/png", f"{shown.split()[0].lower()}-{tag}.png")
         user.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/avatar_url", {"avatar_url": mxc})
         media[user.user_id] = mxc.split("mxc://", 1)[-1]
-    proxy = b7.Recorder(t, server.port)
+    proxy = proxy_for(t, server)
+    t.watches.append(proxy)
     app = t.launch(agent=False)
     steps.sign_in(t, app, b7.Through(proxy.url), alice)
     name = f"Pictures {tag}"
@@ -107,15 +111,31 @@ def b44(t: Row) -> None:
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/invite", {"user_id": carol.user_id})
     carol.join(room)
     bob_words, carol_words = f"bob's word {tag}", f"carol's word {tag}"
-    bob.send_text(room, bob_words)
+    bob_event = bob.send_text(room, bob_words)
     carol.send_text(room, carol_words)
     steps.wait_transcript_shows(t, app, name, carol_words, 30)
-    t.wait("bob's photo drawn beside his message", lambda: any(
-        p.get("kind") == "photo" for p in pictures(app) if p.get("source") == "AvatarView"), 30)
+
+    def warmed_picture() -> bool:
+        """Read the avatar inside Bob's own drawn conversation row."""
+        avatars = [p for p in pictures(app) if p.get("source") == "AvatarView" and p.get("table") == "Messages"]
+        message = [r for r in b40.drawn_rows(app) if r.get("room") == room and not r.get("thread")
+                   and r.get("event") == bob_event and r.get("shown")]
+        avatar = b40.picture_beside(avatars, message, bob_words)
+        return bool(avatar and avatar.get("kind") == "photo")
+
+    t.wait("bob's photo drawn beside his message", warmed_picture, 30)
     problems: List[str] = []
 
-    show_profile(t, app, bob_words)
-    reads = watch_card(app, 5.0)
+    hold = proxy.hold(r"/(?:thumbnail|download)/" + re.escape(media[bob.user_id]) + r"$", "answer")
+    try:
+        show_profile(t, app, bob_words)
+        reads = watch_card(app, 5.0)
+    finally:
+        hold.released.set()
+    held_answer = hold.exchange
+    if held_answer is not None:
+        t.wait("the held avatar answer to be delivered", lambda: held_answer.answered, 10)
+    t.note(f"bob's avatar during the first picture read: {'fresh answer held' if held_answer else 'no fresh request'}")
     t.note(f"bob's card, first opening: {len(reads)} read(s); the first with a picture: "
            f"{next(((round(at, 2), p.get('kind')) for at, p in reads if p), 'none')}")
     problems += judge_first(reads, "bob")
@@ -123,12 +143,12 @@ def b44(t: Row) -> None:
     show_profile(t, app, carol_words)
     t.wait("carol's card in place of bob's", lambda: (lambda p: p if p and p.get("kind") == "photo" else None)(
         card_picture(pictures(app))), 15)
-    mark = len(proxy.seen)
+    mark = time.monotonic()
     show_profile(t, app, bob_words)
     again = watch_card(app, 5.0)
     settled = time.monotonic()
     t.wait("two seconds of requests after the second opening", lambda: time.monotonic() - settled >= 2.0, 5, interval=0.2)
-    asked = proxy.seen[mark:]
+    asked = [f"{item.method} {item.path}" for item in proxy.since(mark)]
     t.note(f"bob's card, second opening: first picture {next((p.get('kind') for _, p in again if p), 'none')}; the app "
            f"asked {len(asked)} request(s) meanwhile, {len([a for a in asked if '/media/' in a])} for media")
     problems += judge_first(again, "bob (again)")
