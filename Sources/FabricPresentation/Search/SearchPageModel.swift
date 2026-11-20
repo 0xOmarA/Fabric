@@ -634,6 +634,14 @@ package struct SearchPageShown {
     /// Whether any page currently listed contains an approximate older mention.
     package let olderMention: Bool
 
+    /// The source's count when available. Loaded results are only a lower bound while more pages may exist.
+    package var resultCount: SearchCount {
+        if let count = counts[request.kind] {
+            return count
+        }
+        return page.next == nil && page.ranked == .everyMatch ? .exact(items.count) : .atLeast(items.count)
+    }
+
     /// The same page, loading more or not.
     func loading(more: Bool) -> SearchPageShown {
         SearchPageShown(

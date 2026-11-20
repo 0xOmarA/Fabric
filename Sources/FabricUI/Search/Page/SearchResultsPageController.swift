@@ -256,13 +256,6 @@ package final class SearchResultsPageController: NSViewController {
         let text = model.text
         let state = model.state
         let kind = model.kind
-        let counts: [SearchResultKind: SearchCount]
-        switch state {
-        case .idle: counts = [:]
-        case .loading(_, let known): counts = known
-        case .shown(let shown): counts = shown.counts
-        case .failed: counts = [:]
-        }
         buildChips(text: text, kind: kind, names: model.names)
         refreshConversationBadges()
         // A menu only while the engine answering honours more than one order (the owner's report of 2026-11-18).
@@ -278,14 +271,13 @@ package final class SearchResultsPageController: NSViewController {
             countLine.stringValue = L10n.searchPageSearching()
             spinner.isHidden = false
         case .shown(let shown):
-            countLine.stringValue = SearchPageWords.count(shown.counts[kind] ?? .exact(shown.items.count), locale: locale)
+            countLine.stringValue = SearchPageWords.count(shown.resultCount, locale: locale)
             spinner.isHidden = true
             announceCount(of: shown)
         case .failed:
             countLine.stringValue = ""
             spinner.isHidden = true
         }
-        _ = counts
         if case .shown(let shown) = state {
             olderMentionNote.isHidden = !shown.olderMention
         } else {
@@ -781,14 +773,14 @@ package final class SearchResultsPageController: NSViewController {
     /// VoiceOver runs (DESIGN.md 3.6.8.6: "25 results" when the page opens, and the new count when a filter or the
     /// sort changes it; 3.32.6's medium priority).
     private func announceCount(of shown: SearchPageShown) {
-        guard shown.request != announcedRequest, let count = shown.counts[shown.request.kind] else {
+        guard shown.request != announcedRequest else {
             return
         }
         announcedRequest = shown.request
         guard let poster, case .running = screenReader?.state else {
             return
         }
-        poster.announce(SearchPageWords.count(count, locale: locale), priority: .medium, from: countLine)
+        poster.announce(countLine.stringValue, priority: .medium, from: countLine)
     }
 
     /// Returns once the page's own work has returned (the skeleton timer, its text layout, a follow of the model): the

@@ -23,7 +23,7 @@ struct SeamResultsPageWindowTests {
     /// With the suite variable set to the earlier engine, the rows are the newest 30 of the 80 messages the store holds that
     /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
     /// since today's engine neither ranks nor reads back. Only the conversation scope is offered.
-    /// Mistake: reading an unscoped fixture, or offering an order the engine cannot honour.
+    /// Mistake: reading an unscoped fixture, offering an unsupported order, or reporting the first page as the total.
     @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -35,6 +35,7 @@ struct SeamResultsPageWindowTests {
         let page = try await Self.search("message", in: open)
         let events = page.cards.map(\.result.record.event)
         let sent = page.cards.map(\.result.record.sent)
+        let count = page.countLine.stringValue
         let sorts = page.model.sorts
         let answering = await open.session.surface.messageSearch.answering
         let filters = await controller.seamResultsSource(of: open.session).filters()
@@ -45,6 +46,7 @@ struct SeamResultsPageWindowTests {
         #expect(answering == .blindIndex)
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
+        #expect(count == "30+ results")
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
         #expect(sent == sent.sorted(by: >))
         #expect(sorts == [.newest])
