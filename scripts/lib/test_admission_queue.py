@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -271,6 +272,29 @@ done
             result = self.queue(check=False)
             self.assertEqual(result.returncode, 2, result.stdout)
             self.assertIn("already running", result.stdout)
+
+    def test_watcher_picks_up_a_hand_in_appended_while_idle(self):
+        with subprocess.Popen((PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
+                               "--poll", "0.05"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True) as worker:
+            try:
+                deadline = time.monotonic() + 45
+                status = self.state / "status.txt"
+                while not status.exists() and worker.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(status.exists(), "watcher did not start")
+                head = self.submit("late", "Sources/guide.txt", "Arrived while the worker was idle\n")
+                while worker.poll() is None and time.monotonic() < deadline:
+                    if "Last landed: " in status.read_text() and " late" in status.read_text():
+                        break
+                    time.sleep(0.05)
+            finally:
+                if worker.poll() is None:
+                    worker.terminate()
+                output, _ = worker.communicate(timeout=60)
+        self.assertIn("landed:", output)
+        self.assertIn("stopped:", output)
+        self.assertEqual(self.git("rev-parse", "develop^2"), head)
 
 
 if __name__ == "__main__":
