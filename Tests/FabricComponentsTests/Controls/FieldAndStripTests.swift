@@ -101,11 +101,12 @@ struct FieldAndStripTests {
 
         // Act
         let action = try #require(strip.action)
+        let application = NSApplication.shared
         let initial = strip.selectedSegment
         strip.selectedSegment = 1
-        _ = NSApp.sendAction(action, to: strip.target, from: strip)
+        _ = application.sendAction(action, to: strip.target, from: strip)
         strip.selectedSegment = 2
-        _ = NSApp.sendAction(action, to: strip.target, from: strip)
+        _ = application.sendAction(action, to: strip.target, from: strip)
         strip.show([last, first, blocked], selected: "documents") { record.values.append($0) }
         let moved = strip.selectedSegment
         strip.isEnabled = false
