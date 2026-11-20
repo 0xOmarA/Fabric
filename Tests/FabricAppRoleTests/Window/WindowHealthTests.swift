@@ -121,6 +121,31 @@ struct WindowHealthTests {
         #expect(!whileLocked.lines.contains { $0.text == "Notifications are off for Fabric" })
     }
 
+    /// Catches a duplicated reminder or a missing sidebar remedy when two facts compete for the foot band.
+    @Test func competingRemindersUseOnePlacementEach() throws {
+        // Arrange
+        let permission = HealthBanner.delivery(.notificationsNotAuthorized(.denied))
+        let backup = HealthBanner.backupKeyNotHere
+        let together = HealthTiers(card: nil, lines: [permission, backup], catchingUp: nil)
+        let afterPermission = HealthTiers(card: nil, lines: [backup], catchingUp: nil)
+
+        // Act
+        let competing = WindowHealth.drawn(
+            tiers: together, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
+        let promoted = WindowHealth.drawn(
+            tiers: afterPermission, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
+
+        // Assert
+        #expect(competing.banner?.fact == permission)
+        #expect(competing.lines.count == 1)
+        let fallback = try #require(competing.lines.first)
+        #expect(fallback.button?.action == .fix(.restoreFromRecoveryKey))
+        #expect(fallback.dismissal == backup)
+        #expect(promoted.banner?.fact == backup)
+        #expect(promoted.banner?.content.fix == .restoreFromRecoveryKey)
+        #expect(promoted.lines.isEmpty)
+    }
+
     /// The list's stream standing is a footer line [C36] drawn once and one way, worded from the board's standing
     /// (DESIGN.md 3.20.2, ES 1.8.3, MAP §21; F18 and F19 of the W14.15 review): the server out of reach while the
     /// network path is up (`serverUnreachable`) reads "Can't reach example.org · Fabric will keep trying" with the

@@ -1,0 +1,7 @@
+[
+  {
+    "name": "PersonPicture",
+    "owners": ["Sources/FabricComponents/Picture.swift"],
+    "bypass": "\\bDefaultAvatarRenderer\\s*\\.\\s*image\\s*\\("
+  }
+]

@@ -34,7 +34,7 @@ package final class HealthLinesView: NSView {
     /// The most rows the footer draws.
     package static let maximumRows = 2
     /// The space under the lowest row.
-    package static let bottomInset: CGFloat = 8
+    package static let bottomInset = HealthLineMetrics.footerBottom
 
     /// An empty footer whose buttons act through `actions` and whose spinners follow `options`.
     package init(actions: any BannerActions, options: DisplayOptionsSource = .shared) {
@@ -488,14 +488,14 @@ package final class HealthLineRowView: NSView, PointerHoverable {
     private(set) var isInWindow = false
 
     /// A row's height without and with a bar.
-    package static let height: CGFloat = 28
+    package static let height = HealthLineMetrics.height
     /// A row with a progress bar.
-    package static let progressHeight: CGFloat = 36
+    package static let progressHeight = HealthLineMetrics.progressHeight
 
     /// The close ✕'s side.
-    package static let dismissSide: CGFloat = 16
+    package static let dismissSide = HealthLineMetrics.dismissSide
     /// The close ✕'s gap before the line's link.
-    package static let dismissGap: CGFloat = 4
+    package static let dismissGap = HealthLineMetrics.dismissGap
     /// The close ✕'s label, tooltip and VoiceOver action.
     package static let dismissLabel = "Dismiss"
 
@@ -596,7 +596,7 @@ package final class HealthLineRowView: NSView, PointerHoverable {
         line = nil
         palette = .listPane
         options = .shared
-        glyph = Self.symbolView(SymbolUse(.ellipsisCircle, 13), tint: palette.meta)
+        glyph = Self.symbolView(SymbolUse(.ellipsisCircle, HealthLineMetrics.glyphSize), tint: palette.meta)
         glyphTint = palette.meta
         label = Self.label("\(moreCount) more…", palette: .listPane)
         bar = nil
@@ -632,16 +632,9 @@ package final class HealthLineRowView: NSView, PointerHoverable {
         true
     }
 
-    /// The row's height in a pane `width` wide: 28 pt, 36 pt with a bar, the sentence and the button under it when
-    /// the two do not fit on one line, or the sentence's two lines when it does not fit on one.
+    /// The height and frames share the same wrap and action placement decisions at the proposed width.
     package func rowHeight(forWidth width: CGFloat) -> CGFloat {
-        if let stacked = stackedLayout(forWidth: width) {
-            return stacked.button.maxY + 7
-        }
-        if let wrapped = wrappedLabel(forWidth: width) {
-            return wrapped.maxY + 7
-        }
-        return bar == nil ? Self.height : Self.progressHeight
+        geometry(forWidth: width).height
     }
 
     /// The row's height at its own width.
@@ -649,42 +642,94 @@ package final class HealthLineRowView: NSView, PointerHoverable {
         rowHeight(forWidth: bounds.width)
     }
 
-    /// The sentence's and the button's frames when the button does not fit after the sentence (a pane narrower than the
-    /// two): the sentence on up to two lines from x 42 to the edge less 16, the button under it at x 42; nil when the
-    /// row keeps one line.
-    func stackedLayout(forWidth width: CGFloat) -> (label: CGRect, button: CGRect)? {
-        guard let button, line != nil else {
-            return nil
-        }
-        let buttonSize = button.fittingSize
-        let natural = label.attributedStringValue.size().width.rounded(.up)
-        let close = dismissButton == nil ? 0 : Self.dismissSide + Self.dismissGap
-        guard 42 + natural + 8 + close + buttonSize.width + 16 > width else {
-            return nil
-        }
-        let textWidth = max(width - 42 - 16, 0)
-        let textHeight = label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: textWidth, height: 200)).height.rounded(.up) ?? 16
-        let labelFrame = CGRect(x: 42, y: 7, width: textWidth, height: textHeight)
-        let buttonFrame = CGRect(x: 42 + close, y: labelFrame.maxY + 2, width: min(buttonSize.width, max(textWidth - close, 0)), height: buttonSize.height)
-        return (labelFrame, buttonFrame)
+    /// The frames of a row, including the optional controls and the measured row height.
+    private struct Geometry {
+        /// The row's height in the footer or detail card.
+        var height: CGFloat
+        /// The symbol beside the first line.
+        var glyph: CGRect
+        /// The sentence.
+        var label: CGRect
+        /// The action or overflow disclosure.
+        var button: CGRect = .zero
+        /// The dismiss control, before the action.
+        var dismiss: CGRect = .zero
+        /// The full progress track.
+        var track: CGRect = .zero
+        /// The portion representing completed work.
+        var fill: CGRect = .zero
     }
 
-    /// The sentence's frame when a line without a button or a bar does not fit its sentence on one line at `width`: up
-    /// to two lines from x 42 to the edge less 16, from 7 pt below the row's top, as Slack's sidebar foot lines wrap
-    /// (`sidebar/041`); nil when the sentence fits.
-    func wrappedLabel(forWidth width: CGFloat) -> CGRect? {
-        guard button == nil, bar == nil, line != nil else {
-            return nil
+    /// Measures a sentence that wraps at the available text width.
+    private func wrappedTextHeight(width: CGFloat) -> CGFloat {
+        let measure = CGRect(origin: .zero, size: CGSize(width: width, height: HealthLineMetrics.textMeasureHeight))
+        return label.cell?.cellSize(forBounds: measure).height.rounded(.up) ?? HealthLineMetrics.fallbackTextHeight
+    }
+
+    /// Measures one arrangement for the sentence, action, close and glyph, including the space the footer reserves.
+    private func geometry(forWidth width: CGFloat) -> Geometry {
+        let metrics = HealthLineMetrics.self
+        let font = FabricFont.font(.healthLine)
+        let glyphSize = glyph is NSProgressIndicator ? CGSize(width: metrics.glyphSize, height: metrics.glyphSize) : glyph.fittingSize
+        let glyphFrame = CGRect(
+            x: (metrics.glyphCentre - glyphSize.width / 2).rounded(), y: ((Self.height - glyphSize.height) / 2).rounded(),
+            width: glyphSize.width, height: glyphSize.height)
+        let textWidth = max(width - metrics.textLeading - metrics.trailing, 0)
+        let textHeight = font.boundingRectForFont.height.rounded(.up)
+        let labelFrame = CGRect(x: metrics.textLeading, y: ((Self.height - textHeight) / 2).rounded(), width: textWidth, height: textHeight)
+        var result = Geometry(height: bar == nil ? Self.height : Self.progressHeight, glyph: glyphFrame, label: labelFrame)
+
+        if let button {
+            let size = button.fittingSize
+            let y = ((Self.height - size.height) / 2).rounded()
+            if line == nil {
+                result.button = CGRect(x: metrics.textLeading, y: y, width: min(size.width, textWidth), height: size.height)
+                return result
+            }
+
+            let closeReserve = dismissButton == nil ? 0 : Self.dismissSide + Self.dismissGap
+            let natural = label.attributedStringValue.size().width.rounded(.up)
+            let stacks = natural + metrics.inlineGap + closeReserve + size.width > textWidth
+            if stacks {
+                result.label.origin.y = metrics.wrappedInset
+                result.label.size.height = wrappedTextHeight(width: textWidth)
+                result.button = CGRect(
+                    x: metrics.textLeading + closeReserve, y: result.label.maxY + metrics.stackedGap,
+                    width: min(size.width, max(textWidth - closeReserve, 0)), height: size.height)
+                result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
+                result.height = result.button.maxY + metrics.wrappedInset
+            } else {
+                result.button = CGRect(x: width - metrics.trailing - size.width, y: y, width: size.width, height: size.height)
+                result.label.size.width = max(result.button.minX - closeReserve - metrics.inlineGap - metrics.textLeading, 0)
+            }
+            if dismissButton != nil {
+                let link = result.button
+                result.dismiss = CGRect(
+                    x: link.minX - Self.dismissGap - Self.dismissSide, y: (link.midY - Self.dismissSide / 2).rounded(),
+                    width: Self.dismissSide, height: Self.dismissSide)
+            }
+            if stacks {
+                return result
+            }
         }
-        let textWidth = max(width - 42 - 16, 0)
-        // The label's cell keeps 2 pt of padding on each side of its text.
-        let natural = label.attributedStringValue.size().width.rounded(.up) + 4
-        guard natural > textWidth else {
-            return nil
+
+        if bar != nil, let progress = line?.progress {
+            let y = labelFrame.maxY + metrics.progressGap
+            result.track = CGRect(x: metrics.textLeading, y: y, width: textWidth, height: metrics.progressThickness)
+            result.fill = CGRect(x: metrics.textLeading, y: y, width: (textWidth * CGFloat(progress)).rounded(), height: metrics.progressThickness)
+        } else if button == nil, label.attributedStringValue.size().width.rounded(.up) + metrics.textCellPadding > textWidth {
+            let twoLines = (2 * NSLayoutManager().defaultLineHeight(for: font)).rounded(.up)
+            result.label.origin.y = metrics.wrappedInset
+            result.label.size.height = min(wrappedTextHeight(width: textWidth), twoLines)
+            result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
+            result.height = result.label.maxY + metrics.wrappedInset
         }
-        let measured = label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: textWidth, height: 200)).height.rounded(.up) ?? 16
-        let twoLines = (2 * NSLayoutManager().defaultLineHeight(for: FabricFont.font(.healthLine))).rounded(.up)
-        return CGRect(x: 42, y: 7, width: textWidth, height: min(measured, twoLines))
+        return result
+    }
+
+    /// Aligns the glyph with the first text line when a row wraps.
+    private func firstLineGlyphY(label: CGRect, glyph: CGRect, font: NSFont) -> CGFloat {
+        (label.minY + (font.ascender - font.capHeight / 2) - glyph.height / 2).rounded()
     }
 
     /// Adds the parts and the row's accessibility group.
@@ -733,9 +778,9 @@ package final class HealthLineRowView: NSView, PointerHoverable {
             spinner.isDisplayedWhenStopped = true
             spinner.hideFromVoiceOver()
             return spinner
-        case .offline: return symbolView(SymbolUse(.wifiSlash, 13), tint: palette.meta)
-        case .weather: return symbolView(SymbolUse(.exclamationmarkTriangle, 13), tint: palette.meta)
-        case .attention: return symbolView(SymbolUse(.exclamationmarkTriangleFill, 13), tint: .fixed(.warningGlyph))
+        case .offline: return symbolView(SymbolUse(.wifiSlash, HealthLineMetrics.glyphSize), tint: palette.meta)
+        case .weather: return symbolView(SymbolUse(.exclamationmarkTriangle, HealthLineMetrics.glyphSize), tint: palette.meta)
+        case .attention: return symbolView(SymbolUse(.exclamationmarkTriangleFill, HealthLineMetrics.glyphSize), tint: .fixed(.warningGlyph))
         }
     }
 
@@ -759,56 +804,17 @@ package final class HealthLineRowView: NSView, PointerHoverable {
         return view
     }
 
-    /// The glyph centred in x 16 to 34, the sentence from x 42, the button 16 pt from the trailing edge, the bar 4 pt
-    /// under the sentence from x 42 to the edge less 16.
+    /// Places the same arrangement the footer measured.
     override package func layout() {
         super.layout()
-        let lineHeight: CGFloat = Self.height
-        let glyphSize = (glyph as? NSProgressIndicator) != nil ? CGSize(width: 13, height: 13) : glyph.fittingSize
-        glyph.frame = CGRect(
-            x: (25 - glyphSize.width / 2).rounded(), y: ((lineHeight - glyphSize.height) / 2).rounded(), width: glyphSize.width, height: glyphSize.height)
-        let firstLineGlyph = { (label: CGRect) -> CGFloat in
-            (label.minY + (FabricFont.font(.healthLine).ascender - FabricFont.font(.healthLine).capHeight / 2) - glyphSize.height / 2).rounded()
-        }
-        if let stacked = stackedLayout(forWidth: bounds.width), let button {
-            glyph.frame.origin.y = firstLineGlyph(stacked.label)
-            label.frame = stacked.label
-            button.frame = stacked.button
-            placeDismiss(before: stacked.button)
-            applyColours()
-            return
-        }
-        if let wrapped = wrappedLabel(forWidth: bounds.width) {
-            glyph.frame.origin.y = firstLineGlyph(wrapped)
-            label.frame = wrapped
-            applyColours()
-            return
-        }
-        var textEnd = bounds.width - 16
-        if let button, line != nil {
-            let size = button.fittingSize
-            button.frame = CGRect(x: bounds.width - 16 - size.width, y: ((lineHeight - size.height) / 2).rounded(), width: size.width, height: size.height)
-            placeDismiss(before: button.frame)
-            textEnd = (dismissButton?.frame.minX ?? button.frame.minX) - 8
-        } else if let button {
-            let size = button.fittingSize
-            button.frame = CGRect(x: 42, y: ((lineHeight - size.height) / 2).rounded(), width: min(size.width, max(bounds.width - 58, 0)), height: size.height)
-        }
-        let textHeight = FabricFont.font(.healthLine).boundingRectForFont.height.rounded(.up)
-        label.frame = CGRect(x: 42, y: ((lineHeight - textHeight) / 2).rounded(), width: max(textEnd - 42, 0), height: textHeight)
-        if let bar, let progress = line?.progress {
-            let width = max(bounds.width - 16 - 42, 0)
-            let y = label.frame.maxY + 4
-            bar.track.frame = CGRect(x: 42, y: y, width: width, height: 4)
-            bar.fill.frame = CGRect(x: 42, y: y, width: (width * CGFloat(progress)).rounded(), height: 4)
-        }
+        let frames = geometry(forWidth: bounds.width)
+        glyph.frame = frames.glyph
+        label.frame = frames.label
+        button?.frame = frames.button
+        dismissButton?.frame = frames.dismiss
+        bar?.track.frame = frames.track
+        bar?.fill.frame = frames.fill
         applyColours()
-    }
-
-    /// The close ✕ 4 pt before the link, centred on it.
-    private func placeDismiss(before link: CGRect) {
-        dismissButton?.frame = CGRect(
-            x: link.minX - Self.dismissGap - Self.dismissSide, y: (link.midY - Self.dismissSide / 2).rounded(), width: Self.dismissSide, height: Self.dismissSide)
     }
 
     /// The bar's width share (tests).
@@ -822,7 +828,7 @@ package final class HealthLineRowView: NSView, PointerHoverable {
     }
 
     /// The tier-2 glyph's symbol.
-    private static let attentionSymbol = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13))
+    private static let attentionSymbol = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, HealthLineMetrics.glyphSize))
 
     /// `symbol` painted in `colour` as a plain image: the pane's glass draws a template symbol in its own vibrant
     /// colour whatever its tint, which would grey the tier-2 warning colour.

@@ -24,9 +24,12 @@ import time
 
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "lib"))
+import shadow_selector as selector
+
 PYTHON = "/usr/bin/python3"
 DEVELOP = "refs/heads/develop"
-SUITES = ("ui", "integration", "system", "unit", "interop", "calls", "design")
+SUITES = selector.TEST_SUITES
 STEPS = (*SUITES, "lint", "build", "inventory-before-build", "inventory-after-build",
          "inventory-after-build-design", "lint-graphs")
 JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
@@ -52,17 +55,19 @@ class Request:
     tag: str
 
 
-def git(repo, *args, check=True):
+def git(repo, *args, check=True, binary=False):
     remote = args[0] in ("ls-remote", "push")
     try:
-        result = subprocess.run(("git", "-C", str(repo), *args), text=True, encoding="utf-8",
-                                errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        encoding = {} if binary else {"encoding": "utf-8", "errors": "replace"}
+        result = subprocess.run(("git", "-C", str(repo), *args), **encoding,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=120 if remote else None,
                                 env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     except subprocess.TimeoutExpired as error:
         raise Blocked(f"git {args[0]} timed out") from error
     if check and result.returncode:
-        raise Blocked(result.stderr.strip() or f"git {args[0]} exited {result.returncode}")
+        detail = result.stderr.decode(errors="replace") if binary else result.stderr
+        raise Blocked(detail.strip() or f"git {args[0]} exited {result.returncode}")
     return result
 
 
@@ -95,6 +100,7 @@ class Queue:
         self.status = self.state / "status.txt"
         self.progress = self.state / "state.json"
         self.publication = self.state / "publication.json"
+        self.ledger = self.state / "shadow.jsonl"
         self.history = load(self.progress, {"resolved": {}, "last": {}})
         if args.from_now and not self.progress.exists():
             snapshot = self.ready.read_bytes()
@@ -155,10 +161,14 @@ class Queue:
         if resolved:
             self.history["resolved"].update({head: resolved for head in heads})
             self.history["last"][kind] = message
+        elif kind == "MISS":
+            self.history["last"][kind] = message
+            persist = True
         if resolved or persist:
             atomically(self.progress, json.dumps(self.history, sort_keys=True) + "\n")
         self.status_message = f"{timestamp} {kind}: {message}"
-        if kind in ("preflight", "checking", "retrying", "publishing"):
+        if kind in ("preflight", "selecting", "selected check", "checking", "retrying", "publishing",
+                    "auditing", "reverting"):
             self.current = (kind, message, time.monotonic())
         elif kind in ("idle", "stopped"):
             self.current = None
@@ -174,6 +184,8 @@ class Queue:
         held = "".join(f"  {request.branch} | {request.head} | {request.tag}\n" for request in self.held) or "  —\n"
         contents = (f"{self.status_message}\nCurrent stage: {stage}\nWaiting heads: {self.waiting}\n"
                     f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
+                    f"Last reverted: {seen.get('reverted', '—')}\n"
+                    f"Last selector miss: {seen.get('MISS', '—')}\n"
                     f"Held:\n{held}")
         if contents != self.rendered_status:
             atomically(self.status, contents)
@@ -328,7 +340,7 @@ class Queue:
         log = folder / f"{stage}.log"
         with log.open("w", encoding="utf-8") as output:
             with subprocess.Popen(
-                (PYTHON, HERE / "lib/admission-queue-stage.py", stage, self.repo, self.scratch,
+                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, self.scratch,
                  candidate, folder, self.tools, *args), stdout=output, stderr=subprocess.STDOUT,
                 pass_fds=(self.lock,), start_new_session=True,
             ) as process:
@@ -340,10 +352,16 @@ class Queue:
                         self.pending()
         return code, log.read_text(errors="replace")
 
-    def job_report(self, job):
+    def job_metadata(self, job):
         jobs = self.repo / ".tools/testq/state/jobs"
         record = load(jobs / f"{job}.json") or load(jobs / "done" / f"{job}.json")
         if not record or record.get("cwd") != str(self.scratch):
+            return None
+        return record
+
+    def job_report(self, job):
+        record = self.job_metadata(job)
+        if not record:
             return None
         pid, started, ended = (record.get(key) for key in ("child_pid", "started", "ended"))
         if not (pid and started and ended):
@@ -351,6 +369,108 @@ class Queue:
         reports = (self.scratch / ".tools/run").glob(f"*-{pid}/test-report.json")
         matches = [path for path in reports if started <= path.stat().st_mtime <= ended]
         return load(matches[0]) if len(matches) == 1 else None
+
+    def job_log(self, job):
+        path = self.repo / ".tools/testq/state/logs" / f"{job}.log"
+        try:
+            with path.open("rb") as file:
+                file.seek(max(0, path.stat().st_size - 512 * 1024))
+                return file.read().decode(errors="replace")
+        except FileNotFoundError:
+            return ""
+
+    def prepare_selection(self, base, candidate, requests, folder):
+        raw = git(self.repo, "diff", "--raw", "-z", "--no-renames", base, candidate, "--", binary=True).stdout
+        changes = selector.changes_from_raw(raw)
+        commits = {"base": base, "candidate": candidate}
+        selector.describe_changes(changes, lambda key, path: git(
+            self.repo, "show", f"{commits[key]}:{path}", binary=True).stdout)
+        source_result = git(self.repo, "grep", "--null", "--count", "-I", "-E",
+                            "-e", r"@Test([^[:alnum:]_]|$)", candidate, "--", "Tests", check=False, binary=True)
+        sources = {}
+        if source_result.returncode == 0:
+            for name, count in re.findall(rb"([^\0]+)\0(\d+)\n", source_result.stdout):
+                if name.startswith(candidate.encode() + b":") and name.endswith(b".swift"):
+                    sources[name[len(candidate) + 1:].decode("utf-8", "surrogateescape")] = int(count)
+        package, script, classes = {}, "", ""
+        if changes and not any(selector.needs_everything(change) for change in changes):
+            self.event("selecting", f"{candidate[:12]} evaluate the SwiftPM graph")
+            code, _ = self.stage("manifest", candidate, folder)
+            try:
+                if not code:
+                    package = load(folder / "manifest.json", {})
+                    script = (self.scratch / "scripts/test.sh").read_text()
+                    classes = (self.scratch / "scripts/test-classes.txt").read_text()
+            except (OSError, ValueError):
+                package, script, classes = {}, "", ""
+        selection = selector.select(changes, package, script, classes, sources)
+        counts = selector.source_counts(package, sources)
+        receipt = {"kind": "live", "run": folder.name, "candidate": candidate, "base": base,
+                   "heads": [r.head for r in requests], "branches": [r.branch for r in requests],
+                   "planned_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                   "selection": selection,
+                   "source_counts": [[target, file, n] for (target, file), n in sorted(counts.items())]}
+        atomically(folder / "selection.json", json.dumps(receipt, sort_keys=True) + "\n")
+        return selection
+
+    def record_shadow(self, folder, *, check="", check_status=None, disposition, audit=False):
+        receipt = load(folder / "selection.json")
+        if not receipt:
+            raise Blocked(f"missing pre-check selection receipt ({folder})")
+        if (folder / "shadow-recorded").exists():
+            return
+        retry = folder / "retry.log"
+        steps, transcripts = [], {}
+        for (name, job, status, seconds), excerpt in selector.step_logs(check):
+            steps.append((name, job, int(status), int(seconds)))
+            transcripts[job] = excerpt
+        if retry.exists():
+            log = retry.read_text()
+            for name, job in re.findall(rf"^ADMISSION JOB (\w+) ({JOB_ID})$", log, re.MULTILINE):
+                metadata = self.job_metadata(job)
+                seconds = metadata["ended"] - metadata["started"] if metadata and (
+                    metadata.get("ended") and metadata.get("started")) else None
+                steps.append((name, job, metadata.get("exit") if metadata else None, seconds))
+                transcripts[job] = log
+        runs = []
+        for name, job, status, seconds in steps:
+            inventory = name.startswith("inventory")
+            if name not in SUITES and not inventory:
+                continue
+            report, log = self.job_report(job), self.job_log(job)
+            failures = selector.observed_failures(report, log + "\n" + transcripts[job], inventory=inventory)
+            runs.append({"suite": name, "job": job, "report": report, "seconds": seconds,
+                         "failures": failures, "incomplete": selector.incomplete_result(status, report, failures)
+                         or not (report or log)})
+        counts = {(target, file): n for target, file, n in receipt.pop("source_counts")}
+        selection = receipt.pop("selection")
+        selector.recover_failure_sources(self.repo, receipt["candidate"], selection, runs)
+        row = {**receipt, **selection, **selector.measure(selection, runs, counts),
+               "finished_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+               "disposition": disposition, "full_check_exit": check_status,
+               "job_steps": steps, "published_before_full_check": audit}
+        if audit and disposition == "audit-red" and row["verdict"] != "MISS":
+            row["verdict"] = "AUDIT RED"
+        existing = self.ledger.read_text() if self.ledger.exists() else ""
+        if not any(json.loads(line).get("run") == receipt["run"] for line in existing.splitlines() if line):
+            atomically(self.ledger, existing + json.dumps(row, sort_keys=True) + "\n")
+        if row["misses"]:
+            for finding in row["misses"]:
+                self.event("MISS", f"{receipt['candidate']} {' '.join(receipt['branches'])} "
+                           f"missed {finding['test']} ({', '.join(finding['jobs'])}) | "
+                           f"{' / '.join(selection['rules'])}")
+        atomically(folder / "shadow-recorded", "\n")
+
+    def verify_selected(self, selection, log):
+        jobs = dict(re.findall(rf"^ADMISSION JOB (selected-[\w-]+) ({JOB_ID})$", log, re.MULTILINE))
+        if set(jobs) != {"selected-build", "selected-graphs", *(f"selected-{suite}" for suite in selection["suites"])}:
+            return False
+        return all(selector.selected_set_passed(selection, suite, self.job_report(jobs[f"selected-{suite}"]))
+                   for suite in selection["suites"])
+
+    def full_check_proven(self, log):
+        return Counter((label, status) for label, _, status in STEP.findall(log)) == Counter(
+            (label, "0") for label in STEPS)
 
     def retry(self, check_log, candidate, folder):
         jobs = STEP.findall(check_log)
@@ -416,7 +536,7 @@ class Queue:
                 raise Blocked("develop history changed during publication")
             self.event("stale", f"{candidate} was tested on {base}, develop advanced to {local}")
             self.publication.unlink()
-            return
+            return False
         if not reached and (remote not in (base, candidate) or local not in (base, candidate)):
             raise Blocked("develop moved during publication; publication receipt retained for inspection")
         if not reached and not self.eligible(heads, base):
@@ -424,7 +544,7 @@ class Queue:
                 raise Blocked("a partially published candidate now contains a held or superseded hand-in")
             self.event("stale", f"{candidate} contains a held or superseded hand-in")
             self.publication.unlink()
-            return
+            return False
         self.event("publishing", f"{candidate[:12]} {' '.join(record['branches'])}")
         if local == base:
             git(self.repo, "merge", "--ff-only", "--quiet", candidate)
@@ -441,7 +561,75 @@ class Queue:
                 atomically(file, current + finding + "\n")
         if any(self.history["resolved"].get(head) != "landed" for head in heads):
             self.event("landed", f"{candidate} {' '.join(record['branches'])}", heads, "landed")
+        return True
+
+    def audited_publication(self, record):
+        if "revert" in record:
+            self.revert_publication(record)
+            return
+        if not self.publish(record):
+            return
+        if "audit_run" not in record:
+            self.publication.unlink()
+            return
+        base, candidate = record["base"], record["candidate"]
+        folder = self.state / record["audit_run"]
+        receipt = load(folder / "selection.json")
+        if not receipt or receipt["candidate"] != candidate or receipt["base"] != base:
+            raise Blocked("the published selection receipt does not match the landing")
+        proof_path = folder / "audit-result.json"
+        proof = load(proof_path)
+        if proof is None:
+            if self.local() != candidate or self.remote() != candidate:
+                raise Blocked(f"develop moved before the audit of {candidate}; receipt retained")
+            self.checkout(candidate)
+            self.event("auditing", f"{candidate[:12]} published tree ({folder})")
+            code, check = self.stage("check", candidate, folder)
+            self.verify_scratch(candidate)
+            proof = {"exit": code, "passed": code == 0 and self.full_check_proven(check)}
+            atomically(proof_path, json.dumps(proof) + "\n")
+        self.record_shadow(folder, check=(folder / "check.log").read_text(), check_status=proof["exit"],
+                           disposition="audit-green" if proof["passed"] else "audit-red", audit=True)
+        if proof["passed"]:
+            self.event("audited", f"{candidate} passed the full check after publication")
+            self.publication.unlink()
+            return
+        # One publication has one original base. Using its tree exactly avoids
+        # guessing the mainline parent or reapplying any parts of a merge.
+        revert = git(self.repo, "commit-tree", "-S", self.tree(base), "-p", candidate,
+                     "-m", f"Revert landing {candidate[:12]}").stdout.strip()
+        record["revert"] = revert
+        atomically(self.publication, json.dumps(record) + "\n")
+        self.revert_publication(record)
+
+    def tree(self, commit):
+        return git(self.repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
+
+    def revert_publication(self, record):
+        base, candidate, revert = (record[key] for key in ("base", "candidate", "revert"))
+        parents = git(self.repo, "show", "-s", "--format=%P", revert).stdout.split()
+        if parents != [candidate] or self.tree(revert) != self.tree(base):
+            raise Blocked("the recorded revert is not the inverse of the landing")
+        self.main_checkout()
+        local, remote = self.local(), self.remote()
+        if local not in (candidate, revert) or remote not in (candidate, revert):
+            raise Blocked(f"develop moved before reverting {candidate}; receipt retained")
+        self.event("reverting", f"{candidate} with {revert}")
+        if local == candidate:
+            git(self.repo, "merge", "--ff-only", "--quiet", revert)
+        if remote == candidate:
+            git(self.repo, "push", "origin", f"{revert}:{DEVELOP}")
+        if self.local() != revert or self.remote() != revert:
+            raise Blocked("published revert could not be verified")
+        if any(self.history["resolved"].get(head) != "reverted" for head in record["heads"]):
+            self.event("reverted", f"{candidate} reverted by {revert} {' '.join(record['branches'])}",
+                       record["heads"], "reverted")
         self.publication.unlink()
+
+    def verify_scratch(self, candidate):
+        self.clean(self.scratch)
+        if git(self.scratch, "rev-parse", "HEAD").stdout.strip() != candidate:
+            raise Blocked("scratch HEAD changed during candidate check")
 
     def attempt(self, requests):
         self.active = {request.head for request in requests}
@@ -486,7 +674,13 @@ class Queue:
             self.clean(self.scratch)
             if STOP or not self.eligible(heads, base):
                 return
+            selection = self.prepare_selection(base, candidate, requests, folder)
+            self.verify_scratch(candidate)
+            if STOP or not self.eligible(heads, base):
+                self.record_shadow(folder, disposition="cancelled-before-full-check")
+                return
             if code:
+                self.record_shadow(folder, disposition="preflight-red")
                 reason = next((line for line in reversed(preflight.splitlines()) if line.strip()),
                               "no preflight result")
                 if code != 1:
@@ -496,30 +690,46 @@ class Queue:
                 if findings:
                     reason += " | " + findings[-1]
                 raise Refused(f"preflight: {reason}")
+            record = {"base": base, "candidate": candidate, "heads": [r.head for r in requests],
+                      "branches": branches, "finding": None}
+            if self.args.fast_selector and selection["scope"] == "affected":
+                self.event("selected check", f"{candidate[:12]} {' '.join(branches)} ({folder})")
+                code, log = self.stage("selected", candidate, folder)
+                self.verify_scratch(candidate)
+                if STOP or not self.eligible(heads, base):
+                    self.record_shadow(folder, disposition="cancelled-before-full-check")
+                    return
+                if code == 0 and self.verify_selected(selection, log):
+                    record["audit_run"] = folder.name
+                    atomically(self.publication, json.dumps(record) + "\n")
+                    self.audited_publication(record)
+                    return
+                self.event("selected fallback", f"{candidate[:12]} selected proof was red or incomplete ({folder})")
             self.event("checking", f"{candidate[:12]} {' '.join(branches)} ({folder})")
             code, check = self.stage("check", candidate, folder)
-            self.clean(self.scratch)
-            if STOP or not self.eligible(heads, base):
-                return
-            if code == 0:
-                jobs = STEP.findall(check)
-                if Counter(label for label, _, status in jobs if status == "0") != Counter(STEPS):
-                    raise Blocked(f"full merge check returned green with missing step evidence ({folder})")
-            finding = self.retry(check, candidate, folder) if code else None
-            if STOP or not self.eligible(heads, base):
+            self.verify_scratch(candidate)
+            eligible = not STOP and self.eligible(heads, base)
+            proved = code == 0 and self.full_check_proven(check)
+            finding = None
+            try:
+                if code and eligible:
+                    finding = self.retry(check, candidate, folder)
+            finally:
+                self.record_shadow(folder, check=check, check_status=code, disposition=(
+                    "full-green" if proved else "quiet-retry-green" if finding else "full-red"))
+            if code == 0 and not proved:
+                raise Blocked(f"full merge check returned green with missing step evidence ({folder})")
+            if not eligible or STOP or not self.eligible(heads, base):
                 return
             if code and finding is None:
                 summary = next((line for line in check.splitlines()
                                 if line.startswith(("INVENTORY FAILED", "test-report:"))),
                                "full merge check was red or incomplete")
                 raise Refused(summary)
-            self.clean(self.scratch)
-            if git(self.scratch, "rev-parse", "HEAD").stdout.strip() != candidate:
-                raise Blocked("scratch HEAD changed during candidate check")
-            record = {"base": base, "candidate": candidate, "heads": [r.head for r in requests],
-                      "branches": branches, "finding": finding}
+            self.verify_scratch(candidate)
+            record["finding"] = finding
             atomically(self.publication, json.dumps(record) + "\n")
-            self.publish(record)
+            self.audited_publication(record)
         except Refused as error:
             if len(requests) == 1:
                 (request,) = requests
@@ -554,7 +764,7 @@ class Queue:
                 continue
             paths.update(changed)
             selected.append(request)
-            if len(selected) >= self.args.max_batch:
+            if self.args.fast_selector or len(selected) >= self.args.max_batch:
                 break
         return selected
 
@@ -573,7 +783,7 @@ class Queue:
                 raise Blocked(f"limiter job {path.stem} already owns the scratch checkout")
         record = load(self.publication)
         if record:
-            self.publish(record)
+            self.audited_publication(record)
         self.event("idle", "watching READY")
         while not STOP:
             group = self.group(self.pending())
@@ -597,6 +807,8 @@ def main():
     parser.add_argument("--max-batch", type=int, default=4)
     parser.add_argument("--hold-tag", action="append", default=[], metavar="TAG",
                         help="hold this READY tag until the head is submitted with an unheld tag")
+    parser.add_argument("--fast-selector", action="store_true",
+                        help="for a single affected-test hand-in, publish before the full audit and revert on red")
     parser.add_argument("--poll", type=float, default=2)
     parser.add_argument("--from-now", action="store_true",
                         help="on first start, watch only lines appended after the current READY history")

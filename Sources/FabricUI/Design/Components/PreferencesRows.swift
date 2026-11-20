@@ -207,21 +207,43 @@ package struct PrefsCheckboxRow: View {
     }
 }
 
-/// A pop-up row (C69): a `prefsLabel` line, 6 pt, Slack's 36 pt select (`PrefsSelectButton`, `preferences/003`'s
-/// "Everything") as wide as its widest item, at least 240 pt and at most the measure, help 4 pt under it.
+/// A pop-up row (C69): 6 pt from the row label to the 36 pt native select, with help 4 pt below it. The select
+/// fits its widest item within the range from 240 pt to the Settings measure. A section title can supply the label.
 package struct PrefsPopUpRow: View {
-    /// The label line.
+    /// The title that names the select.
     let label: String
+    /// Whether the row draws its own title.
+    private let showsLabel: Bool
     /// The items' titles.
     let items: [String]
     /// The chosen item.
     @Binding var selection: Int
     /// The help line.
     let help: String?
+    /// The enclosing control size, used where the row supplies its own label.
+    @Environment(\.controlSize) private var controlSize
 
-    /// A pop-up row.
+    /// Space from a row label to the select (C69).
+    private static let labelGap: CGFloat = 6
+    /// Space from the select to the help line (C69).
+    private static let helpGap: CGFloat = 4
+    /// Space below the row (C69).
+    private static let bottomInset: CGFloat = 10
+
+    /// A pop-up row that draws its own label.
     package init(_ label: String, items: [String], selection: Binding<Int>, help: String? = nil) {
+        self.init(label: label, items: items, selection: selection, help: help, showsLabel: true)
+    }
+
+    /// A pop-up row named by its section title, which also names the control for accessibility.
+    init(label: String, items: [String], selection: Binding<Int>, help: String?) {
+        self.init(label: label, items: items, selection: selection, help: help, showsLabel: false)
+    }
+
+    /// Places the select below the row label when one is present and keeps help under the select.
+    private init(label: String, items: [String], selection: Binding<Int>, help: String?, showsLabel: Bool) {
         self.label = label
+        self.showsLabel = showsLabel
         self.items = items
         _selection = selection
         self.help = help
@@ -230,16 +252,23 @@ package struct PrefsPopUpRow: View {
     /// The row.
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            PopUpButton(items: items, selection: $selection).frame(minWidth: 240, maxWidth: PreferencesRows.measure, alignment: .leading)
-                .fixedSize().padding(.top, 6).accessibilityLabel(label)
+            if showsLabel {
+                PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+            }
+            PopUpButton(items: items, selection: $selection)
+                .controlSize(showsLabel ? controlSize : .large)
+                .frame(minWidth: PrefsSelectButton.minimumWidth, maxWidth: PreferencesRows.measure, alignment: .leading)
+                .fixedSize().padding(.top, showsLabel ? Self.labelGap : 0).accessibilityLabel(label)
             if let help {
-                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
+                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, Self.helpGap)
             }
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, Self.bottomInset)
     }
 }
+
+/// The section-title initializer of `PrefsPopUpRow` used by Camera and Text Size.
+typealias SectionPopUpRow = PrefsPopUpRow
 
 /// Slack's select (`PrefsSelectButton`) in SwiftUI.
 struct PopUpButton: NSViewRepresentable {

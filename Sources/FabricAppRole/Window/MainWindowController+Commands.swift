@@ -611,7 +611,7 @@ extension MainWindowController: MenuCommandHandling {
         let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: session.creationOffer, time: parts.time)
         offerEmailInvitees(in: model, of: session)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
-        let photos = SuggestionPhotoSource(readers: session.surface.readers, images: session.avatars)
+        let photos = SuggestionPhotoSource(images: session.avatars)
         present(
             .createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui,
             controller: FormHosting.createRoom(model, context: context, people: people, photos: photos) { [weak self] in self?.closeForm() })

@@ -257,13 +257,13 @@ struct DetailsSheetTests {
         #expect(wide.scrollView.frame.minY == 44)
         #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
         #expect(photo?.frame.size == CGSize(width: 210, height: 210))
-        #expect(photo?.layer?.cornerRadius == 12)
+        #expect(photo?.layer?.sublayers?.first?.cornerRadius == 12)
         #expect(photo?.frame.minY == 10)
         #expect(photo?.frame.midX == (wide.body.bounds.width / 2).rounded())
         #expect(abs(wide.body.name.frame.minY - (10 + 210 + 16)) < 0.5)
         #expect(wide.body.name.frame.minX == 14)
         #expect(narrowPhoto?.frame.width == 174)
-        #expect(narrowPhoto?.layer?.cornerRadius == 12)
+        #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 12)
     }
 
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the
