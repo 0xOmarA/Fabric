@@ -45,14 +45,3 @@
    [[ -z "$missing" && ( $st == *"exit=0"* || ( -z "$real" && $guard -gt 0 ) ) ]] && return 0
    failed=$(print -r -- "$clean" | LC_ALL=C grep -aoE 'Suite [A-Za-z0-9_]+ failed' | awk '{print $2}' | sort -u | tr '\n' ' ')
    print -r -- "$real" | sed -E 's/UserInfo=.*//' | cut -c1-220 | head -12
-@@ -193,6 +205,10 @@
- fi
- suite_step() { # one suite's step; the gui suite needs its opt-in. A lane passes STEP_REPORTS, which test.sh is told.
-   local s=$1 env=()
-+  if [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 ]]; then
-+    STEP_REPORTS="$ADMISSION_QUEUE_REPORTS/$s"
-+    mkdir -p "$STEP_REPORTS" || return 1
-+  fi
-   [[ -n "${STEP_REPORTS:-}" ]] && env=(/usr/bin/env FABRIC_TEST_REPORT_DIR=$STEP_REPORTS)
-   if [[ $s == gui ]]; then step $s test -- $env scripts/test.sh gui --opt-in $pre --scratch-path .build/b
-   else step $s test -- $env scripts/test.sh $s $pre --scratch-path .build/b; fi

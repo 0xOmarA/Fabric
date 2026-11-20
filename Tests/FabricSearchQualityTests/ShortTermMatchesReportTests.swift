@@ -10,15 +10,15 @@ import Testing
 /// such term, every document token of the everyday corpus that one of the term's alternatives matches, in a message
 /// whose words (the yardstick's reference) hold the term nowhere as a word, counted by the token's mark and the
 /// message word it stands at. Printed for the hand-in; it fails only when the corpus gives nothing to look at.
-@Suite(.scratchDirectory)
-struct ShortTermMatchesTests {
+@Suite(.scratchDirectory, .reportRun)
+struct ShortTermMatchesReportTests {
     /// The terms looked at: every letter, every digit, and the name whose marks the yardstick faults.
     private static let terms = "abcdefghijklmnopqrstuvwxyz0123456789".map(String.init) + ["Ana"]
 
     @Test func whatAShortTermMatchesOutsideItsWords() async throws {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
-        let analyzer = ReaderEngine.analyzer
+        let analyzer = SearchAnalyzer(forms: SystemWordForms())
         let documents = corpus.messages.filter { !$0.text.isEmpty && $0.availability == .onThisMac }.map { message in
             let text = UserText(message.text)
             return (message.text, analyzer.document(text), analyzer.wordRanges(of: text), Set(ReferenceText.foldedWords(of: message.text)))

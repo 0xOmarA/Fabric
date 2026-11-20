@@ -53,6 +53,17 @@ class CheckFailed(RuntimeError):
     pass
 
 
+def retry_suites(limiter, suites):
+    red = False
+    for suite in suites:
+        try:
+            limiter.job("test", suite, "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
+        except CheckFailed:
+            red = True
+    if red:
+        raise CheckFailed("one or more retry suites failed")
+
+
 def main():
     stage, root, worktree, candidate, directory, tools, *extra = sys.argv[1:]
     env = {key: value for key, value in os.environ.items()
@@ -73,8 +84,7 @@ def main():
         run("/bin/zsh", str(checked), candidate, str(checkout),
             "inventory ui integration system unit interop calls design",
             env={**env, "ADMISSION_QUEUE_ROOT": str(repo), "ADMISSION_QUEUE_PROOF_ONLY": "1",
-                 "ADMISSION_QUEUE_CHECK_AT": str(checked.with_name("merge-check-at.sh")),
-                 "ADMISSION_QUEUE_REPORTS": str(out / "reports")})
+                 "ADMISSION_QUEUE_CHECK_AT": str(checked.with_name("merge-check-at.sh"))})
     elif stage == "manifest":
         targets = Path(__file__).resolve().parent.parent / "test-targets.py"
         limiter.job("build", "manifest", "/bin/sh", "-ec",
@@ -86,28 +96,26 @@ def main():
         limiter.job("lint", "selected-graphs", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
                     "scripts/lint.sh", "--rules", "L6,L49", "--symbol-graphs", str(checkout / ".build/symbolgraphs"))
         for suite, filters in selection["filters"].items():
-            report = out / f"selected-{suite}"
-            report.mkdir()
             arguments = [value for pattern in filter_for(filters) for value in ("--filter", pattern)]
-            limiter.job("test", f"selected-{suite}", "/usr/bin/env", f"FABRIC_TEST_REPORT_DIR={report}",
-                        "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b", "--", *arguments)
+            limiter.job("test", f"selected-{suite}", "scripts/test.sh", suite, "--prebuilt-only",
+                        "--scratch-path", ".build/b", "--", *arguments)
     elif stage == "retry":
-        suite, = extra
-        command = limiter.command
-        owner = f"admission queue {repo}"
-        if run(*command, "quiet", "show", capture=True).strip() != "quiet: off":
-            raise RuntimeError("limiter quiet switch already held")
-        run(*command, "quiet", "on", "--by", owner, "--for", "3600")
-        try:
-            drained = run(*command, "quiet", "wait", "--max", "900", capture=True)
-            if "no job below priority 11 runs" not in drained:
-                raise RuntimeError(drained.strip())
-            report = out / "retry-report"
-            report.mkdir()
-            limiter.job("test", suite, "/usr/bin/env", f"FABRIC_TEST_REPORT_DIR={report}",
-                        "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
-        finally:
-            run(*command, "quiet", "off", "--by", owner)
+        if extra and extra[0] == "--quiet-held":
+            retry_suites(limiter, extra[1:])
+        else:
+            # A running queue can see the new stage file before the lead restarts it.
+            suite, = extra
+            command, owner = limiter.command, f"admission queue {repo}"
+            if run(*command, "quiet", "show", capture=True).strip() != "quiet: off":
+                raise RuntimeError("limiter quiet switch already held")
+            run(*command, "quiet", "on", "--by", owner, "--for", "3600")
+            try:
+                drained = run(*command, "quiet", "wait", "--max", "900", capture=True)
+                if "no job below priority 11 runs" not in drained:
+                    raise RuntimeError(drained.strip())
+                retry_suites(limiter, [suite])
+            finally:
+                run(*command, "quiet", "off", "--by", owner)
     else:
         raise ValueError(f"unknown stage {stage}")
 
