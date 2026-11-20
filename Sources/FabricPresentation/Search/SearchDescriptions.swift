@@ -124,7 +124,7 @@ nonisolated package struct SearchSender: Sendable, Hashable {
     }
 }
 
-extension SearchMessagePreview {
+nonisolated extension SearchMessagePreview {
     /// The words `hit` marks for `query`: the server's highlights when the server listed them, else the query's terms
     /// as typed, a phrase in its quotes, which the marking parses as the search did (`SearchMarks`).
     package static func marks(of hit: SearchHit, query: String) -> [String] {
