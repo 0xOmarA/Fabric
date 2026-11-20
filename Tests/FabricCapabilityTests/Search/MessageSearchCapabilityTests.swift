@@ -24,6 +24,8 @@ struct MessageSearchCapabilityTests {
     /// toolbar's search field and presses Return. The page lists the new message from the app's own index. The
     /// account's older-history service then adds the earlier message, which only the server knew about. The two
     /// returned messages are exactly the ones tuwunel's search finds for Alice, under the events nio sent.
+    /// `ServerSearchCompositionTests` verifies their ordering with independently assigned server dates. This live
+    /// server's second-resolution HTTP Date can clamp either event's indexed time within the same second.
     @Test func messageSearchFindsLocalAndServerHitsTuwunelFinds() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -35,10 +37,7 @@ struct MessageSearchCapabilityTests {
                 _ = try await bob.sendText("Note \(number)", to: room)
             }
             let new = try await bob.sendText("Correction: the ferry leaves at ten", to: room)
-            // Tuwunel dates sends with its wall clock. Start the test Mac after those sends so their search keys
-            // keep their distinct dates instead of clamping both to its fixed test epoch.
-            let mac = try CapabilityMac(wallStart: MacClock.system.now())
-            let app = try await scenario.launchApp(on: mac)
+            let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
 
@@ -60,10 +59,7 @@ struct MessageSearchCapabilityTests {
             #expect(first.hits.map(first.source(of:)) == [.local])
             #expect(first.server == .offered)
             #expect(Set(merged.hits.map(\.event)) == atTuwunel)
-            #expect(merged.hits.map(\.event) == [new, old])
-            let latest = try #require(merged.hits.first { $0.event == new })
-            let earlier = try #require(merged.hits.first { $0.event == old })
-            #expect(latest.key.milliseconds > earlier.key.milliseconds)
+            #expect(merged.hits.count == atTuwunel.count)
             #expect(merged.hits.first { $0.event == old }.map(merged.source(of:)) == .server)
             #expect(merged.hits.first { $0.event == new }.map(merged.source(of:)) == .both)
             #expect(merged.hits.allSatisfy { $0.room == room })
