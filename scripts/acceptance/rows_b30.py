@@ -303,3 +303,8 @@ def record_now(app: kit.App) -> List[Dict[str, Any]]:
     if result.returncode != 0:
         raise Fail(f"the app's read of its rows: {result.stderr.strip()}")
     return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+
+def transcript_rows(rows: List[Dict[str, Any]], room: str, thread: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Recorded rows owned by the room's main transcript or its named thread."""
+    return [entry for entry in rows if entry.get("room") == room and entry.get("thread") == thread]

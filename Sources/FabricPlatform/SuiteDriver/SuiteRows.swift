@@ -44,11 +44,17 @@ package struct SuiteRowState: Sendable, Equatable {
     package let marks: [SuiteDrawnPart]
     /// The row's views that show a part of the message ("text", "reactions"), in the window, while they show.
     package let parts: [SuiteDrawnPart]
+    /// The conversation that owns this row, when the row is in a timeline.
+    package let room: String?
+    /// The thread that owns this row, when it is in a thread timeline.
+    package let thread: String?
+    /// The Matrix event shown by this row, when there is one.
+    package let event: String?
 
     /// A row's state from its parts.
     package init(
         view: String, configurations: Int, label: String, kind: String, textDrawn: Bool, lines: [SuiteDrawnPart] = [], marks: [SuiteDrawnPart] = [],
-        parts: [SuiteDrawnPart] = []
+        parts: [SuiteDrawnPart] = [], room: String? = nil, thread: String? = nil, event: String? = nil
     ) {
         self.view = view
         self.configurations = configurations
@@ -58,6 +64,9 @@ package struct SuiteRowState: Sendable, Equatable {
         self.lines = lines
         self.marks = marks
         self.parts = parts
+        self.room = room
+        self.thread = thread
+        self.event = event
     }
 }
 
@@ -251,12 +260,16 @@ package enum SuiteRows {
         let clipFrame = row.enclosingScrollView.map { $0.contentView.convert($0.contentView.bounds, to: nil) }
         /// Whether its list shows it now.
         let shown = clipFrame?.intersects(frame) ?? true
-        return [
+        var read: [String: Any] = [
             "view": state.view, "configurations": state.configurations, "label": state.label, "kind": state.kind, "text": state.textDrawn,
             "frame": [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }, "shown": shown,
             "window": window.windowNumber, "lines": state.lines.map { part(text: $0) }, "marks": state.marks.map { part(shape: $0) },
             "parts": state.parts.map { part(named: $0) },
         ]
+        read["room"] = state.room
+        read["thread"] = state.thread
+        read["event"] = state.event
+        return read
     }
 
     /// A drawn line's JSON object.

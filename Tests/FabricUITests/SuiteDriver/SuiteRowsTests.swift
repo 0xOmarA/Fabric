@@ -83,6 +83,7 @@ struct SuiteRowsTests {
 
         // Assert
         #expect(before.count >= 5, "read \(before.count) rows")
+        #expect(before.allSatisfy { $0["room"] as? String == Self.room.rawValue && $0["thread"] == nil && $0["event"] is String })
         #expect(
             before.allSatisfy { ($0["text"] as? Bool) == true && ($0["kind"] as? String) == "timeline.message" },
             "read \(before.map { "\($0["kind"] ?? "no kind"), text \($0["text"] ?? "unread")" })")
@@ -111,6 +112,35 @@ struct SuiteRowsTests {
         #expect(none.status == 3 && none.err == "no recording runs\n")
         #expect(unknown.status == 64)
         #expect(recordingStopped)
+    }
+
+    /// The same event can be drawn in the conversation and in its thread card. Each sample identifies its owning list.
+    @Test func aRootReadsInItsConversationAndInItsThreadCard() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let conversation = try await Self.window(store)
+        let root = try EventId("$m7")
+        let item = try #require(conversation.timeline.displayed.first { $0.shownEvent == root })
+        let thread = TimelineWindow(store: store, holding: .threadCard)
+        let card = try #require(thread.card)
+        let model = thread.model(of: Self.room, thread: .thread(root: root))
+        let content = ThreadCardContent(room: Self.room, root: root, roomName: "Rows", kind: .channel, notEncrypted: true, repliesWords: "")
+
+        // Act
+        card.show(content, root: item, model: model, history: thread.pagination, composer: ComposerControllerFixture().controller)
+        await thread.run { thread.timeline.displayed.contains { $0.shownEvent == root } && thread.scheduler.state == .paused }
+        let conversationHost = try #require(conversation.window.contentView)
+        let threadHost = try #require(thread.window.contentView)
+        let mainRows = SuiteRows.rows(under: conversationHost, in: conversation.window)
+        let threadRows = SuiteRows.rows(under: threadHost, in: thread.window)
+
+        // Assert
+        let main = try #require(mainRows.first { $0["event"] as? String == root.rawValue })
+        let duplicate = try #require(threadRows.first { $0["event"] as? String == root.rawValue })
+        #expect(main["room"] as? String == Self.room.rawValue)
+        #expect(duplicate["room"] as? String == Self.room.rawValue)
+        #expect(main["thread"] == nil)
+        #expect(duplicate["thread"] as? String == root.rawValue)
     }
 
     /// A recording nobody stops ends by itself at its limit: its timer stops and its ticks stay at the limit. The start

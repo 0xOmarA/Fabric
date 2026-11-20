@@ -227,11 +227,15 @@ extension TimelineMessageElement: SuiteDrawnRow {
         }
         /// What the row draws, in the window.
         let drawn = row.drawnInWindow
+        let timeline = (row.configuration?.handler as? TimelineViewController)?.shownTimeline
+        let thread: String? =
+            if case .thread(let root)? = timeline?.thread { root.rawValue } else { nil }
         return SuiteRowState(
             view: "\(ObjectIdentifier(row))", configurations: row.configurationCount, label: accessibilityLabel() ?? "",
             kind: row.identifier?.rawValue ?? "", textDrawn: !row.textView.isHidden && !row.textView.lineFrames.isEmpty,
             lines: drawn.lines.map { SuiteDrawnPart(name: $0.text, frame: $0.frame) },
             marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) },
-            parts: row.partsInWindow.map { SuiteDrawnPart(name: $0.name, frame: $0.frame) })
+            parts: row.partsInWindow.map { SuiteDrawnPart(name: $0.name, frame: $0.frame) }, room: timeline?.room.rawValue, thread: thread,
+            event: row.configuration?.item.shownEvent?.rawValue)
     }
 }

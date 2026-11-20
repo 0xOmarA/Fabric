@@ -139,7 +139,7 @@ def message_row(app: kit.App, text: str, table: str = "Messages") -> Optional[Di
     """The message of the conversation's transcript (the table labelled Messages, outside the thread card) whose label
     holds `text`: the element inside a table row that carries the label and the row's actions."""
     tree = app.tree()
-    card = thread_card(app)
+    card = thread_card_in(tree)
     tables = [n["path"] for n in tree if n["role"] == "AXTable" and n.get("description") == table
               and not (card and n["path"].startswith(card["path"] + "/"))]
     for node in tree:
@@ -152,8 +152,13 @@ def message_row(app: kit.App, text: str, table: str = "Messages") -> Optional[Di
 
 def thread_card(app: kit.App) -> Optional[Dict[str, Any]]:
     """The thread card's body, labelled “Thread” or “Thread, N replies”."""
-    return next((n for n in app.tree() if n["role"] == "AXGroup"
-                 and (n.get("description") == "Thread" or n.get("description", "").startswith("Thread, "))), None)
+    return thread_card_in(app.tree())
+
+
+def thread_card_in(tree: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The thread card in an existing tree, so its path and its children come from one read."""
+    return next((n for n in tree if n["role"] == "AXGroup"
+                 and (n.get("description") == "Thread" or (n.get("description") or "").startswith("Thread, "))), None)
 
 
 def custom_action(node: Dict[str, Any], name: str) -> Optional[str]:
@@ -165,8 +170,14 @@ def custom_action(node: Dict[str, Any], name: str) -> Optional[str]:
 
 
 def card_shows(app: kit.App, text: str) -> bool:
-    card = thread_card(app)
-    return bool(card and node_with(app, text, under=card["path"]))
+    return card_shows_in(app.tree(), text)
+
+
+def card_shows_in(tree: List[Dict[str, Any]], text: str) -> bool:
+    """Whether the thread card in this tree contains the fixture text."""
+    card = thread_card_in(tree)
+    return bool(card and any(n["path"].startswith(card["path"] + "/")
+                             and any(text in (n.get(k) or "") for k in ("title", "description", "value")) for n in tree))
 
 
 def card_words(app: kit.App) -> List[str]:

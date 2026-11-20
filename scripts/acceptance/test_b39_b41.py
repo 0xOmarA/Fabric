@@ -73,37 +73,44 @@ class SenderTests(unittest.TestCase):
 
 
 def tick(number: int, mine: int, theirs: int) -> dict:
-    rows = [{"label": f"bob, message {i} before the stretch ab12"} for i in range(mine)]
-    rows += [{"label": "bob, a word in the other room ab12"} for _ in range(theirs)]
+    rows = [{"event": f"$message{i}", "room": "!mine:example.org", "label": f"bob, message {i} before the stretch ab12"} for i in range(mine)]
+    rows += [{"event": "$other", "room": "!other:example.org", "label": "bob, a word in the other room ab12"} for _ in range(theirs)]
     return {"tick": number, "rows": rows}
 
 
 class ReturnTests(unittest.TestCase):
     MINE, THEIRS = "before the stretch ab12", "a word in the other room ab12"
+    ROOMS = ("!mine:example.org", "!other:example.org")
 
     def test_a_return_that_draws_its_messages_in_every_frame_passes(self) -> None:
         ticks = [tick(1, 0, 1), tick(2, 0, 1), tick(3, 7, 0), tick(4, 7, 0), tick(5, 7, 0)]
-        self.assertEqual(b41.judge(ticks, self.MINE, self.THEIRS)[0], [])
+        self.assertEqual(b41.judge(ticks, self.MINE, self.THEIRS, *self.ROOMS)[0], [])
 
     def test_a_flash_to_the_folded_line_fails(self) -> None:
         ticks = [tick(1, 0, 1), tick(2, 7, 0), tick(3, 0, 0), tick(4, 0, 0), tick(5, 7, 0)]
-        problems = b41.judge(ticks, self.MINE, self.THEIRS)[0]
+        problems = b41.judge(ticks, self.MINE, self.THEIRS, *self.ROOMS)[0]
         self.assertEqual(len(problems), 1)
         self.assertIn("2 of the 4 frames", problems[0])
 
     def test_a_failure_says_what_each_failing_frame_drew(self) -> None:
         fold = {"label": "10 people joined and changed their names 450 times", "kind": "timeline.fold"}
         ticks = [tick(1, 0, 1), {"tick": 2, "rows": []}, {"tick": 3, "rows": [fold]}, tick(4, 7, 0)]
-        problem = b41.judge(ticks, self.MINE, self.THEIRS)[0][0]
+        problem = b41.judge(ticks, self.MINE, self.THEIRS, *self.ROOMS)[0][0]
         self.assertIn("tick 2 drew no row at all", problem)
         self.assertIn("tick 3 drew ['timeline.fold: 10 people joined", problem)
 
     def test_a_return_that_starts_on_the_folded_line_fails(self) -> None:
         ticks = [tick(1, 0, 1), tick(2, 0, 0), tick(3, 7, 0)]
-        self.assertIn("1 of the 2 frames", b41.judge(ticks, self.MINE, self.THEIRS)[0][0])
+        self.assertIn("1 of the 2 frames", b41.judge(ticks, self.MINE, self.THEIRS, *self.ROOMS)[0][0])
 
     def test_a_return_that_never_draws_its_messages_fails(self) -> None:
-        self.assertIn("none drew", b41.judge([tick(1, 0, 1), tick(2, 0, 0)], self.MINE, self.THEIRS)[0][0])
+        self.assertIn("none drew", b41.judge([tick(1, 0, 1), tick(2, 0, 0)], self.MINE, self.THEIRS, *self.ROOMS)[0][0])
+
+    def test_a_thread_copy_does_not_hide_a_flash(self) -> None:
+        copied = tick(3, 1, 0)
+        copied["rows"][0]["thread"] = "$thread:example.org"
+        ticks = [tick(1, 0, 1), tick(2, 7, 0), copied, tick(4, 7, 0)]
+        self.assertIn("1 of the 3 frames", b41.judge(ticks, self.MINE, self.THEIRS, *self.ROOMS)[0][0])
 
 
 if __name__ == "__main__":

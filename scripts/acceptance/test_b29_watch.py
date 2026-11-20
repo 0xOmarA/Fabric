@@ -10,7 +10,9 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, List, Tuple
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -36,6 +38,20 @@ def timed(answers: List[Any], took: List[float]) -> Tuple[Callable[[], Any], Cal
 
 
 class WatchTests(unittest.TestCase):
+    def test_the_watch_compares_events_from_the_requested_list(self) -> None:
+        room, thread = "!room:example.org", "$root:example.org"
+        transcript = {"label": "the root", "room": room, "event": thread, "shown": True}
+        duplicate = dict(transcript, thread=thread)
+        second = dict(transcript, event="$another:example.org")
+        app = SimpleNamespace(row=SimpleNamespace(in_app_steps=[]))
+        with patch.object(b29.b30, "record_now", side_effect=[[transcript, duplicate], [second, duplicate], [second, duplicate]]):
+            before = b29.drawn_rows(app, room, None)
+            after = b29.drawn_rows(app, room, None)
+            card = b29.drawn_rows(app, room, thread)
+        self.assertEqual(len(before), 1)
+        self.assertNotEqual(before, after)
+        self.assertEqual(before, card)
+
     def test_tonights_read_times_make_three_reads_and_pass_a_still_list(self) -> None:
         read, clock, pause = timed(["same"] * 5, [6.2, 6.3, 6.1])
 

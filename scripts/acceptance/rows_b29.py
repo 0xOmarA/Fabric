@@ -127,7 +127,7 @@ def transcript_sample(app: kit.App) -> Tuple[str, str, Optional[str], int]:
     """The conversation's list as Accessibility reads it now, from one walk of the window: its first and last row's
     words, its scroll bar's value, and how many rows it lists."""
     tree = app.tree()
-    table = b7.transcript(tree)
+    table = steps.conversation_in(tree).table
     texts = [n.get("description") or n.get("title") or n.get("value") for n in tree
              if table and n["path"].startswith(table + "/") and (n.get("description") or n.get("title") or n.get("value"))]
     return (texts[0] if texts else "", texts[-1] if texts else "", scroll_value(tree, table) if table else None, len(texts))
@@ -137,8 +137,7 @@ def card_sample(app: kit.App) -> Tuple[str, str, Optional[str], int]:
     """The thread card's list, read the same way from one walk of the window (b6.card_words walks it twice, and the
     sample walked it four times: 6 s a sample on 2026-11-17 while a check compiled beside it)."""
     tree = app.tree()
-    card = next((n for n in tree if n["role"] == "AXGroup"
-                 and (n.get("description") == "Thread" or (n.get("description") or "").startswith("Thread, "))), None)
+    card = b6.thread_card_in(tree)
     inside = [n for n in tree if card and n["path"].startswith(card["path"] + "/")]
     words = [" ".join(n.get(k) or "" for k in ("title", "description", "value")).strip()[:100] for n in inside
              if any(n.get(k) for k in ("title", "description", "value"))]
@@ -146,15 +145,15 @@ def card_sample(app: kit.App) -> Tuple[str, str, Optional[str], int]:
     return (words[0] if words else "", words[-1] if words else "", scroll_value(tree, table) if table else None, len(words))
 
 
-def drawn_rows(app: kit.App) -> Tuple[Tuple[str, str, Tuple[int, ...], Any], ...]:
-    """The rows every list of the window draws now, top to bottom, as the app reads them in-app (`axdrive rows`, B30's
-    read, which answers from the drawn row views, not a walk of every element): the label, cell kind, frame and window
+def drawn_rows(app: kit.App, room: str, thread: Optional[str]) -> Tuple[Tuple[str, str, str, Tuple[int, ...], Any], ...]:
+    """The rows the indicated conversation or thread draws now, as the app reads them in-app (`axdrive rows`, B30's
+    read, which answers from the drawn row views, not a walk of every element): the event, label, cell kind, frame and window
     of each row its list shows."""
     step = "the window's drawn rows read in-app for the watch"
     if step not in app.row.in_app_steps:
         app.row.in_app_steps.append(step)
-    return tuple((r.get("label") or "", r.get("kind") or "", tuple(round(v) for v in r.get("frame") or []), r.get("window"))
-                 for r in b30.record_now(app) if r.get("shown"))
+    return tuple((r.get("event") or "", r.get("label") or "", r.get("kind") or "", tuple(round(v) for v in r.get("frame") or []), r.get("window"))
+                 for r in b30.transcript_rows(b30.record_now(app), room, thread) if r.get("shown"))
 
 
 def watch(read: Callable[[], Any], clock: Callable[[], float] = time.monotonic,
@@ -233,7 +232,8 @@ def whole_read(read: Callable[[], Any], clock: Callable[[], float] = time.monoto
     return None, took
 
 
-def holds_still(t: Row, app: kit.App, proxy: b7.Recorder, what: str, full: Callable[[], Tuple[str, str, Optional[str], int]]) -> None:
+def holds_still(t: Row, app: kit.App, proxy: b7.Recorder, what: str, full: Callable[[], Tuple[str, str, Optional[str], int]],
+                room: str, thread: Optional[str] = None) -> None:
     """Waits until the window's drawn rows (`drawn_rows`, an in-app read) are the same twice a second apart, reads the
     list `full`y from outside (Accessibility, the whole window), watches the drawn rows (`watch`: at least LEAST_READS
     reads over at least WATCH seconds, at most WATCH_CEILING), then reads the list fully again. Every drawn-rows read
@@ -244,7 +244,7 @@ def holds_still(t: Row, app: kit.App, proxy: b7.Recorder, what: str, full: Calla
     settling: List[float] = []
 
     def settled() -> bool:
-        now = timed_read(t, app, what, lambda: drawn_rows(app), settling)
+        now = timed_read(t, app, what, lambda: drawn_rows(app, room, thread), settling)
         same = now == seen["last"] and len(now) > 0
         seen["last"] = now
         return same
@@ -268,7 +268,7 @@ def holds_still(t: Row, app: kit.App, proxy: b7.Recorder, what: str, full: Calla
     first = whole("at the start")
     start = datetime.now()
     mark = len(proxy.seen)
-    samples, durations, lasted = watch(lambda: timed_read(t, app, what, lambda: drawn_rows(app), []))
+    samples, durations, lasted = watch(lambda: timed_read(t, app, what, lambda: drawn_rows(app, room, thread), []))
     asked = [line for line in proxy.seen[mark:] if "/sync" not in line]
     animations = t.log(f'processIdentifier == {app.pid} AND eventMessage CONTAINS "{ANIMATION}"', since=start)
     last = whole("at the end")
@@ -344,33 +344,33 @@ def b29(t: Row) -> None:
     # The first opening lets the app fill any gap its syncs left (none is expected: the sends were paced), so the
     # store holds both stretches in order before the fresh opening below.
     open_from(t, app, other, folded)
-    t.wait(f"“{folded}” with no gap row", lambda: not any(w in s for s in b7.transcript_texts(app) for w in GAP_WORDS), 120)
+    t.wait(f"“{folded}” with no gap row", lambda: not any(w in s for s in steps.conversation(app).texts for w in GAP_WORDS), 120)
     app.quit()
     app = t.launch(agent=False)
     t.note("the app quit and launched again on the same data folder: both conversations open fresh from its store")
     try:
         open_from(t, app, other, folded)
         t.wait(f"the last message before the stretch in “{folded}”",
-               lambda: any(last_message in text for text in b7.transcript_texts(app)) or None, 60)
-        holds_still(t, app, proxy, f"“{folded}”", lambda: transcript_sample(app))
+               lambda: any(last_message in text for text in steps.conversation(app).texts) or None, 60)
+        holds_still(t, app, proxy, f"“{folded}”", lambda: transcript_sample(app), room)
         open_from(t, app, other, threaded)
         way = b6.reply_in_thread(t, app, root_text)
         t.note(f"the thread card opened through {way}")
         t.wait("a reply in the thread card", lambda: any(f"reply {REPLIES - 1} {tag}" in w for w in b6.card_words(app)) or None, 60)
-        holds_still(t, app, proxy, "the thread card", lambda: card_sample(app))
+        holds_still(t, app, proxy, "the thread card", lambda: card_sample(app), thread_room, root)
         app.quit()
         app = t.launch(agent=False, extra_env={CAP_VARIABLE: str(CAP)})
         t.note(f"the app launched again with a window cap of {CAP} stored events ({CAP_VARIABLE})")
-        window_ends(t, app, proxy, other, folded, last_message)
+        window_ends(t, app, proxy, other, folded, last_message, room)
     except Fail as failure:
         raise Fail(f"{failure} (the window's tree then: {b7.dump_tree(t, app, 'failure')})") from None
 
 
 def shows(app: kit.App, words: str) -> bool:
-    return any(words in text for text in b7.transcript_texts(app))
+    return any(words in text for text in steps.conversation(app).texts)
 
 
-def window_ends(t: Row, app: kit.App, proxy: b7.Recorder, other: str, folded: str, last_message: str) -> None:
+def window_ends(t: Row, app: kit.App, proxy: b7.Recorder, other: str, folded: str, last_message: str, room: str) -> None:
     """The third step: `folded` opened fresh under the window cap ends in "Older messages" and holds still; Show Older
     Messages moves the window on to the messages before the stretch, ending in "Newer messages"; Show Newer Messages
     moves it back."""
@@ -378,13 +378,24 @@ def window_ends(t: Row, app: kit.App, proxy: b7.Recorder, other: str, folded: st
     t.wait(f"“{OLDER_ROW}” at the top of “{folded}”", lambda: shows(app, OLDER_ROW) or None, 60)
     if shows(app, last_message):
         raise Fail(f"“{folded}” under a cap of {CAP} shows the last message before the stretch, which lies beyond the window")
-    holds_still(t, app, proxy, f"“{folded}” at its window's older end", lambda: transcript_sample(app))
-    app.press(f"role=AXButton;exact={SHOW_OLDER}")
+    holds_still(t, app, proxy, f"“{folded}” at its window's older end", lambda: transcript_sample(app), room)
+    press_transcript_button(app, SHOW_OLDER)
     t.wait(f"the last message before the stretch and “{NEWER_ROW}” after {SHOW_OLDER}",
            lambda: (shows(app, last_message) and shows(app, NEWER_ROW)) or None, 60)
-    holds_still(t, app, proxy, f"“{folded}” after {SHOW_OLDER}", lambda: transcript_sample(app))
-    app.press(f"role=AXButton;exact={SHOW_NEWER}")
+    holds_still(t, app, proxy, f"“{folded}” after {SHOW_OLDER}", lambda: transcript_sample(app), room)
+    press_transcript_button(app, SHOW_NEWER)
     t.wait(f"“{OLDER_ROW}” again after {SHOW_NEWER}",
            lambda: (shows(app, OLDER_ROW) and not shows(app, NEWER_ROW) and not shows(app, last_message)) or None, 60)
     t.note(f"“{folded}”: “{OLDER_ROW}” under the cap, {SHOW_OLDER} reached the messages before the stretch with "
            f"“{NEWER_ROW}” after them, and {SHOW_NEWER} came back")
+
+
+def press_transcript_button(app: kit.App, label: str) -> None:
+    """Press the named boundary button below the conversation's table in this tree."""
+    tree = app.tree()
+    table = steps.conversation_in(tree).table
+    button = next((n for n in tree if table and n["path"].startswith(table + "/")
+                   and n["role"] == "AXButton" and kit.name_of(n) == label), None)
+    if button is None:
+        raise Fail(f"the transcript has no {label} button")
+    app.press(f"path={button['path']};role=AXButton;exact={label}")
