@@ -1,3 +1,6 @@
+import enum FabricComponents.DefaultAvatarPalette
+import enum FabricComponents.DefaultAvatarRenderer
+import enum FabricComponents.MonogramHue
 import AppKit
 import FabricCore
 import FabricPresentation
@@ -28,8 +31,8 @@ struct DefaultAvatarTests {
 
         // Assert
         #expect(pairs.map(\.number) == Array(1...26))
-        #expect(pairs.map(\.background) == slack.map { SRGBValue(hex: $0.0) })
-        #expect(pairs.map(\.figure) == slack.map { SRGBValue(hex: $0.1) })
+        #expect(pairs.map(\.background) == slack.map { $0.0 })
+        #expect(pairs.map(\.figure) == slack.map { $0.1 })
     }
 
     /// A person's pair is a fixed function of the user ID's bytes (FNV-1a 64 scaled to 26 by its high word), never
@@ -70,7 +73,7 @@ struct DefaultAvatarTests {
 
         // Act
         let grid = try PixelGrid(drawing: DefaultAvatarRenderer.image(pair, side: 512), width: 512, height: 512)
-        let widths = measured.map { Self.coverage(of: grid, row: $0.row, background: pair.background, figure: pair.figure) }
+        let widths = measured.map { Self.coverage(of: grid, row: $0.row, background: SRGBValue(hex: pair.background), figure: SRGBValue(hex: pair.figure)) }
 
         // Assert
         for (sample, width) in zip(measured, widths) {
@@ -100,10 +103,10 @@ struct DefaultAvatarTests {
             func colour(_ x: CGFloat, _ y: CGFloat) -> SRGBValue {
                 grid[x: Int(x * scale), y: Int(y * scale)]
             }
-            #expect(Self.near(colour(1.5, side / 2), pair.background), "side \(side): \(colour(1.5, side / 2))")
-            #expect(Self.near(colour(side / 2, side * 199.5 / 512), pair.figure), "side \(side): \(colour(side / 2, side * 199.5 / 512))")
-            #expect(Self.near(colour(side / 2, side * 0.9), pair.figure), "side \(side): \(colour(side / 2, side * 0.9))")
-            #expect(Self.near(colour(side / 2, side * 0.64), pair.background), "side \(side): the gap under the chin")
+            #expect(Self.near(colour(1.5, side / 2), SRGBValue(hex: pair.background)), "side \(side): \(colour(1.5, side / 2))")
+            #expect(Self.near(colour(side / 2, side * 199.5 / 512), SRGBValue(hex: pair.figure)), "side \(side): \(colour(side / 2, side * 199.5 / 512))")
+            #expect(Self.near(colour(side / 2, side * 0.9), SRGBValue(hex: pair.figure)), "side \(side): \(colour(side / 2, side * 0.9))")
+            #expect(Self.near(colour(side / 2, side * 0.64), SRGBValue(hex: pair.background)), "side \(side): the gap under the chin")
         }
     }
 

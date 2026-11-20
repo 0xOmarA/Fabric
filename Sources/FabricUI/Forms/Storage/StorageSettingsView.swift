@@ -294,7 +294,7 @@ private struct StorageAccountRow: View {
     private var heading: some View {
         let account = figures.account
         return HStack(spacing: 10) {
-            SettingsPersonAvatar(user: account.userId, photo: photo, avatars: avatars).frame(width: 28, height: 28).accessibilityHidden(true)
+            SettingsPersonAvatar(user: account.userId, photo: photo, avatars: avatars)
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(SettingsCopy.name(of: account), role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
                 PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)

@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 
+import shadow_selector as selector
+
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 QUEUE = SCRIPTS / "admission-queue.py"
@@ -30,6 +32,9 @@ if verb == 'submit':
     id = f'1120-170000-{len(list(jobs.glob("*.json"))):04x}'
     cwd = opts['--cwd']
     call = args[boundary + 1:]
+    if opts.get('--label', '').endswith(': manifest'):
+        call = [sys.executable, '-c',
+                "import shutil,sys; shutil.copyfile('Package.swift', sys.argv[1])", call[-1]]
     start = time.time()
     if opts.get('--label', '').endswith(': source'):
         deadline = time.monotonic() + 30
@@ -102,6 +107,60 @@ counts = '1 failed' if problems else '1 passed'
 for problem in problems:
     print('test-report:', problem)
 print(f'test-report: 1 tests, {int(not problems)} passed; {result}')
+sys.exit(bool(problems))
+"""
+
+SELECTOR_SUITE = r"""#!/usr/bin/python3
+import json, os, re, subprocess, sys
+from pathlib import Path
+
+suite = sys.argv[1]
+reports = Path(os.environ.get('FABRIC_TEST_REPORT_DIR', 'build'))
+narrow = reports.name.startswith('selected-')
+patterns = [sys.argv[i + 1] for i, word in enumerate(sys.argv[:-1]) if word == '--filter']
+if patterns and not narrow:
+    for pattern in patterns:
+        for name in pattern.split('|'):
+            print(f'Suite {name} passed')
+    sys.exit(0)
+
+def git(*arguments):
+    return subprocess.check_output(['git', *arguments]).decode().strip()
+
+root = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')).parent
+candidate = git('rev-parse', 'HEAD')
+plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-queue/run-*/selection.json')]
+trace = dict(suite=suite, stage=reports.name, main=git('rev-parse', 'develop'),
+             origin=git('ls-remote', 'origin', 'refs/heads/develop').split()[0], candidate=candidate,
+             planned=any(plan['candidate'] == candidate for plan in plans))
+with Path('.tools/testq/state/selector-trace').open('a') as trace_file:
+    print(json.dumps(trace), file=trace_file)
+
+target, test, location = {
+    'unit': ('MathTests', 'four', 'Four.swift'),
+    'integration': ('OtherTests', 'unrelated', 'Other.swift'),
+}.get(suite, (suite.title() + 'FixtureTests', suite, 'Gate.swift'))
+identity = f'{target}.Contract/{test}()'
+full_id = f'{identity}/{location}:3:5'
+mode = Path('Sources/Math/Answer.swift').read_text().strip()
+chosen = not narrow or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
+failed = (not narrow and suite == 'integration' and (
+    mode == '// permanent failure' or (mode == '// first run only' and not (
+        Path('.tools/testq/state/quiet').exists()))))
+stream = suite + '-fixture'
+problems = [f'{stream}: swift test exited 1', f'FAILED {identity} ({stream}): 1 issue(s)'] if failed else []
+tests = [dict(id=identity, fullID=full_id, file=location, suite=stream,
+              outcome='failed' if failed else 'passed')] if chosen else []
+run = Path('.tools/run') / f'run-{os.getpid()}'
+run.mkdir(parents=True)
+run.joinpath('test-report.json').write_text(json.dumps(dict(
+    passed=not problems, failures=problems, tests=tests, streams=[dict(label=stream, seconds=16)])))
+reports.mkdir(parents=True, exist_ok=True)
+result = '**FAILED**' if problems else 'passed'
+(reports / 'test-report.md').write_text(f'Result: {result}\nTests: {len(tests)} passed\n')
+for problem in problems:
+    print('test-report:', problem)
+print(f'test-report: {len(tests)} tests; {result}')
 sys.exit(bool(problems))
 """
 
@@ -205,6 +264,121 @@ done
     def gate_logs(self):
         logs = sorted(self.state.glob("run-*/check.log"))
         return "\n".join(log.read_text() for log in logs)
+
+    def selector_setup(self):
+        self.write("Package.swift", json.dumps({"targets": [
+            {"name": "Math", "type": "regular"},
+            {"name": "MathTests", "type": "test", "dependencies": [{"target": ["Math", None]}]},
+            {"name": "OtherTests", "type": "test"},
+        ]}))
+        self.write("Sources/Math/Answer.swift", "// four\n")
+        self.write("Tests/MathTests/Four.swift", "@Test func four() {}\n")
+        self.write("Tests/OtherTests/Other.swift", "@Test func unrelated() {}\n")
+        self.write("scripts/test.sh", SELECTOR_SUITE + '\n"""\nRUNTIME_EXECUTABLES=(\n)\n"""\n', executable=True)
+        self.write("scripts/test-classes.txt", "MathTests unit\nOtherTests integration\n")
+        self.base = self.commit("Add the package graph fixture")
+        self.git("push", "-q", "origin", "develop")
+
+    def shadow_rows(self):
+        return [json.loads(line) for line in (self.state / "shadow.jsonl").read_text().splitlines()]
+
+    def selector_trace(self):
+        trace = self.repo / ".tools/testq/state/selector-trace"
+        return [json.loads(line) for line in trace.read_text().splitlines()]
+
+    def test_shadow_freezes_plan_and_records_first_run_miss_after_a_green_retry(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// first run only\n")
+        self.queue()
+        landing = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("merge-base", head, landing), head, self.gate_logs())
+        traces = self.selector_trace()
+        self.assertTrue(all(trace["planned"] and trace["origin"] == self.base for trace in traces))
+        self.assertFalse(any(trace["stage"].startswith("selected-") for trace in traces))
+        row, = self.shadow_rows()
+        self.assertEqual(row["candidate"], landing)
+        self.assertEqual(row["targets"], ["MathTests"])
+        self.assertEqual((row["selected"], row["total"]), (1, 7))
+        self.assertEqual(row["disposition"], "quiet-retry-green")
+        self.assertEqual(row["verdict"], "MISS")
+        self.assertEqual(row["misses"][0]["test"], "OtherTests.Contract/unrelated()")
+        self.assertEqual(len([step for step in row["job_steps"] if step[0] == "integration"]), 2)
+        self.assertIn("MISS", (self.state / "events.log").read_text())
+
+    def test_fast_green_checks_the_exact_published_tree_after_selected_tests(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+        self.queue("--fast-selector")
+        traces = self.selector_trace()
+        selected, *audit = traces
+        landing = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("merge-base", head, landing), head)
+        self.assertEqual(selected["stage"], "selected-unit")
+        self.assertEqual(selected["origin"], self.base)
+        self.assertTrue(audit and all(trace["origin"] == trace["candidate"] == landing for trace in audit),
+                        self.gate_logs())
+        row, = self.shadow_rows()
+        self.assertEqual(row["files"], {"MathTests": ["Four.swift"]})
+        self.assertEqual(row["disposition"], "audit-green")
+        self.assertTrue(row["published_before_full_check"])
+
+    def test_fast_red_reverts_only_its_landing_and_restart_resumes_rejected_revert_push(self):
+        self.selector_setup()
+        marker = self.origin / "refuse-revert"
+        marker.touch()
+        hook = self.origin / "hooks/pre-receive"
+        hook.write_text("""#!/bin/sh
+while read -r old new ref; do
+    if test -f refuse-revert && git log -1 --format=%s "$new" | grep -q '^Revert landing '; then
+        exit 1
+    fi
+done
+""")
+        hook.chmod(0o755)
+        self.git("config", "--unset", "core.hooksPath")
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// permanent failure\n")
+        self.assertNotEqual(self.queue("--fast-selector", check=False).returncode, 0)
+        receipt = json.loads((self.state / "publication.json").read_text())
+        landing, revert = receipt["candidate"], receipt["revert"]
+        self.assertEqual(self.git("rev-parse", "develop"), revert)
+        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], landing)
+        marker.unlink()
+        self.queue()
+        self.assertEqual(self.git("show", "-s", "--format=%P", revert), landing)
+        self.assertEqual(self.git("rev-parse", f"{revert}^{{tree}}"), self.git("rev-parse", f"{self.base}^{{tree}}"))
+        self.assertEqual(self.git("rev-parse", "refs/heads/narrow"), head)
+        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], revert)
+        self.git("verify-commit", revert)
+        self.assertFalse((self.state / "publication.json").exists())
+        row, = self.shadow_rows()
+        self.assertEqual(row["verdict"], "MISS", self.gate_logs())
+        self.assertEqual(row["disposition"], "audit-red")
+        self.assertIn(revert, (self.state / "status.txt").read_text())
+
+    def test_fast_filter_with_no_test_evidence_falls_back_before_publishing(self):
+        self.selector_setup()
+        self.submit("narrow", "Sources/Math/Answer.swift", "// empty filter\n")
+        self.queue("--fast-selector")
+        self.assertTrue(all(trace["origin"] == self.base for trace in self.selector_trace()))
+        row, = self.shadow_rows()
+        self.assertEqual(row["disposition"], "full-green", self.gate_logs())
+        self.assertFalse(row["published_before_full_check"])
+
+    def test_console_only_failure_is_located_in_the_exact_candidate(self):
+        self.selector_setup()
+        path = "Tests/MathTests/Other.swift"
+        self.write(path, "struct Other { @Test func missing() {} }\n")
+        candidate = self.commit("Add another test file")
+        plan = {"scope": "affected", "targets": [], "files": {"MathTests": ["Four.swift"]},
+                "file_roots": {"MathTests": "Tests/MathTests"}, "suites": ["unit"]}
+        identity = "MathTests.Other/missing()"
+        run = {"suite": "unit", "job": "toy", "failures": {identity: {"id": identity, "outcome": "failed"}}}
+        selector.recover_failure_sources(self.repo, self.base, plan, [run])
+        self.assertIsNone(selector.includes(plan, run["failures"][identity]))
+        selector.recover_failure_sources(self.repo, candidate, plan, [run])
+        row = selector.measure(plan, [run])
+        self.assertEqual(row["verdict"], "MISS")
+        self.assertEqual(row["misses"][0]["file"], "Other.swift")
 
     def test_red_group_splits_and_only_the_green_head_lands(self):
         green = self.submit("green", "Sources/guide.txt", "Update guide\n")

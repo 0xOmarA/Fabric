@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricPlatform
 internal import FabricCore
 internal import FabricStrings
@@ -14,7 +15,7 @@ package final class ProfileBodyView: NSView {
     /// The body's side insets.
     private let inset: CGFloat
     /// The photo.
-    private let photo = NSView()
+    private let photo = PersonPictureView(size: .profile(availableWidth: 0))
     /// The name and the seal.
     package let name = detailsLabel("", font: DetailsType.profileName, lines: 2)
     /// The user ID.
@@ -50,11 +51,6 @@ package final class ProfileBodyView: NSView {
         self.command = command
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         wantsLayer = true
-        photo.wantsLayer = true
-        photo.layer?.cornerRadius = DetailsMetrics.photoRadius
-        photo.layer?.cornerCurve = .continuous
-        photo.layer?.masksToBounds = true
-        photo.layer?.contentsGravity = .resizeAspectFill
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
         clock.image = DetailsGlyphs.clock()
@@ -78,6 +74,7 @@ package final class ProfileBodyView: NSView {
     /// Shows `content`.
     package func show(_ content: ProfileContent) {
         self.content = content
+        updatePicture(content.photo)
         userID.stringValue = content.userID
         presence.stringValue = content.presence.map(Self.longText) ?? ""
         DetailsType.setLined(status, content.status ?? "")
@@ -142,11 +139,6 @@ package final class ProfileBodyView: NSView {
         presence.shortText
     }
 
-    /// The photo's side, capped at the measured size and leaving room at the sides.
-    private func photoSide(width: CGFloat) -> CGFloat {
-        max(min(DetailsMetrics.photoMaximum, width - DetailsMetrics.photoMargin), 0)
-    }
-
     /// The body's height at `width`.
     package func height(forWidth width: CGFloat) -> CGFloat {
         layoutParts(width: width, apply: false)
@@ -162,10 +154,12 @@ package final class ProfileBodyView: NSView {
     /// Places every part at `width` when `apply`, and returns the height they take.
     private func layoutParts(width: CGFloat, apply: Bool) -> CGFloat {
         let textWidth = max(width - 2 * inset, 0)
-        let side = photoSide(width: width)
+        let pictureSize = PersonPictureSize.profile(availableWidth: width)
+        let side = pictureSize.side
         let line = DetailsMetrics.rowLine
         var y = DetailsMetrics.photoTop
         if apply {
+            photo.pictureSize = pictureSize
             photo.frame = CGRect(x: ((width - side) / 2).rounded(), y: y, width: side, height: side)
         }
         y += side + 16
@@ -269,11 +263,14 @@ package final class ProfileBodyView: NSView {
         return string
     }
 
-    /// Every colour in the body's appearance, and the photo at its side.
+    /// Every colour in the body's appearance.
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance)
         func ink(_ role: ColourRole) -> NSColor {
             FabricColor.resolved(role, in: appearance).color
+        }
+        if case .personNotKnown = content.photo {
+            photo.unknownFill = ink(.skeleton)
         }
         userID.textColor = ink(.metaText)
         presence.textColor = ink(.bodyText)
@@ -294,19 +291,21 @@ package final class ProfileBodyView: NSView {
             presenceMark.fillColor = nil
             presenceMark.strokeColor = nil
         }
-        let side = photo.bounds.width
-        if side > 0 {
-            photo.layer?.contents = Self.photoImage(of: content.photo, side: side)
-        }
         CATransaction.commit()
     }
 
-    /// The photo at `side`: the person's picture, or Slack's default avatar at that size (C28).
-    private static func photoImage(of content: AvatarContent, side: CGFloat) -> Any? {
-        if case .photo(let image) = content {
-            return image
+    /// Routes the panel portrait through the shared picture tile.
+    private func updatePicture(_ content: AvatarContent) {
+        switch content {
+        case .photo(let image):
+            photo.show(.photo(try? UserId(self.content.userID), image))
+        case .defaultAvatar(let user):
+            photo.show(.generated(user))
+        case .personNotKnown:
+            photo.show(.unknown)
+        case .roomMonogram:
+            photo.showRoom(content.image(side: photo.pictureSize.side))
         }
-        return content.image(side: side)
     }
 
     /// Colours follow the appearance.

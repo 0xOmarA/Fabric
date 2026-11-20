@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 package import FabricRuntime
@@ -86,13 +87,13 @@ nonisolated package enum DetailsMetrics {
     /// The profile body's side insets.
     package static let panelInset: CGFloat = 14
     /// The profile photo's largest side, measured in SM61.
-    package static let photoMaximum: CGFloat = 210
+    package static let photoMaximum = PersonPictureTokens.profileMaximum
     /// What the photo leaves of the panel's width.
-    package static let photoMargin: CGFloat = 86
+    package static let photoMargin = PersonPictureTokens.profileMargin
     /// The space above the photo, under the title row.
     package static let photoTop: CGFloat = 10
     /// The profile photo's corner radius (DESIGN 3.13.3).
-    package static let photoRadius: CGFloat = 12
+    package static let photoRadius = PersonPictureTokens.profileRadius
     /// The gap between the profile's identity lines, each on a 22 pt line.
     package static let identityGap: CGFloat = 8
     /// The profile's overflow button's side: square, as tall as the profile's buttons.

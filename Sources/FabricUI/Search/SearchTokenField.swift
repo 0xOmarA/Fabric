@@ -407,7 +407,7 @@ package final class BandSearchField: NSSearchField {
     /// `tinted` mixes a translucent colour with the image's own ink instead, which turns translucent white into an
     /// opaque grey.
     package static func translucentTinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
-        let opaque = tinted(image, colour.withAlphaComponent(1))
+        let opaque = tinted(image, colour.withAlphaComponent(ToolbarSearchMetrics.opaqueInkOpacity))
         let alpha = colour.alphaComponent
         let shown = NSImage(size: image.size, flipped: false) { rect in
             opaque.draw(in: rect, from: .zero, operation: .sourceOver, fraction: alpha)

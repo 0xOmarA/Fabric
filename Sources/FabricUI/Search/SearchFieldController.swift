@@ -376,7 +376,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         let resting = field.convert(field.bounds, to: host)
         let leading = max(resting.minX - SearchPanelMetrics.fieldInset, SearchPanelMetrics.windowInset)
-        let fieldInsets = 2 * SearchPanelMetrics.fieldInset
+        let fieldInsets = SearchPanelMetrics.fieldInsets
         let available = host.bounds.width - SearchPanelMetrics.windowInset - leading
         let wanted = max(min(panel.neededWidth, available), resting.width + fieldInsets)
         let fieldWidth = wanted - fieldInsets
