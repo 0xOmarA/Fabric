@@ -1,5 +1,5 @@
 package import AppKit
-package import FabricComponents
+internal import FabricComponents
 package import SwiftUI
 
 /// The rows of DESIGN.md C69, Slack's Preferences idiom: one stacked, left-aligned column, sentence-case labels with no
