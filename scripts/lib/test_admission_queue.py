@@ -120,7 +120,7 @@ class AdmissionQueueTests(unittest.TestCase):
         }.items():
             self.git("config", setting, value)
         self.git("remote", "add", "origin", self.origin)
-        self.write(".gitignore", ".build/\n.tools/\nbuild/\n")
+        self.write(".gitignore", ".build/\n.tools\nbuild/\n")
         self.write("Sources/math.txt", "4\n")
         self.write("scripts/acceptance/rowcheck.py", 'print("Toy rows are clean")\n')
         self.write("scripts/acceptance/test_smoke.py",

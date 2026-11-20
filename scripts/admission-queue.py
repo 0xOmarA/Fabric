@@ -209,8 +209,9 @@ class Queue:
                 raise Refused(f"commit message rule failed for {commit[:12]}")
 
     def clean(self, path):
-        if git(path, "status", "--porcelain", "--untracked-files=all").stdout:
-            raise Blocked(f"checkout is dirty: {path}")
+        changes = git(path, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+        if changes:
+            raise Blocked(f"checkout is dirty: {path} ({', '.join(changes[:3])})")
 
     def main_checkout(self):
         self.clean(self.repo)
