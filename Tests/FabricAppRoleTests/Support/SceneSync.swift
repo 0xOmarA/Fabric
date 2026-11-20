@@ -53,7 +53,7 @@ extension AppScene {
     /// A `/sync` response moving to `next` with Alice's text `messages` in `room`, and the room's state and member counts
     /// when `joining` (the account's first sync of it: its create event, power levels and both members), so the push
     /// rules decide each message at once.
-    nonisolated static func syncResponse(next: String, room: String, messages: [String], joining: Bool) throws -> ServerResponse {
+    nonisolated static func syncResponse(next: String, room: String, messages: [String], joining: Bool, receipt: EventId? = nil) throws -> ServerResponse {
         let alice = alice.rawValue
         let own = me.rawValue
         let state =
@@ -68,8 +68,11 @@ extension AppScene {
             #"{"event_id":"$\#(body.replacingOccurrences(of: " ", with: "-"))","type":"m.room.message","sender":"\#(alice)","origin_server_ts":\#(1_700_000_001_000 + index),"content":{"msgtype":"m.text","body":"\#(body)"}}"#
         }
         let summary = joining ? #""summary":{"m.joined_member_count":2,"m.invited_member_count":0},"# : ""
+        let ephemeral = receipt.map {
+            #""ephemeral":{"events":[{"type":"m.receipt","content":{"\#($0.rawValue)":{"m.read":{"\#(own)":{"ts":1700000002000}}}}}]},"#
+        } ?? ""
         let joined =
-            #""\#(room)":{\#(summary)"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(timeline.joined(separator: ","))],"limited":false,"prev_batch":"p-\#(next)"}}"#
+            #""\#(room)":{\#(summary)\#(ephemeral)"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(timeline.joined(separator: ","))],"limited":false,"prev_batch":"p-\#(next)"}}"#
         let text = #"{"next_batch":"\#(next)","rooms":{"join":{\#(joined)}}}"#
         return .ok(try JSONDocument.parse(Array(text.utf8)).root.decode(JSONValue.self))
     }

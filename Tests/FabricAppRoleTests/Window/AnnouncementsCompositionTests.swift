@@ -54,11 +54,19 @@ struct AnnouncementsCompositionTests {
 
         // Act
         typing.typingChanged(ava, from: window.pane.composerSurface)
+        var batches: [String] = []
         for batch in 0..<20 {
             let bodies = (0..<5).map { "flood \(batch) \($0)" }
             #expect(scene.answerSync(from: "s\(batch)", with: try AppScene.syncResponse(next: "s\(batch + 1)", room: room, messages: bodies, joining: false)))
             let last = try EventId("$flood-\(batch)-4")
             await scene.settle { scene.syncParked(from: "s\(batch + 1)") && window.timeline.displayed.contains { $0.id == .item(.event(last)) } }
+            let rows = window.timeline.displayed
+            let events = rows.compactMap(\.shownEvent).map(\.rawValue)
+            let followingMarker = rows.firstIndex { $0.id == .readMarker }.flatMap { marker in
+                rows.dropFirst(marker + 1).first?.shownEvent?.rawValue
+            }
+            batches.append(
+                "s\(batch + 1) tail \(events.suffix(6)), marker before \(followingMarker ?? "none"), live \(window.timeline.model?.reachesLiveEnd == true), groups \(window.timeline.environment.announcer.announcedCounts)")
             if batch == 1 {
                 typing.typingChanged(both, from: window.pane.composerSurface)
             }
@@ -80,13 +88,81 @@ struct AnnouncementsCompositionTests {
         let kinds = AnnouncementCaps.Kinds(typing: [ava, both], scope: [L10n.railDirectMessages()])
         let problems = AnnouncementCaps.problems(in: requests, kinds: kinds)
         #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
-        #expect(counts.reduce(0, +) == 100, "\(counts)")
+        #expect(counts.reduce(0, +) == 100, "\(counts); \(batches.joined(separator: "\n"))")
         #expect(counts.count <= 5, "\(counts)")
         let typed = requests.filter { kinds.kind(of: $0) == .typing }
         #expect(typed.map(\.text) == [ava, both], "\(typed)")
         #expect(typed.compactMap { $0.at.map { $0 - start } } == [.zero, .seconds(5)], "\(typed)")
         #expect(requests.count { kinds.kind(of: $0) == .scope } == 1, "\(requests)")
         #expect(requests.count { kinds.kind(of: $0) == .health } == 1, "\(requests)")
+    }
+
+    /// A read finished before Jump to First Unread can clear the old New line before its replacement draws.
+    /// VoiceOver counts the whole arrival once, even when the server repeats those events.
+    @Test func aReceiptMovingTheNewLineDoesNotHideNewMessagesFromVoiceOver() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        _ = try await scene.signIn()
+        let room = "!receipts:example.org"
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.settle { scene.syncParked(from: nil) }
+        let seed = try EventId("$seed")
+        #expect(scene.answerSync(
+            from: nil, with: try AppScene.syncResponse(next: "start", room: room, messages: ["seed", "opening"], joining: true, receipt: seed)))
+        await scene.settle { scene.syncParked(from: "start") }
+        let window = try #require(composition.window)
+        let session = try #require(window.session)
+        let roomId = try RoomId(room)
+        await scene.settled { session.open(roomId, origin: .keyboard) }
+        await scene.settle { window.timeline.displayed.contains { $0.id == .readMarker } }
+        let model = try #require(window.timeline.model)
+        let source = try #require(scene.frames.sources.last)
+        #expect(model.anchor == .liveEnd)
+        let before = window.timeline.displayed.map(\.id)
+        window.publisher.windowChanged(.keyAndVisible)
+        scene.screenReader.state = .running
+        let read = try EventId("$two")
+        let unread = try EventId("$three")
+        let opening = try EventId("$opening")
+        let words = ["one", "two", "three"]
+
+        // Act
+        scene.frames.covered = true
+        #expect(scene.answerSync(
+            from: "start", with: try AppScene.syncResponse(next: "cleared", room: room, messages: [], joining: false, receipt: opening)))
+        await scene.settle { scene.syncParked(from: "cleared") }
+        let earlierReadCount = model.statistics.readsStarted
+        await scene.settled { source.refresh() }
+        #expect(model.statistics.readsStarted > earlierReadCount, "the sync without unread messages started a window read")
+        await model.untilQueryRunning(atMost: 1)
+        model.showFirstUnread()
+        #expect(scene.answerSync(
+            from: "cleared", with: try AppScene.syncResponse(next: "moved", room: room, messages: words, joining: false, receipt: read)))
+        await scene.settle { scene.syncParked(from: "moved") }
+        let whileCovered = window.timeline.displayed.map(\.id)
+        scene.frames.covered = false
+        await scene.settle {
+            scene.syncParked(from: "moved") && window.timeline.displayed.contains { $0.shownEvent == unread }
+        }
+        let after = window.timeline.displayed.map(\.id)
+        #expect(scene.answerSync(
+            from: "moved", with: try AppScene.syncResponse(next: "repeated", room: room, messages: words, joining: false, receipt: read)))
+        await scene.settle { scene.syncParked(from: "repeated") }
+        await scene.time.advance(by: NewMessageAnnouncer.interval)
+        await window.timeline.environment.announcer.settled()
+        let counts = window.timeline.environment.announcer.announcedCounts
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(before.contains(.readMarker))
+        #expect(whileCovered == before)
+        let beforeLine = try #require(after.firstIndex(of: .item(.event(read))))
+        let line = try #require(after.firstIndex(of: .readMarker))
+        let afterLine = try #require(after.firstIndex(of: .item(.event(unread))))
+        #expect(beforeLine < line && line < afterLine, "the New line moved past both of the first two new messages")
+        #expect(counts == [3], "the original sync and its replay read \(counts)")
     }
 
     /// The caps check fails on each planted mistake: new messages announced 1 s apart, typing at medium priority, a

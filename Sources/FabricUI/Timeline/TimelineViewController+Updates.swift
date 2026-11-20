@@ -716,7 +716,9 @@ extension TimelineViewController {
             return []
         }
         let kept = Set(displayed.map(\.id))
-        guard let lastKept = target.lastIndex(where: { kept.contains($0.id) }) else {
+        // A receipt arriving with new messages can move the same New line past some of them. A retained row
+        // other than the New line locates the start of the new arrivals.
+        guard let lastKept = target.lastIndex(where: { $0.id != .readMarker && kept.contains($0.id) }) else {
             return []
         }
         return target[(lastKept + 1)...].filter { item in
