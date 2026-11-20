@@ -134,17 +134,20 @@ def buttons(app: kit.App) -> List[Any]:
 
 
 def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, identifier: str = "",
-            keep_first_run: bool = False) -> str:
+            keep_first_run: bool = False, *, discover_by_id: bool = False) -> str:
     """Signs `user` in through the window: the server's address, then `identifier` (the localpart by default) and the
-    password, each set through Accessibility. Returns the device the server issued, checked on the server. Every
+    password, each set through Accessibility. With `discover_by_id`, enter the full ID on the first page and
+    continue with only a password. Returns the device the server issued, checked on the server. Every
     sign-in is followed by the first-run pages; they are skipped as a person would (`skip_first_run`) unless
     `keep_first_run`, for a row about them, which then skips them itself when it is done with them."""
     before = {d["device_id"] for d in user.devices()}
     app.wait_for("the sign-in page", label="Sign in to Matrix")
-    app.set("role=AXTextField", server.url)
+    app.set("role=AXTextField", user.user_id if discover_by_id else server.url)
     app.press("role=AXButton;exact=Continue")
-    app.wait_for("the password page", subrole="AXSecureTextField")
-    app.set("role=AXTextField;label=Matrix ID", identifier or user.localpart)
+    password_page = "the password page after entering a Matrix ID for discovery" if discover_by_id else "the password page"
+    app.wait_for(password_page, subrole="AXSecureTextField")
+    if not discover_by_id:
+        app.set("role=AXTextField;label=Matrix ID", identifier or user.localpart)
     app.set("subrole=AXSecureTextField", user.password)
     app.press("role=AXButton;exact=Continue")
     started = time.monotonic()

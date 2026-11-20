@@ -331,9 +331,14 @@ class RowsElements(unittest.TestCase):
         import rows_d6
         body = "the test message has a second sentence."
         marked = f"{body}, unverified device"
+        room_id, event = "!trust:example.org", "$unsigned-message"
+        tree_with_label = window(ROOM, [marked], [ROOM])
+        drawn = dict(room=room_id, event=event, shown=True, text=True, label=marked,
+                     marks=[{"shape": "symbol(FabricUI.SymbolName.exclamationmarkShield, size: 11.0)"}])
         row = fake_row()
         checks = rows_d6.Expectations(row)
-        rows_d6.check_unsigned_message(row, FakeApp(window(ROOM, [marked], [ROOM])), ROOM, body, checks)
+        with mock.patch.object(rows_d6, "drawn_rows", return_value=[drawn]):
+            rows_d6.check_unsigned_message(row, FakeApp(tree_with_label), ROOM, room_id, event, body, checks)
         checks.settle()
         self.assertIn(marked, row.notes[-1])
 
@@ -346,13 +351,28 @@ class RowsElements(unittest.TestCase):
             ("old explanation", window(ROOM, [f"{body}, sent from a device the sender hasn't verified"], [ROOM])),
             ("hidden disclosure still present", window(ROOM, [marked, "Hidden: Show Message"], [ROOM])),
         ):
-            with self.subTest(reason=reason), quick_clock(), \
+            with self.subTest(reason=reason), quick_clock(), mock.patch.object(rows_d6, "drawn_rows", return_value=[drawn]), \
                     mock.patch.object(kit.time, "monotonic", side_effect=itertools.count(0.0, 31.0)):
                 row = fake_row()
                 checks = rows_d6.Expectations(row)
                 with self.assertRaises(kit.Fail):
-                    rows_d6.check_unsigned_message(row, FakeApp(tree), ROOM, body, checks)
+                    rows_d6.check_unsigned_message(row, FakeApp(tree), ROOM, room_id, event, body, checks)
                     checks.settle()
+
+        for reason, row_state in (
+            ("glyph missing", dict(drawn, marks=[])),
+            ("thread copy", dict(drawn, thread="$thread")),
+            ("another event", dict(drawn, event="$different-message")),
+            ("another room", dict(drawn, room="!other:example.org")),
+            ("outside the visible transcript", dict(drawn, shown=False)),
+        ):
+            with self.subTest(reason=reason), quick_clock(), \
+                    mock.patch.object(rows_d6, "drawn_rows", return_value=[row_state]), \
+                    mock.patch.object(kit.time, "monotonic", side_effect=itertools.count(0.0, 31.0)):
+                row = fake_row()
+                with self.assertRaisesRegex(kit.Fail, "shield glyph drawn"):
+                    rows_d6.check_unsigned_message(row, FakeApp(tree_with_label), ROOM, room_id, event, body,
+                                                   rows_d6.Expectations(row))
 
     def test_d6_reads_refusals_from_the_transcript_only(self) -> None:
         import rows_d6
