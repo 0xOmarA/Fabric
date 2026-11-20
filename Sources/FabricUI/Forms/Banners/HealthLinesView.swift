@@ -579,11 +579,13 @@ package final class HealthLineLink: NSButton {
     /// The pointing hand while the pointer is over the link where a click reaches it.
     package let pointerHand = PointerHand()
 
-    /// A link reading `title` in `ink` whose owner wires activation.
-    init(title: String, ink: PaintRole) {
+    /// A link reading `title` in `ink`. The row can bind activation after construction.
+    init(title: String, ink: PaintRole, target: AnyObject? = nil, action: Selector? = nil) {
         self.ink = ink
         super.init(frame: .zero)
         self.title = title
+        self.target = target
+        self.action = action
         isBordered = false
         setButtonType(.momentaryChange)
         keyEquivalent = ""
