@@ -6,8 +6,8 @@ import Testing
 
 /// The new engine's reader on the yardstick's everyday corpus (10,000 messages), with the analyser's stand-in
 /// (`ReaderEngine`): its scores and every hard rule, printed for the hand-in.
-@Suite(.scratchDirectory)
-struct ReaderYardstickTests {
+@Suite(.scratchDirectory, .reportRun)
+struct ReaderYardstickReportTests {
     /// The reader's run, made once per process.
     static let run = ProcessOnce {
         let corpus = try await SharedCorpus.corpus(.small)
