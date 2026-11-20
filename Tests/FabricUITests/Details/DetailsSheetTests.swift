@@ -234,7 +234,7 @@ struct DetailsSheetTests {
     }
 
     /// The profile panel follows Slack's profile pane: its header is the 44 pt title row with no edge; the photo is
-    /// min(256 pt, the width less 86 pt) square, centred, 10 pt under the header, the name 16 pt under the photo at the
+    /// min(210 pt, the width less 86 pt) square, centred, 10 pt under the header, the name 16 pt under the photo at the
     /// pane's 14 pt inset.
     @Test func detailsGeometryMatchesSpec() {
         // Arrange
@@ -256,12 +256,14 @@ struct DetailsSheetTests {
         // Assert
         #expect(wide.scrollView.frame.minY == 44)
         #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
-        #expect(photo?.frame.size == CGSize(width: 256, height: 256))
+        #expect(photo?.frame.size == CGSize(width: 210, height: 210))
+        #expect(photo?.layer?.cornerRadius == 12)
         #expect(photo?.frame.minY == 10)
         #expect(photo?.frame.midX == (wide.body.bounds.width / 2).rounded())
-        #expect(abs(wide.body.name.frame.minY - (10 + 256 + 16)) < 0.5)
+        #expect(abs(wide.body.name.frame.minY - (10 + 210 + 16)) < 0.5)
         #expect(wide.body.name.frame.minX == 14)
         #expect(narrowPhoto?.frame.width == 174)
+        #expect(narrowPhoto?.layer?.cornerRadius == 12)
     }
 
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the
@@ -378,7 +380,7 @@ struct DetailsSheetTests {
             L10n.detailsLevelEveryMessage(), L10n.detailsLeave(), L10n.detailsAddPeople(), L10n.detailsSendReadReceipts(),
             L10n.detailsActivity(), L10n.detailsActivitySameAsSettings(), L10n.detailsActivitySetHere(), L10n.detailsBrowseConversations(), L10n.detailsInvitePeople(), L10n.detailsLeaveSpace(),
             L10n.detailsSharedConversations(), L10n.detailsThisConversation(), L10n.detailsLevelMentions(), L10n.detailsHideAlerts(),
-            L10n.detailsGroupAskedToJoin(), L10n.detailsCopyLink(), L10n.detailsViewProfile(), L10n.detailsCopyUserID(),
+            L10n.detailsGroupAskedToJoin(), L10n.detailsCopyLink(), L10n.detailsCopyUserID(),
             FormsCopy.allowGuests, FormsCopy.joinRuleLabel(.invite, space: nil), FormsCopy.joinRuleLabel(.knock, space: nil),
             FormsCopy.turnOnEncryption, SettingsWords.history(.invited),
         ]

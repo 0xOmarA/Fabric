@@ -1,4 +1,5 @@
 import AppKit
+import FabricStrings
 import FabricUI
 import Foundation
 import ImageIO
@@ -57,6 +58,25 @@ struct ProfileCardTests {
         // Assert
         #expect(before == .person("@zoe:example.org"))
         #expect(card.photo == .photo(image))
+    }
+
+    /// The profile card uses the same visible View Profile title as the conversation intro.
+    @Test func profileActionMatchesTheConversationIntro() throws {
+        // Arrange
+        let card = ProfileCardController(
+            content: ProfileCardContent(
+                name: "Sender", userID: "@sender:example.org", avatar: .person("@sender:example.org"), isVerified: false, presence: nil,
+                status: nil, localTime: nil, offersMessage: true)
+        ) { _ in }
+
+        // Act
+        card.view.layoutSubtreeIfNeeded()
+        let action = try #require(card.buttons.first { $0.command == .viewProfile })
+        let title = try #require(action.subviews.compactMap { $0 as? NSTextField }.first)
+
+        // Assert
+        #expect(title.stringValue == L10n.timelineIntroViewProfile())
+        #expect(action.bounds.contains(title.frame))
     }
 
     /// The user's own card reads "Zoe Maxwell (you)" in the name's own type, as Slack's own card does (`people/022`,

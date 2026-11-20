@@ -85,14 +85,14 @@ nonisolated package enum DetailsMetrics {
     package static let panelTitleRow: CGFloat = 44
     /// The profile body's side insets.
     package static let panelInset: CGFloat = 14
-    /// The profile photo's largest side.
-    package static let photoMaximum: CGFloat = 256
-    /// What the photo leaves of the panel's width: Slack's photo is the pane's width less 86 pt, at most 256 pt.
+    /// The profile photo's largest side, measured in SM61.
+    package static let photoMaximum: CGFloat = 210
+    /// What the photo leaves of the panel's width.
     package static let photoMargin: CGFloat = 86
     /// The space above the photo, under the title row.
     package static let photoTop: CGFloat = 10
-    /// The profile photo's corner radius: Slack's 8 pt (`people/027`, `people/030`).
-    package static let photoRadius: CGFloat = 8
+    /// The profile photo's corner radius (DESIGN 3.13.3).
+    package static let photoRadius: CGFloat = 12
     /// The gap between the profile's identity lines, each on a 22 pt line.
     package static let identityGap: CGFloat = 8
     /// The profile's overflow button's side: square, as tall as the profile's buttons.
