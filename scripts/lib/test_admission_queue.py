@@ -1,0 +1,277 @@
+"""Integration tests for the admission queue using the lead scripts and an isolated origin."""
+
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+QUEUE = SCRIPTS / "admission-queue.py"
+LEAD = Path(os.environ.get("FABRIC_ADMISSION_TEST_TOOLS", SCRIPTS.parent / ".build"))
+PYTHON = "/usr/bin/python3"
+
+LIMITER = r"""import json, os, subprocess, sys, time
+from pathlib import Path
+
+root = Path(__file__).parent / 'state'
+jobs, logs = root / 'jobs', root / 'logs'
+jobs.mkdir(parents=True, exist_ok=True)
+logs.mkdir(exist_ok=True)
+verb, *args = sys.argv[1:]
+if verb == 'submit':
+    boundary = args.index('--')
+    opts = dict(zip(args[:boundary:2], args[1:boundary:2]))
+    id = f'1120-170000-{len(list(jobs.glob("*.json"))):04x}'
+    cwd = opts['--cwd']
+    call = args[boundary + 1:]
+    start = time.time()
+    with (logs / (id + '.log')).open('wb') as log:
+        child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT)
+        status = child.wait()
+    fields = dict(child_pid=child.pid, cwd=cwd, started=start, ended=time.time(),
+                  status='done', exit=status, cmd=call)
+    (jobs / (id + '.json')).write_text(json.dumps(fields))
+    print(id)
+elif verb in ('wait', 'status', 'log'):
+    id = args[-1] if verb == 'wait' else args[0]
+    record = json.loads((jobs / (id + '.json')).read_text())
+    if verb == 'log':
+        print((logs / (id + '.log')).read_text(), end='')
+    else:
+        print(f'{id} done exit={record["exit"]} took=0s [test]')
+        if verb == 'wait':
+            sys.exit(bool(record['exit']))
+elif verb == 'quiet':
+    state = root / 'quiet'
+    action = args[0]
+    with (root / 'quiet-events').open('a') as out:
+        print(action, file=out)
+    if action == 'on':
+        state.touch()
+    elif action == 'off':
+        state.unlink(missing_ok=True)
+    elif action == 'wait':
+        print('quiet: waited 0s; no job below priority 11 runs')
+    elif action == 'show':
+        print('quiet: ON' if state.exists() else 'quiet: off')
+else:
+    sys.exit('unknown limiter command')
+"""
+
+SUITE = r"""#!/usr/bin/python3
+import json, os, subprocess, sys
+from pathlib import Path
+
+suite = sys.argv[1]
+identity = 'Toy.Contract/twoPlusTwoIsFour()'
+stream = suite + '-toy'
+problems = []
+try:
+    mode = Path('Sources/math.txt').read_text().strip()
+    if suite == 'unit':
+        actual = int(mode) if mode != 'quiet' else (
+            4 if Path('.tools/testq/state/quiet').exists() else 5)
+        assert actual == 4, 'two plus two must equal four'
+except AssertionError:
+    problems = [f'{stream}: swift test exited 1', f'FAILED {identity} ({stream}): 1 issue(s)']
+
+outcome = 'failed' if problems else 'passed'
+run = Path('.tools/run') / f'run-{os.getpid()}'
+run.mkdir(parents=True)
+run.joinpath('test-report.json').write_text(json.dumps(dict(
+    passed=not problems, failures=problems, tests=[dict(id=identity, suite=stream, outcome=outcome)])))
+reports = Path(os.environ.get('FABRIC_TEST_REPORT_DIR', 'build'))
+reports.mkdir(parents=True, exist_ok=True)
+result = '**FAILED**' if problems else 'passed'
+counts = '1 failed' if problems else '1 passed'
+(reports / 'test-report.md').write_text(f'Result: {result}\nTests: {counts}\n')
+for problem in problems:
+    print('test-report:', problem)
+print(f'test-report: 1 tests, {int(not problems)} passed; {result}')
+sys.exit(bool(problems))
+"""
+
+
+class AdmissionQueueTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="admission-toy-",
+                                          dir=os.environ.get("FABRIC_ADMISSION_TEST_ROOT"))
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name).resolve()
+        self.repo, self.origin, self.scratch = (folder / name for name in ("repo", "origin.git", "scratch"))
+        self.repo.mkdir()
+        self.signers = folder / "signers"
+        key = folder / "signing-key"
+        self.run_checked("/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key))
+        self.signers.write_text("test-signer " + key.with_suffix(".pub").read_text())
+        self.git("init", "-q", "-b", "develop")
+        self.git("init", "-q", "--bare", "-b", "develop", self.origin)
+        for setting, value in {
+            "user.name": "Toy maintainer", "user.email": "toy@example.invalid", "gpg.format": "ssh",
+            "gpg.ssh.program": "/usr/bin/ssh-keygen", "user.signingkey": str(key),
+            "commit.gpgsign": "true", "gpg.ssh.allowedSignersFile": str(self.signers),
+            "core.hooksPath": str(folder / "empty-hooks"),
+        }.items():
+            self.git("config", setting, value)
+        self.git("remote", "add", "origin", self.origin)
+        self.write(".gitignore", ".build/\n.tools/\nbuild/\n")
+        self.write("Sources/math.txt", "4\n")
+        self.write("scripts/acceptance/rowcheck.py", 'print("Toy rows are clean")\n')
+        self.write("scripts/acceptance/test_smoke.py",
+                   "import unittest\nclass Smoke(unittest.TestCase):\n def test_acceptance(self): self.assertEqual(2+2,4)\n")
+        self.write("scripts/gen-strings.rb", "#!/usr/bin/ruby\nexit(0)\n", executable=True)
+        self.write("scripts/lint.sh", "#!/bin/sh\nexit 0\n", executable=True)
+        self.write("scripts/prebuild.sh", "#!/bin/sh\nexit 0\n", executable=True)
+        self.write("scripts/test-target.sh", """#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = --filter ]; then shift; echo "Suite $1 passed"; fi
+    shift
+done
+""", executable=True)
+        self.write("scripts/test.sh", SUITE, executable=True)
+        self.copy(SCRIPTS / "check-source.sh", "scripts/check-source.sh")
+        self.copy(SCRIPTS / "lib/test-read-guard.py", "scripts/lib/test-read-guard.py")
+        self.write("scripts/lib/test-read-guard.ceiling", "0\n")
+        self.write(".tools/testq/q", LIMITER)
+        for tool in ("checked-merge.sh", "merge-check-at.sh"):
+            self.copy(LEAD / tool, f".build/{tool}")
+        self.ready = self.repo / ".build/hand-ins/READY.txt"
+        self.ready.parent.mkdir()
+        self.ready.write_text("")
+        self.state = self.repo / ".build/admission-queue"
+        self.base = self.commit("Set up the fixture")
+        self.git("push", "-q", "origin", "develop")
+        self.git("worktree", "add", "-q", "--detach", self.scratch, "develop")
+        (self.scratch / ".tools").symlink_to(self.repo / ".tools", target_is_directory=True)
+
+    def run_checked(self, *args, check=True):
+        result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if check:
+            self.assertEqual(result.returncode, 0, result.stdout)
+        return result
+
+    def git(self, *args):
+        return self.run_checked("git", "-C", self.repo, *args).stdout.strip()
+
+    def write(self, name, text, executable=False):
+        dest = self.repo / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text)
+        if executable:
+            dest.chmod(0o755)
+
+    def copy(self, source, name):
+        target = self.repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+    def commit(self, message, *args):
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", message, *args)
+        return self.git("rev-parse", "HEAD")
+
+    def submit(self, name, path, content, message="Write the change", *args, base="develop"):
+        self.git("switch", "-q", "-c", name, base)
+        self.write(path, content)
+        commit = self.commit(message, *args)
+        self.git("switch", "-q", "develop")
+        with self.ready.open("a") as file:
+            file.write(f"17:00 | {name} | {commit[:10]} | based on develop {self.base[:10]} | "
+                       f"fixture proof | {message} | speed-1120\n")
+        return commit
+
+    def queue(self, check=True):
+        return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
+                                "--once", check=check)
+
+    def test_red_group_splits_and_only_the_green_head_lands(self):
+        green = self.submit("green", "Sources/guide.txt", "Update guide\n")
+        red = self.submit("red", "Sources/math.txt", "5\n")
+        known = self.repo / ".build/known-intermittent.txt"
+        before = "twoPlusTwoIsFour()  Toy contract\n"
+        known.write_text(before)
+        result = self.queue().stdout
+        self.assertIn("splitting:", result)
+        self.assertIn(f"refused: red {red}", result)
+        self.assertIn("twoPlusTwoIsFour", result)
+        self.assertIn("retrying:", result)
+        tip = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("rev-parse", f"{tip}^2"), green)
+        self.assertIn(tip, self.git("ls-remote", "origin", "refs/heads/develop"))
+        self.assertEqual(self.git("rev-parse", "red"), red)
+        self.assertEqual(self.git("rev-parse", "green"), green)
+        self.assertEqual(self.run_checked("git", "-C", self.scratch, "status", "--porcelain").stdout, "")
+        quiet = (self.repo / ".tools/testq/state/quiet-events").read_text()
+        self.assertEqual(quiet.count("on\n"), 2)
+        self.assertEqual(quiet.count("off\n"), 2)
+        self.assertFalse((self.state / "findings.jsonl").exists())
+        self.assertEqual(known.read_text(), before)
+        self.assertNotIn("checking:", self.queue().stdout)
+
+    def test_quiet_retry_records_the_two_jobs_and_exact_candidate(self):
+        head = self.submit("needs-quiet", "Sources/math.txt", "quiet\n")
+        self.queue()
+        finding, = map(json.loads, (self.state / "findings.jsonl").read_text().splitlines())
+        self.assertEqual(finding["test"], "Toy.Contract/twoPlusTwoIsFour()")
+        self.assertNotEqual(finding["failed_job"], finding["retry_job"])
+        self.assertEqual(self.git("rev-parse", "develop"), finding["candidate"])
+        self.assertEqual(self.git("rev-parse", "develop^2"), head)
+        self.assertFalse((self.repo / ".build/known-intermittent.txt").exists())
+        self.assertNotIn("checking:", self.queue().stdout)
+
+    def test_refusals_precede_suite_jobs(self):
+        unsigned = self.submit("unsigned", "Sources/unsigned.txt", "x", "Unsigned test input", "--no-gpg-sign")
+        wip = self.submit("unfinished", "Sources/unfinished.txt", "x", "wip: first pass")
+        forbidden = self.submit("forbidden", "Sources/forbidden.txt", "x", "Plain title",
+                                "-m", "Co-authored-by: Person <person@example.invalid>")
+        first = self.submit("first", "Sources/math.txt", "4\n\n")
+        self.queue()
+        conflict = self.submit("conflict", "Sources/math.txt", "6\n", base=self.base)
+        log = self.queue().stdout
+        self.assertIn("merge-tree conflict", log)
+        verdicts = json.loads((self.state / "state.json").read_text())["resolved"]
+        for head in (unsigned, wip, forbidden, conflict):
+            self.assertEqual(verdicts[head], "refused")
+        self.assertEqual(verdicts[first], "landed")
+
+    def test_a_source_count_stops_before_the_merge_check(self):
+        head = self.submit("count", "Tests/Toy.swift", "let value = rows[0]\n")
+        log = self.queue().stdout
+        self.assertIn(f"refused: count {head}", log)
+        self.assertIn("1 reads by a bare name (ceiling 0)", log)
+        self.assertNotIn("checking:", log)
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+
+    def test_push_failure_leaves_receipt_and_restart_only_publishes(self):
+        self.submit("green", "Sources/guide.txt", "Update guide\n")
+        hook = self.origin / "hooks/pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        result = self.queue(check=False)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        tip = self.git("rev-parse", "develop")
+        self.assertIn(self.base, self.git("ls-remote", "origin", "refs/heads/develop"))
+        self.assertTrue((self.state / "publication.json").exists())
+        hook.unlink()
+        result = self.queue().stdout
+        self.assertIn(f"landed: {tip}", result)
+        self.assertNotIn("checking:", result)
+        self.assertIn(tip, self.git("ls-remote", "origin", "refs/heads/develop"))
+        self.assertFalse((self.state / "publication.json").exists())
+
+    def test_a_second_daemon_refuses_to_enter(self):
+        self.state.mkdir()
+        with (self.repo / ".build/admission-queue.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.queue(check=False)
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn("already running", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
