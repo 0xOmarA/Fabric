@@ -1,6 +1,7 @@
 @testable import FabricCallMedia
 import FabricCore
 import FabricJSON
+import FabricTestHarness
 import FabricTestScratch
 import FabricTestTime
 import FabricVoIP
@@ -190,13 +191,13 @@ struct CallRig {
 
     /// The room's session once a snapshot satisfies `matches`: at once when the latest one does, otherwise at the first
     /// change the registry publishes that does.
-    func session(where matches: @escaping @Sendable (CallSessionPhase) -> Bool) async throws -> CallSessionSnapshot {
-        try await sessions.first { matches($0.phase) }
+    func session(_ what: String = "a call session phase", where matches: @escaping @Sendable (CallSessionPhase) -> Bool) async throws -> CallSessionSnapshot {
+        try await sessions.first(what) { matches($0.phase) }
     }
 
     /// The media session of `call` once it has one.
     func mediaSession(of call: CallKey) async throws -> MediaSessionID {
-        let snapshot = try await sessions.first { $0.call == call && $0.phase.mediaSession != nil }
+        let snapshot = try await sessions.first("the call's media session") { $0.call == call && $0.phase.mediaSession != nil }
         guard let media = snapshot.phase.mediaSession else {
             throw CallRigFailure.malformed("a snapshot without a media session")
         }
@@ -347,7 +348,14 @@ final class CallLog: Sendable {
     init() {}
 
     /// The first snapshot from now on that satisfies `matches`, the latest one counting.
-    func first(where matches: @escaping @Sendable (CallSessionSnapshot) -> Bool) async throws -> CallSessionSnapshot {
+    func first(_ what: String = "a matching call snapshot", where matches: @escaping @Sendable (CallSessionSnapshot) -> Bool) async throws -> CallSessionSnapshot {
+        try await PendingWaits.shared.awaiting(what) {
+            try await matching(matches)
+        }
+    }
+
+    /// Reads the current snapshot or parks until the registry reports a matching one.
+    private func matching(_ matches: @escaping @Sendable (CallSessionSnapshot) -> Bool) async throws -> CallSessionSnapshot {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CallSessionSnapshot, any Error>) in
             let found = state.withLock { state -> CallSessionSnapshot? in
                 if let latest = state.latest, matches(latest) {
