@@ -47,17 +47,23 @@ final class ClosureButtonTarget: NSObject {
 @MainActor
 func stateLabel(_ text: String, role: TextRole, colour: PaintRole, appearance: DesignAppearance, lines: Int = 0, alignment: NSTextAlignment = .center) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: text)
-    var attributes = FabricFont.attributes(role)
-    attributes[.foregroundColor] = FabricColor.color(colour, contrast: ContrastSetting(appearance))
-    let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
-    paragraph.alignment = alignment
-    attributes[.paragraphStyle] = paragraph
-    label.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+    label.attributedStringValue = stateText(text, role: role, colour: colour, appearance: appearance, alignment: alignment)
     label.alignment = alignment
     label.maximumNumberOfLines = lines
     label.isSelectable = false
     label.lineBreakMode = .byWordWrapping
     return label
+}
+
+/// The host's fonts, colours and paragraph attributes for a state sentence.
+@MainActor
+func stateText(_ text: String, role: TextRole, colour: PaintRole, appearance: DesignAppearance, alignment: NSTextAlignment) -> NSAttributedString {
+    var attributes = FabricFont.attributes(role)
+    attributes[.foregroundColor] = FabricColor.color(colour, contrast: ContrastSetting(appearance))
+    let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+    paragraph.alignment = alignment
+    attributes[.paragraphStyle] = paragraph
+    return NSAttributedString(string: text, attributes: attributes)
 }
 
 /// A system push button for a state (C38: never glass).
