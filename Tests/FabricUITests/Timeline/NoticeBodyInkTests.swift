@@ -50,6 +50,28 @@ struct NoticeBodyInkTests {
         #expect(noticeFonts.flatMap { $0.values }.contains(.init(FabricFont.font(.messageNotice))))
     }
 
+    /// A local notice keeps the notice ink when the server acknowledges it, before the event arrives in sync.
+    @Test func noticeEchoKeepsItsInkWhenSent() throws {
+        // Arrange
+        let transaction = try TransactionId("notice-send")
+        let event = try EventId("$notice-sent")
+        let initial = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("QUEUED"), phase: .sending, queue: .waiting, style: .notice)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .transcript(textSize: .standard, appearance: .light))
+        let key = TimelineKey(account: ListsStore.account, room: try RoomId("!notices:example.org"), thread: .main)
+
+        // Act
+        let images = try [initial, initial.placed(as: event)].map { echo in
+            let item = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
+            let row = try Self.row(item, layout: layout, key: key)
+            return try FabricTheme.$bound.withValue(.aubergine) { try row.render(in: .light) }
+        }
+
+        // Assert
+        for image in images {
+            try image.expectInk(.metaText, on: "QUEUED", in: .light, theme: .aubergine)
+        }
+    }
+
     /// A theme that changes the notice, leaves ordinary ink alone and also changes the link.
     private static var alternateTheme: FabricTheme {
         var theme = FabricTheme.aubergine
@@ -85,7 +107,7 @@ struct NoticeBodyInkTests {
             normal: row("$normal", style: .text, document: document, layout: layout, key: key))
     }
 
-    /// The prepared body and its real row view, which sets the body's drawing role.
+    /// A placed event showing the document as a notice or ordinary message.
     private static func row(_ id: String, style: MessageStyle, document: RichDocument, layout: TimelineTextLayout, key: TimelineKey) throws -> NoticeRow {
         let event = try EventId(id)
         let header = EventHeader(
@@ -95,6 +117,11 @@ struct NoticeBodyInkTests {
         let message = MessageItem(
             header: header, style: style, document: document, mentions: DocumentMentions(users: [], room: .absent), reply: .none, mentionsOfYou: .unmentioned)
         let item = TimelineItem(id: .item(.event(event)), content: .message(message))
+        return try row(item, layout: layout, key: key)
+    }
+
+    /// The prepared body and its real row view, which sets the body's drawing role.
+    private static func row(_ item: TimelineItem, layout: TimelineTextLayout, key: TimelineKey) throws -> NoticeRow {
         let rowWidth: CGFloat = 800
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: rowWidth)
         let width = try LayoutWidth(points: Double(textWidth))
@@ -182,7 +209,7 @@ private struct NoticeRaster {
             return ys.flatMap { y in
                 xs.compactMap { x -> [Int]? in
                     guard let pixel = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
-                    return [pixel.redComponent, pixel.greenComponent, pixel.blueComponent, pixel.alphaComponent].map { Int(($0 * 255).rounded()) }
+                    return Self.channels(of: pixel)
                 }
             }
         }
@@ -191,12 +218,28 @@ private struct NoticeRaster {
     /// Requires opaque glyph pixels close to the design role's colour.
     func expectInk(_ role: ColourRole, on word: String, in appearance: DesignAppearance, theme: FabricTheme) throws {
         let colour = FabricColor.resolved(role, in: appearance, theme: theme)
-        let expected = [colour.red, colour.green, colour.blue].map { Int(($0 * 255).rounded()) }
+        let expected = try Self.swatch(of: colour)
         let pixels = try pixels(of: word)
         let opaque = pixels.filter { $0.last == 255 }
         let distances = opaque.map { pixel in zip(pixel, expected).map { abs($0 - $1) }.max() ?? 255 }
         let near = distances.count { $0 <= 8 }
         #expect(near >= 2, "\(word) in \(appearance) needs \(role) pixels at \(expected); nearest channel differences \(distances.sorted().prefix(4))")
+    }
+
+    /// Measures the design colour in the same bitmap format used to sample the text.
+    private static func swatch(of colour: SRGBValue) throws -> [Int] {
+        let bitmap = try GalleryRenderer.blankBitmap(pixelsWide: 1, pixelsHigh: 1)
+        let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
+        graphics.cgContext.setFillColor(colour.color.cgColor)
+        graphics.cgContext.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        graphics.cgContext.flush()
+        let pixel = try #require(bitmap.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB))
+        return Array(channels(of: pixel).dropLast())
+    }
+
+    /// The measured colour's RGBA channels, to the bitmap's precision.
+    private static func channels(of pixel: NSColor) -> [Int] {
+        [pixel.redComponent, pixel.greenComponent, pixel.blueComponent, pixel.alphaComponent].map { Int(($0 * 255).rounded()) }
     }
 }
 
