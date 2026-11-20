@@ -1,0 +1,58 @@
+--- a/.build/checked-merge.sh
++++ b/.build/checked-merge.sh
+@@ -42,10 +42,15 @@
+   trap '/usr/bin/python3 $R/.tools/testq/q quiet off --by "$quiet_by" >/dev/null' EXIT
+ fi
+ checklog=$(mktemp /tmp/checked-merge-out.XXXXXX)
+-MERGE_CHECK_W=$W $R/.build/merge-check-at.sh $cand ${=suites} 2>&1 | tee $checklog \
++MERGE_CHECK_W=$W "${ADMISSION_QUEUE_CHECK_AT:-$R/.build/merge-check-at.sh}" $cand ${=suites} 2>&1 | tee $checklog \
+   | perl -ne 'BEGIN { $| = 1 } chomp; s{ \(/Users[^)]*\)}{}; s/; (FAILED|passed) \(.*$/; $1/; print substr($_, 0, 230), "\n"'
+ out=$(cat $checklog); rm -f $checklog
+ [[ "${MERGE_CHECK_QUIET:-0}" == 1 ]] && /usr/bin/python3 $R/.tools/testq/q quiet off --by "$quiet_by"
++# The admission queue owns publication and the recovery record.
++if [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 ]]; then
++  print -r -- "$out" | grep -q "^VERDICT: $cand passed "
++  exit $?
++fi
+ print -r -- "$out" | grep -q "^VERDICT: $cand passed" || { echo "- ($(date '+%H:%M')) CHECKED CANDIDATE $cand FAILED (${taken[*]}); develop untouched." >> $R/.build/helper-threads.txt; echo "VERDICT: candidate $cand FAILED; develop untouched"; exit 1; }
+ for i in {1..240}; do [[ "$(git -C $R rev-parse develop)" = "$base" ]] && break; sleep 10; done
+ if [[ "$(git -C $R rev-parse develop)" = "$base" && -z "$(git -C $R status --short)" ]]; then
+--- a/.build/merge-check-at.sh
++++ b/.build/merge-check-at.sh
+@@ -65,6 +65,14 @@
+       echo "NOT RUN: $label ran $passed tests and skipped $skipped"
+       notrun="$notrun $label"
+     fi
++  fi
++  if [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 ]]; then
++    [[ $st == *" done exit=0 "* ]] || return 1
++    if [[ $class == test ]]; then
++      [[ "$counts" == "Tests: "* && -n "$passed" && "$passed" -gt 0 && "$skipped" -le "$passed" ]] || return 1
++      LC_ALL=C grep -aqx 'Result: passed' "$reports/test-report.md" || return 1
++    fi
++    return 0
+   fi
+   [[ $st == *"exit=0"* ]] && return 0
+   # WAIVER, 2026-11-16, until the branch test-windows-on-the-built-in is on develop: with the owner's Studio Display
+@@ -131,6 +139,10 @@
+   local guard=$(print -r -- "$clean" | LC_ALL=C grep -ac 'TestWindows.swift:71')
+   # Passed: exit 0, or (the waiver) a non-zero exit whose only issues are window-guard reports; never a job that was
+   # killed or timed out without those reports, whatever its log says.
++  if [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 ]]; then
++    [[ -z "$missing" && $st == *" done exit=0 "* ]] && return 0
++    return 1
++  fi
+   [[ -z "$missing" && ( $st == *"exit=0"* || ( -z "$real" && $guard -gt 0 ) ) ]] && return 0
+   failed=$(print -r -- "$clean" | LC_ALL=C grep -aoE 'Suite [A-Za-z0-9_]+ failed' | awk '{print $2}' | sort -u | tr '\n' ' ')
+   print -r -- "$real" | sed -E 's/UserInfo=.*//' | cut -c1-220 | head -12
+@@ -193,6 +205,10 @@
+ fi
+ suite_step() { # one suite's step; the gui suite needs its opt-in. A lane passes STEP_REPORTS, which test.sh is told.
+   local s=$1 env=()
++  if [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 ]]; then
++    STEP_REPORTS="$ADMISSION_QUEUE_REPORTS/$s"
++    mkdir -p "$STEP_REPORTS" || return 1
++  fi
+   [[ -n "${STEP_REPORTS:-}" ]] && env=(/usr/bin/env FABRIC_TEST_REPORT_DIR=$STEP_REPORTS)
+   if [[ $s == gui ]]; then step $s test -- $env scripts/test.sh gui --opt-in $pre --scratch-path .build/b
+   else step $s test -- $env scripts/test.sh $s $pre --scratch-path .build/b; fi
