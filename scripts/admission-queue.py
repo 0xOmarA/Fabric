@@ -193,8 +193,9 @@ class Queue:
             fields = [field.strip() for field in line.split("|")]
             if len(fields) < 6 or not re.fullmatch(r"\d\d:\d\d(?::\d\d)?", fields[0]):
                 continue
-            branch, word, title = fields[1], fields[2], fields[5]
-            tag = fields[-1] if len(fields) >= 7 else ""
+            branch, word = fields[1:3]
+            title = fields[5] if len(fields) >= 7 else ""
+            tag = fields[-1]
             if not HEAD.fullmatch(word) or not branch:
                 key = hashlib.sha256(line.encode()).hexdigest()
                 if key not in resolved:

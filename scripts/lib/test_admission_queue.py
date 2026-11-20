@@ -194,8 +194,9 @@ done
         return commit
 
     def append_ready(self, name, head, tag, title="Release the change"):
+        description = f" | {title}" if title else ""
         with self.ready.open("a") as file:
-            file.write(f"17:00 | {name} | {head} | released | fixture proof | {title} | {tag}\n")
+            file.write(f"17:00 | {name} | {head} | released | fixture proof{description} | {tag}\n")
 
     def queue(self, *options, check=True):
         return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
@@ -303,7 +304,7 @@ done
         self.assertEqual(self.git("rev-parse", "develop"), self.base)
         events = self.state / "events.log"
         self.assertEqual(events.read_text().count("held for the lead"), 2)
-        self.append_ready("audit", audit, "released-by-lead")
+        self.append_ready("audit", audit, "released-by-lead", title=None)
         self.queue(*options)
         self.assertEqual(self.git("rev-parse", "develop^2"), audit)
         status = (self.state / "status.txt").read_text()
