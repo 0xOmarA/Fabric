@@ -72,6 +72,7 @@ struct AppKitSheetGalleryTests {
         /// Installs the plain or stepped form.
         init(width: CGFloat, appearance: NSAppearance, expanded: Bool) {
             surface.appearance = appearance
+            surface.translatesAutoresizingMaskIntoConstraints = false
             controller.view = surface
             notice = expanded ? Tile(width: 145, height: 18) : nil
             step = expanded ? Tile(width: 56, height: 18) : nil
@@ -85,6 +86,7 @@ struct AppKitSheetGalleryTests {
 
         /// Fits and lays out the same mounted form after its content changes.
         func layout() -> CGSize {
+            surface.layoutSubtreeIfNeeded()
             AppKitFormLayout.publishSize(of: surface, to: controller)
             let size = controller.preferredContentSize
             surface.setFrameSize(size)
