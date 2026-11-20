@@ -109,8 +109,6 @@ package final class DetailsSelectBox: NSButton {
     package static let height: CGFloat = 36
     /// The widest the box grows.
     package static let maximumWidth: CGFloat = 224
-    /// The measured radius of the channel-details select.
-    private static let radius: CGFloat = 4
 
     /// The menu the box opens.
     package var choices: NSMenu
@@ -185,7 +183,7 @@ package final class DetailsSelectBox: NSButton {
         chevron.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        edge.place(in: bounds, radius: Self.radius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        edge.place(in: bounds, radius: InteractionGeometry.detailsSelect.radius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         CATransaction.commit()
         fillLayer()
     }
@@ -196,7 +194,7 @@ package final class DetailsSelectBox: NSButton {
         CATransaction.setDisableActions(true)
         let state = ContentButtonState(interaction: InteractionState(isEnabled: isEnabled, isPressed: isPressed))
         let fill = ContentButtonLook.fill(of: .outlined, in: state, appearance: DesignAppearance(effectiveAppearance))
-        InteractionTreatmentLayer.placeFace(on: layer, geometry: InteractionGeometry(radius: Self.radius, continuous: true), fill: fill)
+        InteractionTreatmentLayer.placeFace(on: layer, geometry: .detailsSelect, fill: fill)
         CATransaction.commit()
     }
 
@@ -209,7 +207,8 @@ package final class DetailsSelectBox: NSButton {
     /// The focus ring follows the rounded box: its words and chevron are subviews, so AppKit has no shape of its own for
     /// it.
     override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        let radius = InteractionGeometry.detailsSelect.radius
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
     }
 
     /// The ring's bounds.

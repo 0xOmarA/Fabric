@@ -89,6 +89,9 @@ nonisolated package struct InteractionFocusGeometry: Sendable {
 
 /// The geometry of one measured plate. The host hands over the visible plate bounds, including any row gutters.
 nonisolated package struct InteractionGeometry: Sendable {
+    /// The channel-details select's native focus and four-point continuous face (channel-header/043).
+    package static let detailsSelect = InteractionGeometry(radius: 4, continuous: true)
+
     /// The plate's measured corner radius.
     package let radius: CGFloat
     /// Whether the corners use the continuous curve.
