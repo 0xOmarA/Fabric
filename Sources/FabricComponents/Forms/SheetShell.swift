@@ -127,6 +127,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         .padding(export ? 0 : SheetShellMetrics.padding)
         .frame(width: size.width)
         .fixedSize(horizontal: false, vertical: true)
+        .presentationSizing(.fitted)
         .background(surface)
         .ignoresSafeArea(edges: dialog ? .all : [])
         .background(SheetNameMarker(name: title))
