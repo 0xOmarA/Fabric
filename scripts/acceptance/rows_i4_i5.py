@@ -19,6 +19,7 @@ import math
 import os
 import re
 import secrets
+import ssl
 import subprocess
 import threading
 import time
@@ -90,10 +91,11 @@ class HoldingProxy:
     HOP = {"connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade", "host",
            "content-length"}
 
-    def __init__(self, upstream: str, port: int):
+    def __init__(self, upstream: str, port: int, *, tls: Optional[ssl.SSLContext] = None):
         parsed = urllib.parse.urlparse(upstream)
         self.upstream = (parsed.hostname or "127.0.0.1", parsed.port or 80)
-        self.url = f"http://127.0.0.1:{port}"
+        scheme = "https" if tls else "http"
+        self.url = f"{scheme}://127.0.0.1:{port}"
         self.lock = threading.Lock()
         self.exchanges: List[Exchange] = []
         self.holds: List[Hold] = []
@@ -117,6 +119,8 @@ class HoldingProxy:
 
         self.server = Quiet(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
+        if tls is not None:
+            self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     # Control
