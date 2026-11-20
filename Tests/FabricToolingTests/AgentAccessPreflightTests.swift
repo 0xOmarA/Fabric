@@ -31,6 +31,35 @@ struct AgentAccessPreflightTests {
     private static let python = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "Fixtures/preflight/python")
 
+    /// The two pinned schema files for each revision checked by `scripts/mcp-spec.py`.
+    private static let schemaPaths = ["2025-06-18", "2025-11-25", "2026-07-28"].flatMap { revision in
+        ["\(revision)/schema.json", "\(revision)/schema.ts"]
+    }
+
+    /// The pinned JSON whose bytes the corrupt fixture changes.
+    private static let damagedSchema = "2025-06-18/schema.json"
+
+    /// Resolves the source and copies the pinned bytes into new scratch files so no link can survive into the snapshot.
+    private static func schemaCopy(from source: URL) throws -> URL {
+        let pinned = source.resolvingSymlinksInPath()
+        let copy = try Tooling.makeScratchDirectory().appending(path: "mcp-spec", directoryHint: .isDirectory)
+        for path in schemaPaths {
+            let destination = copy.appending(path: path)
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let bytes = try Data(contentsOf: pinned.appending(path: path).resolvingSymlinksInPath())
+            try bytes.write(to: destination)
+        }
+        return copy
+    }
+
+    /// Changes the digest of one schema in the test's snapshot.
+    private static func damageSchema(in copy: URL) throws {
+        let changed = copy.appending(path: damagedSchema)
+        var bytes = try Data(contentsOf: changed)
+        bytes.append(contentsOf: " ".utf8)
+        try bytes.write(to: changed, options: .atomic)
+    }
+
     /// A Python without the SDK stops an `all` run in preflight naming the interpreter and the pinned version, before
     /// lint or any build.
     @Test func allRunStopsBeforeLintWhenTheMcpSdkIsMissing() async throws {
@@ -73,12 +102,9 @@ struct AgentAccessPreflightTests {
     @Test func schemaPinRefusesAChangedSchemaByName() async throws {
         // Arrange
         let pinned = Tooling.repositoryRoot.appending(path: ".tools/mcp-spec", directoryHint: .isDirectory)
-        let copy = try Tooling.makeScratchDirectory().appending(path: "mcp-spec", directoryHint: .isDirectory)
-        try FileManager.default.copyItem(at: pinned, to: copy)
-        let intact = try Tooling.makeScratchDirectory().appending(path: "mcp-spec", directoryHint: .isDirectory)
-        try FileManager.default.copyItem(at: pinned, to: intact)
-        let changed = copy.appending(path: "2025-06-18/schema.json")
-        try (try String(contentsOf: changed, encoding: .utf8) + " ").write(to: changed, atomically: true, encoding: .utf8)
+        let copy = try Self.schemaCopy(from: pinned)
+        let intact = try Self.schemaCopy(from: pinned)
+        try Self.damageSchema(in: copy)
         let python = Tooling.repositoryRoot.appending(path: ".tools/venv/bin/python")
 
         // Act
@@ -89,5 +115,35 @@ struct AgentAccessPreflightTests {
         #expect(good.status == 0, "\(good.standardError)")
         #expect(bad.status == 1)
         #expect(bad.standardError.contains("2025-06-18/schema.json does not have its pinned SHA-256"))
+    }
+
+    /// Damaging a copy made through worktree tools and schema directory links leaves the source bytes intact.
+    @Test func changingACopiedSchemaLeavesItsSymlinkedSourceIntact() throws {
+        // Arrange
+        let root = try Tooling.makeScratchDirectory()
+        let pinned = root.appending(path: "pinned", directoryHint: .isDirectory)
+        let tools = root.appending(path: "shared-tools", directoryHint: .isDirectory)
+        let checkout = root.appending(path: "worktree", directoryHint: .isDirectory)
+        let linkedTools = checkout.appending(path: ".tools", directoryHint: .isDirectory)
+        let linkedSchemas = tools.appending(path: "mcp-spec", directoryHint: .isDirectory)
+        let bytes = Data("{}\n".utf8)
+        let files = FileManager.default
+        for path in Self.schemaPaths {
+            let file = pinned.appending(path: path)
+            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: file)
+        }
+        try files.createDirectory(at: tools, withIntermediateDirectories: false)
+        try files.createDirectory(at: checkout, withIntermediateDirectories: false)
+        try files.createSymbolicLink(at: linkedSchemas, withDestinationURL: pinned)
+        try files.createSymbolicLink(at: linkedTools, withDestinationURL: tools)
+
+        // Act
+        let copy = try Self.schemaCopy(from: linkedTools.appending(path: "mcp-spec", directoryHint: .isDirectory))
+        try Self.damageSchema(in: copy)
+
+        // Assert
+        #expect(try Data(contentsOf: pinned.appending(path: Self.damagedSchema)) == bytes)
+        #expect(try Data(contentsOf: copy.appending(path: Self.damagedSchema)) == bytes + Data(" ".utf8))
     }
 }

@@ -15,7 +15,7 @@ internal import SwiftUI
 /// ```
 package final class MemberListViewController: NSViewController, FrameClient {
     /// The row height.
-    package static let rowHeight: CGFloat = 32
+    package static let rowHeight = MemberRowMetrics.summaryHeight
 
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -164,78 +164,20 @@ extension MemberListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return nil
         }
         let member = displayed[row]
-        let view = tableView.makeView(withIdentifier: MemberRowView.reuseIdentifier, owner: nil) as? MemberRowView ?? MemberRowView()
+        let variant = MemberRowView.Variant.summary
+        let view = tableView.makeView(withIdentifier: variant.reuseIdentifier, owner: nil) as? MemberRowView ?? MemberRowView(variant)
         let name = SenderText.text(of: member.label).revealForDisplay()
         let detail: String =
             switch member.membership {
             case .invite: L10n.memberListInvited()
             case .join, .knock, .leave, .ban, .unknown: ""
             }
-        view.show(name: name, detail: detail)
+        view.show(.init(id: member.id, name: name, detail: detail))
         return view
     }
 
     /// Rows have no cell views.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         nil
-    }
-}
-
-/// One member row: the name and a detail, read together by VoiceOver.
-final class MemberRowView: NSTableRowView {
-    /// The reuse identifier.
-    static let reuseIdentifier = NSUserInterfaceItemIdentifier("members.row")
-
-    /// The texts.
-    private let texts = RowTextView()
-    /// The name.
-    private var name = ""
-    /// The detail.
-    private var detail = ""
-    /// The element VoiceOver reads for the member.
-    let target = RowPressTarget()
-
-    /// An empty row.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        identifier = Self.reuseIdentifier
-        addSubview(texts)
-        // VoiceOver reads the member through the row's target (`RowPressTarget`); the row view, which AppKit serves as
-        // the row's cell, reads nothing itself.
-        target.install(in: self)
-        target.role = .staticText
-        target.read = { [weak self] in self?.spoken }
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Texts are framed from the top.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Shows a member.
-    func show(name: String, detail: String) {
-        self.name = name
-        self.detail = detail
-        needsLayout = true
-    }
-
-    /// Frames the texts.
-    override func layout() {
-        super.layout()
-        texts.frame = bounds
-        texts.show([
-            RowLine(text: name, frame: NSRect(x: 12, y: 7, width: max(bounds.width - 100, 0), height: 18), style: .summary),
-            RowLine(text: detail, frame: NSRect(x: bounds.width - 84, y: 7, width: 72, height: 18), style: .secondary, alignment: .trailing),
-        ])
-    }
-
-    /// The member's name and detail, as VoiceOver reads them.
-    var spoken: String {
-        detail.isEmpty ? name : "\(name), \(detail)"
     }
 }

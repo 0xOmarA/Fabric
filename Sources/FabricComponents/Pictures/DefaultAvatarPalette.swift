@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricPresentation
 
 /// The colours of Slack's default avatar (DESIGN.md C28, 2.6.11, [D35]): Slack's 26 background and figure pairs, in the
 /// order of its own pictures `ava_0001` to `ava_0026`, the same in all four appearances so a person keeps one colour
@@ -11,14 +10,14 @@ nonisolated package enum DefaultAvatarPalette {
         /// Slack's file number, 1 to 26.
         package let number: Int
         /// The square's fill.
-        package let background: SRGBValue
+        package let background: UInt32
         /// The figure's fill.
-        package let figure: SRGBValue
+        package let figure: UInt32
     }
 
     /// The 26 pairs by index; index `n` is Slack's `ava_00(n + 1)`.
     package static let pairs: [Pair] = slackPairs.enumerated().map { index, pair in
-        Pair(number: index + 1, background: SRGBValue(hex: pair.background), figure: SRGBValue(hex: pair.figure))
+        Pair(number: index + 1, background: pair.background, figure: pair.figure)
     }
 
     /// Slack's pairs as it lists them, background then figure.

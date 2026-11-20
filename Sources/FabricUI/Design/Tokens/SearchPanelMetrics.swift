@@ -12,6 +12,8 @@ nonisolated package enum SearchPanelMetrics {
     package static let radius: CGFloat = 12
     /// The horizontal inset around the editor, split across both edges vertically.
     package static let fieldInset: CGFloat = 12
+    /// Combined horizontal room reserved for both sides of the search editor.
+    static let fieldInsets = 2 * fieldInset
     /// The minimum clearance from the window sides.
     package static let windowInset: CGFloat = 8
     /// The height of a text row.

@@ -30,6 +30,7 @@ my %FRAMEWORKS = (
     FabricCallMedia => "$COMMON AVFoundation CoreMedia CoreVideo ScreenCaptureKit",
     FabricPlatform => "$COMMON AppKit CoreGraphics UserNotifications ServiceManagement OSLog Network CoreLocation",
     FabricPresentation => "$COMMON Observation",
+    FabricComponents => "$COMMON AppKit SwiftUI CoreImage",
     FabricUI => "$COMMON AppKit SwiftUI QuartzCore AVKit QuickLookUI AuthenticationServices CoreImage Accessibility",
     FabricAgentRole => "$COMMON AppKit",
     FabricAppRole => "$COMMON AppKit",

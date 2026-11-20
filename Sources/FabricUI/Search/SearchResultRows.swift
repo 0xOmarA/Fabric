@@ -364,7 +364,7 @@ final class SearchConversationRowView: SearchRowView {
             glyph.contentTintColor = FabricColor.color(.bodyText)
         case .person(let user), .group(let user):
             tile.isHidden = true
-            avatar.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
+            avatar.show(person: user, photo: conversation.photo, from: avatars)
         case .personNotKnown:
             tile.isHidden = true
             avatar.show(.personNotKnown)
