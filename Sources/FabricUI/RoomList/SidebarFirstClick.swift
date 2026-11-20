@@ -22,12 +22,16 @@ package enum SidebarFirstClick {
 }
 
 extension RoomListRowView {
-    /// The row itself under any point of it.
+    /// Conversation rows handle the click through the full row. Mentions leaves its hit to the table.
     override package func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
+        let hit = super.hitTest(point)
+        if usesNativeSelection {
+            return hit === self ? nil : hit
+        }
+        return hit == nil ? nil : self
     }
 
-    /// The first click on an inactive window opens the row's conversation.
+    /// Conversation rows take a first click to switch the conversation.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
@@ -35,7 +39,7 @@ extension RoomListRowView {
     /// A click while the window is not the key window opens the row's conversation, as the table's selection does;
     /// otherwise the table handles it.
     override package func mouseDown(with event: NSEvent) {
-        guard SidebarFirstClick.takes(event, in: self) else {
+        guard !usesNativeSelection, SidebarFirstClick.takes(event, in: self) else {
             super.mouseDown(with: event)
             return
         }
