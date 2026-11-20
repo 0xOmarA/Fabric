@@ -139,13 +139,13 @@ private struct NoticeRow {
         body.appearance = appearance.appearance
         let bounds = body.bounds
         let scale = CGFloat(GalleryRenderer.scale)
-        let width = Int(ceil(bounds.width * scale))
-        let height = Int(ceil(bounds.height * scale))
-        let context = try #require(CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: SRGBValue.colourSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.translateBy(x: 0, y: CGFloat(height))
-        context.scaleBy(x: scale, y: -scale)
+        let bitmap = try GalleryRenderer.blankBitmap(size: bounds.size)
+        let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
+        let context = graphics.cgContext
+        let baseScale = context.userSpaceToDeviceSpaceTransform.a
+        context.scaleBy(x: scale / baseScale, y: scale / baseScale)
+        context.translateBy(x: 0, y: CGFloat(bitmap.pixelsHigh) / scale)
+        context.scaleBy(x: 1, y: -1)
         context.translateBy(x: -bounds.minX, y: -bounds.minY)
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
@@ -153,7 +153,7 @@ private struct NoticeRow {
         appearance.appearance.performAsCurrentDrawingAppearance {
             body.draw(bounds)
         }
-        let bitmap = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
+        context.flush()
         return NoticeRaster(bitmap: bitmap, bounds: bounds, prepared: prepared)
     }
 }
