@@ -217,9 +217,12 @@ open class ContentButtonView: ActionButtonView {
     }
 
     /// The centered label paragraph shared by all text faces.
-    private static let centred: NSParagraphStyle = {
+    private static let centred: NSParagraphStyle = centredParagraph()
+
+    /// Builds the typography for the centered native title.
+    private static func centredParagraph() -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         return paragraph
-    }()
+    }
 }
