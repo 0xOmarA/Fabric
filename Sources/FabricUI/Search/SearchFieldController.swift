@@ -35,11 +35,16 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// typing (the owner's report of 2026-11-18: people he never wrote to did not appear).
     package var people: SearchPeopleLookup? {
         didSet {
-            oldValue?.changed = {}
-            driver.people = people
-            people?.changed = { [weak self] in
-                self?.driver.peopleChanged()
-            }
+            wirePeople(replacing: oldValue)
+        }
+    }
+
+    /// Detaches the previous lookup and follows the current account's people.
+    private func wirePeople(replacing previous: SearchPeopleLookup?) {
+        previous?.changed = {}
+        driver.people = people
+        people?.changed = { [weak driver] in
+            driver?.peopleChanged()
         }
     }
 

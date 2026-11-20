@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import QuartzCore
 
 /// Suggestions panel geometry from DESIGN.md §3.6.8.2 and [C63].
 nonisolated package enum SearchPanelMetrics {
