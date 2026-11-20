@@ -121,6 +121,25 @@ struct FieldAndStripTests {
         #expect(StripSelection(items, selected: "about").adjacent(to: "about", forward: true) == "files")
     }
 
+    /// A decorative symbol gets its own measured slot and leaves the tab's spoken name alone.
+    @Test func tabsGiveSymbolsTheirOwnMeasuredSlot() throws {
+        // Arrange
+        let style = TabStripStyle(font: .systemFont(ofSize: 13, weight: .bold), spacing: 24, underlineGap: 7, underlineHeight: 2, underlineRadius: 1)
+        let strip = TabStripView(style: style) { _ in TabStripColours(rest: .gray, selected: .white, underline: .cyan) }
+        strip.show([StripItem(id: "files", title: "Files")], selected: "files") { _ in }
+        let before = strip.intrinsicContentSize.width
+        let glyph = NSImage(size: CGSize(width: 11, height: 11))
+
+        // Act
+        strip.show([StripItem(id: "files", title: "Files", image: glyph)], selected: "files") { _ in }
+        let tab = try #require(strip.buttons.first)
+        let after = strip.intrinsicContentSize.width
+
+        // Assert
+        #expect(after - before == 17)
+        #expect(tab.cell?.accessibilityLabel() == "Files" && tab.isAccessibilitySelected())
+    }
+
     /// The same SwiftUI chrome which wraps the real editor, with an empty editor-height slot.
     private static func fieldFace(
         _ variant: TextFieldChromeVariant, innerHeight: CGFloat, canvas: CGSize, appearance: ComponentGalleryAppearance, focus: Bool, enabled: Bool

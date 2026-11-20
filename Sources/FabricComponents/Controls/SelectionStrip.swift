@@ -6,13 +6,16 @@ package struct StripItem {
     package let id: String
     /// The visible title and its spoken name.
     package let title: String
+    /// The optional decorative symbol before the title.
+    package let image: NSImage?
     /// Whether the host can open this section.
     package let isEnabled: Bool
 
     /// Describes an item in the strip's displayed order.
-    package init(id: String, title: String, isEnabled: Bool = true) {
+    package init(id: String, title: String, image: NSImage? = nil, isEnabled: Bool = true) {
         self.id = id
         self.title = title
+        self.image = image
         self.isEnabled = isEnabled
     }
 }
@@ -81,6 +84,7 @@ open class SegmentedControlView: NSSegmentedControl {
         segmentCount = items.count
         for (index, item) in items.enumerated() {
             setLabel(item.title, forSegment: index)
+            setImage(item.image, forSegment: index)
             setEnabled(item.isEnabled, forSegment: index)
         }
         updateSelectedSegment()
@@ -127,14 +131,17 @@ package struct TabStripStyle {
     package let underlineHeight: CGFloat
     /// The line's rounded end radius.
     package let underlineRadius: CGFloat
+    /// The C35 distance from a decorative symbol to its title.
+    package let glyphGap: CGFloat
 
     /// Applies an existing tab placement's title and underline measurements.
-    package init(font: NSFont, spacing: CGFloat, underlineGap: CGFloat, underlineHeight: CGFloat, underlineRadius: CGFloat) {
+    package init(font: NSFont, spacing: CGFloat, underlineGap: CGFloat, underlineHeight: CGFloat, underlineRadius: CGFloat, glyphGap: CGFloat = 6) {
         self.font = font
         self.spacing = spacing
         self.underlineGap = underlineGap
         self.underlineHeight = underlineHeight
         self.underlineRadius = underlineRadius
+        self.glyphGap = glyphGap
     }
 }
 
@@ -301,6 +308,7 @@ private final class StripTabButton: NSButton {
     /// Refreshes the native label and selection over the same AppKit identity.
     func show(_ item: StripItem, selected: Bool) {
         title = item.title
+        image = item.image
         cell?.setAccessibilityLabel(item.title)
         isEnabled = item.isEnabled
         setSelected(selected)
@@ -330,22 +338,46 @@ private final class StripTabButton: NSButton {
     /// An integral title line and underline region.
     private func measuredSize() -> CGSize {
         let size = NSAttributedString(string: title, attributes: titleAttributes).size()
-        return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up) + style.underlineGap + style.underlineHeight)
+        return CGSize(
+            width: (size.width + titleStart).rounded(.up),
+            height: max(size.height, image?.size.height ?? 0).rounded(.up) + style.underlineGap + style.underlineHeight)
+    }
+
+    /// The heading remains at the first point when there is no symbol.
+    private var titleStart: CGFloat {
+        image.map { $0.size.width + style.glyphGap } ?? 0
     }
 
     /// Paints the heading and one underline at the current selection.
     override func draw(_ dirtyRect: NSRect) {
         let colours = colours(effectiveAppearance)
+        let ink = selected ? colours.selected : colours.rest
         var attributes = titleAttributes
-        attributes[.foregroundColor] = selected ? colours.selected : colours.rest
+        attributes[.foregroundColor] = ink
         let title = NSAttributedString(string: title, attributes: attributes)
-        title.draw(at: CGPoint(x: 0, y: style.underlineHeight + style.underlineGap))
+        let lineSpace = style.underlineHeight + style.underlineGap
+        let centre = bounds.minY + lineSpace + (bounds.height - lineSpace) / 2
+        title.draw(at: CGPoint(x: titleStart, y: centre - title.size().height / 2))
+        if let image {
+            drawGlyph(image, at: CGPoint(x: 0, y: centre - image.size.height / 2), ink: ink)
+        }
         if selected {
             colours.underline.setFill()
             NSBezierPath(
                 roundedRect: CGRect(x: 0, y: 0, width: bounds.width, height: style.underlineHeight),
                 xRadius: style.underlineRadius, yRadius: style.underlineRadius).fill()
         }
+    }
+
+    /// Uses the same foreground role for a tab's title and its decorative symbol.
+    private func drawGlyph(_ image: NSImage, at origin: CGPoint, ink: NSColor) {
+        let tinted = NSImage(size: image.size, flipped: false) { area in
+            image.draw(in: area)
+            ink.set()
+            area.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.draw(at: origin, from: .zero, operation: .sourceOver, fraction: 1)
     }
 
     /// The tab palette follows the window's appearance.
