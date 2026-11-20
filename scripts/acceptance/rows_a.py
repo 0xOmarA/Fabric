@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
 import socket
+import ssl
 import threading
 import time
 from datetime import datetime
@@ -14,6 +16,9 @@ from typing import List, Optional, Tuple
 import kit
 import steps
 from kit import Fail, Row, plist_value, row
+from rows_b21 import Authority
+from rows_i4_i5 import HoldingProxy
+from rows_i1_i3 import milestone, uptime_ns
 
 
 class SilentServer:
@@ -23,6 +28,7 @@ class SilentServer:
     def __init__(self, port: int):
         self.connections = 0
         self.first: float = 0.0
+        self.first_uptime: Optional[int] = None
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", port))
@@ -38,7 +44,8 @@ class SilentServer:
                 connection, _ = self.sock.accept()
             except OSError:
                 continue
-            if not self.connections:
+            if self.first_uptime is None:
+                self.first_uptime = uptime_ns()
                 self.first = time.monotonic()
             self.connections += 1
             self.open.append(connection)
@@ -67,7 +74,8 @@ def a1(t: Row) -> None:
     silent = SilentServer(server.port)
     try:
         launched = time.monotonic()
-        second = t.launch(agent=False)
+        report = t.folder / "cached-launch.jsonl"
+        second = t.launch(agent=False, extra_env={"FABRIC_APP_REPORT": str(report)})
         t.wait(f"the second launch to show “{name}”", lambda: steps.shows_anywhere(second, name), 15)
         shown = time.monotonic()
         answered = "none could be answered"
@@ -75,12 +83,21 @@ def a1(t: Row) -> None:
         t.note(f"second launch showed “{name}” from the cache {shown - launched:.2f} s after launch with the "
                f"server replaced by a listener that never answers ({silent.connections} connections, first at {first}; "
                f"{answered})")
+        frame = t.wait("the cached launch's first frame in the app's report", lambda: milestone(report, "firstFrame"), 15)
+        first_connection = silent.first_uptime
+        frame_at = int(frame["uptimeNanoseconds"])
+        if first_connection is not None and first_connection < frame_at:
+            raise Fail(f"the cached launch opened a network connection {(frame_at - first_connection) / 1e6:.1f} ms "
+                       "before drawing its first frame")
+        rooms = int(frame["rooms"])
+        t.check(rooms > 0, f"the first frame listed {rooms} cached room(s), expected the saved room before any "
+                           "accepted connection")
         t.check(second.alive(), "the second launch kept running with the server unreachable")
     finally:
         silent.close()
 
 
-@row("A2", "Sign in with a password by server address and by Matrix ID", unlocked=True, frames="display")
+@row("A2", "Sign in with a password by server address and by Matrix ID", unlocked=True)
 def a2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -100,8 +117,28 @@ def a2(t: Row) -> None:
     steps.sign_in(t, second, server, bob, identifier=bob.user_id)
     second.wait_for("the main window after signing in by Matrix ID", 20, role="AXRadioButton", label="Home")
     t.note(f"by server address and Matrix ID {bob.user_id}: the main window replaced the sign-in pages")
-    t.note("not covered: a Matrix ID typed on the first page, whose discovery is https only and so cannot reach a "
-           "local test server")
+    if t.instance.homeserver == "synapse":
+        t.note("first-page Matrix ID discovery uses a tuwunel fixture with a server name on the instance's HTTPS port")
+        return
+    second.quit()
+    t.new_root()
+    port = t.instance.port_base + 9
+    authority = Authority(t.folder / "discovery-authority")
+    trusted = t.root / "discovery-authority.pem"
+    shutil.copy2(authority.certificate, trusted)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(str(authority.server_certificate), str(authority.server_key))
+    discovery = t.server(extra_config=(f'server_name = "127.0.0.1:{port}"', "[global.well_known]",
+                                       f'client = "https://127.0.0.1:{port}"'))
+    proxy = HoldingProxy(discovery.url, port, tls=tls)
+    t.watches.append(proxy)
+    discovered = discovery.register("carol")
+    start = time.monotonic()
+    third = t.launch(agent=False, extra_env={"FABRIC_SUITE_TRUST": str(trusted)})
+    steps.sign_in(t, third, discovery, discovered, discover_by_id=True)
+    third.wait_for("the main window after sign-in through Matrix ID discovery", 20, role="AXRadioButton", label="Home")
+    t.check(any(x.path == "/.well-known/matrix/client" and x.status == 200 for x in proxy.since(start)),
+            "the first-page Matrix ID discovered its homeserver through HTTPS .well-known and signed in with a password")
 
 
 def app_termination(t: Row, pid: int) -> Optional[float]:

@@ -16,6 +16,7 @@ import kit
 import matrix
 import steps
 from kit import App, Fail, Row, row
+from rows_b52 import mention_problems
 
 COMPOSER = "role=AXTextArea;id=composer"
 
@@ -302,6 +303,41 @@ def b4(t: Row) -> None:
             return f"Mention someone, then “{suggestion.get('description')}”: m.mentions {found['content'].get('m.mentions')}"
         return body
 
+    def drawn_person_mention() -> str:
+        """Find the incoming pill in its own conversation row and read its name."""
+        carol = server.register("carol")
+        name = f"Carol {tag()}"
+        carol.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(carol.user_id)}/displayname", {"displayname": name})
+        bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(t.room)}/invite", {"user_id": carol.user_id})
+        carol.join(t.room)
+        words = f"asked to join the call {tag()}"
+        send(bob, t.room, "m.room.message", {
+            "msgtype": "m.text", "body": f"Third person {words}", "format": "org.matrix.custom.html",
+            "formatted_body": f'<a href="https://matrix.to/#/{carol.user_id}">Third person</a> {words}'})
+        problems = ["no row drew the incoming person mention"]
+
+        def named() -> bool:
+            nonlocal problems
+            tree = app.tree()
+            conversation = steps.conversation(app, tree)
+            if not conversation.is_of(t.room_name) or conversation.table is None:
+                return False
+            cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(conversation.table + "/")
+                         and words in (n.get("description") or "")), None)
+            if cell is None:
+                return False
+            links = [n.get("description") or n.get("title") or "" for n in tree
+                     if n["role"] == "AXLink" and n["path"].startswith(cell["path"] + "/")]
+            problems = mention_problems(cell.get("description") or "", links, name, carol.user_id)
+            return not problems
+
+        try:
+            t.wait("the incoming person mention to show the member's name", named, 30)
+        except Fail:
+            raise Fail(" | ".join(problems)) from None
+        return f"the conversation row exposes a link named “@{name}”"
+
+    parts.run("mention of a person drawn", drawn_person_mention)
     parts.run("mention of a person", mention(
         "bob", lambda c: bob.user_id in (c.get("m.mentions") or {}).get("user_ids", []), f"user_ids [{bob.user_id}]"))
     # Fabric offers @room only to someone whose mention would notify the room (`notifications.room`, 50 unless the room
