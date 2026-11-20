@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricStore
@@ -20,95 +21,30 @@ struct SlackTranscriptTests {
     /// The width the rows are drawn at.
     static let width: CGFloat = 900
 
-    /// The divider's hairline runs 20 pt from the top of its 41 pt band, and its pill is 24 pt tall with its middle on
-    /// the hairline, centred across the card, the day 15 pt in from its leading edge and the chevron 10 pt from its
-    /// trailing one.
-    @Test func dateDividerIsSlacksPillOnItsHairline() throws {
+    /// While the viewport replaces a date, the same divider keeps its rule and announces the same day.
+    @Test func theDividerKeepsItsRuleAndSpokenDayUnderTheStickyDate() throws {
         // Arrange
-        let divider = TimelineItem(id: .readMarker, content: .daySeparator(DaySeparatorItem(day: try DayStamp(year: 2026, month: 10, day: 27), text: "Tuesday")))
+        let day = DaySeparatorItem(day: try DayStamp(year: 2026, month: 10, day: 27), text: "Tuesday")
+        let item = TimelineItem(id: .readMarker, content: .daySeparator(day))
+        let context = TranscriptRowTests.context()
+        let label = DayDividerLabel.text(of: day, today: context.today, locale: context.locale)
+        let handler = QuietRowHandler()
+        let row = TimelineRowView(frame: CGRect(x: 0, y: 0, width: Self.width, height: 41))
+        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler))
 
         // Act
-        let drawing = TimelineRowLines.drawing(
-            for: divider, width: Self.width, height: TimelineRowMetrics.daySeparatorHeight, context: TranscriptRowTests.context(), reveal: .resting)
+        row.layoutSubtreeIfNeeded()
+        let pill = try #require(row.subviews.compactMap { $0 as? DatePillView }.first)
+        let inline = try #require(pill.presentation.pill)
+        row.dividerPillHidden = true
+        row.layoutSubtreeIfNeeded()
 
         // Assert
         #expect(TimelineRowMetrics.daySeparatorHeight == 41)
-        let rule = try #require(drawing.marks.first)
-        #expect(rule.frame == NSRect(x: 0, y: 20, width: Self.width, height: 1))
-        let pill = try #require(drawing.marks.first { if case .raised = $0.shape { true } else { false } })
-        #expect(pill.frame.height == 24 && pill.frame.midY == 20.5)
-        #expect(abs(pill.frame.midX - Self.width / 2) <= 0.5)
-        let label = try #require(drawing.lines.first)
-        #expect(label.style == .separator && label.frame.minX == pill.frame.minX + 15)
-        let chevron = try #require(drawing.marks.last)
-        #expect(chevron.frame.maxX == pill.frame.maxX - 10)
-    }
-
-    /// The floating date pill uses the same measured height as the pill drawn in the day divider.
-    @Test func floatingDatePillMatchesTheInlineHeight() throws {
-        // Arrange
-        let label = "Tuesday"
-        let middle = TimelineRowMetrics.dayRuleTop + 0.5
-        let sticky = StickyDatePillView(frame: NSRect(x: 0, y: 0, width: Self.width, height: TimelineRowMetrics.daySeparatorHeight))
-
-        // Act
-        sticky.show(label, middle: middle)
-        let drawing = try #require(sticky.subviews.first as? RowTextView)
-        let floating = try #require(drawing.shownMarks.first)
-        let inline = TimelineRowLines.datePill(label: label, centredIn: Self.width, on: middle)
-
-        // Assert
-        #expect(floating.frame.height == 24)
-        #expect(floating.frame.height == inline.frame.height)
-        #expect(MetricToken.dateDivider.numbers == [41, 24, 24])
-    }
-
-    /// The sticky pill shows only once the topmost day's divider row has scrolled above the top of the list, rests where
-    /// the divider's own pill rests when its row is the first, and belongs to its day as Slack's does: the next day's
-    /// divider pushes it up so its bottom never passes the day's last row, a day with 3 pt left in view shows 3 pt of
-    /// pill, and it goes once the day has left the list. Its view clips it at the list's top, so a pushed pill slides
-    /// under the header's edge instead of drawing over the header beside the next day's pill.
-    @Test func stickyDatePillFollowsTheTopmostDay() {
-        // Arrange
-        let resting = TimelineRowMetrics.dayRuleTop + 0.5
-        let half = TimelineRowMetrics.datePillHeight / 2
-        let view = StickyDatePillView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 38))
-
-        // Act
-        let atTheTop = StickyDatePlacement.middle(separatorTop: 100, nextSeparatorTop: nil, visibleTop: 100)
-        let below = StickyDatePlacement.middle(separatorTop: 140, nextSeparatorTop: nil, visibleTop: 100)
-        let scrolledPast = StickyDatePlacement.middle(separatorTop: 99, nextSeparatorTop: 900, visibleTop: 100)
-        let nextClose = StickyDatePlacement.middle(separatorTop: 0, nextSeparatorTop: 120, visibleTop: 100)
-        let sliver = StickyDatePlacement.middle(separatorTop: 0, nextSeparatorTop: 103.5, visibleTop: 100)
-        let pushedOut = StickyDatePlacement.middle(separatorTop: 0, nextSeparatorTop: 100, visibleTop: 100)
-
-        // Assert
-        #expect(atTheTop == nil)
-        #expect(below == nil)
-        #expect(scrolledPast == resting)
-        #expect(nextClose == 20 - half)
-        #expect(sliver.map { $0 + half } == 3.5)
-        #expect(pushedOut == nil)
-        #expect(view.clipsToBounds)
-    }
-
-    /// The unread bar takes the whole top strip while it shows, so a divider's pill appears only when it clears the bar.
-    @Test func inlineDatePillClearsTheUnreadBarBeforeShowing() {
-        // Arrange
-        let viewportTop: CGFloat = 127
-        let cover = UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
-        let pillInset = TimelineRowMetrics.dayRuleTop + 0.5 - TimelineRowMetrics.datePillHeight / 2
-        let clearTop = viewportTop + cover - pillInset
-
-        // Act
-        let onOpening = StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: 115.5, viewportTop: viewportTop, cover: cover)
-        let stillCrossing = StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: clearTop - 0.5, viewportTop: viewportTop, cover: cover)
-        let clear = StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: clearTop, viewportTop: viewportTop, cover: cover)
-
-        // Assert
-        #expect(!onOpening)
-        #expect(!stillCrossing)
-        #expect(clear)
+        #expect(inline.frame.minY == 8.5 && inline.frame.height == 24 && inline.label == label)
+        #expect(pill.presentation == .divider(rule: CGRect(x: 0, y: 20, width: Self.width, height: 1), pill: nil))
+        #expect(!pill.isHidden)
+        #expect(row.drawnLines.isEmpty && row.accessibilityLabel() == label)
     }
 
     /// The New line takes no room between two messages: its row is the rule's one point, the rule ends 6 pt before
@@ -497,33 +433,21 @@ struct SlackTranscriptTests {
         #expect(mirror.pills.map(\.maxX).max() == Self.width - 64, "\(mirror.pills)")
     }
 
-    /// In a right-to-left language the date divider's pill and the New line mirror with the row (C45, C46): the day
-    /// stands 15 pt from the pill's right edge with the chevron to its left, the pill still centred on the card, and
-    /// "New" sits at the left end with its rule running from it to the right edge.
-    @Test func dividersMirrorForRightToLeft() throws {
+    /// In a right-to-left language the New line mirrors with the row. Its rule runs from the label to the right edge.
+    @Test func newLineMirrorsForRightToLeft() throws {
         // Arrange
-        let divider = TimelineItem(id: .readMarker, content: .daySeparator(DaySeparatorItem(day: try DayStamp(year: 2026, month: 10, day: 27), text: "Tuesday")))
         let marker = TimelineItem(id: .readMarker, content: .readMarker)
-        let day = TimelineRowLines.drawing(for: divider, width: Self.width, height: TimelineRowMetrics.daySeparatorHeight, context: TranscriptRowTests.context(), reveal: .resting)
-        let new = TimelineRowLines.drawing(for: marker, width: Self.width, height: TimelineRowMetrics.readMarkerHeight, context: TranscriptRowTests.context(), reveal: .resting)
-        let dayView = RowTextView(frame: NSRect(x: 0, y: 0, width: Self.width, height: TimelineRowMetrics.daySeparatorHeight))
+        let new = TimelineRowLines.drawing(
+            for: marker, width: Self.width, height: TimelineRowMetrics.readMarkerHeight, context: TranscriptRowTests.context(), reveal: .resting)
         let newView = RowTextView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 1))
-        dayView.userInterfaceLayoutDirection = .rightToLeft
         newView.userInterfaceLayoutDirection = .rightToLeft
 
         // Act
-        dayView.show(day.lines, marks: day.marks)
         newView.show(new.lines, marks: new.marks)
-        let pill = try #require(dayView.shownMarks.first { if case .raised = $0.shape { true } else { false } })
-        let chevron = try #require(dayView.shownMarks.last)
-        let label = try #require(dayView.shownLines.first)
         let rule = try #require(newView.shownMarks.first)
         let word = try #require(newView.shownLines.first)
 
         // Assert
-        #expect(abs(pill.frame.midX - Self.width / 2) <= 0.5, "\(pill.frame)")
-        #expect(label.frame.maxX == pill.frame.maxX - 15, "\(label.frame) \(pill.frame)")
-        #expect(chevron.frame.minX == pill.frame.minX + 10 && chevron.frame.maxX < label.frame.minX, "\(chevron.frame)")
         #expect(word.frame.minX == TimelineRowMetrics.trailingInset, "\(word.frame)")
         #expect(rule.frame.minX == word.frame.maxX + 6 && rule.frame.maxX == Self.width, "\(rule.frame)")
     }
