@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricUI
 import SwiftUI
 import Testing
@@ -43,7 +44,9 @@ struct ChoiceMarkRoleTests {
     @Test func disabledPreferenceDoesNotDispatchTheNativePress() throws {
         // Arrange
         var checked = false
-        let choice = PrefsCheckbox("Allow replies", isOn: Binding(get: { checked }, set: { checked = $0 })).disabled(true)
+        let choice = PrefsCheckboxRow(
+            "Allow replies", isOn: Binding(get: { checked }, set: { checked = $0 }), placement: .inline
+        ).disabled(true)
         let hosted = IncreaseContrastAndPrefsRowTests.host(choice, in: .light)
         defer { hosted.window.close() }
         let button = try #require(IncreaseContrastAndPrefsRowTests.descendants(of: hosted.view).compactMap { $0 as? FabricChoiceMark }.first)
