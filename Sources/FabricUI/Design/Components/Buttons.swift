@@ -155,6 +155,17 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
         DesignAppearance(effectiveAppearance, contrast: contrast)
     }
 
+    /// The current face in the existing caller-facing state vocabulary.
+    package var lookState: ContentButtonState {
+        ContentButtonState(faceState)
+    }
+
+    /// Whether pointer tracking puts the button in its hovered face.
+    package var isHovered: Bool { isHovering }
+
+    /// Whether AppKit is tracking a press inside the button.
+    package var isPressed: Bool { isTrackingPress }
+
     /// Feeds actual hit reach into the same state as AppKit's pressed appearance.
     package func pointerHoverChanged(_ hovered: Bool) {
         setHovered(hovered)
@@ -163,11 +174,11 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
     /// Resolves C67's role colours at the component's current state.
     private static func palette(
         style: ContentButtonStyle, ink: ColourRole, contrast: ContrastSetting
-    ) -> @MainActor (NSAppearance, ContentButtonState, Bool) -> ContentButtonColours {
+    ) -> @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours {
         { native, state, _ in
             let appearance = DesignAppearance(native, contrast: contrast)
             return ContentButtonColours(
-                fill: ContentButtonLook.fill(of: style, in: state, appearance: appearance),
+                fill: ContentButtonLook.fill(of: style, in: ContentButtonState(state), appearance: appearance),
                 ink: FabricColor.resolved(ink, in: appearance).color,
                 edge: FabricColor.resolved(.controlEdge, in: appearance).color)
         }
@@ -199,8 +210,24 @@ nonisolated package enum ContentButtonLook {
     }
 }
 
-/// The drawing state shared by AppKit and SwiftUI button hosts.
-package typealias ContentButtonState = FabricComponents.ContentButtonState
+/// The existing AppKit and SwiftUI callers' button state.
+nonisolated package enum ContentButtonState: CaseIterable, Hashable, Sendable {
+    /// At rest.
+    case rest
+    /// The pointer can reach the action.
+    case hovered
+    /// The button is tracking a press.
+    case pressed
+
+    /// Adapts a native kit button's state to the existing caller-facing type.
+    init(_ state: ButtonFaceState) {
+        switch state {
+        case .rest: self = .rest
+        case .hovered: self = .hovered
+        case .pressed: self = .pressed
+        }
+    }
+}
 
 /// A system push button tinted through `bezelColor` with a colour role (C38's full page: the one `primaryGreen` push
 /// button [D44]). The role is kept, so the bezel re-resolves when the appearance changes and the render sidecar can

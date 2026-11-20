@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A reachable drawing state of a C67 text or icon action.
-nonisolated package enum ContentButtonState: CaseIterable, Hashable, Sendable {
+nonisolated package enum ButtonFaceState: CaseIterable, Hashable, Sendable {
     /// At rest.
     case rest
     /// The pointer is over the part of the action it can click.
@@ -78,17 +78,17 @@ open class ContentButtonView: ActionButtonView {
     /// Sets the geometry and colour of the supplied decoration.
     private let placeEdge: (CGRect, ContentButtonMetrics, CGColor?) -> Void
     /// The colour resolver for the rendered state and native appearance.
-    private var colours: @MainActor (NSAppearance, ContentButtonState, Bool) -> ContentButtonColours
+    private var colours: @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
     /// Whether the pointer is where the current button can be clicked.
-    package private(set) var isHovered = false
+    package private(set) var isHovering = false
     /// Whether the native button is tracking a press.
-    package private(set) var isPressed = false
+    package private(set) var isTrackingPress = false
 
     /// Configures the button's face and the action's first-click reach. Native target/action attaches separately.
     package init(
         _ content: ContentButtonLabel, metrics: ContentButtonMetrics, purpose: ContentButtonPurpose = .ordinary, reach: ActionButtonReach = .native,
         edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, ContentButtonMetrics, CGColor?) -> Void = { _, _, _ in },
-        colours: @escaping @MainActor (NSAppearance, ContentButtonState, Bool) -> ContentButtonColours
+        colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
     ) {
         self.content = content
         self.metrics = metrics
@@ -125,25 +125,25 @@ open class ContentButtonView: ActionButtonView {
     }
 
     /// The pressed face takes precedence over hover. A disabled button displays its rest face.
-    package var lookState: ContentButtonState {
+    package var faceState: ButtonFaceState {
         guard isEnabled else {
             return .rest
         }
-        return isPressed ? .pressed : isHovered ? .hovered : .rest
+        return isTrackingPress ? .pressed : isHovering ? .hovered : .rest
     }
 
     /// An AppKit tracking route supplies whether the pointer can reach the action.
     package func setHovered(_ hovered: Bool) {
         let reachable = hovered && isEnabled
-        guard reachable != isHovered else {
+        guard reachable != isHovering else {
             return
         }
-        isHovered = reachable
+        isHovering = reachable
         applyLook()
     }
 
     /// Changes the palette in place when contrast or control context changes.
-    package func setColours(_ colours: @escaping @MainActor (NSAppearance, ContentButtonState, Bool) -> ContentButtonColours) {
+    package func setColours(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
         self.colours = colours
         applyLook()
     }
@@ -152,8 +152,8 @@ open class ContentButtonView: ActionButtonView {
     override public var isEnabled: Bool {
         didSet {
             if !isEnabled {
-                isHovered = false
-                isPressed = false
+                isHovering = false
+                isTrackingPress = false
             }
             applyLook()
         }
@@ -163,10 +163,10 @@ open class ContentButtonView: ActionButtonView {
     override public func highlight(_ flag: Bool) {
         super.highlight(flag)
         let pressed = flag && isEnabled
-        guard pressed != isPressed else {
+        guard pressed != isTrackingPress else {
             return
         }
-        isPressed = pressed
+        isTrackingPress = pressed
         applyLook()
     }
 
@@ -199,7 +199,7 @@ open class ContentButtonView: ActionButtonView {
 
     /// Installs the face, edge and title in a single drawing path for both content types.
     private func applyLook() {
-        let colours = colours(effectiveAppearance, lookState, isEnabled)
+        let colours = colours(effectiveAppearance, faceState, isEnabled)
         layer?.cornerRadius = metrics.radius
         layer?.cornerCurve = .continuous
         layer?.backgroundColor = colours.fill?.cgColor
