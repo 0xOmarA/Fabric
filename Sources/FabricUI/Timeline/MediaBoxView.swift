@@ -42,7 +42,7 @@ package final class MediaBoxView: NSView {
     /// The size of a picture waiting for Load.
     private let detail = NSTextField(labelWithString: "")
     /// Video's play affordance. The tile's existing click target opens the viewer.
-    private let play = NSImageView()
+    private let play = VideoPlayMark()
     /// The duration badge over a video tile.
     private let duration = NSTextField(labelWithString: "")
     /// The video's file size, shown while the tile has no picture of the video.
@@ -102,11 +102,6 @@ package final class MediaBoxView: NSView {
         playButton.action = #selector(playPressed(_:))
         playButton.isHidden = true
         addSubview(playButton)
-        play.image = FabricSymbol.image(SymbolUse(.playFill, 17))
-        play.imageScaling = .scaleNone
-        play.contentTintColor = .white
-        play.wantsLayer = true
-        play.hideFromVoiceOver()
         play.isHidden = true
         addSubview(play)
         for badge in [duration, videoSize] {
@@ -131,10 +126,10 @@ package final class MediaBoxView: NSView {
         click.install(on: self)
     }
 
-    /// Video badges and its play glyph pass the press to the existing tile click target.
+    /// Video badges pass the press to the existing tile click target.
     package override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        if hit === play || hit === duration || hit === videoSize {
+        if hit === duration || hit === videoSize {
             return self
         }
         return hit
@@ -296,9 +291,7 @@ package final class MediaBoxView: NSView {
         let inset: CGFloat = 6
         let badgeHeight: CGFloat = 18
         let badgeSpace = duration.isHidden && videoSize.isHidden ? 0 : badgeHeight + inset
-        let side = min(44, bounds.width, max(bounds.height - badgeSpace, 0))
-        play.layer?.cornerRadius = side / 2
-        play.frame = NSRect(x: (bounds.width - side) / 2, y: badgeSpace + (bounds.height - badgeSpace - side) / 2, width: side, height: side)
+        play.centre(in: NSRect(x: 0, y: badgeSpace, width: bounds.width, height: max(bounds.height - badgeSpace, 0)))
         let both = !duration.isHidden && !videoSize.isHidden
         let available = max(both ? (bounds.width - 3 * inset) / 2 : bounds.width - 2 * inset, 0)
         let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
@@ -400,7 +393,6 @@ package final class MediaBoxView: NSView {
             title.textColor = FabricColor.color(.metaText)
             detail.textColor = FabricColor.color(.metaText)
             let dim = FabricColor.color(.mediaDim).cgColor
-            play.layer?.backgroundColor = dim
             duration.layer?.backgroundColor = dim
             videoSize.layer?.backgroundColor = dim
         }

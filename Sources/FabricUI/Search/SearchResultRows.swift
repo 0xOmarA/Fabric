@@ -606,7 +606,7 @@ package final class SearchMessageCardView: SearchRowView {
 /// sender's 20 pt avatar at its top trailing corner.
 package final class SearchVisualsRowView: SearchRowView {
     /// The thumbnails.
-    private var tiles: [(SearchTileView, NSImageView, AvatarView)] = []
+    private var tiles: [(tile: SearchTileView, glyph: NSImageView, avatar: AvatarView, play: VideoPlayMark)] = []
     /// The files.
     package let files: [SearchFileResult]
     /// The chosen file's event, whose tile takes the chosen card's 1.5 pt `accent` edge.
@@ -634,16 +634,23 @@ package final class SearchVisualsRowView: SearchRowView {
             tile.toolTip = file.name
             tile.clicked = { [weak self] count in self?.tileClicked(index, count) }
             let glyph = DecorativeImageView()
-            glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 22))
+            glyph.image = FabricSymbol.image(SymbolUse(file.media?.kind == .video ? .filmFill : .photoFill, 22))
             glyph.contentTintColor = FabricColor.color(.metaText)
             tile.addSubview(glyph)
+            let play = VideoPlayMark()
+            if let media = file.media, media.kind == .video, case .request = GalleryMediaRequests.original(of: GalleryEntry(media)) {
+                glyph.isHidden = true
+            } else {
+                play.isHidden = true
+            }
+            tile.addSubview(play)
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = file.sender.user {
                 avatar.show(person: user, photo: file.sender.photo, in: file.room, from: avatars)
             }
             addSubview(tile)
             addSubview(avatar)
-            tiles.append((tile, glyph, avatar))
+            tiles.append((tile, glyph, avatar, play))
         }
         for file in files {
             if let picture = pictures[file.event] {
@@ -660,12 +667,12 @@ package final class SearchVisualsRowView: SearchRowView {
 
     /// The index of the tile at `point` (the row's coordinates), if one is there.
     package func tileIndex(at point: CGPoint) -> Int? {
-        tiles.firstIndex { $0.0.frame.contains(point) }
+        tiles.firstIndex { $0.tile.frame.contains(point) }
     }
 
     /// The tile of the file at `index`, for tests and VoiceOver.
     package func tile(at index: Int) -> SearchTileView? {
-        tiles.indices.contains(index) ? tiles[index].0 : nil
+        tiles.indices.contains(index) ? tiles[index].tile : nil
     }
 
     /// Shows the decoded thumbnail of `event`'s file in its tile.
@@ -673,7 +680,7 @@ package final class SearchVisualsRowView: SearchRowView {
         guard let index = files.firstIndex(where: { $0.event == event }) else {
             return
         }
-        let (tile, glyph, _) = tiles[index]
+        let (tile, glyph, _, _) = tiles[index]
         tile.layer?.contents = picture
         glyph.isHidden = true
     }
@@ -683,9 +690,10 @@ package final class SearchVisualsRowView: SearchRowView {
         super.layout()
         let side = SearchRowMetrics.thumbnail
         var x = SearchRowMetrics.sideInset
-        for (tile, glyph, avatar) in tiles {
+        for (tile, glyph, avatar, play) in tiles {
             tile.frame = CGRect(x: x, y: SearchRowMetrics.thumbnailGap, width: side, height: side)
             glyph.frame = CGRect(x: (side - 26) / 2, y: (side - 22) / 2, width: 26, height: 22)
+            play.centre(in: tile.bounds)
             avatar.frame = CGRect(x: tile.frame.maxX - 20 - 5, y: tile.frame.minY + 5, width: 20, height: 20)
             x += side + SearchRowMetrics.thumbnailGap
         }
@@ -693,7 +701,8 @@ package final class SearchVisualsRowView: SearchRowView {
 
     /// The tiles' fill and edge: the chosen file's tile edged in `accent`.
     override package func refreshColours() {
-        for ((tile, _, _), file) in zip(tiles, files) {
+        for (item, file) in zip(tiles, files) {
+            let tile = item.tile
             let isChosen = file.event == chosen
             tile.layer?.backgroundColor = cg(.tileFill)
             tile.layer?.borderColor = isChosen ? cg(.accent) : cg(.hairline)
