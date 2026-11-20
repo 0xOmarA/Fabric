@@ -938,7 +938,7 @@ final class SettingsPaneCell: SettingsRowCell {
     /// The badge.
     private let badge: SettingsBadge?
     /// The badge's view.
-    private let badgeView = SettingsBadgeView()
+    private let badgeView = SettingsCountBadgeView()
     /// The symbol's name.
     private let symbolName: SymbolName
     /// The name's text.
@@ -970,7 +970,7 @@ final class SettingsPaneCell: SettingsRowCell {
         symbol.frame = NSRect(x: glyphCentre.x - size / 2, y: glyphCentre.y - size / 2, width: size, height: size)
         var right = textTrailing
         if let badge {
-            badgeView.show(badge, on: chosen)
+            badgeView.show(badge, onSelectedRow: chosen == .key)
             let badgeSize = badgeView.fittingSize
             right -= badgeSize.width
             badgeView.frame = NSRect(x: right, y: (bounds.height - badgeSize.height) / 2, width: badgeSize.width, height: badgeSize.height)
@@ -1222,85 +1222,5 @@ final class SettingsNoticeCell: SettingsRowCell {
         line.frame = NSRect(x: left, y: top, width: width, height: textHeight)
         let buttonY = isFlipped ? top + textHeight + 4 : top - 4 - buttonSize.height
         button.frame = NSRect(x: left - 6, y: buttonY, width: buttonSize.width, height: buttonSize.height)
-    }
-}
-
-/// A pane row's badge, in Slack's own blues and never the system accent: the Agents count as a capsule in
-/// `prefsNavSelected` with white digits (4.5:1 in both modes), the Privacy & security dot as an 8 pt `securityMark`
-/// dot. On the chosen row both turn `prefsNavSelectedText`.
-final class SettingsBadgeView: NSView {
-    /// The font of the count digits.
-    private static let countFont = FabricFont.font(size: 11, weight: .bold, design: .standard)
-    /// The label used to measure the capsule's width.
-    private let countLabel = NSTextField(labelWithString: "")
-    /// The badge shown.
-    private var badge: SettingsBadge?
-    /// The row's state.
-    private var state = SettingsRowState.none
-
-    /// An empty badge.
-    init() {
-        super.init(frame: .zero)
-        countLabel.alignment = .center
-        setAccessibilityElement(false)
-    }
-
-    /// Badges are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `badge` for a row in `state`.
-    func show(_ badge: SettingsBadge, on state: SettingsRowState) {
-        self.badge = badge
-        self.state = state
-        if case .count(let count) = badge {
-            // Keep the original label measurement for the capsule's width.
-            var attributes = FabricFont.attributes(.prefsNavAccountDetail)
-            attributes[.font] = Self.countFont
-            countLabel.attributedStringValue = NSAttributedString(string: "\(count)", attributes: attributes)
-        }
-        needsDisplay = true
-    }
-
-    /// The pill's or dot's size.
-    override var fittingSize: NSSize {
-        switch badge {
-        case .count:
-            return NSSize(width: max(18, countLabel.intrinsicContentSize.width + 10), height: 18)
-        case .dot: return NSSize(width: 8, height: 8)
-        case nil: return .zero
-        }
-    }
-
-    /// The badge draws flat.
-    override var allowsVibrancy: Bool {
-        false
-    }
-
-    /// Draws the dot or the capsule and its count.
-    override func draw(_ dirtyRect: NSRect) {
-        let fill: NSColor =
-            switch (state, badge) {
-            case (.key, _): FabricColor.color(.prefsNavSelectedText)
-            case (_, .count): FabricColor.color(.prefsNavSelected)
-            default: FabricColor.color(.securityMark)
-            }
-        fill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
-
-        guard case .count = badge, let context = NSGraphicsContext.current?.cgContext else {
-            return
-        }
-        let role: ColourRole = state == .key ? .prefsNavSelected : .prefsNavSelectedText
-        let ink = FabricColor.resolved(role, in: DesignAppearance(effectiveAppearance)).color
-        let string = NSAttributedString(string: countLabel.stringValue, attributes: [.font: Self.countFont, .foregroundColor: ink])
-        let line = CTLineCreateWithAttributedString(string)
-        let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        context.saveGState()
-        context.textMatrix = .identity
-        context.textPosition = CGPoint(x: bounds.midX - glyphBounds.midX, y: bounds.midY - Self.countFont.capHeight / 2)
-        CTLineDraw(line, context)
-        context.restoreGState()
     }
 }

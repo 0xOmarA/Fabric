@@ -67,9 +67,10 @@
       "Sources/FabricUI/Design/Components/Marks.swift"
     ],
     "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+SettingsBadgeView\\s*[:{]",
     "callers": {
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
+      "Sources/FabricUI/Forms/Settings/SettingsPaneList.swift": 1,
       "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
       "Sources/FabricUI/Shell/RailView.swift": 2
     }
