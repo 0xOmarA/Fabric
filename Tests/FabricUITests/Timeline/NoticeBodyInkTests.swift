@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricRichText
+import FabricStore
 import FabricSync
 import FabricTextLayout
 import FabricUI
