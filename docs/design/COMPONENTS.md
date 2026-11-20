@@ -36,6 +36,19 @@ AppKit callers attach the kit view directly and update it with new inputs as cel
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
 
+## Settings sections and labeled rows
+
+`FormSection` takes a heading, an optional description, and the available rows. A section with no rows takes no
+space. The whole row stack starts 12 pt after the heading or description, even when it has several children.
+The description starts 4 pt after the heading. `FormSectionBreak` takes the hairline colour between sections
+and reserves 24 pt on each side. Within a section it reserves a 24 pt gap.
+
+`LabeledFormRow` takes a measured select or read-only value style, the optional visible label, the control or
+value, and optional help. A select's label sits 6 pt above the control and its help 4 pt below. Settings' identity
+server and the other section-named selects omit the row label. A read-only value sits 2 pt below its label
+and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
+accessibility names and text colours.
+
 ## Person picture
 
 | Contract | Implementation |

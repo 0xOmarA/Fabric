@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import SwiftUI
 
 /// The rows of DESIGN.md C69, Slack's Preferences idiom: one stacked, left-aligned column, sentence-case labels with no
@@ -6,7 +7,7 @@ package import SwiftUI
 /// [C67] use them for settings-like forms. Settings text follows the system's text settings, not `TranscriptScale`.
 package enum PreferencesRows {
     /// The measure of a Settings pane (3.24).
-    package static let measure: CGFloat = 496
+    package static var measure: CGFloat { FormSectionMetrics.measure }
 }
 
 /// The display options' contrast the rows draw Fabric's own colours in.
@@ -41,21 +42,13 @@ package struct PrefsSection<Content: View>: View {
 
     /// The section, or nothing when no row is present.
     package var body: some View {
-        if hasRows {
-            VStack(alignment: .leading, spacing: 0) {
-                PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-                if let description {
-                    PrefsText(description, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.top, 4)
-                }
-                // One stack, padded once: padding a `@ViewBuilder` content of several rows pads each row, which set
-                // checkbox rows 38 pt apart instead of Slack's 26 (`preferences/003`).
-                VStack(alignment: .leading, spacing: 0) {
-                    content
-                }
-                .padding(.top, 12)
-            }
-            .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
-            .accessibilityElement(children: .contain)
+        FormSection(
+            hasRows: hasRows,
+            description: description.map { PrefsText($0, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)) }
+        ) {
+            PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+        } content: {
+            content
         }
     }
 }
@@ -69,12 +62,11 @@ package struct PrefsSectionDivider: View {
     package init() {}
 
     /// The space above and below the hairline (C69).
-    package static let spacing: CGFloat = 24
+    package static var spacing: CGFloat { FormSectionMetrics.breakGap }
 
     /// The hairline.
     package var body: some View {
-        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))).frame(height: 1).padding(.vertical, Self.spacing)
-            .frame(maxWidth: PreferencesRows.measure)
+        FormSectionBreak(ink: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)))
     }
 }
 
@@ -87,11 +79,11 @@ package struct PrefsGroupGap: View {
     package init() {}
 
     /// The space between two groups (C69).
-    package static let spacing: CGFloat = 24
+    package static var spacing: CGFloat { FormSectionMetrics.breakGap }
 
     /// The space.
     package var body: some View {
-        Color.clear.frame(width: 0, height: Self.spacing).accessibilityHidden(true)
+        FormSectionBreak()
     }
 }
 
@@ -223,13 +215,6 @@ package struct PrefsPopUpRow: View {
     /// The enclosing control size, used where the row supplies its own label.
     @Environment(\.controlSize) private var controlSize
 
-    /// Space from a row label to the select (C69).
-    private static let labelGap: CGFloat = 6
-    /// Space from the select to the help line (C69).
-    private static let helpGap: CGFloat = 4
-    /// Space below the row (C69).
-    private static let bottomInset: CGFloat = 10
-
     /// A pop-up row that draws its own label.
     package init(_ label: String, items: [String], selection: Binding<Int>, help: String? = nil) {
         self.init(label: label, items: items, selection: selection, help: help, showsLabel: true)
@@ -251,19 +236,16 @@ package struct PrefsPopUpRow: View {
 
     /// The row.
     package var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if showsLabel {
-                PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            }
+        LabeledFormRow(
+            style: .select,
+            label: showsLabel ? PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText)) : nil,
+            help: help.map { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
+        ) {
             PopUpButton(items: items, selection: $selection)
                 .controlSize(showsLabel ? controlSize : .large)
                 .frame(minWidth: PrefsSelectButton.minimumWidth, maxWidth: PreferencesRows.measure, alignment: .leading)
-                .fixedSize().padding(.top, showsLabel ? Self.labelGap : 0).accessibilityLabel(label)
-            if let help {
-                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, Self.helpGap)
-            }
+                .fixedSize().accessibilityLabel(label)
         }
-        .padding(.bottom, Self.bottomInset)
     }
 }
 
@@ -346,11 +328,11 @@ package struct PrefsValueRow: View {
 
     /// The row.
     package var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+        LabeledFormRow(
+            style: .value, label: PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText)), help: nil as EmptyView?
+        ) {
             PrefsText(value, role: .prefsBody, colour: .fixed(.bodyText)).textSelection(.enabled)
         }
-        .padding(.bottom, 10)
     }
 }
 

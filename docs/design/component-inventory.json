@@ -59,5 +59,51 @@
       "Sources/FabricUI/Timeline/TimelineRowView+Poll.swift": 1,
       "Sources/FabricUI/Timeline/TimelineRowView.swift": 2
     }
+  },
+  {
+    "name": "FormSection",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSection.swift",
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+    ],
+    "call": "\\b(?:FormSection|FormSectionBreak|PrefsSection|PrefsSectionDivider|PrefsGroupGap)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsSectionDivider|\\w*PrefsGroupGap|\\w*FormSectionBreak)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 3,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 5,
+      "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 10,
+      "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 18,
+      "Sources/FabricUI/Forms/Settings/ActivityLinesSection.swift": 2,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentStepsSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentsPane.swift": 9,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 14,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 5,
+      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1,
+      "Sources/FabricUI/Forms/Storage/StorageSettingsView.swift": 3
+    }
+  },
+  {
+    "name": "LabeledFormRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/LabeledFormRow.swift",
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+    ],
+    "call": "\\b(?:LabeledFormRow|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 2,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
+      "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 6,
+      "Sources/FabricUI/Forms/Settings/AgentStepsSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
+      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1
+    }
   }
 ]

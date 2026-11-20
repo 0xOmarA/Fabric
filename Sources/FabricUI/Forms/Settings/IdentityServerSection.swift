@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
@@ -166,9 +167,13 @@ struct IdentityServerSection: View {
     /// The section.
     var body: some View {
         PrefsSection(L10n.identityServerTitle(), description: L10n.identityServerDescription()) {
-            IdentityServerPopUp(entries: facts.entries, checked: facts.checked) { model.perform(.identityServer(.choose($0))) }
-                .accessibilityLabel(L10n.identityServerTitle())
-            PrefsText(L10n.identityServerLearns(), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
+            LabeledFormRow(
+                style: .select, label: nil as EmptyView?,
+                help: PrefsText(L10n.identityServerLearns(), role: .prefsHelp, colour: .fixed(.metaText))
+            ) {
+                IdentityServerPopUp(entries: facts.entries, checked: facts.checked) { model.perform(.identityServer(.choose($0))) }
+                    .accessibilityLabel(L10n.identityServerTitle())
+            }
             if facts.termsMissing {
                 PrefsText(L10n.identityServerTermsMissing(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 8)
                 PrefsButtonRow([PrefsButton(L10n.identityServerAcceptTerms(), reach: .others) { model.perform(.identityServer(.acceptTerms)) }]).padding(.bottom, 10)
