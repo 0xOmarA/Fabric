@@ -161,9 +161,9 @@ package final class SearchPageCardView: NSView {
     /// The replies line's faces.
     package private(set) var faces: [AvatarView] = []
     /// "4 replies".
-    package let replies = searchLabel(FabricFont.font(size: 12.5, weight: .semibold, design: .standard))
+    package let replies = searchLabel(FabricFont.font(.replyCount))
     /// "Last reply 3 days ago".
-    private let lastReply = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
+    private let lastReply = searchLabel(FabricFont.font(.lastReply))
     /// Whether the whole message shows (Show More was pressed).
     package private(set) var whole = false
     /// The excerpt laid out last.
@@ -242,7 +242,7 @@ package final class SearchPageCardView: NSView {
             addSubview(moreFiles)
         }
         if let thread = result.replies {
-            faces = thread.repliers.prefix(4).map { _ in AvatarView(side: SearchPageMetrics.face, surface: .card) }
+            faces = thread.repliers.prefix(4).map { _ in AvatarView(side: RowInteractionsLayout.replierSide, surface: .card) }
             faces.forEach(addSubview)
             replies.stringValue = SearchPageWords.replies(thread.count)
             replies.textColor = FabricColor.color(.link)
@@ -382,7 +382,7 @@ package final class SearchPageCardView: NSView {
             height += SearchPageMetrics.attachmentTop + SearchPageMetrics.fileCard
         }
         if result.replies != nil {
-            height += SearchPageMetrics.attachmentTop + SearchPageMetrics.repliesLine
+            height += SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight
         }
         height = max(height, SearchPageMetrics.cardPadding + SearchPageMetrics.avatar)
         return height + SearchPageMetrics.cardBottom
@@ -436,17 +436,26 @@ package final class SearchPageCardView: NSView {
             }
             y += SearchPageMetrics.fileCard
         }
-        if !faces.isEmpty {
+        if result.replies != nil {
             y += SearchPageMetrics.attachmentTop
+            let side = RowInteractionsLayout.replierSide
+            let line = RowInteractionsLayout.repliesHeight
+            let faceGap = FabricMetric[.repliersGap]
+            let labelGap = FabricMetric[.repliesGap]
+            let end = textX + textWidth
             var faceX = textX
             for face in faces {
-                face.frame = CGRect(x: faceX, y: y + 1, width: SearchPageMetrics.face, height: SearchPageMetrics.face)
-                faceX += SearchPageMetrics.face + 2
+                face.frame = CGRect(x: faceX, y: y + (line - side) / 2, width: side, height: side)
+                faceX += side + faceGap
             }
             replies.sizeToFit()
-            replies.frame.origin = CGPoint(x: faceX - 2 + 8, y: y + (SearchPageMetrics.repliesLine - replies.frame.height) / 2)
+            let countX = faces.last.map { $0.frame.maxX + labelGap } ?? textX
+            replies.frame.origin = CGPoint(x: countX, y: y + (line - replies.frame.height) / 2)
+            replies.frame.size.width = min(replies.frame.width, max(end - countX, 0))
             lastReply.sizeToFit()
-            lastReply.frame.origin = CGPoint(x: replies.frame.maxX + 8, y: y + (SearchPageMetrics.repliesLine - lastReply.frame.height) / 2)
+            let lastX = replies.frame.maxX + labelGap
+            lastReply.frame.origin = CGPoint(x: lastX, y: y + (line - lastReply.frame.height) / 2)
+            lastReply.frame.size.width = min(lastReply.frame.width, max(end - lastX, 0))
         }
     }
 

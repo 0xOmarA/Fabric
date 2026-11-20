@@ -459,6 +459,44 @@ struct SearchPageViewTests {
         #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
     }
 
+    /// Search measures the thread summary like a conversation, even before any replier is known.
+    @Test(arguments: [false, true])
+    func searchThreadSummaryUsesConversationMetrics(hasRepliers: Bool) throws {
+        // Arrange
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let sender = try UserId("@sender:example.org")
+        let locale = Locale(identifier: "en_US")
+        let formatter = TimeFormatter(calendar: Self.calendar, locale: locale)
+        let record = SearchPageRecord(
+            event: try EventId("$root:example.org"), room: try RoomId("!notes:example.org"), sender: sender, threadRoot: nil,
+            kinds: SearchMessageKinds([.thread]), text: "A note", sent: now)
+        let repliers = hasRepliers ? [SearchSender(user: sender, name: "Sender"), SearchSender(user: nil, name: "Unknown")] : []
+        let result = SearchMessageResult(
+            record: record, score: 1, matches: [], senderName: "Sender", context: .room(name: "notes", mark: .publicRoom),
+            replies: SearchReplies(count: 2, last: now, repliers: repliers))
+        let card = SearchPageCardView(result: result, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
+
+        // Act
+        let width: CGFloat = 420
+        card.setFrameSize(NSSize(width: width, height: card.height(forWidth: width)))
+        card.layout()
+        let last = try #require(card.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Last reply") })
+
+        // Assert
+        #expect(card.replies.font == FabricFont.font(.replyCount) && last.font == FabricFont.font(.lastReply))
+        #expect(card.replies.frame.width > 0 && last.frame.width > 0)
+        #expect(last.frame.minX - card.replies.frame.maxX == FabricMetric[.repliesGap])
+        #expect(abs(card.replies.frame.midY - last.frame.midY) <= 0.5)
+        #expect(card.bounds.maxY - card.replies.frame.midY == SearchPageMetrics.cardBottom + RowInteractionsLayout.repliesHeight / 2)
+        if hasRepliers {
+            let first = try #require(card.faces.first)
+            let second = try #require(card.faces.last)
+            #expect(card.faces.allSatisfy { $0.frame.size == NSSize(width: 24, height: 24) })
+            #expect(second.frame.minX - first.frame.maxX == FabricMetric[.repliersGap])
+            #expect(card.replies.frame.minX - second.frame.maxX == FabricMetric[.repliesGap])
+        }
+    }
+
     /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the
     /// checkbox, picture and name at 24, 47 and 74.
     @Test func thePopoversAreAtSlacksMeasure() async throws {

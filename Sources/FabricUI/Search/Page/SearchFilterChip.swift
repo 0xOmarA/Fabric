@@ -62,10 +62,6 @@ nonisolated package enum SearchPageMetrics {
     package static let attachmentTop: CGFloat = 8
     /// A file card's height.
     package static let fileCard: CGFloat = 52
-    /// The replies line's height.
-    package static let repliesLine: CGFloat = 22
-    /// A replier's face.
-    package static let face: CGFloat = 20
 }
 
 /// What a chip of the filter row is (S13).
