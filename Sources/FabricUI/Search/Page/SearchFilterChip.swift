@@ -4,8 +4,6 @@ package import FabricPresentation
 
 /// What a chip of the filter row is (S13).
 nonisolated package enum SearchChipRole: Sendable, Hashable {
-    /// One result category, with mutually exclusive selection.
-    case kind(SearchResultKind)
     /// From: a popover of people.
     case from
     /// In: a popover of conversations.
@@ -118,7 +116,7 @@ package final class SearchFilterChip: NSButton {
     package var opensChoice: Bool {
         switch role {
         case .from, .in, .more: true
-        case .kind, .toggle, .chosen: false
+        case .toggle, .chosen: false
         }
     }
 
@@ -210,10 +208,6 @@ package final class SearchFilterChip: NSButton {
             setVoiceOverRole(.popUpButton)
             setVoiceOverLabel(spokenName)
             setVoiceOverValue(words == spokenName ? nil : words)
-        } else if case .kind = role {
-            setVoiceOverRole(.radioButton)
-            setVoiceOverLabel(words)
-            setVoiceOverValue(chosen ? 1 : 0)
         } else if case .chosen = role {
             setVoiceOverRole(.button)
             setVoiceOverLabel(words)

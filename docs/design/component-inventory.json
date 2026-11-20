@@ -57,5 +57,14 @@
       "Sources/FabricUI/Timeline/TimelineRowView+Poll.swift": 1,
       "Sources/FabricUI/Timeline/TimelineRowView.swift": 2
     }
+  },
+  {
+    "name": "SearchCategoryPicker",
+    "owners": ["Sources/FabricComponents/Search/SearchCategoryPicker.swift"],
+    "call": "\\bSearchCategoryPicker\\s*\\(",
+    "bypass": "\\bcase\\s+kind\\s*\\(SearchResultKind\\)|(?:class|struct)\\s*\\w*SearchCategoryPicker\\w*\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Search/Page/SearchResultsPageController.swift": 1
+    }
   }
 ]

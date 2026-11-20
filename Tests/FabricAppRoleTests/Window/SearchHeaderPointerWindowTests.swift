@@ -10,7 +10,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchHeaderPointerWindowTests {
-    /// The filter chips and result kinds remain reachable beside a conversation. The close circle takes the first click.
+    /// The category menu and filter chips are reachable beside a conversation. The close circle takes the first click.
     @Test func headerControlsAnswerThePointerInTheMainWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
@@ -29,24 +29,24 @@ struct SearchHeaderPointerWindowTests {
         await open.scene.settled { page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == other }
         window.layoutIfNeeded()
-        let chips = page.categories + page.chips
+        let controls: [NSView] = [page.categoryPicker] + page.chips
         let close = search.besideClose.button
 
         // Act
-        let reaches = (chips.map { $0 as NSView } + [close]).map { control in
+        let reaches = (controls + [close]).map { control in
             let frame = control.convert(control.bounds, to: nil)
             let point = CGPoint(x: frame.midX, y: frame.midY)
             let hit = content.hitTest(point)
             return hit.map { $0 === control || $0.isDescendant(of: control) } ?? false
         }
-        let firstClicks = chips.map { $0.acceptsFirstMouse(for: nil) }
+        let firstClicks = controls.map { $0.acceptsFirstMouse(for: nil) }
         let closeFirstClick = close.acceptsFirstMouse(for: nil)
         let sortEnabled = page.sortButton.isEnabled
         let sortChoices = page.model.sorts.count
         await open.close()
 
         // Assert
-        #expect(chips.prefix(4).map(\.role) == SearchResultKind.allCases.map(SearchChipRole.kind))
+        #expect(page.categoryPicker.itemArray.filter { !$0.isHidden }.count == SearchResultKind.allCases.count)
         #expect(reaches.allSatisfy { $0 }, "\(reaches)")
         #expect(firstClicks.allSatisfy { !$0 })
         #expect(closeFirstClick)

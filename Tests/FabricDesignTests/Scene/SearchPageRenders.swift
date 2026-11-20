@@ -99,21 +99,19 @@ struct SearchPageRenders {
         #expect((popovers["page-in-popover"] ?? 0) > 0)
     }
 
-    /// Categories draw on their own wrapped row. The sort and result count share the metadata line.
+    /// The category menu starts the filter row. Sort and count use separate leading-aligned lines.
     private static func headerFits(_ page: SearchResultsPageController) -> Bool {
         let column = page.titleLabel.frame
         guard let firstFilter = page.chips.first else {
             return false
         }
-        return page.categories.count == 4
-            && page.categories.allSatisfy {
-                let frame = $0.convert($0.bounds, to: page.document)
-                return frame.width > 0 && frame.minX >= column.minX && frame.maxX <= column.maxX
-                    && frame.maxY < firstFilter.frame.minY
-            }
-            && page.sortButton.frame.minY == page.countLine.frame.minY
-            && page.sortButton.frame.minX > page.countLine.frame.maxX
-            && page.sortButton.frame.maxX == column.maxX
+        let category = page.categoryPicker.frame
+        return page.categoryPicker.itemArray.filter { !$0.isHidden }.count == 4
+            && category.width > 0 && category.minX == column.minX && category.maxX <= column.maxX
+            && category.minY == firstFilter.frame.minY && category.maxX < firstFilter.frame.minX
+            && page.sortButton.frame.maxY + 4 == page.countLine.frame.minY
+            && page.sortButton.frame.maxX <= column.maxX
+            && page.countLine.frame.minX == column.minX
     }
 
     /// A window 1,280 wide, where the list pane would fit beside the results.

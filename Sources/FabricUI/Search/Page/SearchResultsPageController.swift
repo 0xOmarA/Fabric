@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
@@ -8,8 +9,8 @@ internal import FabricStrings
 internal import SwiftUI
 
 /// The results page (DESIGN.md 3.6.3 to 3.6.6, C64; spec S11 to S19), Slack's current search window (`search/022`):
-/// "Results for: <query>", a row of result kinds and counts, then the available filters (From, In, a divider, the quick toggles, More, Clear
-/// Filters), the sort and count lines, the coverage note, a correction, then the results.
+/// "Results for: <query>", one category menu followed by available filters, the sort and count lines, the coverage
+/// note, a correction, then the results.
 ///
 /// Every filter the row sets is written into the query's text through `SearchPageModel`, which tells the field
 /// (Q9, S14). A click or an arrow chooses a card and `opened` shows its message beside the results; Return or a double
@@ -63,10 +64,8 @@ package final class SearchResultsPageController: NSViewController {
     package let titleLabel = searchLabel(FabricFont.font(size: 18, weight: .regular, design: .standard))
     /// The sidebar's identity of a conversation filter, including the mark and avatar.
     package var conversationName: (String) -> SearchConversation? = { _ in nil }
-    /// The named tab group that keeps kind choices together for VoiceOver and layout.
-    fileprivate let categoryGroup = FlippedClearView()
-    /// The visible result kind choices, in search order.
-    package private(set) var categories: [SearchFilterChip] = []
+    /// The current result kind and the menu of counts for all kinds.
+    package let categoryPicker = SearchCategoryPicker(accessibilityName: L10n.searchPageKindSpoken())
     /// The filter row's chips, in order.
     package private(set) var chips: [SearchFilterChip] = []
     /// The divider after In.
@@ -129,7 +128,7 @@ package final class SearchResultsPageController: NSViewController {
     private var built: [EventId: SearchPageCardView] = [:]
     /// This page's account, used for faces while a result draws from its record alone.
     private weak var avatars: (any RoomAvatarImages)?
-    /// The display contrast for the category and filter controls.
+    /// The display contrast for the filter controls.
     private let displayOptions: DisplayOptionsSource
     /// Redraws mounted controls when the display contrast changes.
     private var displayRegistration: DisplayOptionsRegistration?
@@ -145,7 +144,7 @@ package final class SearchResultsPageController: NSViewController {
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         displayRegistration = displayOptions.observe { [weak self] options in
             guard let self else { return }
-            for chip in categories + chips {
+            for chip in chips {
                 chip.contrast = options.contrast
             }
         }
@@ -208,21 +207,13 @@ package final class SearchResultsPageController: NSViewController {
         emptyGlyph.contentTintColor = FabricColor.color(.metaText)
         candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
-        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, olderMentionNote, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
+        for view in [rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortedBy, sortButton, spinner, countLine, olderMentionNote, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
             document.addSubview(view)
         }
-        categoryGroup.setAccessibilityElement(true)
-        categoryGroup.setAccessibilityRole(.tabGroup)
-        categoryGroup.setAccessibilityLabel(L10n.searchPageKindSpoken())
-        document.addSubview(categoryGroup, positioned: .below, relativeTo: divider)
-        categories = SearchResultKind.allCases.map { kind in
-            let title = SearchPageWords.kind(kind)
-            let chip = SearchFilterChip(role: .kind(kind), symbol: Self.symbol(of: kind), words: title, chosen: false, spokenName: title)
-            chip.contrast = displayOptions.options.contrast
-            chip.target = self
-            chip.action = #selector(chipPressed(_:))
-            categoryGroup.addSubview(chip)
-            return chip
+        categoryPicker.chosen = { [weak self] index in
+            guard let self, SearchResultKind.allCases.indices.contains(index) else { return }
+            closePopover()
+            model.choose(SearchResultKind.allCases[index])
         }
         view = scroll
         follow()
@@ -357,7 +348,7 @@ package final class SearchResultsPageController: NSViewController {
         return result
     }
 
-    /// Reuses each category button and shows counts for the current query.
+    /// Shows the selected category and updates each menu item's count for the current query.
     private func showCategories(_ state: SearchPageState, selected: SearchResultKind) {
         let counts: [SearchResultKind: SearchCount] =
             switch state {
@@ -365,10 +356,14 @@ package final class SearchResultsPageController: NSViewController {
             case .loading(_, let known): known
             case .idle, .failed: [:]
             }
-        for (kind, chip) in zip(SearchResultKind.allCases, categories) {
-            chip.show(words: SearchPageWords.category(kind, count: counts[kind], locale: locale), chosen: kind == selected)
+        let kinds = SearchResultKind.allCases
+        guard let index = kinds.firstIndex(of: selected) else { return }
+        let choices = kinds.map { kind in
+            SearchCategoryChoice(
+                name: SearchPageWords.kind(kind), menuTitle: SearchPageWords.category(kind, count: counts[kind], locale: locale))
         }
-        categoryGroup.setAccessibilityValue(SearchPageWords.kind(selected))
+        let symbol = FabricSymbol.image(SymbolUse(Self.symbol(of: selected), SearchPageMetrics.chipSymbolSide))
+        categoryPicker.show(choices, selected: index, symbol: symbol)
     }
 
     /// The available chips of the selected kind for the current query.
@@ -934,9 +929,6 @@ package final class SearchResultsPageController: NSViewController {
     /// A chip was pressed.
     @objc private func chipPressed(_ sender: SearchFilterChip) {
         switch sender.role {
-        case .kind(let kind):
-            closePopover()
-            model.choose(kind)
         case .from: openFacet(.people, under: sender)
         case .in: openFacet(.conversations, under: sender)
         case .toggle(let toggle): model.toggle(toggle)
@@ -1258,42 +1250,35 @@ package final class SearchPageDocumentView: NSView {
         let inset: CGFloat = 0
         let lineWidth = column
         page.titleLabel.frame = CGRect(x: left + inset, y: (SearchPageMetrics.titleRow - 24) / 2, width: lineWidth, height: 24)
-        // The category and filter rows wrap independently at the column's width.
+        // The category menu starts the filter row, which wraps with the available width.
         var x = left + inset
         var y = SearchPageMetrics.titleRow + SearchPageMetrics.rowTop
-        let categoryTop = y
         let place: (CGFloat, CGFloat) -> CGRect = { viewWidth, height in
-            if x > left + inset, x + viewWidth > left + inset + lineWidth {
+            let fittedWidth = min(viewWidth, lineWidth)
+            if x > left + inset, x + fittedWidth > left + inset + lineWidth {
                 x = left + inset
                 y += SearchPageMetrics.chipHeight + SearchPageMetrics.chipLineGap
             }
-            let frame = CGRect(x: x, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: viewWidth, height: height)
-            x += viewWidth + SearchPageMetrics.chipGap
+            let frame = CGRect(x: x, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: fittedWidth, height: height)
+            x += fittedWidth + SearchPageMetrics.chipGap
             return frame
         }
-        for category in page.categories {
-            category.frame = place(category.intrinsicContentSize.width, SearchPageMetrics.chipHeight).offsetBy(dx: -left - inset, dy: -categoryTop)
+        let pickerSize = page.categoryPicker.intrinsicContentSize
+        page.categoryPicker.frame = place(pickerSize.width, pickerSize.height)
+        // The divider follows the last available From or In chip.
+        let lastPopoverChip = page.chips.last { $0.role == .from || $0.role == .in }
+        for chip in page.chips {
+            chip.frame = place(chip.intrinsicContentSize.width, SearchPageMetrics.chipHeight)
+            if chip === lastPopoverChip, !page.divider.isHidden {
+                x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
+                page.divider.frame = place(1, SearchPageMetrics.divider.height)
+                x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
+            }
+        }
+        if !page.clearFilters.isHidden {
+            page.clearFilters.frame = place(page.clearFilters.intrinsicContentSize.width, SearchPageMetrics.clearHeight)
         }
         y += SearchPageMetrics.chipHeight
-        page.categoryGroup.frame = CGRect(x: left + inset, y: categoryTop, width: lineWidth, height: y - categoryTop)
-        if !page.chips.isEmpty || !page.clearFilters.isHidden {
-            x = left + inset
-            y += SearchPageMetrics.rowTop
-            // The divider follows the last available From or In chip.
-            let lastPopoverChip = page.chips.last { $0.role == .from || $0.role == .in }
-            for chip in page.chips {
-                chip.frame = place(chip.intrinsicContentSize.width, SearchPageMetrics.chipHeight)
-                if chip === lastPopoverChip, !page.divider.isHidden {
-                    x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
-                    page.divider.frame = place(1, SearchPageMetrics.divider.height)
-                    x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
-                }
-            }
-            if !page.clearFilters.isHidden {
-                page.clearFilters.frame = place(page.clearFilters.intrinsicContentSize.width, SearchPageMetrics.clearHeight)
-            }
-            y += SearchPageMetrics.chipHeight
-        }
         if !page.olderMentionNote.isHidden {
             y += SearchPageMetrics.noteTop
             page.olderMentionNote.frame = CGRect(x: left + inset, y: y, width: lineWidth, height: SearchPageMetrics.metaLine)
@@ -1301,21 +1286,15 @@ package final class SearchPageDocumentView: NSView {
         }
         y += SearchPageMetrics.sortTop
         let countX = left + inset + (page.spinner.isHidden ? 0 : SearchPageMetrics.countSpinnerSide + SearchPageMetrics.countSpinnerGap)
-        var countEnd = left + inset + lineWidth
+        let countEnd = left + inset + lineWidth
         if !page.sortButton.isHidden {
             page.sortedBy.sizeToFit()
-            let labelWidth = ceil(page.sortedBy.frame.width)
-            let sortWidth = page.sortButton.intrinsicContentSize.width
-            let combined = labelWidth + SearchPageMetrics.sortLabelGap + sortWidth
-            let sortStart = countEnd - combined
-            let fitsOnCountLine = countX + page.countLine.intrinsicContentSize.width + SearchPageMetrics.chipGap <= sortStart
-            page.sortedBy.frame = CGRect(x: sortStart, y: y, width: labelWidth, height: SearchPageMetrics.metaLine)
-            page.sortButton.frame = CGRect(x: countEnd - sortWidth, y: y, width: sortWidth, height: SearchPageMetrics.metaLine)
-            if fitsOnCountLine {
-                countEnd = sortStart - SearchPageMetrics.chipGap
-            } else {
-                y += SearchPageMetrics.metaLine + SearchPageMetrics.countTop
-            }
+            let labelWidth = min(ceil(page.sortedBy.frame.width), lineWidth)
+            let sortX = left + inset + labelWidth + SearchPageMetrics.sortLabelGap
+            let sortWidth = min(page.sortButton.intrinsicContentSize.width, max(countEnd - sortX, 0))
+            page.sortedBy.frame = CGRect(x: left + inset, y: y, width: labelWidth, height: SearchPageMetrics.metaLine)
+            page.sortButton.frame = CGRect(x: sortX, y: y, width: sortWidth, height: SearchPageMetrics.metaLine)
+            y += SearchPageMetrics.metaLine + SearchPageMetrics.countTop
         }
         if !page.spinner.isHidden {
             let side = SearchPageMetrics.countSpinnerSide

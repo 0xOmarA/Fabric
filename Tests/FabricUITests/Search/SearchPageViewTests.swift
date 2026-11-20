@@ -215,7 +215,7 @@ struct SearchPageViewTests {
         let from = SearchFilterChip(role: .from, symbol: .personFill, words: "From", chosen: false, spokenName: "From")
         let page = try Self.loadedPage()
         await Self.shown(page)
-        let kind = try #require(page.categories.first { $0.role == .kind(.messages) })
+        let kind = try #require(page.categoryPicker.cell)
         let toggle = SearchFilterChip(role: .toggle(.hasLink), symbol: .link, words: "Has a Link", chosen: false, spokenName: "Has a Link")
 
         // Act
@@ -229,9 +229,9 @@ struct SearchPageViewTests {
         #expect(toggle.accessibilityRole() == .checkBox)
         #expect(toggle.accessibilityLabel() == "Has a Link")
         #expect(toggle.accessibilityValue() as? Int == 1)
-        #expect(kind.accessibilityRole() == .radioButton)
-        #expect(kind.accessibilityLabel().map(Self.plain)?.contains("Messages") == true)
-        #expect(kind.accessibilityValue() as? Int == 1)
+        #expect(kind.accessibilityRole() == .menuButton)
+        #expect(kind.accessibilityLabel()?.isEmpty == false)
+        #expect(kind.accessibilityValue() as? String == SearchPageWords.kind(.messages))
     }
 
     /// Mistake: a part of the page acting on the click that only brings Fabric forward from another app.
@@ -241,7 +241,7 @@ struct SearchPageViewTests {
         await Self.shown(page)
 
         // Act
-        let parts: [NSView] = [page.document, page.sortButton, page.clearFilters, page.note, page.correction] + page.categories + page.chips + page.cards
+        let parts: [NSView] = [page.document, page.categoryPicker, page.sortButton, page.clearFilters, page.note, page.correction] + page.chips + page.cards
 
         // Assert
         #expect(!page.cards.isEmpty)
@@ -270,7 +270,7 @@ struct SearchPageViewTests {
         #expect(!partial.divider.isHidden)
         #expect(partial.divider.frame.minX > (partial.chips.first { $0.role == .from }?.frame.maxX ?? .infinity))
         #expect(none.chips.isEmpty)
-        #expect(none.categories.map(\.role) == SearchResultKind.allCases.map(SearchChipRole.kind))
+        #expect(none.categoryPicker.itemArray.filter { !$0.isHidden }.count == SearchResultKind.allCases.count)
         #expect(none.divider.isHidden)
     }
 
@@ -371,7 +371,7 @@ struct SearchPageViewTests {
         #expect(second.filter { $0 }.count == 1)
     }
 
-    /// Mistake: a filter that changes the list without writing its clause, or a visible result category lacking its count.
+    /// Mistake: a filter that changes the list without writing its clause, or a category in the menu lacking its count.
     @Test func theRowWritesItsClausesAndShowsCountsForEveryCategory() async throws {
         // Arrange
         let page = try Self.loadedPage()
@@ -382,7 +382,7 @@ struct SearchPageViewTests {
         toggle.performClick(nil)
         await Self.until { if case .shown(let shown) = page.model.state { shown.request.text == "pricing has:link" } else { false } }
         page.refresh()
-        let categories = page.categories.map { Self.plain($0.words) }
+        let categories = page.categoryPicker.itemArray.filter { !$0.isHidden }.map { Self.plain($0.title) }
 
         // Assert
         #expect(page.model.text.text == "pricing has:link")
@@ -394,55 +394,44 @@ struct SearchPageViewTests {
         #expect(categories.allSatisfy { $0.last?.isNumber == true })
     }
 
-    /// Mistake: kind navigation replaces the buttons, retains two selections, or leaves filters that People cannot use.
-    @Test func choosingAKindKeepsTheControlsAndSelectsOnlyThatKind() async throws {
+    /// Mistake: a native menu action retains two selections or leaves filters that People cannot use.
+    @Test func choosingAKindFromTheMenuChecksOnlyThatKind() async throws {
         // Arrange
         let page = try Self.loadedPage(filters: .every)
         await Self.shown(page)
-        let people = try #require(page.categories.first { $0.role == .kind(.people) })
-        let controls = page.categories.map(ObjectIdentifier.init)
+        let menu = try #require(page.categoryPicker.menu)
+        let people = try #require(menu.items.first { Self.plain($0.title).hasPrefix("People ") })
 
         // Act
-        people.performClick(nil)
+        menu.performActionForItem(at: menu.index(of: people))
         await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .people } else { false } }
         page.refresh()
 
         // Assert
         #expect(page.model.kind == .people)
-        #expect(page.categories.map(ObjectIdentifier.init) == controls)
-        #expect(page.categories.filter(\.chosen).map(\.role) == [.kind(.people)])
-        #expect(people.accessibilityValue() as? Int == 1)
+        #expect(page.categoryPicker.menu === menu)
+        #expect(menu.items.filter { $0.state == .on } == [people])
+        #expect(page.categoryPicker.cell?.accessibilityValue() as? String == SearchPageWords.kind(.people))
         #expect(page.chips.isEmpty)
         #expect(page.sortButton.isHidden)
+        #expect(page.countLine.frame.minY == page.categoryPicker.frame.maxY + 10)
     }
 
-    /// Mistake: a mounted category ignores the contrast of the window or draws the unselected fill when chosen.
-    @Test func resultCategoriesDrawTheirSelectionInEveryAppearance() async throws {
+    /// Mistake: a count that shares the sort line or a category chooser that uses a separate row even when filters fit.
+    @Test func theWidePageStartsWithOneFilterRowThenStacksSortAndCount() async throws {
         // Arrange
-        let options = DisplayOptionsSource.fixed(.standard)
-        let page = try Self.loadedPage(displayOptions: options)
-        await Self.shown(page)
-        let selected = try #require(page.categories.first { $0.role == .kind(.messages) })
-        let unselected = try #require(page.categories.first { $0.role == .kind(.files) })
-        let appearances: [(NSAppearance.Name, ContrastSetting, UInt32, UInt32)] = [
-            (.aqua, .standard, 0x1264A3, 0xFFFFFF),
-            (.darkAqua, .standard, 0x499FCD, 0x1A1D21),
-            (.aqua, .increased, 0x0B4F84, 0xFFFFFF),
-            (.darkAqua, .increased, 0x5CC0E6, 0x1A1D21),
-        ]
+        let page = try Self.loadedPage()
 
         // Act
-        let fills = try appearances.map { name, contrast, _, _ in
-            page.view.appearance = NSAppearance(named: name)
-            options.set(DisplayOptions(contrast: contrast))
-            return try [selected, unselected].map { chip in
-                let bitmap = try GalleryRenderer.bitmap(of: chip)
-                return try PixelGrid(bitmap).colour(atPoint: CGPoint(x: chip.bounds.midX, y: 4)).hex
-            }
-        }
+        await Self.shown(page)
 
         // Assert
-        #expect(fills == appearances.map { [$0.2, $0.3] })
+        let from = try #require(page.chips.first { $0.role == .from })
+        #expect(page.categoryPicker.frame.minX == page.titleLabel.frame.minX)
+        #expect(page.categoryPicker.frame.minY == from.frame.minY)
+        #expect(page.categoryPicker.frame.maxX + 8 == from.frame.minX)
+        #expect(page.countLine.frame.minX == page.titleLabel.frame.minX)
+        #expect(page.countLine.frame.minY == page.sortButton.frame.maxY + 4)
     }
 
     /// Mistake: a bounded page that does not say so, or says it somewhere other than after its last result.
@@ -600,14 +589,14 @@ struct SearchPageViewTests {
     /// A page over the stand-in's company that searched "pricing", laid out 900 by 700, its pages ranked as `ranked`.
     static func loadedPage(
         ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every, sorts: [SearchPageSort] = SearchPageSort.allCases,
-        avatars: (any RoomAvatarImages)? = nil, displayOptions: DisplayOptionsSource = .shared
+        avatars: (any RoomAvatarImages)? = nil
     ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         var corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
         corpus.ranked = ranked
         let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts, filters: filters), today: { today }, calendar: calendar)
-        let page = SearchResultsPageController(model: model, avatars: avatars, displayOptions: displayOptions)
+        let page = SearchResultsPageController(model: model, avatars: avatars)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
         model.search("pricing")

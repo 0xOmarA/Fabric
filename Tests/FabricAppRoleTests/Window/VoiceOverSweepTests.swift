@@ -203,7 +203,7 @@ struct VoiceOverSweepTests {
         #expect(lists == [L10n.roomListLabel(), L10n.timelineLabel()], "\(lists) \(texts)")
     }
 
-    /// The results cards and kind buttons are reachable in the composed page. The count is announced once for the query.
+    /// The cards and category menu are reachable in the composed page. The count is announced once for the query.
     @Test func searchResultsAreReachableAndTheirCountIsAnnouncedOnce() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
@@ -217,18 +217,17 @@ struct VoiceOverSweepTests {
         await open.scene.settle { search.page.cards.count == 2 && open.scene.announcements.spoken.contains(count) }
         window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: window)
-        let categories = VoiceOverSweep.members(of: L10n.searchPageKindSpoken(), in: window)
-        let kinds = categories.filter(VoiceOverSweep.isSelected).map(\.label)
-        let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchPageCardView") } }
+        let elements = VoiceOverSweep.report(of: window).elements
+        let category = elements.filter { $0.role == .menuButton && $0.label == L10n.searchPageKindSpoken() }
+        let rows = elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchPageCardView") } }
         let spoken = open.scene.announcements.spoken
         await open.close()
 
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(rows.count >= 2, "\(rows.map(\.label))")
-        #expect(categories.count == 4)
-        #expect(kinds.count == 1)
-        #expect(kinds.first.map(AccessibilityAudit.normalised)?.hasPrefix(SearchPageWords.kind(.messages)) == true)
+        #expect(category.count == 1)
+        #expect(category.first?.element.accessibilityValue() as? String == SearchPageWords.kind(.messages))
         #expect(spoken.filter { $0 == count }.count == 1, "\(spoken)")
         #expect(open.scene.announcements.priorities.last == .medium)
     }
