@@ -52,10 +52,10 @@ struct AccountReminderGalleryTests {
         // Assert
         #expect(banner.accessibilityRole() == .group && banner.accessibilityLabel() == reminder.sentence)
         #expect(banner.bell.stringValue == reminder.glyph)
-        #expect(!banner.bell.isAccessibilityElement() && !banner.sentence.isAccessibilityElement())
+        #expect(!banner.bell.isAccessibilityElement() && !banner.sentenceLabel.isAccessibilityElement())
         #expect(banner.actionButton.title == reminder.action && banner.dismissButton.accessibilityLabel() == "Close")
         #expect(banner.actionButton.isEnabled && banner.dismissButton.isEnabled)
-        #expect(banner.linkUnderlined == (appearance == .dark || appearance == .increasedDark))
+        #expect(banner.usesUnderlinedAction == (appearance == .dark || appearance == .increasedDark))
         let expected = Self.rgb(appearance)
         for frame in frames {
             #expect(frame.bounds.height == 48)
@@ -65,7 +65,7 @@ struct AccountReminderGalleryTests {
             #expect(frame.link.width > 0 && frame.link.maxX <= frame.close.minX - 8)
             #expect(abs(frame.red - expected.red) <= 4 && abs(frame.green - expected.green) <= 4 && abs(frame.blue - expected.blue) <= 4)
         }
-        #expect(banner.sentence.stringValue == reminder.sentence && banner.sentence.toolTip == nil)
+        #expect(banner.sentenceLabel.stringValue == reminder.sentence && banner.sentenceLabel.toolTip == nil)
     }
 
     /// A resize keeps complete words, full accessible copy, and one call for each action.
@@ -79,14 +79,14 @@ struct AccountReminderGalleryTests {
 
         // Act
         _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 400, height: 48), appearance: .light) { _ in banner })
-        let shown = banner.sentence.stringValue
+        let shown = banner.sentenceLabel.stringValue
         banner.actionButton.performClick(nil)
         banner.dismissButton.performClick(nil)
 
         // Assert
         #expect(shown.hasSuffix("…") && shown.count > 1)
         #expect(reminder.sentence.hasPrefix(String(shown.dropLast()) + " "))
-        #expect(banner.sentence.toolTip == reminder.sentence && banner.accessibilityLabel() == reminder.sentence)
+        #expect(banner.sentenceLabel.toolTip == reminder.sentence && banner.accessibilityLabel() == reminder.sentence)
         #expect(actions == ["remedy", "close"])
     }
 

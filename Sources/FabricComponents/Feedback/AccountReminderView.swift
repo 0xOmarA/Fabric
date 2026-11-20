@@ -22,13 +22,13 @@ package struct AccountReminderLook {
 /// geometry, whole-word truncation, VoiceOver reading order, display observation, and activation.
 open class AccountReminderView: NSView {
     /// The measured band height (states/038).
-    package static let height: CGFloat = 48
+    package static let bandHeight: CGFloat = 48
     /// The gaps between the glyph, sentence and action.
     private static let gap: CGFloat = 6
     /// The dismiss target's distance from the trailing edge.
     private static let closeCentre: CGFloat = 20
     /// The dismiss hit area's side.
-    package static let closeSide: CGFloat = 28
+    package static let dismissSide: CGFloat = 28
     /// The minimum gap between the action and dismiss hit areas.
     private static let actionClearance: CGFloat = 8
     /// Space reserved before the glyph when the sentence is abbreviated.
@@ -45,7 +45,7 @@ open class AccountReminderView: NSView {
     /// The decorative bell or lock.
     package let bell = NSTextField(labelWithString: "")
     /// The visible sentence.
-    package let sentence = NSTextField(labelWithString: "")
+    package let sentenceLabel = NSTextField(labelWithString: "")
     /// The remedy's shared control instance.
     package let actionButton: NSButton
     /// The dismiss control instance.
@@ -61,7 +61,7 @@ open class AccountReminderView: NSView {
     /// The dismiss callback.
     private let onClose: () -> Void
     /// The link's resting decoration.
-    package private(set) var linkUnderlined = false
+    package private(set) var usesUnderlinedAction = false
 
     /// Creates a foot band with already-resolved copy and the two permitted actions.
     package init(
@@ -78,7 +78,7 @@ open class AccountReminderView: NSView {
         self.observe = observe
         self.onLink = link
         self.onClose = close
-        super.init(frame: CGRect(origin: .zero, size: CGSize(width: 0, height: Self.height)))
+        super.init(frame: CGRect(origin: .zero, size: CGSize(width: 0, height: Self.bandHeight)))
         wantsLayer = true
         layer?.cornerRadius = Self.cornerRadius
         layer?.cornerCurve = .continuous
@@ -86,18 +86,18 @@ open class AccountReminderView: NSView {
         bell.font = glyphFont
         bell.setAccessibilityElement(false)
         bell.cell?.setAccessibilityElement(false)
-        sentence.font = font
-        sentence.lineBreakMode = .byTruncatingTail
-        sentence.stringValue = text
-        sentence.setAccessibilityElement(false)
-        sentence.cell?.setAccessibilityElement(false)
+        sentenceLabel.font = font
+        sentenceLabel.lineBreakMode = .byTruncatingTail
+        sentenceLabel.stringValue = text
+        sentenceLabel.setAccessibilityElement(false)
+        sentenceLabel.cell?.setAccessibilityElement(false)
         actionButton.target = self
         actionButton.action = #selector(linkPressed)
         actionButton.identifier = NSUserInterfaceItemIdentifier("notificationsBanner.link")
         dismissButton.target = self
         dismissButton.action = #selector(closePressed)
         dismissButton.identifier = NSUserInterfaceItemIdentifier("notificationsBanner.close")
-        [bell, sentence, actionButton, dismissButton].forEach(addSubview)
+        [bell, sentenceLabel, actionButton, dismissButton].forEach(addSubview)
         identifier = NSUserInterfaceItemIdentifier("notificationsBanner")
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -119,31 +119,31 @@ open class AccountReminderView: NSView {
     override public func layout() {
         super.layout()
         let height = bounds.height
-        let closeX = bounds.width - Self.closeCentre - Self.closeSide / 2
-        dismissButton.frame = CGRect(x: closeX, y: ((height - Self.closeSide) / 2).rounded(), width: Self.closeSide, height: Self.closeSide)
+        let closeX = bounds.width - Self.closeCentre - Self.dismissSide / 2
+        dismissButton.frame = CGRect(x: closeX, y: ((height - Self.dismissSide) / 2).rounded(), width: Self.dismissSide, height: Self.dismissSide)
         let bellSize = bell.fittingSize
         let linkSize = actionButton.intrinsicContentSize
         let groupEnd = closeX - Self.actionClearance
         let fixed = bellSize.width + 2 * Self.gap + linkSize.width
         let room = max(0, groupEnd - Self.leadingInset - fixed)
         let shown = sentenceFitting(width: room)
-        sentence.stringValue = shown
-        sentence.toolTip = shown == text ? nil : text
-        let sentenceSize = sentence.fittingSize
+        sentenceLabel.stringValue = shown
+        sentenceLabel.toolTip = shown == text ? nil : text
+        let sentenceSize = sentenceLabel.fittingSize
         let sentenceWidth = min(ceil(sentenceSize.width), room)
         let total = fixed + sentenceWidth
         var x = min(((bounds.width - total) / 2).rounded(), groupEnd - total)
         bell.frame = CGRect(x: x, y: ((height - bellSize.height) / 2).rounded(), width: bellSize.width, height: bellSize.height)
         x = bell.frame.maxX + Self.gap
-        sentence.frame = CGRect(x: x, y: ((height - sentenceSize.height) / 2).rounded(), width: sentenceWidth, height: sentenceSize.height)
-        x = sentence.frame.maxX + Self.gap
+        sentenceLabel.frame = CGRect(x: x, y: ((height - sentenceSize.height) / 2).rounded(), width: sentenceWidth, height: sentenceSize.height)
+        x = sentenceLabel.frame.maxX + Self.gap
         actionButton.frame = CGRect(x: x, y: ((height - linkSize.height) / 2).rounded(), width: linkSize.width, height: linkSize.height)
     }
 
     /// The full sentence or its longest fitting prefix of whole words followed by an ellipsis.
     private func sentenceFitting(width: CGFloat) -> String {
         let full = text
-        guard let measure = sentence.cell?.copy() as? NSCell else {
+        guard let measure = sentenceLabel.cell?.copy() as? NSCell else {
             return full
         }
         measure.stringValue = full
@@ -185,8 +185,8 @@ open class AccountReminderView: NSView {
     private func paint() {
         let style = look(effectiveAppearance)
         layer?.backgroundColor = style.fill.cgColor
-        sentence.textColor = style.ink
-        linkUnderlined = style.underlineLink
+        sentenceLabel.textColor = style.ink
+        usesUnderlinedAction = style.underlineLink
         needsLayout = true
     }
 
