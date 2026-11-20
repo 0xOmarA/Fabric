@@ -2,6 +2,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricNotify
+import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -50,8 +51,7 @@ struct CallsLaunchRingCapabilityTests {
             let quit = try await Self.agentRinging(in: scenario)
             _ = try await quit.app.listener.addRule(ProxyMatch(method: .get, path: "/voip/turnServer$"), .hold(name: Self.heldTurn, until: .release))
             let media = AnsweringCallMedia()
-            let app = try await scenario.relaunchApp(after: quit.app, leaving: quit.alone, calls: media)
-            try await app.settle("Alice's account shown again") { (try? app.session) != nil }
+            let app = try await Self.relaunchWithFreshSync(quit, in: scenario, media: media)
             try await app.pressInRing(.answer, of: quit.room)
             _ = try await app.settleCall(in: quit.room, "Alice's answer waiting for the TURN credentials") { phase in
                 if case .answering = phase { true } else { false }
@@ -88,8 +88,7 @@ struct CallsLaunchRingCapabilityTests {
             // Arrange
             let quit = try await Self.agentRinging(in: scenario)
             try await scenario.server.timeline.advance(by: .seconds(40))
-            let app = try await scenario.relaunchApp(after: quit.app, leaving: quit.alone, calls: AnsweringCallMedia())
-            try await app.settle("Alice's account shown again") { (try? app.session) != nil }
+            let app = try await Self.relaunchWithFreshSync(quit, in: scenario, media: AnsweringCallMedia())
             let calls = try app.calls
             try await app.settle("Bob's call in the ring mirror") { calls.coordinator.ringPanel(for: quit.room) != nil }
             let ringing = try #require(calls.live[quit.room]?.call)
@@ -213,6 +212,21 @@ struct CallsLaunchRingCapabilityTests {
     /// call: the agent sends it while it owns the store, and a yield it never finishes is escalated after its idle
     /// threshold (10 s), when the app takes the store over and sends it.
     private static let handOverSeconds = 15
+
+    /// Gives the account's sync owner a new event once the reopened session exists. A launch ring waits for a sync
+    /// received after launch, and an otherwise idle fixture leaves that response to the long poll or the lease handoff.
+    private static func relaunchWithFreshSync(_ quit: QuitWithRing, in scenario: CapabilityScenario, media: AnsweringCallMedia) async throws -> CapabilityApp {
+        let app = try await scenario.relaunchApp(after: quit.app, leaving: quit.alone, calls: media)
+        try await app.settle("the reopened account is shown") { (try? app.session) != nil }
+        let readers = try app.session.surface.readers
+        let marker = try await quit.bob.sendText("Sync after launch", to: quit.room)
+        try await app.settle("the post-launch sync committed", untilAsync: {
+            try await readers.read { snapshot throws(StoreFailure) in
+                if case .interned = try snapshot.lookup(marker) { true } else { false }
+            }.value
+        })
+        return app
+    }
 
     /// The `m.call.answer` events tuwunel holds in the room, as Bob reads them.
     private static func answers(in quit: QuitWithRing, from scenario: CapabilityScenario) async throws -> [CapabilityRoomEvent] {
