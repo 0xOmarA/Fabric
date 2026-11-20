@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 
 /// Sidebar and overflow health-row measurements from DESIGN C36.
 nonisolated enum HealthLineMetrics {
