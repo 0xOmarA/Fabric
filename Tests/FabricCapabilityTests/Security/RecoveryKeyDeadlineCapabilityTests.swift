@@ -1,9 +1,11 @@
 import FabricAppRole
 import FabricCore
 import FabricE2EE
+import FabricJSON
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -19,11 +21,9 @@ import Testing
 /// on the app's clock and the operation would read the default back and go on, so once the write reached the server
 /// every account-data request waits too, and the operation ends only when the test lets them through.
 ///
-/// While they wait, each held request times out after 30 seconds and is sent again after the retry's pause, so "just
-/// before" means an answer the app still waits for: the case checks that one held request is still awaited when it
-/// lets them through. The pauses are exact (the test composition fixes every retry's jitter); with a random pause the
-/// release could fall between a timed-out attempt and a resend due after the deadline, and the action then rightly
-/// timed out (the order of 2026-11-17's single failure).
+/// "Just before" needs a response the app still awaits. After the held write times out at 30 seconds, the proxy
+/// rate-limits the first read-back for 75 seconds so the next read is still live one second before the sheet deadline.
+/// A parked sync does not count as a held response.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RecoveryKeyDeadlineCapabilityTests {
@@ -90,27 +90,48 @@ struct RecoveryKeyDeadlineCapabilityTests {
                 try await app.answerPasswordStage(with: alice.password)
             }
             try await RecoveryKeyLaterCapabilityTests.settleWritten(app, since: mark)
+            if arrival == .justBefore {
+                let readBack = ProxyMatch(method: .get, path: "/account_data/m\\.secret_storage\\.default_key$")
+                let limited = ReplacementResponse(
+                    status: 429, body: .json(["errcode": "M_LIMIT_EXCEEDED", "error": "Try again later", "retry_after_ms": 75_000]),
+                    headers: ["Retry-After": "75"])
+                _ = try await app.listener.addRule(readBack, .replace(limited, forward: .never), times: 1)
+            }
             let rest = try await app.listener.addRule(Self.accountData, .hold(name: "default", until: .release))
-            let deadline = made.action.deadline
+            let deadline = try #require(app.time.sleepers.first { $0.label == "form.securityActionDeadline" }?.deadline)
+            let untilDeadline = deadline - app.time.continuous.now.offset
             switch arrival {
             case .justBefore:
-                try await app.server.timeline.advance(by: deadline - .seconds(1))
+                try await app.server.timeline.advance(by: untilDeadline - .seconds(1))
             case .atTheDeadline:
-                try await app.server.timeline.advance(by: deadline)
+                try await app.server.timeline.advance(by: untilDeadline)
             case .longAfter:
-                try await app.server.timeline.advance(by: deadline)
+                try await app.server.timeline.advance(by: untilDeadline)
                 try await app.server.timeline.settle()
                 try await app.server.timeline.advance(by: .seconds(600))
             }
             try await app.server.timeline.settle()
             let whenReleased = actions.state
             let pending = try await app.listener.pending()
-            let awaited = pending.parked - pending.abandoned
+            let awaited = pending.holds.count { $0 == "default" } - pending.abandoned
             try await app.listener.removeRule(rest)
             try await app.listener.removeRule(write)
-            _ = try await app.listener.release(name: "default")
+            let releaseAt = app.time.continuous.now.offset
+            let released = try await app.listener.release(name: "default")
             try await app.settle("the action ended") { if case .finished = actions.state { true } else { false } }
             let ended = actions.state
+            let endedAt = app.time.continuous.now.offset
+            let accountData: [String]
+            if arrival == .justBefore, ended == .finished(made.action, .timedOut) {
+                let requests = try? await app.listener.log(since: mark)
+                accountData = requests?.filter { $0.path.contains("/account_data/") }.suffix(12).map { request in
+                    let kind = request.path.hasSuffix("/m.secret_storage.default_key") ? "default key" : "other account data"
+                    let status = request.status.map(String.init) ?? "no status"
+                    return "\(request.method) \(kind): \(request.progress), \(status), faults \(request.faults)"
+                } ?? ["proxy log unavailable"]
+            } else {
+                accountData = []
+            }
             await app.act { actions.dismiss() }
             let (kept, opens) = try await RecoveryKeyLaterCapabilityTests.keptKeyOpensStorage(app, alice, scenario)
             let row = EncryptionRows.recovery(try app.securityOverview())
@@ -119,11 +140,16 @@ struct RecoveryKeyDeadlineCapabilityTests {
             switch arrival {
             case .justBefore:
                 #expect(awaited >= 1, "no held request was still awaited when the answer was let through: \(pending)")
+                #expect(releaseAt == deadline - .seconds(1))
                 #expect(whenReleased == .running(made.action), "\(whenReleased)")
                 if case .finished(_, .completed(.recoveryKeyCreated(let shown?))) = ended {
                     #expect(kept == shown.revealForRecovery(), "the key kept is the key the strip showed")
                 } else {
-                    Issue.record("\(made) ended \(ended)")
+                    Issue.record("""
+                        \(made) ended \(ended) at \(endedAt). Released \(released) answers at \(releaseAt), \
+                        action deadline \(deadline). At release: \(pending). \
+                        Recent account-data requests: \(accountData)
+                        """)
                 }
             case .atTheDeadline, .longAfter:
                 #expect(whenReleased == .finished(made.action, .timedOut), "\(whenReleased)")
