@@ -90,7 +90,7 @@ struct SelectTests {
         let edit = try #require(model.native.items.first)
         let remove = try #require(model.native.items.last?.submenu?.items.first)
         let action = try #require(edit.action)
-        let invoked = NSApp.sendAction(action, to: edit.target, from: edit)
+        let invoked = NSApplication.shared.sendAction(action, to: edit.target, from: edit)
         model.show([.command(NativeMenuCommand(id: "remove", title: "Remove") { actions.remove() })])
         let newRemove = try #require(model.native.items.first)
 
