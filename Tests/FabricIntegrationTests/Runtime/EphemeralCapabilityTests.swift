@@ -102,8 +102,13 @@ struct EphemeralCapabilityTests {
             let served = try await otherDevice.presence(of: scenario.user.userID)
             let published = try await scenario.proxy.wire(since: mark).filter { $0.method == "PUT" && $0.path.contains("/presence/") }
                 .map { "\($0.index): \(String(decoding: $0.body, as: UTF8.self))" }
-            let exchanges = try await scenario.proxy.log(since: mark).filter { $0.path.hasSuffix("/sync") || $0.path.contains("/presence/") }
-                .map { "\($0.index): \($0.method) \($0.query["set_presence"] ?? ""), \($0.progress), status \($0.status.map(String.init) ?? "none"), start \($0.wallStarted ?? 0), duration \($0.wallSeconds ?? 0)" }
+            let exchanges = try await scenario.proxy.log().filter { $0.path.hasSuffix("/sync") || $0.path.contains("/presence/") }
+                .map { entry in
+                    let phase = entry.index < mark ? "before submit" : "after submit"
+                    let status = entry.status.map(String.init) ?? "none"
+                    let choice = entry.query["set_presence"] ?? ""
+                    return "\(entry.index) \(phase): \(entry.method) \(choice), \(entry.progress), HTTP \(status), start \(entry.wallStarted ?? 0), duration \(entry.wallSeconds ?? 0)"
+                }
 
             // Assert
             #expect(acknowledged == true)
