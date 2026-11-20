@@ -44,15 +44,18 @@ struct StorageFiguresCompositionTests {
         await open.scene.settle(untilAsync: {
             (try? await readers.read { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot) }.value) != nil
         })
-        panes.remeasure(key)
-        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
-        let measured = panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes
+        let logs = await Self.retryErrors {
+            panes.remeasure(key)
+            await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
+        }
+        let afterRetry = panes.storageFigures().first { $0.account.key == key }
+        let measured = afterRetry?.retention?.budgetBytes
         await open.close()
 
         // Assert
         #expect(failed == .unmeasured)
         #expect(readable == StoreBytes.defaultBudget.value)
-        #expect(measured == StoreBytes.defaultBudget.value)
+        #expect(measured == StoreBytes.defaultBudget.value, "storage state \(String(describing: afterRetry?.store)), retry errors \(logs)")
     }
 
     /// Turning "Keep all encrypted history on this Mac" on shows the choice at once and then what the store holds once the
@@ -80,6 +83,19 @@ struct StorageFiguresCompositionTests {
         #expect(stored == .keptAll)
         #expect(shown?.retention?.keepsAll == true)
         #expect(shown?.keepFailed == false)
+    }
+
+    /// The public storage read errors emitted while Try Again runs, when the test build can tap the log.
+    private static func retryErrors(while remeasure: () async -> Void) async -> [String] {
+        #if DEBUG
+            await LogTap.listen { tap in
+                await remeasure()
+                return tap.records.map(\.publicText).filter { $0.contains("the storage report could not be read") }
+            }
+        #else
+            await remeasure()
+            return []
+        #endif
     }
 }
 
