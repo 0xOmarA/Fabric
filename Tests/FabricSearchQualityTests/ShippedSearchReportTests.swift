@@ -21,7 +21,9 @@ struct ShippedSearchReportTests {
         }
         await engine.close()
         let gaps = engine.gaps
-        let results = corpus.queries.map { QueryResult(query: $0, run: run, gap: gaps[$0.text]) }
+        let results = corpus.queries.map {
+            QueryResult(query: $0, run: run, gap: gaps[$0.text], firstTexts: engine.firstTexts(for: $0.text))
+        }
 
         // Assert
         #expect(run.answers.count == corpus.queries.count)
@@ -63,7 +65,7 @@ private struct QueryResult: Encodable {
     let mistakes: [String]
     let truncated: Bool
 
-    init(query: GradedQuery, run: YardstickRun, gap: String?) {
+    init(query: GradedQuery, run: YardstickRun, gap: String?, firstTexts: [MessageID: String]) {
         let answers = run.answers(to: query)
         let returnedIDs = answers.relevant.map(\.message)
         let ids = Set(returnedIDs)
@@ -77,7 +79,7 @@ private struct QueryResult: Encodable {
         excludedBecause = Self.fixtureLimitation(for: query)
         self.gap = gap
         best = bestIDs.sorted().map(\.raw)
-        firstPage = answers.firstPage.map { Answer(hit: $0, in: run.corpus) }
+        firstPage = answers.firstPage.map { Answer(id: $0.message.raw, text: firstTexts[$0.message] ?? "") }
         returned = returnedIDs.map(\.raw)
         expectedFiltered = query.queryClass.isFiltered ? query.relevant.sorted().map(\.raw) : nil
         truncated = answers.truncated
@@ -125,9 +127,4 @@ private struct QueryResult: Encodable {
 private struct Answer: Encodable {
     let id: String
     let text: String
-
-    init(hit: YardstickHit, in corpus: Corpus) {
-        id = hit.message.raw
-        text = corpus.message(hit.message)?.text ?? ""
-    }
 }

@@ -16,7 +16,14 @@ final class ShippedSearch: SearchEngineUnderTest {
     private let cursors = Mutex<[String: MessagePageCursor]>([:])
     private let recordedGaps = Mutex<[String: String]>([:])
 
+    private let recordedFirstTexts = Mutex<[String: [MessageID: String]]>([:])
+
     var gaps: [String: String] { recordedGaps.withLock { $0 } }
+
+    /// The first page's text as the reader returned it.
+    func firstTexts(for query: String) -> [MessageID: String] {
+        recordedFirstTexts.withLock { $0[query] ?? [:] }
+    }
 
     static func make(_ corpus: Corpus) async throws -> ShippedSearch {
         let store = try await CorpusEventStore.make(corpus, includeSearchFile: true)
@@ -88,6 +95,10 @@ final class ShippedSearch: SearchEngineUnderTest {
                 throw ShippedSearchFailure.unexpectedMarks
             }
             return YardstickHit(message: id, marks: spans.map { MarkedRange(start: $0.range.lowerBound, length: $0.range.count) })
+        }
+        if request.after == nil, request.order == .relevant {
+            let texts = Dictionary(zip(hits.map(\.message), answer.hits.map { $0.text.revealForDisplay() }), uniquingKeysWith: { first, _ in first })
+            recordedFirstTexts.withLock { if $0[request.query] == nil { $0[request.query] = texts } }
         }
         let next = answer.next.map { cursor in
             let token = YardstickCursor(token: UUID().uuidString)

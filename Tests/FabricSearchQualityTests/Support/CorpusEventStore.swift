@@ -18,7 +18,8 @@ import Foundation
 /// (`docs/research/search-spec-proposal.md#the-search-engine-contract`) and the new engine measured through the seam on the same questions.
 ///
 /// - A message `.onThisMac` is an `m.room.message` (`m.text`, or `m.image`, `m.video`, `m.audio`, `m.file` with the
-///   attachment's name as `filename`), with its pills as `m.mentions` (and `room` for `@room`) and a thread reply's
+///   attachment's name as `filename`), with real formatted mention links, notification metadata in `m.mentions`,
+///   and a thread reply's
 ///   `m.thread` relation.
 /// - An edited message is its earlier event plus an `m.replace` edit, the effective pointer on the edit.
 /// - A deleted message is its earlier event, redacted.
@@ -100,6 +101,7 @@ struct CorpusEventStore: SearchFileStateWriting {
     private static func plan(_ corpus: Corpus, rooms: [ConversationID: RoomId]) throws -> (writes: [CorpusEventWrite], messages: [EventId: MessageID]) {
         var writes: [CorpusEventWrite] = []
         var messages: [EventId: MessageID] = [:]
+        let mentionLabels = corpus.people.flatMap { ["@" + $0.displayName, "@" + $0.handle] }.sorted { $0.count > $1.count }
         for message in corpus.messages where message.availability != .notDownloaded {
             guard let room = rooms[message.conversation] else { continue }
             let id = try EventId("$\(message.id.raw)")
@@ -117,16 +119,16 @@ struct CorpusEventStore: SearchFileStateWriting {
             switch message.history {
             case .original:
                 writes.append(.event(StoredEvent(id: id, room: room, sender: sender, type: "m.room.message", time: message.time,
-                    content: Self.content(message.text, message: message, mentions: mentions, root: root))))
+                    content: Self.content(message.text, message: message, mentions: mentions, labels: mentionLabels, root: root))))
             case .edited(let previous):
                 let original = StoredEvent(id: id, room: room, sender: sender, type: "m.room.message", time: message.time,
-                    content: Self.content(previous, message: message, mentions: mentions, root: root))
+                    content: Self.content(previous, message: message, mentions: mentions, labels: mentionLabels, root: root))
                 let edit = StoredEvent(id: try EventId("$\(message.id.raw)-edit"), room: room, sender: sender, type: "m.room.message", time: message.time + 60_000,
                     content: Self.edit(of: id, text: message.text))
                 writes.append(.edited(original: original, edit: edit))
             case .deleted(let previous):
                 let original = StoredEvent(id: id, room: room, sender: sender, type: "m.room.message", time: message.time,
-                    content: Self.content(previous, message: message, mentions: mentions, root: root))
+                    content: Self.content(previous, message: message, mentions: mentions, labels: mentionLabels, root: root))
                 writes.append(.redacted(original, by: try EventId("$\(message.id.raw)-redaction")))
             }
         }
@@ -134,7 +136,9 @@ struct CorpusEventStore: SearchFileStateWriting {
     }
 
     /// An `m.room.message`'s content: its body, its attachment's kind and name, its pills, its thread.
-    private static func content(_ text: String, message: Message, mentions: [UserId], root: EventId?) -> JSONValue {
+    private static func content(
+        _ text: String, message: Message, mentions: [UserId], labels: [String], root: EventId?
+    ) -> JSONValue {
         var members: [JSONObject.Member] = []
         if let attachment = message.attachments.first {
             let type: String =
@@ -146,10 +150,15 @@ struct CorpusEventStore: SearchFileStateWriting {
                 }
             members.append(.init(key: "msgtype", value: .string(type)))
             members.append(.init(key: "filename", value: .string(attachment.name)))
+            members.append(.init(key: "url", value: .string("mxc://fabric.example/fixture")))
         } else {
             members.append(.init(key: "msgtype", value: .string("m.text")))
         }
         members.append(.init(key: "body", value: .string(text)))
+        if let html = formattedPills(in: text, mentions: mentions, labels: labels) {
+            members.append(.init(key: "format", value: .string("org.matrix.custom.html")))
+            members.append(.init(key: "formatted_body", value: .string(html)))
+        }
         if !mentions.isEmpty || message.mentionsEveryone {
             var mention: [JSONObject.Member] = [.init(key: "user_ids", value: .array(mentions.map { .string($0.rawValue) }))]
             if message.mentionsEveryone {
@@ -161,6 +170,27 @@ struct CorpusEventStore: SearchFileStateWriting {
             members.append(.init(key: "m.relates_to", value: ["rel_type": "m.thread", "event_id": .string(root.rawValue)]))
         }
         return .object(JSONObject(members: members))
+    }
+
+    /// Renders the fixture's visible @names as real Matrix pills. The visible label can name a look-alike.
+    private static func formattedPills(in text: String, mentions: [UserId], labels: [String]) -> String? {
+        var remainder = text[...]
+        var html = ""
+        for user in mentions {
+            let range = labels.lazy.compactMap { remainder.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }
+            guard let range else { break }
+            html += escapedHTML(remainder[..<range.lowerBound])
+            html += #"<a href="https://matrix.to/#/\#(user.rawValue)">\#(escapedHTML(remainder[range]))</a>"#
+            remainder = remainder[range.upperBound...]
+        }
+        return html.isEmpty ? nil : html + escapedHTML(remainder)
+    }
+
+    /// Escapes the corpus text surrounding each pill.
+    private static func escapedHTML(_ text: Substring) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
 
     /// An edit's content replacing `target`'s text with `text`.
