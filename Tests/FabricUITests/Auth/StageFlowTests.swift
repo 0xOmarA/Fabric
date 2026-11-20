@@ -162,29 +162,39 @@ struct StageFlowTests {
     @Test(arguments: StageFlow.allCases)
     func everyPresenterOfAFlowThatSignalsTellsTheSheetItEnded(flow: StageFlow) throws {
         // Arrange
-        let sources = Self.root.appending(path: "Sources")
-        let walker = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-        let files = walker.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "UIAStageModel.swift" }
-        let name = "\(flow)"
+        let asks = try Self.presenterCounts.get()[flow] ?? [:]
 
         // Act
-        var asks: [String: (asks: Int, ends: Int)] = [:]
-        for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
-            let asked = Self.count("responder(for: .\(name))", in: text) + Self.count("stages(.\(name))", in: text)
-            guard asked > 0 else {
-                continue
-            }
-            let ends = Self.count("ended(.\(name))", in: text) + Self.count("flow: .\(name)", in: text)
-            asks[file.lastPathComponent] = (asked, ends)
-        }
+        let silent = asks.filter { $0.value.ends < $0.value.asks }
 
         // Assert
-        #expect(!asks.isEmpty, "no presenter asks the sheet for \(name)")
+        #expect(!asks.isEmpty, "no presenter asks the sheet for \(flow)")
         if flow.signalsEnd {
-            let silent = asks.filter { $0.value.ends < $0.value.asks }
-            #expect(silent.isEmpty, "\(name) states it signals its end, but these ask without telling the sheet: \(silent)")
+            #expect(silent.isEmpty, "\(flow) states it signals its end, but these ask without telling the sheet: \(silent)")
         }
+    }
+
+    /// The cases scan the same source tree. Keep only the counts so the process can release each file after reading it.
+    private static let presenterCounts = Result { try readPresenterCounts() }
+
+    /// Every presenting file's number of asks and ends, grouped by flow.
+    private static func readPresenterCounts() throws -> [StageFlow: [String: (asks: Int, ends: Int)]] {
+        let sources = root.appending(path: "Sources")
+        let walker = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        let flows = StageFlow.allCases.map { (flow: $0, name: "\($0)") }
+        var found: [StageFlow: [String: (asks: Int, ends: Int)]] = [:]
+        for case let file as URL in walker where file.pathExtension == "swift" && file.lastPathComponent != "UIAStageModel.swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for (flow, name) in flows {
+                let asked = count("responder(for: .\(name))", in: text) + count("stages(.\(name))", in: text)
+                guard asked > 0 else {
+                    continue
+                }
+                let ends = count("ended(.\(name))", in: text) + count("flow: .\(name)", in: text)
+                found[flow, default: [:]][file.lastPathComponent] = (asked, ends)
+            }
+        }
+        return found
     }
 
     /// How many times `needle` occurs in `text`.
