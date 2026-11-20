@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct DatePillTests {
     /// Conversation and open-thread viewport widths.
-    static let widths: [CGFloat] = [901, 360]
+    nonisolated static let widths: [CGFloat] = [901, 360]
 
     /// Asserts the production view's centre, rule, title and chevron spacing independently of its metric values.
     @Test(arguments: ComponentGalleryAppearance.allCases, widths)
