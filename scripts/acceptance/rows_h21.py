@@ -14,6 +14,8 @@ letter:
    first letter replaces the empty-focus layout with the query and its results in one frame;
 3. a row shown on two ticks is shown on every tick between them: no row drops out for a frame and comes back.
 
+The first transition from the blank field is sampled in several recordings. The same room must be visible at the
+start of each recording. One recording can miss a short dropout between two timer ticks.
 A row whose words change with the letter (the query row, "Pl, Search messages, conversations and files") is a new row
 to the judgement, and the old one may go. What it cannot see: anything between two ticks; a tick reads the views as
 they are for the next frame, not the screen.
@@ -95,24 +97,46 @@ def judge_typing(ticks: List[Dict[str, Any]], first_letter: Optional[str] = None
     return problems[:8], summary
 
 
+def type_on_ticks(app: kit.App, text: str) -> List[Dict[str, Any]]:
+    """Records one transition from the blank field, through each prefix of `text` and its final settled panel."""
+    record(app, "start")
+    try:
+        for end in range(1, len(text) + 1):
+            app.set(h.SEARCH_FIELD, text[:end])
+            time.sleep(0.15)
+        time.sleep(1.0 if len(text) > 1 else 0.15)
+    finally:
+        ticks = record(app, "stop")
+    return ticks
+
+
 @row("H21", "Typing in the search field never makes the suggestions panel flicker", unlocked=True)
 def h21(t: Row) -> None:
     app, alice, bob, room, tag, extra = setup(t)
     word = "Planning"
+    room_name = f"{word} {tag}"
     app.wait_for("the toolbar search field", 30, role="AXTextField", label="fabric.toolbar.search")
     app.ax("focus", h.SEARCH_FIELD, check=False)
-    record(app, "start")
-    try:
-        for end in range(1, len(word) + 1):
-            app.set(h.SEARCH_FIELD, word[:end])
-            time.sleep(0.15)
-        time.sleep(1.0)
-    finally:
-        ticks = record(app, "stop")
-    (t.folder / "ticks.jsonl").write_text("\n".join(json.dumps(tick) for tick in ticks))
-    problems, summary = judge_typing(ticks, first_letter=word[0])
-    last = next((panel_rows(tick) for tick in reversed(ticks) if panel_rows(tick)), [])
-    t.note(f"typing “{word}” letter by letter: {summary}; the panel ends with {[label[:40] for label, _ in last]}; "
+    problems: List[str] = []
+    summaries = []
+    with (t.folder / "ticks.jsonl").open("w", encoding="utf-8") as evidence:
+        # A single transition can fit between two ticks. Repeat the blank-to-first-letter transition with the same
+        # room already visible each time. The first recording also checks the rest of the word as it is typed.
+        for attempt in range(1, 9):
+            app.set(h.SEARCH_FIELD, "")
+            t.wait(f"the blank-field panel to show “{room_name}” before recording", lambda: any(
+                kit.named(node, room_name) for node in h.suggestion_rows(app)), 10)
+            ticks = type_on_ticks(app, word if attempt == 1 else word[0])
+            for tick in ticks:
+                evidence.write(json.dumps(dict(tick, attempt=attempt)) + "\n")
+            found, summary = judge_typing(ticks, first_letter=word[0])
+            summaries.append(summary)
+            if ticks and not any(label.translate(kit.NAME_MARKS) == room_name for label, _ in panel_rows(ticks[0])):
+                found.append(f"“{room_name}” was missing on the first tick before typing")
+            if found:
+                problems.extend(found)
+                break
+    t.note(f"{len(summaries)} recording(s) typing “{word}” and its first letter: {summaries}; "
            f"ticks kept in {t.folder / 'ticks.jsonl'}")
     if problems:
         raise Fail(" | ".join(problems))
