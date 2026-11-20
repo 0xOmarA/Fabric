@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import Foundation
 import Testing
 
 /// The passive date pill in each placement, two viewport widths and four appearances.
@@ -36,8 +37,8 @@ struct DatePillTests {
         #expect(pill.chevronFrame.maxX == pill.labelFrame.minX - 7)
         #expect(inline == .divider(rule: CGRect(x: 0, y: 20, width: width, height: 1), pill: pill) && sticky == .sticky(pill))
         let ruleY = dividerBitmap.pixelsHigh / 2
-        let rulePixel = try #require(dividerBitmap.colorAt(x: 2, y: ruleY))
-        let noRulePixel = try #require(stickyBitmap.colorAt(x: 2, y: ruleY))
+        let rulePixel = try Self.pixel(in: dividerBitmap, x: 2, y: ruleY)
+        let noRulePixel = try Self.pixel(in: stickyBitmap, x: 2, y: ruleY)
         #expect(rulePixel != noRulePixel)
         #expect(view.label == "Tuesday" && view.clipsToBounds)
         #expect(!view.isAccessibilityElement() && hit == nil)
@@ -97,6 +98,17 @@ struct DatePillTests {
                 ink: .labelColor, fill: .windowBackgroundColor, edge: .separatorColor,
                 shadow: appearance.increasedContrast ? nil : shadow)
         }
+    }
+
+    /// Reads a four-byte pixel from the gallery's bitmap without colour-space conversion.
+    static func pixel(in bitmap: NSBitmapImageRep, x: Int, y: Int) throws -> Data {
+        let image = try #require(bitmap.cgImage)
+        let data = try #require(image.dataProvider?.data as Data?)
+        try #require(image.bitsPerPixel == 32)
+        let start = y * image.bytesPerRow + x * 4
+        let end = start + 4
+        try #require(end <= data.count)
+        return data[start..<end]
     }
 
     /// Renders the selected presentation using the same view that changes state.
