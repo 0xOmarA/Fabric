@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 
 /// The shipped sidebar row metrics in DESIGN.md §3.4.4, §3.5.5, §3.5.6 and C34.
 nonisolated package enum SidebarRowMetrics {
