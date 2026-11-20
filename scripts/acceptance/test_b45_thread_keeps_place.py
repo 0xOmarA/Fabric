@@ -14,11 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import rows_b45 as b45  # noqa: E402
 
-WORDS = "the message with a thread ab12"
+TAG = "ab12"
+WORDS = f"the message with a thread {TAG}"
 
 
 def tick(number: int, top: float = 0.0, drawn: bool = True) -> dict:
-    rows = [{"label": "bob, a long message", "frame": [260.0, top - 120.0, 700.0, 60.0]}]
+    rows = [{"label": f"bob, a long message before {TAG}", "frame": [260.0, top - 120.0, 700.0, 60.0]}]
     if drawn:
         rows.append({"label": f"bob, {WORDS}, 10:02", "frame": [260.0, top - 40.0, 700.0, 40.0]})
     return {"tick": number, "rows": rows}
@@ -27,14 +28,22 @@ def tick(number: int, top: float = 0.0, drawn: bool = True) -> dict:
 class FrameTests(unittest.TestCase):
     def test_a_message_that_stays_within_a_point_passes(self) -> None:
         ticks = [tick(1, 500.0), tick(2, 500.4), tick(3, 499.6)]
-        self.assertEqual(b45.top_of(ticks[0], WORDS), 500.0)
-        self.assertEqual(b45.judge(ticks, WORDS, 500.0, "opening")[0], [])
+        self.assertEqual(b45.top_of(ticks[0], WORDS, TAG), 500.0)
+        self.assertEqual(b45.judge(ticks, WORDS, TAG, 500.0, "opening")[0], [])
 
     def test_a_message_that_jumps_or_vanishes_fails(self) -> None:
-        problems = b45.judge([tick(1, 500.0), tick(2, 380.0), tick(3, drawn=False)], WORDS, 500.0, "opening")[0]
+        problems = b45.judge([tick(1, 500.0), tick(2, 380.0), tick(3, drawn=False)], WORDS, TAG, 500.0, "opening")[0]
         self.assertEqual(len(problems), 2)
         self.assertIn("not drawn in 1 of 3", problems[0])
         self.assertIn("moved in 1 of 3", problems[1])
+
+    def test_the_cards_root_cannot_stand_in_for_the_conversations_root(self) -> None:
+        frame = tick(1, 500.0)
+        root = frame["rows"][-1]
+        frame["rows"].insert(0, {"label": root["label"], "frame": [960.0, 550.0, 320.0, 40.0]})
+        self.assertEqual(b45.top_of(frame, WORDS, TAG), 500.0)
+        root["shown"] = False
+        self.assertIsNone(b45.top_of(frame, WORDS, TAG))
 
 
 

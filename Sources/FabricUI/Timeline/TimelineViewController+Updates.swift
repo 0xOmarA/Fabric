@@ -286,13 +286,7 @@ extension TimelineViewController {
     /// anchor and the focused row's view are kept as `apply` keeps them; `held`, when on screen, is the row whose top is
     /// kept rather than the first row's.
     func keepingReadingPlace(of model: TimelineModel, holding held: TimelineRowID? = nil, _ change: () -> Void) {
-        let captured = captureAnchor(model: model)
-        let before =
-            if let held, let anchor = captured.anchors.first(where: { $0.row == held }) {
-                AnchorCapture(edge: captured.edge, anchors: [anchor] + captured.anchors.filter { $0.row != held }, focusedView: captured.focusedView)
-            } else {
-                captured
-            }
+        let before = captureAnchor(model: model, holding: held)
         change()
         restore(before)
     }
@@ -325,7 +319,8 @@ extension TimelineViewController {
 
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
-        let before = captureAnchor(model: model)
+        let held = heightsWidth != .width(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
+        let before = captureAnchor(model: model, holding: held)
         for item in displayed {
             heights[item.id] = height(of: item, width: width, key: model.key)
         }
@@ -506,7 +501,7 @@ extension TimelineViewController {
 
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
-    private func captureAnchor(model: TimelineModel) -> AnchorCapture {
+    private func captureAnchor(model: TimelineModel, holding held: TimelineRowID? = nil) -> AnchorCapture {
         if displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
             // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
             // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
@@ -547,6 +542,12 @@ extension TimelineViewController {
         // the message the reader reads away and keep the gap on screen.
         let read = candidates.filter { !$0.isGap }
         let anchors = read.filter { $0.offset >= 0 } + read.filter { $0.offset < 0 } + candidates.filter(\.isGap)
+        if let index = held.flatMap(index(of:)), let anchor = anchors.first(where: { $0.row == displayed[index].id }) {
+            // If messages follow the thread's root, they can grow below it as the pane narrows. Holding the bottom
+            // would then move the root or scroll it out of view. A root at the end can still follow the bottom.
+            let heldEdge: LiveEdgePin = anchor.row == displayed.last?.id || model.movedToLatestForSend ? edge : .unpinned
+            return AnchorCapture(edge: heldEdge, anchors: [anchor] + anchors.filter { $0.row != anchor.row }, focusedView: focusedView)
+        }
         return AnchorCapture(edge: edge, anchors: anchors, focusedView: focusedView)
     }
 

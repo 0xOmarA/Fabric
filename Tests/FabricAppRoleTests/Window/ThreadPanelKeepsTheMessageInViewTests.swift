@@ -225,6 +225,50 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         #expect(opening.frames.isEmpty, "\(opening.frames.count) faults: \(opening.frames.prefix(4))")
     }
 
+    /// At the live edge with the root above newer messages, opening the thread rewraps and grows those messages.
+    /// The root stays in the conversation at its previous height in the window through both width passes.
+    @Test func openingAnEarlierVisibleThreadAtTheLiveEdgeKeepsItsRootInPlace() async throws {
+        // Arrange
+        let open = try await Self.launch(after: 4)
+        let window = open.window
+        let timeline = window.timeline
+        let rootID = TimelineRowID.item(.event(Self.root))
+        let newer = TimelineRowID.item(.event(try EventId("$below0:fabric.test")))
+        let laterIndex = try #require(timeline.displayed.firstIndex { $0.id == newer })
+        timeline.jumpToLatestRows(nil)
+        let rootTop = { () -> CGFloat? in
+            window.window?.contentView?.layoutSubtreeIfNeeded()
+            guard let index = timeline.displayed.firstIndex(where: { $0.id == rootID }),
+                timeline.table.rect(ofRow: index).intersects(timeline.scrollView.contentView.documentVisibleRect),
+                let row = timeline.table.rowView(atRow: index, makeIfNecessary: false)
+            else {
+                return nil
+            }
+            return row.convert(row.bounds, to: nil).maxY
+        }
+        let before = try #require(rootTop())
+        let height = timeline.table.rect(ofRow: laterIndex).height
+        let clip = timeline.scrollView.contentView.documentVisibleRect
+        #expect(clip.maxY >= timeline.table.rowsHeight - 2)
+        let key = TimelineKey(account: open.account.key, room: Self.room, thread: .main)
+
+        // Act
+        window.openThread(Self.root, in: key)
+        var tops = [rootTop()]
+        let end = await open.scene.settleEnding {
+            tops.append(rootTop())
+            return false
+        }
+        let grew = timeline.table.rect(ofRow: laterIndex).height > height
+        let showsThread = window.split.isRightCardShown
+        await open.close()
+
+        // Assert
+        #expect(end == .resting)
+        #expect(showsThread && grew, "the thread opened and the messages below the root rewrapped")
+        #expect(tops.allSatisfy { top in top.map { abs($0 - before) <= 1 } ?? false }, "the root began at \(before) and read \(tops)")
+    }
+
     /// Closing the thread keeps its message's top where it was while the thread was open, at every frame.
     @Test(arguments: Place.allCases)
     func closingTheThreadKeepsTheMessageWhereItWas(_ place: Place) async throws {

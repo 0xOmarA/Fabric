@@ -13,6 +13,7 @@ Nothing is clicked; nothing comes to the front.
 
 from __future__ import annotations
 
+import json
 import secrets
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -29,18 +30,21 @@ LONG = ("a long message that runs over several lines and rewraps when the conver
         "paragraphs do when the thread panel takes its width; ")
 
 
-def top_of(tick: Dict[str, Any], words: str) -> Optional[float]:
-    """The top of the row whose label holds `words` in one recorded frame (window coordinates, y up), None if undrawn."""
-    row_state = next((r for r in tick.get("rows", []) if words in str(r.get("label") or "")), None)
-    if row_state is None:
-        return None
-    x, y, width, height = row_state.get("frame") or [0, 0, 0, 0]
-    return y + height
+def top_of(tick: Dict[str, Any], words: str, tag: str) -> Optional[float]:
+    """The root's top in the conversation column, or None if clipped or absent. The card repeats the root's text."""
+    rows = tick.get("rows", [])
+    columns = {(r.get("window"), r["frame"][0]) for r in rows if r.get("frame")
+               and any(f"{side} {tag}" in str(r.get("label") or "") for side in ("before", "after"))}
+    for entry in rows:
+        frame = entry.get("frame")
+        if frame and (entry.get("window"), frame[0]) in columns and entry.get("shown", True) and words in str(entry.get("label") or ""):
+            return frame[1] + frame[3]
+    return None
 
 
-def judge(ticks: List[Dict[str, Any]], words: str, before: float, what: str) -> Tuple[List[str], str]:
+def judge(ticks: List[Dict[str, Any]], words: str, tag: str, before: float, what: str) -> Tuple[List[str], str]:
     """Over `ticks`: the message is drawn in every frame and its top never moves from `before` by more than ONE_POINT."""
-    tops = [(tick.get("tick"), top_of(tick, words)) for tick in ticks]
+    tops = [(tick.get("tick"), top_of(tick, words, tag)) for tick in ticks]
     missing = [n for n, top in tops if top is None]
     moved = [(n, round(top - before, 1)) for n, top in tops if top is not None and abs(top - before) > ONE_POINT]
     problems: List[str] = []
@@ -116,10 +120,13 @@ def b45(t: Row) -> None:
         frames_for(t, 1.5)
     finally:
         opening = b30.record(app, "stop")
-    before = next((top_of(tick, words) for tick in opening if top_of(tick, words) is not None), None)
+    before = top_of(opening[0], words, tag) if opening else None
     if before is None:
-        raise Fail("the thread's message was not drawn in any frame of the recording")
-    found, account = judge(opening, words, before, f"opening the thread ({way})")
+        (t.folder / "opening-ticks.json").write_text(json.dumps(opening))
+        raise Fail("the thread's message was not drawn in the conversation at the start of the recording")
+    found, account = judge(opening, words, tag, before, f"opening the thread ({way})")
+    if found:
+        (t.folder / "opening-ticks.json").write_text(json.dumps(opening))
     t.note(account)
     problems += found
 
@@ -133,7 +140,9 @@ def b45(t: Row) -> None:
         frames_for(t, 1.5)
     finally:
         closing = b30.record(app, "stop")
-    found, account = judge(closing, words, before, "closing the thread")
+    found, account = judge(closing, words, tag, before, "closing the thread")
+    if found:
+        (t.folder / "closing-ticks.json").write_text(json.dumps(closing))
     t.note(account)
     problems += found
     if problems:
