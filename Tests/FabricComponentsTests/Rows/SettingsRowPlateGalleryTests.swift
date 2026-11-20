@@ -59,6 +59,12 @@ struct SettingsRowPlateGalleryTests {
         }
         let picked = SettingsRowPlate.State.pick(chosen: true, active: false, hovered: true, focused: true)
         let command = SettingsRowPlate.State.pick(chosen: false, hovered: true, focused: true, command: true)
+        let plate = variant.frame(in: CGRect(origin: .zero, size: size))
+        let focusX = Int(plate.minX + SettingsRowPlate.Variant.selectedOutline)
+        let focus = try #require(renders.last)
+        view.show(variant: .navigation, state: command, palette: palette)
+        let commandBitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+        let commandImage = try #require(commandBitmap.cgImage)
 
         // Assert
         for (specimen, image) in zip(states, renders) {
@@ -66,6 +72,9 @@ struct SettingsRowPlateGalleryTests {
         }
         #expect(picked == .selected(active: false, keyboard: false))
         #expect(command == .command(hovered: true))
+        #expect(try Self.red(focus, x: focusX, y: 14) == 170)
+        #expect(try Self.red(commandImage, x: 17, y: 14) == 200)
+        #expect(try Self.red(commandImage, x: 120, y: 14) == 30)
         #expect(view.hitTest(NSPoint(x: 120, y: 14)) == nil)
     }
 
