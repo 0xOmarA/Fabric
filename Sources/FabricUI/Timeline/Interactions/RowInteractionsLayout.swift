@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricPresentation
 internal import FabricCore
 internal import FabricStrings
@@ -12,20 +13,14 @@ package import FabricSync
 /// pointer enters it and the pill appears.
 ///
 /// ```swift
-/// let extra = RowInteractionsLayout.footerHeight(of: header, textWidth: 640)
-/// let pills = RowInteractionsLayout.pillFrames(of: header.reactions, textWidth: 640)
+/// let reactions = RowInteractionsLayout.reactions(header.reactions, textWidth: 640)
+/// let extra = RowInteractionsLayout.footerHeight(of: header, reactions: reactions)
 /// ```
 nonisolated package enum RowInteractionsLayout {
-    /// A pill's height.
-    package static let pillHeight = MetricToken.reactionPill.numbers[0]
-    /// The Add Reaction pill's width.
-    package static let addPillWidth = MetricToken.reactionPill.numbers[2]
-    /// Between pills, across a line and between wrapped lines.
-    package static let pillGap = FabricMetric[.reactionGap]
-    /// Inside a pill, each side.
-    package static let pillPadding = FabricMetric[.reactionPadding]
-    /// From the emoji to the count inside a pill.
-    package static let pillInnerGap: CGFloat = 4
+    /// The emoji font at the current transcript scale.
+    private static var reactionEmojiFont: NSFont { FabricFont.font(.reactionEmoji) }
+    /// The count font at the current transcript scale.
+    private static var reactionCountFont: NSFont { FabricFont.font(.reactionCountLabel) }
     /// Above the reaction line.
     package static let reactionsAbove = FabricMetric[.reactionsAbove]
     /// Above the replies bar.
@@ -39,12 +34,9 @@ nonisolated package enum RowInteractionsLayout {
     /// The space under the quote, before the body.
     package static let quoteBelow: CGFloat = 4
 
-    /// The height the lines under the body take: the reaction line (with its wraps) and the replies bar.
-    package static func footerHeight(of header: EventHeader, textWidth: CGFloat) -> CGFloat {
-        var height: CGFloat = 0
-        if !header.reactions.isEmpty {
-            height += reactionsAbove + reactionsHeight(of: header.reactions, textWidth: textWidth)
-        }
+    /// The height the lines under the body take: the measured reactions and the replies bar.
+    package static func footerHeight(of header: EventHeader, reactions: ReactionLayout?) -> CGFloat {
+        var height = reactions.map { reactionsAbove + $0.height } ?? 0
         if case .root = header.thread {
             height += repliesAbove + repliesHeight
         }
@@ -60,35 +52,16 @@ nonisolated package enum RowInteractionsLayout {
         }
     }
 
-    /// The reaction line's height for `reactions` in a column `textWidth` wide.
-    package static func reactionsHeight(of reactions: [ReactionItem], textWidth: CGFloat) -> CGFloat {
-        let frames = pillFrames(of: reactions, textWidth: textWidth)
-        return (frames.map(\.maxY).max() ?? 0)
-    }
-
-    /// Each pill's frame from the line's top-leading corner, in the order the pills show, and last the Add Reaction
-    /// pill's slot: a pill that does not fit after the one before it starts the next line.
-    package static func pillFrames(of reactions: [ReactionItem], textWidth: CGFloat) -> [CGRect] {
-        let widths = reactions.map(pillWidth) + [addPillWidth]
-        var frames: [CGRect] = []
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        for width in widths {
-            if x > 0, x + width > textWidth {
-                x = 0
-                y += pillHeight + pillGap
-            }
-            frames.append(CGRect(x: x, y: y, width: width, height: pillHeight))
-            x += width + pillGap
+    /// The arranged C49 capsules at the text column's width. An empty reaction list has no strip.
+    package static func reactions(_ reactions: [ReactionItem], textWidth: CGFloat) -> ReactionLayout? {
+        guard !reactions.isEmpty else {
+            return nil
         }
-        return frames
-    }
-
-    /// A pill's width: the padding, the emoji, the inner gap and the count.
-    package static func pillWidth(_ reaction: ReactionItem) -> CGFloat {
-        let emoji = (reaction.key as NSString).size(withAttributes: [.font: FabricFont.font(.reactionEmoji)]).width
-        let count = (countText(reaction.count) as NSString).size(withAttributes: [.font: FabricFont.font(.reactionCountLabel)]).width
-        return ceil(pillPadding * 2 + emoji + pillInnerGap + count)
+        let metrics = ReactionLayoutMetrics(
+            height: MetricToken.reactionPill.numbers[0], addWidth: MetricToken.reactionPill.numbers[2],
+            gap: FabricMetric[.reactionGap], padding: FabricMetric[.reactionPadding])
+        let labels = reactions.map { ReactionLabel(emoji: $0.key, count: countText($0.count)) }
+        return ReactionLayout(labels: labels, width: textWidth, metrics: metrics, emojiFont: reactionEmojiFont, countFont: reactionCountFont)
     }
 
     /// A pill's count as shown.

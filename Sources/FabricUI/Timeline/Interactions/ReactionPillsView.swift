@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricPresentation
 internal import FabricStrings
 package import Foundation
@@ -106,7 +107,6 @@ package final class ReactionPillsView: NSView {
                 addSubview(pill, positioned: .below, relativeTo: addPill)
                 return pill
             }
-            needsLayout = true
         }
         addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
         addPill.isEnabled = gating.adding == .allowed
@@ -130,17 +130,15 @@ package final class ReactionPillsView: NSView {
         addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
     }
 
-    /// Frames the pills from `RowInteractionsLayout`, from the leading edge: the first pill at the right in a
-    /// right-to-left language.
-    override package func layout() {
-        super.layout()
-        let mirror = LayoutMirror(self)
-        let frames = RowInteractionsLayout.pillFrames(of: reactions, textWidth: bounds.width).map { mirror($0) }
-        for (pill, frame) in zip(pills, frames) {
-            pill.frame = frame
+    /// Places the controls from the layout used to reserve their row's height.
+    func place(_ layout: ReactionLayout) {
+        let direction = userInterfaceLayoutDirection
+        for (pill, measured) in zip(pills, layout.pills) {
+            pill.frame = layout.frame(measured.frame, direction: direction)
+            pill.showGeometry(measured)
         }
-        if let last = frames.last {
-            addPill.frame = last
+        if let slot = layout.addSlot {
+            addPill.frame = layout.frame(slot, direction: direction)
         }
     }
 
@@ -160,13 +158,13 @@ package final class ReactionPillsView: NSView {
 /// `ownReactionEdge` round the account's own, and asks for Slack's dark hover card with the emoji and who reacted
 /// (`HoverCard`). AppKit's own tooltip is not set: the card says the same words (`toolTip` answers them), so two never
 /// show. A hover never sends, marks or opens anything.
-final class ReactionPill: NSControl, PointerFollowing {
+final class ReactionPill: ReactionPillControl, PointerFollowing {
     /// The reaction.
     let reaction: ReactionItem
     /// What the hover card says over it.
     let card: HoverCardContent
-    /// Whether the pointer is on it now.
-    private(set) var isHovered = false
+    /// Whether the transcript pointer reaches this pill.
+    var isHovered: Bool { hovered }
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
     /// Opens the list of everyone who reacted, from the pill's Accessibility action.
@@ -179,16 +177,19 @@ final class ReactionPill: NSControl, PointerFollowing {
     init(reaction: ReactionItem, gating: ReactionGating, locale: Locale) {
         self.reaction = reaction
         card = HoverCardContent.of(reaction, gating: gating, locale: locale)
-        super.init(frame: .zero)
         let isButton = gating.pillIsButton(reaction)
-        isEnabled = isButton
-        wantsLayer = true
-        setAccessibilityElement(true)
-        setAccessibilityRole(isButton ? .button : .staticText)
-        // "Party Popper, 3, selected" (C49): VoiceOver adds "selected" for the account's own pill.
-        setVoiceOverLabel(L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)))
-        setAccessibilitySelected(reaction.own != .none)
-        setAccessibilityHelp(reaction.own != .none && isButton ? L10n.a11yRemovesYourReaction() : card.words)
+        let own = reaction.own != .none
+        let pending: Bool = if case .sending = reaction.own { true } else { false }
+        super.init(
+            label: L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)),
+            help: own && isButton ? L10n.a11yRemovesYourReaction() : card.words,
+            selected: own, pending: pending, actionable: isButton
+        ) { hovered in
+            let edge: ColourRole = own ? .ownReactionEdge : (hovered ? .reactionHoverEdge : .reactionEdge)
+            return ReactionPillPalette(
+                fill: FabricColor.color(own ? .ownReactionFill : .reactionFill), edge: FabricColor.color(edge),
+                count: FabricColor.color(own ? .reactionCountOwn : .reactionCountOther))
+        }
     }
 
     /// View Reactions, the pill's action for VoiceOver and every assistive application: the list of everyone who reacted,
@@ -219,11 +220,6 @@ final class ReactionPill: NSControl, PointerFollowing {
         set {}
     }
 
-    /// Drawn from the top.
-    override var isFlipped: Bool {
-        true
-    }
-
     /// The pointer is at `point` (window coordinates), or off the pill: the look and the card follow, lit only where the
     /// point lies on the pill and the window's hit test reaches it.
     func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
@@ -236,9 +232,8 @@ final class ReactionPill: NSControl, PointerFollowing {
         guard lit != isHovered else {
             return
         }
-        isHovered = lit
+        hovered = lit
         HoverWork.lookChanges += 1
-        needsDisplay = true
         if lit {
             ListPointerLight.didLight(self)
             hoverCard(card, self)
@@ -281,58 +276,10 @@ final class ReactionPill: NSControl, PointerFollowing {
         ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
     }
 
-    /// The capsule, the emoji and the count; the hover look's edge while the pointer is on it.
-    override func draw(_ dirtyRect: NSRect) {
-        let own = reaction.own != .none
-        let pending: Bool =
-            if case .sending = reaction.own { true } else { false }
-        let context = NSGraphicsContext.current?.cgContext
-        context?.saveGState()
-        defer { context?.restoreGState() }
-        context?.setAlpha(pending ? 0.6 : 1)
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2 - 0.5, yRadius: bounds.height / 2 - 0.5)
-        FabricColor.color(own ? .ownReactionFill : .reactionFill).setFill()
-        shape.fill()
-        // `reactionEdge` is "none" in light and dark (Slack's pills have no edge), which resolves to clear; hovered, an
-        // others' pill shows Slack's grey edge and the own pill a wider blue one.
-        let edge: ColourRole = own ? .ownReactionEdge : (isHovered ? .reactionHoverEdge : .reactionEdge)
-        FabricColor.color(edge).setStroke()
-        shape.lineWidth = own && isHovered ? 1.5 : 1
-        shape.stroke()
-        let emojiFont = FabricFont.font(.reactionEmoji)
-        let countFont = FabricFont.font(.reactionCountLabel)
-        let emoji = NSAttributedString(string: reaction.key, attributes: [.font: emojiFont])
-        let countColour = FabricColor.color(own ? .reactionCountOwn : .reactionCountOther)
-        let count = NSAttributedString(string: RowInteractionsLayout.countText(reaction.count), attributes: [.font: countFont, .foregroundColor: countColour])
-        let emojiSize = emoji.size()
-        let countSize = count.size()
-        var x = RowInteractionsLayout.pillPadding
-        emoji.draw(at: CGPoint(x: x, y: (bounds.height - emojiSize.height) / 2))
-        x += emojiSize.width + RowInteractionsLayout.pillInnerGap
-        count.draw(at: CGPoint(x: x, y: (bounds.height - countSize.height) / 2))
-    }
-
-    /// A click toggles the reaction when the pill is a button; the card goes with the click.
+    /// The window's hover card leaves when the person presses the pill.
     override func mouseDown(with event: NSEvent) {
         hoverCard(nil, self)
-        guard isEnabled else {
-            return
-        }
-        sendAction(action, to: target)
-    }
-
-    /// VoiceOver's press.
-    override func accessibilityPerformPress() -> Bool {
-        guard isEnabled else {
-            return false
-        }
-        return sendAction(action, to: target)
-    }
-
-    /// Redraws in the new appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
+        super.mouseDown(with: event)
     }
 
     /// The pill's words (C49): who reacted with the reaction and, on the account's own pill, a second line: how to take
@@ -459,9 +406,7 @@ final class AddReactionPill: KeyStopButton, PointerFollowing {
 
     /// The capsule behind the symbol, darker while the pointer is on it.
     override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2 - 0.5, yRadius: bounds.height / 2 - 0.5)
-        FabricColor.color(isHovered ? .addReactionHoverFill : .reactionFill).setFill()
-        shape.fill()
+        ReactionPillFace.drawAddBackground(in: bounds, fill: FabricColor.color(isHovered ? .addReactionHoverFill : .reactionFill))
         contentTintColor = FabricColor.color(.bodyText)
         super.draw(dirtyRect)
     }

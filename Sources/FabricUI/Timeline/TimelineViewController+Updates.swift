@@ -33,7 +33,7 @@ extension TimelineViewController {
         }
         let before = captureAnchor(model: model)
         for index in mentioning {
-            heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+            rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
         }
         table.noteHeightOfRows(withIndexesChanged: mentioning)
         reconfigure(rows: mentioning)
@@ -72,15 +72,15 @@ extension TimelineViewController {
         // Until the model shows rows of its window (a thread card shows its root alone while they are read), the view
         // follows its last row as a new window's does.
         shownHoldsNewest = model.holdsNewestRows || model.rows.isEmpty
-        var nextHeights: [TimelineRowID: CGFloat] = [:]
-        nextHeights.reserveCapacity(target.count)
+        var nextMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
+        nextMeasurements.reserveCapacity(target.count)
         for item in target {
             if environment.textLayout.textRow(for: item, width: width) != nil,
                 environment.textLayout.textHeight(of: item, in: model.key, width: width) == nil
             {
                 statistics.unmeasuredInserts += 1
             }
-            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro, historyKeys: context.historyKeys)
+            nextMeasurements[item.id] = measure(of: item, width: width, key: model.key, intro: context.intro, historyKeys: context.historyKeys)
         }
         let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
@@ -89,12 +89,12 @@ extension TimelineViewController {
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let wasEmpty = displayed.isEmpty
         let restyled = isRestyled
+        rowMeasurements = nextMeasurements
         displayed = target
         if let shown = menuCardItem, !target.contains(where: { $0.id == shown }) {
             // The message the open menu belongs to left the transcript (removed, or the window moved past it).
             closeMenuCard()
         }
-        heights = nextHeights
         heightsWidth = .width(width)
         laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
@@ -220,7 +220,7 @@ extension TimelineViewController {
             let before = captureAnchor(model: model)
             let rows = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
             for index in rows {
-                heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+                rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
             }
             reconfigure(rows: rows)
             table.noteHeightOfRows(withIndexesChanged: rows)
@@ -299,7 +299,7 @@ extension TimelineViewController {
         }
         let before = captureAnchor(model: model)
         for index in rows {
-            heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+            rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
         }
         table.noteHeightOfRows(withIndexesChanged: rows)
         reconfigure(rows: rows)
@@ -322,7 +322,7 @@ extension TimelineViewController {
         let held = heightsWidth != .width(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
         let before = captureAnchor(model: model, holding: held)
         for item in displayed {
-            heights[item.id] = height(of: item, width: width, key: model.key)
+            rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
         }
         heightsWidth = .width(width)
         laidOutAt = [:]
@@ -412,14 +412,14 @@ extension TimelineViewController {
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
                 // A picture or a video without text follows the column too (its tile is fitted to it), so its recorded
                 // height follows the width as the tile it draws does.
-                if Self.followsWidthWithoutText(item) {
-                    heights[item.id] = height(of: item, width: width, key: model.key)
+                if Self.followsWidthWithoutText(item) || rowMeasurements[item.id]?.reactions != nil {
+                    rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
                     changed.insert(index)
                 }
                 continue
             }
             let text = environment.textLayout.prepareNow(row, in: model.key)
-            heights[item.id] = TimelineRowMetrics.height(
+            rowMeasurements[item.id] = TimelineRowMetrics.measure(
                 of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
                 previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
             changed.insert(index)

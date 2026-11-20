@@ -648,7 +648,7 @@ nonisolated package enum TimelineRowLines {
         _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat,
         into drawing: inout RowDrawing
     ) {
-        let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
+        let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, reactions: nil)
         let size = TimelineRowMetrics.echoMediaSize(of: media, textWidth: textWidth)
         let frame = NSRect(x: TimelineRowMetrics.textLeading, y: bottom - size.height, width: size.width, height: size.height)
         let radius: CGFloat = 8

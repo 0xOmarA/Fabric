@@ -714,6 +714,15 @@ package final class TimelineRowView: NSTableRowView {
         needsDisplay = true
     }
 
+    /// A standalone card measured this row at its current column width.
+    package func setMeasurement(_ measurement: TimelineRowMeasurement) {
+        guard configuration != nil, configuration?.measurement != measurement else {
+            return
+        }
+        configuration?.measurement = measurement
+        needsLayout = true
+    }
+
     /// Shows the configuration's link preview cards, a view per card, hiding the views it no longer needs.
     private func configurePreviews(_ configuration: TimelineRowConfiguration) {
         let cards = TimelineRowMetrics.kind(of: configuration.item) == .message ? configuration.previews : []
@@ -826,7 +835,10 @@ package final class TimelineRowView: NSTableRowView {
         mirrored.begin(parts)
         defer { mirrored.end(parts, LayoutMirror(self)) }
         let width = bounds.width
-        let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
+        let measurement = configuration.measurement
+        let textWidth = measurement?.textWidth ?? configuration.columnWidth
+            ?? configuration.prepared.map { CGFloat($0.size.width) }
+            ?? TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
         if TimelineRowMetrics.kind(of: item) == .readMarker {
             // The New line's row is its rule's one point; the label overhangs it above and below, in the row's coordinates.
@@ -926,12 +938,16 @@ package final class TimelineRowView: NSTableRowView {
         layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
+        let reactions =
+            if let measurement { measurement.reactions }
+            else { TimelineRowMetrics.reactionLayout(of: item, textWidth: textWidth) }
+        let blocks = measurement?.blocksHeight ?? TimelineRowMetrics.blocksHeight(of: item, reactions: reactions)
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
-            ? TimelineRowMetrics.compactBodyBottom(of: item) : bounds.height - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
+            ? TimelineRowMetrics.compactBodyBottom(of: item) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
         layoutInteractions(
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
-            configuration: configuration)
+            reactions: reactions)
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
         applyThreadBar()
@@ -1796,6 +1812,8 @@ package struct TimelineRowConfiguration {
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
     /// can differ from the measured one by a scroller's).
     package let columnWidth: CGFloat?
+    /// The geometry already supplied to the host's table.
+    package internal(set) var measurement: TimelineRowMeasurement?
     /// What a picture row's tile shows when no picture is given: the preview, Load, or why not; nil for the placeholder.
     package let tile: MediaTileShown?
     /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
@@ -1810,10 +1828,11 @@ package struct TimelineRowConfiguration {
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
-        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil
+        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil, measurement: TimelineRowMeasurement? = nil
     ) {
         self.previewScale = previewScale
         self.columnWidth = columnWidth
+        self.measurement = measurement
         self.tile = tile
         self.item = item
         self.prepared = prepared
@@ -1837,6 +1856,7 @@ package struct TimelineRowConfiguration {
         previews = base.previews
         previewScale = base.previewScale
         columnWidth = base.columnWidth
+        measurement = base.measurement
         self.tile = tile
     }
 

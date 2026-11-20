@@ -4,6 +4,7 @@ internal import FabricProtocol
 internal import FabricStore
 internal import FabricSync
 package import AppKit
+package import FabricComponents
 
 /// The geometry of transcript rows (DESIGN C40, C45, C46, 3.12; ES 1.8.5): every row's height follows from its kind,
 /// its place in its sender's run and, for text rows, the measured text height, so the table's `heightOfRow` is
@@ -177,41 +178,59 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
+    /// Measures the row and its reaction strip at the column width used by the text.
+    package static func measure(
+        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
+        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil
+    ) -> TimelineRowMeasurement {
+        let reactions = reactionLayout(of: item, textWidth: textWidth)
+        let interactions = interactionsHeight(of: item, reactions: reactions)
+        let blocks = interactions + (failed(item) ? failureAbove + failureHeight : 0)
+        let measured = heightOfRow(
+            of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
+            blocks: blocks, interactions: interactions)
+        return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
+    }
 
-    /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
-    /// (the reaction pills wrap at it); a message's link preview cards add `previews` under its text, and the newest
-    /// unreadable message from before this Mac the line under it (`historyKeys`), as many body lines as its words and fix
-    /// wrap to in the column.
+    /// The height alone for callers that do not install a row view.
     package static func height(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
         previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil
     ) -> CGFloat {
+        measure(of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys).height
+    }
+
+    /// The body and the measured footer together give the row's total height.
+    private static func heightOfRow(
+        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState, locale: Locale, previews: CGFloat,
+        historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat
+    ) -> CGFloat {
         switch kind(of: item) {
         case .message:
-            return eventHeight(of: item, body: CGFloat(textHeight) + previews, textWidth: textWidth)
+            return eventHeight(of: item, body: CGFloat(textHeight) + previews, blocks: blocks)
         case .echo:
             if case .outgoing(let echo) = item.content, case .notice(let title, let text) = SendingState(echo) {
-                return eventHeight(of: item, body: TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth), textWidth: textWidth)
+                return eventHeight(of: item, body: TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth), blocks: blocks)
             }
             guard case .outgoing(let echo) = item.content, let media = echo.media else {
-                return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
+                return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks)
             }
             let text: CGFloat = media == .file ? 0 : CGFloat(textHeight)
-            return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, textWidth: textWidth)
+            return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, blocks: blocks)
         case .notice:
             let history = historyKeys.map { historyKeysAbove + CGFloat(TimelineRowLines.historyKeysLayout($0, width: textWidth).lineCount) * noticeHeight } ?? 0
-            return eventHeight(of: item, body: noticeHeight + history, textWidth: textWidth)
+            return eventHeight(of: item, body: noticeHeight + history, blocks: blocks)
         case .roomChange:
-            return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
+            return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks)
         case .media(let box):
-            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, textWidth: textWidth)
+            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, blocks: blocks)
         case .file:
-            return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
+            return eventHeight(of: item, body: mediaAbove + fileCardHeight, blocks: blocks)
         case .poll:
             guard case .poll(let poll) = item.content else {
-                return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+                return eventHeight(of: item, body: noticeHeight, blocks: blocks)
             }
-            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), textWidth: textWidth)
+            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), blocks: blocks)
         case .compact:
             if case .call(let call) = item.content, isCallStart(call) {
                 // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
@@ -220,9 +239,9 @@ nonisolated package enum TimelineRowMetrics {
             guard case .redacted = item.content else {
                 // A sentence longer than the column wraps onto further 20 pt lines (`TimelineRowLines.systemRow`).
                 let extra = CGFloat(TimelineRowLines.systemLineCount(of: item, textWidth: textWidth) - 1) * TimelineRowLines.compactLine
-                return compactHeight + extra + (drawsInteractions(item) ? compactInteractions(of: item, textWidth: textWidth) : 0)
+                return compactHeight + extra + interactions
             }
-            return max(compactBodyBottom(of: item) + compactInteractions(of: item, textWidth: textWidth) + runBottom, avatarTop + avatarSide + runBottom)
+            return max(compactBodyBottom(of: item) + interactions + runBottom, avatarTop + avatarSide + runBottom)
         case .intro: return TimelineRowLines.introHeight(of: intro, textWidth: textWidth, locale: locale)
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
@@ -232,8 +251,7 @@ nonisolated package enum TimelineRowMetrics {
 
     /// The height of a message row whose body is `body` tall: the top of its content, the body, the blocks under it
     /// and the bottom space; a run's first row is at least as tall as its avatar.
-    private static func eventHeight(of item: TimelineItem, body: CGFloat, textWidth: CGFloat) -> CGFloat {
-        let blocks = blocksHeight(of: item, textWidth: textWidth)
+    private static func eventHeight(of item: TimelineItem, body: CGFloat, blocks: CGFloat) -> CGFloat {
         let height = contentTop(of: item) + body + blocks + runBottom
         switch item.placement.run {
         case .first: return max(height, avatarTop + avatarSide + runBottom)
@@ -259,18 +277,25 @@ nonisolated package enum TimelineRowMetrics {
         return SendingState(echo).isFailure
     }
 
-    /// The height of the blocks under a message's body in a text column of `textWidth`: the replies bar, the reactions
-    /// on as many lines as they wrap to, and a failed message's line.
-    package static func blocksHeight(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
-        let header = TimelineRowHeader.header(of: item.content)
-        var height: CGFloat = 0
-        if drawsInteractions(item), let header {
-            height += RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
+    /// The reaction strip for this item, when the row draws one.
+    static func reactionLayout(of item: TimelineItem, textWidth: CGFloat) -> ReactionLayout? {
+        guard drawsInteractions(item), let header = TimelineRowHeader.header(of: item.content) else {
+            return nil
         }
-        if failed(item) {
-            height += failureAbove + failureHeight
+        return RowInteractionsLayout.reactions(header.reactions, textWidth: textWidth)
+    }
+
+    /// The items under the body using the already measured reaction strip.
+    static func interactionsHeight(of item: TimelineItem, reactions: ReactionLayout?) -> CGFloat {
+        guard drawsInteractions(item), let header = TimelineRowHeader.header(of: item.content) else {
+            return 0
         }
-        return height
+        return RowInteractionsLayout.footerHeight(of: header, reactions: reactions)
+    }
+
+    /// The height of the blocks under a message's body, including its failure state.
+    static func blocksHeight(of item: TimelineItem, reactions: ReactionLayout?) -> CGFloat {
+        interactionsHeight(of: item, reactions: reactions) + (failed(item) ? failureAbove + failureHeight : 0)
     }
 
     /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt
@@ -282,14 +307,25 @@ nonisolated package enum TimelineRowMetrics {
         }
         return compactHeight
     }
+}
 
-    /// The height of a one-line row's reaction line and replies bar (a removed message that roots a thread keeps its
-    /// bar); a one-line row shows no quote.
-    private static func compactInteractions(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
-        guard let header = TimelineRowHeader.header(of: item.content) else {
-            return 0
-        }
-        return RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
+/// The height and footer the table and its row view use for the same layout pass.
+nonisolated package struct TimelineRowMeasurement: Equatable {
+    /// The height of the row. An editor cover can replace it while editing.
+    package var height: CGFloat
+    /// The width the table gave the text column.
+    package let textWidth: CGFloat
+    /// The height of the reactions, replies bar, and failure line together.
+    let blocksHeight: CGFloat
+    /// The reaction capsules and labels, ready to place and paint.
+    let reactions: ReactionLayout?
+
+    /// Measures a standalone row with no footer by default.
+    package init(height: CGFloat, textWidth: CGFloat, blocksHeight: CGFloat = 0, reactions: ReactionLayout? = nil) {
+        self.height = height
+        self.textWidth = textWidth
+        self.blocksHeight = blocksHeight
+        self.reactions = reactions
     }
 }
 

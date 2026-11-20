@@ -73,5 +73,18 @@
       "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
       "Sources/FabricUI/Shell/RailView.swift": 2
     }
+  },
+  {
+    "name": "ReactionLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionLayout.swift",
+      "Sources/FabricComponents/Messages/ReactionPillFace.swift"
+    ],
+    "call": "\\b(?:ReactionLayout\\s*\\(|ReactionPillFace\\s*\\.\\s*drawAddBackground\\s*\\()",
+    "bypass": "\\bfunc\\s+(?:reactionsHeight|pillFrames|pillWidth)\\s*\\(",
+    "callers": {
+      "Sources/FabricUI/Timeline/Interactions/ReactionPillsView.swift": 1,
+      "Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift": 1
+    }
   }
 ]

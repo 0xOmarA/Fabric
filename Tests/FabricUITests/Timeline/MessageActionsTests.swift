@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricRichText
@@ -257,22 +258,25 @@ struct MessageActionsTests {
 
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
     /// end, so the row's height never changes when the pointer brings the pill.
-    @Test func reactionPillsWrapInsideTheTextColumnWithTheAddSlotReserved() {
+    @Test func reactionPillsWrapInsideTheTextColumnWithTheAddSlotReserved() throws {
         // Arrange
         let reactions = ["🔥", "👀", "🎉", "✅"].map { ReactionItem(key: $0, count: 3, own: .none) }
-        let width = RowInteractionsLayout.pillWidth(reactions[0])
 
         // Act
-        let wide = RowInteractionsLayout.pillFrames(of: reactions, textWidth: 1000)
-        let narrow = RowInteractionsLayout.pillFrames(of: reactions, textWidth: width * 2 + 4)
+        let wide = try #require(RowInteractionsLayout.reactions(reactions, textWidth: 1000))
+        let first = try #require(wide.pills.first?.frame)
+        let following = try #require(wide.pills.dropFirst().first?.frame)
+        let narrow = try #require(RowInteractionsLayout.reactions(reactions, textWidth: first.width * 2 + 4))
 
         // Assert
-        #expect(wide.count == 5)
-        #expect(wide.allSatisfy { $0.minY == 0 })
-        #expect(wide[1].minX == wide[0].maxX + 4)
-        #expect(wide[4].width == 34)
-        #expect(narrow.map(\.minY) == [0, 0, 28, 28, 56])
-        #expect(RowInteractionsLayout.reactionsHeight(of: reactions, textWidth: width * 2 + 4) == 80)
+        #expect(wide.pills.count == 4)
+        #expect(wide.pills.allSatisfy { $0.frame.minY == 0 })
+        #expect(following.minX == first.maxX + 4)
+        #expect(wide.addSlot?.width == 34)
+        #expect(wide.addSlot?.minY == 0)
+        #expect(narrow.pills.map(\.frame.minY) == [0, 0, 28, 28])
+        #expect(narrow.addSlot?.minY == 56)
+        #expect(narrow.height == 80)
     }
 
     /// Others' pills are buttons only while adding is allowed; the account's confirmed pill only while taking back is
