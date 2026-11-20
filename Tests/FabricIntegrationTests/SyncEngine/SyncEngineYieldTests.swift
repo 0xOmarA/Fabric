@@ -71,9 +71,12 @@ struct SyncEngineYieldTests {
             try await Self.holdLateLongPolls(fixture)
             let mark = try await fixture.net.proxy.logMark()
             let untagged = try await Self.lateLongPoll(fixture, from: position, marking: .untagged)
+            defer { untagged.cancel() }
             let earlier = try await Self.parkedArrival(fixture, since: mark, "the untagged late long poll") { $0.path == Self.syncPath }
             let late = try await Self.lateLongPoll(fixture, from: position, marking: .tagged)
+            defer { late.cancel() }
             let tagged = try await Self.parkedArrival(fixture, since: mark, "the tagged late long poll") { $0.query[Self.lateLongPollMarkerName] != nil }
+            try await fixture.net.proxy.awaitPending(.holdsNamed(Self.lateLongPollHold), .atLeast(2))
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
