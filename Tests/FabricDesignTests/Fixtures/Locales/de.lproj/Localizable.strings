@@ -83,6 +83,8 @@
 "searchNotEncrypted" = "Nicht verschlüsselt";
 "searchOnServerChip" = "Auf dem Server";
 "searchOnServer" = "Ältere Nachrichten auf dem Server suchen";
+"searchPageSortNewest" = "Neueste";
+"searchPageSortedBy" = "Sortiert nach";
 "searchQueryRowHint" = "Nachrichten, Unterhaltungen und Dateien durchsuchen";
 "searchResultsLabel" = "Suchergebnisse";
 "searchResultsTitle" = "Ergebnisse für: %1$@";

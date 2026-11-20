@@ -307,7 +307,6 @@ extension MainWindowController {
             downloadLimit.bytes = next.downloadLimit
             parts.preferences.automaticDownloadLimit = next.downloadLimit
             // Results pick up the new limit immediately, including a change to Never.
-            search?.results.downloadLimit = next.downloadLimit
         }
         if previous.linkPreviews != next.linkPreviews {
             linkPreviewSettings.settings = next.linkPreviews

@@ -146,6 +146,11 @@ package final class SearchResultsPageController: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
+        document.identifier = SearchIdentifier.resultsCard
+        document.setAccessibilityElement(true)
+        document.setAccessibilityRole(.group)
+        document.setAccessibilityLabel(L10n.searchResultsLabel())
+        document.setAccessibilityIdentifier(SearchIdentifier.resultsCard.rawValue)
         scroll.documentView = document
         scroll.contentView.postsBoundsChangedNotifications = true
         scrollObservation = NotificationObservation(
@@ -155,6 +160,7 @@ package final class SearchResultsPageController: NSViewController {
         }
         document.page = self
         titleLabel.textColor = FabricColor.color(.bodyText)
+        titleLabel.setVoiceOverHeading()
         sortedBy.stringValue = L10n.searchPageSortedBy()
         sortedBy.textColor = FabricColor.color(.metaText)
         sortButton.target = self
@@ -805,14 +811,19 @@ package final class SearchResultsPageController: NSViewController {
         guard let card = cards.first(where: { $0.result.record.event == event }) else {
             return
         }
-        chosen = event
-        for other in cards {
-            other.chosen = other === card
-        }
+        select(event)
         opened(card.result)
         FormKit.window(of: view)?.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
         reveal(card)
+    }
+
+    /// Selects the event now or when its card comes into view. Navigation belongs to the caller.
+    package func select(_ event: EventId?) {
+        chosen = event
+        for card in cards {
+            card.chosen = card.result.record.event == event
+        }
     }
 
     /// Moves the clip immediately using the laid-out frame. For a card taller than the viewport, shows its beginning.
@@ -835,11 +846,6 @@ package final class SearchResultsPageController: NSViewController {
             clip.scroll(to: CGPoint(x: 0, y: min(max(newValue.y, 0), maximum)))
             scroll.reflectScrolledClipView(clip)
         }
-    }
-
-    /// Whether a chosen card's message shows beside the results.
-    package var chosenShown: Bool {
-        chosen != nil
     }
 
     /// Shows the chosen card's message beside the results again (Forward).

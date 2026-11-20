@@ -409,7 +409,6 @@ struct WindowHeaderTests {
     @Test func toolbarSearchFieldShowsResults() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
-            scene.parts.searchResultsPage = true
         }
         try await open.showHeader(of: try #require(open.rooms.first))
         let field = open.window.searchField

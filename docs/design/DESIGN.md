@@ -7531,6 +7531,8 @@ Additions of CR-W14-22:
 
 #### C64 Search results card and rows (owner W14.18; replaces 3.6's revision 2 result rows)
 
+The results page is composed with the card host in 3.6.8.3. The original table measurements below record its predecessor.
+
 ```
  ╭───────────────────────────────────────────╮
  │ Results for "glass"                         │  50 pt title row
@@ -10105,6 +10107,8 @@ Checks: `openingSearchShowsTheWindowSuggestions`, `fieldAndPanelAreOneSurface`,
 
 #### 3.6.3 The results card
 
+The archived composition below records the original card measurements. The shipped page follows 3.6.8.3.
+
 ```
  x 340                                       872 880                                                       1432
  ╭───────────────────────────────────────────╮ ╭──────────────────────────────────────────────────────────╮ y 40
@@ -10334,21 +10338,14 @@ Retired with the sidebar field: the sidebar search placement and its `soft` edge
 | Find in Room | ES 1.8.8 | scope |
 | Opening an event in its context | `event_context.md`, DC 7.5 | the card beside the results |
 
-#### 3.6.8 The search window being built (branches `search-results-page` and `search-field-and-panel`)
+#### 3.6.8 The search window
 
-This part is the design being built on branches `search-results-page` (the results page) and `search-field-and-panel`
-(the field and the suggestions panel), to the owner's order on search of 2026-11-16 and the search spec
-(`docs/research/search-spec-proposal.md`). It is not drawn yet: 3.6.1 to 3.6.7 above, C63 and C64 describe the window the
-app draws today, and their state tables are the ones the render matrix checks. When a builder's renders land, that
-builder moves the states of this part into 3.6's state tables, replaces the parts of 3.6.1 to 3.6.7, C63 and C64 that
-it supersedes, and updates `SetAStates` in the same change (the render matrix, `RenderMatrixTests`, must pass). Until
-then this part's tables are headed "Coverage" and "Situation", not "State", so the render matrix does not read them as
-states of a drawn surface. Where this part names "3.6.8.x", it means its own subsections.
+The window, scenes and tests use one results page. The window supplies the account's search source and hosts the page
+beside the chosen conversation or in the narrow stack. Tests and renders can supply records and a clock through the
+same page composition. The page's kind, filters and sort are the state that Back and Forward restore.
 
-3.6.8.2, the suggestions panel, is drawn since 2026-11-19: it is the app's panel (`InterfaceParts.searchPanel`), and 3.6.2
-and C63 point to it. Its subsection stays here, where the code cites it; it has no state table, so the render matrix's
-Set A is unchanged. The rest of this part is still being built.
-
+The render matrix keeps its Set A states. The search page and suggestions galleries check the shipped geometry,
+appearance and actions within those states.
 
 References: `search/006`, `search/008`, `search/009`, `search/010`, `search/013`, `search/016`, `search/020`,
 `search/021`, `search/022`, `search/023`, `search/024`, `search/029`, `search/030`, `search/031`, `search/034`, `search/035`,
@@ -10368,9 +10365,9 @@ measurement of a video frame read at layout level only. Sizes taken from capture
 starting point; renders are judged against the captures by 5.6's rubric. Where no capture shows a part, the text says
 "not seen" and the part is Fabric's design in Slack's idiom.
 
-Search has one place: the toolbar's centred field. Results open in the content area as a results card with the chosen
-conversation beside it. The local index answers first for every conversation, encrypted ones included, and the server
-is searched automatically for unencrypted history this Mac lacks (C2, O3); results are merged by event ID (SEARCH-08).
+Search starts in the toolbar's centred field. Results can show a chosen conversation beside them. The account's
+message search supplies the page, including locally indexed encrypted history. The answering engine supplies coverage
+and decides which filters and sorts the page offers.
 
 ##### 3.6.8.1 The field
 

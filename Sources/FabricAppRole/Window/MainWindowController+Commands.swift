@@ -571,7 +571,6 @@ extension MainWindowController: MenuCommandHandling {
         guard session != nil else {
             return
         }
-        searchField.choose(.everywhere, name: nil)
         focus.focus(.searchField)
         searchField.noteFocus()
     }

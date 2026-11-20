@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSearch
 import FabricSync
+import FabricTestTime
 import FabricUI
 import Foundation
 
@@ -37,10 +38,11 @@ extension CapabilityApp {
             _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
         }
         try await settle("the results card for \(text)") {
-            guard let search = window.search, search.isOpen, search.results.query == text else {
+            guard let search = window.search, search.isOpen, search.page.model.text.text == text else {
                 return false
             }
-            return search.results.statusText == nil || !search.results.displayed.isEmpty
+            if case .shown = search.page.model.state { return true }
+            return false
         }
     }
 
@@ -52,19 +54,41 @@ extension CapabilityApp {
         guard let search = window.search else {
             throw CapabilityFailure.rested("a search", report: "the window has no search")
         }
-        await act { search.results.choose(event) }
+        await act { search.page.choose(event) }
         try await settle("the conversation of \(event.rawValue) beside the results, jumping to it") {
             window.timeline.searchJump?.event == event && TimelineItem.contains(row: .item(.event(event)), in: window.timeline.displayed)
         }
         return try rowView(of: event, in: .conversation)
     }
 
-    /// The results card's rows: each hit's event and where it was found.
-    func searchResults() throws -> [ShownSearchResult] {
+    /// The result cards from the composed results page.
+    func searchResults() throws -> [SearchMessageResult] {
         guard let search = try window.search else {
             throw CapabilityFailure.rested("a search", report: "the window has no search")
         }
-        return search.results.displayed.map { ShownSearchResult(event: $0.hit.event, room: $0.hit.room, source: $0.source) }
+        return search.page.cards.map(\.result)
+    }
+
+    /// Starts the account's older-message search service through the lease, with the real account capability.
+    func startServerResults(for text: String) async throws -> SearchModel {
+        let session = try session
+        let surface = session.surface
+        let server: SearchServerSide =
+            if case .offered = session.capabilities.availability(of: .serverSearch) {
+                .available(ServerSearchSession(readers: surface.readers, source: surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
+            } else {
+                .localOnly
+            }
+        let model = SearchModel(session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport,
+                                census: ResourceCensus(activity: time.activity))
+        await act { model.query(text, scope: .account) }
+        try await settle("the first local page for server results") { Self.shownServerResults(of: model) != nil }
+        return model
+    }
+
+    /// The page listed by the older-message search service.
+    static func shownServerResults(of model: SearchModel) -> SearchResults? {
+        if case .results(let results) = model.state { results } else { nil }
     }
 
     // MARK: Forms
@@ -204,14 +228,4 @@ extension CapabilityApp {
             return message.header
         }.first
     }
-}
-
-/// One row of the results card, as a capability test compares it with what tuwunel's own search finds.
-struct ShownSearchResult: Sendable, Equatable {
-    /// The hit's event.
-    let event: EventId
-    /// Its room.
-    let room: RoomId
-    /// Where it was found.
-    let source: SearchResultSource
 }

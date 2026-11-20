@@ -268,3 +268,15 @@ final class SteppedIdle: InputIdleSource {
         return clock.now() - last
     }
 }
+
+/// A screen reader a test turns on and off.
+@MainActor
+final class SwitchedScreenReader: ScreenReaderStatus {
+    /// Whether VoiceOver runs now.
+    var state = ScreenReaderState.running
+
+    /// Running, or not running when `running` is false.
+    init(running: Bool = true) {
+        state = running ? .running : .notRunning
+    }
+}

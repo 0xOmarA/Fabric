@@ -337,7 +337,7 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(window.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 2 }
+        await open.scene.settle { search.page.cards.count == 2 }
         let gate = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         open.composition.surfaceOpened = { account in

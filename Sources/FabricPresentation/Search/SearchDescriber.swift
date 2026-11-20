@@ -8,35 +8,12 @@ internal import FabricRichText
 internal import FabricSync
 package import Foundation
 
-/// What the results card lists of a query's hits: the message cards, the files among them, and whether the scope holds
-/// an encrypted conversation.
-nonisolated package struct SearchListing: Sendable, Equatable {
-    /// The message cards, newest first.
-    package let cards: [SearchMessageCard]
-    /// The photos, videos and documents among the hits, newest first.
-    package let files: [SearchFileResult]
-    /// Whether a searched conversation is encrypted (the coverage note's first sentence).
-    package let encryptedInScope: Bool
-
-    /// A listing of these parts.
-    package init(cards: [SearchMessageCard], files: [SearchFileResult], encryptedInScope: Bool) {
-        self.cards = cards
-        self.files = files
-        self.encryptedInScope = encryptedInScope
-    }
-
-    /// Nothing listed.
-    package static let empty = SearchListing(cards: [], files: [], encryptedInScope: false)
-}
-
-/// Reads what the search surfaces draw beyond the hits themselves (DESIGN.md 3.6.2, 3.6.3): each hit's context, sender
-/// and time, which hits are files, and the conversations matching a query, off the main actor. Every read is
+/// Reads the suggestions panel's message and conversation descriptions (DESIGN.md 3.6.2), off the main actor. Every read is
 /// `@concurrent`: a surface on the main actor asking on each keystroke runs none of the read's work there (BB 6.2;
 /// without it a `nonisolated` async read would run on its caller's actor until its reader hop).
-nonisolated package protocol SearchResultsDescribing: Sendable {
-    /// The cards and files of `hits` for `query` searched in `scope`, their times relative to `now`.
-    @concurrent func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
-        -> SearchListing
+nonisolated package protocol SearchPanelDescribing: Sendable {
+    /// The message previews for `hits` matching `query`, their times relative to `now`.
+    @concurrent func previews(of hits: [SearchHit], query: String, now: Date) async -> [SearchMessagePreview]
     /// The conversations whose name, address, topic or direct members match `text`, best first (SEARCH-06); every
     /// membership is returned, and the surfaces list only joined and invited ones.
     @concurrent func conversations(matching text: String) async -> [SearchConversation]
@@ -51,9 +28,9 @@ nonisolated package protocol SearchResultsDescribing: Sendable {
 /// ```swift
 /// let describer = StoreSearchDescriber(readers: readers, own: device, directory: searches.directory,
 ///     formatter: formatter) { title in RoomListText.title(title, locale: locale) }
-/// let listing = await describer.listing(of: results.hits, sources: results.sources, query: "glass", scope: .everywhere, now: Date())
+/// let previews = await describer.previews(of: results.hits, query: "glass", now: Date())
 /// ```
-nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
+nonisolated package struct StoreSearchDescriber: SearchPanelDescribing {
     /// The most conversations a query asks the directory for.
     static let directoryLimit = 24
 
@@ -83,19 +60,16 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
         self.title = title
     }
 
-    /// The cards and files of `hits`, read in one snapshot; an unreadable store lists nothing.
-    @concurrent package func listing(of hits: [SearchHit], sources: [EventId: SearchResultSource], query: String, scope: SearchScopeChoice, now: Date) async
-        -> SearchListing
-    {
+    /// The message previews of `hits`, read in one snapshot; an unreadable store lists nothing.
+    @concurrent package func previews(of hits: [SearchHit], query: String, now: Date) async -> [SearchMessagePreview] {
         let own = own
         let formatter = formatter
         let style = RelativeTimeStyle(formatter: formatter)
         let reader = RoomReader(account: own.user, locale: locale, title: title)
         do {
-            return try await readers.read { snapshot throws(StoreFailure) -> SearchListing in
+            return try await readers.read { snapshot throws(StoreFailure) -> [SearchMessagePreview] in
                 var rooms: [RoomId: SearchConversation] = [:]
-                var cards: [SearchMessageCard] = []
-                var files: [SearchFileResult] = []
+                var previews: [SearchMessagePreview] = []
                 for hit in hits {
                     let room: SearchConversation
                     if let known = rooms[hit.room] {
@@ -108,10 +82,10 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                     let time = style.resultTime(of: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000), now: now)
                     guard case .stored(let event) = read.source else {
                         let sender = SearchSender(user: nil, name: "")
-                        cards.append(
-                            SearchMessageCard(
-                                hit: hit, context: Self.context(of: room, assignment: .main), sender: sender, time: time,
-                                onServer: sources[hit.event] == .server, marks: SearchMessageCard.marks(of: hit, query: query)))
+                        previews.append(
+                            SearchMessagePreview(
+                                event: hit.event, room: hit.room, sender: sender, context: Self.context(of: room, assignment: .main), time: time,
+                                body: hit.text.revealForDisplay(), marks: SearchMessagePreview.marks(of: hit, query: query)))
                         continue
                     }
                     // A stored hit can predate a sender check or a change of identity.
@@ -125,32 +99,20 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                     let sender = SearchSender(user: event.sender, name: Self.name(of: event), photo: photo)
                     let thread = Self.thread(of: event.assignment)
                     let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: .untagged, formatter: formatter)
-                    if case .shown(.media(let media)) = classifier.referenced(.stored(event)) {
-                        let kind: SearchFileKind = media.kind == .image || media.kind == .video ? .visual : .document
-                        let name = media.media.fileName(body: media.body.revealForDisplay()).value
-                        files.append(
-                            SearchFileResult(
-                                event: hit.event, room: hit.room, name: name, kind: kind, sender: sender, roomName: room.name,
-                                date: style.resultTime(of: TimeFormatter.date(of: event.timestamp), now: now), media: media, thread: thread))
+                    let classified = classifier.referenced(.stored(event))
+                    if case .shown(.media) = classified {
                         continue
                     }
-                    let shownHit = try Self.withPills(named: hit, classified: classifier.referenced(.stored(event)), in: snapshot)
-                    cards.append(
-                        SearchMessageCard(
-                            hit: shownHit, context: Self.context(of: room, assignment: event.assignment), sender: sender, time: time,
-                            onServer: sources[hit.event] == .server, marks: SearchMessageCard.marks(of: shownHit, query: query), thread: thread))
+                    let body = try Self.body(of: hit, classified: classified, in: snapshot)
+                    previews.append(
+                        SearchMessagePreview(
+                            event: hit.event, room: hit.room, sender: sender, context: Self.context(of: room, assignment: event.assignment), time: time,
+                            body: body.revealForDisplay(), marks: SearchMessagePreview.marks(of: hit, query: query), thread: thread))
                 }
-                let encrypted: Bool
-                switch scope {
-                case .conversation(let room):
-                    encrypted = try reader.conversation(room, in: snapshot).encrypted != false
-                case .everywhere:
-                    encrypted = try reader.anyEncrypted(in: snapshot)
-                }
-                return SearchListing(cards: cards, files: files, encryptedInScope: encrypted)
+                return previews
             }.value
         } catch {
-            return .empty
+            return []
         }
     }
 
@@ -184,18 +146,16 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
         }
     }
 
-    /// `hit` with the text of `classified`, a message whose pills name people, as the card shows it: each pill as the
+    /// The text of `classified`, a message whose pills name people, as the panel shows it: each pill as the
     /// drawn pill reads it, the name the store holds for its person or else their localpart, never its link text or
     /// its ID, which the index's text holds (owner report R14). Any other hit keeps the index's text.
-    static func withPills(named hit: SearchHit, classified: ReferencedEvent, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> SearchHit
-    {
+    static func body(of hit: SearchHit, classified: ReferencedEvent, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserText {
         guard case .shown(.message(let message)) = classified else {
-            return hit
+            return hit.text
         }
         let people = MentionExtractor.mentions(in: message.document).users
         guard !people.isEmpty else {
-            return hit
+            return hit.text
         }
         var names: [String: UserText] = [:]
         for user in people.prefix(MentionedPeople.limit) {
@@ -203,8 +163,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                 names[user.rawValue] = name
             }
         }
-        let text = PlainProjection.text(of: message.document, for: .searchResult, names: SearchCardNames(people: names))
-        return SearchHit(event: hit.event, room: hit.room, key: hit.key, text: text, kind: hit.kind, emphasis: hit.emphasis)
+        return PlainProjection.text(of: message.document, for: .searchResult, names: SearchCardNames(people: names))
     }
 
     /// The sender's name in the room, or their user ID.
@@ -322,11 +281,6 @@ nonisolated struct RoomReader {
         return SearchConversation(
             room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted, photo: photo, addresses: addresses)
     }
-
-    /// Whether any joined room of the account is encrypted.
-    func anyEncrypted(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try snapshot.query(EncryptedSummaryQuery.any, NoBindings()).first != nil
-    }
 }
 
 /// The children a space lists, for "Space · 6 conversations".
@@ -353,22 +307,6 @@ nonisolated enum SpaceChildCountQuery: StoreQuery {
     /// The SQL: the room's current `m.space.child` state whose content is valid (an empty content is a removed child and
     /// reads as absent).
     var sql: StaticString { "SELECT count(*) FROM room_state WHERE room_nid = ?1 AND type = 'm.space.child' AND validity = 1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-}
-
-/// Whether any summarised room is encrypted.
-nonisolated enum EncryptedSummaryQuery: StoreQuery {
-    /// Any.
-    case any
-
-    /// Nothing.
-    typealias Bindings = NoBindings
-    /// A marker.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM room_summary WHERE encryption IN (3, 4) LIMIT 1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

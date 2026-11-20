@@ -342,20 +342,19 @@ struct WindowHeaderPeopleTests {
 
         // Act
         open.session.showNoRoom()
-        let afterNone = (window.searchField.scope, field.placeholderString)
+        let afterNone = field.placeholderString
         field.stringValue = "message"
         window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
         await open.scene.settled { window.searchField.driver.confirm() }
-        await open.scene.settle { search.results.content != nil }
-        let searched = search.results.scope
+        await open.scene.settle { if case .shown = search.page.model.state { true } else { false } }
+        let searched = search.page.model.text
         await open.close()
 
         // Assert
         #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
-        #expect(afterNone.0 == .everywhere)
-        #expect(afterNone.1 == accountPlaceholder)
+        #expect(afterNone == accountPlaceholder)
         #expect(accountPlaceholder == "Search all of \u{2068}fabric.test\u{2069}")
-        #expect(searched == .everywhere)
+        #expect(searched.text == "message" && !searched.hasFilters)
     }
 
     /// The profile menu's presence line and Show When I'm Online follow the choice as read: shown is "Online" and

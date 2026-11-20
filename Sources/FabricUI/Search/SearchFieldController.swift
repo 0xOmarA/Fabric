@@ -13,7 +13,7 @@ internal import FabricStrings
 /// ```swift
 /// let search = SearchFieldController(field: toolbar.searchField)
 /// search.attach(to: window, host: window.contentView!)
-/// search.onSubmit = { text, scope in results.search(text, scope: scope) }
+/// search.onSubmit = { text in results.model.search(text) }
 /// ```
 package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// The field.
@@ -52,11 +52,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onOpenProfile: (UserId) -> Void = { _ in }
     /// A message was chosen in the panel: the results open for the text with it chosen beside them.
     package var onOpenMessage: (String, SearchMessagePreview) -> Void = { _, _ in }
-    /// Where the field searches.
-    package private(set) var scope = SearchScopeChoice.everywhere
-    /// The scoped conversation's name, while scoped.
-    package private(set) var scopeName: SearchScopeName?
-    /// The placeholder of an unscoped field: "Search all of example.org".
+    /// The placeholder naming the account: "Search all of example.org".
     package private(set) var basePlaceholder = ""
     /// Whether "Message @user:server" is offered for any user: the account can start a direct conversation (a guest
     /// cannot, DC 9.10).
@@ -65,8 +61,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// user: a guest is offered "Message @user:server" only for a person it already has a direct conversation with
     /// (3.6.2, 3.13.3).
     package var directConversationExists: ((UserId) async -> Bool)?
-    /// Return on the query row: search `text` in the scope.
-    package var onSubmit: (String, SearchScopeChoice) -> Void = { _, _ in }
+    /// Return on the query row: search the query and its filters.
+    package var onSubmit: (String) -> Void = { _ in }
     /// A conversation suggestion was chosen.
     package var onOpenConversation: (RoomId) -> Void = { _ in }
     /// "Open #room:server" was chosen.
@@ -97,8 +93,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private var placingPanel = false
     /// Follows the window's size, which the panel and the field's row are placed by again.
     private var resizeObservation: NotificationObservation?
-    /// Follows the field's appearance, which the scope's words and padlock are coloured in.
-    private var appearanceObservation: NSKeyValueObservation?
     /// The off-main reads.
     private let tasks: ModelTasks
     /// Counts `forgetAccount()`: a read started before the latest one hands back nothing.
@@ -135,11 +129,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         field.sendsWholeSearchString = true
         field.target = self
         field.action = #selector(fieldAction(_:))
-        appearanceObservation = field.observe(\.effectiveAppearance) { [weak self] _, _ in
-            MainActor.assumeIsolated {
-                self?.applyPlaceholder()
-            }
-        }
     }
 
     /// Places the panel over `host` and follows `window`'s focus: the field's focus shows the recents, its loss closes
@@ -163,7 +152,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// accounts share the server.
     package func name(server: String, user: String?) {
         basePlaceholder = user.map { L10n.toolbarSearchPlaceholderUser(user: $0) } ?? L10n.toolbarSearchPlaceholder(server: server)
-        applyPlaceholder()
+        field.placeholderString = basePlaceholder
     }
 
     /// Writes the open conversation into the query and focuses the field.
@@ -189,7 +178,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         generation &+= 1
         canMessage = { _ in false }
         directConversationExists = nil
-        onSubmit = { _, _ in }
+        onSubmit = { _ in }
         onOpenConversation = { _ in }
         onOpenAddress = { _ in }
         onOpenLink = { _ in }
@@ -204,14 +193,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         returnResponder = nil
         avatars = nil
         basePlaceholder = ""
-        applyPlaceholder()
-    }
-
-    /// The results card's scope control chose `choice`.
-    package func choose(_ choice: SearchScopeChoice, name: SearchScopeName?) {
-        scope = choice
-        scopeName = choice == .everywhere ? nil : name
-        applyPlaceholder()
+        field.placeholderString = basePlaceholder
     }
 
     /// Shows the query in the field with the caret at the end.
@@ -219,14 +201,11 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.showQuery(text)
     }
 
-    /// Clears the field, ends the scope and closes the panel.
+    /// Clears the query and closes the panel.
     package func clear() {
         people?.clear()
         driver.resetConversationBadges()
         field.stringValue = ""
-        scope = .everywhere
-        scopeName = nil
-        applyPlaceholder()
         driver.hide()
     }
 
@@ -358,7 +337,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             self?.placeDriverPanel()
         }
         driver.run = { [weak self] text in
-            self?.onSubmit(text, .everywhere)
+            self?.onSubmit(text)
         }
         driver.openConversation = { [weak self] room in
             self?.clear()
@@ -436,31 +415,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             self?.window?.layoutIfNeeded()
             self?.placeDriverPanel()
         }
-    }
-
-    /// The placeholder: the account's, or "Search in #name" while scoped.
-    private func applyPlaceholder() {
-        guard let scopeName else {
-            field.placeholderString = basePlaceholder
-            return
-        }
-        let text = L10n.searchScopedPlaceholder(conversation: UserText(scopeName.text))
-        if scopeName.isPrivate {
-            // A private room's padlock leads its name, as in the composer's placeholder, in the words' own ink: the band
-            // field's placeholder ink, light on the aubergine band.
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: field.font ?? FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: ink(.theme(.railLabel)),
-            ]
-            field.placeholderAttributedString = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
-        } else {
-            field.placeholderString = text
-        }
-    }
-
-    /// `role` resolved in the field's appearance: one fixed colour for the words and the padlock among them, so the
-    /// toolbar's vibrant drawing of a system colour, which the padlock's picture does not get, never sets them apart.
-    private func ink(_ role: PaintRole) -> NSColor {
-        FabricColor.resolved(role, in: DesignAppearance(field.effectiveAppearance)).color
     }
 
 }

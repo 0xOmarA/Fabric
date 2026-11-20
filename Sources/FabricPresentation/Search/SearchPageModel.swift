@@ -144,13 +144,19 @@ package final class SearchPageModel: Observable {
         today()
     }
 
-    /// Searches `text`, as typed in the field (Return). Words the person chose to search as typed stay chosen while the
-    /// text is the same (T9).
-    package func search(_ text: String) {
+    /// Searches the field's text. An explicit kind replaces the current kind before the query runs.
+    /// Words chosen as typed stay chosen while the text is the same (T9).
+    package func search(_ text: String, showing kind: SearchResultKind? = nil) {
         if text != chosenAsTyped {
             chosenAsTyped = nil
         }
-        if turnedToPeople {
+        if let kind {
+            kindChosen = true
+            turnedToPeople = false
+            if kind != storedKind {
+                mutate(\.kind) { storedKind = kind }
+            }
+        } else if turnedToPeople {
             turnedToPeople = false
             mutate(\.kind) { storedKind = .messages }
         }

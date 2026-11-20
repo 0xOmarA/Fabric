@@ -43,25 +43,25 @@ struct MessageSearchCapabilityTests {
             // Act
             try await app.searchMessages(for: "ferry")
             let local = try app.searchResults()
-            let window = try app.window
-            let offer = window.search?.results.serverOffer
-            await app.act { window.search?.results.serverButton.performClick(nil) }
-            try await app.settle("the server's page in the results") {
-                (try? app.searchResults().contains { $0.event == old }) == true
+            let model = try await app.startServerResults(for: "ferry")
+            let first = try #require(CapabilityApp.shownServerResults(of: model))
+            await app.act { model.searchServer() }
+            try await app.settle("the server's page") {
+                CapabilityApp.shownServerResults(of: model)?.hits.contains { $0.event == old } == true
             }
-            let merged = try app.searchResults()
+            let merged = try #require(CapabilityApp.shownServerResults(of: model))
 
             // Assert
             let atTuwunel = try await scenario.server.searchMessages(for: "ferry", as: alice)
             #expect(atTuwunel == [old, new])
-            #expect(local.map(\.event) == [new])
-            #expect(local.map(\.source) == [.local])
-            #expect(offer == .enabled)
-            #expect(Set(merged.map(\.event)) == atTuwunel)
-            #expect(merged.map(\.event) == [new, old])
-            #expect(merged.first { $0.event == old }?.source == .server)
-            #expect(merged.first { $0.event == new }?.source == .both)
-            #expect(merged.allSatisfy { $0.room == room })
+            #expect(local.map(\.record.event) == [new])
+            #expect(first.hits.map(first.source(of:)) == [.local])
+            #expect(first.server == .offered)
+            #expect(Set(merged.hits.map(\.event)) == atTuwunel)
+            #expect(merged.hits.map(\.event) == [new, old])
+            #expect(merged.hits.first { $0.event == old }.map(merged.source(of:)) == .server)
+            #expect(merged.hits.first { $0.event == new }.map(merged.source(of:)) == .both)
+            #expect(merged.hits.allSatisfy { $0.room == room })
         }
     }
 }

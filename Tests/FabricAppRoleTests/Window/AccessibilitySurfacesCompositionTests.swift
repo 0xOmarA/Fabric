@@ -60,7 +60,7 @@ struct AccessibilitySurfacesCompositionTests {
             window.searchField.driver.hide()
             search.search(for: "reply")
         }
-        await open.scene.settle { search.results.content != nil }
+        await open.scene.settle { if case .shown = search.page.model.state { true } else { false } }
         sweep.audit("search results", window.window)
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel != nil }

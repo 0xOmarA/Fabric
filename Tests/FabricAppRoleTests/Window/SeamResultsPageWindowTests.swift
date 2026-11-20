@@ -29,9 +29,7 @@ struct SeamResultsPageWindowTests {
         // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: "blind-index", time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
-            scene.parts.searchResultsPage = true
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
         let controller = open.window
 
         // Act
@@ -64,7 +62,6 @@ struct SeamResultsPageWindowTests {
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: engine == .blindIndex ? "blind-index" : nil, time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
-            scene.parts.searchResultsPage = true
             try await Self.seedPrivateConversations(room, other: other, in: scene, account: account.key)
         }
         await open.waitUntilOwned()
@@ -128,7 +125,6 @@ struct SeamResultsPageWindowTests {
         let knownQuery = "lantern in:\(direct.rawValue)"
         let oldQuery = "budget in:\(unknown.rawValue)"
         let open = try await OpenWindow.launch(rooms: 0, time: ManualTimeSource()) { scene, account in
-            scene.parts.searchResultsPage = true
             try await scene.join([SceneRoom(room: direct, name: "")], in: account.key)
             try await scene.name(AppScene.alice, "Alice Liddell", in: direct, of: account.key)
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(direct.rawValue)"]}"#, in: account.key)
@@ -168,7 +164,6 @@ struct SeamResultsPageWindowTests {
         let older = SceneMessage.text("$older-name:example.org", in: room, body: body, at: start)
         let inside = SceneMessage.text("$inside-name:example.org", in: room, body: body, at: start + 20)
         let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
-            scene.parts.searchResultsPage = true
             try await scene.join([SceneRoom(room: room, name: "Mentions")], in: account.key)
             try await scene.name(account.userId, "Jordan", in: room, of: account.key)
             try await scene.sync([older, inside], in: account.key)
@@ -229,9 +224,7 @@ struct SeamResultsPageWindowTests {
     /// (text or scroll lost).
     @Test func choosingAConversationLeavesThePageAndBackReturnsIt() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource()) { scene, _ in
-            scene.parts.searchResultsPage = true
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -273,9 +266,7 @@ struct SeamResultsPageWindowTests {
         let room = try RoomId("!room0:fabric.test")
         let notes = SearchNavigationTests.photoNotes()
         let words = SceneMessage.text("$words:fabric.test", in: room, body: "photo notes later", at: 1_700_000_095_000)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, extra: [notes, words], time: ManualTimeSource()) { scene, _ in
-            scene.parts.searchResultsPage = true
-        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, extra: [notes, words], time: ManualTimeSource())
         let source = open.window.seamResultsSource(of: open.session)
 
         // Act
@@ -304,9 +295,7 @@ struct SeamResultsPageWindowTests {
         // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
-            scene.parts.searchResultsPage = true
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
         var seconds = 0
@@ -347,23 +336,6 @@ struct SeamResultsPageWindowTests {
         #expect(filters == SearchHonouredFilters(toggles: [.mentionsMe, .hasLink, .inThread, .lastSevenDays], facets: [.people, .conversations]))
     }
 
-    /// The app's window shows the results page through the seam; a test composition keeps today's results unless it
-    /// turns the page on.
-    /// Mistake: the app left on today's results card, or every test window moved to the page at once.
-    @Test func theAppsWindowShowsThePageAndATestCompositionDoesNot() throws {
-        // Arrange
-        let time = ManualTimeSource().timeSource
-        let paths = FabricPaths(root: try TestScratch.newFolder(named: "results-page"))
-
-        // Act
-        let app = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
-        let test = try AppScene().parts
-
-        // Assert
-        #expect(app.searchResultsPage)
-        #expect(!test.searchResultsPage)
-    }
-
     /// Uses the app's production engine wiring with the suite's isolated root and a quiet presenter.
     static func launchEngines(override: String? = nil, time: TimeSource) throws -> MessageSearchEngines {
         let library = try AppLaunchRefusalTests.Library.make()
@@ -385,8 +357,8 @@ struct SeamResultsPageWindowTests {
             _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
         }
         let search = try #require(controller.search)
-        await open.scene.settle { search.page?.cards.count == 30 && search.page?.model.sorts.isEmpty == false }
-        return try #require(search.page)
+        await open.scene.settle { search.page.cards.count == 30 && search.page.model.sorts.isEmpty == false }
+        return search.page
     }
 }
 

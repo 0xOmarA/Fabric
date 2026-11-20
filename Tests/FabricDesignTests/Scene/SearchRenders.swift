@@ -11,7 +11,7 @@ import Testing
 
 /// Search (DESIGN.md 3.6, C63, C64) rendered over the design corpus through `DesignScene`, light and dark: the field
 /// idle, focused with recents, typing with conversations and an address row, scoped by Find in
-/// Conversation; the results card beside its conversation per tab, with no results, and the stack at 960 pt.
+/// Conversation; the results page by kind, with no results, and beside or stacked with its conversation.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchRenders {
@@ -20,7 +20,7 @@ struct SearchRenders {
     nonisolated static let parts: [CorpusPart] = [.designReview(.files), .row(.glassExperiments), .row(.aliceDirect), .row(.spaces)]
 
     /// Every search state renders light and dark, each drawing the field and the card; the results renders draw the
-    /// results card's header with its title and its four tabs, and the typing renders the suggestions panel.
+    /// page's header and the kind chooser, and the typing renders the suggestions panel.
     @Test func searchRendersEveryState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search")
@@ -65,45 +65,41 @@ struct SearchRenders {
                 window.searchField.escape()
                 window.search?.search(for: "glass")
             }
-            let results = try #require(window.search?.results)
-            try await scene.settle("the glass results") { results.items.contains { if case .message = $0 { true } else { false } } }
-            outputs += try await Self.render("results-all", in: scene, into: folder)
-            let first = try #require(results.content?.cards.first?.hit.event)
+            let page = try #require(window.search?.page)
+            try await scene.settle("the glass results") { !page.cards.isEmpty }
+            outputs += try await Self.render("results-messages", in: scene, into: folder)
+            let card = try #require(page.cards.first)
+            let first = card.result.record.event
             await scene.operate("scene.chooseResult") {
-                results.choose(first)
+                page.choose(first)
             }
-            try await scene.settle("the chosen result's conversation") { session.shownRoom == results.content?.cards.first?.hit.room }
+            try await scene.settle("the chosen result's conversation") { session.shownRoom == card.result.record.room }
             try await scene.settle("the chosen result's flash on its row") { Self.flashes(first, in: window.timeline) }
             outputs += try await Self.render("results-chosen", in: scene, into: folder)
-            for tab in [SearchTab.messages, .conversations] {
-                await scene.operate("scene.chooseTab") {
-                    results.choose(tab: tab)
-                }
-                outputs += try await Self.render("results-\(SearchWords.tab(tab).lowercased())", in: scene, into: folder)
+            await scene.operate("scene.chooseConversations") {
+                page.model.choose(SearchResultKind.conversations)
             }
-            await scene.operate("scene.searchHeader") {
-                results.choose(tab: .all)
+            try await scene.settle("the conversations") { Self.shows(.conversations, in: page) }
+            outputs += try await Self.render("results-conversations", in: scene, into: folder)
+            await scene.operate("scene.searchHeaderFiles") {
+                page.model.choose(SearchResultKind.files)
                 window.search?.search(for: "header")
             }
-            try await scene.settle("the header files") { results.content?.input.files.count == 2 }
-            outputs += try await Self.render("results-files-group", in: scene, into: folder)
-            await scene.operate("scene.chooseFiles") {
-                results.choose(tab: .files)
-            }
+            try await scene.settle("the header files") { Self.shows(.files, in: page) }
             outputs += try await Self.render("results-files", in: scene, into: folder)
             await scene.operate("scene.searchNothing") {
-                results.choose(tab: .all)
+                page.model.choose(SearchResultKind.messages)
                 window.search?.search(for: "zzqqxx")
             }
-            try await scene.settle("no results") { results.items.contains { if case .empty = $0 { true } else { false } } }
+            try await scene.settle("no results") { !page.emptyTitle.isHidden && page.cards.isEmpty && Self.shows(.messages, in: page) }
             outputs += try await Self.render("results-none", in: scene, into: folder)
             await scene.operate("scene.searchGlassAgain") {
                 window.search?.search(for: "glass")
             }
-            try await scene.settle("the glass results again") { results.items.contains { if case .message = $0 { true } else { false } } }
+            try await scene.settle("the glass results again") { !page.cards.isEmpty }
             outputs += try await Self.render("results-stack", in: scene, into: folder, size: Self.narrow)
             await scene.operate("scene.chooseNarrow") {
-                results.choose(first)
+                page.choose(first)
             }
             outputs += try await Self.render("results-stack-chosen", in: scene, into: folder, size: Self.narrow)
             return outputs
@@ -111,11 +107,19 @@ struct SearchRenders {
 
         // Assert
         let outputs = run.value
-        #expect(outputs.count == 28)
+        #expect(outputs.count == 24)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(ShellRenders.regions(of: output.sidecar).isSuperset(of: [.field, .card]), "\(output.sidecar.render)")
         }
+    }
+
+    /// Whether the page has received a result of the requested kind.
+    static func shows(_ kind: SearchResultKind, in page: SearchResultsPageController) -> Bool {
+        if case .shown(let shown) = page.model.state {
+            return shown.request.kind == kind
+        }
+        return false
     }
 
     /// Whether the row of `event` the table shows draws the jump flash and marks the matched words: the corpus's

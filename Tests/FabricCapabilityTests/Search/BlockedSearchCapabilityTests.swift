@@ -42,20 +42,17 @@ struct BlockedSearchCapabilityTests {
             let atServer = try await scenario.server.searchMessages(for: "ferry", as: alice)
 
             // Act
-            try await app.searchMessages(for: "ferry")
-            let window = try app.window
-            await app.act { window.search?.results.serverButton.performClick(nil) }
-            try await app.settle("the server's page in the results") {
-                (try? app.searchResults().contains { $0.event == carols }) == true
+            let model = try await app.startServerResults(for: "ferry")
+            await app.act { model.searchServer() }
+            try await app.settle("the server's page excludes the ignored sender") {
+                CapabilityApp.shownServerResults(of: model)?.hits.contains { $0.event == carols } == true
             }
-            try await app.settle("the app at rest") { true }
-            let listed = try app.searchResults()
-            let counted = window.search?.results.content?.counts[.all]
+            let listed = try #require(CapabilityApp.shownServerResults(of: model)).hits
 
             // Assert
             #expect(atServer.contains(carols))
             #expect(listed.map(\.event) == [carolsNew, carols])
-            #expect(counted == listed.count)
+            #expect(!listed.contains { $0.event == bobs })
             print("server search on \(server): the server returned Bob's message: \(atServer.contains(bobs))")
         }
     }

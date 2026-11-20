@@ -222,7 +222,7 @@ struct SearchPanelWindowTests {
         // Act
         field.driver.act(onRow: 1)
         await field.driver.settled()
-        let ran = (field.field.stringValue, open.window.search?.isOpen == true, open.window.search?.results.query)
+        let ran = (field.field.stringValue, open.window.search?.isOpen == true, open.window.search?.page.model.text.text)
         let afterRun = await field.driver.feeds.recents?.recent()
         open.window.searchField.escape()
         await Self.focus(open, field)
@@ -316,7 +316,7 @@ struct SearchPanelWindowTests {
         await Self.key(#selector(NSResponder.moveUp(_:)), open, field)
         await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
         await open.scene.settle { open.window.search?.isOpen == true }
-        let searched = open.window.search?.results.query
+        let searched = open.window.search?.page.model.text.text
         await Self.type("message", open, field)
         await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
         let afterFirst = (field.field.stringValue, field.driver.panel.isHidden, open.window.search?.isOpen == true)
@@ -358,9 +358,46 @@ struct SearchPanelWindowTests {
         #expect(drawn.0 == false && drawn.1 == 1 && drawn.2 == 8, "a message preview is a bordered, rounded card: \(drawn)")
     }
 
+    /// A message suggestion opens its own event as a preview and selects its card when the results arrive.
+    @Test func aMessageSuggestionSelectsTheResultThatItOpens() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(messages: 2)
+        let otherRoom = try #require(open.rooms.last)
+        let search = try #require(open.window.search)
+        await open.scene.settled { search.page.model.choose(SearchResultKind.files) }
+        let history = open.window.history.entries
+        await Self.focus(open, field)
+        await Self.type("message", open, field)
+        let row = try #require(field.driver.panel.rowViews.first { view in
+            if case .message(let preview) = view.row { return preview.room == otherRoom }
+            return false
+        })
+        let message: SearchMessagePreview? = if case .message(let preview) = row.row { preview } else { nil }
+        let preview = try #require(message)
+
+        // Act
+        let pressed = row.accessibilityPerformPress()
+        await open.scene.settle {
+            open.session.shownRoom == otherRoom && search.page.cards.contains { $0.result.record.event == preview.event && $0.chosen }
+        }
+        let picked = search.page.chosen
+        let kind = search.page.model.kind
+        let shown = open.session.shownRoom
+        let resultsOpen = search.isOpen
+        let historyAfter = open.window.history.entries
+        await open.close()
+
+        // Assert
+        #expect(pressed)
+        #expect(picked == preview.event)
+        #expect(kind == .messages)
+        #expect(shown == otherRoom)
+        #expect(resultsOpen)
+        #expect(historyAfter == history)
+    }
+
     /// ⌥⌘F (Find in Conversation) writes `in:` and the open conversation at the start of the field, a space and the caret
-    /// after it (Q14, S21), with no scope label and no scoped placeholder. Fails if the old scope is set instead or the
-    /// caret is left before the space.
+    /// after it (Q14, S21). The field still names the account in its placeholder.
     @Test func findInConversationWritesInClause() async throws {
         // Arrange
         let (open, field) = try await Self.launch(messages: 1)
@@ -371,14 +408,12 @@ struct SearchPanelWindowTests {
         await field.driver.settled()
         let text = field.field.stringValue
         let caret = (open.window.window?.firstResponder as? NSTextView)?.selectedRange().location
-        let scope = field.scope
         let placeholder = field.field.placeholderString
         await open.close()
 
         // Assert
         #expect(text == "in:\"\u{2003}Room 0\" ", "\(text)")
         #expect(caret == 13, "\(String(describing: caret))")
-        #expect(scope == .everywhere)
         #expect(placeholder == "Search all of \u{2068}fabric.test\u{2069}")
     }
 
@@ -587,7 +622,7 @@ extension SearchPanelWindowTests {
         _ = field.field.sendAction(field.field.action, to: field.field.target)
         await field.driver.settled()
         await open.scene.settled {}
-        let query = open.window.search?.results.query
+        let query = open.window.search?.page.model.text.text
         await open.close()
 
         // Assert
