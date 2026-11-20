@@ -61,6 +61,9 @@ struct ReplySummaryGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in sample })
         let ink = try DatePillTests.pixel(in: bitmap, x: 508, y: 24)
         let background = try DatePillTests.pixel(in: bitmap, x: 12, y: 4)
+        let dot = try DatePillTests.pixel(in: bitmap, x: 14, y: 24)
+        let red = try #require(dot.first)
+        let blue = try #require(dot.dropFirst(2).first)
         let clear = Data([0, 0, 0, 0])
 
         // Assert
@@ -69,8 +72,12 @@ struct ReplySummaryGalleryTests {
             #expect(ink != clear && background == clear)
         case .hovered:
             #expect(ink != clear && background != clear)
-        case .bar, .unread, .mention:
+        case .bar:
             #expect(ink == clear && background == clear)
+        case .unread:
+            #expect(ink == clear && background == clear && blue > red)
+        case .mention:
+            #expect(ink == clear && background == clear && red > blue)
         }
     }
 }
