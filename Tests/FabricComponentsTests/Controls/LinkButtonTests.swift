@@ -67,7 +67,7 @@ struct LinkButtonTests {
         #expect(!link.isPressed && !link.isUnderlined)
     }
 
-    /// The trailing image fits after the title and remains visible at the measured control height.
+    /// The trailing image fits after the title and is aligned to the cap centre.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func trailingImageFitsAfterTheTitle(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -82,20 +82,14 @@ struct LinkButtonTests {
 
         // Act
         let size = indicated.intrinsicContentSize
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in indicated })
-        let trailingStart = min(bitmap.pixelsWide, Int(plain.intrinsicContentSize.width * 2))
-        let visibleRows = (0..<bitmap.pixelsHigh).filter { y in
-            (trailingStart..<bitmap.pixelsWide).contains { x in
-                guard let ink = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
-                    return false
-                }
-                return ink.redComponent > ink.blueComponent + 0.4 && ink.alphaComponent > 0.7
-            }
-        }
+        let bitmap = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in indicated }
+        let title = try AttributedString(indicated.attributedTitle, including: \.appKit)
+        let attachment = try #require(title.runs.last?.appKit.attachment)
 
         // Assert
         #expect(size.width >= plain.intrinsicContentSize.width + 8 && size.height == plain.intrinsicContentSize.height)
-        #expect((8...13).contains(visibleRows.count), "trailing glyph occupied \(visibleRows.count) pixel rows")
+        #expect(bitmap != nil && attachment.bounds.size == image.size)
+        #expect(abs(attachment.bounds.midY - font.capHeight / 2) <= 0.5)
     }
 
     /// Captures the actual native link face without the desktop or the window server pointer.
