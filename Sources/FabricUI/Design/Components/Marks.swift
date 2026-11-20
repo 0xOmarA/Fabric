@@ -128,7 +128,7 @@ package final class CountPillView: CountBadgeView {
     package func update(count: Int, isMention: Bool) {
         self.count = count
         self.isMention = isMention
-        let digits = CountFormat.badge(count, locale: locale).map { NSAttributedString(string: $0, attributes: [.font: font]) }
+        let digits = CountFormat.badge(count, locale: locale).map { CountBadgeText($0, font: font) }
         let glyph: CountBadgeGlyph?
         if isMention {
             let symbol = SymbolUse(.at, style.isIconOnly ? 9 : 10, .bold)
@@ -196,14 +196,13 @@ package final class SettingsCountBadgeView: CountBadgeView {
     /// Shows the current badge. Only selection in the key window inverts the Settings colours.
     package func show(_ badge: SettingsBadge?, onSelectedRow: Bool, contrast: ContrastSetting = .standard) {
         let style: CountBadgeStyle
-        let digits: NSAttributedString?
+        let digits: CountBadgeText?
         let restingFill: ColourRole
         switch badge {
         case .count(let count):
             style = .settingsCount
-            var attributes = FabricFont.attributes(.prefsNavAccountDetail)
-            attributes[.font] = FabricFont.font(size: 11, weight: .bold, design: .standard)
-            digits = NSAttributedString(string: String(count), attributes: attributes)
+            digits = CountBadgeText(
+                String(count), font: FabricFont.font(size: 11, weight: .bold, design: .standard), attributes: FabricFont.attributes(.prefsNavAccountDetail))
             restingFill = .prefsNavSelected
         case .dot:
             style = .settingsDot

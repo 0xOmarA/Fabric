@@ -1,5 +1,4 @@
 public import AppKit
-internal import CoreText
 
 /// The measured size policy for a passive count mark. Selection changes the colours the host supplies.
 nonisolated package enum CountBadgeStyle: Equatable {
@@ -82,6 +81,22 @@ package struct CountBadgeGlyph {
     }
 }
 
+/// The displayed digits with the measured font and any additional line attributes.
+package struct CountBadgeText {
+    /// The font used for both native metrics and optical glyph placement.
+    package let font: NSFont
+    /// The formatted digits, with the measurement font installed.
+    package let attributed: NSAttributedString
+
+    /// Supplies the already formatted count and the typography of its role.
+    package init(_ value: String, font: NSFont, attributes: [NSAttributedString.Key: Any] = [:]) {
+        self.font = font
+        var attributes = attributes
+        attributes[.font] = font
+        attributed = NSAttributedString(string: value, attributes: attributes)
+    }
+}
+
 /// A passive count capsule or dot. The host owns count formatting and its row's full accessibility label.
 /// The badge keeps no key stop, hover, pressed or disabled state. The host passes colours for its row's selection.
 /// The one measured layout places both the glyph and the digits, and preserves the Settings optical baseline.
@@ -97,6 +112,8 @@ open class CountBadgeView: NSView {
     private var badgeStyle: CountBadgeStyle
     /// The leading symbol and its measured ink, if present.
     private var glyph: CountBadgeGlyph?
+    /// The font used to centre the optical count, when the mark shows one.
+    private var digitFont: NSFont?
     /// Resolves colours when the view paints or changes appearance.
     private var colours: @MainActor (NSAppearance) -> CountBadgeColours
 
@@ -122,7 +139,7 @@ open class CountBadgeView: NSView {
 
     /// Replaces the mark's display data. A nil string and glyph hide the badge, except for its dot style.
     package func show(
-        style: CountBadgeStyle, digits: NSAttributedString? = nil, glyph: CountBadgeGlyph? = nil,
+        style: CountBadgeStyle, digits: CountBadgeText? = nil, glyph: CountBadgeGlyph? = nil,
         colours: (@MainActor (NSAppearance) -> CountBadgeColours)? = nil
     ) {
         if let colours {
@@ -130,11 +147,12 @@ open class CountBadgeView: NSView {
         }
         badgeStyle = style
         self.glyph = glyph
-        digitsLabel.attributedStringValue = style.hidesDigits ? NSAttributedString(string: "") : digits ?? NSAttributedString(string: "")
+        digitFont = digits?.font
+        digitsLabel.attributedStringValue = (style.hidesDigits ? nil : digits?.attributed) ?? NSAttributedString(string: "")
         digitsLabel.isHidden = style.usesOpticalBaseline || digitsLabel.stringValue.isEmpty
         symbol.image = glyph?.image
         symbol.isHidden = glyph == nil
-        isHidden = style == .hidden || (style != .settingsDot && (digits?.length ?? 0) == 0 && glyph == nil)
+        isHidden = style == .hidden || (style != .settingsDot && (digits?.attributed.length ?? 0) == 0 && glyph == nil)
         setFrameSize(fittingSize)
         needsLayout = true
         needsDisplay = true
@@ -212,9 +230,8 @@ open class CountBadgeView: NSView {
     /// The Settings badge preserves the visible-glyph centring of 3.24, including narrow single digits.
     override public func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        let digits = digitsLabel.attributedStringValue
-        guard badgeStyle.usesOpticalBaseline, let context = NSGraphicsContext.current?.cgContext, digits.length > 0,
-            let font = digits.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        guard badgeStyle.usesOpticalBaseline, let context = NSGraphicsContext.current?.cgContext,
+            !digitsLabel.stringValue.isEmpty, let font = digitFont
         else {
             return
         }

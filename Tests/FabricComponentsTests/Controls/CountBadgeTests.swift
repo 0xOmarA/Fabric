@@ -16,6 +16,7 @@ struct CountBadgeTests {
         case receded
 
         /// The sample colours, which let the test catch an unchanged or inverted palette.
+        @MainActor
         var colours: CountBadgeColours {
             switch self {
             case .ordinary: CountBadgeColours(fill: .blue, ink: .white)
@@ -51,7 +52,7 @@ struct CountBadgeTests {
         // Act
         let samples = try placements.map { style, expected in
             let badge = CountBadgeView(style: style) { _ in selection.colours }
-            let digits = NSAttributedString(string: "1", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .bold)])
+            let digits = CountBadgeText("1", font: .systemFont(ofSize: 11, weight: .bold))
             badge.show(style: style, digits: digits, glyph: style == .iconOnly ? glyph : nil)
             let size = badge.fittingSize
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in badge })
@@ -77,8 +78,8 @@ struct CountBadgeTests {
         let style = CountBadgeStyle.settingsCount
         let badge = CountBadgeView(style: style) { _ in CountBadgeColours(fill: .blue, ink: .white) }
         let font = NSFont.systemFont(ofSize: 11, weight: .bold)
-        let digit = NSAttributedString(string: "1", attributes: [.font: font])
-        let many = NSAttributedString(string: "1234", attributes: [.font: font])
+        let digit = CountBadgeText("1", font: font)
+        let many = CountBadgeText("1234", font: font)
 
         // Act
         badge.show(style: style, digits: digit)
@@ -103,6 +104,30 @@ struct CountBadgeTests {
         #expect(abs(Double(first + last + 1) / 2 - Double(bitmap.pixelsWide) / 2) <= 1)
         #expect(dot.0 == CGSize(width: 8, height: 8) && dot.1.isEmpty && !dot.2)
         #expect(badge.fittingSize == .zero && badge.isHidden)
+    }
+
+    /// The mention symbol's visible ink and its digits stay centred together with a 1.5 pt gap.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func mentionGapUsesTheInkRatherThanTheImageFrame(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let style = CountBadgeStyle.notification(height: 18, minimumWidth: 25, padding: 5.5)
+        let badge = CountBadgeView(style: style) { _ in CountBadgeColours(fill: .blue, ink: .white) }
+        let image = NSImage(size: CGSize(width: 12, height: 10))
+        let glyph = CountBadgeGlyph(image: image, ink: CGRect(x: 2, y: 1, width: 8, height: 8))
+        let digits = CountBadgeText("99+", font: .systemFont(ofSize: 11, weight: .bold))
+
+        // Act
+        badge.show(style: style, digits: digits, glyph: glyph)
+        let size = badge.fittingSize
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in badge })
+        let ink = try #require(badge.glyphFrame)
+        let text = try #require(badge.digitFrame)
+
+        // Assert
+        #expect(bitmap.pixelsHigh == 36 && size.width > 25)
+        #expect(text.minX - ink.maxX == 1.5)
+        #expect(abs((text.maxX + ink.minX) / 2 - size.width / 2) < 0.01)
+        #expect(ink.minX >= 5.5 && size.width - text.maxX >= 5.5)
     }
 
     /// Reads one RGBA pixel without using AppKit's colour-profile conversion.
