@@ -6568,450 +6568,450 @@ package enum L10nKey: String, CaseIterable, Sendable {
     package var base: L10nTemplate {
         switch self {
         case .notificationHiddenTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric"),
             ])
         case .notificationNewActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New activity"),
             ])
         case .notificationNewMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New message"),
             ])
         case .notificationUnconfirmedSenderVia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unconfirmed sender, via "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .notificationNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not encrypted"),
             ])
         case .notificationFromUnverifiedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message from an unverified device"),
             ])
         case .previewEmote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("* "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .previewImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photo"),
             ])
         case .previewVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video"),
             ])
         case .previewAudio:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Audio message"),
             ])
         case .previewSticker:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sticker"),
             ])
         case .previewLocation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Location"),
             ])
         case .previewFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .previewPoll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .inviteBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" invited you to join"),
             ])
         case .incomingVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling"),
             ])
         case .incomingVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling with video"),
             ])
         case .callWaiting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling while you are on another call"),
             ])
         case .missedVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Missed call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .missedVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Missed video call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .unsupportedCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling in a way Fabric cannot answer"),
             ])
         case .roomSummary:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New messages in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .verificationRequestOwnDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Another of your devices wants to verify"),
             ])
         case .verificationRequestUser:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify"),
             ])
         case .verificationRequestOwnDeviceUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Another of your devices wants to verify, but it doesn't offer a method Fabric supports."),
             ])
         case .verificationRequestUserUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify, but their device doesn't offer a method Fabric supports."),
             ])
         case .verificationLineAsked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You asked "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to verify"),
             ])
         case .verificationLineVerified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You verified "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .verificationLineCancelledByThem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" cancelled the verification"),
             ])
         case .verificationLineCancelledByYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You cancelled the verification with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .verificationLineTheirsExpired:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to verify expired"),
             ])
         case .verificationLineYoursExpired:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your request to verify "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" expired"),
             ])
         case .verificationLineAnsweredElsewhere:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You answered "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request on another device"),
             ])
         case .verificationLineFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The verification with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" failed"),
             ])
         case .verificationLineTheyAsked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" asked to verify"),
             ])
         case .responseNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your reply was not sent. Open Fabric to send it again."),
             ])
         case .responseNotSentGuestsNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This room doesn't allow guests."),
             ])
         case .quarantinedActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New activity. Fabric is repairing this room."),
             ])
         case .healthNoticeAccountPaused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(". Open Fabric to fix this."),
             ])
         case .healthNoticeAgentPaused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
             ])
         case .healthNoticeAgentUpdated:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric was updated. Open Fabric once to keep notifications working when it is closed."),
             ])
         case .agentRequestTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” wants to use Fabric"),
             ])
         case .agentRequestUnsignedTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("An unsigned program wants to use Fabric"),
             ])
         case .agentRequestBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Review the request in Fabric. Code "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .agentStepTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” needs your answer"),
             ])
         case .agentStepBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Review the request in Fabric before anything happens."),
             ])
         case .agentAttentionBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request needs you in Fabric"),
             ])
         case .agentSentBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .agentsSignedBy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Signed by"),
             ])
         case .agentsSignerTeam:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .agentsSignerMacOS:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Part of macOS · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .agentsSignerUnsigned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unsigned program · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .agentsAccounts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Accounts"),
             ])
         case .agentsApproved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Approved"),
             ])
         case .agentsLastUsed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last used"),
             ])
         case .agentsNotUsedYet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not used yet"),
             ])
         case .agentsTimeNotKnown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not known"),
             ])
         case .agentsActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Activity"),
             ])
         case .agentsShowActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Activity…"),
             ])
         case .agentsRemove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove…"),
             ])
         case .agentsRemoveTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”?"),
             ])
         case .agentsRemoveMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("It loses its access and leaves this list. If it asks again, it appears here as a new request."),
             ])
         case .agentsRemoveConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .agentsCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .agentsForget:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget"),
             ])
         case .agentsForgetAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget All Apps…"),
             ])
         case .agentsForgetAllTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget all apps?"),
             ])
         case .agentsForgetAllMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Every app loses its access and needs your permission again. Waiting requests and the activity history are deleted."),
             ])
         case .agentsForgetAllConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget All"),
             ])
         case .agentsClearHistory:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Clear History…"),
             ])
         case .agentsClearTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Clear agent activity?"),
             ])
         case .agentsClearMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The record of what apps did through Fabric is deleted from this Mac."),
             ])
         case .agentsClearConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Clear"),
             ])
         case .agentsChangeFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save the change. Try again."),
             ])
         case .agentsActivityTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Agent Activity"),
             ])
         case .agentsActivityApp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("App"),
             ])
         case .agentsAllApps:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("All Apps"),
             ])
         case .agentsColumnTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Time"),
             ])
         case .agentsColumnAccount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Account"),
             ])
         case .agentsColumnAction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Action"),
             ])
         case .agentsColumnConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation"),
             ])
         case .agentsColumnResult:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Result"),
             ])
         case .agentsShowMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show More"),
             ])
         case .agentsDone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Done"),
             ])
         case .agentsNoActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No activity yet."),
             ])
         case .agentsActivityReading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reading the activity…"),
             ])
         case .agentsActivityUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read the activity."),
             ])
         case .agentsHistoryReset:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Earlier activity was lost when Fabric's agent data was reset."),
             ])
         case .agentsRemovedApp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Removed app"),
             ])
         case .agentsCouldNotRead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't read"),
             ])
         case .agentsRemovedAccount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Removed account"),
             ])
         case .agentsNoTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Time not known"),
             ])
         case .agentsNoAccount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No account"),
             ])
         case .agentsNoConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("None"),
             ])
         case .agentsToolPush:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Push events"),
             ])
         case .agentsToolReadResource:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Read a resource"),
             ])
         case .agentsToolReadMedia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Read an attachment"),
             ])
         case .agentsToolReadMediaOfSize:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Read an attachment ("),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
         case .agentsToolReadNamedMedia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Read “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” ("),
@@ -7019,997 +7019,997 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(")"),
             ])
         case .agentsToolPushWithText:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Push events with names and text"),
             ])
         case .agentsToolOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .agentsEventApproved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Approved"),
             ])
         case .agentsEventWidened:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Access widened"),
             ])
         case .agentsEventNarrowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Access narrowed"),
             ])
         case .agentsEventAccountsChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Accounts changed"),
             ])
         case .agentsEventRevoked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Access removed"),
             ])
         case .agentsEventDenied:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not allowed"),
             ])
         case .agentsEventOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Access changed"),
             ])
         case .agentsEventApprovedAt:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Approved: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .agentsEventChangedTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Access changed to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .agentsEventHistoryCleared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("History cleared"),
             ])
         case .agentsEventAppsForgotten:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("All apps forgotten"),
             ])
         case .agentsResultByYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("By you"),
             ])
         case .agentsResultDone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Done"),
             ])
         case .agentsResultWaiting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for you"),
             ])
         case .agentsResultInProgress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In progress"),
             ])
         case .agentsResultAsked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for your approval"),
             ])
         case .agentsResultCancelled:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancelled"),
             ])
         case .agentsResultNotDoneRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not done: you refused it"),
             ])
         case .agentsResultNotDoneTimedOut:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not done: not answered in time"),
             ])
         case .agentsResultNotDoneWithdrawn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not done: withdrawn before you answered"),
             ])
         case .agentsResultAllowedByYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allowed by you"),
             ])
         case .agentsResultRefusedByYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Refused by you"),
             ])
         case .agentsResultFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Failed: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .agentsResultFailedPlain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Failed"),
             ])
         case .agentsResultNotApproved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Refused: not approved"),
             ])
         case .agentsResultDenied:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Refused: not allowed"),
             ])
         case .agentsResultReadOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Refused: read only"),
             ])
         case .agentsResultRateLimited:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Refused: too many requests"),
             ])
         case .agentsResultRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Refused: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .agentsResultRefusedPlain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Refused"),
             ])
         case .agentsReasonInvalidArgument:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the request was not valid"),
             ])
         case .agentsReasonAccountRequired:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("it did not say which account"),
             ])
         case .agentsReasonAccountNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no such account"),
             ])
         case .agentsReasonAccountUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the account could not be used"),
             ])
         case .agentsReasonConversationNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no such conversation"),
             ])
         case .agentsReasonNotInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not in that conversation"),
             ])
         case .agentsReasonEventNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no such message"),
             ])
         case .agentsReasonPersonNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no such person"),
             ])
         case .agentsReasonPersonBlocked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("that person is ignored"),
             ])
         case .agentsReasonEncryptedExcluded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("encrypted conversations are left out"),
             ])
         case .agentsReasonNoPendingInvite:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no invitation to answer"),
             ])
         case .agentsReasonOperationNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no such request"),
             ])
         case .agentsReasonNotSupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the server does not support it"),
             ])
         case .agentsReasonNeedsFullAccount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("it needs a full account"),
             ])
         case .agentsReasonFactsUnknown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("what the server supports is not known yet"),
             ])
         case .agentsReasonNotPermittedInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not allowed in that conversation"),
             ])
         case .agentsReasonClientUnidentifiable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the app could not be identified"),
             ])
         case .agentsReasonCursorInvalid:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the place it gave to read from was not valid"),
             ])
         case .agentsReasonCursorExpired:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the place it gave to read from has expired"),
             ])
         case .agentsReasonWaitingForOwner:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric was not ready yet"),
             ])
         case .agentsReasonServerUnreachable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the server could not be reached"),
             ])
         case .agentsReasonServerRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the server refused it"),
             ])
         case .agentsReasonRequestIdConflict:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("it reused a request's ID"),
             ])
         case .agentsReasonNotCancellable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("it could no longer be withdrawn"),
             ])
         case .agentsReasonConfirmationRequired:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("it needed your answer first"),
             ])
         case .agentsReasonConfirmationDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("you declined it"),
             ])
         case .agentsReasonTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("it was too large"),
             ])
         case .agentsReasonFileNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the file is in a place apps may not read"),
             ])
         case .agentsReasonFileUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the file could not be read"),
             ])
         case .agentsReasonFileNotPrepared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the file was not ready"),
             ])
         case .agentsReasonOtherServerNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("it would have reached another server"),
             ])
         case .agentsReasonResultTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("the answer was too large"),
             ])
         case .agentsReasonFabricRestarted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric restarted"),
             ])
         case .agentsReasonInternalFault:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("something went wrong in Fabric"),
             ])
         case .agentsReasonResourceNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no such resource"),
             ])
         case .agentsResultTimes:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Done "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" times"),
             ])
         case .agentsResultRepeated:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" times"),
             ])
         case .roomTitleNamesAndOthers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" others"),
             ])
         case .roomTitleEmpty:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Empty room"),
             ])
         case .roomTitleEmptyWas:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Empty room (was "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
         case .roomTitleInvitation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invitation from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .callMuteMicrophone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mute"),
             ])
         case .callUnmuteMicrophone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unmute"),
             ])
         case .callCameraOff:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Turn Off Camera"),
             ])
         case .callCameraOn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Turn On Camera"),
             ])
         case .callShareScreen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Share My Screen"),
             ])
         case .callHangUp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Leave Call"),
             ])
         case .callDevices:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More"),
             ])
         case .callAnswer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Answer"),
             ])
         case .callDecline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not Now"),
             ])
         case .callDefaultCamera:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("System default camera"),
             ])
         case .callCameraSection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Camera for Your Next Call"),
             ])
         case .callNoCameras:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No cameras found"),
             ])
         case .callMicrophoneSection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Microphone"),
             ])
         case .callDefaultMicrophone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("System default microphone"),
             ])
         case .callChooseMicrophone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose Microphone"),
             ])
         case .callWindowTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call"),
             ])
         case .callStatusPreparing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Calling…"),
             ])
         case .callStatusCalling:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Calling…"),
             ])
         case .callStatusIncoming:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Incoming call"),
             ])
         case .callStatusAnswering:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Connecting…"),
             ])
         case .callStatusConnecting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Connecting…"),
             ])
         case .callStatusConnected:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Connected"),
             ])
         case .callStatusDegraded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Connected, poor connection"),
             ])
         case .callStatusPoor:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Connected, media is barely flowing"),
             ])
         case .callStatusReconnecting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reconnecting…"),
             ])
         case .callEndedLocal:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call ended"),
             ])
         case .callEndedDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call declined"),
             ])
         case .callEndedRejected:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The call was declined"),
             ])
         case .callEndedNoAnswer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No answer"),
             ])
         case .callEndedMissed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Missed call"),
             ])
         case .callEndedElsewhere:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Answered on another device"),
             ])
         case .callEndedConnectionFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The connection failed"),
             ])
         case .callEndedRemote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The other person ended the call"),
             ])
         case .callEndedMedia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The microphone or camera stopped working"),
             ])
         case .callEndedSignalling:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric could not reach the server"),
             ])
         case .callEndedRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The server didn't allow this call"),
             ])
         case .callEndedRemoteMedia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The other person's microphone or camera stopped working"),
             ])
         case .callEndedAsleep:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The call ended while your Mac was asleep"),
             ])
         case .callEndedIdentityChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s identity changed, so Fabric stopped the call. Make sure it's really them, then call again."),
             ])
         case .callEnd:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("End"),
             ])
         case .callLeave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Leave"),
             ])
         case .callShowSmallWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Small Window"),
             ])
         case .callShowLargeWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Large Window"),
             ])
         case .callYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You"),
             ])
         case .callChooseCamera:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose Camera"),
             ])
         case .ringInvitingVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is inviting you to a video call"),
             ])
         case .ringInvitingVoice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is inviting you to a voice call"),
             ])
         case .ringInvitingScreen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is inviting you to see their screen"),
             ])
         case .callStopSharing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stop Sharing"),
             ])
         case .callHoldCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hold Call"),
             ])
         case .callResumeCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Resume Call"),
             ])
         case .callShowKeypad:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Keypad"),
             ])
         case .callKeypad:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Keypad"),
             ])
         case .callKeypadStar:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Star"),
             ])
         case .callKeypadPound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pound"),
             ])
         case .callOnHold:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("On hold"),
             ])
         case .callHolding:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Putting the call on hold…"),
             ])
         case .callResuming:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Resuming the call…"),
             ])
         case .callHoldFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't put the call on hold"),
             ])
         case .callResumeFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't resume the call"),
             ])
         case .callPeerHeld:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" put the call on hold"),
             ])
         case .callPeerSharing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is sharing their screen"),
             ])
         case .callPeerCameraOff:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s camera is off"),
             ])
         case .callPeerScreen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s screen"),
             ])
         case .callPeerCamera:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s camera"),
             ])
         case .callSharingScreen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sharing Screen"),
             ])
         case .callYourCamera:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your camera"),
             ])
         case .callHeldReason:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The call is on hold"),
             ])
         case .callAvailableOnConnect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Available when the call connects"),
             ])
         case .callOfflineReason:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You're offline, so the call can't be answered"),
             ])
         case .callAnotherCallReason:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You're in another call"),
             ])
         case .callInviteUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices"),
             ])
         case .callPeerUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read who is in this conversation, so no call was placed. Try again"),
             ])
         case .callNotOneToOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation isn't with one other person now, so no call was placed"),
             ])
         case .callBelowInviteLevel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation's settings don't let you start a call"),
             ])
         case .callNotStarted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't start the call"),
             ])
         case .callShareStarting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Starting screen sharing…"),
             ])
         case .callShareStopping:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stopping screen sharing…"),
             ])
         case .callShareFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
             ])
         case .callCameraFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't turn on the camera"),
             ])
         case .callCameraRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric isn't allowed to use the camera"),
             ])
         case .callToneNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't send the keypad tone"),
             ])
         case .callScreenAccessTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't share your screen"),
             ])
         case .callScreenAccessDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allow Fabric in System Settings › Privacy & Security › Screen & System Audio Recording."),
             ])
         case .callOpenSystemSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open System Settings"),
             ])
         case .callScreenAccessCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .callShowConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Conversation"),
             ])
         case .callShowCallWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Call Window"),
             ])
         case .callClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close"),
             ])
         case .callCallBack:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call Back"),
             ])
         case .callWindowTitleWith:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .ringVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video Call"),
             ])
         case .ringVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Voice Call"),
             ])
         case .ringScreenSharing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Screen Sharing"),
             ])
         case .ringAccept:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join"),
             ])
         case .ringVideoCallFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .ringVoiceCallFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Voice call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .ringScreenSharingFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Screen sharing from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .inCallJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join"),
             ])
         case .inCallCalling:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Calling…"),
             ])
         case .inCallConnecting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Connecting…"),
             ])
         case .inCallOnHold:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("On Hold"),
             ])
         case .inCallLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .galleryLoadingHistory:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Looking through older messages"),
             ])
         case .galleryLoadMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Load older media"),
             ])
         case .galleryHistoryUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older history is not available here"),
             ])
         case .galleryReadFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The gallery could not be read"),
             ])
         case .mediaKindImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Image"),
             ])
         case .mediaKindVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video"),
             ])
         case .mediaKindAudio:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Audio"),
             ])
         case .mediaKindFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File"),
             ])
         case .mediaTileLoad:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Load"),
             ])
         case .mediaTilePlay:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Play"),
             ])
         case .mediaTileTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .mediaTileFailedConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn’t load the picture. Check your connection."),
             ])
         case .mediaTileFailedUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The picture isn’t available on the server."),
             ])
         case .mediaTileFailedTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The server refused the picture because it is too large."),
             ])
         case .mediaTileFailedDamaged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The picture is damaged: it doesn’t match what was sent."),
             ])
         case .mediaTileFailedCannotDecrypt:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The picture couldn’t be decrypted."),
             ])
         case .mediaTileFailedCannotShow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This picture can’t be shown here. Open it to view it in another app."),
             ])
         case .mediaTileFailedStorage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn’t store the picture. Check the free space on this Mac."),
             ])
         case .mediaTileFailedLargerThanDeclared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This picture is larger than its message said, so Fabric stopped downloading it."),
             ])
         case .mediaTileFailedLargerThanFetched:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This picture is larger than Fabric downloads on its own. Open it to view it."),
             ])
         case .a11yPictureNotLoaded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not loaded, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .mediaOpenFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The file could not be opened"),
             ])
         case .mediaOpenWebContent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This file is a web page or drawing, which Fabric doesn’t preview. Save it to open it in another app."),
             ])
         case .mediaOpenNoFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message has no file to open"),
             ])
         case .mediaOpenNetwork:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The file could not be downloaded. Check your connection and try again."),
             ])
         case .mediaOpenTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The server refused the file because it is too large"),
             ])
         case .mediaOpenNotReady:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The file is not ready yet. Try again in a moment."),
             ])
         case .mediaOpenDamaged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The file is damaged: it does not match what the sender uploaded"),
             ])
         case .mediaOpenCannotDecrypt:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The file could not be decrypted"),
             ])
         case .mediaOpenTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .mediaOpenStorage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric could not store the file. Check the free space on this Mac."),
             ])
         case .mediaOpenLargerThanDeclared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This file is larger than its message said, so Fabric stopped downloading it."),
             ])
         case .mediaCopyTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This picture is too large to copy."),
             ])
         case .mediaViewerTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This picture is too large to show. Save it to open it in another app."),
             ])
         case .mediaViewerLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", image viewer"),
             ])
         case .mediaViewerSenderAndTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .mediaViewerPosition:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" of "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .mediaViewerClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close"),
             ])
         case .mediaViewerSave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Save…"),
             ])
         case .mediaViewerCopy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy"),
             ])
         case .mediaViewerShare:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Share"),
             ])
         case .mediaViewerMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More"),
             ])
         case .mediaViewerShowInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show in Conversation"),
             ])
         case .mediaViewerOpenInPreview:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open in Preview"),
             ])
         case .mediaViewerOpenInQuickTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open in QuickTime Player"),
             ])
         case .mediaViewerPrevious:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Previous Picture"),
             ])
         case .mediaViewerNext:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Next Picture"),
             ])
         case .mediaViewerZoomIn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Zoom In"),
             ])
         case .mediaViewerZoomOut:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Zoom Out"),
             ])
         case .mediaViewerActualSize:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Actual Size"),
             ])
         case .mediaViewerZoomToFit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Zoom to Fit"),
             ])
         case .mediaViewerCloseViewer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close Viewer"),
             ])
         case .mediaViewerTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .mediaViewerFailedPicture:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn’t load this picture"),
             ])
         case .mediaViewerFailedVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn’t load this video"),
             ])
         case .mediaViewerLoading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading the full picture"),
             ])
         case .mediaViewerFitted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("fitted"),
             ])
         case .mediaViewerZoomed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("zoomed to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" percent"),
             ])
         case .mediaViewerAvailableAfterDownload:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Available when the download finishes"),
             ])
         case .mediaViewerPlay:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Play"),
             ])
         case .menuFabric:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric"),
             ])
         case .menuAbout:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("About Fabric"),
             ])
         case .aboutVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Version "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" ("),
@@ -8017,1335 +8017,1335 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(")"),
             ])
         case .menuSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Settings…"),
             ])
         case .menuServices:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Services"),
             ])
         case .menuHideFabric:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide Fabric"),
             ])
         case .menuHideOthers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide Others"),
             ])
         case .menuShowAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show All"),
             ])
         case .menuQuit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Quit Fabric"),
             ])
         case .menuFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File"),
             ])
         case .menuNewMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New Message"),
             ])
         case .menuNewRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New Room"),
             ])
         case .menuJoinRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join Room…"),
             ])
         case .menuCloseWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close Window"),
             ])
         case .menuEdit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit"),
             ])
         case .menuUndo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Undo"),
             ])
         case .menuRedo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Redo"),
             ])
         case .menuCut:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cut"),
             ])
         case .menuCopy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy"),
             ])
         case .menuPaste:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Paste"),
             ])
         case .menuPasteAndMatchStyle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Paste and Match Style"),
             ])
         case .menuPasteAsMarkdown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Paste as Formatted Markdown"),
             ])
         case .menuSelectAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Select All"),
             ])
         case .menuFind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Find"),
             ])
         case .menuFindInRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Find in Room…"),
             ])
         case .menuFindNext:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Find Next"),
             ])
         case .menuFindPrevious:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Find Previous"),
             ])
         case .menuUseSelectionForFind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use Selection for Find"),
             ])
         case .menuSearchAllRooms:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search All Rooms…"),
             ])
         case .menuSpellingAndGrammar:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Spelling and Grammar"),
             ])
         case .menuShowSpelling:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Spelling and Grammar"),
             ])
         case .menuCheckDocument:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Check Document Now"),
             ])
         case .menuCheckSpellingWhileTyping:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Check Spelling While Typing"),
             ])
         case .menuCheckGrammar:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Check Grammar With Spelling"),
             ])
         case .menuCorrectSpelling:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Correct Spelling Automatically"),
             ])
         case .menuSubstitutions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Substitutions"),
             ])
         case .menuShowSubstitutions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Substitutions"),
             ])
         case .menuSmartCopyPaste:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Smart Copy/Paste"),
             ])
         case .menuSmartQuotes:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Smart Quotes"),
             ])
         case .menuSmartDashes:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Smart Dashes"),
             ])
         case .menuSmartLinks:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Smart Links"),
             ])
         case .menuTextReplacement:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Text Replacement"),
             ])
         case .menuSpeech:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Speech"),
             ])
         case .menuStartSpeaking:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Start Speaking"),
             ])
         case .menuStopSpeaking:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stop Speaking"),
             ])
         case .menuFormat:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Format"),
             ])
         case .menuBold:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bold"),
             ])
         case .menuItalic:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Italic"),
             ])
         case .menuUnderline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Underline"),
             ])
         case .menuStrikethrough:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Strikethrough"),
             ])
         case .menuLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Link…"),
             ])
         case .menuInlineCode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Inline Code"),
             ])
         case .menuQuote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Quote"),
             ])
         case .menuBulletedList:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bulleted List"),
             ])
         case .menuNumberedList:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Numbered List"),
             ])
         case .menuCodeBlock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Code Block"),
             ])
         case .menuView:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View"),
             ])
         case .menuToggleSidebar:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Toggle Sidebar"),
             ])
         case .menuToggleInspector:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Toggle Inspector"),
             ])
         case .menuThreads:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Threads"),
             ])
         case .menuMembers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Members"),
             ])
         case .menuBigger:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bigger"),
             ])
         case .menuSmaller:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Smaller"),
             ])
         case .menuActualSize:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Actual Size"),
             ])
         case .menuGo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go"),
             ])
         case .menuQuickSwitcher:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Quick Switcher"),
             ])
         case .menuBack:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Back"),
             ])
         case .menuForward:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forward"),
             ])
         case .menuPreviousRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Previous Room"),
             ])
         case .menuNextRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Next Room"),
             ])
         case .menuPreviousUnread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Previous Unread"),
             ])
         case .menuNextUnread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Next Unread"),
             ])
         case .menuJumpToLatest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Jump to Latest"),
             ])
         case .menuJumpToFirstUnread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Jump to First Unread"),
             ])
         case .menuRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Room"),
             ])
         case .menuReply:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply"),
             ])
         case .menuReplyInThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply in Thread"),
             ])
         case .menuReact:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("React"),
             ])
         case .menuMarkAsRead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mark as Read"),
             ])
         case .menuRoomInfo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Room Info"),
             ])
         case .menuStartVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Start Voice Call"),
             ])
         case .menuStartVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Start Video Call"),
             ])
         case .menuLeaveRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Leave"),
             ])
         case .menuWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Window"),
             ])
         case .menuMinimize:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Minimize"),
             ])
         case .menuZoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Zoom"),
             ])
         case .menuBringAllToFront:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bring All to Front"),
             ])
         case .menuMainWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Main Window"),
             ])
         case .menuCallWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call Window"),
             ])
         case .menuAnswerCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Answer Call"),
             ])
         case .menuDeclineCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Decline Call"),
             ])
         case .menuHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Help"),
             ])
         case .menuFabricHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric Help"),
             ])
         case .menuExportLogs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Export Logs…"),
             ])
         case .menuReportProblem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Report a Problem…"),
             ])
         case .menuNewGroupOrRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New Group or Room…"),
             ])
         case .menuCreateSpace:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Create Space…"),
             ])
         case .menuBrowsePublicRooms:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Browse Public Rooms…"),
             ])
         case .menuOpenLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open Link…"),
             ])
         case .openLinkTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open a link"),
             ])
         case .openLinkDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Paste a link to a message, a conversation or a person."),
             ])
         case .openLinkConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open"),
             ])
         case .openLinkReadsMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This is a link to a message."),
             ])
         case .openLinkReadsConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This is a link to a conversation."),
             ])
         case .openLinkReadsPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This is a link to a person."),
             ])
         case .openLinkUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This isn't a link to a message, a conversation or a person."),
             ])
         case .menuPrint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Print…"),
             ])
         case .menuDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
         case .menuSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search"),
             ])
         case .menuFindInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Find in Conversation"),
             ])
         case .menuEmojiAndSymbols:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Emoji & Symbols"),
             ])
         case .menuAddLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Link…"),
             ])
         case .menuShowSidebar:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Sidebar"),
             ])
         case .menuHideSidebar:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide Sidebar"),
             ])
         case .menuShowDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Details"),
             ])
         case .menuHideDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide Details"),
             ])
         case .menuMessagesScope:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages"),
             ])
         case .menuUnreadFilter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread"),
             ])
         case .menuPeopleFilter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People"),
             ])
         case .mentionsHeader:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
         case .mentionsEmptyTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No Mentions"),
             ])
         case .mentionsEmptyLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages that mention you appear here."),
             ])
         case .mentionsListLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
         case .mentionsOlderNotLoaded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older mentions on the server aren't loaded yet."),
             ])
         case .mentionsOlderLoading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading older mentions…"),
             ])
         case .mentionsOlderNone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No older mentions."),
             ])
         case .mentionsOlderEncryptedUnread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older encrypted messages are checked for mentions once this Mac can read them."),
             ])
         case .mentionsOlderFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older mentions couldn't be loaded from the server."),
             ])
         case .mentionsOlderRetry:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .messagePillName:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .mentionsContext:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .menuMentionsFilter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
         case .menuShowTimes:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Times"),
             ])
         case .menuShowJoinsAndLeaves:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Joins and Leaves"),
             ])
         case .menuEnterFullScreen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Enter Full Screen"),
             ])
         case .menuConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation"),
             ])
         case .menuReplyEllipsis:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply…"),
             ])
         case .menuReplyInThreadEllipsis:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply in Thread…"),
             ])
         case .menuTapback:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Tapback…"),
             ])
         case .menuEditLastMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit Last Message"),
             ])
         case .menuMarkAsUnread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mark as Unread"),
             ])
         case .menuHideAlerts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide Alerts"),
             ])
         case .menuShowAlerts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Alerts"),
             ])
         case .menuPin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pin"),
             ])
         case .menuUnpin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unpin"),
             ])
         case .menuMoveToLowPriority:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Move to Low Priority"),
             ])
         case .menuRemoveFromLowPriority:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove from Low Priority"),
             ])
         case .menuTags:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Tags"),
             ])
         case .menuCopyConversationLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy Link to Conversation"),
             ])
         case .menuShareMyScreen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Share My Screen…"),
             ])
         case .menuNextConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Next Conversation"),
             ])
         case .menuPreviousConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Previous Conversation"),
             ])
         case .menuFirstUnpinned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("First Unpinned"),
             ])
         case .menuJumpToDate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Jump to Date…"),
             ])
         case .menuNewTag:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New Tag…"),
             ])
         case .sidebarCancelRequest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel Request"),
             ])
         case .sidebarViewDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View Details"),
             ])
         case .sidebarRemoveFromListQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” from the List?"),
             ])
         case .sidebarRemoveFromListDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Its messages are removed from this Mac. Your server has already forgotten this conversation."),
             ])
         case .sidebarRemoveFromListConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .sidebarMarkAllAsRead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mark All as Read"),
             ])
         case .sidebarNewTagQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New tag"),
             ])
         case .sidebarNewTagDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The conversation is tagged with it, and the tag shows as a section of the sidebar."),
             ])
         case .sidebarNewTagConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Tag"),
             ])
         case .sidebarNewTagPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Tag name"),
             ])
         case .jumpToDateTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Jump to date"),
             ])
         case .jumpToDateDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The conversation opens at the first message sent on or after the day you choose."),
             ])
         case .jumpToDateConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Jump"),
             ])
         case .jumpToDateCalendar:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Day to jump to"),
             ])
         case .jumpToDateNothingAfter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("There are no messages on or after that day."),
             ])
         case .jumpToDateFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't jump to that day. Try again in a moment."),
             ])
         case .threadNewReplies:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread replies"),
             ])
         case .threadMentionsYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread replies that mention you"),
             ])
         case .detailsRemovePerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove from Conversation…"),
             ])
         case .detailsBanPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ban from Conversation…"),
             ])
         case .detailsUnbanPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unban…"),
             ])
         case .detailsCancelInvitation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel Invitation…"),
             ])
         case .detailsMentionPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mention"),
             ])
         case .detailsRoleMenu:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Role"),
             ])
         case .moderationCancelInvitationQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s invitation to this conversation?"),
             ])
         case .moderationCancelInvitationDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("They can still join if the conversation lets them without an invitation."),
             ])
         case .moderationCancelInvitationConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel Invitation"),
             ])
         case .moderationRemoveQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" from this conversation?"),
             ])
         case .moderationRemoveDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("They can join again if the conversation lets them. Everyone in it sees that they were removed."),
             ])
         case .moderationRemoveConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .moderationBanQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" from this conversation?"),
             ])
         case .moderationBanDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("They're removed and can't join again until someone unbans them. Everyone in it sees that they were banned."),
             ])
         case .moderationBanConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ban"),
             ])
         case .moderationUnbanQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .moderationUnbanDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("They can join this conversation again if it lets them. They aren't invited."),
             ])
         case .moderationUnbanConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unban"),
             ])
         case .moderationReasonPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reason (optional)"),
             ])
         case .encryptionChangeFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't turn on encryption."),
             ])
         case .encryptionChangeFailedLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Nothing is sent until you try again or keep it unencrypted."),
             ])
         case .encryptionChangeTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .encryptionChangeKeepUnencrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Keep Unencrypted"),
             ])
         case .timelineNotSentKeptUnencrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent. This conversation is not encrypted."),
             ])
         case .timelineNotSentCouldNotEncrypt:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent. This conversation is encrypted and the message could not be encrypted."),
             ])
         case .timelineFixSendUnencrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send…"),
             ])
         case .sendUnencryptedQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send without encryption?"),
             ])
         case .sendUnencryptedDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation is not encrypted. The server and everyone in it can read this message."),
             ])
         case .sendUnencryptedConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send"),
             ])
         case .serverAdminTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Server Administration"),
             ])
         case .serverAdminSuspend:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Suspend Account"),
             ])
         case .serverAdminSuspendLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("A suspended account can read but not send."),
             ])
         case .serverAdminLock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Lock Account"),
             ])
         case .serverAdminLockLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("A locked account can't be used until it's unlocked."),
             ])
         case .serverAdminSessions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sessions"),
             ])
         case .serverAdminNoDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not linked to a device"),
             ])
         case .serverAdminNoAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unknown address"),
             ])
         case .serverAdminLastSeen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last seen "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .serverAdminFooter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Only administrators of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can see this."),
             ])
         case .serverAdminDone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Done"),
             ])
         case .serverAdminRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server refused this. Only its administrators can do it, and not to another administrator."),
             ])
         case .serverAdminNotOffered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server doesn't offer this."),
             ])
         case .serverAdminSuspendQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Suspend "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s account?"),
             ])
         case .serverAdminSuspendDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" will be able to read but not send messages until you lift the suspension."),
             ])
         case .serverAdminSuspendConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Suspend"),
             ])
         case .serverAdminLockQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Lock "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s account?"),
             ])
         case .serverAdminLockDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" won't be able to use the account until you unlock it."),
             ])
         case .serverAdminLockConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Lock"),
             ])
         case .moderationReasonNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The reason is not encrypted."),
             ])
         case .roomSettingsStateNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("A conversation's name, topic and picture are not encrypted."),
             ])
         case .messageMenuReport:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Report Message…"),
             ])
         case .detailsApproveRequest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Approve"),
             ])
         case .detailsDeclineRequest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Decline"),
             ])
         case .detailsApproveRequestOf:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Approve "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to join"),
             ])
         case .detailsDeclineRequestOf:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Decline "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to join"),
             ])
         case .detailsDeclineRequestQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Decline "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to join?"),
             ])
         case .detailsDeclineRequestDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("They aren't let in. They can ask again if the conversation lets them."),
             ])
         case .roomAdminPermissionsTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Permissions"),
             ])
         case .roomAdminBlockedServersTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Blocked Servers"),
             ])
         case .roomAdminNoServersBlocked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No servers are blocked."),
             ])
         case .roomAdminBlockedServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Blocked server"),
             ])
         case .roomAdminUnblock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unblock"),
             ])
         case .roomAdminBlockServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block a Server…"),
             ])
         case .roomAdminBlockServerQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block a Server"),
             ])
         case .roomAdminServerPatternDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Type a server name, or a pattern such as *.example.org."),
             ])
         case .roomAdminServerPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("example.org"),
             ])
         case .roomAdminNotAPattern:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("That isn't a server name or pattern."),
             ])
         case .roomAdminBlockQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .roomAdminBlockDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People on "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can no longer take part in this conversation."),
             ])
         case .roomAdminBlockConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block"),
             ])
         case .roomAdminAllowedServersTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allowed Servers"),
             ])
         case .roomAdminAllowedServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allowed server"),
             ])
         case .roomAdminAllServers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("All servers"),
             ])
         case .roomAdminNoServers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No servers"),
             ])
         case .roomAdminAllowsNoServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This list lets no server take part, so the conversation can't be used."),
             ])
         case .roomAdminAllowServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allow a Server…"),
             ])
         case .roomAdminAllowServerQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allow a Server"),
             ])
         case .roomAdminAllowConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allow"),
             ])
         case .roomAdminStopAllowingQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stop Allowing "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .roomAdminStopAllowingDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People on it can no longer take part in this conversation unless another entry allows them."),
             ])
         case .roomAdminIPSwitch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allow Servers Named by IP Address"),
             ])
         case .roomAdminIPSwitchLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Servers reached by an IP address instead of a name can take part."),
             ])
         case .roomAdminOwnServerShutOut:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This would remove your own server from the conversation."),
             ])
         case .roomAdminPolicyTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Policy Server"),
             ])
         case .roomAdminPolicyRow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Policy server"),
             ])
         case .roomAdminPolicyNone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("None"),
             ])
         case .roomAdminPolicyNotInUse:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not in use. No one from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has joined this conversation, so it checks nothing."),
             ])
         case .roomAdminPolicySet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Set…"),
             ])
         case .roomAdminPolicyRemove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove Policy Server…"),
             ])
         case .roomAdminPolicySetQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Set Policy Server"),
             ])
         case .roomAdminPolicyPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Server name"),
             ])
         case .roomAdminPolicyNeedsMember:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Someone from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" needs to join this conversation first."),
             ])
         case .roomAdminPolicyNotOffered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't offer a policy server."),
             ])
         case .roomAdminPolicyUse:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use Server"),
             ])
         case .roomAdminPolicyWillCheck:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Every message in this conversation will be checked by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" before others receive it."),
             ])
         case .roomAdminPolicyRemoveQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stop Using "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .roomAdminPolicyRemoveDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages will no longer be checked before others receive them."),
             ])
         case .roomAdminPolicyNotChecked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server doesn't work with policy servers, so this one checks nothing for you."),
             ])
         case .roomAdminPermissionDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose who in this conversation can do this."),
             ])
         case .roomAdminSendMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send messages"),
             ])
         case .roomAdminInvite:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invite people"),
             ])
         case .roomAdminRemovePeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove people"),
             ])
         case .roomAdminBanPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ban people"),
             ])
         case .roomAdminDeleteOthers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete other people's messages"),
             ])
         case .roomAdminChangeSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change conversation settings"),
             ])
         case .roomAdminNotifyEveryone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Notify everyone with @room"),
             ])
         case .roomAdminChangePermissions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change permissions and roles"),
             ])
         case .roomAdminEveryone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Everyone"),
             ])
         case .roomAdminModeratorsAndAdmins:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Moderators and admins"),
             ])
         case .roomAdminAdminsOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Admins only"),
             ])
         case .roomAdminCustomLevel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Custom (level "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(")"),
             ])
         case .roomAdminRolesTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Roles"),
             ])
         case .roomAdminRoleAdmin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Admin"),
             ])
         case .roomAdminRoleModerator:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Moderator"),
             ])
         case .roomAdminRoleMember:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Member"),
             ])
         case .roomAdminChangeRole:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change"),
             ])
         case .roomAdminChangeRoleQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s role"),
             ])
         case .roomAdminRoleDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Admins can change everything. Moderators can remove and ban people and delete messages."),
             ])
         case .roomAdminSameLevelQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You won't be able to undo this."),
             ])
         case .roomAdminSameLevelDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" will have the same power as you in this conversation."),
             ])
         case .roomAdminSameLevelConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Make "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .roomAdminLowerOwnQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You won't be able to raise it again yourself."),
             ])
         case .roomAdminLowerOwnDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your role in this conversation will be "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .roomAdminLowerOwnConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change My Role"),
             ])
         case .roomAdminAddRole:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Make Someone a Moderator or Admin…"),
             ])
         case .roomAdminAddRoleQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Who should get a role?"),
             ])
         case .roomAdminAddRoleDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Type their Matrix ID, such as @ava:example.org."),
             ])
         case .roomAdminPersonPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("@name:example.org"),
             ])
         case .roomAdminNext:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Next"),
             ])
         case .roomAdminNotAPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("That isn't a Matrix ID. Matrix IDs look like @ava:example.org."),
             ])
         case .roomAdminAddressesTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Addresses"),
             ])
         case .roomAdminDirectoryTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Room Directory"),
             ])
         case .roomAdminDirectorySwitch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Visible in the Room Directory"),
             ])
         case .roomAdminDirectoryLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People on "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can find this conversation in the room directory."),
             ])
         case .roomAdminTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .roomAdminPublishedAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Published address"),
             ])
         case .roomAdminPublishedAddressLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People can find and join the conversation with this address."),
             ])
         case .roomAdminNoAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("None"),
             ])
         case .roomAdminAlternativeAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Alternative address"),
             ])
         case .roomAdminAddAlternative:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add an Alternative Address…"),
             ])
         case .roomAdminAddAlternativeQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add an alternative address"),
             ])
         case .roomAdminAddressDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("An address on your server, such as #design:example.org. It is created if it doesn't exist yet."),
             ])
         case .roomAdminAddressPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("#name:example.org"),
             ])
         case .roomAdminNotAnAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("That isn't a room address. Addresses look like #design:example.org."),
             ])
         case .roomAdminRemove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .roomAdminBannedTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Banned People"),
             ])
         case .roomAdminNoOneBanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No one is banned."),
             ])
         case .roomAdminBannedBy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Banned by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .roomAdminBannedSpoken:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", banned by "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
@@ -9353,7 +9353,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
             ])
         case .roomAdminBannedSpokenReason:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", banned by "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
@@ -9363,1026 +9363,1026 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p4, kind: .text)),
             ])
         case .roomAdminRemoveAddressQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .roomAdminRemoveAddressDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The conversation stops listing this address. The address itself stays on its server."),
             ])
         case .roomAdminRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't make that change. You may no longer have permission to."),
             ])
         case .roomUpgradeTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Upgrade"),
             ])
         case .roomUpgradeVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Room version"),
             ])
         case .roomUpgradeVersionValue:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Version "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .roomUpgradeLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Version "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is newer. Upgrading moves the conversation to a new one on that version, with the same name, settings and people invited."),
             ])
         case .roomUpgradeAction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Upgrade Conversation…"),
             ])
         case .roomUpgradeQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Upgrade this conversation?"),
             ])
         case .roomUpgradeDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric creates a new conversation on room version "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" with the same name and settings, and takes you there. This one stays readable but closes: nobody can send to it, and everyone in it is pointed to the new one. You can't undo this."),
             ])
         case .roomUpgradeConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Upgrade"),
             ])
         case .standingReplacedLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation was replaced by a new one. The conversation continues there."),
             ])
         case .standingGoToNewRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go to New Room"),
             ])
         case .standingJoinNewRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join New Room"),
             ])
         case .standingJoinNewRoomHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Joins the new conversation. The people there will see you join."),
             ])
         case .detailsContinuesEarlier:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation continues an earlier one, which still holds the messages from before."),
             ])
         case .detailsGoToEarlierConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go to Earlier Conversation"),
             ])
         case .detailsJoinEarlierConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join Earlier Conversation"),
             ])
         case .detailsJoinEarlierConversationHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Joins the earlier conversation. The people there will see you join."),
             ])
         case .detailsEarlierBanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You were banned from the earlier conversation, so you can't join it."),
             ])
         case .detailsEarlierNeedsInvitation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You need an invitation to join the earlier conversation."),
             ])
         case .detailsEarlierUnreachable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server can't join the earlier conversation."),
             ])
         case .detailsEarlierGuestsNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The earlier conversation doesn't allow guests."),
             ])
         case .standingReplacedInviteOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation was replaced by a new one, which you need an invitation to join."),
             ])
         case .standingReplacedClosed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation was replaced by a new one, which you can't join from here."),
             ])
         case .standingReadOnlyLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't send messages in this conversation."),
             ])
         case .menuVerify:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verify…"),
             ])
         case .menuLeaveConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Leave Conversation…"),
             ])
         case .menuForgetConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget Conversation…"),
             ])
         case .menuRemoveFromList:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove from List…"),
             ])
         case .menuFabricWindow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric"),
             ])
         case .menuContactServerSupport:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Contact Server Support…"),
             ])
         case .toolbarVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video Call"),
             ])
         case .toolbarVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Voice Call"),
             ])
         case .toolbarJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join"),
             ])
         case .toolbarJoinAnswersHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Answers the call"),
             ])
         case .toolbarJoinShowsCallHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shows the call window"),
             ])
         case .toolbarBack:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Back"),
             ])
         case .toolbarForward:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forward"),
             ])
         case .toolbarInCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In Call"),
             ])
         case .toolbarSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search"),
             ])
         case .toolbarSearchPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search all of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .railHome:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Home"),
             ])
         case .railDirectMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("DMs"),
             ])
         case .railMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
         case .railNavigation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Navigation"),
             ])
         case .a11yRailViews:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Views"),
             ])
         case .railCreate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Create"),
             ])
         case .headerTabMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages"),
             ])
         case .headerTabThreads:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Threads"),
             ])
         case .headerTabPins:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pins"),
             ])
         case .headerTabFiles:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Files"),
             ])
         case .filesTabKinds:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File Types"),
             ])
         case .filesTabPhotosAndVideos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photos & Videos"),
             ])
         case .filesTabDocuments:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Documents"),
             ])
         case .filesTabFilter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Filter"),
             ])
         case .filesTabFilterPhotos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photos"),
             ])
         case .filesTabFilterVideos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Videos"),
             ])
         case .filesTabFilterAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("All"),
             ])
         case .filesTabPhotoCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" Photos"),
             ])
         case .filesTabVideoCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" Videos"),
             ])
         case .filesTabItemCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" Items"),
             ])
         case .filesTabDocumentCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" Documents"),
             ])
         case .filesTabNoPhotos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No Photos"),
             ])
         case .filesTabNoPhotosBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photos and videos shared here appear here."),
             ])
         case .filesTabNoDocuments:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No Documents"),
             ])
         case .filesTabNoDocumentsBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Documents shared here appear here."),
             ])
         case .pinsTabList:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pinned Messages"),
             ])
         case .pinsTabEmpty:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No Pinned Messages"),
             ])
         case .threadsTabEmptyEmoji:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("🧵"),
             ])
         case .threadsTabEmptyLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Replies in threads you follow appear here."),
             ])
         case .threadsTabPeopleYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("you"),
             ])
         case .threadsTabPeopleOthers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" others"),
             ])
         case .pinsTabEmptyMayPin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pin a message from its menu to keep it here."),
             ])
         case .pinsTabEmptyBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pinned messages appear here."),
             ])
         case .pinsTabUnpin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unpin"),
             ])
         case .pinsTabReadFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't Load Pinned Messages"),
             ])
         case .pinsTabReadFailedBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this conversation's pinned messages."),
             ])
         case .pinsTabTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .filesTabReadFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't Load Files"),
             ])
         case .filesTabReadFailedBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this conversation's files."),
             ])
         case .filesTabTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .filesTabSave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Save…"),
             ])
         case .filesTabShowInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show in Conversation"),
             ])
         case .filesTabCopyImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy Image"),
             ])
         case .filesTabOpenInQuickLook:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open in Quick Look"),
             ])
         case .filesTabDocumentLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .headerLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation header"),
             ])
         case .a11yHeaderTabs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation Views"),
             ])
         case .sideCardThreads:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Threads"),
             ])
         case .sideCardMembers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Members"),
             ])
         case .sideCardDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Details"),
             ])
         case .sideCardSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search Results"),
             ])
         case .sideCardProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Profile"),
             ])
         case .sideCardClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close"),
             ])
         case .headerDetailsTooltip:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation Details ⌥⌘I"),
             ])
         case .headerAlerts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Notifications"),
             ])
         case .headerFind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Find in Conversation ⌥⌘F"),
             ])
         case .headerMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More"),
             ])
         case .headerMemberCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" members"),
             ])
         case .headerNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not encrypted"),
             ])
         case .headerNotEncryptedTooltip:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages here aren't end-to-end encrypted."),
             ])
         case .headerConversationDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation Details…"),
             ])
         case .headerAddToFavourites:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add to Favourites"),
             ])
         case .headerRemoveFromFavourites:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove from Favourites"),
             ])
         case .headerStartVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Start Voice Call with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .headerCallOptions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call Options"),
             ])
         case .headerJoinCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join"),
             ])
         case .headerShowCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Call"),
             ])
         case .headerVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video Call"),
             ])
         case .headerVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Voice Call"),
             ])
         case .headerMemberCountWithRequests:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" members, "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" asked to join"),
             ])
         case .toolbarSearchInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .profileMenuStatus:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Status…"),
             ])
         case .profileMenuShowOnline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show When I'm Online"),
             ])
         case .profileMenuViewProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View Profile"),
             ])
         case .profileMenuSignOut:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sign Out…"),
             ])
         case .profileMenuRemoveGuest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove Guest Account…"),
             ])
         case .profileMenuOnline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Online"),
             ])
         case .profileMenuOffline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Offline"),
             ])
         case .accountMenuGuestSubtitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Guest"),
             ])
         case .accountMenuGuest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Guest"),
             ])
         case .accountMenuAddAccount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Account…"),
             ])
         case .joinLinkCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .joinLinkJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join"),
             ])
         case .joinLinkAskToJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask to Join"),
             ])
         case .joinLinkMessagePlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add a message (optional)"),
             ])
         case .joinLinkTitleUnnamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join this conversation?"),
             ])
         case .knockLinkTitleUnnamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask to join this conversation?"),
             ])
         case .knockLinkManagers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The people who manage it decide whether to let you in."),
             ])
         case .guestAlertsExplanation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Guest accounts can't change alerts."),
             ])
         case .guestKnockExplanation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Guest accounts can't ask to join conversations."),
             ])
         case .guestNotNow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not Now"),
             ])
         case .guestCreateAccount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Create Account…"),
             ])
         case .menuGoToPinned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go to Pinned "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .menuVerifyPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verify "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("…"),
             ])
         case .joinLinkTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”?"),
             ])
         case .knockLinkTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask to join “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”?"),
             ])
         case .joinLinkAddressAndCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" people"),
             ])
         case .joinLinkAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .joinLinkCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people"),
             ])
         case .joinLinkJoiningAs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You're joining as "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .knockLinkAskingAs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You're asking as "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .composerSendFailedDiskFull:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your message wasn't sent because the disk is full. It's back in the composer."),
             ])
         case .composerSendFailedKeyUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your message wasn't sent because Fabric can't unlock its storage right now. It's back in the composer."),
             ])
         case .composerSendFailedStorage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your message wasn't sent because of a storage problem. It's back in the composer."),
             ])
         case .composerForwardFailedDiskFull:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because the disk is full."),
             ])
         case .composerForwardFailedKeyUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because Fabric can't unlock its storage right now."),
             ])
         case .composerForwardFailedStorage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because of a storage problem."),
             ])
         case .composerForwardUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because it was removed or can't be read any more."),
             ])
         case .composerDraftNotSaved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying."),
             ])
         case .composerReplyNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your reply from a notification wasn't sent. It's here, ready to send."),
             ])
         case .composerForwardNoDestination:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because none of your conversations can take it right now."),
             ])
         case .composerSendAsText:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send as Text"),
             ])
         case .composerCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .composerEditCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .composerEditSave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Save"),
             ])
         case .composerEditLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit message"),
             ])
         case .composerSendAsFileTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This text is too long to paste. Send it as a file?"),
             ])
         case .composerSendAsFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send as File"),
             ])
         case .composerLinkTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add a link"),
             ])
         case .composerLinkApply:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Link"),
             ])
         case .composerLinkText:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Text"),
             ])
         case .composerLinkAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Link"),
             ])
         case .composerLinkAddressPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("https://"),
             ])
         case .composerLinkInvalid:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Enter a web or email address, such as https://example.org."),
             ])
         case .quickSwitcherPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go to room"),
             ])
         case .menuSpace:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Space "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .composerInvalidCommand:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("/"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" needs a valid argument."),
             ])
         case .composerRefusedInvite:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't invite people to this conversation."),
             ])
         case .composerRefusedKick:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't remove people from this conversation."),
             ])
         case .composerRefusedKickRole:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s role is the same as yours or higher, so you can't remove them."),
             ])
         case .composerRefusedBan:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't ban people from this conversation."),
             ])
         case .composerRefusedBanRole:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s role is the same as yours or higher, so you can't ban them."),
             ])
         case .composerRefusedUnban:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't unban people in this conversation."),
             ])
         case .composerRefusedUnbanRole:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s role is the same as yours or higher, so you can't unban them."),
             ])
         case .composerRefusedTopic:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't change the topic of this conversation."),
             ])
         case .composerPlaceholderMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message"),
             ])
         case .composerPlaceholderReply:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply…"),
             ])
         case .composerPlaceholderCaption:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add a caption"),
             ])
         case .composerPlaceholderNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("(not encrypted)"),
             ])
         case .composerPlaceholderSpokenNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", not encrypted"),
             ])
         case .composerKeyReturn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Return"),
             ])
         case .composerKeyShiftReturn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shift + Return"),
             ])
         case .composerNewLineHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to add a new line"),
             ])
         case .composerSendHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to send"),
             ])
         case .composerAdd:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add"),
             ])
         case .composerMoreFormatting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More Formatting"),
             ])
         case .composerFormatting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Formatting"),
             ])
         case .composerShowFormatting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Formatting"),
             ])
         case .composerHideFormatting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide Formatting"),
             ])
         case .composerEmoji:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Emoji"),
             ])
         case .emojiPickerLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Emoji picker"),
             ])
         case .emojiPickerSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search all emoji"),
             ])
         case .emojiPickerResults:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search Results"),
             ])
         case .emojiPickerNoMatch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No emoji match your search"),
             ])
         case .emojiPickerSkinTone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Skin Tone"),
             ])
         case .emojiPickerChooseSkinTone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose your default skin tone"),
             ])
         case .emojiSectionSmileysPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Smileys & People"),
             ])
         case .emojiSectionNature:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Nature"),
             ])
         case .emojiSectionFoodDrink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Food & Drink"),
             ])
         case .emojiSectionTravelPlaces:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Travel & Places"),
             ])
         case .emojiSectionActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Activity"),
             ])
         case .emojiSectionObjects:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Objects"),
             ])
         case .emojiSectionSymbols:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Symbols"),
             ])
         case .emojiSectionFlags:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Flags"),
             ])
         case .emojiToneDefault:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Default skin tone"),
             ])
         case .emojiToneLight:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Light skin tone"),
             ])
         case .emojiToneMediumLight:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Medium-light skin tone"),
             ])
         case .emojiToneMedium:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Medium skin tone"),
             ])
         case .emojiToneMediumDark:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Medium-dark skin tone"),
             ])
         case .emojiToneDark:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Dark skin tone"),
             ])
         case .composerMention:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mention someone"),
             ])
         case .composerCommands:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Commands"),
             ])
         case .composerSend:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send"),
             ])
         case .composerSendTooltip:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerAddPhotos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photos…"),
             ])
         case .composerAddFiles:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Files…"),
             ])
         case .composerDropTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Upload to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerDropTitleUnnamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Upload to this conversation"),
             ])
         case .composerDropDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Files are added to your message, ready to send."),
             ])
         case .composerDropRefusedTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't share files here"),
             ])
         case .composerDropRefusedDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't send messages in this conversation."),
             ])
         case .composerReplyingTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Replying to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerReplyingInThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Replying in thread to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerReplyPhoto:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photo"),
             ])
         case .composerReplyVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video"),
             ])
         case .composerReplyWaiting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for this message…"),
             ])
         case .composerCancelReply:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel Reply"),
             ])
         case .composerRemoveAttachment:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .composerPastedImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pasted image"),
             ])
         case .composerFileKindPdf:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("PDF"),
             ])
         case .composerFileKindZip:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Zip"),
             ])
         case .composerFileKindText:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Plain Text"),
             ])
         case .composerFileKindFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File"),
             ])
         case .composerMoreTools:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More"),
             ])
         case .composerUploadingOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Uploading "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerUploadingMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Uploading "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" files"),
             ])
         case .composerBlockBulletedItem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bulleted list, item "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" of "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .composerBlockNumberedItem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Numbered list, item "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" of "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .composerBlockNestedBulletedItem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bulleted list, level "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(", item "),
@@ -10391,7 +10391,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
             ])
         case .composerBlockNestedNumberedItem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Numbered list, level "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(", item "),
@@ -10400,221 +10400,221 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
             ])
         case .composerBlockQuote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Quote"),
             ])
         case .composerBlockCode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Code block"),
             ])
         case .composerBlockPlain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Plain text"),
             ])
         case .settingsTyping:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Typing"),
             ])
         case .settingsCorrectSpelling:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Correct spelling automatically"),
             ])
         case .settingsCorrectSpellingHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined."),
             ])
         case .composerFormatBold:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bold ⌘B"),
             ])
         case .composerFormatItalic:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Italic ⌘I"),
             ])
         case .composerFormatUnderline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Underline ⌘U"),
             ])
         case .composerFormatStrikethrough:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Strikethrough ⇧⌘X"),
             ])
         case .composerFormatLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Link… ⇧⌘U"),
             ])
         case .composerFormatBulleted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Bulleted List ⇧⌘8"),
             ])
         case .composerFormatNumbered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Numbered List ⇧⌘7"),
             ])
         case .composerFormatQuote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Quote ⇧⌘9"),
             ])
         case .composerFormatInlineCode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Inline Code ⇧⌘C"),
             ])
         case .composerFormatCodeBlock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Code Block ⌥⇧⌘C"),
             ])
         case .composerUnknownCommandTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“/"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” isn't a command. Send it as text?"),
             ])
         case .timelineRunNamesTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .timelineRunNamesMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" others"),
             ])
         case .timelineRunJoined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" joined."),
             ])
         case .timelineRunLeft:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" left."),
             ])
         case .timelineRunInvitedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" was invited."),
             ])
         case .timelineRunInvitedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" were invited."),
             ])
         case .timelineRunDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" declined the invitation."),
             ])
         case .timelineRunWithdrawnOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The invitation for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" was withdrawn."),
             ])
         case .timelineRunWithdrawnMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The invitations for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" were withdrawn."),
             ])
         case .timelineRunProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed their profile."),
             ])
         case .timelineRunOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed their membership."),
             ])
         case .timelineRedacted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message was deleted."),
             ])
         case .firstRunRecoveryTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Enter your recovery key"),
             ])
         case .firstRunRecoveryBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & security › Import Keys."),
             ])
         case .recoveryEntryExportedKeys:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & security › Import Keys with the passphrase you chose when you exported it."),
             ])
         case .recoveryEntryTooLong:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("That paste was "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four."),
             ])
         case .firstRunRecoveryField:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recovery key or passphrase"),
             ])
         case .firstRunRecoveryChecking:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Checking your recovery key…"),
             ])
         case .firstRunVerifyWaiting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Accept the request on your other device, then compare the emoji."),
             ])
         case .firstRunMakingKey:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Making your recovery key…"),
             ])
         case .firstRunWaitingForKeys:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Setting up this Mac's encryption keys…"),
             ])
         case .firstRunKeyFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security."),
             ])
         case .firstRunBack:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Back"),
             ])
         case .bannerThisMacUnverified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Mac isn't verified, so it can't read your earlier encrypted messages."),
             ])
         case .bannerVerifyThisMac:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verify…"),
             ])
         case .bannerIdentitySetupNeedsYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Encryption setup needs you: your server asks you to confirm it's you before Fabric can finish."),
             ])
         case .bannerContinueIdentitySetup:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Continue…"),
             ])
         case .bannerRecoveryNotSetUp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
             ])
         case .bannerRecoveryKeyNotSaved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices."),
             ])
         case .bannerShowRecoveryKey:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Recovery Key…"),
             ])
         case .bannerChangeNotSaved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your change to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wasn't saved"),
             ])
         case .bannerChangeNotSavedDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The server didn't save your change to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(". "),
@@ -10622,281 +10622,281 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" The setting shows what the server holds; make the change again to try once more."),
             ])
         case .bannerRefusalNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("It doesn't allow this change."),
             ])
         case .bannerRefusalChangedElsewhere:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Another device changed it at the same moment."),
             ])
         case .bannerRefusalCode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("It answered "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .bannerRefusalGaveUp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric got no answer it could use."),
             ])
         case .bannerRefusalUnknown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("It gave no reason Fabric can read."),
             ])
         case .refusedSettingBlockedPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Blocked people"),
             ])
         case .refusedSettingInvitations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invitations"),
             ])
         case .refusedSettingPacks:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Emoji and sticker packs"),
             ])
         case .refusedSettingConversationSection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("a conversation's section"),
             ])
         case .refusedSettingIdentityServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Identity server"),
             ])
         case .refusedSettingActivityLines:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Activity in conversations"),
             ])
         case .refusedSettingConversationActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("a conversation's activity"),
             ])
         case .refusedSettingNotifications:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Notifications"),
             ])
         case .bannerBackupKeyNotHere:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your key backup may have the keys to messages this Mac can't read yet."),
             ])
         case .bannerRestoreFromRecoveryKey:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Restore from Recovery Key…"),
             ])
         case .signInMayHaveFinished:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't tell whether the sign-in finished. Sign in again."),
             ])
         case .bannerSessionRenewalStopped:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac."),
             ])
         case .bannerSessionUpgradeInterrupted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Creating your account was interrupted. Sign in to finish it; your messages and keys stay on this Mac."),
             ])
         case .bannerSetUpRecovery:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Set Up Recovery…"),
             ])
         case .timelineAwaitingDecryption:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for this message"),
             ])
         case .timelineUndecryptable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt this message"),
             ])
         case .timelineUndecryptableKeyNotReceived:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here."),
             ])
         case .timelineUndecryptableBeforeThisDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it."),
             ])
         case .timelineUndecryptableBeforeThisDeviceVerify:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sent before you signed in on this Mac. Verify this Mac to read it."),
             ])
         case .timelineUndecryptableBeforeThisDeviceRecovery:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it."),
             ])
         case .timelineUndecryptableBeforeThisDeviceOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sent before you signed in on this Mac."),
             ])
         case .timelineUndecryptableBeforeJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sent before you joined, so you can't read it."),
             ])
         case .timelineUndecryptableWithheldUnverified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The sender's device didn't share this message because this Mac isn't verified."),
             ])
         case .timelineUndecryptableWithheldBlocked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The sender's device blocked this Mac from reading their messages."),
             ])
         case .timelineUndecryptableWithheldUnauthorised:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The sender's device didn't share this message with you."),
             ])
         case .timelineUndecryptableWithheldUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The key to this message is no longer available."),
             ])
         case .timelineUndecryptableWithheldNoSecureConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The sender's device couldn't set up a secure connection with this Mac."),
             ])
         case .timelineUndecryptableHistoryNotShared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sent before you joined, and this conversation doesn't share earlier messages."),
             ])
         case .timelineUndecryptableWithheld:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The sender's device didn't share the key to this message."),
             ])
         case .timelineUndecryptableBackupUnusable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
             ])
         case .timelineUndecryptableLaterKeyOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & security to restore it from your key backup."),
             ])
         case .timelineUndecryptableLaterKeyOnlyBare:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Mac has the key only for later messages."),
             ])
         case .timelineUnableToDecrypt:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt"),
             ])
         case .timelineUnreadableKeyNotReceived:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Key not received"),
             ])
         case .timelineUnreadableBeforeThisMac:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Sent before this Mac"),
             ])
         case .timelineUnreadableBeforeJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Sent before you joined"),
             ])
         case .timelineUnreadableNotShared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Sender didn't share it"),
             ])
         case .timelineUnreadableThisMacUnverified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · This Mac isn't verified"),
             ])
         case .timelineUnreadableLaterOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Only later messages"),
             ])
         case .timelineUnreadableBackupUnusable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Backup copy can't be used"),
             ])
         case .timelineUnreadableDamaged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Damaged"),
             ])
         case .timelineUnreadableUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unable to decrypt · Not supported"),
             ])
         case .timelineUndecryptableWhy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Why?"),
             ])
         case .timelineUndecryptableWhyHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show why this message can't be read."),
             ])
         case .timelineRestoreFromRecoveryKey:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Restore from Recovery Key…"),
             ])
         case .timelineVerifyThisMac:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verify This Mac…"),
             ])
         case .timelineHistoryKeysInBackup:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your key backup may have the keys for messages from before you signed in on this Mac."),
             ])
         case .timelineHistoryKeysNoBackup:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there."),
             ])
         case .timelineImportKeys:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Import Keys…"),
             ])
         case .encryptionSheetWaitsForForm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Finish or close the window that is open, then try again."),
             ])
         case .timelineSetUpRecovery:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Set Up Recovery…"),
             ])
         case .timelineHistoryKeysVerify:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verify this Mac to read messages from before you signed in on it."),
             ])
         case .timelineUndecryptableReplayed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message reuses another message's key, so Fabric won't show it."),
             ])
         case .timelineUndecryptableDamaged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message is damaged and can't be read."),
             ])
         case .timelineUndecryptableUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message uses encryption Fabric doesn't support."),
             ])
         case .a11yAuthenticityIdentityless:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't use verification, so Fabric can't confirm this message came from them."),
             ])
         case .a11yAuthenticityUnverifiedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" hasn't verified the device that sent this message, so Fabric can't be sure "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent it."),
             ])
         case .a11yAuthenticityUnconfirmedKey:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The key to this message came from a backup or another device, so Fabric can't confirm who sent it."),
             ])
         case .timelineNotEncryptedMark:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not encrypted"),
             ])
         case .timelineNotEncryptedMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message was sent without encryption."),
             ])
         case .timelineNotEncryptedEdit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This edit was sent without encryption and was ignored."),
             ])
         case .a11yAuthenticityDeletedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The device that sent this message has been signed out, so Fabric can't check it anymore."),
             ])
         case .a11yAuthenticityOtherUsersDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message was encrypted by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s device, not "),
@@ -10904,129 +10904,129 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("'s. A bridge may have sent it."),
             ])
         case .a11yAuthenticityIdentityChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s identity changed after this message arrived."),
             ])
         case .a11yShieldNoVerification:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("no verification"),
             ])
         case .a11yShieldUnverifiedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("unverified device"),
             ])
         case .a11yShieldUnverifiedIdentity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("unverified identity"),
             ])
         case .a11yShieldUnconfirmedKey:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("unconfirmed key"),
             ])
         case .a11yShieldSignedOutDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("signed-out device"),
             ])
         case .a11yShieldOtherPersonsDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("another person's device"),
             ])
         case .a11yShieldIdentityChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("identity changed"),
             ])
         case .a11yShieldNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not encrypted"),
             ])
         case .a11yShieldEditNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("unencrypted edit ignored"),
             ])
         case .timelineEncryptionSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Encryption Settings…"),
             ])
         case .timelineEncryptionSettingsHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open Privacy & security to verify this Mac or enter your recovery key."),
             ])
         case .timelineUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unsupported or invalid event"),
             ])
         case .timelineFromUnverifiedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hidden: sent from a device "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" hasn't verified."),
             ])
         case .timelineShowMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Message"),
             ])
         case .timelineShowMessageHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't confirm this message came from the person named. Show it only if you trust where it came from."),
             ])
         case .timelineRoomStart:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Beginning of the conversation"),
             ])
         case .timelineHistoryHidden:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Earlier messages are not visible to you"),
             ])
         case .timelineReadMarker:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New messages"),
             ])
         case .timelineSending:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sending…"),
             ])
         case .timelineWaitingBehindNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for the messages above that weren't sent. Send or delete them first."),
             ])
         case .timelineDelivered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delivered"),
             ])
         case .timelineDeliveredAt:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delivered "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .timelineNewLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New"),
             ])
         case .timelineToday:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Today"),
             ])
         case .timelineYesterday:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Yesterday"),
             ])
         case .timelineNotDelivered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not delivered"),
             ])
         case .timelineNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent"),
             ])
         case .timelineNotSentIdentityChangedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s identity changed"),
             ])
         case .timelineNotSentIdentityChangedTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
@@ -11034,300 +11034,300 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" changed identity"),
             ])
         case .timelineNotSentIdentityChangedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people changed identity"),
             ])
         case .timelineNotSentTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · Too large"),
             ])
         case .timelineNotDeliveredLimit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not delivered · Limit reached"),
             ])
         case .timelineNotSentEncryption:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · Encryption not supported"),
             ])
         case .timelineNotSentLeft:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · You left this conversation"),
             ])
         case .timelineNotSentNoServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · The server is not answering"),
             ])
         case .roomAdminHeldNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not done. There was no connection for over an hour. Try again to do it now."),
             ])
         case .heldConversationRow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent: a message to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .heldRoomRow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not created: the room “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .heldRoomRowUnnamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not created: a new room"),
             ])
         case .heldRoomCreateNow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Create Now"),
             ])
         case .heldCreationDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
         case .a11yHeldMessageDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete the message to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yHeldRoomDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete the room that was not created"),
             ])
         case .a11yHeldRoomCreateNow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Create the room now"),
             ])
         case .newConversationHeldNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour. Press Send to send it now."),
             ])
         case .timelineNotSentNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour."),
             ])
         case .timelineNotSentOlderVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent: it was written in an older version of Fabric."),
             ])
         case .timelineNotDoneOlderVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not done: it was written in an older version of Fabric."),
             ])
         case .timelineNotDoneNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not done. There was no connection for over an hour."),
             ])
         case .timelineMaybeNotDoneNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("May not be done. There was no connection for over an hour."),
             ])
         case .timelineActNoLongerPossible:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not done, and it can't be done any more."),
             ])
         case .timelineReasonActNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric held this. It's done only if you choose Try Again."),
             ])
         case .timelineReasonActNoLongerPossible:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You're no longer in this conversation as you were, so this can't be done. Delete it."),
             ])
         case .timelineFixDropHeld:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
         case .heldActJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join this conversation"),
             ])
         case .heldActKnock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask to join this conversation"),
             ])
         case .heldActLeave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Leave this conversation"),
             ])
         case .heldActForget:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget this conversation"),
             ])
         case .heldActInvite:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invite "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .heldActRemove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .heldActBan:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .heldActUnban:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Let "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" back in"),
             ])
         case .heldActRename:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Rename this conversation"),
             ])
         case .heldActTopic:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change the topic"),
             ])
         case .heldActPicture:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change this conversation's picture"),
             ])
         case .heldActSetting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Change this conversation's settings"),
             ])
         case .timelineDeleteRefused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Too late to delete: it may already have been sent."),
             ])
         case .timelineWaitingBehindHeld:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for the message before it"),
             ])
         case .timelineWaitingBehindHeldAct:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for the change before it"),
             ])
         case .timelineActWaitingBehindMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting behind a message that was not sent"),
             ])
         case .timelineActWaitingBehindAct:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting behind a change that was not done"),
             ])
         case .timelineReasonActWaitingBehindMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric keeps the order of this conversation. This is done once the message before it is sent or deleted."),
             ])
         case .timelineReasonActWaitingBehindAct:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric keeps the order of this conversation. This is done once the change before it is done or deleted."),
             ])
         case .timelineReactionNotSentNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reaction not sent. There was no connection for over an hour."),
             ])
         case .timelineReactionNotSentOlderVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reaction not sent: it was written in an older version of Fabric."),
             ])
         case .timelineEditNotSentOlderVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit not sent: it was written in an older version of Fabric."),
             ])
         case .timelineDeletionNotSentOlderVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Deletion not sent: it was written in an older version of Fabric."),
             ])
         case .timelineEditNotSentNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit not sent. There was no connection for over an hour."),
             ])
         case .timelineDeletionNotSentNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Deletion not sent. There was no connection for over an hour."),
             ])
         case .timelineNotSentIdentity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not sent · Fabric could not confirm this Mac's identity"),
             ])
         case .timelineWaitingJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Joining…"),
             ])
         case .timelineWaitingKeys:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for encryption keys"),
             ])
         case .timelineWaitingServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for the server"),
             ])
         case .timelineWaitingIdentity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Checking this Mac's identity"),
             ])
         case .timelineWaitingSuspended:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting · Account suspended"),
             ])
         case .timelineWaitingKeychain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for the keychain"),
             ])
         case .timelineSendingSlowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sending · The server asked Fabric to slow down"),
             ])
         case .timelineFixTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .timelineFixSendNow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send Now"),
             ])
         case .timelineFixDeleteMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete Message"),
             ])
         case .timelineFixDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
         case .timelineFixSendAsFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send as File"),
             ])
         case .timelineFixLearnMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Learn More"),
             ])
         case .timelineFixContactAdministrator:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Contact Administrator…"),
             ])
         case .timelineFixReviewDevices:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Review Devices…"),
             ])
         case .timelineFixSendAnyway:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send Anyway"),
             ])
         case .timelineFixOptions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Options"),
             ])
         case .timelineFixOptionsHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shows ways to fix this message"),
             ])
         case .timelineReasonTooLong:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This message is longer than "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" accepts."),
             ])
         case .timelineReasonFileTooLargeSize:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This file is larger than "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" accepts ("),
@@ -11335,40 +11335,40 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(")."),
             ])
         case .timelineReasonFileTooLarge:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This file is larger than "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" accepts."),
             ])
         case .timelineReasonIdentityChangedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
         case .timelineReasonIdentityChangedTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
         case .timelineReasonIdentityChangedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
         case .timelineReasonIdentityChangedUnknown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
         case .timelineSendAnywayVerifiedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You verified "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", but their identity has changed."),
             ])
         case .timelineSendAnywayVerifiedTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You verified "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
@@ -11376,40 +11376,40 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(", but their identities have changed."),
             ])
         case .timelineSendAnywayVerifiedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You verified "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people in this conversation, but their identities have changed."),
             ])
         case .timelineSendAnywayVerifiedDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Someone else may be able to read what you send to the new identity. Send Anyway accepts it and removes your verification. To be sure, cancel and verify them again."),
             ])
         case .composerTrustIdentityChangedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s identity changed. Messages you send here wait until you verify them again or choose Send Anyway."),
             ])
         case .composerTrustIdentityChangedTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" changed identity. Messages you send here wait until you verify them again or choose Send Anyway."),
             ])
         case .composerTrustIdentityChangedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway."),
             ])
         case .composerTrustUnreadDevicesOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't get "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers."),
             ])
         case .composerTrustUnreadDevicesTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't get the devices of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
@@ -11417,25 +11417,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
             ])
         case .composerTrustUnreadDevicesMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't get the devices of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
             ])
         case .composerTrustWronglyListedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s server lists one of their devices wrongly, so it can't read what you send here."),
             ])
         case .composerTrustWronglyListedOneMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s server lists "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" of their devices wrongly, so those devices can't read what you send here."),
             ])
         case .composerTrustWronglyListedTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The servers of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
@@ -11443,32 +11443,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" list some of their devices wrongly, so those devices can't read what you send here."),
             ])
         case .composerTrustWronglyListedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The servers of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here list some of their devices wrongly, so those devices can't read what you send here."),
             ])
         case .composerTrustUnsignedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has a device they haven't verified"),
             ])
         case .composerTrustUnsignedOneMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" devices they haven't verified"),
             ])
         case .composerTrustUnsignedTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" have devices they haven't verified"),
             ])
         case .composerTrustUnsignedThree:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
@@ -11477,7 +11477,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" have devices they haven't verified"),
             ])
         case .composerTrustUnsignedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
@@ -11486,502 +11486,502 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" others have devices they haven't verified"),
             ])
         case .composerTrustUnsignedHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Those devices can't read what you send here. Only their owners can verify them."),
             ])
         case .composerTrustClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close"),
             ])
         case .composerTrustShowPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Devices…"),
             ])
         case .trustMembersFilterLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People with devices they haven't verified. Only they can verify them. · Show Everyone"),
             ])
         case .trustMemberDevicesNotVerified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not verified: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsUnverifiedPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people have devices they haven't verified"),
             ])
         case .detailsUnverifiedPeopleOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 person has devices they haven't verified"),
             ])
         case .trustMemberHasUnverifiedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Has a device they haven't verified"),
             ])
         case .actionsMenuUnreadableUnsignedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this on a device they haven't verified"),
             ])
         case .actionsMenuUnreadableUnsignedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" devices they haven't verified"),
             ])
         case .actionsMenuUnreadableUnsignedFix:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask them to verify their devices. Your next messages will reach them."),
             ])
         case .actionsMenuUnreadableNoVerification:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this: their app doesn't use verification"),
             ])
         case .actionsMenuUnreadableNoVerificationFix:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("To share with them, choose Also people who don't verify in this conversation's details."),
             ])
         case .actionsMenuUnreadableUnverifiedPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this: you share only with people you've verified"),
             ])
         case .actionsMenuUnreadableUnverifiedPersonFix:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verify them to share your next messages with them."),
             ])
         case .actionsMenuUnreadableUnreachableOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this on one of their devices yet"),
             ])
         case .actionsMenuUnreadableUnreachableMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" of their devices yet"),
             ])
         case .actionsMenuUnreadableUnreachableFix:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't set up a secure connection to them yet, and sends the key as soon as it can."),
             ])
         case .actionsMenuUnreadableServerUnreachable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this yet: their server didn't answer"),
             ])
         case .actionsMenuUnreadableServerUnreachableFix:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric sends the key when their server answers."),
             ])
         case .actionsMenuUnreadablePending:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this yet: Fabric is still getting their devices"),
             ])
         case .actionsMenuUnreadablePendingFix:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric sends the key as soon as their devices arrive."),
             ])
         case .actionsMenuUnreadableListedWronglyOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this on a device their server lists wrongly"),
             ])
         case .actionsMenuUnreadableListedWronglyMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" devices their server lists wrongly"),
             ])
         case .actionsMenuUnreadableListedWronglyFix:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric doesn't send keys to a device a server lists wrongly."),
             ])
         case .actionsMenuUnreadableMoreOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 more person can't read this on some of their devices"),
             ])
         case .actionsMenuUnreadableMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" more people can't read this on some of their devices"),
             ])
         case .timelineReasonUserLimit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You've reached a limit on your account at "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .timelineReasonUserLimitRaisable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server says this limit can be raised."),
             ])
         case .timelineReasonResourceLimit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has reached a usage limit."),
             ])
         case .timelineReasonAdministrator:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Administrator: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .timelineReasonNoAnswer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server didn't respond, so this message wasn't sent."),
             ])
         case .timelineReasonServerNotAnswering:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server isn't answering, so this message wasn't sent. Nothing left this Mac."),
             ])
         case .timelineReasonNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric held this message. It goes only if you choose Send Now."),
             ])
         case .timelineReasonOlderVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now."),
             ])
         case .timelineReasonActOlderVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("An older version of Fabric queued this, perhaps long ago, so Fabric held it. It's done only if you choose Try Again."),
             ])
         case .timelineReasonReactionNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric held this reaction. It goes only if you choose Send Now."),
             ])
         case .timelineReasonEditNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric held this edit. It goes only if you choose Send Now."),
             ])
         case .timelineReasonDeletionNoConnection:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric held this deletion. It goes only if you choose Send Now."),
             ])
         case .timelineReasonIdentityUnconfirmed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac."),
             ])
         case .timelineReasonEncryption:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation uses encryption Fabric doesn't support, so this message can't be sent."),
             ])
         case .timelineReasonLeft:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You're no longer in this conversation, so this message can't be sent."),
             ])
         case .timelineReasonUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this file, so it wasn't sent."),
             ])
         case .timelineReasonLocalFault:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Something went wrong on this Mac, so this message wasn't sent."),
             ])
         case .timelineReasonSuspended:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your account is suspended. This message will be sent when "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" lifts the suspension."),
             ])
         case .a11ySending:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("sending"),
             ])
         case .a11ySendingSlowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("sending, the server asked Fabric to slow down"),
             ])
         case .a11yNotDelivered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not delivered, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not sent, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .timelineNewMessagesSince:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" new messages since "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .timelineNewMessagesSinceAtLeast:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal("+ new messages since "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .timelineUnreadAboveOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 new message"),
             ])
         case .timelineUnreadAboveMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" new messages"),
             ])
         case .timelineMentionsAboveOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 unseen mention"),
             ])
         case .timelineMentionsAboveMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" unseen mentions"),
             ])
         case .timelineIntroRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This is the very beginning of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .timelineIntroDirect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation is just between "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and you. Check out their profile to learn more about them."),
             ])
         case .timelineIntroViewProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View Profile"),
             ])
         case .timelineIntroEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages here are end-to-end encrypted."),
             ])
         case .timelineIntroNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages here are not encrypted."),
             ])
         case .timelineFileKind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File"),
             ])
         case .timelineFileRunsKind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Can run on this Mac"),
             ])
         case .timelineFileTypeDiffersKind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Sent as "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .typingOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is typing…"),
             ])
         case .typingTwo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" are typing…"),
             ])
         case .typingSeveral:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Several people are typing…"),
             ])
         case .timelineYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You"),
             ])
         case .timelineGapLoading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading messages…"),
             ])
         case .timelineGapUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("History unavailable here"),
             ])
         case .timelineGapOffline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Offline"),
             ])
         case .timelineGapFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't load messages. Try again"),
             ])
         case .timelineGapLoad:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Load missing messages"),
             ])
         case .timelineOlderMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older messages"),
             ])
         case .timelineShowOlderMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Older Messages"),
             ])
         case .timelineNewerMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Newer messages"),
             ])
         case .timelineShowNewerMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Newer Messages"),
             ])
         case .timelineJumpLoading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading the linked message…"),
             ])
         case .timelineJumpNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The linked message couldn't be found. It may have been deleted."),
             ])
         case .timelineJumpForbidden:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You don't have access to the linked message."),
             ])
         case .timelineJumpFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The linked message couldn't be loaded."),
             ])
         case .timelineJumpTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .timelineLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages"),
             ])
         case .timelineNewMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New messages"),
             ])
         case .timelineCallStarted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" started a call"),
             ])
         case .timelineVideoCallStarted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" started a video call"),
             ])
         case .timelineCallSilenced:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Silenced"),
             ])
         case .timelineVideoCallSilenced:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Silenced"),
             ])
         case .timelineCallForOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .timelineVideoCallForOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .timelineCallAnswered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" answered the call"),
             ])
         case .timelineCallEnded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" ended the call"),
             ])
         case .timelineCallDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" declined the call"),
             ])
         case .timelineCallLive:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("LIVE"),
             ])
         case .stateRoomNamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" named the room "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .stateRoomNameRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" removed the room name"),
             ])
         case .stateTopicChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed the topic to "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .stateTopicRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" removed the topic"),
             ])
         case .stateAvatarChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed the room picture"),
             ])
         case .stateEncryptionEnabled:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" turned on encryption. Earlier messages are not encrypted."),
             ])
         case .stateRoomCreated:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" created the room"),
             ])
         case .stateSettingsChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed the room settings"),
             ])
         case .statePinsChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed the pinned messages"),
             ])
         case .stateRoomReplaced:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" replaced this room with a new one"),
             ])
         case .statePolicyRuleBan:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" added a rule to ban "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .statePolicyRuleTakedown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" added a rule to take down "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .statePolicyRuleOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" added a rule for "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
@@ -11989,966 +11989,966 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
             ])
         case .statePolicyRuleRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" removed a policy rule"),
             ])
         case .statePolicyRuleWithReason:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(". Reason: "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .statePolicyServerSet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" set the room's policy server to "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .statePolicyServerRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" removed the room's policy server"),
             ])
         case .memberJoinedRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" joined"),
             ])
         case .memberLeftRoom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" left"),
             ])
         case .memberInvited:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" was invited"),
             ])
         case .memberDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" declined the invitation"),
             ])
         case .memberInviteWithdrawn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s invitation was withdrawn"),
             ])
         case .memberRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" was removed"),
             ])
         case .memberBanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" was banned"),
             ])
         case .memberUnbanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" was unbanned"),
             ])
         case .memberKnocked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" asked to join"),
             ])
         case .memberProfileChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed their profile"),
             ])
         case .memberChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s membership changed"),
             ])
         case .memberKnockedAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" asked to join again"),
             ])
         case .memberKnockAccepted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to join was accepted"),
             ])
         case .memberKnockWithdrawn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" withdrew the request to join"),
             ])
         case .memberKnockDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to join was declined"),
             ])
         case .memberRemovedAndBanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" was removed and banned"),
             ])
         case .memberThirdPartyInviteBound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The invitation to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" went to "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .stateServerACLChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed which servers can take part"),
             ])
         case .stateThirdPartyInvite:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" invited "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .stateThirdPartyInviteRevoked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" cancelled the invitation for "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .stateThirdPartyInviteRevokedUnnamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" cancelled an invitation"),
             ])
         case .eventRoomNamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("named the room "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventRoomNameRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("removed the room name"),
             ])
         case .eventTopicSet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("set the room topic: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventTopicCleared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("cleared the room topic"),
             ])
         case .eventAvatarChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("changed the room picture"),
             ])
         case .eventEncryptionEnabled:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("turned on encryption. Earlier messages are not encrypted."),
             ])
         case .eventRoomCreated:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("created the room"),
             ])
         case .eventSettingsChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("changed the room settings"),
             ])
         case .eventPinsChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("changed the pinned messages"),
             ])
         case .eventRoomReplaced:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("replaced this room with a new one"),
             ])
         case .eventPolicyRuleBan:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("added a rule to ban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventPolicyRuleTakedown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("added a rule to take down "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventPolicyRuleOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("added a rule for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .eventPolicyRuleRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("removed a policy rule"),
             ])
         case .eventPolicyServerSet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("set the room's policy server to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventPolicyServerRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("removed the room's policy server"),
             ])
         case .eventServerACLChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("changed which servers can take part"),
             ])
         case .eventThirdPartyInvite:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("invited "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventThirdPartyInviteRevoked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("cancelled the invitation for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventThirdPartyInviteRevokedUnnamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("cancelled an invitation"),
             ])
         case .eventMemberJoined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("joined"),
             ])
         case .eventMemberLeft:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("left"),
             ])
         case .eventMemberInvited:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("invited "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventMemberDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("declined the invitation"),
             ])
         case .eventMemberInviteWithdrawn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("withdrew the invitation for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventMemberRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("removed "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventMemberBanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("banned "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventMemberUnbanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("unbanned "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventMemberRemovedAndBanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("removed and banned "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .eventMemberKnocked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("asked to join"),
             ])
         case .eventMemberKnockedAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("asked to join again"),
             ])
         case .eventMemberKnockAccepted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("accepted "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to join"),
             ])
         case .eventMemberKnockWithdrawn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("withdrew the request to join"),
             ])
         case .eventMemberKnockDeclined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("declined "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request to join"),
             ])
         case .eventMemberProfileChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("changed their profile"),
             ])
         case .eventMemberChangedOwn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("changed their membership"),
             ])
         case .eventMemberChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("changed "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s membership"),
             ])
         case .announceNewMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New message from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .announceNewMessagesFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" new messages from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .announceNewMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" new messages"),
             ])
         case .a11ySpoiler:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("spoiler"),
             ])
         case .a11yHiddenSpoiler:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("spoiler, hidden"),
             ])
         case .a11yRevealSpoiler:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reveal Spoiler"),
             ])
         case .a11yQuote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("quote"),
             ])
         case .a11yCodeBlock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("code block"),
             ])
         case .a11yListItem:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("list item"),
             ])
         case .a11yEdited:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("edited"),
             ])
         case .a11yPictureLoading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("loading"),
             ])
         case .a11yReaction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .a11yReactionsJoined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("; "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .a11yRemovesYourReaction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Removes your reaction"),
             ])
         case .a11yThreadReplies:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies in thread"),
             ])
         case .a11yThreadRepliesOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 reply in thread"),
             ])
         case .actionsRepliedTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("replied to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .actionsRepliedToMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("replied to a message"),
             ])
         case .actionsRepliesOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 reply"),
             ])
         case .actionsReplies:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies"),
             ])
         case .actionsNewReplies:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" new replies"),
             ])
         case .actionsRepliesAtLeast:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal("+ replies"),
             ])
         case .actionsLastReply:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last reply "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" at "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .actionsLastReplyToday:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last reply today at "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .actionsLastReplyDayAgo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 day ago"),
             ])
         case .actionsLastReplyDaysAgo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" days ago"),
             ])
         case .actionsLastReplyMonthAgo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 month ago"),
             ])
         case .actionsLastReplyMonthsAgo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" months ago"),
             ])
         case .actionsLastReplyYearAgo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 year ago"),
             ])
         case .actionsLastReplyYearsAgo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" years ago"),
             ])
         case .actionsViewThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View thread"),
             ])
         case .actionsAddReaction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Reaction"),
             ])
         case .actionsAddReactionTip:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add reaction…"),
             ])
         case .actionsForward:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forward"),
             ])
         case .actionsMoreActions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More Actions"),
             ])
         case .actionsReactWith:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("React with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .reactionNotRecorded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't add your reaction. Try again."),
             ])
         case .actionsTooltipWithKeys:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("  "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .actionsQuoteWaiting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Waiting for this message…"),
             ])
         case .actionsQuoteNotLoaded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Original message not loaded"),
             ])
         case .actionsQuoteRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message removed"),
             ])
         case .actionsQuoteMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message"),
             ])
         case .actionsQuoteBlocked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message from someone you blocked"),
             ])
         case .actionsShowOriginal:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Original"),
             ])
         case .actionsShowProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Profile"),
             ])
         case .actionsQuoteUnverified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sent from a device "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" hasn't verified"),
             ])
         case .actionsReactedWith:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" reacted with "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .actionsReactorYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You"),
             ])
         case .actionsClickToRemove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Click to remove your reaction"),
             ])
         case .actionsReactorOthers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" others"),
             ])
         case .actionsCantRemoveReactions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't remove your reactions in this conversation."),
             ])
         case .reactionTextKey:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .actionsPeopleReactedWith:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people reacted with "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .threadCardTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Thread"),
             ])
         case .threadCardClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close Thread"),
             ])
         case .threadCardMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Thread Actions"),
             ])
         case .threadCardLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Thread, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .actionsMenuAddReaction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add reaction…"),
             ])
         case .actionsMenuEditMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit message"),
             ])
         case .messageMenuDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete message…"),
             ])
         case .messageMenuDeleteUnsent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete message"),
             ])
         case .messageMenuReplyInThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply in thread"),
             ])
         case .messageMenuCopy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy message"),
             ])
         case .messageMenuCopyLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy link"),
             ])
         case .messageMenuForward:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forward message…"),
             ])
         case .messageMenuPin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pin to conversation"),
             ])
         case .messageMenuUnpin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unpin from conversation"),
             ])
         case .messageMenuViewSource:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View source"),
             ])
         case .messageMenuViewReactions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View reactions"),
             ])
         case .reactionPickerLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Emoji picker"),
             ])
         case .reactionPickerSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search all emoji"),
             ])
         case .reactionPickerResults:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search results"),
             ])
         case .reactionPickerFrequentlyUsed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Frequently used"),
             ])
         case .reactionPickerSmileys:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Smileys & people"),
             ])
         case .reactionPickerNature:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Nature"),
             ])
         case .reactionPickerFood:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Food & drink"),
             ])
         case .reactionPickerActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Activity"),
             ])
         case .reactionPickerTravel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Travel & places"),
             ])
         case .reactionPickerObjects:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Objects"),
             ])
         case .reactionPickerSymbols:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Symbols"),
             ])
         case .reactionPickerFlags:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Flags"),
             ])
         case .deleteModalTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete message"),
             ])
         case .deleteModalSentence:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Are you sure you want to delete this message? This cannot be undone."),
             ])
         case .deleteModalConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
         case .deleteModalCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .deleteModalClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close"),
             ])
         case .actionsMenuForward:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forward…"),
             ])
         case .actionsMenuPin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pin to Conversation"),
             ])
         case .actionsMenuUnpin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unpin from Conversation"),
             ])
         case .actionsMenuSeenBy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Seen by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .actionsMenuSeenByReading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Seen by"),
             ])
         case .actionsMenuNotSeenYet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not seen yet"),
             ])
         case .actionsMenuSeenByPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .actionsMenuSeenByShowAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show All "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .seenByReadUpToHereOrLater:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Read up to this message or later."),
             ])
         case .seenByAtTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("at "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .seenByByTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .seenByShowing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Showing "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" of "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .seenByCouldNotRead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This list couldn't be read."),
             ])
         case .seenByNewSince:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" more since you opened this"),
             ])
         case .seenByReload:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reload"),
             ])
         case .actionReply:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply"),
             ])
         case .actionReact:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("React"),
             ])
         case .actionReplyInThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reply in Thread"),
             ])
         case .actionEdit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit"),
             ])
         case .actionCopy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy"),
             ])
         case .actionCopyLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy Link"),
             ])
         case .actionDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
         case .actionViewSource:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View Source"),
             ])
         case .actionViewReactions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View Reactions"),
             ])
         case .reactionsListTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reactions"),
             ])
         case .reactionsListUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Who reacted can't be shown right now."),
             ])
         case .rotorLinks:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Links"),
             ])
         case .rotorMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
         case .rotorUnread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread messages"),
             ])
         case .roomListLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Rooms"),
             ])
         case .roomListUpdate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Update list"),
             ])
         case .roomListUpdated:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Room list updated"),
             ])
         case .roomListLoading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading rooms…"),
             ])
         case .listSectionInvitations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invitations"),
             ])
         case .listSectionFavourites:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Favourites"),
             ])
         case .listSectionRooms:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Rooms"),
             ])
         case .listSectionDirectMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Direct messages"),
             ])
         case .listSectionLowPriority:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Low priority"),
             ])
         case .listRowRemoved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("removed"),
             ])
         case .listRowBanned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("banned"),
             ])
         case .listRowRequestSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Request sent"),
             ])
         case .listFilter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Filter"),
             ])
         case .listFilterOn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Filter: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .listFilterTags:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Tags"),
             ])
         case .a11yListSectionExpanded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" conversations, expanded"),
             ])
         case .a11yListSectionCollapsed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" conversations, collapsed"),
             ])
         case .a11yUnreadOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread only"),
             ])
         case .a11yTaggedFilter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Tagged "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yAllConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("All conversations"),
             ])
         case .spaceMenuBrowse:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Browse Conversations"),
             ])
         case .spaceMenuSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Space Settings…"),
             ])
         case .a11ySpaceMenu:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", space menu"),
             ])
         case .a11yAlertsHidden:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("alerts hidden"),
             ])
         case .a11yRoomNotDelivered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not delivered"),
             ])
         case .listUnreadMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread mentions"),
             ])
         case .a11yUnreadMentionsBelow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread mentions below"),
             ])
         case .a11yUnreadMentionsAbove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unread mentions above"),
             ])
         case .listCatchingUp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Updating…"),
             ])
         case .roomPreviewAttachment:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Attachment"),
             ])
         case .roomPreviewNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not encrypted: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .roomPreviewFromUnverifiedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message from an unverified device"),
             ])
         case .roomPreviewInvitation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" invited you"),
             ])
         case .roomPreviewInvitationWithId:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" ("),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(") invited you"),
             ])
         case .invitationFirstContact:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You have no conversations with this person."),
             ])
         case .invitationNotWhoYouKnow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This is not the "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" you know. Their ID is "),
@@ -12956,455 +12956,455 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("."),
             ])
         case .a11yMentionCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" mentions"),
             ])
         case .a11yMentionCountAtLeast:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal("+ mentions"),
             ])
         case .a11yUnreadCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" unread"),
             ])
         case .a11yUnreadQuiet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("unread messages"),
             ])
         case .a11yMarkedUnread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("marked unread"),
             ])
         case .a11yRepairing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("being repaired"),
             ])
         case .spacesRailLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Spaces"),
             ])
         case .memberListLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Members"),
             ])
         case .memberListPartial:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading all members…"),
             ])
         case .memberListInvited:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invited"),
             ])
         case .searchResultsLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search results"),
             ])
         case .searchCloseConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close Conversation"),
             ])
         case .searchSearching:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Searching…"),
             ])
         case .searchNoResults:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No results"),
             ])
         case .searchFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search failed"),
             ])
         case .searchPartialHistory:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older messages not searched"),
             ])
         case .searchStillIndexing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Some messages not searchable yet"),
             ])
         case .searchOnServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search Older Messages on the Server"),
             ])
         case .searchFromServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From the server"),
             ])
         case .searchServerFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Server search failed"),
             ])
         case .toolbarSearchPlaceholderUser:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchScopedPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchScopedLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchResultsTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Results for: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchScopeEverywhere:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Everywhere"),
             ])
         case .searchScopeIn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchTabAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("All"),
             ])
         case .searchTabMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages"),
             ])
         case .searchTabConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversations"),
             ])
         case .searchTabFiles:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Files"),
             ])
         case .searchCoverageEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Encrypted conversations are searched on this Mac."),
             ])
         case .searchCoverageIndexingOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 is still being indexed."),
             ])
         case .searchCoverageIndexingMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" are still being indexed."),
             ])
         case .searchCoverageConversationIndexingOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 conversation is still being indexed."),
             ])
         case .searchCoverageConversationsIndexingMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" conversations are still being indexed."),
             ])
         case .searchCoverageOffline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Server results appear when you're back online."),
             ])
         case .searchShowAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show All "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .searchMembersOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 member"),
             ])
         case .searchMembersMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" members"),
             ])
         case .searchNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not encrypted"),
             ])
         case .searchSpaceConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Space · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" conversations"),
             ])
         case .searchInvitationFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invitation from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchThreadIn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Thread in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchOnServerChip:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("On Server"),
             ])
         case .searchOnServerSpoken:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("on server"),
             ])
         case .searchSearchingServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Searching the Server…"),
             ])
         case .searchServerFailedRow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't search the server."),
             ])
         case .searchTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .searchPageKindSpoken:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Results"),
             ])
         case .searchPageKindPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People"),
             ])
         case .searchPageKindCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .searchPageFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From"),
             ])
         case .searchPageFromOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPageFromMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" People"),
             ])
         case .searchPageIn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In"),
             ])
         case .searchPageInOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchUnnamedConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("a conversation"),
             ])
         case .searchPageInMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" Conversations"),
             ])
         case .searchPageMentionsMe:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions Me"),
             ])
         case .searchPageHasLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Has a Link"),
             ])
         case .searchPageInThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In a Thread"),
             ])
         case .searchPageLastSevenDays:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last 7 Days"),
             ])
         case .searchPageMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More"),
             ])
         case .searchPageMoreDate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Date"),
             ])
         case .searchPageMoreAnyTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Any Time"),
             ])
         case .searchPageMoreToday:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Today"),
             ])
         case .searchPageMoreYesterday:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Yesterday"),
             ])
         case .searchPageMoreLast30Days:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last 30 Days"),
             ])
         case .searchPageMoreThisYear:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Year"),
             ])
         case .searchPageMoreHas:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Has"),
             ])
         case .searchPageMoreHasLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Link"),
             ])
         case .searchPageMoreHasFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File"),
             ])
         case .searchPageMoreHasImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Image"),
             ])
         case .searchPageMoreHasVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video"),
             ])
         case .searchPageMoreHasAudio:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Audio"),
             ])
         case .searchPageMoreHasPoll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll"),
             ])
         case .searchPageMoreHasLocation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Location"),
             ])
         case .searchPageMoreHasPin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pinned"),
             ])
         case .searchPageMoreHasReaction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reaction"),
             ])
         case .searchPageMoreWith:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("With…"),
             ])
         case .searchPageMoreMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions…"),
             ])
         case .searchPageMoreType:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Type"),
             ])
         case .searchPageMoreTypeImages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Images"),
             ])
         case .searchPageMoreTypeVideos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Videos"),
             ])
         case .searchPageMoreTypeAudio:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Audio"),
             ])
         case .searchPageMoreTypeDocuments:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Documents"),
             ])
         case .searchPageMoreTypePdfs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("PDFs"),
             ])
         case .searchPageMoreTypeSpreadsheets:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Spreadsheets"),
             ])
         case .searchPageMoreTypePresentations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Presentations"),
             ])
         case .searchPageMoreTypeArchives:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Archives"),
             ])
         case .searchPageMoreTypeCode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Code"),
             ])
         case .searchPageMoreDirectOnly:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Direct Messages Only"),
             ])
         case .searchPageClearFilters:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Clear Filters"),
             ])
         case .searchPageSortedBy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sorted by"),
             ])
         case .searchPageSortRelevant:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Most Relevant (default)"),
             ])
         case .searchPageSortNewest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Newest"),
             ])
         case .searchPageSortOldest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Oldest"),
             ])
         case .searchPageCountOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 result"),
             ])
         case .searchPageCountMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" results"),
             ])
         case .searchPageCountAtLeast:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("+ results"),
             ])
         case .searchPageSearching:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Searching…"),
             ])
         case .searchPageMessagesOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 message"),
             ])
         case .searchPageMessagesMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" messages"),
             ])
         case .searchPageConversationsOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 conversation"),
             ])
         case .searchPageConversationsMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" conversations"),
             ])
         case .searchPageCoverageDownloading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Searched back to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" in "),
@@ -13412,49 +13412,49 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(". Older messages are still downloading."),
             ])
         case .searchPageOlderMention:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older results are matched by your name."),
             ])
         case .searchPageCoverageWaiting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" can't be read yet, so they weren't searched."),
             ])
         case .searchPageCoverageNeverReadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" can't be decrypted, so they weren't searched."),
             ])
         case .searchPageCoverageIndexing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Still preparing search: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" of messages are searchable so far."),
             ])
         case .searchPageCoverageServerSearching:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Searching older messages on "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("…"),
             ])
         case .searchPageCoverageServerFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Couldn't search older messages on "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .searchPageCoverageOffline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Older messages on "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" will be searched when you're back online."),
             ])
         case .searchPageCoverageUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't search older messages, so messages before "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
@@ -13463,32 +13463,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" weren't searched."),
             ])
         case .searchPageRankedLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("These are the best matches among the newest "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(". To narrow your search, add another word or sort by Newest."),
             ])
         case .searchPageLeftChip:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Left"),
             ])
         case .searchPageLeftSpoken:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("you left this conversation"),
             ])
         case .searchPageSharedBy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shared by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .searchPageShowConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show Conversations"),
             ])
         case .searchPageShowingInstead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Showing results for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" instead of "),
@@ -13496,658 +13496,658 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("."),
             ])
         case .searchPageSearchInstead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search for “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” instead"),
             ])
         case .searchPageDidYouMean:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Did you mean "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .searchPageNothing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Nothing turned up"),
             ])
         case .searchPageNothingHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You may want to try using different keywords, checking for typos, or adjusting filters."),
             ])
         case .searchPageNothingYet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Nothing turned up yet."),
             ])
         case .searchPageNothingYetHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More results will appear as older messages finish downloading."),
             ])
         case .searchPageNoPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No person named “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .searchPageNoConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No conversation named “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .searchPageUnreadableDate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Can't read the date “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .searchPageFromPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("e.g. Ava Chen"),
             ])
         case .searchPageInPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("e.g. #design-review"),
             ])
         case .searchPageRecent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recent"),
             ])
         case .searchPageSuggestions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Suggestions"),
             ])
         case .searchPageUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search isn't available right now."),
             ])
         case .searchPageCardTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" at "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .searchPageShowMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show More"),
             ])
         case .searchPageRepliesOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 reply"),
             ])
         case .searchPageRepliesMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies"),
             ])
         case .searchPageLastReply:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last reply "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPageEdited:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("(edited)"),
             ])
         case .searchPageMoreFiles:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("+"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" more"),
             ])
         case .searchNoOlderMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No older messages found on the server."),
             ])
         case .searchServerFootnote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" searches the history of unencrypted conversations."),
             ])
         case .searchServerUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't search older messages."),
             ])
         case .searchNoResultsTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Nothing turned up"),
             ])
         case .searchNoResultsHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You may want to try using different keywords, checking for typos, or adjusting filters."),
             ])
         case .searchUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search isn't available right now."),
             ])
         case .searchResultCountOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 result"),
             ])
         case .searchResultCountMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" results"),
             ])
         case .searchRecentConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recent Conversations"),
             ])
         case .searchRecentPhotos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recent Photos"),
             ])
         case .searchShowMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show More"),
             ])
         case .searchPhotoFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photo from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchConversationsHeader:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversations"),
             ])
         case .searchQueryRowHint:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search messages, conversations and files"),
             ])
         case .searchOpenAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchGoToMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go to message"),
             ])
         case .searchGoToConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go to conversation"),
             ])
         case .searchGoToProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go to profile"),
             ])
         case .searchMessagePerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchSuggestionsLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search suggestions"),
             ])
         case .searchQuickFiltersLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Quick filters"),
             ])
         case .searchQuickInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In This Conversation"),
             ])
         case .searchQuickFromMe:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From Me"),
             ])
         case .searchQuickMentionsMe:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions Me"),
             ])
         case .searchQuickHasLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Has a Link"),
             ])
         case .searchQuickInThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In a Thread"),
             ])
         case .searchQuickMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More Filters"),
             ])
         case .searchRecentSearches:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recent Searches"),
             ])
         case .searchClearRecentSearches:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Clear"),
             ])
         case .searchRemoveRecentSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .searchFiltersHeader:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Filters"),
             ])
         case .searchPeopleHeader:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People"),
             ])
         case .searchMessagesHeader:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages"),
             ])
         case .searchForQuery:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchFilterFromPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchFilterInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchModifierFrom:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From someone"),
             ])
         case .searchModifierMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions someone"),
             ])
         case .searchModifierWith:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("With someone"),
             ])
         case .searchModifierIn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("In a conversation"),
             ])
         case .searchModifierHas:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message has"),
             ])
         case .searchModifierIs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message is"),
             ])
         case .searchModifierBefore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Before a date"),
             ])
         case .searchModifierAfter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("After a date"),
             ])
         case .searchModifierOn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("On a date"),
             ])
         case .searchModifierDuring:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("During a month"),
             ])
         case .searchModifierType:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File type"),
             ])
         case .searchModifierHasmy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("My reaction"),
             ])
         case .searchValueMe:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Me"),
             ])
         case .searchDateToday:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Today"),
             ])
         case .searchDateYesterday:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Yesterday"),
             ])
         case .searchDateLastSevenDays:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last 7 Days"),
             ])
         case .searchDateLastThirtyDays:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Last 30 Days"),
             ])
         case .searchHasLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Link"),
             ])
         case .searchHasFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File"),
             ])
         case .searchHasImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Image"),
             ])
         case .searchHasVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video"),
             ])
         case .searchHasAudio:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Audio"),
             ])
         case .searchHasPoll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll"),
             ])
         case .searchHasLocation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Location"),
             ])
         case .searchHasPinned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pinned"),
             ])
         case .searchHasReaction:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reaction"),
             ])
         case .searchIsThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Thread"),
             ])
         case .searchIsDirect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Direct Message"),
             ])
         case .searchTypeImages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Images"),
             ])
         case .searchTypeVideos:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Videos"),
             ])
         case .searchTypeAudio:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Audio Files"),
             ])
         case .searchTypeDocuments:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Documents"),
             ])
         case .searchTypePDFs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("PDFs"),
             ])
         case .searchTypeSpreadsheets:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Spreadsheets"),
             ])
         case .searchTypePresentations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Presentations"),
             ])
         case .searchTypeArchives:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Archives"),
             ])
         case .searchTypeCode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Code"),
             ])
         case .searchNoPersonNamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No person named “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .searchNoConversationNamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No conversation named “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .searchUnreadableDate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Can't read the date “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .searchSeveralPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” could be several people"),
             ])
         case .searchMissingTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric has no to:. Use with: or mentions:"),
             ])
         case .searchMissingSaved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric has no saved messages."),
             ])
         case .searchMissingCreator:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric has no canvases."),
             ])
         case .searchPrefixTooShort:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Type at least 3 letters before *"),
             ])
         case .searchHintSelect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Select"),
             ])
         case .searchHintOpen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open"),
             ])
         case .searchHintComplete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Complete"),
             ])
         case .searchKindRecentSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("recent search"),
             ])
         case .searchKindConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("conversation"),
             ])
         case .searchKindPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("person"),
             ])
         case .searchKindMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("message"),
             ])
         case .searchKindFilter:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("filter"),
             ])
         case .searchKindSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("search"),
             ])
         case .searchKindAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("address"),
             ])
         case .searchPreviewInConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPreviewDirectWith:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Direct message with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchScopeLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search scope"),
             ])
         case .a11ySearchTabs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Result Types"),
             ])
         case .searchRoomNamed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" named the conversation “"),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal("”"),
             ])
         case .searchTopicChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed the topic to “"),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal("”"),
             ])
         case .designGoUp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Go Up"),
             ])
         case .designJumpToMention:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Jump to Mention"),
             ])
         case .designNewMessageOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 New Message"),
             ])
         case .designSearchNoResultsTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No Results"),
             ])
         case .designSearchNoResultsBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Check the spelling or try a new search."),
             ])
         case .designNewMessagesCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" New Messages"),
             ])
         case .designOnlyVisibleToYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Only visible to you"),
             ])
         case .designVerificationRequestLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verification request · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .designLoading:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading"),
             ])
         case .designTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .designToastLinkCopied:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Link copied"),
             ])
         case .designToastCopied:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copied"),
             ])
         case .designToastForwarded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forwarded to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .designLockedHeadline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your Account Is Locked"),
             ])
         case .designLockedSentence:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has locked "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(". Your conversations and keys stay on this Mac and return when the lock is lifted."),
             ])
         case .designLockedReason:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" says: “"),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal("”"),
             ])
         case .designContactServerSupport:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Contact Server Support…"),
             ])
         case .designStoreHeadline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric Can't Read This Account"),
             ])
         case .dockNotDelivered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not Delivered"),
             ])
         case .dockMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
         case .dockShowAllMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show All Mentions"),
             ])
         case .dockSubmenuAnnouncement:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("menu"),
             ])
         case .dockDimmedAnnouncement:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("dimmed"),
             ])
         case .detailsSheetLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation Details"),
             ])
         case .a11yDetailsTabs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Details Sections"),
             ])
         case .detailsSpaceSheetLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Space Details"),
             ])
         case .detailsClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close"),
             ])
         case .detailsBack:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Back"),
             ])
         case .detailsTabAbout:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("About"),
             ])
         case .detailsTabMembers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Members"),
             ])
         case .detailsTabSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Settings"),
             ])
         case .detailsTabMembersRequests:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Members, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(", "),
@@ -14155,309 +14155,309 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" asked to join"),
             ])
         case .detailsUpgradeRecommended:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Upgrade recommended"),
             ])
         case .detailsFavouriteAdd:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add to favourites"),
             ])
         case .detailsFavouriteRemove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove from favourites"),
             ])
         case .detailsLevelEveryMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("All new posts"),
             ])
         case .detailsLevelMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions and keywords"),
             ])
         case .detailsLevelHidden:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Alerts hidden"),
             ])
         case .detailsUseDefaultEvery:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use default (All new posts)"),
             ])
         case .detailsUseDefaultMentions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use default (Mentions and keywords)"),
             ])
         case .detailsUseDefaultSubtitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Follows your notification settings"),
             ])
         case .detailsNotifyEvery:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Notify for all new posts"),
             ])
         case .detailsNotifyEverySubtitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Notify for every new message"),
             ])
         case .detailsHideAlerts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide alerts"),
             ])
         case .detailsHideAlertsMentionsSubtitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Mentions and keywords still notify"),
             ])
         case .detailsHideAlertsNothingSubtitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Nothing from this conversation notifies"),
             ])
         case .detailsName:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Name"),
             ])
         case .detailsTopic:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Topic"),
             ])
         case .detailsAddTopic:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add a topic"),
             ])
         case .detailsAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Address"),
             ])
         case .detailsEdit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit"),
             ])
         case .detailsCopyLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy link"),
             ])
         case .detailsEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Encrypted"),
             ])
         case .detailsNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not encrypted"),
             ])
         case .detailsHistoryShared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Earlier messages may be shared with new members"),
             ])
         case .detailsSendReadReceipts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send read receipts"),
             ])
         case .detailsSendReadReceiptsLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Let people here see when you've read their messages and when you're typing."),
             ])
         case .detailsShowJoinsAndLeavesLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show people joining and leaving among this conversation's messages."),
             ])
         case .detailsReportConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Report conversation…"),
             ])
         case .detailsLeave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Leave conversation"),
             ])
         case .detailsForget:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget conversation…"),
             ])
         case .detailsRemoveFromList:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove from list…"),
             ])
         case .detailsMembersRow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Members"),
             ])
         case .detailsBrowseConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Browse conversations"),
             ])
         case .detailsInvitePeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invite people…"),
             ])
         case .detailsAddConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add conversations…"),
             ])
         case .detailsLeaveSpace:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Leave space…"),
             ])
         case .detailsAddPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add people"),
             ])
         case .detailsFindMembers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Find members"),
             ])
         case .detailsLoadingAllMembers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading all members…"),
             ])
         case .detailsGroupAskedToJoin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Asked to join"),
             ])
         case .detailsGroupJoined:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Joined"),
             ])
         case .detailsGroupInvited:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invited"),
             ])
         case .detailsYou:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("(you)"),
             ])
         case .detailsRoleCreator:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Creator"),
             ])
         case .detailsRoleAdmin:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Admin"),
             ])
         case .detailsRoleModerator:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Moderator"),
             ])
         case .detailsMemberMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More actions for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsInvitedMember:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", invited"),
             ])
         case .detailsProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Profile"),
             ])
         case .detailsThisConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation"),
             ])
         case .detailsNotifications:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Notifications"),
             ])
         case .detailsVerifyPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verify "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("…"),
             ])
         case .detailsWronglyListedOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Their server lists one of their devices wrongly, so it can't read what you send."),
             ])
         case .detailsWronglyListedMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Their server lists "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" of their devices wrongly, so those devices can't read what you send."),
             ])
         case .detailsVerified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verified"),
             ])
         case .trustPersonVerified:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is verified"),
             ])
         case .detailsSharedConversations:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shared conversations"),
             ])
         case .detailsServerAdministration:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Server administration"),
             ])
         case .detailsMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message"),
             ])
         case .detailsViewProfile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("View profile"),
             ])
         case .detailsProfileCard:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Profile of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsMessagePerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Message "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Call"),
             ])
         case .detailsMoreActions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("More"),
             ])
         case .detailsOnline:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Online"),
             ])
         case .detailsAway:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Away"),
             ])
         case .detailsLocalTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" local time"),
             ])
         case .detailsLocalTimeAhead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" local time, "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" ahead"),
             ])
         case .detailsLocalTimeBehind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" local time, "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(" behind"),
             ])
         case .detailsHourOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("1 hour"),
             ])
         case .detailsHoursMany:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" hours"),
             ])
         case .a11yLocalTime:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Local time, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yLocalTimeAhead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Local time, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
@@ -14465,7 +14465,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" ahead"),
             ])
         case .a11yLocalTimeBehind:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Local time, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
@@ -14473,142 +14473,142 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" behind"),
             ])
         case .detailsEncryptionPage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Encryption"),
             ])
         case .detailsEncryptedExplanation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages in this conversation are end-to-end encrypted."),
             ])
         case .detailsSharedHistoryExplanation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages sent now may be shared with people who join this conversation later, because its history is shared with new members."),
             ])
         case .detailsSendKeysTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send message keys to:"),
             ])
         case .detailsKeysUseDefault:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use default ("),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
         case .detailsKeysEveryone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Everyone in the conversation, on all their devices"),
             ])
         case .detailsKeysVerifiedDevices:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Devices their owners verified"),
             ])
         case .detailsKeysUnverifiedPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Also people who don't verify"),
             ])
         case .detailsKeysVerifiedPeople:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Only people I've verified"),
             ])
         case .detailsKeysEveryoneEffect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such a device."),
             ])
         case .detailsKeysVerifiedDevicesEffect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Devices their owners haven't verified can't read your new messages here."),
             ])
         case .detailsKeysUnverifiedPeopleEffect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People who haven't set up verification can read your new messages on any of their devices."),
             ])
         case .detailsKeysVerifiedPeopleEffect:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Only people you've verified can read your new messages here."),
             ])
         case .detailsKeysWidening:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days."),
             ])
         case .privacyKeysEveryone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Everyone in the Conversation, on All Their Devices"),
             ])
         case .detailsSharedOnThisMac:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Showing conversations on this Mac."),
             ])
         case .detailsSharedServerFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server didn't list shared conversations; showing the ones on this Mac."),
             ])
         case .detailsSharedNone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You aren't in any conversation with this person."),
             ])
         case .detailsShowMore:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show more"),
             ])
         case .detailsTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try again"),
             ])
         case .detailsAddConversationsPage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add conversations"),
             ])
         case .detailsUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this conversation's details on this Mac. Try again in a moment."),
             ])
         case .detailsAddConversationsNone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Every conversation you're in is already in this space."),
             ])
         case .detailsAddConversationsUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read your conversations on this Mac. Go back and open Add Conversations again."),
             ])
         case .detailsCopyUserID:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy user ID"),
             ])
         case .detailsBlockPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("…"),
             ])
         case .detailsUnblockPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unblock "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsReportPerson:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Report…"),
             ])
         case .detailsBlockQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .detailsBlockDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You won't see their messages or invitations, and they aren't told."),
             ])
         case .detailsBlockConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block"),
             ])
         case .invitationBlock:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Block…"),
             ])
         case .invitationBlockDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You won't see messages or invitations from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", and this invitation will be declined. "),
@@ -14616,165 +14616,165 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" can see that you declined, not that you blocked them."),
             ])
         case .invitationsDeclineAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Decline All Invitations…"),
             ])
         case .invitationsDeclineAllQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Decline "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" invitations?"),
             ])
         case .invitationsDeclineAllDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The people in each of these conversations see that you declined."),
             ])
         case .invitationsDeclineAllConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Decline All"),
             ])
         case .detailsForgetQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”?"),
             ])
         case .detailsForgetDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Its messages are removed from this Mac and from your account. You can't undo this."),
             ])
         case .detailsForgetConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Forget"),
             ])
         case .menuSpaceDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Space Details…"),
             ])
         case .departureSignOutAllTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sign Out of All Devices?"),
             ])
         case .departureSignOutAllBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This signs "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" out everywhere, including this Mac. Devices that sign in again need your recovery key to read earlier encrypted messages."),
             ])
         case .departureSignOutAllButton:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sign Out of All Devices"),
             ])
         case .departureDeactivateTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Deactivate "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .departureDeactivateBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't use this account or get its Matrix ID back. This Mac's conversations and keys for it are removed."),
             ])
         case .departureEraseCheckbox:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Also erase my messages"),
             ])
         case .departureEraseHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People who join conversations later won't see what you sent."),
             ])
         case .departureDeactivateButton:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Deactivate"),
             ])
         case .departureCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .departureOK:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("OK"),
             ])
         case .departureCancelRequest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel Request"),
             ])
         case .departureSigningOut:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Signing out of all devices…"),
             ])
         case .departureDeactivating:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Deactivating…"),
             ])
         case .departureDeactivated:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your account was deactivated."),
             ])
         case .departureUnbindMayRemain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your email address or phone number may still be linked on the identity server."),
             ])
         case .departureUnconfirmed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" didn't confirm it, but this Mac is signed out."),
             ])
         case .departureUnconfirmedSessions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sign in on another device to check whether your other sessions ended."),
             ])
         case .departureUnconfirmedDeactivation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sign in on another device to check whether the account was deactivated."),
             ])
         case .departureSessionEndedSignOutAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Mac's session for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" ended another way, so your other devices weren't signed out."),
             ])
         case .departureSessionEndedDeactivate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Mac's session for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" ended another way, so the account wasn't deactivated."),
             ])
         case .departureAlreadySignedOut:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This Mac was already signed out of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", so nothing was sent."),
             ])
         case .departureJournalNotEnteredSignOutAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" ended this Mac's session, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again."),
             ])
         case .departureJournalNotEnteredDeactivate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" deactivated "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(", but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again."),
             ])
         case .departureFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" couldn't do this, so nothing was changed."),
             ])
         case .departureParked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't make account changes right now. Check the account's notice in the window."),
             ])
         case .departureMayHaveLeftSignOutAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric stopped waiting, but "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" may already have signed out your devices. If it did, this Mac will show that it was signed out."),
             ])
         case .departureMayHaveLeftDeactivate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric stopped waiting, but "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" may already have deactivated "),
@@ -14782,197 +14782,197 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(". If it did, this Mac will show that it was signed out."),
             ])
         case .departureNotOwned:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric's background process is using "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" right now, so nothing was changed. Wait a moment, then try again."),
             ])
         case .departureStoreUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't read this account's data on this Mac right now, so nothing was changed. Check Settings > Storage."),
             ])
         case .departureConsentMismatch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't confirm which account this was for, so nothing was sent."),
             ])
         case .departureAnotherRunning:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric is already signing this account out or deactivating it. Wait for that to finish."),
             ])
         case .departureQueuedSignOutAll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric stopped waiting before anything was sent, but the request to sign out your devices is still on this Mac and may go out later."),
             ])
         case .departureQueuedDeactivate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric stopped waiting before anything was sent, but the request to deactivate "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is still on this Mac and may go out later."),
             ])
         case .departureAwaitingUserDeactivate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric stopped waiting for your answer, so "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wasn't deactivated."),
             ])
         case .departureRequestStays:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The request is still on this Mac and holds back other account changes until it's removed."),
             ])
         case .guestUpgradeTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Create an Account"),
             ])
         case .guestUpgradeBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your conversations stay, and your Matrix ID stays "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .guestUpgradeReady:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your account is ready."),
             ])
         case .guestUpgradeNotOffered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't turn guest accounts into full accounts."),
             ])
         case .guestUpgradeCreateNew:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Create New Account…"),
             ])
         case .guestUpgradeSeparate:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The server created a separate account, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", which is now on this Mac. This guest account stays as it was."),
             ])
         case .guestUpgradeContinuityFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your account was created, but this Mac couldn't keep its session. Sign in again to keep using it."),
             ])
         case .guestUpgradeFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't create your account."),
             ])
         case .guestUpgradeCreating:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Creating your account…"),
             ])
         case .contactRemoveQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
         case .contactRemoveDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" won't use it to reach you or to reset your password."),
             ])
         case .contactRemoveButton:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .contactRemoveLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .contactMayStillBeLinked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" may still be linked on an identity server."),
             ])
         case .contactsManaged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't allow changing email addresses and phone numbers here."),
             ])
         case .contactRemoveFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't remove this address."),
             ])
         case .accountPresenceOff:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't show who's online."),
             ])
         case .identityServerTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Identity server"),
             ])
         case .identityServerDescription:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Used to find people, and to let people find you, by email address or phone number."),
             ])
         case .identityServerLearns:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The identity server learns the email addresses and phone numbers you look up, and the ones you let people find you by, together with your Matrix ID. It never sees your messages."),
             ])
         case .identityServerAskWhenNeeded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask when needed"),
             ])
         case .identityServerNone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("None"),
             ])
         case .identityServerOther:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Other…"),
             ])
         case .identityServerUnusable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not usable"),
             ])
         case .identityServerSuggestedBy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Suggested by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .identityServerSheetTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Identity Server"),
             ])
         case .identityServerAddressPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("https://"),
             ])
         case .identityServerChecking:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Checking…"),
             ])
         case .identityServerUse:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use"),
             ])
         case .identityServerMustUseHTTPS:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Identity servers must use https."),
             ])
         case .identityServerAddressInvalid:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Enter the identity server's address, starting with https://."),
             ])
         case .identityServerLeaveTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stop people finding you first?"),
             ])
         case .identityServerLeaveBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People can find you on "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" by these addresses. Once you change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first."),
             ])
         case .identityServerLeaveStop:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stop people finding me by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .identityServerLeaveStopFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't stop people finding you by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on "),
@@ -14980,279 +14980,279 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(". Your identity server wasn't changed."),
             ])
         case .identityServerNotAnIdentityServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" isn't an identity server."),
             ])
         case .identityServerNotResponding:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" isn't responding."),
             ])
         case .identityServerTermsNotAccepted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't be used until you accept its terms."),
             ])
         case .identityServerNotSaved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save your identity server. Try again."),
             ])
         case .identityTermsTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Terms of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .identityTermsBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" needs you to accept its terms before Fabric can use it to find people and to let people find you."),
             ])
         case .identityTermsRead:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Read "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .identityTermsNotNow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not Now"),
             ])
         case .identityTermsAgree:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Agree"),
             ])
         case .identityServerTermsMissing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you."),
             ])
         case .identityServerAcceptTerms:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Accept Terms…"),
             ])
         case .detailsInvitedByEmail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invited by email"),
             ])
         case .detailsRevokeInvite:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Revoke"),
             ])
         case .detailsRevokeInviteOf:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Revoke the invitation of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsRevokeInviteFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't revoke this invitation."),
             ])
         case .newRoomEmailInviteesUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them."),
             ])
         case .findMeBoxLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Let people find me by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .findMeNotChecked:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("not checked yet"),
             ])
         case .findMeHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People can find you by checked addresses."),
             ])
         case .findMeNotCheckedYet:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric hasn't checked "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" yet."),
             ])
         case .findMeConfirmTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Confirm "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .findMeConfirmBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message to "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(". Open its link, or type the code it contains, then click Continue."),
             ])
         case .findMeWrongCode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("That code isn't right."),
             ])
         case .findMeFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't change who can find you by this address."),
             ])
         case .inviteSentByEmail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Invitation sent by email"),
             ])
         case .inviteEmailIdentityServerOff:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Finding people by email address and phone number is turned off in Settings."),
             ])
         case .inviteEmailTermsNotAccepted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your identity server needs you to accept its terms."),
             ])
         case .inviteEmailRefusedByServer:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The server didn't accept an invitation by email."),
             ])
         case .inviteEmailFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't send this invitation."),
             ])
         case .settingsWindowTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Preferences"),
             ])
         case .settingsClose:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Close"),
             ])
         case .settingsAccounts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Accounts"),
             ])
         case .settingsAddAccount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Account…"),
             ])
         case .settingsGuest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Guest"),
             ])
         case .settingsPaneList:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Settings sections"),
             ])
         case .settingsPaneNotifications:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Notifications"),
             ])
         case .settingsPaneAppearance:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Appearance"),
             ])
         case .settingsPaneMessagesAndMedia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages & media"),
             ])
         case .settingsPaneCalls:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Calls"),
             ])
         case .settingsPanePrivacyAndSecurity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Privacy & security"),
             ])
         case .settingsPaneAgents:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Agents"),
             ])
         case .settingsPaneStorage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Storage"),
             ])
         case .settingsPaneAdvanced:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Advanced"),
             ])
         case .settingsLinkPreviews:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Link previews"),
             ])
         case .settingsShowLinkPreviews:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show link previews"),
             ])
         case .settingsShowLinkPreviewsHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it."),
             ])
         case .settingsLinkPreviewsNotOffered:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your server doesn't offer link previews."),
             ])
         case .settingsMedia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Media"),
             ])
         case .settingsDownloadLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Download pictures automatically"),
             ])
         case .settingsDownloadHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Thumbnails always show. Larger pictures, videos and files download when you open them."),
             ])
         case .settingsDownloadNever:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Never"),
             ])
         case .settingsDownloadUpTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Up to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" MB"),
             ])
         case .settingsMediaCacheMeasuring:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Measuring the media cache…"),
             ])
         case .settingsMediaCacheUsage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Downloaded media uses "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on this Mac."),
             ])
         case .settingsLogExportExplanation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens."),
             ])
         case .settingsMediaCacheUnreadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't read the media cache's size."),
             ])
         case .settingsClearMediaCache:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Clear Media Cache…"),
             ])
         case .settingsMediaCacheNotCleared:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't delete some downloaded media. It will try again the next time it opens."),
             ])
         case .setupSignInTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sign in to Matrix"),
             ])
         case .setupServerBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use your Matrix ID, or the address of your server."),
             ])
         case .setupServerPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("@you:example.org or example.org"),
             ])
         case .setupContinue:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Continue"),
             ])
         case .linkPreviewLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .linkPreviewLabelWithDescription:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
@@ -15260,889 +15260,889 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
             ])
         case .linkPreviewRole:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("link preview"),
             ])
         case .linkPreviewHide:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Hide Preview"),
             ])
         case .newMessagePaneTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New Message"),
             ])
         case .newMessageTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("To:"),
             ])
         case .newMessageToLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("To"),
             ])
         case .newMessageToPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Name or Matrix ID"),
             ])
         case .newMessageNobodyChosen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose who to write to by name or Matrix ID."),
             ])
         case .newMessageUnknownChosen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("A name in To: finds no one. Remove it, or type the person's full Matrix ID."),
             ])
         case .peopleSuggestionSpoken:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .peopleSearchNoMatch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No one found. Type their full Matrix ID, such as @name:"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .peopleSearchDirectoryFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The people directory couldn't be searched. Type their full Matrix ID, such as @name:"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .roomPreviewTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation Preview"),
             ])
         case .roomPreviewJoinToSee:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Join to see messages"),
             ])
         case .roomPreviewAskToSee:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask to join to see messages"),
             ])
         case .roomPreviewMessagesUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages from this room aren't available right now"),
             ])
         case .roomPreviewNotFound:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This conversation can't be found"),
             ])
         case .roomPreviewNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can't preview this conversation"),
             ])
         case .roomPreviewRecentMessages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recent messages"),
             ])
         case .spaceRemoveFromSpace:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove from Space"),
             ])
         case .composerAddLocation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Location"),
             ])
         case .locationRefusedTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't use your location"),
             ])
         case .locationRefusedDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again."),
             ])
         case .locationOpenSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open System Settings"),
             ])
         case .locationConfirmTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send your location to “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”?"),
             ])
         case .locationConfirmTitleThread:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send your location to the thread in “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”?"),
             ])
         case .locationConfirmDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", within "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" m. Only this position is sent, once."),
             ])
         case .locationDescription:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Description"),
             ])
         case .locationDescriptionPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Optional, for example Meeting point"),
             ])
         case .locationSend:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Send Location"),
             ])
         case .locationUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your location isn't available right now."),
             ])
         case .locationNotRecorded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save your location's message. Try again."),
             ])
         case .locationLatitudeNorth:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("N"),
             ])
         case .locationLatitudeSouth:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("S"),
             ])
         case .locationLongitudeEast:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("E"),
             ])
         case .locationLongitudeWest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("W"),
             ])
         case .locationAccuracy:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("within "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" m"),
             ])
         case .a11yLocation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Location: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .actionOpenInMaps:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open in Maps"),
             ])
         case .timelineOpenInMapsHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shows this place in the Maps app. Nothing is looked up until you choose this."),
             ])
         case .actionSaveToFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Save to File…"),
             ])
         case .actionOpen:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open"),
             ])
         case .actionOpenLink:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open Link"),
             ])
         case .actionOpenPicture:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Open Picture"),
             ])
         case .actionCopyLinkAddress:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Copy Link Address"),
             ])
         case .mediaNotSaved:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save the file there. Choose another place and try again."),
             ])
         case .actionCancelUpload:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel Upload"),
             ])
         case .timelineCancelledUploaded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” was already uploaded when you cancelled."),
             ])
         case .timelineCancelledMayBeUploaded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” may already have been uploaded when you cancelled."),
             ])
         case .timelineCancelledPreviewUploaded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("A preview of “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” was already uploaded when you cancelled."),
             ])
         case .timelineCancelledReadable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("It wasn't sent to anyone, and nobody has a link to it. Your server keeps uploaded files and doesn't let Fabric delete them. Its administrator can."),
             ])
         case .timelineCancelledEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("It wasn't sent to anyone. What reached your server is encrypted and its key was never sent, so nobody can open it."),
             ])
         case .timelineFixDismiss:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Dismiss"),
             ])
         case .composerUploadFinishing:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Finishing…"),
             ])
         case .newMessageSuspendedLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your account is suspended, so you can't start a conversation until "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" lifts the suspension."),
             ])
         case .newMessageDraftLineOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You and "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked yet. Sending your first message invites them to a direct chat."),
             ])
         case .newMessageDraftLineGroup:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
             ])
         case .composerAddStickers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stickers"),
             ])
         case .stickerPickerLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sticker picker"),
             ])
         case .stickerPickerRecents:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Recents"),
             ])
         case .stickerPickerSearch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search stickers"),
             ])
         case .stickerPickerResults:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Search Results"),
             ])
         case .stickerPickerNoMatch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No stickers match your search"),
             ])
         case .stickerPickerNoRecents:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stickers you send appear here"),
             ])
         case .stickerPickerNoPacks:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No Sticker Packs"),
             ])
         case .stickerPickerNoPacksDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Packs from this conversation, its space, or that you use in all conversations appear here."),
             ])
         case .stickerPickerPackSource:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("From "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .stickerPickerStickerCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" stickers"),
             ])
         case .stickerPickerEmojiCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" emoji"),
             ])
         case .stickerPickerBothCounts:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .stickerPickerUnencrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stickers aren't encrypted, so your server can see them."),
             ])
         case .stickerPickerUnencryptedDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sticker and custom emoji images are stored on servers without encryption. The message is encrypted, but your server can see the image and when it's loaded."),
             ])
         case .stickerPickerUnencryptedHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shows more about sticker privacy"),
             ])
         case .a11yDisclosureCollapsed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("collapsed"),
             ])
         case .a11yDisclosureExpanded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("expanded"),
             ])
         case .stickerNotRecorded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save your sticker's message. Try again."),
             ])
         case .autocompleteEmoteUnencrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Custom emoji aren't encrypted, so your server can see them."),
             ])
         case .stickerPickerLoadingPacks:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Loading packs…"),
             ])
         case .stickerPickerUseEverywhere:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use in All Conversations"),
             ])
         case .stickerPickerManagePacks:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Manage Packs…"),
             ])
         case .managePacksTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stickers and emoji"),
             ])
         case .managePacksSubtitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Packs you use in all conversations."),
             ])
         case .managePacksUnavailable:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unavailable Pack"),
             ])
         case .managePacksEmpty:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You don't use any packs in all conversations."),
             ])
         case .managePacksRemove:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .managePacksRemoveHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stop using "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" in all conversations"),
             ])
         case .managePacksDone:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Done"),
             ])
         case .quitDraftNotSavedQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("A draft couldn't be saved on your Mac"),
             ])
         case .quitDraftNotSavedDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box."),
             ])
         case .quitDraftNotSavedConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Quit Anyway"),
             ])
         case .appReplyNotKept:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
             ])
         case .verifyStartsChatQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verifying "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" starts a direct chat with them and sends a verification request."),
             ])
         case .verifyStartsChatDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("They will see the new chat and the request."),
             ])
         case .verifyStartsChatConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Start Chat and Verify"),
             ])
         case .verifyRequestFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't ask "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to verify. Try again."),
             ])
         case .verifyChatChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your direct chat with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" changed before the request was sent, so nothing was sent. Choose Verify again."),
             ])
         case .pollChooseOne:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose one"),
             ])
         case .pollChooseUpTo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose up to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .pollVoteCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" votes"),
             ])
         case .pollEndedVoteCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll ended · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" votes"),
             ])
         case .pollResultsWhenEnded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Results show when the poll ends"),
             ])
         case .pollSendingVote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sending your vote…"),
             ])
         case .pollVoteNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your vote wasn't sent. Choose an answer to try again."),
             ])
         case .actionEndPoll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("End Poll…"),
             ])
         case .actionPollDetails:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll Details"),
             ])
         case .pollDetailsTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll Details"),
             ])
         case .pollDetailsNoVotes:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No Votes"),
             ])
         case .pollEndConfirmTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("End this poll?"),
             ])
         case .pollEndConfirmMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Everyone will see the final results, and no one can vote after it ends."),
             ])
         case .pollEndConfirmButton:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("End Poll"),
             ])
         case .pollEndFallback:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The poll has ended."),
             ])
         case .pollNotRecorded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save that to send. Try again."),
             ])
         case .a11yPoll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yPollAnswerCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" options"),
             ])
         case .a11yPollAnswerVotes:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" votes"),
             ])
         case .a11yPollYouVoted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("you voted "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yPollEnded:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("ended"),
             ])
         case .actionVoteFor:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Vote for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .actionRemoveVote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove Vote for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .settingsActivityTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Activity in conversations"),
             ])
         case .settingsActivityDescription:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Each conversation can be set differently in its details."),
             ])
         case .settingsActivityJoins:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show when people join or leave"),
             ])
         case .settingsActivityJoinsHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Includes invitations and requests to join."),
             ])
         case .settingsActivityProfiles:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show when people change their name or picture"),
             ])
         case .settingsActivityRemovals:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show when people are removed or banned"),
             ])
         case .settingsActivityRemovalsHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Includes moderation rules that ban people, conversations or servers."),
             ])
         case .settingsActivityConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show changes to the conversation"),
             ])
         case .settingsActivityConversationHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Its name, topic, picture, address, who can join or read history, permissions and which servers take part."),
             ])
         case .settingsActivityPins:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show when messages are pinned or unpinned"),
             ])
         case .settingsActivityDeleted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show where messages were deleted"),
             ])
         case .settingsActivityUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Show messages Fabric can't display"),
             ])
         case .settingsActivityNewerVersion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("These choices were made in a newer version of Fabric."),
             ])
         case .settingsActivityWriteFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save this choice to your account."),
             ])
         case .settingsActivityGuest:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("With a full account you can also choose which activity shows in conversations."),
             ])
         case .detailsActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Activity"),
             ])
         case .detailsActivitySameAsSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Same as Settings"),
             ])
         case .detailsActivitySetHere:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Set for this conversation"),
             ])
         case .activitySheetTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Activity in this conversation"),
             ])
         case .activitySheetLine:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose what shows among this conversation's messages."),
             ])
         case .activityKindJoins:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People joining and leaving"),
             ])
         case .activityKindProfiles:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Name and picture changes"),
             ])
         case .activityKindRemovals:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Removals and bans"),
             ])
         case .activityKindConversation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Conversation changes"),
             ])
         case .activityKindPins:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pinned messages"),
             ])
         case .activityKindDeleted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Deleted messages"),
             ])
         case .activityKindUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Messages Fabric can't display"),
             ])
         case .activityChoiceSameShown:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Same as Settings (Shown)"),
             ])
         case .activityChoiceSameHidden:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Same as Settings (Hidden)"),
             ])
         case .activityChoiceAlwaysShow:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Always Show"),
             ])
         case .activityChoiceAlwaysHide:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Always Hide"),
             ])
         case .activityResetToSettings:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Reset to Settings"),
             ])
         case .activityCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
         case .activitySave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Save Changes"),
             ])
         case .activitySaveFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save these choices to your account."),
             ])
         case .activityTryAgain:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
         case .composerAddPoll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll"),
             ])
         case .pollEditorTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll"),
             ])
         case .pollEditorCancel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Cancel Poll"),
             ])
         case .pollEditorOptions:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll Options"),
             ])
         case .pollEditorDisclosed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Disclosed"),
             ])
         case .pollEditorUndisclosed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Undisclosed"),
             ])
         case .pollEditorMultipleAnswers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Allow Multiple Answers"),
             ])
         case .pollEditorChoice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choice "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .pollEditorRemoveChoice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove Choice"),
             ])
         case .pollEditorQuestionPlaceholder:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ask a question"),
             ])
         case .pollNotStarted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric couldn't save your poll to send. Try again."),
             ])
         case .a11yPollWinner:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("winner "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yPollAnswerResult:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" votes, "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .timelineEndPollHelp:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Ends the poll for everyone, after you confirm."),
             ])
         case .packCardTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stickers and Emoji"),
             ])
         case .packCardImageCount:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" images"),
             ])
         case .packCardEmpty:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("No packs yet"),
             ])
         case .packCardUnencrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Pack images aren't encrypted, so your server can see them."),
             ])
         case .packCardNew:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New Pack"),
             ])
         case .packCardDelete:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete Pack"),
             ])
         case .packCardEdit:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit…"),
             ])
         case .packDeleteQuestion:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete the pack \""),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("\"?"),
             ])
         case .packDeleteDetail:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("People can no longer use its emoji and stickers here."),
             ])
         case .packDeleteConfirm:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
         case .packEditorEditTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Edit Pack"),
             ])
         case .packEditorNewTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New Pack"),
             ])
         case .packEditorName:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Name"),
             ])
         case .packEditorChoosePhoto:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Choose Photo…"),
             ])
         case .packEditorRemovePhoto:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove"),
             ])
         case .packEditorUseAs:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Use as:"),
             ])
         case .packEditorEmoji:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Emoji"),
             ])
         case .packEditorStickers:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Stickers"),
             ])
         case .packEditorImageColumn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Image"),
             ])
         case .packEditorShortcodeColumn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Shortcode"),
             ])
         case .packEditorDescriptionColumn:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Description"),
             ])
         case .packEditorAddImages:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Add Images"),
             ])
         case .packEditorRemoveImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Remove Image"),
             ])
         case .packEditorInvalidShortcode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": Use 1 to 100 letters, digits, - or _."),
             ])
         case .packEditorDuplicateShortcode:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": Already used in this pack."),
             ])
         case .packEditorSmallImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": Small images may look blurry."),
             ])
         case .packEditorSave:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Save Changes"),
             ])
         case .packEditorSaving:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Saving…"),
             ])
         case .packEditorFailed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The pack couldn't be saved. Your changes are still here."),
             ])
         case .packEditorNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You can no longer change packs in this conversation."),
             ])
         case .packEditorImageLabel:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Image "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yAuthenticityUnverifiedIdentity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You haven't verified "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s identity."),
             ])
         case .timelineUnreadableSenderMismatch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sender could not be confirmed"),
             ])
         case .timelineUndecryptableSenderMismatch:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("The device that encrypted this message does not match its claimed sender."),
             ])
         case .timelineUnreadableSenderIdentityChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Verified identity changed"),
             ])
         case .timelineUndecryptableSenderIdentityChanged:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("You verified this person's identity before it changed. Verify them again to read their messages."),
             ])
         }

@@ -75,13 +75,25 @@ nonisolated package enum DefaultAvatarRenderer {
     /// Draws the default avatar of `pair` into `rect` of `context` (y up), clipped to C28's radius for its side.
     package static func draw(_ pair: DefaultAvatarPalette.Pair, in rect: CGRect, context: CGContext) {
         context.saveGState()
-        context.addPath(Shapes.roundedRect(rect, radius: FabricMetric.avatarRadius(side: rect.width)))
+        let radius = PersonPictureTokens.radius(side: rect.width)
+        let clip = CGMutablePath()
+        clip.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
+        context.addPath(clip)
         context.clip()
-        context.setFillColor(pair.background.color.cgColor)
+        context.setFillColor(ink(pair.background))
         context.fill(rect)
         context.addPath(figure(in: rect))
-        context.setFillColor(pair.figure.color.cgColor)
+        context.setFillColor(ink(pair.figure))
         context.fillPath()
         context.restoreGState()
+    }
+
+    /// Resolves a measured RGB value in the sRGB colour space.
+    private static func ink(_ hex: UInt32) -> CGColor {
+        CGColor(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1)
     }
 }

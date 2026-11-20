@@ -1,4 +1,4 @@
-internal import FabricPresentation
+internal import FabricComponents
 
 /// The eight monogram hues of DESIGN.md 2.6.11 (owner decision 21): each a top and a bottom stop at one OKLCH hue, the
 /// top 0.035 lighter, the same in all four appearances so a person keeps one colour everywhere. Not a theme role: a

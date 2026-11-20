@@ -572,7 +572,7 @@ package final class SearchSuggestionRowView: NSView {
         case .suggestion(.conversation(let conversation), let query):
             configure(conversation: conversation, query: query)
         case .suggestion(.person(let person), let query):
-            avatar.show(.defaultAvatar(userID: person.user), photo: person.photo, from: avatars)
+            avatar.show(person: person.user, photo: person.photo, from: avatars)
             text = SearchMarking.marked(person.name, marks: [query], rule: .name, attributes: [.font: Self.font], bold: Self.font)
             hint.stringValue = person.user.rawValue
         case .suggestion(.openLink(let link), _):
@@ -607,7 +607,7 @@ package final class SearchSuggestionRowView: NSView {
             tiled = true
             glyph.image = FabricSymbol.image(SymbolUse(conversation.mark == .privateRoom ? .lock : .number, 11, .semibold))
         case .person(let user), .group(let user):
-            avatar.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
+            avatar.show(person: user, photo: conversation.photo, from: avatars)
         case .personNotKnown:
             avatar.show(.personNotKnown)
         case .space:
@@ -720,7 +720,7 @@ package final class SuggestionPhotosView: NSView {
             }
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = photo.sender.user {
-                avatar.show(.defaultAvatar(userID: user), photo: photo.sender.photo, from: avatars)
+                avatar.show(person: user, photo: photo.sender.photo, from: avatars)
             }
             addSubview(tile)
             addSubview(avatar)
