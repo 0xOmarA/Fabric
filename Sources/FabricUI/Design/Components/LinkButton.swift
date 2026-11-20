@@ -1,21 +1,21 @@
 package import AppKit
-package import FabricComponents
+internal import FabricComponents
 
-/// Adapts the C41 link action to palette roles, window Keyboard Navigation and reach-tested pointer tracking.
-package final class ContentLinkButton: LinkButtonView, PointerHoverable {
+/// Adapts the native C41 link to Fabric's palette, window Keyboard Navigation and reach-tested pointer tracking.
+package final class ContentLinkButton: KeyStopButton, PointerHoverable {
     /// The hover when a click would reach the link.
     private let pointerHover = PointerHover(activity: .activeAlways)
-    /// The cursor within that same reachable area.
-    package let pointerHand = PointerHand()
+    /// The shared link state and drawing.
+    private let presentation: LinkButtonPresentation
     /// The link's theme or fixed colour role.
     package let ink: PaintRole
     /// C36 links stay underlined at rest. C41 links wait for the pointer.
     package var underline: LinkUnderline {
-        didSet { showsUnderlineAtRest = underline == .always }
+        didSet { presentation.setUnderlinedAtRest(underline == .always, on: self) }
     }
     /// The display contrast used to resolve the title and symbol.
     package var contrast: ContrastSetting = .standard {
-        didSet { setLinkInk(Self.colour(ink, contrast: contrast)) }
+        didSet { presentation.setInk(Self.colour(ink, contrast: contrast), on: self) }
     }
     /// The optional symbol used to indicate a menu or another destination.
     package let trailingSymbol: SymbolUse?
@@ -28,13 +28,12 @@ package final class ContentLinkButton: LinkButtonView, PointerHoverable {
         self.ink = ink
         self.underline = underline
         self.trailingSymbol = trailingSymbol
-        super.init(
-            title: title, font: font, showsUnderlineAtRest: underline == .always, ink: Self.colour(ink, contrast: .standard),
-            trailingImage: { colour in
+        presentation = LinkButtonPresentation(
+            font: font, showsUnderlineAtRest: underline == .always, ink: Self.colour(ink, contrast: .standard), trailingImage: { colour in
                 trailingSymbol.flatMap { FabricSymbol.image($0, hierarchicalColour: colour) }
             })
-        KeyStopButton.installKeyNavigation(on: self)
-        pointerHand.install(on: self)
+        super.init(frame: .zero)
+        presentation.install(on: self, title: title)
         pointerHover.install(on: self)
     }
 
@@ -45,10 +44,47 @@ package final class ContentLinkButton: LinkButtonView, PointerHoverable {
 
     /// The default C41 font is 13 pt regular.
     package static let standardFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+    /// The font used to measure the whole link title.
+    package var titleFont: NSFont { presentation.titleFont }
+    /// Whether an enabled link is under the pointer in its reachable area.
+    package var isHovered: Bool { presentation.isHovered }
+    /// Whether a pointer press started on the link.
+    package var isPressed: Bool { presentation.isPressed }
+    /// The visible underline policy for this state.
+    package var isUnderlined: Bool { presentation.isUnderlined }
 
     /// Projects the host's reachable pointer region to the kit link.
     package func pointerHoverChanged(_ hovered: Bool) {
-        setLinkHovered(hovered)
+        presentation.setHovered(hovered, on: self)
+    }
+
+    /// Drops cancelled pointer state and redraws the native title.
+    override package var isEnabled: Bool {
+        didSet { presentation.updateAvailability(on: self) }
+    }
+
+    /// Shows the press on the title until the native mouse-up reaches the view.
+    override package func mouseDown(with event: NSEvent) {
+        presentation.beginPress(on: self)
+    }
+
+    /// Forwards a pointer release for the link's reach and native target-action.
+    override package func mouseUp(with event: NSEvent) {
+        presentation.releasePress(on: self, at: event.locationInWindow)
+    }
+
+    /// The native title and optional symbol are measured together by the kit.
+    override package var intrinsicContentSize: NSSize { presentation.intrinsicSize(for: self) }
+
+    /// The title takes the link's palette in the window's effective appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        presentation.refresh(self)
+    }
+
+    /// A new native title is immediately styled by the same link state.
+    override package var title: String {
+        didSet { presentation.refresh(self) }
     }
 
     /// Resolves the role in the native drawing appearance.

@@ -80,11 +80,12 @@
       "Sources/FabricComponents/Controls/LinkButton.swift",
       "Sources/FabricUI/Design/Components/LinkButton.swift"
     ],
-    "call": "(?:\\b|(?<=in)|(?<=return))(?:LinkButtonView|ContentLinkButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*LinkButtonView\\s*[:{]",
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:LinkButtonPresentation|ContentLinkButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]",
     "callers": {
       "Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift": 1,
       "Sources/FabricUI/Design/Components/Feedback/NotificationsBannerView.swift": 1,
+      "Sources/FabricUI/Design/Components/LinkButton.swift": 1,
       "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
       "Sources/FabricUI/Details/DetailsCardView.swift": 2,
       "Sources/FabricUI/Onboarding/SetupParts.swift": 2,

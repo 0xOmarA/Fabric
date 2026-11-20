@@ -21,18 +21,13 @@ package class KeyStopButton: ActionButtonView {
     /// A button with its hand.
     override package init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        Self.installKeyNavigation(on: self)
-        pointerHand.install(on: self)
-    }
-
-    /// Binds a native kit button to the same navigation policy as the shell's other key stops.
-    package static func installKeyNavigation(on button: ActionButtonView) {
-        button.keyboardNavigation = { [weak button] in
-            guard let button else {
+        keyboardNavigation = { [weak self] in
+            guard let self else {
                 return false
             }
-            return ShellWindow.keyboardNavigation(for: button)
+            return ShellWindow.keyboardNavigation(for: self)
         }
+        pointerHand.install(on: self)
     }
 
     /// Buttons are built in code only.

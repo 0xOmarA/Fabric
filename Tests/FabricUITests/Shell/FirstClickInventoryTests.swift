@@ -59,7 +59,6 @@ struct FirstClickInventoryTests {
         "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again on a list the person reads), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
         "ContentButtonView": "decides by the action's reach: an action others see waits for the window to become key",
         "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
-        "LinkButtonView": "the shared native link runs only a local window action while enabled",
         "DetailsFindField": "the members page's find field",
         "DetailsHeaderIconButton": "the profile panel's back and close",
         "DetailsPillButton": "decides: Call and a request's Approve and Decline refuse, the other pills take it",
