@@ -585,8 +585,24 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
     }
 }
 
-/// The host's compatibility name for the kit's measured skeleton fade.
-package typealias SkeletonFade = SkeletonPlaceholderFade
+/// The fade requested by the loading surface.
+nonisolated package enum SkeletonFade: Sendable, Hashable, CaseIterable {
+    /// Keep every shape at the surface role's full opacity.
+    case none
+    /// Fade a transcript or thread placeholder toward its bottom.
+    case towardBottom
+
+    /// The kit's measured floor for the transcript fade.
+    package static let towardBottomFloor = SkeletonPlaceholderFade.towardBottomFloor
+
+    /// Supplies the corresponding measured fade to the kit.
+    fileprivate var drawing: SkeletonPlaceholderFade {
+        switch self {
+        case .none: .none
+        case .towardBottom: .towardBottom
+        }
+    }
+}
 
 /// Resolves the surface's skeleton ink and the shape tokens for the existing AppKit callers.
 package final class SkeletonView: SkeletonPlaceholderView {
@@ -608,7 +624,7 @@ package final class SkeletonView: SkeletonPlaceholderView {
         self.surface = surface
         self.fade = fade
         self.contrast = contrast
-        super.init(shapes: shapes.map { SkeletonPlaceholderShape(frame: $0.frame, radius: $0.radius) }, fade: fade, label: label, frame: frame) { native in
+        super.init(shapes: shapes.map { SkeletonPlaceholderShape(frame: $0.frame, radius: $0.radius) }, fade: fade.drawing, label: label, frame: frame) { native in
             FabricColor.resolved(surface.role, in: DesignAppearance(native, contrast: contrast)).color
         }
     }
