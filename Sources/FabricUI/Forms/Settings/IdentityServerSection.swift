@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
@@ -270,14 +271,11 @@ struct IdentityServerSheet: View {
     /// The typed address.
     @State private var address = ""
 
-    /// The sheet's width.
-    static let width: CGFloat = 420
-
     /// The sheet.
     var body: some View {
         let state = model.identityServerSheet ?? .entering(problem: nil)
         let checking = state == .checking
-        PrefsSheet(L10n.identityServerSheetTitle(), width: Self.width, leading: checking ? AnyView(progress) : nil, close: close) {
+        FormSheet(L10n.identityServerSheetTitle(), size: .compact, leading: checking ? AnyView(progress) : nil, close: close) {
             PrefsTextInput(L10n.identityServerAddressPlaceholder(), text: $address).disabled(checking)
             if case .entering(.some(let problem)) = state {
                 PrefsErrorLine(problem)
@@ -339,7 +337,7 @@ struct IdentityServerLeaveSheet: View {
 
     /// The sheet.
     var body: some View {
-        PrefsSheet(L10n.identityServerLeaveTitle(), width: IdentityServerSheet.width, leading: state.stopping ? AnyView(SlackSpinner()) : nil, close: close) {
+        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, leading: state.stopping ? AnyView(SlackSpinner()) : nil, close: close) {
             PrefsText(L10n.identityServerLeaveBody(server: state.server), role: .prefsBody, colour: .fixed(.bodyText))
             VStack(alignment: .leading, spacing: PrefsRadioGroup.spacing) {
                 ForEach(state.addresses, id: \.self) { address in

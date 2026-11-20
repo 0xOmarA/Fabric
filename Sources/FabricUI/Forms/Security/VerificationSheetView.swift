@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricE2EE
 internal import FabricPresentation
 internal import Foundation
@@ -24,9 +25,11 @@ struct VerificationSheetView: View {
 
     /// The sheet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(VerificationCopy.title)
-                .font(.title2)
+        SheetShell(VerificationCopy.title, size: .verification) {
+            Text(VerificationCopy.title).font(.title2)
+        } close: {
+            EmptyView()
+        } content: {
             Text(VerificationCopy.text(of: model.state.step))
                 .fixedSize(horizontal: false, vertical: true)
             if let notice = model.state.notice {
@@ -41,10 +44,9 @@ struct VerificationSheetView: View {
             if case .failed = model.state.camera {
                 NoticeRow(text: VerificationCopy.cameraProblem)
             }
+        } footer: {
             buttons
         }
-        .padding(24)
-        .frame(width: 440)
         .disabled(model.state.pending != nil)
     }
 
@@ -90,38 +92,36 @@ struct VerificationSheetView: View {
 
     /// The buttons the phase allows.
     @ViewBuilder private var buttons: some View {
-        HStack {
-            switch model.state.step {
-            case .incomingRequest, .incomingRequestWithoutSupportedMethod:
-                ForEach(Array(model.state.step.requestAnswers.enumerated()), id: \.offset) { index, answer in
-                    if index > 0 {
-                        Spacer()
-                    }
-                    button(VerificationCopy.label(of: answer), style: answer == .accept ? .green : .outlined, reach: .others) { model.perform(answer.action) }
+        switch model.state.step {
+        case .incomingRequest, .incomingRequestWithoutSupportedMethod:
+            ForEach(Array(model.state.step.requestAnswers.enumerated()), id: \.offset) { index, answer in
+                if index > 0 {
+                    Spacer()
                 }
-            case .choosingMethod(let choices):
-                button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
-                Spacer()
-                if choices.canScan {
-                    button(VerificationCopy.scan, style: .outlined) { model.openCamera() }
-                }
-                if choices.canCompare {
-                    button(VerificationCopy.compare, style: .outlined, reach: .others) { model.perform(.startSas) }
-                }
-            case .comparing:
-                button(VerificationCopy.mismatch, style: .outlined, reach: .others) { model.perform(.rejectSas) }
-                Spacer()
-                button(VerificationCopy.match, style: .green, reach: .others) { model.perform(.confirmSas) }
-            case .peerScanned:
-                button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
-                Spacer()
-                button(VerificationCopy.scanned, style: .green, reach: .others) { model.perform(.confirmQRScanned) }
-            case .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .finishing:
-                button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
-                Spacer()
-            case .finished(let result):
-                finishedButtons(result)
+                button(VerificationCopy.label(of: answer), style: answer == .accept ? .green : .outlined, reach: .others) { model.perform(answer.action) }
             }
+        case .choosingMethod(let choices):
+            button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
+            Spacer()
+            if choices.canScan {
+                button(VerificationCopy.scan, style: .outlined) { model.openCamera() }
+            }
+            if choices.canCompare {
+                button(VerificationCopy.compare, style: .outlined, reach: .others) { model.perform(.startSas) }
+            }
+        case .comparing:
+            button(VerificationCopy.mismatch, style: .outlined, reach: .others) { model.perform(.rejectSas) }
+            Spacer()
+            button(VerificationCopy.match, style: .green, reach: .others) { model.perform(.confirmSas) }
+        case .peerScanned:
+            button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
+            Spacer()
+            button(VerificationCopy.scanned, style: .green, reach: .others) { model.perform(.confirmQRScanned) }
+        case .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .finishing:
+            button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
+            Spacer()
+        case .finished(let result):
+            finishedButtons(result)
         }
     }
 

@@ -22447,7 +22447,7 @@ macOS 27), so VoiceOver would announce an unnamed sheet. Every sheet is therefor
 paths: a `SheetWindow` (it answers its title, or its controller's, as its name), begun by `begin(on:)` or by the window's
 sheets, which take only a `SheetWindow`; an alert begun by `SheetWindow.begin(_:on:ended:)`, named by its message; a
 form sheet presented by `presentSheet(_:)`, which names the window AppKit builds by the sheet's title and follows a
-step's; and a SwiftUI sheet whose content is built on `PrefsSheet` or carries `.sheetName`. SwiftUI's own `.alert` and
+step's; and a SwiftUI sheet whose content uses `SheetShell` directly or through `FormSheet`. SwiftUI's own `.alert` and
 `.confirmationDialog` are not used. The system's open and save panels are AppKit's own. Check: `SheetNamesTests`
 (each path names its sheet), `SheetNamingGuardTests` (a source walk that refuses any other way of attaching a sheet,
 by file and line, with a planted-mistake self-test), and row K6N, which reads sheets' roles and names from outside.

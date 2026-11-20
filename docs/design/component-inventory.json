@@ -1,5 +1,34 @@
 [
   {
+    "name": "SheetShell",
+    "owners": [
+      "Sources/FabricComponents/Forms/SheetShell.swift",
+      "Sources/FabricUI/Design/Components/FormSheet.swift"
+    ],
+    "call": "\\b(?:SheetShell|FormSheet)\\s*\\(",
+    "bypass": "\\b(?:PrefsSheet\\w*|SlackDialogHostingController)\\s*[<(]|\\bSheetNameMarker\\s*\\(|\\.sheetName\\s*\\(",
+    "callers": {
+      "Sources/FabricUI/Design/Components/FormSheet.swift": 1,
+      "Sources/FabricUI/Forms/Advanced/ExportLogsSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/ReportView.swift": 1,
+      "Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift": 1,
+      "Sources/FabricUI/Forms/Security/VerificationSheetView.swift": 1,
+      "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 2,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AddContactSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentsPane.swift": 1,
+      "Sources/FabricUI/Forms/Settings/FindMeRows.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 2,
+      "Sources/FabricUI/Forms/Settings/IdentityTermsSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 3,
+      "Sources/FabricUI/Forms/Settings/ProfilePhotoSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 2
+    }
+  },
+  {
     "name": "PersonPicture",
     "owners": [
       "Sources/FabricComponents/Pictures/DefaultAvatar.swift",

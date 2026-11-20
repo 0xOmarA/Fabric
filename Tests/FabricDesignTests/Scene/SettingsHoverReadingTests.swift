@@ -19,7 +19,7 @@ struct SettingsHoverReadingTests {
             Button("Try Again") {}.buttonStyle(PrefsButtonStyle()).fixedSize()
             Button("Continue") {}.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
             Button("Sign Out") {}.buttonStyle(PrefsButtonStyle()).fixedSize().disabled(true)
-            PrefsSheet("Change Password", close: {}) { Text("Body") } footer: { EmptyView() }.frame(height: 120)
+            FormSheet("Change Password", close: {}) { Text("Body") } footer: { EmptyView() }.frame(height: 120)
         }
         .padding(20).frame(width: 560, height: 360, alignment: .topLeading)
         let host = NSHostingView(rootView: column.environment(\.prefsPointerCursor, cursor))
