@@ -185,7 +185,7 @@ struct SearchWindowTests {
         await open.close()
 
         // Assert
-        #expect(card.thread == .thread(root: root))
+        #expect(card.result.record.threadRoot == root)
         #expect(chosen == .thread(root: root))
         #expect(committed.0 == .main)
         #expect(committed.1 == .thread(room, root: root))

@@ -412,7 +412,7 @@ struct WindowHeaderTests {
         try await open.showHeader(of: try #require(open.rooms.first))
         let field = open.window.searchField
         let search = try #require(open.window.search)
-        let page = try #require(search.page)
+        let page = search.page
 
         // Act
         open.window.perform(.search)
