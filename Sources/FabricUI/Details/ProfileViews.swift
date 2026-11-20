@@ -142,7 +142,7 @@ package final class ProfileBodyView: NSView {
         presence.shortText
     }
 
-    /// The photo's side at `width`: Slack's, min(256 pt, the width less 86 pt).
+    /// The photo's side, capped at the measured size and leaving room at the sides.
     private func photoSide(width: CGFloat) -> CGFloat {
         max(min(DetailsMetrics.photoMaximum, width - DetailsMetrics.photoMargin), 0)
     }

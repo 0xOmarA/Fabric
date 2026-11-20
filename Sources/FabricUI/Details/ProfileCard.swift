@@ -100,7 +100,7 @@ package final class ProfileCardController: NSViewController {
             message.setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
             buttons.append(message)
         }
-        buttons.append(ProfileCardButton(title: L10n.detailsViewProfile(), glyph: nil, command: .viewProfile))
+        buttons.append(ProfileCardButton(title: L10n.timelineIntroViewProfile(), glyph: nil, command: .viewProfile))
         buttons.first?.keyEquivalent = "\r"
         for button in buttons {
             button.target = self
