@@ -1,6 +1,10 @@
+import FabricAccount
 import CryptoKit
 import FabricCore
+@testable import FabricE2EE
 import FabricJSON
+import FabricNotify
+import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestSearchQuality
@@ -23,7 +27,7 @@ import Foundation
 ///
 /// Encrypted conversations' readable messages are stored as their plaintext events: the yardstick measures search, not
 /// decryption. Reactions and pins are not stored yet.
-struct CorpusEventStore {
+struct CorpusEventStore: SearchFileStateWriting {
     /// The store's location.
     let location: StoreLocation
     /// The store's account key.
@@ -38,17 +42,21 @@ struct CorpusEventStore {
     let rooms: [ConversationID: RoomId]
 
     /// The schema modules the store is made with.
-    static func modules() throws -> SchemaModuleSet {
-        try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self])
+    static func modules(includeSearchFile: Bool) throws -> SchemaModuleSet {
+        var modules: [any SchemaModule.Type] = [DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self]
+        if includeSearchFile {
+            modules += [AccountModule.self, E2EEModule.self, NotifyModule.self]
+        }
+        return try SchemaModuleSet.accountStore(modules)
     }
 
     /// The store of `corpus` in a new folder of the process's scratch folder.
-    static func make(_ corpus: Corpus) async throws -> CorpusEventStore {
+    static func make(_ corpus: Corpus, includeSearchFile: Bool = false) async throws -> CorpusEventStore {
         let root = try TestScratch.processFolder().appending(path: "corpus-events-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let location = StoreLocation(root: FabricPaths(root: root), account: account)
-        let modules = try modules()
+        let modules = try modules(includeSearchFile: includeSearchFile)
         _ = try await StoreTemplates.createAccountStore(location, modules: modules, creator: .app)
         let keys = CorpusStoreKeys()
         let lease = try await FileLeaseAcquirer(modules: modules, build: BuildIdentity.buildNumber).acquire(location, as: .app, wait: .immediate)
@@ -74,6 +82,13 @@ struct CorpusEventStore {
             start += 2_000
         }
         return CorpusEventStore(location: location, account: account, writer: writer, readers: readers, messages: plan.messages, rooms: rooms)
+    }
+
+    /// Records the search file's identity and move completion in the same store the pager reads.
+    func writeSearchState<Value: Sendable>(
+        _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
+    ) async throws(StoreFailure) -> Value {
+        try await writer.write(.commandImport(TraceID.random()), context: Self.context, body).value
     }
 
     /// The room of a conversation: `!c<index>:yardstick.test`.
