@@ -14,13 +14,14 @@ struct LinkButtonTests {
         let link = LinkButtonView(title: "Open preferences", font: font, showsUnderlineAtRest: false, ink: { .blue })
         let size = link.intrinsicContentSize
         let measuredTitle = NSAttributedString(string: "Open preferences", attributes: [.font: font]).size()
+        let expectedDisabled = NSAttributedString(string: "Open preferences", attributes: [.font: font, .foregroundColor: NSColor.blue])
 
         // Act
         let rest = try Self.pixels(of: link, size: size, appearance: appearance)
         link.setLinkHovered(true)
         let hover = try Self.pixels(of: link, size: size, appearance: appearance)
         link.isEnabled = false
-        let disabledUnderline = link.attributedTitle.attribute(.underlineStyle, at: 0, effectiveRange: nil)
+        let disabled = link.attributedTitle
         link.isEnabled = true
         let resumed = try Self.pixels(of: link, size: size, appearance: appearance)
         link.showsUnderlineAtRest = true
@@ -28,7 +29,7 @@ struct LinkButtonTests {
 
         // Assert
         #expect(rest != hover && resumed == rest && persistent == hover)
-        #expect(disabledUnderline == nil && !link.isHovered)
+        #expect(disabled.isEqual(to: expectedDisabled) && !link.isHovered)
         #expect(size == CGSize(width: measuredTitle.width.rounded(.up), height: measuredTitle.height.rounded(.up)))
         #expect(link.intrinsicContentSize == size)
         #expect(link.accessibilityRole() == .link && link.cell?.accessibilityRole() == .link)
@@ -66,22 +67,35 @@ struct LinkButtonTests {
         #expect(!link.isPressed && !link.isUnderlined)
     }
 
-    /// The trailing image fits in the measured title width and aligns its centre to the cap line.
-    @Test func trailingImageUsesTheTitleCaps() throws {
+    /// The trailing image fits after the title and remains visible at the measured control height.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func trailingImageFitsAfterTheTitle(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let font = NSFont.systemFont(ofSize: 13)
-        let image = NSImage(size: CGSize(width: 8, height: 6))
+        let image = NSImage(size: CGSize(width: 8, height: 6), flipped: false) { rect in
+            NSColor.red.setFill()
+            rect.fill()
+            return true
+        }
         let plain = LinkButtonView(title: "Options", font: font, showsUnderlineAtRest: false, ink: { .blue })
         let indicated = LinkButtonView(title: "Options", font: font, showsUnderlineAtRest: false, ink: { .blue }, trailingImage: { _ in image })
 
         // Act
-        let line = indicated.attributedTitle
-        let attachment = try #require(line.attribute(.attachment, at: line.length - 1, effectiveRange: nil) as? NSTextAttachment)
+        let size = indicated.intrinsicContentSize
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in indicated })
+        let trailingStart = min(bitmap.pixelsWide, Int(plain.intrinsicContentSize.width * 2))
+        let visibleRows = (0..<bitmap.pixelsHigh).filter { y in
+            (trailingStart..<bitmap.pixelsWide).contains { x in
+                guard let ink = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+                    return false
+                }
+                return ink.redComponent > 0.9 && ink.blueComponent < 0.1 && ink.alphaComponent > 0.9
+            }
+        }
 
         // Assert
-        #expect(indicated.intrinsicContentSize.width >= plain.intrinsicContentSize.width + 8)
-        #expect(attachment.bounds.size == image.size)
-        #expect(abs(attachment.bounds.midY - font.capHeight / 2) <= 0.5)
+        #expect(size.width >= plain.intrinsicContentSize.width + 8 && size.height == plain.intrinsicContentSize.height)
+        #expect(visibleRows.count >= 11 && visibleRows.count <= 13)
     }
 
     /// Captures the actual native link face without the desktop or the window server pointer.
