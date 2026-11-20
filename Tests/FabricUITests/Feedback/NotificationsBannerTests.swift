@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricNotify
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricUI
