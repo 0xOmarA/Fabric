@@ -413,7 +413,7 @@ struct SettingsPaneListLookTests {
     /// `settingsBadgesAreSlacksBlue` (3.24, Badges): on rows that are not chosen, the unverified-Mac dot is
     /// `securityMark` and the Agents count's capsule `prefsNavSelected`, Slack's own blues, never the system accent, in
     /// light and dark.
-    @Test(arguments: DesignAppearance.allCases)
+    @Test(arguments: [DesignAppearance.light, .dark])
     func settingsBadgesAreSlacksBlue(in appearance: DesignAppearance) throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .calls)
@@ -441,7 +441,7 @@ struct SettingsPaneListLookTests {
     }
 
     /// Only the chosen row in a key window inverts its count. An absent count leaves the label and badge hidden.
-    @Test(arguments: DesignAppearance.allCases)
+    @Test(arguments: [DesignAppearance.light, .dark])
     func selectedCountKeepsItsFullValueAndFollowsTheWindowKeyState(appearance: DesignAppearance) throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .agents(request: nil))
