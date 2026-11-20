@@ -43,7 +43,12 @@ struct ActionButtonTests {
         // Arrange
         let title = "Continue"
         let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        let content = placement == .icon ? ContentButtonLabel.icon(nil, "Close") : .title(title, font)
+        let glyph = NSImage(size: CGSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            return true
+        }
+        let content = placement == .icon ? ContentButtonLabel.icon(glyph, "Close") : .title(title, font)
         let button = ContentButtonView(content, metrics: placement.metrics, purpose: placement.purpose) { _, state, enabled in
             let fill: NSColor?
             if !enabled {
@@ -61,6 +66,7 @@ struct ActionButtonTests {
 
         // Act
         let rest = try Self.fill(button, size: size, appearance: appearance)
+        let glyphPixel = placement == .icon ? try Self.fill(button, size: size, appearance: appearance, centre: true) : nil
         button.setHovered(true)
         let hover = try Self.fill(button, size: size, appearance: appearance)
         button.highlight(true)
@@ -75,6 +81,9 @@ struct ActionButtonTests {
         #expect(placement == .icon ? size.width == 20 : size.width > size.height)
         #expect(button.keyEquivalent == (placement == .primary ? "\r" : ""))
         #expect(placement == .icon ? button.cell?.accessibilityLabel() == "Close" && button.toolTip == "Close" : button.title == title)
+        if placement == .icon {
+            #expect(button.image === glyph && glyphPixel == [255, 255, 255, 255])
+        }
         #expect(rest == (placement == .icon ? [0, 0, 0, 0] : [0, 0, 255, 255]))
         #expect(hover == [255, 0, 255, 255] && pressed == [255, 0, 0, 255])
         #expect(disabled == [0, 0, 0, 255] && resumed == rest)
@@ -108,12 +117,14 @@ struct ActionButtonTests {
     }
 
     /// A pixel well inside the plate and outside the title, in the gallery's RGBA space.
-    private static func fill(_ button: ContentButtonView, size: CGSize, appearance: ComponentGalleryAppearance) throws -> [UInt8] {
+    private static func fill(
+        _ button: ContentButtonView, size: CGSize, appearance: ComponentGalleryAppearance, centre: Bool = false
+    ) throws -> [UInt8] {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
         let image = try #require(bitmap.cgImage)
         let data = try #require(image.dataProvider?.data as Data?)
         try #require(image.bitsPerPixel == 32 && image.bitsPerComponent == 8 && image.alphaInfo == .premultipliedLast)
-        let offset = image.bytesPerRow * (image.height / 2) + 8 * 4
+        let offset = image.bytesPerRow * (image.height / 2) + (centre ? image.width / 2 : 8) * 4
         try #require(offset + 4 <= data.count)
         return Array(data[offset..<(offset + 4)])
     }

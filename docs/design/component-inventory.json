@@ -82,7 +82,7 @@
       "Sources/FabricUI/Design/Components/Buttons.swift",
       "Sources/FabricUI/Shell/KeyStopButton.swift"
     ],
-    "call": "\\b(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
     "callers": {
       "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,

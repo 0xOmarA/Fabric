@@ -42,10 +42,10 @@ open class ActionButtonView: NSButton {
 
     /// A visible, enabled window button admits a key-view stop only under its host's keyboard policy.
     override open var canBecomeKeyView: Bool {
-        guard let keyboardNavigation else {
+        if keyboardNavigation == nil {
             return super.canBecomeKeyView
         }
-        return isEnabled && !isHiddenOrHasHiddenAncestor && acceptsFirstResponder && keyboardNavigation()
+        return isEnabled && !isHiddenOrHasHiddenAncestor && acceptsFirstResponder && keyboardNavigation?() == true
     }
 
     /// Return reaches the default action. Space, mouse tracking and VoiceOver remain native.

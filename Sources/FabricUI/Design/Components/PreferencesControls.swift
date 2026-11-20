@@ -1057,7 +1057,7 @@ struct PrefsStatefulButton<Content: View>: View {
 extension ContentButtonState {
     /// The state a Settings button draws: pressed over hovered over rest.
     static func of(pressed: Bool, hovered: Bool) -> ContentButtonState {
-        ContentButtonState(interaction: InteractionState(isHovered: hovered, isPressed: pressed))
+        ContentButtonState(ButtonFaceState(interaction: InteractionState(isHovered: hovered, isPressed: pressed)))
     }
 }
 

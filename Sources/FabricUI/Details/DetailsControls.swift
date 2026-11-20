@@ -118,7 +118,7 @@ package final class DetailsSelectBox: NSButton {
     private func fillLayer() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let state = ContentButtonState(interaction: InteractionState(isEnabled: isEnabled, isPressed: isPressed))
+        let state = ContentButtonState(ButtonFaceState(interaction: InteractionState(isEnabled: isEnabled, isPressed: isPressed)))
         let fill = ContentButtonLook.fill(of: .outlined, in: state, appearance: DesignAppearance(effectiveAppearance))
         InteractionTreatmentLayer.placeFace(on: layer, geometry: .detailsSelect, fill: fill)
         CATransaction.commit()
