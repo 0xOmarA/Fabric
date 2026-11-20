@@ -66,8 +66,8 @@ struct LoadingFeedbackGalleryTests {
     /// Four distinctive stable values supplied by a host that resolves appearance outside the kit.
     private static func arcInk(_ appearance: ComponentGalleryAppearance) -> NSColor {
         switch appearance {
-        case .light: .systemBlue
-        case .dark: .systemCyan
+        case .light: .blue
+        case .dark: .cyan
         case .increasedLight: .black
         case .increasedDark: .white
         }
