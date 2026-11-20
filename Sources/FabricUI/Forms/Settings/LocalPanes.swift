@@ -234,7 +234,7 @@ struct CallsPane: View {
                     action: StateAction(title: LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(.microphone) })
             }
             PrefsSection(LocalPaneCopy.camera) {
-                SectionPopUpRow(
+                PrefsPopUpRow(
                     label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + facts.cameras.map(\.name),
                     selection: Binding(
                         get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
@@ -345,30 +345,5 @@ struct ExampleMessage: View {
         let colour: PaintRole = if case .role(let paint) = role.colour { paint } else { .fixed(.bodyText) }
         return Text(string).font(Font(FabricFont.font(role, scale: scale))).foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast)))
             .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// A pop-up row without a label line of its own, whose section title names it (C69): the `NSPopUpButton` at `.large`,
-/// as wide as its widest item, at least 240 pt and at most the measure, then help 4 pt under it.
-struct SectionPopUpRow: View {
-    /// The accessibility label (the section title).
-    let label: String
-    /// The items.
-    let items: [String]
-    /// The chosen item.
-    @Binding var selection: Int
-    /// The help line.
-    let help: String?
-
-    /// The row.
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PopUpButton(items: items, selection: $selection).controlSize(.large).frame(minWidth: 240, maxWidth: PreferencesRows.measure, alignment: .leading)
-                .fixedSize().accessibilityLabel(label)
-            if let help {
-                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
-            }
-        }
-        .padding(.bottom, 10)
     }
 }
