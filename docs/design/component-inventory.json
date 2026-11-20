@@ -61,29 +61,15 @@
     }
   },
   {
-    "name": "CountBadge",
-    "owners": [
-      "Sources/FabricComponents/Controls/CountBadge.swift",
-      "Sources/FabricUI/Design/Components/Marks.swift"
-    ],
-    "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
-      "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
-      "Sources/FabricUI/Shell/RailView.swift": 2
-    }
-  },
-  {
     "name": "FormSection",
     "owners": [
       "Sources/FabricComponents/Forms/FormSection.swift",
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
     ],
     "call": "\\b(?:FormSection|FormSectionBreak|PrefsSection|PrefsSectionDivider|PrefsGroupGap)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsSectionDivider|\\w*PrefsGroupGap|\\w*FormSectionBreak)\\s*[:{]",
     "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 3,
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift": 3,
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 5,
       "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 10,
       "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
@@ -103,13 +89,13 @@
     "name": "LabeledFormRow",
     "owners": [
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
     ],
     "call": "\\b(?:LabeledFormRow|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[:{]",
     "callers": {
       "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 2,
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift": 2,
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
       "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
@@ -118,6 +104,20 @@
       "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
       "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
       "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1
+    }
+  },
+  {
+    "name": "CountBadge",
+    "owners": [
+      "Sources/FabricComponents/Controls/CountBadge.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
+      "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
+      "Sources/FabricUI/Shell/RailView.swift": 2
     }
   }
 ]
