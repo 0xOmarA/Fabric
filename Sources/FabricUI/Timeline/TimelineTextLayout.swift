@@ -107,10 +107,11 @@ package final class TimelineTextLayout {
         default:
             return nil
         }
+        let rowStyle = item.transcriptBodyRole == .messageNotice ? style.forNotice() : style
         let key = LayoutKey(
-            item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: style.revision,
+            item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: rowStyle.revision,
             details: details(of: identity))
-        return TextRow(row: item.id, key: key, document: document)
+        return TextRow(row: item.id, key: key, document: document, style: rowStyle)
     }
 
     /// What the person pills of a message read now (`names`), in the order they appear; empty for any other row.
@@ -218,7 +219,7 @@ package final class TimelineTextLayout {
 
     /// The layout request of a row.
     private func request(for row: TextRow) -> LayoutRequest {
-        LayoutRequest(document: row.document, width: row.key.width, style: style, names: names, details: row.key.details)
+        LayoutRequest(document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details)
     }
 }
 
@@ -230,4 +231,6 @@ nonisolated package struct TextRow: Sendable {
     package let key: LayoutKey
     /// The document laid out.
     package let document: RichDocument
+    /// The style whose revision is in the key.
+    package let style: StyleSheet
 }

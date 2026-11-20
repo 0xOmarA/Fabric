@@ -18,13 +18,21 @@ package struct StyleSheet: Sendable, Hashable {
     package let appearance: Appearance
     /// The colours baked into link, mention and inline code text. The app passes the values of its design roles.
     package let inks: TextInks
+    /// The body role's typography, when the caller supplies design tokens for it.
+    let body: BodyTypography?
 
-    /// A sheet with optional transcript inks and inline code size.
-    package init(textSize: TextSize, appearance: Appearance, inks: TextInks? = nil, inlineCodePointSize: Double? = nil) {
+    /// A sheet with optional transcript inks, inline code size and body typography.
+    package init(textSize: TextSize, appearance: Appearance, inks: TextInks? = nil, inlineCodePointSize: Double? = nil, body: BodyTypography? = nil) {
         self.textSize = textSize
         self.inlineCodePointSize = inlineCodePointSize ?? textSize.points
         self.appearance = appearance
         self.inks = inks ?? .standard(for: appearance)
+        self.body = body
+    }
+
+    /// Keeps the document's other styles and uses `body` for its body text.
+    package func withBody(_ body: BodyTypography) -> StyleSheet {
+        StyleSheet(textSize: textSize, appearance: appearance, inks: inks, inlineCodePointSize: inlineCodePointSize, body: body)
     }
 
     /// The default: Slack's 15 pt text in the light appearance.
@@ -32,7 +40,21 @@ package struct StyleSheet: Sendable, Hashable {
 
     /// The identity of everything in this sheet that changes a layout result, for cache keys.
     package var revision: StyleRevision {
-        StyleRevision(textSize: textSize, inlineCodePointSize: inlineCodePointSize, appearance: appearance, inks: inks)
+        StyleRevision(textSize: textSize, inlineCodePointSize: inlineCodePointSize, appearance: appearance, inks: inks, body: body)
+    }
+}
+
+/// The type size and line height supplied by a body role with the layout's regular text face.
+package struct BodyTypography: Sendable, Hashable {
+    /// Size in points after text scaling.
+    let pointSize: Double
+    /// Minimum line height in points after scaling, if the role specifies one.
+    let lineHeight: Double?
+
+    /// The metrics of the selected role.
+    package init(pointSize: Double, lineHeight: Double?) {
+        self.pointSize = pointSize
+        self.lineHeight = lineHeight
     }
 }
 
@@ -95,6 +117,8 @@ package struct StyleRevision: Sendable, Hashable {
     let appearance: Appearance
     /// The sheet's inks.
     let inks: TextInks
+    /// The body role's typography.
+    let body: BodyTypography?
 }
 
 /// The base text size in points, limited to what the settings offer.

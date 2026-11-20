@@ -7,11 +7,13 @@ bob (`/messages`, `/event`); what the app shows is read from the window through 
 
 from __future__ import annotations
 
+import json
 import secrets
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
+import backends
 import kit
 import matrix
 import steps
@@ -255,6 +257,31 @@ def b4(t: Row) -> None:
 
     notice = f"server notice {tag()}"
     parts.run("notice shown", shown("m.notice", {"msgtype": "m.notice", "body": notice}, notice))
+
+    def notice_ink() -> str:
+        """Compare the ink pixels of two bodies with the same glyphs, one text and one notice."""
+        words = f"Build finished successfully {tag()}"
+        normal_event, notice_event = [send(bob, t.room, "m.room.message", {"msgtype": kind, "body": words})
+                                      for kind in ("m.text", "m.notice")]
+
+        def read(kind: str, event_id: str) -> List[float]:
+            """Wait for this event's body view to paint and return its three sRGB channels."""
+            def ink() -> Optional[List[float]]:
+                result = app.ax("body-ink", event_id, check=False, backend=backends.IN_APP)
+                if result.returncode != 0:
+                    return None
+                return json.loads(result.stdout)[:3]
+            return t.wait(f"{kind} event {event_id} to draw its body ink", ink, 15)
+
+        t.note("notice ink is read from a raster of each event's body view (in-app, by Matrix event ID)")
+        normal = read("m.text", normal_event)
+        notice = read("m.notice", notice_event)
+        distance = max(abs(a - b) for a, b in zip(normal, notice))
+        if distance < 0.04:
+            raise Fail(f"the notice is drawn in the ordinary body colour: normal {normal}, notice {notice}")
+        return f"the notice body draws in a different ink from the same ordinary text ({notice}, {normal})"
+
+    parts.run("notice ink", notice_ink)
     emoted = f"dances {tag()}"
     parts.run("emote shown", shown("m.emote", {"msgtype": "m.emote", "body": emoted}, emoted))
     rich = tag()

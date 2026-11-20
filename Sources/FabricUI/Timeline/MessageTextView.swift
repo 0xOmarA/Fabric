@@ -21,8 +21,7 @@ internal import FabricPresentation
 package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// What activating a link, pill or disclosure does; spoilers are revealed in place.
     package var onActivate: (RegionTarget) -> Void = { _ in }
-    /// The role plain runs take: `bodyText`, or `metaText` while an echo shows the pending look (DESIGN 3.12.1), which
-    /// keeps 4.5:1 where text at 60 percent would not.
+    /// The drawing role for plain runs, including a notice's body or the `metaText` of a pending echo (DESIGN 3.12.1).
     package var textRole = ColourRole.bodyText {
         didSet {
             if textRole != oldValue {
@@ -549,15 +548,20 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
         // Every run takes the context's fill (`kCTForegroundColorFromContextAttributeName`), so Core Text never sets a
         // colour of its own and none leaks from a link into the words after it. Plain runs draw in the body text role,
-        // resolved now in the view's appearance; a run with a colour of its own (a link, a mention, a sender's colour)
-        // keeps it as `kCTForegroundColorAttributeName`, and a line that mixes colours is drawn once per colour, clipped
-        // to that colour's runs. Whole lines go through `CTLineDraw`, which draws underlines (`CTRunDraw` never does).
+        // resolved now in the view's appearance, as are links, pills and inline code. A sender's explicit colour stays
+        // on its runs. Each stretch draws the line clipped to those runs. CTLineDraw draws their underlines too.
         let ink = FabricColor.color(textRole).cgColor
         let ownPills = TextDecorationStyle.ownPillRects(in: prepared, ownMention: ownMention)
         let ownInk = FabricColor.color(.mentionSelfText).cgColor
         func colour(of segment: LineInkSegment, in line: PreparedLine) -> CGColor {
-            if segment.usesInlineCodeInk {
-                return FabricColor.color(.inlineCodeText).cgColor
+            switch segment.role {
+            case .link: return FabricColor.color(.link).cgColor
+            case .mention:
+                return TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) == .ownMention
+                    ? ownInk : FabricColor.color(.mentionOtherText).cgColor
+            case .roomMention: return FabricColor.color(.bodyText).cgColor
+            case .inlineCode: return FabricColor.color(.inlineCodeText).cgColor
+            case nil: break
             }
             return switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
             case .body: ink

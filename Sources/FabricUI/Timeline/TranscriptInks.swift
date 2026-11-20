@@ -1,5 +1,25 @@
 internal import Foundation
+internal import FabricPresentation
 package import FabricTextLayout
+
+extension TimelineItem {
+    /// The role shared by layout and drawing for a message or its outgoing echo.
+    var transcriptBodyRole: TextRole {
+        switch content {
+        case .message(let item) where item.style == .notice: .messageNotice
+        case .outgoing(let item) where item.style == .notice: .messageNotice
+        default: .messageBody
+        }
+    }
+}
+
+extension TextRole {
+    /// The fixed palette role of a transcript body, resolved by the text view when it draws.
+    var transcriptBodyInk: ColourRole {
+        if case .role(.fixed(let ink)) = colour { return ink }
+        return .bodyText
+    }
+}
 
 /// The transcript's link, mention and inline code inks from the colour roles.
 extension TextInks {
@@ -25,6 +45,14 @@ extension TextInks {
 
 /// The transcript's style sheet with the design roles' inks and inline code size.
 extension StyleSheet {
+    /// Lays out a notice with the message-notice token at the transcript's size.
+    func forNotice() -> StyleSheet {
+        let body = TextRole.messageNotice.style
+        let scale = CGFloat(textSize.points) / TextRole.messageBody.style.pointSize
+        let height: Double? = if case .exact(let height) = body.lineHeight { Double(TextScaling.roundedToHalf(height * scale)) } else { nil }
+        return withBody(BodyTypography(pointSize: Double(TextScaling.roundedToHalf(body.pointSize * scale)), lineHeight: height))
+    }
+
     /// The transcript's sheet of `textSize` in `appearance`, using the inline code role at the same scale as the body.
     package static func transcript(textSize: TextSize, appearance: Appearance) -> StyleSheet {
         /// The requested text size as a multiple of the body role.

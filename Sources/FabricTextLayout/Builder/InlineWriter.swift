@@ -38,7 +38,9 @@ extension DocumentWriter {
             // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in the mention ink; `@room`,
             // as Slack's @here and @channel, bold in the text's own ink on its yellow pill.
             let start = output.markStart()
-            let pill = target == .roomNotification ? attributes.weight(.bold) : attributes.colored(.mention)
+            let pill = target == .roomNotification
+                ? attributes.weight(.bold).colored(attributes.color == .context ? .roomMention : attributes.color)
+                : attributes.colored(.mention)
             output.append(pillText(target, children), pill)
             output.addSpan(.mention(target, action: action), from: start)
         case .colored(let colors, let children):

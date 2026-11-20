@@ -222,6 +222,12 @@ package final class TimelineMessageElement: NSView {
 /// its label, its cell kind and whether it draws text lines, so a real-app row can tell a row kept from a row made again
 /// at every frame of a send.
 extension TimelineMessageElement: SuiteDrawnRow {
+    /// The body as drawn, without the sender, time, or row background.
+    package var suiteBodyView: NSView? {
+        guard let text = row?.textView, !text.isHidden, !text.lineFrames.isEmpty else { return nil }
+        return text
+    }
+
     /// The row this element lies in, as drawn now; nil before the table places the element in a row.
     package var suiteRowState: SuiteRowState? {
         guard let row else {

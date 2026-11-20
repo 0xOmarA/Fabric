@@ -23,6 +23,7 @@ internal import Foundation
 /// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box, and each descendant view's class, screen frame from the top left, whether it is hidden, and its layer's background and border |
 /// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
 /// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window, whether its list shows it, and the lines and marks it draws with their frames in the window; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
+/// | `body-ink <pid> <event ID>` | in-app only: the mean sRGB ink of an event's text view drawn to a bitmap, as a JSON array of channels; status 3 before the view draws text |
 /// | `look <pid> <query>` | in-app only: how the element's view looks now, from a render of its layers in the app (`SuitePictures.look`): one JSON line with its size, a digest of the render and its mean colour, so a row can tell that a hover changed a control's look; never a picture of the screen |
 /// | `pictures <pid>` | in-app only: every person's or conversation's picture the windows draw now (`SuitePictures`): one JSON line each with whose it is (owner), whether it is a photo, a generated picture or a monogram, its frame in its window, the list it is in and its nearest labelled place, and its colour at one point, from a render of its own layers in the app, never from the screen |
 /// | `rows-record <pid> start [pictures]\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`, and with `pictures` the windows' pictures too (as `pictures` reads them, without their colour); `stop` answers one JSON line per tick (number, seconds since the start, rows, the tables' placements, the search suggestions panels' rows, pictures when asked) and stops; a recording ends by itself after a minute |
@@ -150,6 +151,12 @@ package enum SuiteDriverCommands {
             /// The rows' lines, then one placement line a table.
             let lines = SuiteRows.rows(in: windows) + SuiteRows.placements(in: windows)
             return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
+        case "body-ink":
+            guard let event = rest.first else { return usage(command) }
+            guard let view = SuiteRows.bodyView(of: event, in: application.windows), let ink = SuitePictures.ink(of: view) else {
+                return Outcome(answer: .failed(3, "no message body draws ink for event \(event)"), then: nil)
+            }
+            return Outcome(answer: .done(json(ink) + "\n"), then: nil)
         case "look":
             guard let query = rest.first else { return usage(command) }
             guard let node = find(Query(query), in: application) else {

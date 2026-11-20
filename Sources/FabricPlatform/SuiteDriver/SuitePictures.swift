@@ -125,11 +125,18 @@ package enum SuitePictures {
         return ["size": [Double(size.width), Double(size.height)], "digest": String(digest, radix: 16), "mean": mean]
     }
 
+    /// The sRGB colour of the visible strokes in a text view drawn into a transparent bitmap.
+    static func ink(of view: NSView) -> [Double]? {
+        guard let rep = render(view) else { return nil }
+        let ink = meanColour(of: rep, onlyInk: true)
+        return ink.isEmpty ? nil : ink
+    }
+
     /// The mean sRGB colour (red, green, blue, alpha, to three places) of `rep`'s pixels, read on an even grid of at most
-    /// `lookSamples` pixels.
-    private static func meanColour(of rep: NSBitmapImageRep) -> [Double] {
+    /// `lookSamples` pixels. A transparent text view's ink uses all of its near-opaque pixels.
+    private static func meanColour(of rep: NSBitmapImageRep, onlyInk: Bool = false) -> [Double] {
         /// The step between read pixels.
-        let step: Int = max(1, Int((Double(rep.pixelsWide * rep.pixelsHigh) / Double(lookSamples)).squareRoot().rounded(.up)))
+        let step = onlyInk ? 1 : max(1, Int((Double(rep.pixelsWide * rep.pixelsHigh) / Double(lookSamples)).squareRoot().rounded(.up)))
         /// The sums of each component.
         var sums: [Double] = [0, 0, 0, 0]
         /// How many pixels were read.
@@ -138,7 +145,7 @@ package enum SuitePictures {
             for x in stride(from: 0, to: rep.pixelsWide, by: step) {
                 /// The pixel's components, when it has a colour.
                 let colour: [Double] = components(rep.colorAt(x: x, y: y)) ?? []
-                if colour.count == 4 {
+                if colour.count == 4, !onlyInk || colour[3] >= 0.9 {
                     for index in 0..<4 {
                         sums[index] += colour[index]
                     }
@@ -151,7 +158,7 @@ package enum SuitePictures {
         for sum in sums {
             mean.append(((sum / Double(max(1, count))) * 1000).rounded() / 1000)
         }
-        return mean
+        return count == 0 && onlyInk ? [] : mean
     }
 
     /// `view` drawn into the bitmap AppKit makes for caching its display (`bitmapImageRepForCachingDisplay(in:)`, at the

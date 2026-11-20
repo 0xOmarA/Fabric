@@ -10,8 +10,20 @@ package struct LineInkSegment {
     package let end: Double
     /// The colour its runs name (a link, a mention, a sender's colour); nil for runs in the context's fill.
     package let colour: CGColor?
-    /// Whether the message view resolves this stretch's inline code ink when it draws.
-    package let usesInlineCodeInk: Bool
+    /// A role the message view resolves in its current appearance.
+    package let role: LineInkRole?
+}
+
+/// Built-in run inks that a message view resolves at draw time.
+package enum LineInkRole: String, Sendable {
+    /// Hyperlink text.
+    case link
+    /// A mention pill's text.
+    case mention
+    /// The `@room` pill's bold text.
+    case roomMention
+    /// Inline code text.
+    case inlineCode
 }
 
 extension PreparedLine {
@@ -27,17 +39,17 @@ extension PreparedLine {
             guard let start = glyphs.map(\.x).min(), let end = glyphs.map({ $0.x + $0.advance }).max() else {
                 return nil
             }
-            /// Whether the run follows the view's inline code role.
-            let usesInlineCodeInk = (CTRunGetAttributes(run) as NSDictionary)[LayoutResources.inlineCodeInkAttribute] as? Bool == true
-            return LineInkSegment(start: start, end: end, colour: CoreTextBridge.namedColor(of: run), usesInlineCodeInk: usesInlineCodeInk)
+            /// The ink role, if the run has one.
+            let role = ((CTRunGetAttributes(run) as NSDictionary)[LayoutResources.inkRoleAttribute] as? String).flatMap(LineInkRole.init(rawValue:))
+            return LineInkSegment(start: start, end: end, colour: CoreTextBridge.namedColor(of: run), role: role)
         }
         return pieces.sorted { $0.start < $1.start }.reduce(into: []) { merged, piece in
-            guard let last = merged.last, last.usesInlineCodeInk == piece.usesInlineCodeInk, Self.sameInk(last.colour, piece.colour) else {
+            guard let last = merged.last, last.role == piece.role, Self.sameInk(last.colour, piece.colour) else {
                 merged.append(piece)
                 return
             }
             merged[merged.count - 1] = LineInkSegment(
-                start: last.start, end: max(last.end, piece.end), colour: last.colour, usesInlineCodeInk: last.usesInlineCodeInk)
+                start: last.start, end: max(last.end, piece.end), colour: last.colour, role: last.role)
         }
     }
 

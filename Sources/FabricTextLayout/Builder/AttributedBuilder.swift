@@ -65,7 +65,7 @@ struct DocumentWriter {
 
     /// The body text attributes.
     var bodyAttributes: TextAttributes {
-        .plain(FontKey(family: .text, weight: .regular, slant: .upright, size: metrics.base))
+        .plain(FontKey(family: .text, weight: .regular, slant: .upright, size: metrics.sheet.body?.pointSize ?? metrics.base))
     }
 
     /// Writes blocks in `context`; each block after the first of a sequence gets the block spacing.
