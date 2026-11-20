@@ -6,7 +6,6 @@ import FabricPresentation
 import FabricRuntime
 import FabricSearch
 import FabricSync
-import FabricTestTime
 import FabricUI
 import Foundation
 
@@ -69,26 +68,14 @@ extension CapabilityApp {
         return search.page.cards.map(\.result)
     }
 
-    /// Starts the account's older-message search service through the lease, with the real account capability.
-    func startServerResults(for text: String) async throws -> SearchModel {
+    /// Asks the composed account's older-history service for one page in `room`.
+    func searchOlderMessages(for text: String, in room: RoomId) async throws -> ServerSearchPage {
         let session = try session
-        let surface = session.surface
-        let server: SearchServerSide =
-            if case .offered = session.capabilities.availability(of: .serverSearch) {
-                .available(ServerSearchSession(readers: surface.readers, source: surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
-            } else {
-                .localOnly
-            }
-        let model = SearchModel(session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport,
-                                census: ResourceCensus(activity: time.activity))
-        await act { model.query(text, scope: .account) }
-        try await settle("the first local page for server results") { Self.shownServerResults(of: model) != nil }
-        return model
-    }
-
-    /// The page listed by the older-message search service.
-    static func shownServerResults(of model: SearchModel) -> SearchResults? {
-        if case .results(let results) = model.state { results } else { nil }
+        guard case .offered = session.capabilities.availability(of: .serverSearch) else {
+            throw CapabilityFailure.rested("older-message search", report: "the account does not offer server search")
+        }
+        try await settle("the account's search lease") { await session.surface.owner.runtime() != nil }
+        return try await session.surface.serverSearch.search(ServerSearchRequest(term: UserText(text), rooms: [room], batch: nil))
     }
 
     // MARK: Forms

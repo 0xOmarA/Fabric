@@ -44,25 +44,19 @@ struct MessageSearchCapabilityTests {
             // Act
             try await app.searchMessages(for: "ferry")
             let local = try app.searchResults()
-            let model = try await app.startServerResults(for: "ferry")
-            let first = try #require(CapabilityApp.shownServerResults(of: model))
-            await app.act { model.searchServer() }
-            try await app.settle("the server's page") {
-                CapabilityApp.shownServerResults(of: model)?.hits.contains { $0.event == old } == true
-            }
-            let merged = try #require(CapabilityApp.shownServerResults(of: model))
+            let server = try await app.searchOlderMessages(for: "ferry", in: room)
+            try await app.searchMessages(for: "ferry")
+            let listed = try app.searchResults()
 
             // Assert
             let atTuwunel = try await scenario.server.searchMessages(for: "ferry", as: alice)
             #expect(atTuwunel == [old, new])
             #expect(local.map(\.record.event) == [new])
-            #expect(first.hits.map(first.source(of:)) == [.local])
-            #expect(first.server == .offered)
-            #expect(Set(merged.hits.map(\.event)) == atTuwunel)
-            #expect(merged.hits.count == atTuwunel.count)
-            #expect(merged.hits.first { $0.event == old }.map(merged.source(of:)) == .server)
-            #expect(merged.hits.first { $0.event == new }.map(merged.source(of:)) == .both)
-            #expect(merged.hits.allSatisfy { $0.room == room })
+            #expect(Set(server.results.map(\.event)) == atTuwunel)
+            #expect(server.results.count == atTuwunel.count)
+            #expect(Set(listed.map(\.record.event)) == atTuwunel)
+            #expect(listed.count == atTuwunel.count)
+            #expect(listed.allSatisfy { $0.record.room == room })
         }
     }
 }

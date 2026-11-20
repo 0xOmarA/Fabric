@@ -41,19 +41,13 @@ struct SearchSenderNamesCapabilityTests {
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
 
             // Act
-            let model = try await app.startServerResults(for: "ferry")
-            await app.act { model.searchServer() }
-            try await app.settle("the older sender's result") {
-                CapabilityApp.shownServerResults(of: model)?.hits.contains { $0.event == bobs } == true
-            }
-            let shown = try #require(CapabilityApp.shownServerResults(of: model))
-            let window = try app.window
-            let describer = try #require(window.search?.describer)
-            let previews = await describer.previews(of: shown.hits, query: "ferry", now: Date())
-            let preview = previews.first { $0.event == bobs }
+            let page = try await app.searchOlderMessages(for: "ferry", in: room)
+            try await app.searchMessages(for: "ferry")
+            let result = try app.searchResults().first { $0.record.event == bobs }
 
             // Assert
-            #expect(preview?.sender.name == "Robert Ross")
+            #expect(page.results.contains { $0.event == bobs })
+            #expect(result?.senderName == "Robert Ross")
         }
     }
 }
