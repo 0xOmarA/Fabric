@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -32,16 +33,16 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// How many of a thread's newest replies its card shows.
     package static let cardReplies = 1
     /// The height of a card's top and bottom rows, which hold its rounded edges.
-    package static let edgeHeight: CGFloat = 12
+    package static let edgeHeight = ActivityCardGeometry.threadEdgeHeight
     /// The height of the field between two cards.
-    package static let gapHeight: CGFloat = 16
+    package static let gapHeight = ActivityCardGeometry.threadGapHeight
     /// The height of a card's head on the field above it: the conversation's name and the thread's people (C54, Slack's
     /// Threads view, `threads/028`).
-    package static let headHeight: CGFloat = 52
+    package static let headHeight = ActivityCardGeometry.threadHeadHeight
     /// The height of the "Show N more replies" row.
-    package static let moreHeight: CGFloat = 28
+    package static let moreHeight = ActivityCardGeometry.threadMoreHeight
     /// The margin of the field around the cards.
-    package static let fieldMargin: CGFloat = 16
+    package static let fieldMargin = ActivityCardGeometry.threadFieldMargin
     /// The font of the rows and the empty line: Lato at the body's 15 pt, never the system font.
     @MainActor
     static var textFont: NSFont {
@@ -199,7 +200,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.cardMenu = { [weak self] row in
             self?.cardMenu(atRow: row)
         }
-        let container = ThreadsTabField()
+        let container = ActivityCardField(fill: FabricColor.color(.tabField))
         container.addSubview(scrollView)
         view = container
         installCardBar(in: container)
@@ -976,8 +977,6 @@ package final class ThreadsTabTable: NSTableView {
     var cardSpans: () -> [ClosedRange<Int>] = { [] }
     /// The row ranges each card tints as unread, under its New line.
     var unreadSpans: () -> [ClosedRange<Int>] = { [] }
-    /// The cards' corner radius.
-    static let cardRadius: CGFloat = 8
     /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
     var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
     /// The card menu of a row (`ThreadListViewController.cardMenu(atRow:)`); nil for a message row and outside a card.
@@ -1060,37 +1059,21 @@ package final class ThreadsTabTable: NSTableView {
 
     /// Draws the cards that cross `clipRect`; the rest stays the card the tab lies on.
     package override func drawBackground(inClipRect clipRect: NSRect) {
+        let palette = ActivityCard.Palette.fabric()
+        let unread = unreadSpans()
         for span in cardSpans() where span.upperBound < numberOfRows {
-            let frame = rect(ofRow: span.lowerBound).union(rect(ofRow: span.upperBound)).insetBy(dx: 0.5, dy: 0.5)
+            let frame = rect(ofRow: span.lowerBound).union(rect(ofRow: span.upperBound))
             guard frame.intersects(clipRect) else {
                 continue
             }
-            let shape = NSBezierPath(roundedRect: frame, xRadius: Self.cardRadius, yRadius: Self.cardRadius)
-            FabricColor.color(.resultCard).setFill()
-            shape.fill()
-            // The unread replies' pale blue, full width inside the card's edge, under its New line.
-            FabricColor.color(.threadsUnreadTint).setFill()
-            for unread in unreadSpans() where span.contains(unread.lowerBound) && span.contains(unread.upperBound) {
-                rect(ofRow: unread.lowerBound).union(rect(ofRow: unread.upperBound)).intersection(frame.insetBy(dx: 1, dy: 0)).fill()
+            let unreadBands = unread.compactMap { band -> CGRect? in
+                guard span.contains(band.lowerBound), span.contains(band.upperBound) else {
+                    return nil
+                }
+                return rect(ofRow: band.lowerBound).union(rect(ofRow: band.upperBound))
             }
-            FabricColor.color(.resultCardEdge).setStroke()
-            shape.lineWidth = 1
-            shape.stroke()
+            ActivityCard.draw(in: frame, state: .rest, palette: palette, unreadBands: unreadBands)
         }
-    }
-}
-
-/// The Threads tab's field: Slack's Threads view grey (`tabField`), which the white cards lie on.
-final class ThreadsTabField: NSView {
-    /// Fills the field.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.tabField).setFill()
-        dirtyRect.fill()
-    }
-
-    /// The field is opaque: nothing behind it shows through.
-    override var isOpaque: Bool {
-        true
     }
 }
 
@@ -1219,27 +1202,10 @@ final class ThreadsTabChromeRow: NSTableRowView {
             height: max(bounds.height - replyInset, 0))
         replyRest.frame = box
         hostedReply?.frame = box
-        // The head's two lines sit at the card's inner edge, the name on top, close above the card as Slack's do.
-        let inset = Self.headInset
-        let width = max(bounds.width - 2 * inset, 0)
-        // From the bottom: the space above the card, then the people, then the name (in the row's own coordinates).
-        let peopleBottom = Self.headBelow
-        let titleBottom = peopleBottom + Self.headPeopleHeight
-        let peopleY = isFlipped ? bounds.height - peopleBottom - Self.headPeopleHeight : peopleBottom
-        let titleY = isFlipped ? bounds.height - titleBottom - Self.headTitleHeight : titleBottom
-        title.frame = NSRect(x: inset, y: titleY, width: width, height: Self.headTitleHeight)
-        people.frame = NSRect(x: inset, y: peopleY, width: width, height: Self.headPeopleHeight)
+        let heading = ActivityCardGeometry.threadHeading(in: bounds, flipped: isFlipped)
+        title.frame = heading.title
+        people.frame = heading.people
     }
-
-    /// The head's lines' distance from the card's edge.
-    static let headInset: CGFloat = 8
-    /// The space between the head's people and the card under it.
-    static let headBelow: CGFloat = 8
-    /// The name's line.
-    static let headTitleHeight: CGFloat = 22
-    /// The people's line.
-    static let headPeopleHeight: CGFloat = 18
-
 
     /// Draws nothing: the table draws the card behind the row.
     override func drawBackground(in dirtyRect: NSRect) {}
