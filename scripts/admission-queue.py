@@ -439,7 +439,10 @@ class Queue:
                         code = process.wait(timeout=self.args.poll)
                         break
                     except subprocess.TimeoutExpired:
-                        self.pending()
+                        if self.args.check_only:
+                            self.write_status()
+                        else:
+                            self.pending()
         return code, log.read_text(errors="replace")
 
     def quiet_command(self, *args):
@@ -619,8 +622,38 @@ class Queue:
                    for suite in selection["suites"])
 
     def full_check_proven(self, log):
-        return Counter((label, status) for label, _, status in STEP.findall(log)) == Counter(
-            (label, "0") for label in STEPS)
+        steps = STEP.findall(log)
+        if Counter((label, status) for label, _, status in steps) != Counter((label, "0") for label in STEPS):
+            return False
+        # The shared Markdown report is overwritten by each suite. Its archived
+        # copy is useful for review, but only the job's own JSON proves it ran.
+        for label, job, _ in steps:
+            if label in SUITES:
+                report = self.job_report(job)
+                if not report or not report["passed"] or not any(
+                        test["outcome"] == "passed" for test in report["tests"]):
+                    return False
+        return True
+
+    def preflight(self, candidate, folder, detail):
+        self.event("preflight", f"{candidate[:12]} {detail} ({folder})")
+        code, log = self.stage("preflight", candidate, folder)
+        self.verify_scratch(candidate)
+        if code != 0:
+            reason = next((line for line in reversed(log.splitlines()) if line.strip()), "no preflight result")
+            if code != 1:
+                raise Blocked(f"preflight could not run: {reason} ({folder})")
+            findings = [line for line in log.splitlines() if re.match(
+                r"(?:gen-strings:|rowcheck:|test-read-guard:|check-source:|L\d+ |FAILED \()", line)]
+            if findings:
+                reason += " | " + findings[-1]
+            raise Refused(f"preflight: {reason}")
+
+    def full_check(self, candidate, folder, detail):
+        self.event("checking", f"{candidate[:12]} {detail} ({folder})")
+        code, log = self.stage("check", candidate, folder)
+        self.verify_scratch(candidate)
+        return code, log
 
     def assertion_failures(self, report):
         if not report or report.get("passed") is not False:
@@ -721,6 +754,8 @@ class Queue:
         return git(self.repo, "rev-parse", DEVELOP).stdout.strip()
 
     def publish(self, record):
+        if self.args.check_only:
+            raise Blocked("a rehearsal cannot publish")
         base, candidate, heads = (record[key] for key in ("base", "candidate", "heads"))
         self.main_checkout()
         remote, local = self.remote(), self.local()
@@ -784,8 +819,7 @@ class Queue:
                 raise Blocked(f"develop moved before the audit of {candidate}; receipt retained")
             self.checkout(candidate)
             self.event("auditing", f"{candidate[:12]} published tree ({folder})")
-            code, check = self.stage("check", candidate, folder)
-            self.verify_scratch(candidate)
+            code, check = self.full_check(candidate, folder, "audit of the published tree")
             proof = {"exit": code, "passed": code == 0 and self.full_check_proven(check)}
             atomically(proof_path, json.dumps(proof) + "\n")
         self.record_shadow(folder, check=(folder / "check.log").read_text(), check_status=proof["exit"],
@@ -806,6 +840,8 @@ class Queue:
         return git(self.repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
 
     def revert_publication(self, record):
+        if self.args.check_only:
+            raise Blocked("a rehearsal cannot revert")
         base, candidate, revert = (record[key] for key in ("base", "candidate", "revert"))
         parents = git(self.repo, "show", "-s", "--format=%P", revert).stdout.split()
         if parents != [candidate] or self.tree(revert) != self.tree(base):
@@ -875,9 +911,14 @@ class Queue:
             if STOP or not self.eligible(heads, base):
                 return
             self.checkout(candidate)
-            self.event("preflight", f"{candidate[:12]} {' '.join(branches)} ({folder})")
-            code, preflight = self.stage("preflight", candidate, folder)
-            self.clean(self.scratch)
+            try:
+                self.preflight(candidate, folder, " ".join(branches))
+            except Refused:
+                if not STOP and self.eligible(heads, base):
+                    self.prepare_selection(base, candidate, requests, folder)
+                    self.record_shadow(folder, disposition="preflight-red")
+                    raise
+                return
             if STOP or not self.eligible(heads, base):
                 return
             selection = self.prepare_selection(base, candidate, requests, folder)
@@ -885,17 +926,6 @@ class Queue:
             if STOP or not self.eligible(heads, base):
                 self.record_shadow(folder, disposition="cancelled-before-full-check")
                 return
-            if code:
-                self.record_shadow(folder, disposition="preflight-red")
-                reason = next((line for line in reversed(preflight.splitlines()) if line.strip()),
-                              "no preflight result")
-                if code != 1:
-                    raise Blocked(f"preflight could not run: {reason} ({folder})")
-                findings = [line for line in preflight.splitlines() if re.match(
-                    r"(?:gen-strings:|rowcheck:|test-read-guard:|check-source:|L\d+ |FAILED \()", line)]
-                if findings:
-                    reason += " | " + findings[-1]
-                raise Refused(f"preflight: {reason}")
             record = {"base": base, "candidate": candidate, "heads": [r.head for r in requests],
                       "branches": branches, "ready_times": {r.head: r.ready_at for r in requests}}
             if self.args.fast_selector and selection["scope"] == "affected":
@@ -911,9 +941,7 @@ class Queue:
                     self.audited_publication(record)
                     return
                 self.event("selected fallback", f"{candidate[:12]} selected proof was red or incomplete ({folder})")
-            self.event("checking", f"{candidate[:12]} {' '.join(branches)} ({folder})")
-            code, check = self.stage("check", candidate, folder)
-            self.verify_scratch(candidate)
+            code, check = self.full_check(candidate, folder, " ".join(branches))
             eligible = not STOP and self.eligible(heads, base)
             proved = code == 0 and self.full_check_proven(check)
             findings, waiting = None, False
@@ -987,7 +1015,7 @@ class Queue:
                 break
         return selected
 
-    def serve(self):
+    def check_scratch_available(self):
         def common_dir(path):
             return git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
 
@@ -1000,6 +1028,50 @@ class Queue:
             if job and job.get("cwd") == str(self.scratch) and job.get("status") in (
                     "waiting", "running", "cancelling"):
                 raise Blocked(f"limiter job {path.stem} already owns the scratch checkout")
+
+    def rehearse(self, revision):
+        self.check_scratch_available()
+        base = self.local()
+        head = (base if revision in ("develop", DEVELOP) else git(
+            self.repo, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}").stdout.strip())
+        request = Request("rehearsal", head, "", "", time.time())
+        folder = Path(tempfile.mkdtemp(prefix="run-", dir=self.state))
+        candidate = None
+        result, reason = "FAILED", "rehearsal stopped"
+        try:
+            with self.quiet(self.args.quiet_seconds):
+                self.verify(base, request)
+                candidate = self.candidate(base, [request])
+                self.checkout(candidate)
+                self.preflight(candidate, folder, "rehearsal")
+                if not STOP:
+                    self.prepare_selection(base, candidate, [request], folder)
+                if not STOP:
+                    code, log = self.full_check(candidate, folder, "rehearsal")
+                    if code == 0 and self.full_check_proven(log):
+                        result, reason = "PASSED", "preflight and the full check passed"
+                    else:
+                        reason = next((line for line in reversed(log.splitlines()) if line.startswith("VERDICT:")),
+                                      "full check was red or had missing job evidence")
+                        if code == 0:
+                            reason = "full check had missing job evidence"
+        except (Refused, Blocked, OSError, ValueError) as error:
+            reason = str(error)
+        jobs = {}
+        for stage in ("preflight", "manifest", "check"):
+            path = folder / f"{stage}.log"
+            if path.exists():
+                log = path.read_text(errors="replace")
+                jobs.update(re.findall(rf"^ADMISSION JOB ([\w-]+) ({JOB_ID})$", log, re.MULTILINE))
+                jobs.update((name, job) for name, job, _ in STEP.findall(log))
+        verdict = {"result": result, "reason": reason, "base": base, "head": head,
+                   "candidate": candidate, "jobs": jobs}
+        atomically(folder / "verdict.json", json.dumps(verdict, sort_keys=True) + "\n")
+        self.event("rehearsal", f"{result} {candidate or head} | {reason} | {folder / 'verdict.json'}")
+        return 0 if result == "PASSED" else 1
+
+    def serve(self):
+        self.check_scratch_available()
         if self.owns_quiet(self.quiet_command("show")):
             self.release_quiet()
         requeued = self.history.setdefault("requeued_refusals", [])
@@ -1031,6 +1103,8 @@ def main():
     parser.add_argument("--ready", type=Path)
     parser.add_argument("--state", type=Path)
     parser.add_argument("--allowed-signers", type=Path)
+    parser.add_argument("--check-only", metavar="HEAD",
+                        help="rehearse the full landing check on HEAD in scratch, without publishing")
     parser.add_argument("--max-batch", type=int, default=4)
     parser.add_argument("--hold-tag", action="append", default=[], metavar="TAG",
                         help="hold this READY tag until the head is submitted with an unheld tag")
@@ -1050,7 +1124,8 @@ def main():
     args.repo = args.repo.resolve()
     args.scratch = args.scratch.resolve()
     args.ready = (args.ready or args.repo / ".build/hand-ins/READY.txt").resolve()
-    args.state = (args.state or args.repo / ".build/admission-queue").resolve()
+    state = "admission-rehearsals" if args.check_only else "admission-queue"
+    args.state = (args.state or args.repo / ".build" / state).resolve()
     if args.max_batch < 1 or args.poll <= 0:
         parser.error("batch size and poll interval must be positive")
     if args.quiet_seconds < 0 or not (0 < args.helper_break_seconds < float("inf")):
@@ -1071,6 +1146,8 @@ def main():
         queue = None
         try:
             queue = Queue(args, lock.fileno())
+            if args.check_only:
+                return queue.rehearse(args.check_only)
             queue.serve()
             queue.event("stopped", "queue stopped" if STOP else "pending hand-ins are waiting" if queue.waiting
                         else "no pending hand-ins")
