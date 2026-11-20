@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricAPI
 package import FabricPresentation
 internal import FabricMedia
@@ -24,6 +25,8 @@ package final class TimelineRowView: NSTableRowView {
     private var contextGrowth: MessageMenuGrowth?
     /// The texts other than the message's own.
     private let lines = RowTextView()
+    /// The shared date pill, created only when the row shows a divider.
+    private var datePill: DatePillView?
     /// The message's text.
     private let messageText = MessageTextView()
     /// A media row's box.
@@ -435,7 +438,10 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The short texts drawn (tests read them back).
     package var drawnLines: [RowLine] {
-        lines.shownLines
+        if let pill = datePill?.presentation.pill {
+            return [RowLine(text: pill.label, frame: pill.labelFrame, style: .separator)]
+        }
+        return lines.shownLines
     }
 
     /// Where the row's words lie, in the row's coordinates: its short texts and its message's lines, each as wide as its
@@ -845,11 +851,8 @@ package final class TimelineRowView: NSTableRowView {
             drawing = TimelineRowLines.drawing(
                 for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot)
         }
-        if dividerPillHidden, case .daySeparator = item.content {
-            lines.show([], marks: Array(drawing.marks.prefix(1)))
-        } else {
-            lines.show(drawing.lines, marks: drawing.marks)
-        }
+        lines.show(drawing.lines, marks: drawing.marks)
+        placeDatePill(item, context: configuration.context)
         if let shown = drawing.avatar {
             avatar.isHidden = false
             avatar.show(TimelinePeoplePhotos.content(of: shown.photo, user: shown.user, in: configuration.photos))
@@ -933,6 +936,26 @@ package final class TimelineRowView: NSTableRowView {
         jumpBar.frame = jumpBarFrame
         applyThreadBar()
         placeSelectionLook()
+    }
+
+    /// Shows the inline date or just its rule while the viewport covers or replaces the pill.
+    private func placeDatePill(_ item: TimelineItem, context: TimelineRowContext) {
+        guard case .daySeparator(let separator) = item.content else {
+            datePill?.show(.hidden)
+            return
+        }
+        let view: DatePillView
+        if let datePill {
+            view = datePill
+        } else {
+            view = TimelineDatePill.makeView()
+            datePill = view
+            addSubview(view, positioned: .above, relativeTo: lines)
+        }
+        view.frame = bounds
+        view.userInterfaceLayoutDirection = userInterfaceLayoutDirection
+        let label = dividerPillHidden ? nil : DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
+        view.show(view.divider(label: label))
     }
 
     /// What hover or keyboard selection reveals now: a continuation's gutter time and the hover fill over an open
