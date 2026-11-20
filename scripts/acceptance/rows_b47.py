@@ -7,7 +7,8 @@ card beside the conversation. While the app's per-frame read of its rows records
 each message's text and reactions as parts with frames in the window), the row drags the divider beside the thread card
 (row C6's drag, posted to the copy's own process; the pointer does not move), then resizes the window in steps.
 Checked in every recorded frame, for every drawn message that has reactions: its reactions lie inside its own row, under
-its own text, and start at the text's leading edge.
+its own text, and start at the text's leading edge. The fixture's reacted plain messages also keep the same gap
+between text and reactions, so a resize cannot move the pills away while the old text layout is still drawn.
 Nothing comes to the front.
 """
 
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import kit
 import matrix
@@ -26,12 +27,14 @@ import steps
 from kit import Fail, Row, row
 
 SLACK = 0.5
+# The reactions sit 5 pt below the text, whose recorded bounds extend 4 pt below the last line (runBottom).
+PLAIN_TEXT_GAP = 1.0
 LONG = "a long message whose lines rewrap as the conversation narrows and widens, with reactions under it; "
 SIZES = ((1280, 820), (1180, 820), (1080, 820), (1180, 820), (1280, 820))
 
 
-def misplaced(tick: Dict[str, Any]) -> List[str]:
-    """The reacted messages of one frame whose reactions are not under their own text inside their own row."""
+def misplaced(tick: Dict[str, Any], room: str, plain_events: Set[str]) -> List[str]:
+    """The reacted messages with a placement fault in one frame, including the fixture rows whose text lagged."""
     found = []
     for state in tick.get("rows", []):
         parts = {p.get("name"): p.get("frame") for p in state.get("parts", [])}
@@ -44,12 +47,19 @@ def misplaced(tick: Dict[str, Any]) -> List[str]:
         aligned = abs(reactions[0] - text[0]) <= 1.0
         if not (inside and under and aligned):
             found.append(f"“{str(state.get('label'))[:40]}” reactions {reactions} text {text} row {frame}")
+            continue
+        if (state.get("room") == room and not state.get("thread") and state.get("shown", True)
+                and state.get("event") in plain_events):
+            gap = text[1] - reactions[1] - reactions[3]
+            if abs(gap - PLAIN_TEXT_GAP) > SLACK:
+                found.append(f"“{str(state.get('label'))[:40]}” reactions separated from their text by {gap:.1f} pt "
+                             f"(expected {PLAIN_TEXT_GAP:.1f} pt)")
     return found
 
 
-def judge(ticks: List[Dict[str, Any]], what: str, room: str) -> Tuple[List[str], str]:
+def judge(ticks: List[Dict[str, Any]], what: str, room: str, plain_events: Set[str]) -> Tuple[List[str], str]:
     """Every frame of `ticks`."""
-    bad = [(tick.get("tick"), misplaced(tick)) for tick in ticks]
+    bad = [(tick.get("tick"), misplaced(tick, room, plain_events)) for tick in ticks]
     bad = [(n, found) for n, found in bad if found]
     reacted = sum(1 for tick in ticks for s in b30.transcript_rows(tick.get("rows", []), room)
                   if s.get("shown", True) and any(p.get("name") == "reactions" for p in s.get("parts", [])))
@@ -75,8 +85,10 @@ def b47(t: Row) -> None:
     tag = secrets.token_hex(2)
     name = f"Reactions while resizing {tag}"
     room = steps.open_room(t, app, alice, bob, name)
+    plain_events = set()
     for i in range(8):
         event = bob.send_text(room, f"{LONG * 2}{i} {tag}")
+        plain_events.add(event)
         for key in ("👍", "🎉", "👀", "🚀", "✅"):
             bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.reaction/{secrets.token_hex(8)}",
                      {"m.relates_to": {"rel_type": "m.annotation", "event_id": event, "key": key}})
@@ -104,7 +116,7 @@ def b47(t: Row) -> None:
         frames_for(t, 1.0)
     finally:
         dragged = b30.record(app, "stop")
-    found_problems, account = judge(dragged, "dragging the thread panel's divider", room)
+    found_problems, account = judge(dragged, "dragging the thread panel's divider", room, plain_events)
     t.note(account)
     problems += found_problems
 
@@ -115,7 +127,7 @@ def b47(t: Row) -> None:
             frames_for(t, 0.3)
     finally:
         resized = b30.record(app, "stop")
-    found_problems, account = judge(resized, "resizing the window", room)
+    found_problems, account = judge(resized, "resizing the window", room, plain_events)
     t.note(account)
     problems += found_problems
     if problems:
