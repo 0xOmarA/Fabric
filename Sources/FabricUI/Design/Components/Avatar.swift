@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricCore
-internal import FabricPresentation
+internal import FabricComponents
 package import FabricProtocol
 package import Foundation
 
@@ -278,10 +278,10 @@ package final class AvatarView: NSView {
     }
     /// The locale initials are uppercased in.
     package var locale = Locale.current {
-        didSet { update() }
+        didSet { if case .roomMonogram = content { updateTile() } }
     }
     /// The tile: photo or monogram, clipped to the rounded square, with the cut-out mask.
-    private let tile = CALayer()
+    private let tile: PersonPictureView
     /// The presence dot or ring.
     private let presence = CAShapeLayer()
     /// The corner badge.
@@ -290,28 +290,36 @@ package final class AvatarView: NSView {
     /// Increase Contrast (2.6.5, 2.6.10, 2.9.9). A change redraws the mark (the rail's own avatar follows the window's
     /// options).
     package var contrast: ContrastSetting {
-        didSet { if contrast != oldValue { updateMark() } }
+        didSet { if contrast != oldValue { update() } }
     }
 
     /// An avatar of `side` on `surface`.
     package init(side: CGFloat, surface: AvatarSurface, contrast: ContrastSetting = .standard) {
         self.side = side
+        self.tile = PersonPictureView(size: .avatar(side))
         self.surface = surface
         self.contrast = contrast
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         wantsLayer = true
         layer?.masksToBounds = false
         tile.frame = bounds
-        tile.cornerCurve = .continuous
-        tile.masksToBounds = true
-        tile.contentsGravity = .resizeAspectFill
-        layer?.addSublayer(tile)
+        addSubview(tile)
+        presence.zPosition = 1
         layer?.addSublayer(presence)
+        badge.zPosition = 1
         badge.cornerCurve = .continuous
         badge.masksToBounds = true
         badge.contentsGravity = .resizeAspectFill
         layer?.addSublayer(badge)
         setAccessibilityElement(false)
+        tile.onPictureChange = { [weak self] state in
+            guard let self else { return }
+            if let image = state.pixels {
+                content = .photo(image)
+            } else if let user = state.user {
+                content = .defaultAvatar(userID: user)
+            }
+        }
         update()
     }
 
@@ -325,86 +333,55 @@ package final class AvatarView: NSView {
         NSSize(width: side, height: side)
     }
 
-    /// Shows `content`; a photo replaces the default avatar or monogram with a `quick` crossfade in production (the
-    /// caller animates). A photo this avatar was waiting for (`show(_:photo:from:)`) is no longer shown when it arrives.
+    /// Shows a prepared tile for a room, person, or placeholder.
     package func show(_ content: AvatarContent) {
-        releasePhoto()
         self.content = content
+        updateTile()
         update()
     }
 
-    /// Shows `content` (a person's default avatar, a room's monogram) at once and `photo` in its place once `source`
-    /// decodes it, also when it arrives after the view was drawn (C28: "while the image loads the default avatar shows"),
-    /// as the sidebar's rows do. The wait ends when the avatar shows something else or leaves its window.
+    /// Shows a room or person's known address, preserving the appropriate fallback during loading.
     package func show(_ content: AvatarContent, photo: MxcUri?, from source: (any RoomAvatarImages)?) {
-        let kept = photo.flatMap { source?.keptPhoto($0) }
-        show(kept.map(AvatarContent.photo) ?? content)
-        guard let photo, let source else {
+        if case .defaultAvatar(let user) = content {
+            bindPerson(user, photo: photo, in: nil, from: source, lookupIfMissing: false)
             return
         }
-        let generation = photoGeneration
-        let token = source.subscribe(photo, pixels: Int((side * 2).rounded())) { [weak self] image in
-            guard let self, self.photoGeneration == generation else {
-                return
-            }
-            self.content = .photo(image)
-            self.update()
+        if let photo, let source {
+            self.content = content
+            let fallback = content == .personNotKnown ? nil : content.image(side: side, locale: locale)
+            tile.showRoom(fallback, photo: photo, from: source)
+            update()
+        } else {
+            show(content)
         }
-        awaitedPhoto = (token, AvatarSourceReference(source: source))
     }
 
-    /// Draws a person using the supplied photo address or a local membership read when only the user ID is known.
+    /// Draws a person from the account source, looking up the address if the caller has only the user ID.
     package func show(person user: UserId, photo: MxcUri? = nil, in room: RoomId? = nil, from source: (any RoomAvatarImages)?) {
-        let fallback = AvatarContent.defaultAvatar(userID: user)
-        show(fallback, photo: photo, from: source)
-        guard photo == nil, let source else {
-            return
-        }
-        let lookup = ModelTasks()
-        photoLookup = lookup
-        lookup.spawn { [weak self, weak source] in
-            guard let address = await source?.photoAddress(of: user, in: room), !Task.isCancelled else {
-                return
-            }
-            self?.show(fallback, photo: address, from: source)
-        }
+        bindPerson(user, photo: photo, in: room, from: source, lookupIfMissing: true)
     }
 
-    /// The photo subscription this avatar waits on, if any.
-    private var awaitedPhoto: (token: MediaInterestToken, reference: AvatarSourceReference)?
-    /// The local member read for this avatar's current person.
-    private var photoLookup: ModelTasks?
-    /// The draw that owns the current subscription.
-    private var photoGeneration: UInt64 = 0
-
-    /// Stops waiting for a photo.
-    private func releasePhoto() {
-        photoGeneration &+= 1
-        photoLookup?.cancelAll()
-        photoLookup = nil
-        if let awaited = awaitedPhoto {
-            awaited.reference.source?.release(awaited.token)
-        }
-        awaitedPhoto = nil
+    /// Binds the picture and keeps the existing composed avatar's metadata current for callers that inspect it.
+    private func bindPerson(
+        _ user: UserId, photo: MxcUri?, in room: RoomId?, from source: (any RoomAvatarImages)?, lookupIfMissing: Bool
+    ) {
+        tile.show(person: PersonPictureInput(user: user, photo: photo, room: room, lookupIfMissing: lookupIfMissing), from: source)
     }
 
-    /// Gives back subscriptions for photos used by views built offscreen as well as those added to a window.
-    isolated deinit {
-        releasePhoto()
-    }
-
-    /// An avatar that leaves its window stops waiting for its photo.
-    override package func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        if FormKit.window(of: self) != nil, newWindow == nil {
-            releasePhoto()
-        }
+    /// Stops waiting for the picture when its row no longer wants it.
+    package func releasePhoto() {
+        tile.releasePicture()
     }
 
     /// Re-resolves colours in the new appearance.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         update()
+    }
+
+    /// The current picture object, for tests of updates to this avatar's surrounding marks.
+    package var pictureIdentity: AnyObject? {
+        tile.artworkIdentity
     }
 
     /// The radius from C28's table.
@@ -457,16 +434,28 @@ package final class AvatarView: NSView {
         }
     }
 
-    /// Applies the content, the mark and the cut-out.
+    /// Updates a prepared picture or room monogram through the same tile.
+    private func updateTile() {
+        switch content {
+        case .photo(let image):
+            tile.show(.photo(nil, image))
+        case .personNotKnown:
+            tile.show(.unknown)
+        case .defaultAvatar(let user):
+            tile.show(.generated(user))
+        case .roomMonogram:
+            tile.showRoom(content.image(side: side, locale: locale))
+        }
+    }
+
+    /// Applies the neutral tile fill and restyles the mark.
     private func update() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         tile.frame = bounds
-        tile.cornerRadius = cornerRadius
-        tile.contents = Self.image(of: content, side: side, locale: locale)
-        tile.backgroundColor =
-            content == .personNotKnown ? FabricColor.resolved(.skeleton, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor : nil
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        tile.unknownFill = FabricColor.resolved(.skeleton, in: appearance).color
         applyMark()
     }
 
@@ -489,9 +478,9 @@ package final class AvatarView: NSView {
             path.addPath(hole)
             mask.path = path
             mask.fillRule = .evenOdd
-            tile.mask = mask
+            tile.applyPictureMask(mask)
         } else {
-            tile.mask = nil
+            tile.applyPictureMask(nil)
         }
         presence.isHidden = true
         badge.isHidden = true
@@ -749,17 +738,13 @@ extension AvatarContent {
     package func image(side: CGFloat, locale: Locale = .current) -> NSImage {
         switch self {
         case .photo(let image):
-            return NSImage(cgImage: image, size: CGSize(width: side, height: side))
+            return PersonPictureState.photo(nil, image).menuImage(size: .avatar(side), clipPhoto: false)
         case .defaultAvatar(let userID):
-            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
+            return PersonPictureState.generated(userID).menuImage(size: .avatar(side))
         case .roomMonogram(let roomID, let name):
             return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: locale), hue: MonogramPalette.hue(for: roomID), side: side)
         case .personNotKnown:
-            return NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
-                FabricColor.color(.skeleton).setFill()
-                NSBezierPath(roundedRect: rect, xRadius: FabricMetric.avatarRadius(side: side), yRadius: FabricMetric.avatarRadius(side: side)).fill()
-                return true
-            }
+            return PersonPictureState.unknown.menuImage(size: .avatar(side), unknownFill: FabricColor.color(.skeleton))
         }
     }
 }
