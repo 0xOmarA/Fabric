@@ -38,17 +38,19 @@ nonisolated package final class DotBadgeLayer: CAShapeLayer {
     package func show(_ shape: DotBadgeShape, in rect: CGRect, colour: CGColor) {
         frame = rect
         let face = CGRect(origin: .zero, size: rect.size)
+        let outline = CGMutablePath()
         switch shape {
         case .disc:
-            path = CGPath(ellipseIn: face, transform: nil)
+            outline.addEllipse(in: face)
             fillColor = colour
             strokeColor = nil
         case .ring(let width):
-            path = CGPath(ellipseIn: face.insetBy(dx: width / 2, dy: width / 2), transform: nil)
+            outline.addEllipse(in: face.insetBy(dx: width / 2, dy: width / 2))
             fillColor = nil
             strokeColor = colour
             lineWidth = width
         }
+        path = outline
     }
 }
 
