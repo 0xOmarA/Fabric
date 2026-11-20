@@ -508,6 +508,58 @@ package final class DecorativeImageView: NSImageView {
     }
 }
 
+/// The play mark on a video tile. The tile handles the press and speaks its own label.
+final class VideoPlayMark: NSImageView {
+    /// The circle's usual side (DESIGN C42).
+    static let side: CGFloat = 44
+
+    /// A white play symbol on a dim circle.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        image = FabricSymbol.image(SymbolUse(.playFill, 17))
+        imageScaling = .scaleNone
+        contentTintColor = FabricColor.color(.viewerText)
+        wantsLayer = true
+        hideFromVoiceOver()
+        updateLayer()
+    }
+
+    /// Marks are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The tile receives presses through the mark.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// Centres the circle in the part of the tile free of other badges.
+    func centre(in area: NSRect) {
+        let side = min(Self.side, area.width, area.height)
+        frame = NSRect(x: area.midX - side / 2, y: area.midY - side / 2, width: side, height: side)
+        layer?.cornerRadius = side / 2
+    }
+
+    /// Refreshes the circle for the current appearance.
+    override func updateLayer() {
+        super.updateLayer()
+        let appearance = DesignAppearance(effectiveAppearance)
+        layer?.backgroundColor = FabricColor.resolved(.mediaDim, in: appearance).color.cgColor
+    }
+
+    /// Draws the circle through its layer.
+    override var wantsUpdateLayer: Bool {
+        true
+    }
+
+    /// Follows a change of appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateLayer()
+    }
+}
+
 /// Where a symbol image's ink lies inside it. A symbol image carries side bearings and padding (the 10 pt `at` is a 13 pt
 /// image), and its alignment rectangle is not its ink, so a mark that puts a fixed gap after a glyph measures the
 /// glyph's drawn pixels once per use and keeps the answer.

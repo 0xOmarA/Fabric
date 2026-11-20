@@ -170,7 +170,7 @@ class FilesThumbnailItem: NSCollectionViewItem {
 }
 
 /// A square tile of Photos & Videos: the thumbnail filling the square (radius 8, a 1 pt `hairline` edge), or the
-/// kind's symbol while there is nothing small enough to fetch.
+/// kind's symbol while there is nothing small enough to fetch. A playable video keeps its play mark over either state.
 final class FilesTileItem: FilesThumbnailItem {
     /// The identifier the grid registers the class under.
     static let identifier = NSUserInterfaceItemIdentifier("FilesTileItem")
@@ -181,6 +181,8 @@ final class FilesTileItem: FilesThumbnailItem {
     private let square = NSView()
     /// The kind's symbol.
     private let symbol = NSImageView()
+    /// The play mark over a video that the viewer can open.
+    private let play = VideoPlayMark()
 
     /// Builds the square.
     override func loadView() {
@@ -195,6 +197,8 @@ final class FilesTileItem: FilesThumbnailItem {
         symbol.contentTintColor = FabricColor.color(.metaText)
         symbol.hideFromVoiceOver()
         square.addSubview(symbol)
+        play.isHidden = true
+        square.addSubview(play)
         root.addSubview(square)
         bar.isHidden = true
         root.addSubview(bar)
@@ -206,7 +210,12 @@ final class FilesTileItem: FilesThumbnailItem {
     func configure(_ entry: GalleryEntry, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
         square.layer?.contents = nil
-        symbol.isHidden = false
+        if entry.kind == .video, case .request = GalleryMediaRequests.original(of: entry) {
+            play.isHidden = false
+        } else {
+            play.isHidden = true
+        }
+        symbol.isHidden = !play.isHidden
         symbol.image = FabricSymbol.image(SymbolUse(entry.kind == .video ? .filmFill : .photoFill, 24))
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
@@ -217,11 +226,12 @@ final class FilesTileItem: FilesThumbnailItem {
         symbol.isHidden = true
     }
 
-    /// Places the square and the symbol.
+    /// Places the square and its marks.
     override func viewDidLayout() {
         super.viewDidLayout()
         square.frame = view.bounds
         symbol.frame = view.bounds.insetBy(dx: view.bounds.width / 3, dy: view.bounds.height / 3)
+        play.centre(in: square.bounds)
         bar.frame = CGRect(x: max(view.bounds.width - 8 - bar.width, 8), y: 8, width: bar.width, height: FilesItemBar.height)
     }
 
