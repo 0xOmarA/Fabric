@@ -10,6 +10,28 @@ import Testing
 @MainActor
 @Suite
 struct ChangePasswordSheetTests {
+    /// The password sheet takes the height of its fields or confirmation, even in a tall host.
+    @Test func passwordSheetFitsItsContentInATallHost() throws {
+        // Arrange
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@sender:example.org"), displayName: nil, access: .member)
+        let facts = AccountFormFacts(
+            account: account, server: "example.org", displayName: "Sender", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
+            password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false)
+        let proposed = CGSize(width: PrefsSheetWidth.dialog, height: 900)
+
+        // Act
+        let editing = AccountFormModel(facts: facts) { _ in }
+        let completed = AccountFormModel(facts: facts) { _ in }
+        completed.showPasswordSheet(.changed)
+        let editingSize = NSHostingController(rootView: ChangePasswordSheet(model: editing)).sizeThatFits(in: proposed)
+        let completedSize = NSHostingController(rootView: ChangePasswordSheet(model: completed)).sizeThatFits(in: proposed)
+
+        // Assert
+        #expect(editingSize.width == proposed.width && completedSize.width == proposed.width)
+        #expect(editingSize.height < proposed.height)
+        #expect(completedSize.height > 0 && completedSize.height < editingSize.height)
+    }
+
     /// Current Password is a password field and New and Verify are new passwords, so the system's password features
     /// offer a strong password for the last two and fill only the first (3.24.2, `.textContentType(.newPassword)`).
     @Test func newAndVerifyAreNewPasswordFields() throws {

@@ -1145,6 +1145,7 @@ package struct ChangePasswordSheet: View {
                 .disabled(sending || new.isEmpty || new != verify)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The fields and the checkbox: Current Password only for an account that signed in with a password (3.24.2); without
