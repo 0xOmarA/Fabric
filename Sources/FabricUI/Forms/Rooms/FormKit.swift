@@ -1199,11 +1199,10 @@ package final class FormSheetView: FormSurfaceView {
     }
 }
 
-/// A view controller showing one `FormSheetView` at a time, sized to it: a stepped sheet swaps its view for the next
-/// step's and the window follows the new height. Whatever window shows it, a `SheetWindow` or the one AppKit builds
-/// for `presentSheet(_:)`, is named by the shown sheet's title (`SheetWindow.name`), so VoiceOver reads what opened.
+/// A view controller showing one `FormSheetView` at a time. The window takes the form's fitting size, including
+/// when the body changes in place. It takes the title too, so VoiceOver reads what opened.
 package class FormSheetController: NSViewController {
-    /// The sheet shown.
+    /// The current sheet.
     package private(set) var sheet: FormSheetView?
     /// Called when the sheet is cancelled (the close ×, Escape).
     package var onCancel: (() -> Void)?
@@ -1240,13 +1239,30 @@ package class FormSheetController: NSViewController {
         sheet.close.target = self
         sheet.close.action = #selector(closePressed)
         view.layoutSubtreeIfNeeded()
-        preferredContentSize = sheet.fittingSize
+        fitSheet()
         nameWindow()
         if let firstResponder, let window = hostWindow {
             window.makeFirstResponder(firstResponder)
             if let field = firstResponder as? NSTextField, let editor = field.currentEditor() {
                 editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
             }
+        }
+    }
+
+    /// Follows changes made to the current sheet's body, such as an added validation line or a removed suggestion list.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        fitSheet()
+    }
+
+    /// Publishes the sheet's natural size. An unchanged proposal needs no further window layout.
+    private func fitSheet() {
+        guard let sheet else {
+            return
+        }
+        let size = sheet.fittingSize
+        if size != preferredContentSize {
+            preferredContentSize = size
         }
     }
 

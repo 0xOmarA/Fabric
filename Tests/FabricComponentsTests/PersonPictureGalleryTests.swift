@@ -27,6 +27,7 @@ struct PersonPictureGalleryTests {
         let skeleton = NSColor(srgbRed: 107 / 255, green: 114 / 255, blue: 128 / 255, alpha: 1)
         let photo = Pixel(red: 255, green: 33, blue: 0, alpha: 255)
         let fallbackFigure = Pixel(red: 224, green: 30, blue: 90, alpha: 255)
+        let fallbackBackground = Pixel(red: 253, green: 244, blue: 247, alpha: 255)
         let skeletonPixel = Pixel(red: 107, green: 114, blue: 128, alpha: 255)
 
         // Act
@@ -38,29 +39,34 @@ struct PersonPictureGalleryTests {
                 let size = picture.intrinsicContentSize
                 let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in picture })
                 let image = try #require(bitmap.cgImage)
-                let center = try Self.sample(image, x: image.width / 2, y: image.height / 2)
-                let cornerAlpha = try Self.sample(image, x: 0, y: 0).alpha
-                return (role, state, size, center, cornerAlpha)
+                let data = try #require(image.dataProvider?.data as Data?)
+                try #require(image.bitsPerPixel == 32 && image.bitsPerComponent == 8 && image.alphaInfo == .premultipliedLast)
+                try #require(data.count >= image.bytesPerRow * image.height)
+                let inset = image.height / 8
+                let centreColumn = (inset..<(image.height - inset)).map { row in
+                    Self.sample(data, offset: row * image.bytesPerRow + image.width / 2 * 4)
+                }
+                let cornerAlpha = Self.sample(data, offset: 0).alpha
+                return (role, state, size, centreColumn, cornerAlpha)
             }
         }
 
         // Assert
-        for (role, state, size, center, cornerAlpha) in pixels {
+        for (role, state, size, centreColumn, cornerAlpha) in pixels {
             let expectedSide: CGFloat = switch role {
             case .avatar(let side): side
             case .profile(let width): width == 180 ? 94 : 210
             }
             #expect(size == CGSize(width: expectedSide, height: expectedSide))
             #expect(cornerAlpha == 0)
-            let expected: Pixel
             if state.pixels != nil {
-                expected = photo
+                #expect(centreColumn.allSatisfy { $0.matches(photo) })
             } else if case .unknown = state {
-                expected = skeletonPixel
+                #expect(centreColumn.allSatisfy { $0.matches(skeletonPixel) })
             } else {
-                expected = fallbackFigure
+                #expect(centreColumn.contains { $0.matches(fallbackFigure) })
+                #expect(centreColumn.contains { $0.matches(fallbackBackground) })
             }
-            #expect(center.matches(expected))
         }
     }
 
@@ -124,11 +130,7 @@ struct PersonPictureGalleryTests {
     }
 
     /// Reads a rendered pixel from the gallery's RGBA bitmap without conversion through NSBitmapImageRep.colorAt.
-    private static func sample(_ image: CGImage, x: Int, y: Int) throws -> Pixel {
-        let data = try #require(image.dataProvider?.data as Data?)
-        try #require(image.bitsPerPixel == 32 && image.bitsPerComponent == 8 && image.alphaInfo == .premultipliedLast)
-        let offset = y * image.bytesPerRow + x * 4
-        try #require(offset + 3 < data.count)
+    private static func sample(_ data: Data, offset: Int) -> Pixel {
         return Pixel(red: data[offset], green: data[offset + 1], blue: data[offset + 2], alpha: data[offset + 3])
     }
 

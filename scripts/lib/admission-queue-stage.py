@@ -1,10 +1,14 @@
 """Run a stage to completion while holding the admission queue's inherited lock."""
 
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from shadow_selector import filter_for
 
 
 PYTHON = "/usr/bin/python3"
@@ -71,6 +75,22 @@ def main():
             env={**env, "ADMISSION_QUEUE_ROOT": str(repo), "ADMISSION_QUEUE_PROOF_ONLY": "1",
                  "ADMISSION_QUEUE_CHECK_AT": str(checked.with_name("merge-check-at.sh")),
                  "ADMISSION_QUEUE_REPORTS": str(out / "reports")})
+    elif stage == "manifest":
+        targets = Path(__file__).resolve().parent.parent / "test-targets.py"
+        limiter.job("build", "manifest", "/bin/sh", "-ec",
+                    'exec /usr/bin/python3 -I -B "$1" --repo . --dump > "$2"',
+                    "dump-package", str(targets), str(out / "manifest.json"))
+    elif stage == "selected":
+        selection = json.loads((out / "selection.json").read_text())["selection"]
+        limiter.job("build", "selected-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+        limiter.job("lint", "selected-graphs", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
+                    "scripts/lint.sh", "--rules", "L6,L49", "--symbol-graphs", str(checkout / ".build/symbolgraphs"))
+        for suite, filters in selection["filters"].items():
+            report = out / f"selected-{suite}"
+            report.mkdir()
+            arguments = [value for pattern in filter_for(filters) for value in ("--filter", pattern)]
+            limiter.job("test", f"selected-{suite}", "/usr/bin/env", f"FABRIC_TEST_REPORT_DIR={report}",
+                        "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b", "--", *arguments)
     elif stage == "retry":
         suite, = extra
         command = limiter.command

@@ -41,14 +41,15 @@ sub prepare {
 
 return {
     id => 'L51',
-    bases => ['Sources'],
+    bases => ['Sources/FabricUI', 'Sources/FabricAppRole', 'Sources/FabricTextLayout'],
     wants => sub {
         my ($path, $kind) = @_;
-        return $kind eq 'swift' && $path =~ m{^Sources/(?:FabricUI|FabricAppRole|FabricTextLayout)/} && $path !~ m{^Sources/FabricUI/Design/};
+        return $kind eq 'swift' && $path =~ m{^Sources/(?:FabricUI|FabricAppRole|FabricTextLayout)/};
     },
     prepare => \&prepare,
     scan => sub {
         my ($file) = @_;
+        return ([]) if $file->rel =~ m{^Sources/FabricUI/Design/};
         my $code = Lint::SwiftText::text($file);
         my $text = $code->{text};
         my %remaining = %{ $debt{$file->rel} // {} };
