@@ -217,7 +217,8 @@ struct VoiceOverSweepTests {
         await open.scene.settle { search.page.cards.count == 2 && open.scene.announcements.spoken.contains(count) }
         window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: window)
-        let kinds = search.page.categories.filter { $0.accessibilityValue() as? Int == 1 }.map(\.role)
+        let categories = VoiceOverSweep.members(of: L10n.searchPageKindSpoken(), in: window)
+        let kinds = categories.filter(VoiceOverSweep.isSelected).map(\.label)
         let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchPageCardView") } }
         let spoken = open.scene.announcements.spoken
         await open.close()
@@ -225,7 +226,9 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(rows.count >= 2, "\(rows.map(\.label))")
-        #expect(kinds == [.kind(.messages)])
+        #expect(categories.count == 4)
+        #expect(kinds.count == 1)
+        #expect(kinds.first.map(AccessibilityAudit.normalised)?.hasPrefix(SearchPageWords.kind(.messages)) == true)
         #expect(spoken.filter { $0 == count }.count == 1, "\(spoken)")
         #expect(open.scene.announcements.priorities.last == .medium)
     }

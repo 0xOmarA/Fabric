@@ -433,7 +433,7 @@ struct SearchPageViewTests {
 
         // Act
         let fills = try appearances.map { name, contrast, _, _ in
-            page.view.appearance = try #require(NSAppearance(named: name))
+            page.view.appearance = NSAppearance(named: name)
             options.set(DisplayOptions(contrast: contrast))
             return try [selected, unselected].map { chip in
                 let bitmap = try GalleryRenderer.bitmap(of: chip)

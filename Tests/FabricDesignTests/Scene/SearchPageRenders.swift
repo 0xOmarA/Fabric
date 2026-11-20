@@ -107,8 +107,9 @@ struct SearchPageRenders {
         }
         return page.categories.count == 4
             && page.categories.allSatisfy {
-                $0.frame.width > 0 && $0.frame.minX >= column.minX && $0.frame.maxX <= column.maxX
-                    && $0.frame.maxY < firstFilter.frame.minY
+                let frame = $0.convert($0.bounds, to: page.document)
+                return frame.width > 0 && frame.minX >= column.minX && frame.maxX <= column.maxX
+                    && frame.maxY < firstFilter.frame.minY
             }
             && page.sortButton.frame.minY == page.countLine.frame.minY
             && page.sortButton.frame.minX > page.countLine.frame.maxX
