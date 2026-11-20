@@ -27,6 +27,7 @@ FabricAppRoleTests                       ui
 FabricBenchTests                         unit
 FabricCapabilityTests                    integration
 FabricCallMediaTests                     unit
+FabricComponentsTests                    unit
 FabricCoreTests                          unit
 FabricCryptoTests                        unit
 FabricDesignTests                        design

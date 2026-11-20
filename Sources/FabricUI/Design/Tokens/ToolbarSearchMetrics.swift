@@ -22,6 +22,8 @@ nonisolated enum ToolbarSearchMetrics {
     static let initialWidth: CGFloat = 400
     /// The placeholder and the clear glyph's opacity in the standard light band.
     static let secondaryOpacity: CGFloat = 0.88
+    /// The opaque base used to tint a glyph before applying its ink opacity.
+    static let opaqueInkOpacity: CGFloat = 1
     /// The depressed clear glyph's opacity.
     static let pressedClearOpacity: CGFloat = 0.7
     /// The query's font size.

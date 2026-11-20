@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import AppKit
 internal import FabricAPI
 internal import FabricCore
@@ -65,7 +66,7 @@ extension MainWindowController {
         closeNewMessage(restoring: false)
         closeDetailsOrRightCard()
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
-        let photos = SuggestionPhotoSource(readers: session.surface.readers, images: session.avatars)
+        let photos = SuggestionPhotoSource(images: session.avatars)
         let shown = NewMessagePaneController(people: people, server: session.surface.account.userId.server.rawValue, photos: photos)
         shown.onRequest = { [weak self, weak session, weak shown] request in
             guard let self, let session, let shown, self.newMessage?.pane === shown, self.session === session else {
@@ -537,61 +538,43 @@ final class NewConversationHost: ComposerHost {
 /// account's stored member events give the person (a room they share), through the account's avatar images.
 @MainActor
 final class SuggestionPhotoSource: SuggestionPhotos {
-    /// The account's readers.
-    private let readers: ReaderPool
-    /// The account's avatar images.
+    /// The account's avatar source also supplies local member addresses.
     private let images: any RoomAvatarImages
-    /// The reads of stored pictures.
-    private let tasks = ModelTasks()
     /// The last token's number.
     private var last = 0
-    /// The live subscriptions.
-    private var live: [SuggestionPhotoToken: MediaInterestToken] = [:]
-    /// The subscriptions still reading the stored picture.
-    private var reading: Set<SuggestionPhotoToken> = []
+    /// The current picture observations, indexed by the field's tokens.
+    private var pictures: [SuggestionPhotoToken: PersonPicture] = [:]
 
-    /// Pictures read from `readers` and fetched through `images`.
-    init(readers: ReaderPool, images: any RoomAvatarImages) {
-        self.readers = readers
+    /// Pictures and local member reads from the account source.
+    init(images: any RoomAvatarImages) {
         self.images = images
     }
 
-    /// Subscribes to `known`, or to the stored picture of `user` once read.
+    /// Binds a known address or looks it up in the account's local member records.
     func subscribe(_ user: UserId, known: MxcUri?, pixels: Int, deliver: @escaping (CGImage) -> Void) -> SuggestionPhotoToken {
         last += 1
         let token = SuggestionPhotoToken(last)
-        if let known {
-            live[token] = images.subscribe(known, pixels: pixels, deliver: deliver)
-            return token
-        }
-        reading.insert(token)
-        let readers = readers
-        tasks.spawn { [weak self] in
-            let stored = try? await readers.read { snapshot throws(StoreFailure) in
-                try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot)
-            }.value
-            guard let self, self.reading.remove(token) != nil, let uri = stored?.photo.uri else {
-                return
+        let picture = PersonPicture()
+        pictures[token] = picture
+        picture.changed = { state in
+            if let image = state.pixels {
+                deliver(image)
             }
-            self.live[token] = self.images.subscribe(uri, pixels: pixels, deliver: deliver)
         }
+        picture.observe(user, photo: known, from: images, pixels: pixels)
         return token
     }
 
-    /// Releases `token`'s subscription, or drops the read still on its way.
+    /// Releases this field request, including its local address read.
     func release(_ token: SuggestionPhotoToken) {
-        reading.remove(token)
-        if let interest = live.removeValue(forKey: token) {
-            images.release(interest)
-        }
+        pictures.removeValue(forKey: token)?.cancel()
     }
 
-    /// Releases everything.
+    /// Releases all the field's picture observations.
     func releaseAll() {
-        reading.removeAll()
-        for interest in live.values {
-            images.release(interest)
+        for picture in pictures.values {
+            picture.cancel()
         }
-        live.removeAll()
+        pictures.removeAll()
     }
 }

@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricAPI
 package import FabricCore
 package import FabricMedia
@@ -46,21 +47,36 @@ package final class ProfilePhotoImages: RoomAvatarImages {
         subscriptions.count
     }
 
-    /// Subscribes to `uri`'s photo decoded for `pixels` pixels: the server's thumbnail at the bucket that holds it, and the
-    /// original only when the server has none (a 404, a refusal, bytes it cannot draw). A picture of `uri` the window has
-    /// shown at any size is handed to `deliver` before this returns, so the view's first frame holds it; the thumbnail
-    /// sharpens it.
+    /// Delivers the photo kept by this account while its sharper image is loading.
+    package func keptPhoto(_ uri: MxcUri) -> CGImage? {
+        kept.picture(of: uri)
+    }
+
+    /// Observes the decoded image for a caller that needs only the pixels.
     package func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        observe(uri, pixels: pixels) { if case .ready(let image) = $0 { deliver(image) } }
+    }
+
+    /// Observes ready and failed states through the component's account-scoped contract.
+    package func requestPicture(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> () -> Void {
+        let token = observe(uri, pixels: pixels, deliver: deliver)
+        return { [weak self] in self?.release(token) }
+    }
+
+    /// Refreshes the kept picture with a suitable thumbnail or the original when the server cannot provide one.
+    private func observe(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
         if let shown = kept.picture(of: uri) {
-            deliver(shown)
+            deliver(.ready(shown))
         }
         guard let target = try? TargetPixels(max(pixels, 1)) else {
+            deliver(.failed)
             return token
         }
         let requests = Self.sources(of: uri, target: target)
         guard !requests.isEmpty else {
+            deliver(.failed)
             return token
         }
         subscriptions[token] = .pending
@@ -78,15 +94,17 @@ package final class ProfilePhotoImages: RoomAvatarImages {
                     switch state {
                     case .ready(.still(let decoded)):
                         self?.kept.keep(decoded.image, for: uri)
-                        deliver(decoded.image)
+                        deliver(.ready(decoded.image))
                     case .ready(.animated(let animation)):
                         self?.kept.keep(animation.first.image, for: uri)
-                        deliver(animation.first.image)
+                        deliver(.ready(animation.first.image))
                     case .failed(_, .onUserAction) where index < requests.count - 1:
                         // The server has no thumbnail it will give: the original is asked for instead, at once.
                         handOver = true
                         break reading
-                    case .failed, .ready(.file), .idle, .queued, .downloading, .verifying, .decoding:
+                    case .failed:
+                        deliver(.failed)
+                    case .ready(.file), .idle, .queued, .downloading, .verifying, .decoding:
                         break
                     }
                 }

@@ -274,7 +274,7 @@ package final class WindowHealth {
             return true
         }
         let relay = relay
-        window.shell.footBanner = NotificationsBannerView(content: drawn.content) {
+        window.shell.footBanner = NotificationsBannerView(content: drawn.content, options: window.shell.options) {
             relay.perform(drawn.content.fix)
         } close: { [weak self] in
             self?.session?.health.dismiss(drawn.fact)
