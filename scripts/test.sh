@@ -803,9 +803,10 @@ split_joined() {
 # `test.sh: LABEL: <name> gives back place N` and only then writes N back. So the runner waits on the children
 # themselves and never on a clock, the take and give-back lines come out in causal order (a place is given back before
 # it is taken again), and a person reading a stuck run sees which entries hold the places. While children run the
-# runner holds only the FIFO's read end and each running child a write end of its own (STARTER runs with it closed, so
-# nothing it starts holds it), so when every running child ended without giving its place back the read finds the
-# FIFO's end instead of waiting for good: the run then fails and names the entries it never started. Sets POOL_STARTED
+# runner holds only the FIFO's read end and each running child a write end of its own. STARTER runs in a subshell with
+# that end closed permanently. A redirection on the function call itself makes Bash save a copy for restoration,
+# which a descendant shell can inherit and keep even after the child dies. With only the place holders writing, the
+# read finds EOF when they all die without returning a place and names the entries it never started. Sets POOL_STARTED
 # to the indexes it started and POOL_FAILED to the names whose STARTER failed; fails when one failed or never started.
 pool_run() {
     local label="$1" width="$2" singular="$3" plural="$4" starter="$5" index pids=() status=0 place fill count ended name
@@ -832,7 +833,7 @@ pool_run() {
         # child keeps the entry's name, since STARTER may run a pool of its own, which sets POOL_NAMES anew.
         exec 6>"$places"
         (
-            "$starter" "$index" 6>&-
+            ( "$starter" "$index" ) 6>&-
             ended=$?
             echo "test.sh: $label: $name exited $ended" >&2
             echo "test.sh: $label: $name gives back place $place" >&2

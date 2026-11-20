@@ -212,17 +212,20 @@ struct RunnerUnitBundleTests {
         #expect(replay.takesAPlaceGivenBackBefore("RecorderGammaTests"), "\(result.standardError)")
     }
 
-    /// A run whose running bundles all ended without giving their places back (each bundle's shell killed before it
-    /// could) fails at once instead of waiting for good on a place that never comes back: it names the bundles it never
-    /// started and never launches them.
+    /// Both bundles take a place before their shells are killed. Alpha leaves a shell descendant alive, and the run
+    /// fails while that descendant still waits. It names the bundles it never started and never launches them.
     @Test func aRunWhoseRunningBundlesAllEndWithoutGivingTheirPlacesBackFailsAndNamesTheUnstarted() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests", "RecorderGammaTests"])
+        let descendant = try await AbandonedBundleDescendant(in: repository)
+        defer { descendant.release() }
         let runner = repository.runner.path(percentEncoded: false)
         let environment = UnitBundles.environment(of: repository, bin: bin, width: 2).merging([
             "FAKE_HELPER_ENDS_BUNDLE_RecorderAlphaTests": runner, "FAKE_HELPER_ENDS_BUNDLE_RecorderBetaTests": runner,
+            "FAKE_HELPER_SIGNALS_RecorderAlphaTests": descendant.meeting, "FAKE_HELPER_AWAITS_RecorderBetaTests": descendant.meeting,
+            "ABANDONED_BUNDLE_DESCENDANT": descendant.folder.path(percentEncoded: false),
         ]) { _, new in new }
 
         // Act
@@ -236,6 +239,9 @@ struct RunnerUnitBundleTests {
             "test.sh: unit: every running bundle ended without giving its place back; not started: RecorderGammaTests\n"),
             "\(result.standardError)")
         #expect(!result.standardError.contains("RecorderGammaTests takes place"))
+        #expect(FileManager.default.fileExists(atPath: descendant.folder.appending(path: "started").path()))
+        #expect(!FileManager.default.fileExists(atPath: descendant.folder.appending(path: "expired").path()),
+                "The runner waited for an abandoned descendant to exit.\n\(result.standardError)")
     }
 
     /// The report's unit total is the time the bundles took together, not the sum of their own times: two bundles that
@@ -487,6 +493,62 @@ struct SuiteTotals: Decodable {
     let streams: [Call]
     /// The totals the report states against scripts/test-budgets.txt.
     let totals: [Total]
+}
+
+/// Starts a shell descendant inside Alpha's bundle setup and holds it past the death of both bundle shells.
+private struct AbandonedBundleDescendant {
+    /// The fixture's FIFOs and records of when the descendant started and whether its rescue deadline fired.
+    let folder: URL
+
+    /// The FIFO the two testing helpers use to meet before killing their own bundle shells.
+    var meeting: String { folder.appending(path: "meeting").path(percentEncoded: false) }
+
+    /// The only write end of the FIFO the descendant waits on. The runner must finish before the test closes it.
+    private let holder: FileHandle
+
+    /// Uses the stand-in shell overrides to fork a descendant before Alpha starts its testing helper.
+    init(in repository: RunnerStandIns) async throws {
+        folder = repository.scratch.appending(path: "abandoned-descendant", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let hold = folder.appending(path: "hold").path(percentEncoded: false)
+        let ready = folder.appending(path: "ready").path(percentEncoded: false)
+        let meeting = folder.appending(path: "meeting").path(percentEncoded: false)
+        let made = try await Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [hold, ready, meeting])
+        guard made.status == 0,
+              let holder = FileHandle(forUpdatingAtPath: hold), fcntl(holder.fileDescriptor, F_SETFD, FD_CLOEXEC) == 0
+        else {
+            throw ToolingError.scratchSetupFailed("cannot make or hold the descendant's FIFOs: \(made.standardError)")
+        }
+        self.holder = holder
+        let overrides = try String(contentsOf: repository.driverOverrides, encoding: .utf8)
+        // The descendant detaches from the clock's output so the caller can start Alpha's helper after the ready line.
+        // The read's rescue deadline makes the old runner return and fail the assertion instead of hanging the suite.
+        let clock = #"""
+
+            runner_clock() {
+                if [[ "$1" == "start unit-RecorderAlphaTests" ]]; then
+                    local root="$ABANDONED_BUNDLE_DESCENDANT"
+                    exec 5<>"$root/ready" || return 1
+                    (
+                        : > "$root/started"
+                        printf 'ready\n' >&5
+                        if ! IFS= read -r -t 30 _ < "$root/hold"; then : > "$root/expired"; fi
+                    ) </dev/null >/dev/null 2>&1 &
+                    IFS= read -r -t 30 _ <&5
+                    exec 5>&-
+                fi
+                printf '%s\n' "$SECONDS"
+            }
+
+            """#
+        try (overrides + clock).write(to: repository.driverOverrides, atomically: true, encoding: .utf8)
+    }
+
+    /// Releases the descendant once the runner's result was checked.
+    func release() {
+        try? holder.write(contentsOf: Data("release\n".utf8))
+        try? holder.close()
+    }
 }
 
 /// The stand-in environment of a unit run at the runner's default width in which the Alpha bundle's test process does
