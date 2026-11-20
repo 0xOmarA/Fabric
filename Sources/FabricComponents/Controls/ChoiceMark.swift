@@ -1,0 +1,230 @@
+public import AppKit
+
+/// The native choice values in DESIGN C69.
+nonisolated package enum ChoiceMarkKind: Sendable, Hashable {
+    /// A checkbox.
+    case checkbox
+    /// A radio.
+    case radio
+}
+
+/// The choice marks measured in DESIGN C69 and §3.13.2. Each variant keeps the geometry and roles of its placement.
+nonisolated package enum ChoiceMarkVariant: Sendable, Hashable {
+    /// The 13 pt square and 13 pt radio used in Settings and Preferences sheets.
+    case preferences(ChoiceMarkKind)
+    /// The 14 pt square used in room details, room settings and confirmations.
+    case details
+
+    /// The role and native selection behaviour.
+    var kind: ChoiceMarkKind {
+        switch self {
+        case .preferences(let kind): kind
+        case .details: .checkbox
+        }
+    }
+
+    /// The width and height of the mark.
+    package var side: CGFloat {
+        switch self {
+        case .preferences: 13
+        case .details: 14
+        }
+    }
+
+    /// The checkbox corner radius. Radios use the entire circle.
+    var radius: CGFloat {
+        switch self {
+        case .preferences: 2
+        case .details: 3
+        }
+    }
+
+    /// The three points and stroke width of the checked mark, in top-down point coordinates.
+    var check: (start: CGPoint, bend: CGPoint, end: CGPoint, width: CGFloat) {
+        switch self {
+        case .preferences: (CGPoint(x: 3.1, y: 6.7), CGPoint(x: 5.5, y: 9.1), CGPoint(x: 10, y: 4), 1.6)
+        case .details: (CGPoint(x: 3.4, y: 7.2), CGPoint(x: 6, y: 9.8), CGPoint(x: 10.8, y: 4.4), 2)
+        }
+    }
+}
+
+/// The design roles already resolved to the colours used by one mark.
+@MainActor
+package struct ChoiceMarkPalette {
+    /// The selected fill and radio dot.
+    package let on: NSColor
+    /// The background while off.
+    package let off: NSColor
+    /// The outline while off.
+    package let edge: NSColor
+    /// The check or inside of the selected radio.
+    package let ink: NSColor
+
+    /// The colours of the measured mark in its host's contrast.
+    package init(on: NSColor, off: NSColor, edge: NSColor, ink: NSColor) {
+        self.on = on
+        self.off = off
+        self.edge = edge
+        self.ink = ink
+    }
+}
+
+/// A native choice button with a measured checkbox or radio mark. Supply the committed value and the permitted
+/// target/action; AppKit changes the value and sends the action. The label is read on the button itself.
+open class ChoiceMarkView: NSButton {
+    /// The appearance and interaction rules of the placement.
+    package let variant: ChoiceMarkVariant
+    /// The host's colours in its current contrast, dynamic across appearance changes.
+    private var palette: ChoiceMarkPalette
+    /// The current label the host supplies for the choice.
+    private var choiceLabel: String
+
+    /// Whether the choice is checked or selected.
+    package var isChecked: Bool {
+        get { state == .on }
+        set {
+            state = newValue ? .on : .off
+            needsDisplay = true
+        }
+    }
+
+    /// Builds a choice; the host supplies the label and the current value.
+    package init(variant: ChoiceMarkVariant, isOn: Bool, label: String, palette: ChoiceMarkPalette) {
+        self.variant = variant
+        self.palette = palette
+        choiceLabel = label
+        super.init(frame: NSRect(x: 0, y: 0, width: variant.side, height: variant.side))
+        setButtonType(variant.kind == .checkbox ? .switch : .radio)
+        title = ""
+        isBordered = false
+        focusRingType = .exterior
+        imagePosition = variant == .details ? .noImage : .imageOnly
+        show(isOn: isOn, label: label, palette: palette)
+    }
+
+    /// Choice marks are built in code only.
+    public required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Updates what the existing button draws and announces, without replacing it or moving focus.
+    package func show(isOn: Bool, label: String, palette: ChoiceMarkPalette) {
+        self.palette = palette
+        choiceLabel = label
+        if variant != .details {
+            image = Self.image(for: variant, isOn: false, palette: palette)
+            alternateImage = Self.image(for: variant, isOn: true, palette: palette)
+        }
+        // AppKit exposes the cell as the accessible element. An image-only radio can report itself as a
+        // checkbox, so apply its role after installing the images.
+        cell?.setAccessibilityLabel(label)
+        cell?.setAccessibilityRole(accessibilityRole())
+        isChecked = isOn
+    }
+
+    /// The first click in an inactive window brings it forward before a checkbox can change shared state.
+    override open func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
+    /// The square or circle the system draws its focus ring around.
+    override public var focusRingMaskBounds: NSRect {
+        switch variant {
+        case .preferences: bounds
+        case .details: CGRect(x: 0, y: (bounds.height - variant.side) / 2, width: variant.side, height: variant.side)
+        }
+    }
+
+    /// Supplies the same shape for the focus ring and the visible mark.
+    override public func drawFocusRingMask() {
+        Self.outline(for: variant, in: focusRingMaskBounds).fill()
+    }
+
+    /// Room details draws directly to keep its exact outline and native press behaviour. Preferences gives the same
+    /// mark to AppKit as button images, so AppKit still draws the enabled, disabled and pressed image treatments.
+    override public func draw(_ dirtyRect: NSRect) {
+        if variant == .details {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                Self.drawMark(variant, on: isChecked, in: focusRingMaskBounds, flipped: isFlipped, palette: palette)
+            }
+        } else {
+            super.draw(dirtyRect)
+        }
+    }
+
+    /// Renders the mark again using the new appearance's roles.
+    override public func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// The choice role retained on the view for accessibility inspection.
+    override public func accessibilityRole() -> NSAccessibility.Role? {
+        variant.kind == .checkbox ? .checkBox : .radioButton
+    }
+
+    /// The same name on the view and the accessible cell.
+    override public func accessibilityLabel() -> String? {
+        choiceLabel
+    }
+
+    /// The native choice value, also exposed directly on the AppKit view.
+    override public func accessibilityValue() -> Any? {
+        isChecked ? 1 : 0
+    }
+
+    /// The same mark as a native button image. FormKit currently uses this for its radio button.
+    package static func image(for variant: ChoiceMarkVariant, isOn: Bool, palette: ChoiceMarkPalette) -> NSImage {
+        NSImage(size: NSSize(width: variant.side, height: variant.side), flipped: true) { rect in
+            drawMark(variant, on: isOn, in: rect, flipped: true, palette: palette)
+            return true
+        }
+    }
+
+    /// The square or circle shared by paint and the native focus mask.
+    private static func outline(for variant: ChoiceMarkVariant, in rect: CGRect) -> NSBezierPath {
+        switch variant.kind {
+        case .checkbox: NSBezierPath(roundedRect: rect, xRadius: variant.radius, yRadius: variant.radius)
+        case .radio: NSBezierPath(ovalIn: rect)
+        }
+    }
+
+    /// Draws the measured checkbox or radio with the host's design colours.
+    private static func drawMark(_ variant: ChoiceMarkVariant, on: Bool, in rect: CGRect, flipped: Bool, palette: ChoiceMarkPalette) {
+        let border: CGFloat = 1
+        let inset = rect.insetBy(dx: border / 2, dy: border / 2)
+        if variant.kind == .checkbox && on {
+            palette.on.setFill()
+            outline(for: variant, in: rect).fill()
+            let points = variant.check
+            let tick = NSBezierPath()
+            tick.move(to: point(points.start, in: rect, flipped: flipped))
+            tick.line(to: point(points.bend, in: rect, flipped: flipped))
+            tick.line(to: point(points.end, in: rect, flipped: flipped))
+            tick.lineWidth = points.width
+            tick.lineCapStyle = .round
+            tick.lineJoinStyle = .round
+            palette.ink.setStroke()
+            tick.stroke()
+        } else {
+            let fill = on ? palette.ink : palette.off
+            let edge = on ? palette.on : palette.edge
+            let shape = outline(for: variant, in: inset)
+            fill.setFill()
+            shape.fill()
+            edge.setStroke()
+            shape.lineWidth = border
+            shape.stroke()
+            if on {
+                let dot: CGFloat = 8
+                palette.on.setFill()
+                NSBezierPath(ovalIn: rect.insetBy(dx: (rect.width - dot) / 2, dy: (rect.height - dot) / 2)).fill()
+            }
+        }
+    }
+
+    /// Places a point from the mark's top edge in the current drawing coordinates.
+    private static func point(_ point: CGPoint, in rect: CGRect, flipped: Bool) -> CGPoint {
+        CGPoint(x: rect.minX + point.x, y: flipped ? rect.minY + point.y : rect.maxY - point.y)
+    }
+}
