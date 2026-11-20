@@ -40,6 +40,31 @@ struct FieldAndStripTests {
         #expect(secure ? field.target == nil : field.target === editor)
     }
 
+    /// The measured area grows to its line cap and retains its lower limit for a short or cleared draft.
+    @Test func wrappedEditorKeepsItsNativeLineLimits() {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 15)
+        let field = NSTextField()
+        field.font = font
+        field.usesSingleLineMode = false
+        field.cell?.wraps = true
+        field.cell?.isScrollable = false
+        field.lineBreakMode = .byWordWrapping
+        let width: CGFloat = 80
+
+        // Act
+        field.stringValue = "One line"
+        let line = TextFieldEditor.fittingSize(for: field, width: width, font: font, lines: nil)
+        let minimum = TextFieldEditor.fittingSize(for: field, width: width, font: font, lines: 2...3)
+        field.stringValue = String(repeating: "Several words that wrap in the field. ", count: 5)
+        let maximum = TextFieldEditor.fittingSize(for: field, width: width, font: font, lines: 2...3)
+
+        // Assert
+        #expect(line.width == width && minimum.width == width && maximum.width == width)
+        #expect(minimum.height == 2 * line.height)
+        #expect(maximum.height == 3 * line.height)
+    }
+
     /// C69's visible focus uses the focus edge for either size and loses it when the editor becomes disabled.
     @Test(arguments: ComponentGalleryAppearance.allCases, [TextFieldChromeVariant.line, .area])
     func textFieldsShareTheirFocusAndDisabledChrome(appearance: ComponentGalleryAppearance, variant: TextFieldChromeVariant) throws {
