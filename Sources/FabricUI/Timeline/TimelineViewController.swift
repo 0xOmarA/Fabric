@@ -95,7 +95,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let hoverBar = TimelineHoverBar()
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
-    package let stickyDate = TimelineDatePill.makeView()
+    package let stickyDate: DatePillView = TimelineDatePill.makeView()
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
