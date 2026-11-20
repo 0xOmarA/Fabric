@@ -487,11 +487,12 @@ struct SearchPageViewTests {
         #expect(card.replies.frame.width > 0 && last.frame.width > 0)
         #expect(last.frame.minX - card.replies.frame.maxX == FabricMetric[.repliesGap])
         #expect(abs(card.replies.frame.midY - last.frame.midY) <= 0.5)
-        #expect(card.bounds.maxY - card.replies.frame.midY == SearchPageMetrics.cardBottom + RowInteractionsLayout.repliesHeight / 2)
+        #expect(card.replies.frame.midY == card.body.frame.maxY + SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight / 2)
         if hasRepliers {
             let first = try #require(card.faces.first)
             let second = try #require(card.faces.last)
             #expect(card.faces.allSatisfy { $0.frame.size == NSSize(width: 24, height: 24) })
+            #expect(card.faces.allSatisfy { $0.frame.midY == card.replies.frame.midY })
             #expect(second.frame.minX - first.frame.maxX == FabricMetric[.repliersGap])
             #expect(card.replies.frame.minX - second.frame.maxX == FabricMetric[.repliesGap])
         }
