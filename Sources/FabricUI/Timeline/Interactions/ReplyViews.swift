@@ -229,7 +229,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
     /// A drawing surface large enough for the hover outline while the button keeps its original bounds.
     private lazy var drawing = ReplySummaryView(
         ink: { [weak self] in self.map { $0.drawingInk(rightToLeft: LayoutMirror($0).rightToLeft) } },
-        pixel: { [weak self] in CGFloat(1) / (self.flatMap(FormKit.window(of:))?.backingScaleFactor ?? 1) })
+        pixel: { [weak self] in 1 / (self.flatMap { FormKit.window(of: $0) }?.backingScaleFactor ?? 1) })
 
     /// The widest the hover fill reaches.
     static let hoverLimit = ReplySummaryLayout.hoverLimit
