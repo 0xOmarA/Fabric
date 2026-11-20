@@ -10771,7 +10771,8 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
     36 pt at the card's top left, name bold, "# product" grey beside it, "21 Aug at 09:06" at the right (`search/022`,
     inferred).
   - Under the name, 3 pt: the body in 13.5/19 pt, at most three lines, drawn by the transcript's row renderer [C40] at
-    the card's width (SEARCH-04): the current text, pills, [S8.3]'s placeholder. When the text is longer, the lines
+    the card's width (SEARCH-04): the current text, pills, [S8.3]'s placeholder. A notice uses `messageNotice` from its
+    first excerpt when its message kind is available. When the text is longer, the lines
     shown are those around the first match, with "…" where text is left out, and "Show More" in 12.5 pt Semibold
     `link` at the end of the last line, which grows the card to the whole message. "(edited)" follows an edited
     message as the transcript writes it. Slack: snippets with "…" where text is left out and "… Show more"
@@ -11091,7 +11092,8 @@ These replace C63 and C64 when the two branches land.
   `metaText` (`searchCardTime`: `resultTime`'s date, " at ", the time). Under
   the name, 3 pt: the body in 13.5/19, at most three lines around the first
   match, "…" where text is left out, "Show More" in 12.5 pt Semibold `link`
-  when cut, drawn by the transcript's row renderer [C40] (SEARCH-04). Every
+  when cut, drawn by the transcript's row renderer [C40] (SEARCH-04). A notice
+  uses `messageNotice` from its first excerpt when its message kind is available. Every
   word that matched, in the form the message has it, on `searchMatchFill`
   behind `searchMatchText`, Semibold (the server's `highlights` for server
   hits). Files and link previews under the body as the transcript draws them,

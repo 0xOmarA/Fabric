@@ -80,7 +80,7 @@ struct InlineCodeMessageTextTests {
     }
 
     /// The actual glyph runs' fonts by source offset. The delegate runs are blank chip edges.
-    private static func visibleFonts(in line: PreparedLine) -> [Int: FontSignature] {
+    static func visibleFonts(in line: PreparedLine) -> [Int: FontSignature] {
         /// The glyph runs read from Core Text.
         let runs = CTLineGetGlyphRuns(line.line) as? [CTRun] ?? []
         return runs.reduce(into: [:]) { fonts, run in
@@ -105,7 +105,7 @@ struct InlineCodeMessageTextTests {
     }
 
     /// The concrete font name and point size Core Text draws.
-    private struct FontSignature: Equatable {
+    struct FontSignature: Equatable {
         /// The resolved font name.
         let name: String
         /// The resolved size in points.

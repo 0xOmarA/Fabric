@@ -8,6 +8,8 @@ internal import Foundation
 package protocol SuiteDrawnRow: NSView {
     /// What the row draws now; nil when the view stands for no row (a reused view not placed yet).
     var suiteRowState: SuiteRowState? { get }
+    /// The drawn message body, for a render of the view alone.
+    var suiteBodyView: NSView? { get }
 }
 
 /// One text or mark a row draws, with its frame in the window.
@@ -116,6 +118,21 @@ package enum SuiteRows {
         windows.flatMap { window in
             window.contentView.map { rows(under: $0, in: window) } ?? []
         }
+    }
+
+    /// The text view drawing the event in a conversation's timeline.
+    static func bodyView(of event: String, in windows: [NSWindow]) -> NSView? {
+        var pending = windows.compactMap(\.contentView)
+        while let view = pending.popLast() {
+            if view.isHidden { continue }
+            if let row = view as? any SuiteDrawnRow, let state = row.suiteRowState,
+                state.event == event, state.room != nil, state.thread == nil, let body = row.suiteBodyView
+            {
+                return body
+            }
+            pending.append(contentsOf: view.subviews)
+        }
+        return nil
     }
 
     /// The rows `top` and the views inside it show now in `window`, the window it is in, as JSON objects.

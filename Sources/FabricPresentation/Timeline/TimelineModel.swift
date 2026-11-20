@@ -1715,6 +1715,9 @@ package final class TimelineModel: Observable {
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
             echo.writtenInOlderVersion = item.writtenInOlderVersion
+            if case .string("m.notice")? = item.content["msgtype"] {
+                echo.style = .notice
+            }
             return echo
         case .stateChange:
             // A room act held for want of a connection: its line in the conversation where it was made.
@@ -2165,6 +2168,7 @@ nonisolated extension OutgoingEchoItem {
         echo.withdrawal = withdrawal
         echo.deleteRefused = deleteRefused
         echo.heldAct = heldAct
+        echo.style = style
         return echo
     }
 }

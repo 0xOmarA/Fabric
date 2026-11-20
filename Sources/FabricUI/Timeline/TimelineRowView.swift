@@ -672,8 +672,12 @@ package final class TimelineRowView: NSTableRowView {
         messageText.isHidden = kind != .message && kind != .echo && kind != .roomChange
         messageText.ownMention = Self.ownMention(in: configuration.item)
         messageText.keywords = Self.keywords(in: configuration.item)
-        // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
-        messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
+        if kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown {
+            // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
+            messageText.textRole = .metaText
+        } else {
+            messageText.textRole = configuration.item.transcriptBodyRole.transcriptBodyInk
+        }
         // The same row, unchanged, laid out again (a resize) keeps the text view's selection and pictures; another row,
         // or a changed one, starts afresh.
         if sameRow {

@@ -298,12 +298,14 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     package let standing: SearchHitStanding
     /// What the store knows of the message's encryption and sender verification, if the event is available.
     package let authenticity: AuthenticityMark?
+    /// The body's style before the full message row is prepared.
+    package let bodyStyle: MessageStyle
 
     /// A message hit of these parts.
     package init(
         record: SearchPageRecord, score: Double, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext, edited: Bool = false,
         files: [SearchAttachment] = [], replies: SearchReplies? = nil, found: SearchFoundWhere = .thisMac, standing: SearchHitStanding = .current,
-        authenticity: AuthenticityMark? = nil
+        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text
     ) {
         self.record = record
         self.score = score
@@ -316,6 +318,7 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
         self.found = found
         self.standing = standing
         self.authenticity = authenticity
+        self.bodyStyle = bodyStyle
     }
 
     /// The sender as a card names them.

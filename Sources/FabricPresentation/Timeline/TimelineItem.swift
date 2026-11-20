@@ -293,6 +293,8 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     package var heldAct: HeldAct?
     /// Whether an older or another build wrote it (U-A-1): held, its line says so instead of the hour without a connection.
     package var writtenInOlderVersion = false
+    /// The body's message style, read from the queued content until the event takes over the row.
+    package var style = MessageStyle.text
 }
 
 /// Whether a Delete of a waiting message was refused.

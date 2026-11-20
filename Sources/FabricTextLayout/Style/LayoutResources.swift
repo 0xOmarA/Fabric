@@ -17,8 +17,8 @@ internal import Foundation
 /// thread dictionary: a lookup it answers never touches another thread or takes a lock. Every lookup reads the current
 /// thread's table, so a caller that suspends between two lookups and resumes on another thread stays correct.
 enum LayoutResources {
-    /// Marks a run whose ink the message view resolves from the inline code role.
-    static let inlineCodeInkAttribute = "app.fabric.textLayout.inlineCodeInk"
+    /// Names the role a message view resolves when drawing the run.
+    static let inkRoleAttribute = "app.fabric.textLayout.inkRole"
 
     /// The font for `key`: the one this thread was given before, else `Typeface`'s table's, a font the table made for
     /// this call counting as a font creation of the layout's metering.
@@ -90,8 +90,15 @@ enum LayoutResources {
         let dictionary = NSMutableDictionary()
         dictionary[kCTFontAttributeName] = font(for: attributes.font)
         dictionary[kCTForegroundColorFromContextAttributeName] = true
-        if case .inlineCode = attributes.color {
-            dictionary[Self.inlineCodeInkAttribute] = true
+        let role: LineInkRole? = switch attributes.color {
+        case .link: .link
+        case .mention: .mention
+        case .roomMention: .roomMention
+        case .inlineCode: .inlineCode
+        case .context, .declared: nil
+        }
+        if let role {
+            dictionary[Self.inkRoleAttribute] = role.rawValue
         }
         switch ink(of: attributes.color, metrics: metrics) {
         case .context:
@@ -127,7 +134,7 @@ enum LayoutResources {
     /// Text runs and a formula's rules and strokes share it, so a formula is one colour.
     static func ink(of color: TextColor, metrics: StyleMetrics) -> MathsInk {
         switch color {
-        case .context:
+        case .context, .roomMention:
             .context
         case .link:
             .explicit(metrics.linkColor)
