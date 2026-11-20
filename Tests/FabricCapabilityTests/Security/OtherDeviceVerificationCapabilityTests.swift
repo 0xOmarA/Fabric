@@ -113,7 +113,26 @@ struct OtherDeviceVerificationCapabilityTests {
             try await other.sendMac(deviceKey: phoneKey, master: identity.master)
             try await app.settleTheirMac(on: comparing)
             await app.press(.confirmSas, on: comparing)
-            let macMac = try await next("m.key.verification.mac")
+            let macMac: JSONView
+            do {
+                macMac = try await next("m.key.verification.mac")
+            } catch {
+                let state = comparing.state
+                let phase = app.flowPhase(of: comparing)
+                let stillComparing = if case .sasComparing? = phase { true } else { false }
+                let exchanges = try? await app.listener.log()
+                let macSends = exchanges?.filter { $0.method == "PUT" && $0.path.contains("/sendToDevice/m.key.verification.mac/") }.map {
+                    "\($0.progress), status \($0.status.map(String.init) ?? "none"), faults \($0.faults)"
+                } ?? ["proxy log unavailable"]
+                let drainedMACs = other.drained.count { $0.type == "m.key.verification.mac" }
+                Issue.record("""
+                    The peer did not yield the Mac MAC. Mac start won: \(winner.isMac). Confirm pending: \(state.pending == .confirmSas), sheet notice: \(state.notice != nil), \
+                    flow present: \(phase != nil), still comparing: \(stillComparing). \
+                    MAC sends at proxy: \(macSends). Peer drained \(drainedMACs) MAC events, \
+                    matching flow types in arrival order: \(other.arrivals)
+                    """)
+                throw error
+            }
             let macDeviceKey = try #require(try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).deviceKey)
             let macAccepted = try await other.accepts(macMac, macDeviceKey: macDeviceKey, master: identity.master)
             _ = try await next("m.key.verification.done")
