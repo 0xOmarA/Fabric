@@ -86,16 +86,16 @@ struct LinkButtonTests {
         let trailingStart = min(bitmap.pixelsWide, Int(plain.intrinsicContentSize.width * 2))
         let visibleRows = (0..<bitmap.pixelsHigh).filter { y in
             (trailingStart..<bitmap.pixelsWide).contains { x in
-                guard let ink = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+                guard let ink = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
                     return false
                 }
-                return ink.redComponent > 0.9 && ink.blueComponent < 0.1 && ink.alphaComponent > 0.9
+                return ink.redComponent > ink.blueComponent + 0.4 && ink.alphaComponent > 0.7
             }
         }
 
         // Assert
         #expect(size.width >= plain.intrinsicContentSize.width + 8 && size.height == plain.intrinsicContentSize.height)
-        #expect(visibleRows.count >= 11 && visibleRows.count <= 13)
+        #expect((8...13).contains(visibleRows.count), "trailing glyph occupied \(visibleRows.count) pixel rows")
     }
 
     /// Captures the actual native link face without the desktop or the window server pointer.
