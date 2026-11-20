@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, List, Optional
 import kit
 import nio_peers
 import matrix
+from rows_b40 import drawn_rows
 import steps
 from kit import Fail, Row, row
 
@@ -167,8 +168,9 @@ class Expectations:
             raise Fail(f"{len(self.failed)} of D6's checks did not hold: " + " | ".join(self.failed))
 
 
-def check_unsigned_message(t: Row, app: kit.App, room: str, body: str, checks: Expectations) -> None:
-    """Requires the full body followed by the device shield in the same transcript cell, with no disclosure control."""
+def check_unsigned_message(t: Row, app: kit.App, room: str, room_id: str, event: str, body: str,
+                           checks: Expectations) -> None:
+    """Requires the spoken warning and the drawn shield on the unsigned phone's own conversation message."""
     spoken = re.compile(rf"(?:^|, ){re.escape(body)}, {DEVICE_SHIELD_WORD}(?:,|$)")
 
     def marked_rows() -> List[str]:
@@ -176,8 +178,18 @@ def check_unsigned_message(t: Row, app: kit.App, room: str, body: str, checks: E
         return [words for words in cells if spoken.search(words)]
 
     marked = t.wait("the phone's full message followed by its shield label in the transcript", marked_rows, 30)
-    checks.expect(not show_message_controls(app), f"the phone's full message and shield label read {marked[:1]}; "
-                                                   "there is no Hidden line or Show Message control")
+
+    def drawn_shield() -> bool:
+        """Whether the main conversation draws the glyph on this exact event."""
+        return any(r.get("room") == room_id and not r.get("thread") and r.get("event") == event
+                   and r.get("shown") and r.get("text") and body in r.get("label", "")
+                   and any(re.match(r"symbol\((?:[\w.]+\.)?exclamationmark(?:Shield|\.shield),", m.get("shape", ""))
+                           for m in r.get("marks", []))
+                   for r in drawn_rows(app))
+
+    t.wait("the shield glyph drawn on the unsigned phone's message in the conversation", drawn_shield, 30)
+    checks.expect(not show_message_controls(app), f"the phone's message draws the shield and reads {marked[:1]}, "
+                                                   "with no Hidden line or Show Message control")
 
 
 def stays_absent(t: Row, present: Callable[[], bool], seconds: float) -> bool:
@@ -350,10 +362,10 @@ def d6(t: Row) -> None:
     t.wait("the unsigned phone to have the room", lambda: (unsigned.sync() or True)
            and room in unsigned.call("joined_rooms").get("rooms", []), 60)
     phone_text = f"from the unsigned phone {secrets.token_hex(3)}"
-    unsigned.call("send_text", room=room, body=phone_text)
+    phone_event = unsigned.call("send_text", room=room, body=phone_text)["event_id"]
     steps.wait_transcript_shows(t, app, name, phone_text, timeout=90)
     t.wait("the unsigned phone's text in the room preview", lambda: phone_text in room_row(app, name), 30)
-    check_unsigned_message(t, app, name, phone_text, e)
+    check_unsigned_message(t, app, name, room, phone_event, phone_text, e)
     e.expect(UNVERIFIED_PREVIEW not in room_row(app, name), "the room preview shows the phone's message text")
 
     probe = f"to the unsigned phone {secrets.token_hex(3)}"
