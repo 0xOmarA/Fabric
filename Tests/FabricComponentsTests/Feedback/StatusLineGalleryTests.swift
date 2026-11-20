@@ -236,7 +236,7 @@ struct StatusLineGalleryTests {
     /// Distinct colours make the track, progress, and symbol separate in each placement.
     private static func colours(_ placement: Placement) -> StatusLineLook {
         let dark = placement.appearance == .dark || placement.appearance == .increasedDark
-        let track: NSColor = placement.surface == .sidebar ? .systemGray : .systemBlue
+        let track: NSColor = placement.surface == .sidebar ? .gray : .blue
         let progress: NSColor = dark ? .white : .black
         let glyphTint: NSColor = placement.appearance.increasedContrast ? .systemYellow : .systemOrange
         return StatusLineLook(track: track, progress: progress, glyphTint: glyphTint)
