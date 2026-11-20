@@ -168,7 +168,7 @@ struct TimelineTableTests {
         try #require(view.textView.text != nil)
         view.layoutSubtreeIfNeeded()
         let line = try #require(view.textFrames.max { $0.width < $1.width })
-        let pillMiddle = TimelineRowMetrics.dayRuleTop + 0.5
+        let pillMiddle: CGFloat = 20.5
         func shown(_ post: Notification.Name? = nil) -> String? {
             if let post {
                 NotificationCenter.default.post(name: post, object: timeline.scrollView)
