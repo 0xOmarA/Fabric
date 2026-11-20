@@ -10,8 +10,7 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Message search through the app as it ships (PLAN W15.2; trace row CAP-search): the toolbar's search field of the
-/// composed window, its local index and its "Search Older Messages on the Server" row, against tuwunel and a nio Bob.
+/// Message search through the app's window and its account's older-history service (PLAN W15.2; trace row CAP-search).
 /// The oracle is tuwunel's own `POST /search` for the same words, made as Alice straight at the server.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -22,9 +21,9 @@ struct MessageSearchCapabilityTests {
 
     /// Bob sends an old message with "ferry", enough messages to push it out of the app's first sync, then a new one with
     /// "ferry". Alice never opens the room (an open room reads back to fill the window). She types "ferry" in the
-    /// toolbar's search field and presses Return: the card lists the new message from the app's own index; the server
-    /// row offers older messages, and pressing it lists the old one as found on the server. The two listed messages are
-    /// exactly the ones tuwunel's search finds for Alice, under the events nio sent.
+    /// toolbar's search field and presses Return. The page lists the new message from the app's own index. The
+    /// account's older-history service then adds the earlier message, which only the server knew about. The two
+    /// returned messages are exactly the ones tuwunel's search finds for Alice, under the events nio sent.
     @Test func messageSearchFindsLocalAndServerHitsTuwunelFinds() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -36,7 +35,10 @@ struct MessageSearchCapabilityTests {
                 _ = try await bob.sendText("Note \(number)", to: room)
             }
             let new = try await bob.sendText("Correction: the ferry leaves at ten", to: room)
-            let app = try await scenario.launchApp()
+            // Tuwunel dates sends with its wall clock. Start the test Mac after those sends so their search keys
+            // keep their distinct dates instead of clamping both to its fixed test epoch.
+            let mac = try CapabilityMac(wallStart: MacClock.system.now())
+            let app = try await scenario.launchApp(on: mac)
             let session = try await app.signIn(alice)
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
 
@@ -59,6 +61,9 @@ struct MessageSearchCapabilityTests {
             #expect(first.server == .offered)
             #expect(Set(merged.hits.map(\.event)) == atTuwunel)
             #expect(merged.hits.map(\.event) == [new, old])
+            let latest = try #require(merged.hits.first { $0.event == new })
+            let earlier = try #require(merged.hits.first { $0.event == old })
+            #expect(latest.key.milliseconds > earlier.key.milliseconds)
             #expect(merged.hits.first { $0.event == old }.map(merged.source(of:)) == .server)
             #expect(merged.hits.first { $0.event == new }.map(merged.source(of:)) == .both)
             #expect(merged.hits.allSatisfy { $0.room == room })

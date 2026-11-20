@@ -56,10 +56,10 @@ final class CapabilityMac {
     let zone: CapabilityMacZone
 
     /// A Mac whose app registers an agent that launchd starts (`withAgent`), or one whose app skips registration, in
-    /// time zone `zone` (GMT unless a test places the Mac elsewhere).
-    init(withAgent: Bool = false, zone: TimeZone = .gmt) throws {
+    /// time zone `zone` (GMT unless a test places the Mac elsewhere), with its manual wall clock starting at `wallStart`.
+    init(withAgent: Bool = false, zone: TimeZone = .gmt, wallStart: ServerInstant = MacClock.reference) throws {
         self.zone = CapabilityMacZone(zone)
-        time = ManualTimeSource()
+        time = ManualTimeSource(macStart: wallStart)
         root = try TestScratch.newFolder(named: "capability-mac")
         run = "w152-\(UUID().uuidString.prefix(8))"
         keychain = MemoryKeychain()
