@@ -94,9 +94,9 @@ package struct RelevanceRanking: Sendable {
             + Self.marked + Self.own
     }
 
-    /// The grades of a whole word (R4): as written, without accents or case, or another form of it. A part of a
-    /// compound and a word's beginning are parts of a longer word.
-    static let wholeGrades: Set<Int> = [MatchGrade.form.rawValue, MatchGrade.folded.rawValue, MatchGrade.accented.rawValue]
+    /// The grades of a whole literal word. The other grades follow R4's score order, where a literal
+    /// compound part earns more than an inflection.
+    static let wholeGrades: Set<Int> = [MatchGrade.folded.rawValue, MatchGrade.accented.rawValue]
 
     /// Whether every text requirement of `row` matched a whole word. Such a match ranks before one that holds a term
     /// only as part of a longer word, whatever their ages; age weighs inside each group (the lead, 2026-11-19).

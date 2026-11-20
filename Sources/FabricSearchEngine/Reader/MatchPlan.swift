@@ -33,6 +33,9 @@ package struct MatchPhrase: Sendable, Hashable {
     /// What its match does at its position.
     package let effect: MatchEffect
 
+    /// Whether a match must start and end outside a longer compound.
+    let wholeCompound: Bool
+
     /// How many word positions an instance covers.
     package var length: Int { tokens.count }
 }
@@ -70,6 +73,9 @@ package struct MatchPlan: Sendable, Hashable {
     /// The best quality any match can have: no row scores more on R10's quality (the walk's bound).
     package let qualityCeiling: Int
 
+    /// The positive requirement groups containing an identifier. An alternative in each group must survive verification.
+    let identifierGroups: [Range<Int>]
+
     /// Whether candidates must mention the signed-in user.
     package let mentionsMe: Bool
     /// Whether the expression excludes matches from the mention candidates instead of starting an FTS walk.
@@ -84,6 +90,7 @@ package struct MatchPlan: Sendable, Hashable {
         var textRequirement = 0
         var ceilings: [Int] = []
         var bestGrade = 0
+        var identifierGroups: [Range<Int>] = []
         for requirement in query.requirements {
             guard !requirement.anyOf.isEmpty else {
                 return nil
@@ -112,6 +119,10 @@ package struct MatchPlan: Sendable, Hashable {
                 return nil
             }
             positives.append("(" + parts.joined(separator: " OR ") + ")")
+            let group = first..<writer.phrases.count
+            if writer.phrases[group].contains(where: \.wholeCompound) {
+                identifierGroups.append(group)
+            }
             if holdsText {
                 textRequirement += 1
                 let mine = writer.phrases[first...].filter { $0.role != .field }
@@ -135,6 +146,7 @@ package struct MatchPlan: Sendable, Hashable {
         }
         self.expression = expression
         mentionsMe = query.mentionsMe
+        self.identifierGroups = identifierGroups
         phrases = writer.phrases
         textRequirements = textRequirement
         qualityCeiling = textRequirement == 0 ? 0 : (ceilings.min() ?? bestGrade)
@@ -180,7 +192,10 @@ private struct ExpressionWriter {
             }
             if let parts = Self.phraseElements(of: term.parts), parts.count > 1 {
                 let grade = parts.map(\.grade).min() ?? .folded
-                alternatives.append(phrase(parts.map(\.token.stored), beginning: parts.last?.beginning ?? false, grade: grade, column: .text, role: role, effect: .grades))
+                alternatives.append(
+                    phrase(
+                        parts.map(\.token.stored), beginning: parts.last?.beginning ?? false, grade: grade, column: .text, role: role,
+                        effect: .grades, wholeCompound: term.wholeCompound && role != .excluded))
             }
             guard !alternatives.isEmpty else {
                 forget(from: mark)
@@ -223,9 +238,11 @@ private struct ExpressionWriter {
     /// One FTS5 phrase behind its column filter: the tokens as one quoted string, cut back into them by the
     /// tokenizer `fabric` as the writer's column text is (`SearchTextColumns`).
     private mutating func phrase(
-        _ tokens: [String], beginning: Bool, grade: MatchGrade, column: MatchColumn, role: MatchPhrase.Role, effect: MatchEffect
+        _ tokens: [String], beginning: Bool, grade: MatchGrade, column: MatchColumn, role: MatchPhrase.Role, effect: MatchEffect,
+        wholeCompound: Bool = false
     ) -> String {
-        phrases.append(MatchPhrase(role: role, column: column, tokens: tokens, beginning: beginning, grade: grade, effect: effect))
+        phrases.append(
+            MatchPhrase(role: role, column: column, tokens: tokens, beginning: beginning, grade: grade, effect: effect, wholeCompound: wholeCompound))
         let name = column == .text ? "t" : "f"
         return name + " : " + SearchTextColumns.phrase(tokens) + (beginning ? " *" : "")
     }

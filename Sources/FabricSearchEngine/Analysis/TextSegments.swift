@@ -253,7 +253,7 @@ struct TextSegments {
     }
 
     /// Whether the text between two words joins them into one compound: one to four joiners, nothing else.
-    private static func joins(_ gap: Substring) -> Bool {
+    static func joins(_ gap: Substring) -> Bool {
         !gap.isEmpty && gap.count <= longestJoin && gap.allSatisfy { joiners.contains($0) }
     }
 

@@ -80,7 +80,7 @@ extension ReadTransaction {
             let limit = min(256, max(64, probe.limit - matches.count))
             let bindings = Parameters(
                 probe.plan.expression, lowest, highest, Int64(limit), mentions.olderThan,
-                Int64(mentions.ledgerIsFull ? 1 : 0), mentions.account.rawValue)
+                Int64(mentions.ledgerIsFull ? 1 : 0), mentions.account.rawValue, Int64(probe.plan.identifierGroups.isEmpty ? 0 : 1))
             let rows = try query(statement, bindings)
             for row in rows {
                 guard let room = try? RoomId(row.room), let sender = try? UserId(row.sender) else {
@@ -101,7 +101,8 @@ extension ReadTransaction {
                     guard let decoded = try? MatchInstances(blob: row.instances) else {
                         throw .corrupt
                     }
-                    instances = probe.plan.instances(decoded)
+                    guard let checked = probe.plan.checkedInstances(decoded, text: row.identifierBody) else { continue }
+                    instances = checked
                 } else {
                     instances = []
                 }
@@ -126,26 +127,6 @@ extension ReadTransaction {
         }
         return MatchBatch(rows: matches, orphans: [])
     }
-
-    /// Counts mention matches in fixed-size batches and groups them without retaining individual matches.
-    func mentionFacets(_ probe: MatchProbe, using mentions: any SearchMentionMatching) throws(StoreFailure) -> [FacetCount] {
-        var counts: [RoomId: [UserId: Int]] = [:]
-        var high = probe.highest
-        while high >= probe.lowest {
-            let batch = MatchProbe(plan: probe.plan, lowest: probe.lowest, highest: high, newestFirst: true, limit: 256, mentions: mentions)
-            let found = try mentionMatches(batch, using: mentions)
-            for row in found.rows {
-                counts[row.room, default: [:]][row.sender, default: 0] += 1
-            }
-            guard found.rows.count == batch.limit, let last = found.rows.last else {
-                break
-            }
-            high = SearchDocKey(rawValue: last.key.rawValue - 1)
-        }
-        return counts.flatMap { room, senders in
-            senders.map { sender, count in FacetCount(room: room, sender: sender, count: count) }
-        }
-    }
 }
 
 /// A bounded walk of records that have ledger evidence, a held event, or a body eligible for the older match.
@@ -157,8 +138,8 @@ private struct SearchMentionCandidatesQuery: StoreQuery {
     /// Whether to walk the keys in descending order.
     let newest: Bool
 
-    /// The expression, bounds, batch limit, older bound, older fallback flag, and own ID.
-    typealias Bindings = Parameters<String, Int64, Int64, Int64, Int64, Int64, String>
+    /// The expression, bounds, batch limit, older bound, older fallback flag, own ID, and whether to read the body for identifier verification.
+    typealias Bindings = Parameters<String, Int64, Int64, Int64, Int64, Int64, String, Int64>
     /// One candidate.
     typealias Row = SearchMentionCandidateRow
 
@@ -174,7 +155,7 @@ private struct SearchMentionCandidatesQuery: StoreQuery {
             """
             SELECT r.doc_id, fabric_instances(search_text), r.room_id, r.sender_id, r.kinds, l.event_id,
               CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
             FROM search.search_text JOIN search.search_record r ON r.doc_id = search_text.rowid
             LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
             LEFT JOIN event_ref ref ON ref.event_id = r.event_id
@@ -187,7 +168,7 @@ private struct SearchMentionCandidatesQuery: StoreQuery {
             """
             SELECT r.doc_id, fabric_instances(search_text), r.room_id, r.sender_id, r.kinds, l.event_id,
               CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
             FROM search.search_text JOIN search.search_record r ON r.doc_id = search_text.rowid
             LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
             LEFT JOIN event_ref ref ON ref.event_id = r.event_id
@@ -200,7 +181,7 @@ private struct SearchMentionCandidatesQuery: StoreQuery {
             """
             SELECT r.doc_id, NULL, r.room_id, r.sender_id, r.kinds, l.event_id,
               CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
             FROM search.search_record r
             LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
             LEFT JOIN event_ref ref ON ref.event_id = r.event_id
@@ -215,7 +196,7 @@ private struct SearchMentionCandidatesQuery: StoreQuery {
             """
             SELECT r.doc_id, NULL, r.room_id, r.sender_id, r.kinds, l.event_id,
               CASE WHEN r.doc_id < ?5 AND (?6 = 1 OR e.event_nid IS NULL) THEN r.text END,
-              e.event_nid, e.type, e.decode, e.redaction, e.raw
+              e.event_nid, e.type, e.decode, e.redaction, e.raw, CASE WHEN ?8 = 1 THEN r.text END
             FROM search.search_record r
             LEFT JOIN notify_history l ON l.event_id = r.event_id AND l.kind = 1
             LEFT JOIN event_ref ref ON ref.event_id = r.event_id
@@ -249,6 +230,9 @@ private struct SearchMentionCandidateRow: SQLRowDecodable, Sendable {
     /// The event when still stored and absent from the ledger.
     let event: SearchMentionEvent?
 
+    /// The body when the probe needs to verify an identifier.
+    let identifierBody: String?
+
     /// Decodes the candidate projection.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         key = try row.int64(0)
@@ -259,5 +243,6 @@ private struct SearchMentionCandidateRow: SQLRowDecodable, Sendable {
         ledgerEvent = try row.optionalText(5)
         olderBody = try row.optionalText(6)
         event = try SearchMentionEvent(row: row)
+        identifierBody = try row.optionalText(12)
     }
 }
