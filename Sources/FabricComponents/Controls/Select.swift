@@ -147,7 +147,7 @@ open class MenuPickerView: NSPopUpButton {
 
     /// Draws the measured popup face over the native button's menu and accessibility.
     override public func draw(_ dirtyRect: NSRect) {
-        let focused = showsFocus && isEnabled
+        let focused = InteractionState(isEnabled: isEnabled, isFocused: showsFocus).drawsFocus
         let palette = colours(effectiveAppearance, focused)
         let face = metrics.face(in: bounds)
         let radius = metrics.radius
@@ -238,8 +238,6 @@ open class CommandSelectView: NSButton {
         isBordered = false
         self.title = ""
         wantsLayer = true
-        layer?.cornerRadius = metrics.radius
-        layer?.cornerCurve = .continuous
         if let edgeLayer {
             layer?.addSublayer(edgeLayer)
         }
@@ -282,13 +280,13 @@ open class CommandSelectView: NSButton {
         let slot = metrics.titleFrame(in: bounds, height: measured.height, pixelAligned: true)
         words.frame = CGRect(x: slot.minX, y: slot.minY, width: min(measured.width, slot.width), height: slot.height)
         glyph.frame = metrics.glyphFrame(in: bounds, size: CGSize(width: metrics.glyphSide, height: metrics.glyphSide))
-        let palette = colours(effectiveAppearance, menuIsOpen)
+        let palette = currentColours()
         words.textColor = palette.ink
         glyph.contentTintColor = palette.ink
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         placeEdge(bounds, metrics.radius, palette.edge)
-        layer?.backgroundColor = palette.fill?.cgColor
+        placePlate(palette.fill)
         CATransaction.commit()
     }
 
@@ -321,9 +319,20 @@ open class CommandSelectView: NSButton {
         menuIsOpen = pressed
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = colours(effectiveAppearance, pressed).fill?.cgColor
+        placePlate(currentColours().fill)
         CATransaction.commit()
         onPressChange()
+    }
+
+    /// Uses the shared plate phase without changing the menu's native tracking.
+    private func currentColours() -> SelectColours {
+        let state = InteractionState(isEnabled: isEnabled, isPressed: menuIsOpen)
+        return colours(effectiveAppearance, state.plate == .pressed)
+    }
+
+    /// Applies the same interaction plate used on AppKit content buttons.
+    private func placePlate(_ fill: NSColor?) {
+        InteractionTreatmentLayer.placeFace(on: layer, geometry: InteractionGeometry(radius: metrics.radius, continuous: true), fill: fill)
     }
 
     /// Speaks the same value as the visible title.

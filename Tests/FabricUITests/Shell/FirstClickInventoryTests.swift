@@ -43,6 +43,7 @@ struct FirstClickInventoryTests {
     static let allowed: [String: String] = [
         "AccessibleSecureField": "a password field: the click puts the caret in it",
         "AccessibleTextField": "a text field: the click puts the caret in it",
+        "ActionButtonView": "decides by the action's reach: local actions may take it and actions others see refuse",
         "AddReactionPill": "opens the emoji picker",
         "BandGlyphButton": "the toolbar band's back, forward and history",
         "BandSearchField": "the toolbar's search field",
@@ -57,6 +58,7 @@ struct FirstClickInventoryTests {
         "ComposerTextView": "the message box's text: the click puts the caret in it",
         "SelectableDetailsLabel": "the profile card's name, ID, status and local time: the click starts a text selection on this Mac, nothing is sent",
         "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again on a list the person reads), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
+        "ContentButtonView": "decides by the action's reach: an action others see waits for the window to become key",
         "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
         "DetailsFindField": "the members page's find field",
         "DetailsHeaderIconButton": "the profile panel's back and close",
@@ -230,7 +232,7 @@ struct FirstClickInventoryTests {
 
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
-        #expect(answers["KeyStopButton"] == .takes && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
+        #expect(answers["KeyStopButton"] == .decides && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
         #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["RoomListRowView"] == .takes)
         #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["HoverCellButton"] == .decides && answers["DetailsRowView"] == .decides)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
