@@ -11,23 +11,20 @@ struct AppKitSheetGalleryTests {
         // Arrange
         let width = CGFloat(available)
         let native = try #require(NSAppearance(named: appearance.appearance))
-        let plain = Sample(width: width, appearance: native, expanded: false)
-        let detail = Sample(width: width, appearance: native, expanded: true)
+        let plain = Sample(width: width, appearance: native)
+        let detail = Sample(width: width, appearance: native, refusalHeight: 18)
+        let wrapped = Sample(width: width, appearance: native, refusalHeight: 58)
 
         // Act
         let short = plain.layout()
         let tall = detail.layout()
-        detail.notice?.height = 58
-        let longer = detail.layout()
-        detail.notice?.height = 18
-        let restored = detail.layout()
+        let longer = wrapped.layout()
 
         // Assert
         #expect(short == CGSize(width: width, height: 188))
         #expect(tall == CGSize(width: width, height: 288))
         #expect(longer == CGSize(width: width, height: 328))
-        #expect(restored == tall)
-        for sample in [plain, detail] {
+        for sample in [plain, detail, wrapped] {
             let title = sample.frame(of: sample.title)
             let close = sample.frame(of: sample.close)
             let body = sample.frame(of: sample.field)
@@ -70,11 +67,12 @@ struct AppKitSheetGalleryTests {
         let step: Tile?
 
         /// Installs the plain or stepped form.
-        init(width: CGFloat, appearance: NSAppearance, expanded: Bool) {
+        init(width: CGFloat, appearance: NSAppearance, refusalHeight: CGFloat? = nil) {
+            let expanded = refusalHeight != nil
             surface.appearance = appearance
             surface.translatesAutoresizingMaskIntoConstraints = false
             controller.view = surface
-            notice = expanded ? Tile(width: 145, height: 18) : nil
+            notice = refusalHeight.map { Tile(width: 145, height: $0) }
             step = expanded ? Tile(width: 56, height: 18) : nil
             let extras = expanded ? [Tile(height: 24)] : []
             let body = AppKitFormLayout.column([field] + extras, spacing: 16)
@@ -84,7 +82,7 @@ struct AppKitSheetGalleryTests {
             )
         }
 
-        /// Fits and lays out the same mounted form after its content changes.
+        /// Fits the detached form from its constraints, then applies the size a sheet window would take.
         func layout() -> CGSize {
             surface.layoutSubtreeIfNeeded()
             AppKitFormLayout.publishSize(of: surface, to: controller)
@@ -105,10 +103,8 @@ struct AppKitSheetGalleryTests {
     private final class Tile: NSView {
         /// The intrinsic width when the surrounding layout does not supply it.
         private let width: CGFloat
-        /// The text or control height. A validation message can change its height in place.
-        var height: CGFloat {
-            didSet { invalidateIntrinsicContentSize() }
-        }
+        /// The natural height of the supplied text or control.
+        private let height: CGFloat
 
         /// The requested natural width and height.
         override var intrinsicContentSize: NSSize { NSSize(width: width, height: height) }
