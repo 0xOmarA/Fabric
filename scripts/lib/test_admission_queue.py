@@ -1,9 +1,11 @@
 """Integration tests for the admission queue using the lead scripts and an isolated origin."""
 
 import fcntl
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -61,14 +63,18 @@ elif verb == 'quiet':
     action = args[0]
     with (root / 'quiet-events').open('a') as out:
         print(action, file=out)
+    with (root / 'quiet-trace').open('a') as out:
+        print(json.dumps([action, time.time()]), file=out)
     if action == 'on':
-        state.touch()
-    elif action == 'off':
+        state.write_text(args[args.index('--by') + 1])
+    if action == 'off':
+        if state.exists() and state.read_text() != args[args.index('--by') + 1]:
+            sys.exit('quiet owner differs')
         state.unlink(missing_ok=True)
     elif action == 'wait':
         print('quiet: waited 0s; no job below priority 11 runs')
-    elif action == 'show':
-        print('quiet: ON' if state.exists() else 'quiet: off')
+    elif action in ('show', 'on'):
+        print(f'quiet: ON since 17:00:00 by {state.read_text()}, until 18:00' if state.exists() else 'quiet: off')
 else:
     sys.exit('unknown limiter command')
 """
@@ -144,13 +150,30 @@ identity = f'{target}.Contract/{test}()'
 full_id = f'{identity}/{location}:3:5'
 mode = Path('Sources/Math/Answer.swift').read_text().strip()
 chosen = not narrow or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
-failed = (not narrow and suite == 'integration' and (
-    mode == '// permanent failure' or (mode == '// first run only' and not (
-        Path('.tools/testq/state/quiet').exists()))))
 stream = suite + '-fixture'
-problems = [f'{stream}: swift test exited 1', f'FAILED {identity} ({stream}): 1 issue(s)'] if failed else []
-tests = [dict(id=identity, fullID=full_id, file=location, suite=stream,
-              outcome='failed' if failed else 'passed')] if chosen else []
+repeat = reports.name.startswith('retry-report-')
+quiet = Path('.tools/testq/state/quiet').exists()
+failures = {
+    '// permanent failure': suite == 'integration',
+    '// first run only': suite == 'integration' and not quiet,
+    '// outside several': suite in ('integration', 'system') and not repeat,
+    '// outside stays red': suite == 'integration',
+    '// mixed reach': suite in ('unit', 'integration'),
+    '// sibling tests': suite == 'unit',
+    '// watchdog stopped': suite == 'integration',
+}
+failed = not narrow and failures.get(mode, False)
+identities = [identity]
+if (mode in ('// outside several', '// outside stays red', '// mixed reach', '// sibling tests')
+        and suite in ('unit', 'integration', 'system')):
+    identities.append(f'{target}.Contract/{test}Again()')
+problems = ([f'{stream}: swift test exited 1'] +
+            [f'FAILED {name} ({stream}): 1 issue(s)' for name in identities]) if failed else []
+if failed and mode == '// watchdog stopped':
+    problems = [f'{stream}: HANG: no test ended']
+tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=stream,
+              outcome=('unfinished' if mode == '// watchdog stopped' else 'failed') if failed else 'passed')
+         for name in identities] if chosen else []
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
 run.joinpath('test-report.json').write_text(json.dumps(dict(
@@ -270,12 +293,13 @@ done
             {"name": "Math", "type": "regular"},
             {"name": "MathTests", "type": "test", "dependencies": [{"target": ["Math", None]}]},
             {"name": "OtherTests", "type": "test"},
+            {"name": "SystemFixtureTests", "type": "test"},
         ]}))
         self.write("Sources/Math/Answer.swift", "// four\n")
         self.write("Tests/MathTests/Four.swift", "@Test func four() {}\n")
         self.write("Tests/OtherTests/Other.swift", "@Test func unrelated() {}\n")
         self.write("scripts/test.sh", SELECTOR_SUITE + '\n"""\nRUNTIME_EXECUTABLES=(\n)\n"""\n', executable=True)
-        self.write("scripts/test-classes.txt", "MathTests unit\nOtherTests integration\n")
+        self.write("scripts/test-classes.txt", "MathTests unit\nOtherTests integration\nSystemFixtureTests system\n")
         self.base = self.commit("Add the package graph fixture")
         self.git("push", "-q", "origin", "develop")
 
@@ -304,6 +328,105 @@ done
         self.assertEqual(row["misses"][0]["test"], "OtherTests.Contract/unrelated()")
         self.assertEqual(len([step for step in row["job_steps"] if step[0] == "integration"]), 2)
         self.assertIn("MISS", (self.state / "events.log").read_text())
+
+    def test_all_outside_failures_retry_each_red_suite_once_and_record_every_test(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// outside several\n")
+        self.queue()
+        landing = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("merge-base", head, landing), head, self.gate_logs())
+        report = [json.loads(line) for line in (self.state / "findings.jsonl").read_text().splitlines()]
+        self.assertEqual(len(report), 4)
+        self.assertEqual({row["suite"] for row in report}, {"integration", "system"})
+        self.assertEqual(len({row["retry_job"] for row in report}), 2)
+        self.assertTrue(all(row["candidate"] == landing and row["failed_job"] != row["retry_job"]
+                            for row in report))
+
+    def test_outside_retry_red_stays_waiting_and_status_survives_idle(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// outside stays red\n")
+        self.queue()
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        status = (self.state / "status.txt").read_text()
+        self.assertIn("Waiting heads: 1", status)
+        self.assertIn("landed today: 0, refused: 0, blocked: 1", status)
+        self.assertIn("blocked by failures outside the head's reach: OtherTests.Contract/unrelated()", status)
+        self.assertIn("OtherTests.Contract/unrelatedAgain()", status)
+        self.assertEqual(len(list(self.state.glob("run-*/retry.log"))), 1)
+        self.assertFalse((self.state / "findings.jsonl").exists())
+
+    def test_any_inside_failure_keeps_the_single_test_retry_limit(self):
+        self.selector_setup()
+        head = self.submit("mixed", "Sources/Math/Answer.swift", "// mixed reach\n")
+        self.queue()
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused")
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+
+    def test_an_unfinished_suite_cannot_be_retried_as_an_outside_assertion(self):
+        self.selector_setup()
+        head = self.submit("watchdog", "Sources/Math/Answer.swift", "// watchdog stopped\n")
+        self.queue()
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertIn("blocked by incomplete integration evidence", (self.state / "status.txt").read_text())
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+
+    def test_sibling_test_failures_are_in_reach_of_a_test_file_edit(self):
+        self.selector_setup()
+        self.write("Sources/Math/Answer.swift", "// sibling tests\n")
+        self.base = self.commit("Set up independent sibling failures")
+        self.git("push", "-q", "origin", "develop")
+        path = "Tests/MathTests/New.swift"
+        head = self.submit("same-target", path, "@Test func edited() {}\n")
+        self.queue()
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused")
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+
+    def test_external_quiet_can_back_a_retry_without_transferring_ownership(self):
+        self.selector_setup()
+        self.submit("borrow-quiet", "Sources/Math/Answer.swift", "// outside several\n")
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir(parents=True, exist_ok=True)
+        (limiter / "quiet").write_text("the lead")
+        self.queue("--quiet-seconds", "60")
+        quiet = (limiter / "quiet-events").read_text().splitlines()
+        self.assertIn("wait", quiet)
+        self.assertNotIn("on", quiet)
+        self.assertNotIn("off", quiet)
+        self.assertEqual((limiter / "quiet").read_text(), "the lead")
+        self.assertEqual(self.shadow_rows()[0]["disposition"], "quiet-retry-green")
+
+    def test_owned_quiet_covers_the_check_and_pauses_between_checks_for_helpers(self):
+        self.submit("first", "Sources/math.txt", "quiet\n")
+        self.submit("second", "Sources/another.txt", "another\n")
+        limiter = self.repo / ".tools/testq/state"
+        (limiter / "jobs").mkdir(parents=True)
+        (limiter / "jobs/helper.json").write_text(json.dumps({"status": "waiting", "cwd": "/helpers"}))
+        self.queue("--quiet-seconds", "60", "--helper-break-seconds", "1", "--poll", "0.1", "--max-batch", "1")
+        trace = [json.loads(line) for line in (limiter / "quiet-trace").read_text().splitlines()]
+        boundaries = [(action, stamp) for action, stamp in trace if action in ("on", "off")]
+        self.assertEqual([action for action, _ in boundaries], ["on", "off", "on", "off"])
+        self.assertGreaterEqual(boundaries[2][1] - boundaries[1][1], 0.98)
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+        self.assertIn("landed today: 2, refused: 0, blocked: 0", (self.state / "status.txt").read_text())
+
+    def test_daily_status_recovers_event_counts_and_ready_latency_after_restart(self):
+        head = self.submit("ready", "Sources/math.txt", "04\n")
+        at = (datetime.now().astimezone() - timedelta(minutes=5)).strftime("%H:%M:%S")
+        self.ready.write_text(re.sub(r"^17:00", at, self.ready.read_text()))
+        self.state.mkdir()
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        (self.state / "events.log").write_text(f"{now} | refused | ready {head}: previous refusal\n")
+        (self.state / "state.json").write_text(json.dumps({"resolved": {head: "refused"}, "last": {}}))
+        self.queue("--requeue-refused", head)
+        self.queue("--requeue-refused", head)
+        status = (self.state / "status.txt").read_text()
+        self.assertRegex(status, r"landed today: 1, refused: 1, blocked: 0, median minutes from READY to landed: 5\.\d")
+        self.assertEqual((self.state / "events.log").read_text().count("| requeued |"), 1)
 
     def test_fast_green_checks_the_exact_published_tree_after_selected_tests(self):
         self.selector_setup()

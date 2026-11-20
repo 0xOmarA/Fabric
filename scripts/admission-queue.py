@@ -7,8 +7,9 @@ while it runs. SIGTERM stops admission after the current stage returns.
 
 import argparse
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import fcntl
 import hashlib
 import json
@@ -17,6 +18,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+from statistics import median
 import subprocess
 import sys
 import tempfile
@@ -47,12 +49,37 @@ class Blocked(RuntimeError):
     """The worker must stop modifying refs until the operational problem is resolved."""
 
 
+class GateWaiting(RuntimeError):
+    """The hand-in stays eligible for a later check."""
+
+    def __init__(self, detail, *, outside=False):
+        super().__init__(detail)
+        self.outside = outside
+
+
 @dataclass(frozen=True)
 class Request:
     branch: str
     head: str
     title: str
     tag: str
+    ready_at: float
+
+
+def ready_dates(rows, now):
+    """READY stores local times in append order. Walk backward across midnight."""
+    upper = now
+    for index, fields in enumerate(reversed(rows)):
+        stamp = fields[0].split(":")
+        try:
+            at = upper.replace(hour=int(stamp[0]), minute=int(stamp[1]),
+                               second=int(stamp[2]) if len(stamp) == 3 else 0, microsecond=0)
+        except ValueError:
+            continue
+        if at - upper > (timedelta(minutes=5) if index == 0 else timedelta(hours=12)):
+            at -= timedelta(days=1)
+        upper = min(upper, at)
+        yield fields, min(now, at).timestamp()
 
 
 def git(repo, *args, check=True, binary=False):
@@ -101,6 +128,10 @@ class Queue:
         self.progress = self.state / "state.json"
         self.publication = self.state / "publication.json"
         self.ledger = self.state / "shadow.jsonl"
+        self.events = self.state / "events.log"
+        self.helper_pause = self.state / "helper-pause.json"
+        self.quiet_owner = f"admission queue {self.repo}"
+        self.limiter = (PYTHON, str(self.repo / ".tools/testq/q"))
         self.history = load(self.progress, {"resolved": {}, "last": {}})
         if args.from_now and not self.progress.exists():
             snapshot = self.ready.read_bytes()
@@ -119,6 +150,40 @@ class Queue:
         self.hold_tags = set(args.hold_tag)
         self.held_logged = self.history.setdefault("held_logged", {})
         self.superseded = self.history.setdefault("superseded", {})
+        self.gate_waiting = self.history.setdefault("gate_waiting", {})
+        self.deferred = set()
+        self.ready_seen = self.history.setdefault("ready_seen", {})
+        self.daily_day = None
+        self.daily = {}
+
+    def daily_event(self, timestamp, kind, detail, metadata=None):
+        if timestamp[:10] != self.daily_day or kind not in ("landed", "refused", "gate waiting"):
+            return
+        if not isinstance(metadata, dict):
+            # Read older queue logs too. They have counts but no recorded READY latency.
+            if kind == "landed":
+                metadata = {name: None for name in detail.split()[1:]}
+            else:
+                match = re.match(r"\S+ ([0-9a-f]{7,64}):", detail)
+                metadata = {match[1] if match else detail: None}
+        self.daily[kind].update(metadata)
+
+    def load_today(self):
+        day = datetime.now().astimezone().date().isoformat()
+        if self.daily_day == day:
+            return
+        self.daily_day = day
+        self.daily = {kind: {} for kind in ("landed", "refused", "gate waiting")}
+        if self.events.exists():
+            for line in self.events.read_text().splitlines():
+                fields = line.split(" | ", 2)
+                if len(fields) == 3 and fields[0].startswith(day):
+                    detail, separator, encoded = fields[2].rpartition(" | metrics ")
+                    try:
+                        metadata = json.loads(encoded) if separator else None
+                    except ValueError:
+                        metadata = None
+                    self.daily_event(fields[0], fields[1], detail if separator else fields[2], metadata)
 
     def prepare_tools(self):
         # Patch private copies. A changed lead script must still accept the proof-only patch.
@@ -153,36 +218,54 @@ class Queue:
         atomically(signers, f"local-signer {key}\n")
         return signers
 
-    def event(self, kind, detail, heads=(), resolved=None, persist=False):
+    def event(self, kind, detail, heads=(), resolved=None, persist=False, ready_times=None):
         message = " ".join(str(detail).split())
-        timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
-        with (self.state / "events.log").open("a", encoding="utf-8") as file:
-            file.write(f"{timestamp} | {kind} | {message}\n")
+        now = datetime.now().astimezone()
+        timestamp = now.isoformat(timespec="seconds")
+        self.load_today()
+        metrics = None
+        if kind in self.daily and heads:
+            metrics = {head: max(0, int(now.timestamp() - ready_times[head]))
+                       if ready_times and head in ready_times else None for head in heads}
+        self.daily_event(timestamp, kind, message, metrics)
+        suffix = " | metrics " + json.dumps(metrics, sort_keys=True) if metrics is not None else ""
+        with self.events.open("a", encoding="utf-8") as file:
+            file.write(f"{timestamp} | {kind} | {message}{suffix}\n")
         if resolved:
             self.history["resolved"].update({head: resolved for head in heads})
             self.history["last"][kind] = message
+            for head in heads:
+                self.gate_waiting.pop(head, None)
         elif kind == "MISS":
             self.history["last"][kind] = message
             persist = True
         if resolved or persist:
             atomically(self.progress, json.dumps(self.history, sort_keys=True) + "\n")
-        self.status_message = f"{timestamp} {kind}: {message}"
-        if kind in ("preflight", "selecting", "selected check", "checking", "retrying", "publishing",
+        status_detail = f"{len(heads)} hand-in(s) waiting" if kind == "gate waiting" else message
+        self.status_message = f"{timestamp} {kind}: {status_detail}"
+        if kind in ("helper break", "preflight", "selecting", "selected check", "checking", "retrying", "publishing",
                     "auditing", "reverting"):
             self.current = (kind, message, time.monotonic())
         elif kind in ("idle", "stopped"):
             self.current = None
         self.write_status()
-        print(self.status_message, flush=True)
+        print(f"{timestamp} {kind}: {message}", flush=True)
 
     def write_status(self):
+        self.load_today()
         seen = self.history["last"]
         stage = "idle"
         if self.current:
             kind, detail, started = self.current
             stage = f"{kind} for {int(time.monotonic() - started)}s | {detail}"
         held = "".join(f"  {request.branch} | {request.head} | {request.tag}\n" for request in self.held) or "  —\n"
+        elapsed = [n for n in self.daily["landed"].values() if n is not None]
+        minutes = f"{median(elapsed) / 60:.1f}" if elapsed else "n/a"
+        stats = (f"landed today: {len(self.daily['landed'])}, refused: {len(self.daily['refused'])}, "
+                 f"blocked: {len(self.daily['gate waiting'])}, median minutes from READY to landed: {minutes}")
+        waiting = "".join(f"{detail}\n" for detail in dict.fromkeys(self.gate_waiting.values()))
         contents = (f"{self.status_message}\nCurrent stage: {stage}\nWaiting heads: {self.waiting}\n"
+                    f"{stats}\n{waiting}"
                     f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
                     f"Last reverted: {seen.get('reverted', '—')}\n"
                     f"Last selector miss: {seen.get('MISS', '—')}\n"
@@ -200,16 +283,17 @@ class Queue:
             if hashlib.sha256(snapshot[:length]).hexdigest() != digest:
                 raise Blocked("the READY file's recorded starting prefix changed")
             snapshot = snapshot[length:]
-        for raw in snapshot.split(b"\n")[:-1]:
-            line = raw.decode("utf-8", errors="replace")
-            fields = [field.strip() for field in line.split("|")]
-            if len(fields) < 6 or not re.fullmatch(r"\d\d:\d\d(?::\d\d)?", fields[0]):
-                continue
+        rows = [[part.strip() for part in raw.decode("utf-8", errors="replace").split("|")]
+                for raw in snapshot.split(b"\n")[:-1]]
+        rows = [fields for fields in rows if len(fields) >= 6 and re.fullmatch(r"\d\d:\d\d(?::\d\d)?", fields[0])]
+        dated = list(ready_dates(rows, datetime.now().astimezone()))
+        changed = False
+        for fields, ready_at in reversed(dated):
             branch, word = fields[1:3]
             title = fields[5] if len(fields) >= 7 else ""
             tag = fields[-1]
             if not HEAD.fullmatch(word) or not branch:
-                key = hashlib.sha256(line.encode()).hexdigest()
+                key = hashlib.sha256("|".join(fields).encode()).hexdigest()
                 if key not in resolved:
                     self.event("refused", f"{branch or '(unnamed)'}: malformed READY head {word!r}",
                                (key,), "refused")
@@ -224,7 +308,12 @@ class Queue:
                 if word not in resolved:
                     self.event("refused", f"{branch}: cannot resolve {word} to one commit", (word,), "refused")
                 continue
-            yield Request(branch, head, title, tag)
+            if head not in self.ready_seen:
+                self.ready_seen[head] = ready_at
+                changed = True
+            yield Request(branch, head, title, tag, self.ready_seen[head])
+        if changed:
+            atomically(self.progress, json.dumps(self.history, sort_keys=True) + "\n")
 
     def pending(self):
         by_branch, latest_head = {}, {}
@@ -252,6 +341,7 @@ class Queue:
                 older = self.superseded.setdefault(request.branch, [])
                 if request.head not in older:
                     older.append(request.head)
+                    self.gate_waiting.pop(request.head, None)
                     self.event("superseded", f"{request.branch} {request.head} by {newer.head}", persist=True)
 
         waiting, held = {}, {}
@@ -351,6 +441,66 @@ class Queue:
                     except subprocess.TimeoutExpired:
                         self.pending()
         return code, log.read_text(errors="replace")
+
+    def quiet_command(self, *args):
+        result = subprocess.run((*self.limiter, "quiet", *args), capture_output=True, text=True)
+        if result.returncode:
+            raise Blocked(result.stdout.strip() or result.stderr.strip() or "limiter quiet command failed")
+        return result.stdout.strip()
+
+    def owns_quiet(self, status):
+        return f" by {self.quiet_owner}, until " in status
+
+    def other_jobs_wait(self):
+        jobs = self.repo / ".tools/testq/state/jobs"
+        for path in jobs.glob("*.json"):
+            job = load(path, {})
+            if job.get("status") == "waiting" and job.get("cwd") != str(self.scratch):
+                return True
+        return False
+
+    def release_quiet(self):
+        helpers_waiting = self.other_jobs_wait()
+        if self.owns_quiet(self.quiet_command("show")):
+            self.quiet_command("off", "--by", self.quiet_owner)
+        pause = {"released": time.time(), "helpers_waiting": helpers_waiting or self.other_jobs_wait()}
+        atomically(self.helper_pause, json.dumps(pause) + "\n")
+
+    def wait_for_helpers(self):
+        pause = load(self.helper_pause)
+        if not pause:
+            return
+        deadline = pause["released"] + self.args.helper_break_seconds
+        if time.time() >= deadline or not (pause["helpers_waiting"] or self.other_jobs_wait()):
+            return
+        self.event("helper break", f"waiting until {datetime.fromtimestamp(deadline).astimezone():%H:%M:%S}")
+        while not STOP and time.time() < deadline:
+            self.pending()
+            time.sleep(max(0, min(self.args.poll, deadline - time.time())))
+
+    @contextmanager
+    def quiet(self, seconds):
+        if not seconds:
+            yield None
+            return
+        status = self.quiet_command("show")
+        acquired = status == "quiet: off"
+        if acquired:
+            status = self.quiet_command("on", "--by", self.quiet_owner, "--for", str(seconds))
+        try:
+            deadline = time.monotonic() + min(seconds, 900)
+            while not STOP and time.monotonic() < deadline:
+                drained = self.quiet_command("wait", "--max", "5")
+                if "no job below priority 11 runs" in drained:
+                    yield status if self.quiet_command("show") == status else None
+                    return
+                if self.quiet_command("show") != status:
+                    break
+                self.pending()
+            yield None
+        finally:
+            if acquired and self.owns_quiet(status):
+                self.release_quiet()
 
     def job_metadata(self, job):
         jobs = self.repo / ".tools/testq/state/jobs"
@@ -472,50 +622,96 @@ class Queue:
         return Counter((label, status) for label, _, status in STEP.findall(log)) == Counter(
             (label, "0") for label in STEPS)
 
-    def retry(self, check_log, candidate, folder):
+    def assertion_failures(self, report):
+        if not report or report.get("passed") is not False:
+            return []
+        tests = [test for test in report["tests"] if test["outcome"] == "failed"]
+        expected = {(test["id"], test["suite"]) for test in tests}
+        runner_exits = {f"{stream}: swift test exited 1" for _, stream in expected}
+        observed = set()
+        for line in report["failures"]:
+            if line in runner_exits:
+                continue
+            match = re.fullmatch(r"FAILED (.+) \(([^()]+)\): \d+ issue\(s\)", line)
+            if not match:
+                return []
+            observed.add(match.groups())
+        return tests if expected == observed else []
+
+    def retry(self, check_log, candidate, folder, selection):
         jobs = STEP.findall(check_log)
         if Counter(label for label, _, _ in jobs) != Counter(STEPS):
+            if not any(line.startswith(("INVENTORY FAILED", "VERDICT: build failed"))
+                       or " at the lint" in line for line in check_log.splitlines()):
+                raise GateWaiting("blocked by incomplete merge-check evidence")
             return None
-        failed = [(suite, job, status) for suite, job, status in jobs if status != "0"]
-        if len(failed) != 1:
-            return None
-        suite, first_job, status = failed[0]
-        if suite not in SUITES or status != "1":
-            return None
-        report = self.job_report(first_job)
-        if not report or report["passed"]:
-            return None
-        failed_tests = [test for test in report["tests"] if test["outcome"] == "failed"]
-        if len(failed_tests) != 1:
-            return None
-        identity, stream = (failed_tests[0][field] for field in ("id", "suite"))
-        lines = [line for line in report["failures"] if line != f"{stream}: swift test exited 1"]
-        if len(lines) != 1 or not re.fullmatch(
-                rf"FAILED {re.escape(identity)} \({re.escape(stream)}\): \d+ issue\(s\)", lines[0]):
-            return None
-        # The other rows must have valid reports as well as successful limiter exits.
-        for label, job, _ in jobs:
-            if label in SUITES and label != suite:
-                other = self.job_report(job)
-                if not other or not other["passed"] or not any(
-                        test["outcome"] == "passed" for test in other["tests"]):
+        failures = {}
+        for suite, job, status in jobs:
+            if suite not in SUITES:
+                if status != "0":
                     return None
-        self.event("retrying", f"{candidate[:12]} {suite} {identity} after job {first_job}")
-        rc, log = self.stage("retry", candidate, folder, suite)
-        if rc == 2:
-            raise Blocked(f"quiet retry could not run ({folder / 'retry.log'})")
-        match = re.search(rf"^ADMISSION JOB {suite} ({JOB_ID})$", log, re.MULTILINE)
-        if rc or not match:
+                continue
+            report = self.job_report(job)
+            if status == "0" and report and report["passed"] and any(
+                    test["outcome"] == "passed" for test in report["tests"]):
+                continue
+            tests = self.assertion_failures(report) if status == "1" else []
+            if not tests:
+                raise GateWaiting(f"blocked by incomplete {suite} evidence (job {job})")
+            failures[suite] = (job, report, tests)
+        tests = [test for _, _, group in failures.values() for test in group]
+        if not tests:
+            raise GateWaiting("blocked by a red merge verdict without a failed test")
+        # A file filter alone cannot rule out sibling tests in the same target.
+        reached = set(selection["targets"]) | selection["files"].keys()
+        outside = False
+        if selection["scope"] == "affected":
+            manifest = load(folder / "manifest.json", {})
+            known = {target["name"] for target in manifest.get("targets", []) if target["type"] == "test"}
+            failed_targets = {test["id"].partition(".")[0] for test in tests}
+            if any("." not in test["id"] for test in tests):
+                raise GateWaiting("blocked by a failed test without a module-qualified identity")
+            if not failed_targets <= known:
+                unknown = ", ".join(sorted(failed_targets - known))
+                raise GateWaiting(f"blocked by failures in unclassified test targets: {unknown}")
+            outside = not failed_targets & reached
+        if not outside and len(tests) != 1:
             return None
-        second_job = match[1]
-        second = self.job_report(second_job)
-        if not second or not second["passed"]:
-            return None
-        before = {test["id"] for test in report["tests"] if test["outcome"] != "not run"}
-        after = {test["id"] for test in second["tests"] if test["outcome"] == "passed"}
-        if not before <= after or identity not in after:
-            return None
-        return {"suite": suite, "test": identity, "failed_job": first_job, "retry_job": second_job}
+        identities = ", ".join(dict.fromkeys(test["id"] for test in tests))
+        detail = f"blocked by failures outside the head's reach: {identities}"
+        self.event("retrying", f"{candidate[:12]} {identities} after {' '.join(job for job, _, _ in failures.values())}")
+        with self.quiet(self.args.quiet_seconds or 3600) as quiet:
+            if not quiet or STOP:
+                raise GateWaiting(detail if outside else "blocked waiting for quiet to retry " + identities,
+                                  outside=outside)
+            rc, log = self.stage("retry", candidate, folder, "--quiet-held", *failures)
+            self.verify_scratch(candidate)
+            if self.quiet_command("show") != quiet or rc == 2:
+                raise GateWaiting(detail if outside else "blocked by interrupted quiet retry: " + identities,
+                                  outside=outside)
+        repeats = dict(re.findall(rf"^ADMISSION JOB (\w+) ({JOB_ID})$", log, re.MULTILINE))
+        findings = []
+        if not rc and repeats.keys() == failures.keys():
+            for suite, (first_job, report, failed) in failures.items():
+                second_job = repeats[suite]
+                second = self.job_report(second_job)
+                before = {test["id"] for test in report["tests"] if test["outcome"] != "not run"}
+                after = {test["id"] for test in second["tests"] if test["outcome"] == "passed"} if second else set()
+                if not second or not second["passed"] or not before <= after:
+                    break
+                findings.extend({"suite": suite, "test": test["id"], "failed_job": first_job,
+                                 "retry_job": second_job} for test in failed)
+            else:
+                return findings
+        if outside:
+            new_failures = set()
+            for job in repeats.values():
+                new_failures.update(selector.observed_failures(self.job_report(job), self.job_log(job)))
+            new_failures.difference_update(test["id"] for test in tests)
+            if new_failures:
+                detail += " | retry also reported " + ", ".join(sorted(new_failures))
+            raise GateWaiting(detail, outside=True)
+        return None
 
     def remote(self):
         result = git(self.repo, "ls-remote", "--exit-code", "origin", DEVELOP)
@@ -553,14 +749,18 @@ class Queue:
             git(self.repo, "push", "origin", f"{candidate}:{DEVELOP}")
         if not reached and (self.remote() != candidate or self.local() != candidate):
             raise Blocked("published develop could not be verified")
-        if record["finding"]:
-            finding = json.dumps({"candidate": candidate, **record["finding"]}, sort_keys=True)
+        findings = record.get("findings") or ([record["finding"]] if record.get("finding") else [])
+        if findings:
             file = self.state / "findings.jsonl"
             current = file.read_text() if file.exists() else ""
-            if finding not in current.splitlines():
-                atomically(file, current + finding + "\n")
+            added = [json.dumps({"candidate": candidate, **finding}, sort_keys=True) for finding in findings]
+            known = set(current.splitlines())
+            fresh = [line for line in dict.fromkeys(added) if line not in known]
+            if fresh:
+                atomically(file, current + "\n".join(fresh) + "\n")
         if any(self.history["resolved"].get(head) != "landed" for head in heads):
-            self.event("landed", f"{candidate} {' '.join(record['branches'])}", heads, "landed")
+            self.event("landed", f"{candidate} {' '.join(record['branches'])}", heads, "landed",
+                       ready_times=record.get("ready_times"))
         return True
 
     def audited_publication(self, record):
@@ -632,12 +832,18 @@ class Queue:
             raise Blocked("scratch HEAD changed during candidate check")
 
     def attempt(self, requests):
+        self.wait_for_helpers()
+        if STOP:
+            return
         self.active = {request.head for request in requests}
         try:
-            self.check_candidate(requests)
+            with self.quiet(self.args.quiet_seconds):
+                split = self.check_candidate(requests)
         finally:
             self.active.clear()
             self.current = None
+        for request in split or ():
+            self.attempt([request])
 
     def check_candidate(self, requests):
         if STOP:
@@ -691,7 +897,7 @@ class Queue:
                     reason += " | " + findings[-1]
                 raise Refused(f"preflight: {reason}")
             record = {"base": base, "candidate": candidate, "heads": [r.head for r in requests],
-                      "branches": branches, "finding": None}
+                      "branches": branches, "ready_times": {r.head: r.ready_at for r in requests}}
             if self.args.fast_selector and selection["scope"] == "affected":
                 self.event("selected check", f"{candidate[:12]} {' '.join(branches)} ({folder})")
                 code, log = self.stage("selected", candidate, folder)
@@ -710,40 +916,53 @@ class Queue:
             self.verify_scratch(candidate)
             eligible = not STOP and self.eligible(heads, base)
             proved = code == 0 and self.full_check_proven(check)
-            finding = None
+            findings, waiting = None, False
             try:
                 if code and eligible:
-                    finding = self.retry(check, candidate, folder)
+                    findings = self.retry(check, candidate, folder, selection)
+            except GateWaiting:
+                waiting = True
+                raise
             finally:
                 self.record_shadow(folder, check=check, check_status=code, disposition=(
-                    "full-green" if proved else "quiet-retry-green" if finding else "full-red"))
+                    "full-green" if proved else "quiet-retry-green" if findings else
+                    "gate-waiting" if waiting else "full-red"))
             if code == 0 and not proved:
                 raise Blocked(f"full merge check returned green with missing step evidence ({folder})")
             if not eligible or STOP or not self.eligible(heads, base):
                 return
-            if code and finding is None:
+            if code and not findings:
                 summary = next((line for line in check.splitlines()
                                 if line.startswith(("INVENTORY FAILED", "test-report:"))),
                                "full merge check was red or incomplete")
                 raise Refused(summary)
             self.verify_scratch(candidate)
-            record["finding"] = finding
+            record["findings"] = findings
             atomically(self.publication, json.dumps(record) + "\n")
             self.audited_publication(record)
-        except Refused as error:
+        except (Refused, GateWaiting) as error:
+            if isinstance(error, GateWaiting) and (error.outside or len(requests) == 1):
+                if not self.eligible(heads, base):
+                    return
+                detail = f"{error} | {' '.join(branches)} ({folder})"
+                self.gate_waiting.update({head: detail for head in heads})
+                self.deferred.update((head, base) for head in heads)
+                self.event("gate waiting", detail, heads, persist=True)
+                return
             if len(requests) == 1:
                 (request,) = requests
                 self.event("refused", f"{request.branch} {request.head}: {error} ({folder})",
                            (request.head,), "refused")
             else:
                 self.event("splitting", f"{' '.join(branches)}: {error} ({folder})")
-                for request in requests:
-                    self.attempt([request])
+                return requests
 
     def group(self, requests):
         base = self.local()
         selected, paths = [], set()
         for request in requests:
+            if (request.head, base) in self.deferred:
+                continue
             if self.ancestor(request.head, base):
                 self.event("already landed", f"{request.branch} {request.head} in {base}",
                            (request.head,), "landed")
@@ -781,6 +1000,14 @@ class Queue:
             if job and job.get("cwd") == str(self.scratch) and job.get("status") in (
                     "waiting", "running", "cancelling"):
                 raise Blocked(f"limiter job {path.stem} already owns the scratch checkout")
+        if self.owns_quiet(self.quiet_command("show")):
+            self.release_quiet()
+        requeued = self.history.setdefault("requeued_refusals", [])
+        for head in self.args.requeue_refused:
+            if self.history["resolved"].get(head) == "refused" and head not in requeued:
+                del self.history["resolved"][head]
+                requeued.append(head)
+                self.event("requeued", f"{head} returned to READY by the lead", persist=True)
         record = load(self.publication)
         if record:
             self.audited_publication(record)
@@ -809,6 +1036,12 @@ def main():
                         help="hold this READY tag until the head is submitted with an unheld tag")
     parser.add_argument("--fast-selector", action="store_true",
                         help="for a single affected-test hand-in, publish before the full audit and revert on red")
+    parser.add_argument("--quiet-seconds", type=int, default=0,
+                        help="limiter quiet lease per check, in seconds (0 uses quiet only for retries)")
+    parser.add_argument("--helper-break-seconds", type=float, default=300,
+                        help="minimum break between owned quiet checks when other jobs are waiting")
+    parser.add_argument("--requeue-refused", action="append", default=[], metavar="FULL_HEAD",
+                        help="return a previously refused head to READY once, preserving the historical refusal")
     parser.add_argument("--poll", type=float, default=2)
     parser.add_argument("--from-now", action="store_true",
                         help="on first start, watch only lines appended after the current READY history")
@@ -820,6 +1053,10 @@ def main():
     args.state = (args.state or args.repo / ".build/admission-queue").resolve()
     if args.max_batch < 1 or args.poll <= 0:
         parser.error("batch size and poll interval must be positive")
+    if args.quiet_seconds < 0 or not (0 < args.helper_break_seconds < float("inf")):
+        parser.error("quiet duration must be nonnegative and helper break must be positive and finite")
+    if any(not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", head) for head in args.requeue_refused):
+        parser.error("--requeue-refused requires a full commit hash")
     if args.scratch == args.repo:
         parser.error("scratch must be a different checkout")
     args.state.mkdir(parents=True, exist_ok=True)
@@ -835,7 +1072,8 @@ def main():
         try:
             queue = Queue(args, lock.fileno())
             queue.serve()
-            queue.event("stopped", "queue stopped" if STOP else "no pending hand-ins")
+            queue.event("stopped", "queue stopped" if STOP else "pending hand-ins are waiting" if queue.waiting
+                        else "no pending hand-ins")
         except (Blocked, OSError, ValueError) as error:
             if queue:
                 queue.event("blocked", error)
