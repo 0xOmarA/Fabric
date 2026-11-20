@@ -174,7 +174,7 @@ package final class SearchResultsPageController: NSViewController {
         noteGlyph.contentTintColor = FabricColor.color(.metaText)
         note.followed = { [weak self] link in self?.followNote(link) }
         correction.setVoiceOverElement(true)
-        correction.setVoiceOverRole(.staticText)
+        correction.setAccessibilityRole(.staticText)
         correctionAction.target = self
         correctionAction.action = #selector(correctionPressed(_:))
         emptyTitle.textColor = FabricColor.color(.nameText)
@@ -462,7 +462,7 @@ package final class SearchResultsPageController: NSViewController {
                 text.addAttribute(.font, value: FabricFont.font(size: 13.5, weight: .bold, design: .standard), range: range)
             }
             correction.show(text, links: [])
-            correction.setVoiceOverLabel(words)
+            correction.setAccessibilityLabel(words)
             correctionAction.title = L10n.searchPageSearchInstead(typed: UserText(typed))
         case .didYouMean(let word, _):
             correction.isHidden = true
