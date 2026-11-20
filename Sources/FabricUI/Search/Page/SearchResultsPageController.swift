@@ -106,7 +106,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The unresolved filter shown, whose candidates the links name.
     private var unresolvedShown: SearchUnresolvedFilter?
     /// Clear Filters under an empty result, or Try Again under the error.
-    package let emptyButton = SearchOutlinedButton(title: "", symbol: nil, radius: 6, target: nil, action: nil)
+    package let emptyButton = SearchOutlinedButton()
     /// The chosen card's event.
     package private(set) var chosen: EventId?
     /// The From or In popover, while open.

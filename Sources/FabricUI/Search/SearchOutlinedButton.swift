@@ -1,11 +1,8 @@
 package import AppKit
 
-/// An outlined button: a 1 pt `controlEdge` capsule of radius `radius` around its title; `rowHover` while the pointer is
-/// over it where a click reaches it and that fill once more while it is pressed (C67's outlined button), the pointing
-/// hand there, and the keyboard's 2 pt `focusRing` edge while the arrows have its row selected.
+/// A transparent outlined action for the results page's empty and retry states (DESIGN.md §3.6.8.6).
+/// Hover and press use the shared outlined control's states, and the keyboard uses its AppKit focus ring.
 package final class SearchOutlinedButton: NSButton, PointerHoverable {
-    /// The corner radius.
-    private let radius: CGFloat
     /// The hover: only where the pointer is over the button and a click there would reach it.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
     /// The pointing hand where a click on the button acts.
@@ -16,10 +13,6 @@ package final class SearchOutlinedButton: NSButton, PointerHoverable {
     }
     /// Whether the mouse is down on it: the cell's tracking highlights it.
     package private(set) var isPressed = false {
-        didSet { refresh() }
-    }
-    /// Whether the arrows have its row selected.
-    package var keyboardChosen = false {
         didSet { refresh() }
     }
 
@@ -39,23 +32,15 @@ package final class SearchOutlinedButton: NSButton, PointerHoverable {
         isPressed ? .pressed : isHovered ? .hovered : .rest
     }
 
-    /// An outlined button titled `title` with `symbol` before it.
-    init(title: String, symbol: SymbolName?, radius: CGFloat, target: AnyObject?, action: Selector?) {
-        self.radius = radius
+    /// An outlined button whose title and action follow the page state.
+    init() {
         super.init(frame: .zero)
         isBordered = false
         wantsLayer = true
-        layer?.cornerRadius = radius
-        layer?.borderWidth = 1
-        self.title = title
-        if let symbol {
-            image = FabricSymbol.image(SymbolUse(symbol, 12.5, .semibold))
-            imagePosition = .imageLeading
-            imageHugsTitle = true
-        }
-        font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-        self.target = target
-        self.action = action
+        layer?.cornerRadius = ContentButtonStyle.outlined.radius
+        layer?.borderWidth = SearchPageControlMetrics.outline
+        title = ""
+        font = ContentButtonStyle.outlined.font
         pointerHover.install(on: self)
         pointerHand.install(on: self)
         refresh()
@@ -89,13 +74,12 @@ package final class SearchOutlinedButton: NSButton, PointerHoverable {
         // outlined button's fills.
         let fill = lookState == .rest ? nil : ContentButtonLook.fill(of: .outlined, in: lookState, appearance: appearance)
         layer?.backgroundColor = (fill ?? .clear).cgColor
-        layer?.borderWidth = keyboardChosen ? 2 : 1
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = keyboardChosen ? FabricColor.color(.focusRing).cgColor : FabricColor.color(.controlEdge).cgColor
+            layer?.borderColor = FabricColor.color(.controlEdge).cgColor
             let ink = FabricColor.color(isEnabled ? .bodyText : .metaText)
             contentTintColor = ink
             attributedTitle = NSAttributedString(
-                string: title, attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: ink])
+                string: title, attributes: [.font: ContentButtonStyle.outlined.font, .foregroundColor: ink])
         }
     }
 }
