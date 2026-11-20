@@ -1041,13 +1041,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let item = displayed[index]
         let measurement = rowMeasurements[item.id]
-        let width = measurement.flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? proposed
+        let width = measuredWidth(of: item.id, fallback: proposed)
         return TimelineRowConfiguration(
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
             previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
             tile: mediaTile(of: item), measurement: measurement)
+    }
+
+    /// The column whose height and child frames were installed for `row`.
+    func measuredWidth(of row: TimelineRowID, fallback: LayoutWidth) -> LayoutWidth {
+        rowMeasurements[row].flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? fallback
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
