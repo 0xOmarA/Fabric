@@ -83,25 +83,30 @@ package struct RelevanceRanking: Sendable {
     let rankedAt: Int64
     /// The most quality, closeness, use, person and marks together can add.
     let ceiling: Int
+    /// Whether the query's matches include literal parts that compete with inflections.
+    let matchesCompoundParts: Bool
 
     /// The ranking of `plan`'s matches for this person at `rankedAt`.
-    init(plan: MatchPlan, use: UseFacts, rankedAt: Int64) {
+    init(plan: MatchPlan, use: UseFacts, rankedAt: Int64, matchesCompoundParts: Bool = false) {
         self.plan = plan
         self.use = use
         self.rankedAt = rankedAt
+        self.matchesCompoundParts = matchesCompoundParts
         ceiling = plan.qualityCeiling + (plan.textRequirements > 1 ? Self.adjacent : 0)
             + (use.usedConversations.isEmpty ? 0 : Self.usedConversation) + (use.people.isEmpty ? 0 : Self.knownPerson)
             + Self.marked + Self.own
     }
 
-    /// The grades of a whole literal word. The other grades follow R4's score order, where a literal
-    /// compound part earns more than an inflection.
+    /// The grades of a whole literal word.
     static let wholeGrades: Set<Int> = [MatchGrade.folded.rawValue, MatchGrade.accented.rawValue]
 
     /// Whether every text requirement of `row` matched a whole word. Such a match ranks before one that holds a term
-    /// only as part of a longer word, whatever their ages; age weighs inside each group (the lead, 2026-11-19).
+    /// only as part of a longer word, whatever their ages. When a compound part can compete with a form, both
+    /// follow R4's score order below the whole literals. Otherwise, a form and a whole word compete by score (R10).
     func isWhole(_ row: MatchedRow) -> Bool {
-        requirementGrades(row.instances).allSatisfy { $0 == 0 || Self.wholeGrades.contains($0) }
+        requirementGrades(row.instances).allSatisfy {
+            $0 == 0 || Self.wholeGrades.contains($0) || (!matchesCompoundParts && $0 == MatchGrade.form.rawValue)
+        }
     }
 
     /// R10's score of `row`.

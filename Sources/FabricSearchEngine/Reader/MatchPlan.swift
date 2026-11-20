@@ -151,6 +151,32 @@ package struct MatchPlan: Sendable, Hashable {
         textRequirements = textRequirement
         qualityCeiling = textRequirement == 0 ? 0 : (ceilings.min() ?? bestGrade)
     }
+
+    /// The same query, restricted to rows holding a literal compound part. The added phrases follow the existing
+    /// ones so the reader can still interpret the original FTS positions and verify any identifier groups.
+    var compoundPartProbe: Self? {
+        var tokens: Set<String> = []
+        for phrase in phrases where phrase.role != .excluded {
+            // An explicit beginning retains its ranking among words, forms and prefixes.
+            if phrase.grade == .beginning { return nil }
+            if phrase.effect == .marksPart, let token = phrase.tokens.first {
+                tokens.insert("t : " + SearchTextColumns.quoted(token))
+            }
+        }
+        guard !tokens.isEmpty else { return nil }
+        return Self(self, restrictedBy: tokens.sorted().joined(separator: " OR "))
+    }
+
+    /// Adds a restriction after the query's phrases without changing their positions or grades.
+    private init(_ plan: Self, restrictedBy restriction: String) {
+        expression = "(" + plan.expression + ") AND (" + restriction + ")"
+        phrases = plan.phrases
+        textRequirements = plan.textRequirements
+        qualityCeiling = plan.qualityCeiling
+        identifierGroups = plan.identifierGroups
+        mentionsMe = plan.mentionsMe
+        onlyExclusions = plan.onlyExclusions
+    }
 }
 
 extension MatchPlan {
