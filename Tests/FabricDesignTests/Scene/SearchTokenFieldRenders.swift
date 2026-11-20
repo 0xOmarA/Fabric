@@ -50,6 +50,7 @@ struct SearchTokenFieldRenders {
         ]
         let states: [(name: String, text: String, focused: Bool, width: CGFloat)] = [
             ("token-field-idle", "", false, Self.standardWidth),
+            ("token-field-locked", "", false, Self.standardWidth),
             ("plain-token-field-idle", "budget review", false, Self.standardWidth),
             ("plain-token-field-focused", "budget review", true, Self.standardWidth),
             ("token-field-one-token", "budget from:@ava", false, Self.standardWidth),
@@ -58,12 +59,14 @@ struct SearchTokenFieldRenders {
             ("token-field-not-found", "budget from:@nobody", false, Self.standardWidth),
             ("token-field-narrow-three-tokens", three, true, Self.narrowWidth),
         ]
-        var outputs: [(String, RenderOutput, [CGRect])] = []
+        var outputs: [(name: String, render: RenderOutput, tokens: [CGRect], acceptsEditing: Bool)] = []
 
         // Act
         for state in states {
             for (appearance, contrast, nativeAppearance) in appearances {
-                let field = BandSearchField()
+                let toolbar = MainToolbar()
+                toolbar.isLocked = state.name == "token-field-locked"
+                let field = toolbar.searchField
                 field.placeholderString = "Search all of example.org"
                 field.tokenizer = Self.standIn
                 field.stringValue = state.text
@@ -74,7 +77,7 @@ struct SearchTokenFieldRenders {
                 }
                 let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
                 let key = try RenderKey(surface: "c63", state: state.name, appearance: appearance, contrast: contrast, size: size)
-                outputs.append((state.name, try WindowRenderer.render(window, RenderRequest(key: key), into: folder), field.tokenShapes))
+                outputs.append((state.name, try WindowRenderer.render(window, RenderRequest(key: key), into: folder), field.tokenShapes, field.isEnabled))
                 window.close()
             }
         }
@@ -82,10 +85,12 @@ struct SearchTokenFieldRenders {
         // Assert
         #expect(outputs.count == states.count * appearances.count)
         let expectedShapes: [String: Int] = [
-            "token-field-idle": 0, "plain-token-field-idle": 0, "plain-token-field-focused": 0, "token-field-one-token": 1, "token-field-three-tokens": 3, "token-field-focused-three-tokens": 3,
+            "token-field-idle": 0, "token-field-locked": 0, "plain-token-field-idle": 0, "plain-token-field-focused": 0,
+            "token-field-one-token": 1, "token-field-three-tokens": 3, "token-field-focused-three-tokens": 3,
             "token-field-not-found": 0, "token-field-narrow-three-tokens": 3,
         ]
         #expect(outputs.allSatisfy { expectedShapes[$0.0] == $0.2.count })
+        #expect(outputs.allSatisfy { $0.acceptsEditing == ($0.name != "token-field-locked") })
         let plain = outputs.filter { $0.0.hasPrefix("plain-") }
         #expect(plain.count == 2 * appearances.count)
         #expect(plain.allSatisfy { RenderedText.contains("budget review", in: $0.1.sidecar) })
