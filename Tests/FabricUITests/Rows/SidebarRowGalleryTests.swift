@@ -111,7 +111,7 @@ struct SidebarRowGalleryTests {
         let state = specimen.state
         let item = try SidebarSamples.person("Tern", preview: variant.preview)
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: variant.height))
-        let port = SurfaceHost(colour: FabricColor.resolved(.tabField, in: appearance), size: row.bounds.size)
+        let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
         port.addSubview(row)
         row.contrast = ContrastSetting(appearance)
@@ -160,7 +160,10 @@ struct SidebarRowGalleryTests {
         port.addSubview(row)
         row.contrast = ContrastSetting(appearance)
         var opened = false
-        let makePicture: (CGFloat) -> AvatarView = { AvatarView(side: $0, surface: .card) }
+        let makePicture: (CGFloat) -> (AvatarView, (PersonPictureState) -> Void) = { side in
+            let portrait = AvatarView(side: side, surface: .card)
+            return (portrait, { state in portrait.show(state.pixels.map(AvatarContent.photo) ?? .personNotKnown) })
+        }
         row.configure(previous, makePicture: makePicture) { false }
 
         // Act

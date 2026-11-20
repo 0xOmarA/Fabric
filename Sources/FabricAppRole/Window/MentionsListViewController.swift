@@ -377,8 +377,17 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
     }
 
     /// Creates the picture at the shared row's requested size with the account's existing renderer.
-    private static func makePicture(side: CGFloat) -> AvatarView {
-        AvatarView(side: side, surface: .card)
+    private static func makePicture(side: CGFloat) -> (view: AvatarView, display: (PersonPictureState) -> Void) {
+        let portrait = AvatarView(side: side, surface: .card)
+        return (portrait, { [weak portrait] state in
+            if let image = state.pixels {
+                portrait?.show(.photo(image))
+            } else if let user = state.user {
+                portrait?.show(.defaultAvatar(userID: user))
+            } else {
+                portrait?.show(.personNotKnown)
+            }
+        })
     }
 
     /// AppKit supplies the cell for the sidebar row. The footer has its own controls and starts the next read.

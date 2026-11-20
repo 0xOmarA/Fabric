@@ -363,23 +363,19 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     }
 
     /// Shows one event on the kit's neutral card, keeping native table and accessibility routing.
-    package func configure(_ mention: ActivityMentionCard.Content, makePicture: (CGFloat) -> AvatarView, open: @escaping () -> Bool) {
+    package func configure(
+        _ mention: ActivityMentionCard.Content,
+        makePicture: (CGFloat) -> (view: AvatarView, display: (PersonPictureState) -> Void),
+        open: @escaping () -> Bool
+    ) {
         releaseAvatar()
         content = .mention
         onAccessibilityFocus = { _ in }
         pressTarget.role = .button
         pressTarget.actions = { nil }
         if activityMention == nil {
-            let portrait = makePicture(ActivityCardGeometry.mentionPortraitSide)
-            let card = ActivityMentionCard(style: mentionStyle, portrait: portrait) { [weak portrait] state in
-                if let image = state.pixels {
-                    portrait?.show(.photo(image))
-                } else if let user = state.user {
-                    portrait?.show(.defaultAvatar(userID: user))
-                } else {
-                    portrait?.show(.personNotKnown)
-                }
-            }
+            let picture = makePicture(ActivityCardGeometry.mentionPortraitSide)
+            let card = ActivityMentionCard(style: mentionStyle, portrait: picture.view, displayPortrait: picture.display)
             addSubview(card)
             activityMention = card
         }
