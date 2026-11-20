@@ -46,7 +46,7 @@ struct SeamResultsPageWindowTests {
         #expect(answering == .blindIndex)
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
-        #expect(count == "30+ results")
+        #expect(count == "\u{2068}30\u{2069}+ results")
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
         #expect(sent == sent.sorted(by: >))
         #expect(sorts == [.newest])
