@@ -38,7 +38,7 @@ struct PastedLinkTests {
         #expect(none.allSatisfy { $0 == nil })
     }
 
-    /// The search field's panel (both the live one and the one beside it) lists the pasted link first, ahead of the
+    /// The search field's panel lists the pasted link first, ahead of the
     /// query row, and choosing that row opens the link. Fails if the link row is missing, is not first, or opens
     /// something else.
     @Test func thePanelOffersGoToMessageFirstForAPastedLink() throws {
@@ -49,16 +49,13 @@ struct PastedLinkTests {
         // Act
         let panel = SearchPanelRules.content(reading: reading, inputs: SearchPanelInputs(open: nil)) { _ in "" }
         let action = SearchPanelRules.action(of: try #require(panel.rows.first), reading: reading, now: Date(timeIntervalSince1970: 0), calendar: Calendar(identifier: .gregorian))
-        let today = SearchSuggestionRules.content(
-            text: Self.message, scoped: false, recents: [], photos: [], photosExpanded: false, matches: [], canMessage: { _ in true })
 
         // Assert
         #expect(panel.rows.first == .address(.openLink(link)))
         #expect(action == .openLink(link.link))
-        #expect(today == .typing([.openLink(link), .query(Self.message)]))
     }
 
-    /// A megabyte of text is no link wherever a link is read (the sheet's reading, both search panels' first row), even
+    /// A megabyte of text is no link wherever a link is read (the sheet's reading, the search panel's first row), even
     /// when it begins as a link to a message and the link parser itself would read it (an unknown query item is ignored),
     /// while a link of the longest length still reads. Fails if the length cap is missing at any of these readers, or if
     /// it refuses a link of the longest length.
@@ -72,13 +69,11 @@ struct PastedLinkTests {
         // Act
         let read = PastedLink(huge)
         let panel = SearchPanelRules.address(of: huge) { _ in true }
-        let today = SearchSuggestionRules.address(of: huge) { _ in true }
         let readLongest = PastedLink(longest)
 
         // Assert
         #expect(read == nil)
         #expect(panel == nil)
-        #expect(today == nil)
         #expect(readLongest != nil && readLongest?.link.target == PastedLink(Self.message)?.link.target)
     }
 }

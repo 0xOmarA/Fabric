@@ -65,7 +65,6 @@ struct SeamResultsPageWindowTests {
         let engines = try Self.launchEngines(override: engine == .blindIndex ? "blind-index" : nil, time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
             scene.parts.searchResultsPage = true
-            scene.parts.searchPanel = .ordered
             try await Self.seedPrivateConversations(room, other: other, in: scene, account: account.key)
         }
         await open.waitUntilOwned()
@@ -130,7 +129,6 @@ struct SeamResultsPageWindowTests {
         let oldQuery = "budget in:\(unknown.rawValue)"
         let open = try await OpenWindow.launch(rooms: 0, time: ManualTimeSource()) { scene, account in
             scene.parts.searchResultsPage = true
-            scene.parts.searchPanel = .ordered
             try await scene.join([SceneRoom(room: direct, name: "")], in: account.key)
             try await scene.name(AppScene.alice, "Alice Liddell", in: direct, of: account.key)
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(direct.rawValue)"]}"#, in: account.key)
@@ -308,7 +306,6 @@ struct SeamResultsPageWindowTests {
         let engines = try Self.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
             scene.parts.searchResultsPage = true
-            scene.parts.searchPanel = .ordered
         }
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch

@@ -14,11 +14,8 @@ nonisolated package enum SearchPanelSelection: Sendable, Hashable {
     case row(Int)
 }
 
-/// The suggestions panel of the owner's order on search ([C63], DESIGN.md 3.6.8.2), beside today's
-/// `SearchSuggestionsView` until the lead switches: the same geometry and surface (a view over the window's content, 6 pt
-/// under the field, at least 560 pt wide, up to 480 pt tall, radius 12, `floatingPillOpaque` with a `hairline` edge),
-/// drawing `SearchPanelContent`: the quick-filter chips, section headers (Recent Searches with Clear), 32 pt rows, 52 pt
-/// message rows, one-line notices and the key-hint footer.
+/// The toolbar's suggestions panel (DESIGN.md [C63], §3.6.8.2). It shows quick filters, section headers,
+/// suggestions, notices and keyboard hints around the native query field.
 ///
 /// The panel never becomes key: the field keeps focus and its `doCommand(by:)` moves the selection. The pointer selects
 /// the row under it (`HoverTracker`), which opens and sends nothing; only a click acts. No part of the panel takes the
@@ -27,19 +24,6 @@ nonisolated package enum SearchPanelSelection: Sendable, Hashable {
 package final class SearchPanelView: NSView {
     /// Where people's photos come from: the account's, the sidebar's source; set by the window.
     package weak var avatars: (any RoomAvatarImages)?
-    /// A row's height.
-    package static let rowHeight: CGFloat = 32
-    /// A message row's height: a 60 pt card and 3 pt above and below it.
-    package static let messageRowHeight: CGFloat = 66
-    /// A section header's height.
-    package static let headerHeight: CGFloat = 24
-    /// The quick-filter row's height: 28 pt chips with 8 pt above and below (Slack's, measured on `search/008`).
-    package static let chipRowHeight: CGFloat = 44
-    /// The panel's width where the window has room: Slack's, about 720 pt (`search/008`).
-    package static let preferredWidth: CGFloat = 720
-    /// The footer's height.
-    package static let footerHeight: CGFloat = 28
-
     /// What the panel shows.
     package private(set) var content = SearchPanelContent.hidden
     /// Where the keyboard is.
@@ -66,7 +50,7 @@ package final class SearchPanelView: NSView {
         }
     }
     /// The panel's hover: the row under the pointer.
-    package let hover: HoverTracker<SuggestionHoverTarget>
+    package let hover: HoverTracker<ObjectIdentifier>
     /// The pointer's shape over the panel: the pointing hand over a row or a chip.
     package let pointerCursor = PointerCursor()
 
@@ -106,7 +90,7 @@ package final class SearchPanelView: NSView {
     /// An empty panel whose hover counts on `clock`.
     package init(clock: any InstantClock = TimeSourceInstantClock(.system)) {
         hover = HoverTracker(container: .searchSuggestions, clock: clock)
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: 100))
+        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: 100))
         identifier = SearchIdentifier.suggestions
         wantsLayer = true
         layer?.masksToBounds = false
@@ -114,7 +98,7 @@ package final class SearchPanelView: NSView {
         layer?.shadowRadius = 12
         layer?.shadowOffset = CGSize(width: 0, height: -4)
         surface.wantsLayer = true
-        surface.layer?.cornerRadius = SearchSuggestionsView.radius
+        surface.layer?.cornerRadius = SearchPanelMetrics.radius
         surface.layer?.cornerCurve = .continuous
         surface.layer?.borderWidth = 1
         surface.layer?.masksToBounds = true
@@ -135,13 +119,7 @@ package final class SearchPanelView: NSView {
         setAccessibilityLabel(L10n.searchSuggestionsLabel())
         refreshColours()
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
-        hover.elementKind = { target in
-            switch target {
-            case .none: .none
-            case .row: .row
-            case .photo: .fileItem
-            }
-        }
+        hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] _, target in self?.hoverChanged(to: target) }
         scroller.contentView.postsBoundsChangedNotifications = true
         scrollObservation = NotificationObservation(
@@ -181,7 +159,7 @@ package final class SearchPanelView: NSView {
 
     /// The panel's height at `width`: the field's row, its parts up to 480 pt, and the footer.
     package func contentHeight(width: CGFloat) -> CGFloat {
-        partsTop + min(partsHeight(width: width), SearchSuggestionsView.maximumHeight) + (content.footer ? Self.footerHeight : 0)
+        partsTop + min(partsHeight(width: width), SearchPanelMetrics.maximumHeight) + (content.footer ? SearchPanelMetrics.footerHeight : 0)
     }
 
     /// The panel's height at its own width.
@@ -192,7 +170,7 @@ package final class SearchPanelView: NSView {
     /// The narrowest the panel may be for what it shows: the quick-filter row in one line (Slack's panel is about 720 pt
     /// wide, `search/008`; 3.6.8.2's 560 pt minimum leaves its six chips clipped).
     package var neededWidth: CGFloat {
-        max(Self.preferredWidth, chipRow?.neededWidth ?? 0)
+        max(SearchPanelMetrics.preferredWidth, chipRow?.neededWidth ?? 0)
     }
 
     /// Shows `content` with `selection`. A row, header, notice or chip row that stays (by its key: the conversation, the
@@ -298,7 +276,7 @@ package final class SearchPanelView: NSView {
     }
 
     /// The row or chip at `point` (window coordinates).
-    private func hoverTarget(at point: CGPoint) -> SuggestionHoverTarget? {
+    private func hoverTarget(at point: CGPoint) -> ObjectIdentifier? {
         switch rowsView.windowHit(at: point) {
         case .view(let hit):
             guard hit.isDescendant(of: rowsView) else {
@@ -310,23 +288,23 @@ package final class SearchPanelView: NSView {
             break
         }
         if let row = rowViews.first(where: { $0.bounds.contains($0.convert(point, from: nil)) }) {
-            return .row(ObjectIdentifier(row))
+            return ObjectIdentifier(row)
         }
         if let chipRow, let chip = chipRow.chipViews.first(where: { $0.bounds.contains($0.convert(point, from: nil)) }) {
-            return .row(ObjectIdentifier(chip))
+            return ObjectIdentifier(chip)
         }
         return nil
     }
 
     /// The hover moved to `target`: the hand over a row or a chip, and a row the pointer came over becomes the selected
     /// row (unless rows were just rebuilt under a resting pointer). Nothing opens.
-    private func hoverChanged(to target: SuggestionHoverTarget?) {
+    private func hoverChanged(to target: ObjectIdentifier?) {
         if target == nil {
             pointerCursor.leave()
         } else {
             pointerCursor.follow(.pointingHand)
         }
-        guard !rebuilding, case .row(let id) = target else {
+        guard !rebuilding, let id = target else {
             return
         }
         if let index = rowViews.firstIndex(where: { ObjectIdentifier($0) == id }) {
@@ -340,11 +318,11 @@ package final class SearchPanelView: NSView {
     override package func layout() {
         super.layout()
         surface.frame = bounds
-        let footerHeight = content.footer ? Self.footerHeight : 0
+        let footerHeight = content.footer ? SearchPanelMetrics.footerHeight : 0
         fieldRule.frame = CGRect(x: 0, y: fieldRowHeight, width: bounds.width, height: 1)
         scroller.frame = CGRect(x: 0, y: partsTop, width: bounds.width, height: max(bounds.height - footerHeight - partsTop, 0))
         footer.frame = CGRect(x: 0, y: bounds.height - footerHeight, width: bounds.width, height: footerHeight)
-        layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: SearchSuggestionsView.radius, yRadius: SearchSuggestionsView.radius).cgPath
+        layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: SearchPanelMetrics.radius, yRadius: SearchPanelMetrics.radius).cgPath
         let width = scroller.contentSize.width
         rowsView.frame = CGRect(x: 0, y: 0, width: width, height: max(partsHeight(width: width), scroller.contentSize.height))
         var y = partsInset
@@ -414,7 +392,7 @@ package final class SearchPanelChipRow: NSView {
     /// A row of `chips`.
     init(chips: [SearchQuickFilter]) {
         chipViews = chips.map(SearchPanelChipView.init)
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: SearchPanelView.chipRowHeight))
+        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.chipRowHeight))
         for chip in chipViews {
             chip.pressed = { [weak self] in self?.clicked(chip.chip) }
             addSubview(chip)
@@ -586,7 +564,7 @@ package final class SearchPanelHeaderView: NSView {
     init(_ header: SearchPanelHeader) {
         self.header = header
         clearLink = header == .recentSearches ? SearchPanelLinkView(title: L10n.searchClearRecentSearches()) : nil
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: SearchPanelView.headerHeight))
+        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.headerHeight))
         title.stringValue = SearchPanelWords.header(header)
         addSubview(title)
         if let clearLink {
@@ -716,7 +694,7 @@ package final class SearchPanelNoticeView: NSView {
     /// The view of `notice`.
     init(_ notice: SearchPanelNotice) {
         self.notice = notice
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: SearchPanelView.rowHeight))
+        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.rowHeight))
         glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkCircle, 13))
         words.stringValue = SearchPanelWords.notice(notice)
         addSubview(glyph)
@@ -769,7 +747,7 @@ package final class SearchPanelFooterView: NSView {
 
     /// A footer.
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: SearchPanelView.footerHeight))
+        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.footerHeight))
         wantsLayer = true
         rule.wantsLayer = true
         addSubview(rule)
@@ -922,7 +900,7 @@ package final class SearchPanelRowView: NSView {
         self.queryConversation = queryConversation
         let isMessage = if case .message = row { true } else { false }
         avatar = AvatarView(side: isMessage ? 32 : 20, surface: .card)
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: isMessage ? SearchPanelView.messageRowHeight : SearchPanelView.rowHeight))
+        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: isMessage ? SearchPanelMetrics.messageRowHeight : SearchPanelMetrics.rowHeight))
         wantsLayer = true
         tile.wantsLayer = true
         tile.layer?.cornerRadius = 5

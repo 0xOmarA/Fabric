@@ -31,7 +31,7 @@ extension CapabilityApp {
             field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         }
         try await settle("the query row under the field") {
-            if case .typing(let rows) = field.content, case .query(text)? = rows.first { true } else { false }
+            field.driver.panel.content.rows.contains(.query(text))
         }
         await act {
             _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))

@@ -21,6 +21,7 @@ struct SearchSuggestionLetterTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, crowdedIn: [1])
         let field = open.window.searchField
+        let secondRoom = try #require(open.rooms.dropFirst().first)
         await open.scene.settle { open.session.listModel.content.items.count >= 3 }
 
         // Act
@@ -28,26 +29,23 @@ struct SearchSuggestionLetterTests {
         for letter in ["r", "1", "a", "c", "f"] {
             SearchWindowTests.type(letter, into: field)
             await field.settled()
-            offered[letter] = Self.conversations(in: field.content)
+            offered[letter] = Self.conversations(in: field.driver.panel.content)
         }
         await open.close()
 
         // Assert
         #expect(offered["r"] == Set(open.rooms))
-        #expect(offered["1"] == [open.rooms[1]])
+        #expect(offered["1"] == [secondRoom])
         #expect(offered["a"] == [])
         #expect(offered["c"] == [])
         #expect(offered["f"] == [])
     }
 
     /// The conversations the typed panel lists.
-    static func conversations(in content: SearchSuggestionsContent) -> Set<RoomId> {
-        guard case .typing(let rows) = content else {
-            return []
-        }
+    static func conversations(in content: SearchPanelContent) -> Set<RoomId> {
         var rooms = Set<RoomId>()
-        for row in rows {
-            if case .conversation(let conversation) = row {
+        for row in content.rows {
+            if case .conversation(let conversation, _) = row {
                 rooms.insert(conversation.room)
             }
         }

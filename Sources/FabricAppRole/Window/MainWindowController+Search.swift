@@ -214,7 +214,6 @@ extension MainWindowController {
             self?.searchField.choose(choice, name: name)
         }
         let field = searchField
-        field.describer = describer
         field.avatars = session.avatars
         field.canMessage = { [weak session] _ in
             session?.capabilities.offers(.startDirectChat) ?? false
@@ -225,21 +224,6 @@ extension MainWindowController {
         }
         field.focusEntered = { [weak self] previous in
             self?.noteSearchFocus(from: previous)
-        }
-        field.recents = { [weak self] in
-            self?.recentRooms(of: key) ?? []
-        }
-        field.recentPhotos = SearchRecentPhotos(
-            reader: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
-        field.files = surface.media.repository
-        field.downloadLimit = downloadLimit.bytes
-        field.onOpenPhotos = { [weak self] photos, index in
-            let openable = photos.filter { $0.media != nil }
-            guard let start = openable.firstIndex(where: { $0.event == photos[index].event }) else {
-                return
-            }
-            self?.searchField.clear()
-            self?.openQuickLook(openable.compactMap(\.media), at: start, account: key)
         }
         field.onSubmit = { [weak self] text, scope in
             self?.openSearch(text, scope: scope)
@@ -397,7 +381,7 @@ extension MainWindowController {
     /// Takes the search of the account shown down (another account is shown, or none: the account left, a status or the
     /// sign-in shows in its place): its results card closes without showing anything again, its parked results and its
     /// close circle go, and the toolbar's field forgets the query, scope, placeholder and everything it read of the
-    /// account (its describer, recents, recent photos and thumbnails, and any read still on its way). Nothing of the
+    /// account (suggestions, recents and any read still on its way). Nothing of the
     /// account's search stays on screen or answers the field.
     func dropSearch() {
         if search != nil {
@@ -961,10 +945,10 @@ extension MainWindowController {
 
     /// Find in Conversation: the field scoped to the shown conversation, focused.
     package func findInConversation() {
-        guard let session, let room = session.shownRoom else {
+        guard session?.shownRoom != nil else {
             return
         }
-        searchField.scope(to: room, name: scopeName(of: room, in: session))
+        searchField.findInConversation()
     }
 
     /// The account's most recently opened conversations, newest first.

@@ -28,7 +28,6 @@ struct SearchTokenFieldTests {
         let (field, editor, window) = try Self.editing()
         defer { window.close() }
         let controller = SearchFieldController(field: field)
-        controller.panelGeneration = .ordered
         controller.avatars = source
         var feeds = SearchPanelFeeds()
         feeds.conversation = { room in [gull, tern].first { $0.room == room } }

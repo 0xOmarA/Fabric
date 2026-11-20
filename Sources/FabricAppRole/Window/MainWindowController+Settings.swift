@@ -306,10 +306,8 @@ extension MainWindowController {
         if previous.downloadLimit != next.downloadLimit {
             downloadLimit.bytes = next.downloadLimit
             parts.preferences.automaticDownloadLimit = next.downloadLimit
-            // Search's results and the field's recent photos keep their own copy of the limit, taken when search is
-            // built for an account; they take the new one now, so "Never" holds in search too (fourth audit S-C5).
+            // Results pick up the new limit immediately, including a change to Never.
             search?.results.downloadLimit = next.downloadLimit
-            searchField.downloadLimit = next.downloadLimit
         }
         if previous.linkPreviews != next.linkPreviews {
             linkPreviewSettings.settings = next.linkPreviews

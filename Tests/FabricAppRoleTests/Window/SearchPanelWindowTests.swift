@@ -12,14 +12,13 @@ import FabricUI
 import Synchronization
 import Testing
 
-/// The owner's order's suggestions panel (DESIGN.md 3.6.8.2; C63) in the production window, switched
-/// on for the test's field before the lead's switch: every state's exact rows and words, the quick filters, recent
+/// The toolbar's suggestions panel (DESIGN.md §3.6.8.2) in the composed window: rows, quick filters, recent
 /// searches, completion after each filter name, the one-line rows, the keyboard, one letter, ⌥⌘F, the pointer, the
 /// first click and VoiceOver. Each test names the mistake it fails on.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchPanelWindowTests {
-    /// A window of `rooms` rooms with `messages` messages each, room 0 shown, the field on the new panel with `recents`
+    /// A window of `rooms` rooms with `messages` messages each, room 0 shown, the field with `recents`
     /// as its recent searches and `previews` as its message previews.
     static func launch(
         rooms: Int = 2, messages: Int = 0, recents: [String] = [], previews: (any SearchMessagePreviewing)? = nil
@@ -27,7 +26,6 @@ struct SearchPanelWindowTests {
         let open = try await OpenWindow.launch(rooms: rooms, messages: messages)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let field = open.window.searchField
-        field.panelGeneration = .ordered
         field.driver.feeds.recents = InMemoryRecentSearches(recents)
         if let previews {
             field.driver.feeds.previews = previews
@@ -102,9 +100,7 @@ struct SearchPanelWindowTests {
     func theAnsweringEngineControlsTheMentionsChipAndCompletion(_ choice: SearchEngineChoice) async throws {
         // Arrange
         let engines = MessageSearchEngines(choice: choice, searchFile: RecordingFileEngine())
-        let open = try await OpenWindow.launch(rooms: 2, search: engines) { scene, _ in
-            scene.parts.searchPanel = .ordered
-        }
+        let open = try await OpenWindow.launch(rooms: 2, search: engines)
         await open.waitUntilOwned()
         let field = open.window.searchField
         let capable = choice == .searchFile
@@ -176,12 +172,14 @@ struct SearchPanelWindowTests {
         let help = open.window.toolbar.band.help
         let helpFrame = help.convert(help.bounds, to: host)
         let shown = (band.drawsAsPanelRow, panel.frame, host.bounds.width)
+        let editorKeptFocus = field.focused && open.window.window?.firstResponder === band.currentEditor()
         await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
         let closed = (band.drawsAsPanelRow, band.frame.width, panel.isHidden)
         await open.close()
 
         // Assert
         #expect(shown.0)
+        #expect(editorKeptFocus)
         #expect(shown.1.contains(fieldFrame), "panel \(shown.1), field \(fieldFrame)")
         #expect(abs(fieldFrame.minY - shown.1.minY - 6) < 0.5, "the field sits in the panel's first row: \(fieldFrame) \(shown.1)")
         #expect(shown.1.width == fieldFrame.width + 24, "\(shown.1), field \(fieldFrame)")
@@ -596,27 +594,23 @@ extension SearchPanelWindowTests {
         #expect(query == "message")
     }
 
-    /// The app's window drives the new panel; a test composition keeps today's unless the test turns the new one on, and
-    /// a window built with it on drives it. Mistake: the app left on today's panel, the window not following its parts, or
-    /// every test window moved to the new panel at once.
-    @Test func theAppsWindowDrivesTheNewPanelAndATestCompositionDoesNot() async throws {
+    /// Opening search through the window shows the suggestions that support the active account.
+    @Test func openingSearchShowsTheWindowSuggestions() async throws {
         // Arrange
-        let time = ManualTimeSource().timeSource
-        let paths = FabricPaths(root: try TestScratch.newFolder(named: "search-panel"))
+        let open = try await OpenWindow.launch(rooms: 1)
+        let field = open.window.searchField
 
         // Act
-        let app = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
-        let test = try AppScene().parts
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
-            scene.parts.searchPanel = .ordered
-        }
-        let turnedOn = open.window.searchField.panelGeneration
+        await Self.focus(open, field)
+        let visible = !field.driver.panel.isHiddenOrHasHiddenAncestor
+        let chips = field.driver.panel.chipRow?.chipViews.map(\.chip)
+        let instances = open.window.shell.field.subviews.filter { $0 is SearchPanelView }.count
         await open.close()
 
         // Assert
-        #expect(app.searchPanel == .ordered)
-        #expect(test.searchPanel == .current)
-        #expect(turnedOn == .ordered)
+        #expect(visible)
+        #expect(chips?.contains(.fromMe) == true)
+        #expect(instances == 1)
     }
 
     /// Sign Out… takes the account's recent searches of the new panel with it, at once: a person's searches never stay
@@ -624,9 +618,7 @@ extension SearchPanelWindowTests {
     /// once the sign-in shows.
     @Test func signingOutLeavesNoRecentSearchInTheWindow() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
-            scene.parts.searchPanel = .ordered
-        }
+        let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.post, "/_matrix/client/v3/logout", status: 200, body: "{}")
         let field = open.window.searchField
         let account = open.account.key
