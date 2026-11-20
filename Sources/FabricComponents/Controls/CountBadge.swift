@@ -114,6 +114,8 @@ open class CountBadgeView: NSView {
     private var glyph: CountBadgeGlyph?
     /// The font used to centre the optical count, when the mark shows one.
     private var digitFont: NSFont?
+    /// The passive security dot is installed only after a dot is requested.
+    private var dot: DotBadgeLayer?
     /// Resolves colours when the view paints or changes appearance.
     private var colours: @MainActor (NSAppearance) -> CountBadgeColours
 
@@ -261,9 +263,25 @@ open class CountBadgeView: NSView {
     /// Resolves the fill and ink for all render paths from the same palette.
     private func applyColours() {
         let colours = colours(effectiveAppearance)
-        layer?.backgroundColor = colours.fill.cgColor
+        let fill = colours.fill.cgColor
+        layer?.backgroundColor = badgeStyle == .settingsDot ? nil : fill
         digitsLabel.textColor = colours.ink
         symbol.contentTintColor = colours.ink
+        if badgeStyle == .settingsDot {
+            let mark = dot ?? installDot()
+            mark.show(.disc, in: bounds, colour: fill)
+            mark.isHidden = false
+        } else {
+            dot?.isHidden = true
+        }
+    }
+
+    /// Adds the dot renderer without mounting another view in the Settings list.
+    private func installDot() -> DotBadgeLayer {
+        let mark = DotBadgeLayer()
+        layer?.addSublayer(mark)
+        dot = mark
+        return mark
     }
 }
 

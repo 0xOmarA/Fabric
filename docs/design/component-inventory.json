@@ -61,6 +61,20 @@
     }
   },
   {
+    "name": "DotBadge",
+    "owners": [
+      "Sources/FabricComponents/Controls/DotBadge.swift",
+      "Sources/FabricComponents/Controls/CountBadge.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:DotBadgeView|UnreadDotView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*DotBadgeView|UnreadDotView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 3,
+      "Sources/FabricUI/RoomList/RoomListRowView.swift": 1
+    }
+  },
+  {
     "name": "CountBadge",
     "owners": [
       "Sources/FabricComponents/Controls/CountBadge.swift",
