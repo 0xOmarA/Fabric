@@ -1,4 +1,5 @@
 package import AppKit
+import FabricComponents
 internal import FabricCore
 package import SwiftUI
 
@@ -1175,7 +1176,7 @@ struct PrefsStatefulButton<Content: View>: View {
 extension ContentButtonState {
     /// The state a Settings button draws: pressed over hovered over rest.
     static func of(pressed: Bool, hovered: Bool) -> ContentButtonState {
-        pressed ? .pressed : hovered ? .hovered : .rest
+        ContentButtonState(interaction: InteractionState(isHovered: hovered, isPressed: pressed))
     }
 }
 

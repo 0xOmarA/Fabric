@@ -1,4 +1,5 @@
 package import AppKit
+import FabricComponents
 
 /// Slack's checkbox, as its channel details draw "Channel member suggestions" (`channel-header/043`): a 14 pt square,
 /// radius 3, filled in `checkboxOn` (Slack's own choice blue, sampled at #0275FF) with a `prefsChoiceMark` check while on (white in
@@ -108,6 +109,8 @@ package final class DetailsSelectBox: NSButton {
     package static let height: CGFloat = 36
     /// The widest the box grows.
     package static let maximumWidth: CGFloat = 224
+    /// The measured radius of the channel-details select.
+    private static let radius: CGFloat = 4
 
     /// The menu the box opens.
     package var choices: NSMenu
@@ -145,8 +148,6 @@ package final class DetailsSelectBox: NSButton {
         isBordered = false
         title = ""
         wantsLayer = true
-        layer?.cornerRadius = 4
-        layer?.cornerCurve = .continuous
         layer?.addSublayer(edge)
         chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10, .semibold))
         addSubview(words)
@@ -184,7 +185,7 @@ package final class DetailsSelectBox: NSButton {
         chevron.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        edge.place(in: bounds, radius: 4, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        edge.place(in: bounds, radius: Self.radius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         CATransaction.commit()
         fillLayer()
     }
@@ -193,7 +194,9 @@ package final class DetailsSelectBox: NSButton {
     private func fillLayer() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = ContentButtonLook.fill(of: .outlined, in: isPressed ? .pressed : .rest, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+        let state = ContentButtonState(interaction: InteractionState(isEnabled: isEnabled, isPressed: isPressed))
+        let fill = ContentButtonLook.fill(of: .outlined, in: state, appearance: DesignAppearance(effectiveAppearance))
+        InteractionTreatmentLayer.placeFace(on: layer, geometry: InteractionGeometry(radius: Self.radius, continuous: true), fill: fill)
         CATransaction.commit()
     }
 
@@ -206,7 +209,7 @@ package final class DetailsSelectBox: NSButton {
     /// The focus ring follows the rounded box: its words and chevron are subviews, so AppKit has no shape of its own for
     /// it.
     override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
     }
 
     /// The ring's bounds.

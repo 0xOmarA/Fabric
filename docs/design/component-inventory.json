@@ -61,6 +61,18 @@
     }
   },
   {
+    "name": "InteractionTreatment",
+    "owners": [
+      "Sources/FabricComponents/Controls/InteractionTreatment.swift"
+    ],
+    "call": "\\bInteractionTreatmentLayer\\s*(?:\\(|\\.\\s*placeFace\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]",
+    "callers": {
+      "Sources/FabricComponents/Controls/ContentButton.swift": 1,
+      "Sources/FabricUI/Details/DetailsControls.swift": 1
+    }
+  },
+  {
     "name": "ActionButton",
     "owners": [
       "Sources/FabricComponents/Controls/ActionButton.swift",

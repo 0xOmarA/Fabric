@@ -8,6 +8,15 @@ nonisolated package enum ContentButtonState: CaseIterable, Hashable, Sendable {
     case hovered
     /// The native button is tracking a press.
     case pressed
+
+    /// A momentary button uses the rest face for phases with no separate hover or press look.
+    package init(interaction: InteractionState) {
+        switch interaction.plate {
+        case .hovered: self = .hovered
+        case .pressed: self = .pressed
+        case .rest, .selected, .selectedInactive, .disabled: self = .rest
+        }
+    }
 }
 
 /// The button's native Return policy (DESIGN C67).
@@ -126,10 +135,7 @@ open class ContentButtonView: ActionButtonView {
 
     /// The pressed face takes precedence over hover. A disabled button displays its rest face.
     package var lookState: ContentButtonState {
-        guard isEnabled else {
-            return .rest
-        }
-        return isPressed ? .pressed : isHovered ? .hovered : .rest
+        ContentButtonState(interaction: InteractionState(isEnabled: isEnabled, isHovered: isHovered, isPressed: isPressed))
     }
 
     /// An AppKit tracking route supplies whether the pointer can reach the action.
@@ -200,9 +206,7 @@ open class ContentButtonView: ActionButtonView {
     /// Installs the face, edge and title in a single drawing path for both content types.
     private func applyLook() {
         let colours = colours(effectiveAppearance, lookState, isEnabled)
-        layer?.cornerRadius = metrics.radius
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = colours.fill?.cgColor
+        InteractionTreatmentLayer.placeFace(on: layer, geometry: InteractionGeometry(radius: metrics.radius, continuous: true), fill: colours.fill)
         layer?.borderWidth = 0
         placeEdge(bounds, metrics, colours.edge?.cgColor)
         contentTintColor = colours.ink
