@@ -178,8 +178,8 @@ package final class SheetNameView: NSView {
     /// The name the window should announce.
     package var name: String {
         didSet {
-            if name != oldValue, let host {
-                Self.name(host, name)
+            if name != oldValue, let window = host {
+                Self.name(window, name)
             }
         }
     }
