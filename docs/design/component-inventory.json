@@ -61,6 +61,20 @@
     }
   },
   {
+    "name": "CountBadge",
+    "owners": [
+      "Sources/FabricComponents/Controls/CountBadge.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
+      "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
+      "Sources/FabricUI/Shell/RailView.swift": 2
+    }
+  },
+  {
     "name": "ActionButton",
     "owners": [
       "Sources/FabricComponents/Controls/ActionButton.swift",
