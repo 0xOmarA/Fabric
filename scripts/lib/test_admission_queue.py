@@ -31,6 +31,10 @@ if verb == 'submit':
     cwd = opts['--cwd']
     call = args[boundary + 1:]
     start = time.time()
+    if opts.get('--label', '').endswith(': source'):
+        deadline = time.monotonic() + 30
+        while (root / 'pause-source').exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
     with (logs / (id + '.log')).open('wb') as log:
         child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT)
         status = child.wait()
@@ -180,19 +184,22 @@ done
         self.git("commit", "-q", "-m", message, *args)
         return self.git("rev-parse", "HEAD")
 
-    def submit(self, name, path, content, message="Write the change", *args, base="develop"):
+    def submit(self, name, path, content, message="Write the change", *args, base="develop",
+               tag="speed-1120", ready_branch=None):
         self.git("switch", "-q", "-c", name, base)
         self.write(path, content)
         commit = self.commit(message, *args)
         self.git("switch", "-q", "develop")
-        with self.ready.open("a") as file:
-            file.write(f"17:00 | {name} | {commit[:10]} | based on develop {self.base[:10]} | "
-                       f"fixture proof | {message} | speed-1120\n")
+        self.append_ready(ready_branch or name, commit[:10], tag, message)
         return commit
 
-    def queue(self, check=True):
+    def append_ready(self, name, head, tag, title="Release the change"):
+        with self.ready.open("a") as file:
+            file.write(f"17:00 | {name} | {head} | released | fixture proof | {title} | {tag}\n")
+
+    def queue(self, *options, check=True):
         return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
-                                "--once", check=check)
+                                "--once", *options, check=check)
 
     def gate_logs(self):
         logs = sorted(self.state.glob("run-*/check.log"))
@@ -282,6 +289,76 @@ done
             result = self.queue(check=False)
             self.assertEqual(result.returncode, 2, result.stdout)
             self.assertIn("already running", result.stdout)
+
+    def test_held_tags_persist_and_a_later_line_releases_only_its_head(self):
+        options = ("--hold-tag", "test-audit-1120", "--hold-tag", "components-1120")
+        audit = self.submit("audit", "Sources/audit.txt", "Audit\n", tag="test-audit-1120")
+        other = self.submit("component", "Sources/component.txt", "Component\n", tag="components-1120")
+        for args in (options, ()):
+            self.assertNotIn("checking:", self.queue(*args).stdout)
+        status = (self.state / "status.txt").read_text()
+        self.assertIn(f"  audit | {audit} | test-audit-1120", status)
+        self.assertIn(f"  component | {other} | components-1120", status)
+        self.assertIn("Waiting heads: 0", status)
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+        events = self.state / "events.log"
+        self.assertEqual(events.read_text().count("held for the lead"), 2)
+        self.append_ready("audit", audit, "released-by-lead")
+        self.queue(*options)
+        self.assertEqual(self.git("rev-parse", "develop^2"), audit)
+        status = (self.state / "status.txt").read_text()
+        self.assertNotIn(f"  audit | {audit}", status)
+        self.assertIn(f"  component | {other}", status)
+        self.assertEqual(events.read_text().count("held for the lead"), 2)
+
+    def test_a_newer_held_head_supersedes_an_older_unheld_head(self):
+        old = self.submit("first", "Sources/old.txt", "Old\n", ready_branch="change")
+        new = self.submit("second", "Sources/new.txt", "New\n", ready_branch="change", tag="test-audit-1120")
+        options = ("--hold-tag", "test-audit-1120")
+        self.append_ready("change", old, "released-by-lead")
+        self.assertNotIn("checking:", self.queue(*options).stdout)
+        self.assertIn(f"superseded | change {old} by {new}", (self.state / "events.log").read_text())
+        self.assertIn(f"  change | {new} | test-audit-1120", (self.state / "status.txt").read_text())
+        self.append_ready("change", new, "released-by-lead")
+        self.queue(*options)
+        self.assertEqual(self.git("rev-parse", "develop^2"), new)
+        self.assertEqual(self.git("ls-tree", "develop", "Sources/old.txt"), "")
+
+    def test_status_updates_while_a_candidate_is_superseded_in_preflight(self):
+        old = self.submit("first", "Sources/old.txt", "Old\n", ready_branch="change")
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir()
+        pause = limiter / "pause-source"
+        pause.touch()
+        status = self.state / "status.txt"
+        command = (PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch, "--poll", "0.05", "--once")
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as worker:
+            try:
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    if status.exists() and "Current stage: preflight" in status.read_text():
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(status.exists())
+                self.assertIn("Current stage: preflight", status.read_text())
+                self.assertIn("Waiting heads: 0", status.read_text())
+                new = self.submit("second", "Sources/new.txt", "New\n", ready_branch="change")
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    snapshot = status.read_text()
+                    if "Waiting heads: 1" in snapshot and "Current stage: preflight for 0s" not in snapshot:
+                        break
+                    time.sleep(0.05)
+                self.assertRegex(snapshot, r"Current stage: preflight for [1-9]\d*s")
+                self.assertIn("Waiting heads: 1", snapshot)
+            finally:
+                pause.unlink()
+                output, _ = worker.communicate(timeout=60)
+        self.assertEqual(worker.returncode, 0, output + self.gate_logs())
+        self.assertIn(f"superseded: change {old} by {new}", output)
+        self.assertEqual(output.count("checking:"), 1)
+        self.assertEqual(self.git("rev-parse", "develop^2"), new)
+        self.assertEqual(self.git("ls-tree", "develop", "Sources/old.txt"), "")
 
     def test_watcher_picks_up_a_hand_in_appended_while_idle(self):
         old = self.submit("legacy", "Sources/other.txt", "Before queue commissioning\n")

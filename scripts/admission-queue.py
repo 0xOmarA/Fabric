@@ -49,6 +49,7 @@ class Request:
     branch: str
     head: str
     title: str
+    tag: str
 
 
 def git(repo, *args, check=True):
@@ -103,6 +104,15 @@ class Queue:
         self.tools = self.prepare_tools()
         self.signers = self.find_signers()
         self.revisions = {}
+        self.active = set()
+        self.held = []
+        self.waiting = 0
+        self.current = None
+        self.status_message = ""
+        self.rendered_status = None
+        self.hold_tags = set(args.hold_tag)
+        self.held_logged = self.history.setdefault("held_logged", {})
+        self.superseded = self.history.setdefault("superseded", {})
 
     def prepare_tools(self):
         # Patch private copies. A changed lead script must still accept the proof-only patch.
@@ -137,7 +147,7 @@ class Queue:
         atomically(signers, f"local-signer {key}\n")
         return signers
 
-    def event(self, kind, detail, heads=(), resolved=None):
+    def event(self, kind, detail, heads=(), resolved=None, persist=False):
         message = " ".join(str(detail).split())
         timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
         with (self.state / "events.log").open("a", encoding="utf-8") as file:
@@ -145,16 +155,32 @@ class Queue:
         if resolved:
             self.history["resolved"].update({head: resolved for head in heads})
             self.history["last"][kind] = message
+        if resolved or persist:
             atomically(self.progress, json.dumps(self.history, sort_keys=True) + "\n")
-        seen = self.history["last"]
-        atomically(self.status, f"{timestamp} {kind}: {message}\n"
-                   f"Last landed: {seen.get('landed', '—')}\n"
-                   f"Last refused: {seen.get('refused', '—')}\n")
-        print(f"{timestamp} {kind}: {message}", flush=True)
+        self.status_message = f"{timestamp} {kind}: {message}"
+        if kind in ("preflight", "checking", "retrying", "publishing"):
+            self.current = (kind, message, time.monotonic())
+        elif kind in ("idle", "stopped"):
+            self.current = None
+        self.write_status()
+        print(self.status_message, flush=True)
 
-    def pending(self):
-        requests = []
-        seen = set(self.history["resolved"])
+    def write_status(self):
+        seen = self.history["last"]
+        stage = "idle"
+        if self.current:
+            kind, detail, started = self.current
+            stage = f"{kind} for {int(time.monotonic() - started)}s | {detail}"
+        held = "".join(f"  {request.branch} | {request.head} | {request.tag}\n" for request in self.held) or "  —\n"
+        contents = (f"{self.status_message}\nCurrent stage: {stage}\nWaiting heads: {self.waiting}\n"
+                    f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
+                    f"Held:\n{held}")
+        if contents != self.rendered_status:
+            atomically(self.status, contents)
+            self.rendered_status = contents
+
+    def read_requests(self):
+        resolved = self.history["resolved"]
         # A concurrent writer may still be writing the last line.
         snapshot = self.ready.read_bytes()
         if "ready_prefix" in self.history:
@@ -164,16 +190,16 @@ class Queue:
             snapshot = snapshot[length:]
         for raw in snapshot.split(b"\n")[:-1]:
             line = raw.decode("utf-8", errors="replace")
-            fields = [field.strip() for field in line.split("|", 5)]
+            fields = [field.strip() for field in line.split("|")]
             if len(fields) < 6 or not re.fullmatch(r"\d\d:\d\d(?::\d\d)?", fields[0]):
                 continue
-            branch, word, title = fields[1], fields[2], fields[5].split("|", 1)[0].strip()
+            branch, word, title = fields[1], fields[2], fields[5]
+            tag = fields[-1] if len(fields) >= 7 else ""
             if not HEAD.fullmatch(word) or not branch:
                 key = hashlib.sha256(line.encode()).hexdigest()
-                if key not in seen:
+                if key not in resolved:
                     self.event("refused", f"{branch or '(unnamed)'}: malformed READY head {word!r}",
                                (key,), "refused")
-                    seen.add(key)
                 continue
             head = self.revisions.get(word)
             if not head:
@@ -182,14 +208,61 @@ class Queue:
                     head = result.stdout.strip()
                     self.revisions[word] = head
             if not head:
-                if word not in seen:
+                if word not in resolved:
                     self.event("refused", f"{branch}: cannot resolve {word} to one commit", (word,), "refused")
-                    seen.add(word)
                 continue
-            if head not in seen:
-                requests.append(Request(branch, head, title))
-                seen.add(head)
-        return requests
+            yield Request(branch, head, title, tag)
+
+    def pending(self):
+        by_branch, latest_head = {}, {}
+        resolved = self.history["resolved"]
+        requests = list(self.read_requests())
+        for request in requests:
+            if request.head in self.superseded.get(request.branch, ()):
+                continue
+            # Another line for the same hash can release it, but isn't a newer revision.
+            by_branch.setdefault(request.branch, {})[request.head] = request
+            latest_head[request.head] = request
+            if request.head not in resolved and request.tag in self.hold_tags:
+                holds = self.held_logged.setdefault(request.head, [])
+                label = [request.branch, request.tag]
+                if label not in holds:
+                    holds.append(label)
+                    self.event("held", f"{request.branch} {request.head} {request.tag} held for the lead",
+                               persist=True)
+
+        latest_branch = {branch: revisions[next(reversed(revisions))]
+                         for branch, revisions in by_branch.items()}
+        for request in requests:
+            newer = latest_branch.get(request.branch)
+            if newer and request.head != newer.head and resolved.get(request.head) != "landed":
+                older = self.superseded.setdefault(request.branch, [])
+                if request.head not in older:
+                    older.append(request.head)
+                    self.event("superseded", f"{request.branch} {request.head} by {newer.head}", persist=True)
+
+        waiting, held = {}, {}
+        for request in latest_branch.values():
+            if request.head in resolved or request.head in self.superseded.get(request.branch, ()):
+                continue
+            latest = latest_head[request.head]
+            if ([latest.branch, latest.tag] in self.held_logged.get(request.head, ())
+                    or latest.tag in self.hold_tags):
+                held[request.head] = latest
+            else:
+                waiting.setdefault(request.head, request)
+        self.held = list(held.values())
+        self.waiting = len(waiting.keys() - self.active)
+        self.write_status()
+        return list(waiting.values())
+
+    def includes_hold(self, base, head):
+        return any(self.ancestor(request.head, head) and not self.ancestor(request.head, base)
+                   for request in self.held)
+
+    def eligible(self, heads, base):
+        waiting = {request.head for request in self.pending()}
+        return waiting.issuperset(heads) and not any(self.includes_hold(base, head) for head in heads)
 
     def ancestor(self, first, second):
         result = git(self.repo, "merge-base", "--is-ancestor", first, second, check=False)
@@ -253,12 +326,18 @@ class Queue:
     def stage(self, stage, candidate, folder, *args):
         log = folder / f"{stage}.log"
         with log.open("w", encoding="utf-8") as output:
-            result = subprocess.run(
+            with subprocess.Popen(
                 (PYTHON, HERE / "lib/admission-queue-stage.py", stage, self.repo, self.scratch,
                  candidate, folder, self.tools, *args), stdout=output, stderr=subprocess.STDOUT,
                 pass_fds=(self.lock,), start_new_session=True,
-            )
-        return result.returncode, log.read_text(errors="replace")
+            ) as process:
+                while True:
+                    try:
+                        code = process.wait(timeout=self.args.poll)
+                        break
+                    except subprocess.TimeoutExpired:
+                        self.pending()
+        return code, log.read_text(errors="replace")
 
     def job_report(self, job):
         jobs = self.repo / ".tools/testq/state/jobs"
@@ -339,6 +418,13 @@ class Queue:
             return
         if not reached and (remote not in (base, candidate) or local not in (base, candidate)):
             raise Blocked("develop moved during publication; publication receipt retained for inspection")
+        if not reached and not self.eligible(heads, base):
+            if local != base or remote != base:
+                raise Blocked("a partially published candidate now contains a held or superseded hand-in")
+            self.event("stale", f"{candidate} contains a held or superseded hand-in")
+            self.publication.unlink()
+            return
+        self.event("publishing", f"{candidate[:12]} {' '.join(record['branches'])}")
         if local == base:
             git(self.repo, "merge", "--ff-only", "--quiet", candidate)
         if remote == base:
@@ -357,6 +443,14 @@ class Queue:
         self.publication.unlink()
 
     def attempt(self, requests):
+        self.active = {request.head for request in requests}
+        try:
+            self.check_candidate(requests)
+        finally:
+            self.active.clear()
+            self.current = None
+
+    def check_candidate(self, requests):
         if STOP:
             return
         base = self.local()
@@ -373,6 +467,9 @@ class Queue:
         requests = [request for request in requests if request.head not in self.history["resolved"]]
         if not requests:
             return
+        heads = {request.head for request in requests}
+        if not self.eligible(heads, base):
+            return
         folder = Path(tempfile.mkdtemp(prefix="run-", dir=self.state))
         branches = [request.branch for request in requests]
         candidate = None
@@ -380,11 +477,13 @@ class Queue:
             candidate = self.candidate(base, requests)
             if not all(self.ancestor(request.head, candidate) for request in requests):
                 raise Blocked("candidate is missing a requested head")
+            if STOP or not self.eligible(heads, base):
+                return
             self.checkout(candidate)
             self.event("preflight", f"{candidate[:12]} {' '.join(branches)} ({folder})")
             code, preflight = self.stage("preflight", candidate, folder)
             self.clean(self.scratch)
-            if STOP:
+            if STOP or not self.eligible(heads, base):
                 return
             if code:
                 reason = next((line for line in reversed(preflight.splitlines()) if line.strip()),
@@ -399,20 +498,20 @@ class Queue:
             self.event("checking", f"{candidate[:12]} {' '.join(branches)} ({folder})")
             code, check = self.stage("check", candidate, folder)
             self.clean(self.scratch)
-            if STOP:
+            if STOP or not self.eligible(heads, base):
                 return
             if code == 0:
                 jobs = STEP.findall(check)
                 if Counter(label for label, _, status in jobs if status == "0") != Counter(STEPS):
                     raise Blocked(f"full merge check returned green with missing step evidence ({folder})")
             finding = self.retry(check, candidate, folder) if code else None
+            if STOP or not self.eligible(heads, base):
+                return
             if code and finding is None:
                 summary = next((line for line in check.splitlines()
                                 if line.startswith(("INVENTORY FAILED", "test-report:"))),
                                "full merge check was red or incomplete")
                 raise Refused(summary)
-            if STOP:
-                return
             self.clean(self.scratch)
             if git(self.scratch, "rev-parse", "HEAD").stdout.strip() != candidate:
                 raise Blocked("scratch HEAD changed during candidate check")
@@ -437,6 +536,8 @@ class Queue:
             if self.ancestor(request.head, base):
                 self.event("already landed", f"{request.branch} {request.head} in {base}",
                            (request.head,), "landed")
+                continue
+            if self.includes_hold(base, request.head):
                 continue
             try:
                 self.verify(base, request)
@@ -480,6 +581,7 @@ class Queue:
                 continue
             if self.args.once:
                 return
+            self.write_status()
             time.sleep(self.args.poll)
 
 
@@ -492,6 +594,8 @@ def main():
     parser.add_argument("--state", type=Path)
     parser.add_argument("--allowed-signers", type=Path)
     parser.add_argument("--max-batch", type=int, default=4)
+    parser.add_argument("--hold-tag", action="append", default=[], metavar="TAG",
+                        help="hold this READY tag until the head is submitted with an unheld tag")
     parser.add_argument("--poll", type=float, default=2)
     parser.add_argument("--from-now", action="store_true",
                         help="on first start, watch only lines appended after the current READY history")
