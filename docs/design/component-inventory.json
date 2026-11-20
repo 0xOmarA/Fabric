@@ -59,5 +59,25 @@
       "Sources/FabricUI/Timeline/TimelineRowView+Poll.swift": 1,
       "Sources/FabricUI/Timeline/TimelineRowView.swift": 2
     }
+  },
+  {
+    "name": "TextFieldEditor",
+    "owners": [
+      "Sources/FabricComponents/Controls/TextField.swift"
+    ],
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift": 4
+    }
+  },
+  {
+    "name": "SelectionStrip",
+    "owners": [
+      "Sources/FabricComponents/Controls/SelectionStrip.swift"
+    ],
+    "call": "\\b(?:SegmentedControlView|TabStripView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SegmentedControlView|\\w*TabStripView)\\s*[:{]",
+    "callers": {}
   }
 ]

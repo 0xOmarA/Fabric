@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricCore
 package import SwiftUI
 
@@ -376,25 +377,22 @@ package struct PrefsFieldChrome: ViewModifier {
     @Environment(\.fabricContrast) private var contrast
 
     /// The field's height.
-    package static let height: CGFloat = 36
+    package static let height = TextFieldChromeVariant.lineHeight
     /// The text's inset.
-    package static let inset: CGFloat = 12
+    package static let inset = TextFieldChromeVariant.inset
     /// The radius.
-    package static let radius: CGFloat = 8
+    package static let radius = TextFieldChromeVariant.radius
     /// The focus halo's width.
     package static var halo: CGFloat { SlackFocus.halo }
 
     /// The chrome around `content`.
     package func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
         content.textFieldStyle(.plain).focusEffectDisabled().font(Font(FabricFont.font(.prefsBody)))
             .foregroundStyle(colour(.bodyText))
-            .padding(.horizontal, Self.inset).frame(height: Self.height)
-            .background(shape.fill(colour(.cardBackground)))
-            .overlay(shape.strokeBorder(colour(focused ? .link : .controlEdge), lineWidth: 1))
-            .background(
-                RoundedRectangle(cornerRadius: Self.radius + Self.halo, style: .circular).fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0))
-                    .padding(-Self.halo))
+            .modifier(
+                TextFieldChrome(
+                    variant: .line, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
+                    focus: colour(.link), haloWidth: Self.halo, haloOpacity: SlackFocus.haloOpacity))
     }
 
     /// `role` in the display options' contrast.
@@ -540,21 +538,17 @@ package struct PrefsTextArea: View {
     }
 
     /// The text's inset at the sides.
-    package static let sideInset: CGFloat = 12
+    package static let sideInset = TextFieldChromeVariant.inset
     /// The text's inset at the top and bottom: Lato's 18 pt line at 15 pt in a 44 pt area.
-    package static let verticalInset: CGFloat = 13
+    package static let verticalInset = TextFieldChromeVariant.areaInset
 
     /// The area.
     package var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PrefsFieldChrome.radius, style: .circular)
         PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused, lines: lines...maxLines, submit: commit)
-            .padding(.horizontal, Self.sideInset).padding(.vertical, Self.verticalInset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(colour(.cardBackground)))
-            .overlay(shape.strokeBorder(colour(focused ? .link : .controlEdge), lineWidth: 1))
-            .background(
-                RoundedRectangle(cornerRadius: PrefsFieldChrome.radius + SlackFocus.halo, style: .circular)
-                    .fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0)).padding(-SlackFocus.halo))
+            .modifier(
+                TextFieldChrome(
+                    variant: .area, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
+                    focus: colour(.link), haloWidth: SlackFocus.halo, haloOpacity: SlackFocus.haloOpacity))
             .onChange(of: focused) { _, isFocused in
                 if !isFocused {
                     commit()
@@ -640,58 +634,31 @@ struct PrefsSecureField: NSViewRepresentable {
         field.textColor = FabricColor.color(.bodyText)
         field.contentType = content
         field.cell?.isScrollable = true
-        field.setVoiceOverLabel(label)
-        field.delegate = context.coordinator
-        field.stringValue = text
+        context.coordinator.install(on: field, label: label, value: text, sendsCommands: false)
         return field
     }
 
-    /// Follows `text` when the sheet changes it (a cleared field after a failure).
+    /// Follows the form's value and availability while keeping the secure editor itself.
     func updateNSView(_ field: NSTextField, context: Context) {
-        context.coordinator.parent = self
-        if field.stringValue != text {
-            field.stringValue = text
-        }
+        context.coordinator.callbacks = callbacks
+        context.coordinator.show(text, in: field, enabled: context.environment.isEnabled, label: label)
     }
 
-    /// The field's delegate, which hands its edits to `text`.
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+    /// The native text and secure field edit binding.
+    func makeCoordinator() -> TextFieldEditor {
+        TextFieldEditor(callbacks)
     }
 
-    /// Hands the field's edits and editing state to the SwiftUI side.
-    @MainActor
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        /// The representable, kept current by `updateNSView`.
-        var parent: PrefsSecureField
-
-        /// A delegate for `parent`.
-        init(_ parent: PrefsSecureField) {
-            self.parent = parent
-        }
-
-        /// A typed or Accessibility-set change.
-        func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else {
-                return
-            }
-            parent.text = field.stringValue
-            if field.stringValue.isEmpty {
+    /// Hands native changes and focus to the current SwiftUI form.
+    private var callbacks: TextFieldCallbacks {
+        TextFieldCallbacks(changed: { value in
+            text = value
+            if value.isEmpty {
                 Log.ui.debug("secure field: the form heard a change, now empty")
             } else {
                 Log.ui.debug("secure field: the form heard a change, not empty")
             }
-        }
-
-        /// The edit began.
-        func controlTextDidBeginEditing(_ notification: Notification) {
-            parent.focused.wrappedValue = true
-        }
-
-        /// The edit ended.
-        func controlTextDidEndEditing(_ notification: Notification) {
-            parent.focused.wrappedValue = false
-        }
+        }, focusChanged: { focused.wrappedValue = $0 })
     }
 }
 
@@ -745,7 +712,6 @@ package struct PrefsTextField: NSViewRepresentable {
         } else {
             field = lines == nil ? SetupTextInput() : AccessibleTextField()
         }
-        field.stringValue = text
         field.isEditable = true
         field.isSelectable = true
         field.isBordered = false
@@ -769,95 +735,29 @@ package struct PrefsTextField: NSViewRepresentable {
         }
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.setVoiceOverLabel(label)
-        field.delegate = context.coordinator
-        // The field's action is its Return: an assistive tool that confirms the field, or anything that sends the action
-        // while it is edited, saves as Return does. Ending the edit sends nothing: leaving the field keeps the draft.
-        field.target = context.coordinator
-        field.action = #selector(Coordinator.confirmed(_:))
-        field.cell?.sendsActionOnEndEditing = false
+        context.coordinator.install(on: field, label: label, value: text, sendsCommands: true)
         return field
     }
 
-    /// Follows `text` when the form changes it (a revert, a cleared field) and the environment's enabled state.
+    /// Follows a form revert, a cleared field or a change in availability.
     package func updateNSView(_ field: AccessibleTextField, context: Context) {
-        context.coordinator.parent = self
-        if field.stringValue != text {
-            field.stringValue = text
-        }
-        field.isEnabled = context.environment.isEnabled
+        context.coordinator.callbacks = callbacks
+        context.coordinator.show(text, in: field, enabled: context.environment.isEnabled, label: label)
     }
 
-    /// A wrapping field's height: its text's lines within `lines`; one line's for a single-line field.
+    /// Measures the native line height and the word wrapping of the field.
     package func sizeThatFits(_ proposal: ProposedViewSize, nsView field: AccessibleTextField, context: Context) -> CGSize? {
-        let width = proposal.width ?? field.intrinsicContentSize.width
-        let line = NSLayoutManager().defaultLineHeight(for: Self.font).rounded(.up)
-        guard let lines, let cell = field.cell else {
-            return CGSize(width: width, height: line)
-        }
-        let needed = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: max(width, 1), height: .greatestFiniteMagnitude)).height
-        let shown = min(max((needed / line).rounded(.up), CGFloat(lines.lowerBound)), CGFloat(lines.upperBound))
-        return CGSize(width: width, height: shown * line)
+        TextFieldEditor.fittingSize(for: field, width: proposal.width, font: Self.font, lines: lines)
     }
 
-    /// The field's delegate, which hands its edits, editing state, Return and Escape to the SwiftUI side.
-    package func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+    /// The native editor's delegate and command receiver.
+    package func makeCoordinator() -> TextFieldEditor {
+        TextFieldEditor(callbacks)
     }
 
-    /// Hands the field's edits and editing state to the SwiftUI side.
-    @MainActor
-    package final class Coordinator: NSObject, NSTextFieldDelegate {
-        /// The representable, kept current by `updateNSView`.
-        var parent: PrefsTextField
-
-        /// A delegate for `parent`.
-        init(_ parent: PrefsTextField) {
-            self.parent = parent
-        }
-
-        /// A typed change, or text an assistive application set or inserted.
-        package func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else {
-                return
-            }
-            parent.text = field.stringValue
-        }
-
-        /// The edit began.
-        package func controlTextDidBeginEditing(_ notification: Notification) {
-            parent.focused?.wrappedValue = true
-        }
-
-        /// The edit ended.
-        package func controlTextDidEndEditing(_ notification: Notification) {
-            parent.focused?.wrappedValue = false
-        }
-
-        /// The field's action (an Accessibility confirm, a sent action): what Return does.
-        @objc package func confirmed(_ sender: Any?) {
-            parent.submit?()
-        }
-
-        /// Return runs `submit` and Escape `exit`, where the field has them; anything else is the field's.
-        package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            switch selector {
-            case #selector(NSResponder.insertNewline(_:)):
-                guard let submit = parent.submit else {
-                    return false
-                }
-                submit()
-                return true
-            case #selector(NSResponder.cancelOperation(_:)):
-                guard let exit = parent.exit else {
-                    return false
-                }
-                exit()
-                return true
-            default:
-                return false
-            }
-        }
+    /// Hands current values and commands to the reusable native editor.
+    private var callbacks: TextFieldCallbacks {
+        TextFieldCallbacks(changed: { text = $0 }, focusChanged: { focused?.wrappedValue = $0 }, submit: submit, cancel: exit)
     }
 }
 

@@ -1,0 +1,387 @@
+public import AppKit
+
+/// The stable identity, label and availability of one item in a tab or segmented selector.
+package struct StripItem {
+    /// The selection identifier supplied by the host.
+    package let id: String
+    /// The visible title and its spoken name.
+    package let title: String
+    /// Whether the host can open this section.
+    package let isEnabled: Bool
+
+    /// Describes an item in the strip's displayed order.
+    package init(id: String, title: String, isEnabled: Bool = true) {
+        self.id = id
+        self.title = title
+        self.isEnabled = isEnabled
+    }
+}
+
+/// Resolves an available selection by its identity, independent of an item's index after reuse.
+package struct StripSelection {
+    /// The items in visual and keyboard order.
+    package let items: [StripItem]
+    /// The available current selection.
+    package private(set) var selected: String?
+
+    /// Starts from a host selection, discarding an ID which is absent or unavailable.
+    package init(_ items: [StripItem], selected: String?) {
+        self.items = items
+        self.selected = items.first(where: { $0.id == selected && $0.isEnabled })?.id
+    }
+
+    /// Changes the selection if the requested item is available and different.
+    package mutating func select(_ id: String) -> Bool {
+        guard id != selected, items.contains(where: { $0.id == id && $0.isEnabled }) else {
+            return false
+        }
+        selected = id
+        return true
+    }
+
+    /// Finds the next enabled tab in either direction at the current focus stop.
+    package func adjacent(to id: String, forward: Bool) -> String? {
+        guard let index = items.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        if forward {
+            return items.dropFirst(index + 1).first(where: \.isEnabled)?.id
+        }
+        return items.prefix(index).reversed().first(where: \.isEnabled)?.id
+    }
+}
+
+/// A native single-selection strip. AppKit owns its individual segments, focus and keyboard interaction.
+open class SegmentedControlView: NSSegmentedControl {
+    /// The host window's Keyboard Navigation policy, when supplied.
+    package var keyboardNavigation: (() -> Bool)?
+    /// The current selection and its stable identities.
+    private var selection = StripSelection([], selected: nil)
+    /// Opens the chosen section.
+    private var choose: (String) -> Void = { _ in }
+
+    /// A native segment strip ready to bind to available sections.
+    package init(style: NSSegmentedControl.Style = .automatic) {
+        super.init(frame: .zero)
+        segmentStyle = style
+        trackingMode = .selectOne
+        target = self
+        action = #selector(commit(_:))
+    }
+
+    /// Segment strips are built in code only.
+    public required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Installs items and selection without dispatching an action to the host.
+    package func show(_ items: [StripItem], selected: String?, onChoice: @escaping (String) -> Void) {
+        selection = StripSelection(items, selected: selected)
+        choose = onChoice
+        segmentCount = items.count
+        for (index, item) in items.enumerated() {
+            setLabel(item.title, forSegment: index)
+            setEnabled(item.isEnabled, forSegment: index)
+        }
+        updateSelectedSegment()
+    }
+
+    /// Forwards native selection only when it still names an available item.
+    @objc private func commit(_ sender: Any?) {
+        guard isEnabled, selection.items.indices.contains(selectedSegment) else {
+            return
+        }
+        let id = selection.items[selectedSegment].id
+        if selection.select(id) {
+            choose(id)
+        } else {
+            updateSelectedSegment()
+        }
+    }
+
+    /// Restores the committed selection if the platform delivered a stale or disabled index.
+    private func updateSelectedSegment() {
+        selectedSegment = selection.items.firstIndex(where: { $0.id == selection.selected }) ?? -1
+    }
+
+    /// Preserves the host's key admission where it supplies a Keyboard Navigation setting.
+    override public var acceptsFirstResponder: Bool {
+        isEnabled && (keyboardNavigation?() ?? super.acceptsFirstResponder)
+    }
+
+    /// Disabled or hidden strips have no key stop.
+    override public var canBecomeKeyView: Bool {
+        acceptsFirstResponder && !isHiddenOrHasHiddenAncestor
+    }
+}
+
+/// The measured text and underline geometry of the C35 and Settings tab strip.
+package struct TabStripStyle {
+    /// The native title font of the placement.
+    package let font: NSFont
+    /// The space between neighboring title faces.
+    package let spacing: CGFloat
+    /// The space between its title and underline.
+    package let underlineGap: CGFloat
+    /// The line's height.
+    package let underlineHeight: CGFloat
+    /// The line's rounded end radius.
+    package let underlineRadius: CGFloat
+
+    /// Applies an existing tab placement's title and underline measurements.
+    package init(font: NSFont, spacing: CGFloat, underlineGap: CGFloat, underlineHeight: CGFloat, underlineRadius: CGFloat) {
+        self.font = font
+        self.spacing = spacing
+        self.underlineGap = underlineGap
+        self.underlineHeight = underlineHeight
+        self.underlineRadius = underlineRadius
+    }
+}
+
+/// The current tab title and underline roles.
+package struct TabStripColours {
+    /// An unselected title.
+    package let rest: NSColor
+    /// The selected title.
+    package let selected: NSColor
+    /// The line beneath the selected title.
+    package let underline: NSColor
+
+    /// Resolves the three roles in the effective appearance.
+    package init(rest: NSColor, selected: NSColor, underline: NSColor) {
+        self.rest = rest
+        self.selected = selected
+        self.underline = underline
+    }
+}
+
+/// A native tab group whose child controls own their names, values, focus and actions.
+package final class TabStripView: NSView {
+    /// The live tab views keyed by the same IDs used for selection.
+    private var tabs: [String: StripTabButton] = [:]
+    /// The current available sections and chosen ID.
+    private var selection = StripSelection([], selected: nil)
+    /// The placement's measured title and underline.
+    private let style: TabStripStyle
+    /// Resolves tab colours in the current appearance.
+    private let colours: (NSAppearance) -> TabStripColours
+    /// Lets the host route arrows through its window's key loop.
+    package var moveFocus: (NSView) -> Void = { _ in }
+    /// Opens the selected section.
+    private var choose: (String) -> Void = { _ in }
+
+    /// A tab group with a measured title and underline.
+    package init(style: TabStripStyle, colours: @escaping (NSAppearance) -> TabStripColours) {
+        self.style = style
+        self.colours = colours
+        super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.tabGroup)
+    }
+
+    /// Tab strips are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Updates tab content in place, keeping the active key stop for stable IDs.
+    package func show(_ items: [StripItem], selected: String?, onChoice: @escaping (String) -> Void) {
+        let ids = Set(items.map(\.id))
+        for id in Array(tabs.keys) where !ids.contains(id) {
+            tabs.removeValue(forKey: id)?.removeFromSuperview()
+        }
+        selection = StripSelection(items, selected: selected)
+        choose = onChoice
+        for item in items {
+            let id = item.id
+            let tab = tabs[id] ?? addTab(id)
+            tab.show(item, selected: selection.selected == id)
+        }
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+    }
+
+    /// The visible native tabs in reading order, also used when the host builds its key loop.
+    package var buttons: [NSButton] {
+        selection.items.compactMap { tabs[$0.id] }
+    }
+
+    /// The summed title widths and the existing measured spacing.
+    override package var intrinsicContentSize: NSSize {
+        measuredSize()
+    }
+
+    /// Returns the current measured strip bounds.
+    private func measuredSize() -> CGSize {
+        let sizes = buttons.map(\.intrinsicContentSize)
+        let width = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(0, sizes.count - 1)) * style.spacing
+        return CGSize(width: width, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    /// Places the existing views in the same order as their selected semantics.
+    override package func layout() {
+        super.layout()
+        var x = bounds.minX
+        for tab in buttons {
+            let size = tab.intrinsicContentSize
+            tab.frame = CGRect(origin: CGPoint(x: x, y: bounds.minY), size: size)
+            x += size.width + style.spacing
+        }
+    }
+
+    /// AppKit exposes each tab by the title and selection it already binds.
+    override package func accessibilityChildren() -> [Any]? {
+        buttons
+    }
+
+    /// Installs a native tab once for its stable identity.
+    private func addTab(_ id: String) -> StripTabButton {
+        let tab = StripTabButton(style: style, colours: colours)
+        tab.choose = { [weak self] in self?.select(id) }
+        tab.move = { [weak self] forward in self?.selectAdjacent(to: id, forward: forward) ?? false }
+        tabs[id] = tab
+        addSubview(tab)
+        return tab
+    }
+
+    /// Selecting an available tab updates the old and new controls before its host opens the section.
+    private func select(_ id: String) {
+        let previous = selection.selected
+        guard selection.select(id) else {
+            return
+        }
+        if let previous {
+            tabs[previous]?.setSelected(false)
+        }
+        tabs[id]?.setSelected(true)
+        choose(id)
+    }
+
+    /// A tab can move to the next available tab with the arrow keys.
+    private func selectAdjacent(to id: String, forward: Bool) -> Bool {
+        guard let next = selection.adjacent(to: id, forward: forward), let tab = tabs[next] else {
+            return false
+        }
+        moveFocus(tab)
+        select(next)
+        return true
+    }
+}
+
+/// An underlined native tab, retaining AppKit's accessible activation.
+private final class StripTabButton: NSButton {
+    /// The measured face.
+    private let style: TabStripStyle
+    /// The current palette in the button's appearance.
+    private let colours: (NSAppearance) -> TabStripColours
+    /// Installed when the tab joins a strip.
+    var choose: () -> Void = {}
+    /// Sends an arrow key to the owning strip.
+    var move: (Bool) -> Bool = { _ in false }
+    /// Whether the current section belongs to this tab.
+    private var selected = false
+
+    /// Installs a tab as a native button.
+    init(style: TabStripStyle, colours: @escaping (NSAppearance) -> TabStripColours) {
+        self.style = style
+        self.colours = colours
+        super.init(frame: .zero)
+        isBordered = false
+        setButtonType(.momentaryChange)
+        focusRingType = .exterior
+        target = self
+        action = #selector(pressed(_:))
+    }
+
+    /// Tabs are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Refreshes the native label and selection over the same AppKit identity.
+    func show(_ item: StripItem, selected: Bool) {
+        title = item.title
+        cell?.setAccessibilityLabel(item.title)
+        isEnabled = item.isEnabled
+        setSelected(selected)
+    }
+
+    /// Sets the selection in both the visual face and the accessible cell.
+    func setSelected(_ selected: Bool) {
+        self.selected = selected
+        cell?.setAccessibilitySelected(selected)
+        setAccessibilitySelected(selected)
+        needsDisplay = true
+    }
+
+    /// The visible text's attributes.
+    private var titleAttributes: [NSAttributedString.Key: Any] {
+        [.font: style.font]
+    }
+
+    /// The visible title plus the line slot, with the same geometry for all selections.
+    override var intrinsicContentSize: CGSize {
+        measuredSize()
+    }
+
+    /// Bottom-up coordinates keep the underline next to the lower edge.
+    override var isFlipped: Bool { false }
+
+    /// An integral title line and underline region.
+    private func measuredSize() -> CGSize {
+        let size = NSAttributedString(string: title, attributes: titleAttributes).size()
+        return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up) + style.underlineGap + style.underlineHeight)
+    }
+
+    /// Paints the heading and one underline at the current selection.
+    override func draw(_ dirtyRect: NSRect) {
+        let colours = colours(effectiveAppearance)
+        var attributes = titleAttributes
+        attributes[.foregroundColor] = selected ? colours.selected : colours.rest
+        let title = NSAttributedString(string: title, attributes: attributes)
+        title.draw(at: CGPoint(x: 0, y: style.underlineHeight + style.underlineGap))
+        if selected {
+            colours.underline.setFill()
+            NSBezierPath(
+                roundedRect: CGRect(x: 0, y: 0, width: bounds.width, height: style.underlineHeight),
+                xRadius: style.underlineRadius, yRadius: style.underlineRadius).fill()
+        }
+    }
+
+    /// The tab palette follows the window's appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// Exposes the visible state to direct accessibility queries on the native view.
+    override func isAccessibilitySelected() -> Bool { selected }
+
+    /// Keeps the pointed action in the same reach as the native click.
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isEnabled {
+            addCursorRect(bounds, cursor: .pointingHand)
+        }
+    }
+
+    /// Opens this tab through AppKit's native action.
+    @objc private func pressed(_ sender: Any?) {
+        if isEnabled {
+            choose()
+        }
+    }
+
+    /// The left arrow moves to the previous available tab.
+    private static let previousKey: UInt16 = 123
+    /// The right arrow moves to the next available tab.
+    private static let nextKey: UInt16 = 124
+
+    /// Coordinates arrow movement with the strip's selected state.
+    override func keyDown(with event: NSEvent) {
+        if isEnabled, event.keyCode == Self.previousKey || event.keyCode == Self.nextKey, move(event.keyCode == Self.nextKey) {
+            return
+        }
+        super.keyDown(with: event)
+    }
+}
