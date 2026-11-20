@@ -72,6 +72,8 @@ open class ReactionPillControl: NSControl {
     private let pending: Bool
     /// Resolves the capsule's colours for the current hover state and appearance.
     private let palette: (Bool) -> ReactionPillPalette
+    /// The host may dismiss its transient UI before the native press.
+    package var beforePress: () -> Void = {}
     /// The hover flag supplied by the host's pointer or focus observer.
     package var hovered = false {
         didSet {
@@ -121,7 +123,8 @@ open class ReactionPillControl: NSControl {
     }
 
     /// A native click activates an enabled capsule.
-    open override func mouseDown(with event: NSEvent) {
+    public override func mouseDown(with event: NSEvent) {
+        beforePress()
         _ = accessibilityPerformPress()
     }
 

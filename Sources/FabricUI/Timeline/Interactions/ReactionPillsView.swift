@@ -190,6 +190,10 @@ final class ReactionPill: ReactionPillControl, PointerFollowing {
                 fill: FabricColor.color(own ? .ownReactionFill : .reactionFill), edge: FabricColor.color(edge),
                 count: FabricColor.color(own ? .reactionCountOwn : .reactionCountOther))
         }
+        beforePress = { [weak self] in
+            guard let self else { return }
+            hoverCard(nil, self)
+        }
     }
 
     /// View Reactions, the pill's action for VoiceOver and every assistive application: the list of everyone who reacted,
@@ -274,12 +278,6 @@ final class ReactionPill: ReactionPillControl, PointerFollowing {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
-    }
-
-    /// The window's hover card leaves when the person presses the pill.
-    override func mouseDown(with event: NSEvent) {
-        hoverCard(nil, self)
-        super.mouseDown(with: event)
     }
 
     /// The pill's words (C49): who reacted with the reaction and, on the account's own pill, a second line: how to take
