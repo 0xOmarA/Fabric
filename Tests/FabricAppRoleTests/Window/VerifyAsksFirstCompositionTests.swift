@@ -75,16 +75,26 @@ struct VerifyAsksFirstCompositionTests {
         let window = open.window
         let session = open.session
         open.scene.prompts.confirmation = .confirmed
-        store.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((store.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        let faultAt = try #require(SQLiteIOOrdinal((store.ledger.lastOrdinal?.value ?? 0) + 1))
+        store.arm([SQLiteFaultRule(at: faultAt, .fullUntilReleased)])
+        let lastAtArm = store.ledger.lastOrdinal
 
         // Act
         await open.scene.settled { window.verify(Self.alice, name: "Alice", in: session) }
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let said = open.scene.prompts.informations
+        let confirmations = open.scene.prompts.confirmations.count
+        let events = store.ledger.events.filter { $0.ordinal >= faultAt }
         store.releaseFull()
         await open.close()
 
         // Assert
-        #expect(said == ["Fabric could not save this on your Mac."])
+        let firstRefused = events.first { if case .failed = $0.outcome { true } else { false } }
+        let inboxCalls = events.lazy.filter { $0.file.hasPrefix("inbox.sqlite") }.prefix(8)
+        #expect(said == ["Fabric could not save this on your Mac."], """
+            Confirmations: \(confirmations). Fault ordinal: \(faultAt). Last call after arming: \(String(describing: lastAtArm)). \
+            First I/O at or after the fault ordinal: \(String(describing: events.first)). \
+            First refused I/O: \(String(describing: firstRefused)). Inbox I/O: \(Array(inboxCalls))
+            """)
     }
 }
