@@ -59,9 +59,9 @@ import Foundation
 /// names a FIFO writes a line into it and the one whose `FAKE_HELPER_AWAITS_<bundle>` names it reads that line, both
 /// before writing their streams: a FIFO's opening waits for the other end, so both return only when both run at once.
 /// A bundle whose `FAKE_HELPER_ENDS_BUNDLE_<bundle>` names the runner's path ends its bundle as a kill would, before it
-/// can give its place back: right after recording its call, the stand-in sends `SIGKILL` to every process between
-/// itself and the runner (the topmost of its ancestors whose command line holds that path), its watchdog and the
-/// bundle's shells, and exits; it exits 125 when it finds no such runner.
+/// can give its place back: after any FIFO meeting, the stand-in sends `SIGKILL` to the bundle's shells and watchdog,
+/// from the outermost shell inwards so the place holder dies before its child can return. It stops at the runner
+/// (the topmost ancestor whose command line holds that path), or exits 125 when it finds no such runner.
 /// A bundle whose `FAKE_HELPER_HANGS_<bundle>` names a FIFO is a test process that does not exit by itself, as
 /// `FAKE_SWIFT_HANGS` makes `swift test`: once it wrote its stream it records its pid in `hangLog`, appends the journal
 /// lines of `FAKE_HELPER_WAITS_<bundle>` to its `FABRIC_PENDING_WAITS`, opens the FIFO for reading, fires its parent
@@ -364,6 +364,8 @@ struct RunnerStandIns {
             fi
             signals="FAKE_HELPER_SIGNALS_$bundle"; awaits="FAKE_HELPER_AWAITS_$bundle"
             events="FAKE_HELPER_EVENTS_$bundle"; status="FAKE_HELPER_STATUS_$bundle"; ends="FAKE_HELPER_ENDS_BUNDLE_$bundle"
+            [[ -n "${!signals-}" ]] && echo started > "${!signals}"
+            [[ -n "${!awaits-}" ]] && read -r _ < "${!awaits}"
             if [[ -n "${!ends-}" ]]; then
                 chain=(); pid="$PPID"
                 while [[ "$pid" -gt 1 ]]; do
@@ -374,11 +376,11 @@ struct RunnerStandIns {
                     [[ "$(ps -ww -o command= -p "${chain[$index]}")" == *"${!ends}"* ]] && runner="$index"
                 done
                 [[ "$runner" -gt 0 ]] || exit 125
-                kill -KILL "${chain[@]:0:runner}"
+                for ((index = runner - 1; index >= 0; index--)); do
+                    kill -KILL "${chain[$index]}" || exit 125
+                done
                 exit 0
             fi
-            [[ -n "${!signals-}" ]] && echo started > "${!signals}"
-            [[ -n "${!awaits-}" ]] && read -r _ < "${!awaits}"
             if [[ -n "$stream" && -n "${!events-}" ]]; then
                 cp "${!events}" "$stream"
             elif [[ -n "$stream" ]]; then
