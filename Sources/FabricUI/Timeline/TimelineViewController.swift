@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -94,7 +95,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let hoverBar = TimelineHoverBar()
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
-    package let stickyDate = StickyDatePillView()
+    package let stickyDate: DatePillView = TimelineDatePill.makeView()
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
@@ -1379,23 +1380,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
     /// divider's own row hides its pill while the sticky one shows its day. As Slack's, the pill floats over the rows
     /// while they scroll under it; at rest it never covers text: where it would lie over a visible row's words, it does
-    /// not show (`StickyDatePlacement.shows`).
+    /// not show.
     func placeStickyDate() {
         guard isViewLoaded else {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
         let first = table.rows(in: visible).location
-        var placed: (separator: Int, middle: CGFloat)?
+        var placed: (separator: Int, top: CGFloat)?
         if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
             let next = displayed[(separator + 1)...].firstIndex(where: Self.isDaySeparator)
-            if let middle = StickyDatePlacement.middle(
-                separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, visibleTop: visible.minY)
+            if let top = stickyDate.metrics.stickyTop(
+                separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, viewportTop: visible.minY)
             {
-                placed = (separator, middle)
+                placed = (separator, top)
             }
         }
-        let height = TimelineRowMetrics.daySeparatorHeight + 8
+        let height = stickyDate.metrics.dividerHeight + FabricMetric[.space8]
         let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
         stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
         let stuck = placed.map { displayed[$0.separator].id }
@@ -1403,12 +1404,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
             unreadBar.isHidden
         {
             let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)
-            let pill = TimelineRowLines.datePill(label: label, centredIn: stickyDate.frame.width, on: placed.middle).frame
-            let pillInTable = table.convert(pill, from: stickyDate)
-            let shows = StickyDatePlacement.shows(pill: pillInTable, overText: visibleTextFrames(near: pillInTable), scrolling: isLiveScrolling)
-            stickyDate.show(shows ? label : nil, middle: placed.middle)
+            let pill = stickyDate.measure(label: label, top: placed.top)
+            let pillInTable = table.convert(pill.frame, from: stickyDate)
+            let shows = isLiveScrolling || !visibleTextFrames(near: pillInTable).contains { $0.intersects(pillInTable) }
+            stickyDate.show(shows ? .sticky(pill) : .hidden)
         } else {
-            stickyDate.show(nil, middle: 0)
+            stickyDate.show(.hidden)
         }
         var hidden = dividersUnderUnreadBar(in: visible)
         if !stickyDate.isHidden, let stuck {
@@ -1436,7 +1437,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return Set((rows.location..<NSMaxRange(rows)).compactMap { row in
             guard displayed.indices.contains(row), Self.isDaySeparator(displayed[row]),
-                !StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: table.rect(ofRow: row).minY, viewportTop: visible.minY, cover: cover)
+                !stickyDate.metrics.inlineClearsCover(separatorTop: table.rect(ofRow: row).minY, viewportTop: visible.minY, cover: cover)
             else {
                 return nil
             }
