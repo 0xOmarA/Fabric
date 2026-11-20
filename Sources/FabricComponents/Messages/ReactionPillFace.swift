@@ -1,4 +1,4 @@
-public import AppKit
+package import AppKit
 
 /// The resolved C49 colours for one pill.
 package struct ReactionPillPalette {
@@ -62,8 +62,9 @@ package enum ReactionPillFace {
     }
 }
 
-/// An ordinary, selected, or pending C49 capsule. The host supplies its display facts and whether it can be pressed.
-open class ReactionPillControl: NSControl {
+/// The passive face shared by an ordinary, selected, or pending reaction (DESIGN C49).
+/// Its host owns the native control, capability and accessible action that govern the same measured capsule.
+package final class ReactionPillView: NSView {
     /// The capsule and label positions assigned by its strip.
     private var geometry: ReactionLayout.Pill?
     /// Whether this account owns a reaction to this message.
@@ -72,65 +73,49 @@ open class ReactionPillControl: NSControl {
     private let pending: Bool
     /// Resolves the capsule's colours for the current hover state and appearance.
     private let palette: (Bool) -> ReactionPillPalette
-    /// The host may dismiss its transient UI before the native press.
-    package var beforePress: () -> Void = {}
-    /// The hover flag supplied by the host's pointer or focus observer.
+    /// The hover flag supplied by the host's pointer observer.
     package var hovered = false {
         didSet {
-            if hovered != oldValue { needsDisplay = true }
+            if hovered != oldValue {
+                needsDisplay = true
+            }
         }
     }
 
-    /// Builds a display pill or button with its accessible label and help.
-    package init(label: String, help: String, selected: Bool, pending: Bool, actionable: Bool, palette: @escaping (Bool) -> ReactionPillPalette) {
+    /// Creates the face independently of the host's input handling.
+    package init(selected: Bool, pending: Bool, palette: @escaping (Bool) -> ReactionPillPalette) {
         self.selected = selected
         self.pending = pending
         self.palette = palette
         super.init(frame: .zero)
-        isEnabled = actionable
-        wantsLayer = true
-        setAccessibilityElement(true)
-        setAccessibilityRole(actionable ? .button : .staticText)
-        setAccessibilityLabel(label)
-        cell?.setAccessibilityLabel(label)
-        setAccessibilitySelected(selected)
-        setAccessibilityHelp(help)
+        setAccessibilityElement(false)
     }
 
     /// The capsule is assembled in code.
-    public required init?(coder: NSCoder) { nil }
+    package required init?(coder: NSCoder) { nil }
 
     /// Label positions are measured from the capsule's top.
-    public override var isFlipped: Bool { true }
+    package override var isFlipped: Bool { true }
+
+    /// The enclosing control takes the click for the whole measured capsule.
+    package override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Uses the label positions already measured by the strip.
-    package func showGeometry(_ geometry: ReactionLayout.Pill) {
+    package func show(_ geometry: ReactionLayout.Pill) {
         guard self.geometry != geometry else { return }
         self.geometry = geometry
         needsDisplay = true
     }
 
-    /// Paints the measured capsule for this control's current state.
-    public override func draw(_ dirtyRect: NSRect) {
+    /// Paints the measured capsule for the current state.
+    package override func draw(_ dirtyRect: NSRect) {
         guard let geometry else { return }
         ReactionPillFace.draw(geometry, in: bounds, palette: palette(hovered), hoveredOwn: selected && hovered, pending: pending)
     }
 
     /// Uses the current appearance's palette when the capsule next draws.
-    public override func viewDidChangeEffectiveAppearance() {
+    package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
-    }
-
-    /// A native click activates an enabled capsule.
-    public override func mouseDown(with event: NSEvent) {
-        beforePress()
-        _ = accessibilityPerformPress()
-    }
-
-    /// The same enabled action is available to assistive applications.
-    public override func accessibilityPerformPress() -> Bool {
-        guard isEnabled else { return false }
-        return sendAction(action, to: target)
     }
 }

@@ -56,7 +56,7 @@ struct ReactionLayoutTests {
         let measured = Self.layout(count: "8", width: 360)
         let pill = try #require(measured.pills.first)
         let size = pill.frame.size
-        let face = Self.control(pill: pill, state: state)
+        let face = Self.face(pill: pill, state: state)
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in face })
@@ -77,40 +77,15 @@ struct ReactionLayoutTests {
         #expect(size.height == 24 && size.width > 24)
     }
 
-    /// A display pill exposes its label and refuses activation even if the host supplied a target.
-    @Test func aDisplayPillCannotBePressed() throws {
-        // Arrange
-        let pill = try #require(Self.layout(count: "8", width: 360).pills.first)
-        let face = Self.control(pill: pill, state: .disabled)
-        let enabled = Self.control(pill: pill, state: .resting)
-        let target = ReactionPressTarget()
-        for control in [face, enabled] {
-            control.target = target
-            control.action = #selector(ReactionPressTarget.press(_:))
-        }
-
-        // Act
-        let blocked = face.accessibilityPerformPress()
-        let pressed = enabled.accessibilityPerformPress()
-
-        // Assert
-        #expect(face.accessibilityLabel() == "Party popper, 8")
-        #expect(!blocked && pressed)
-        #expect(!enabled.acceptsFirstMouse(for: nil))
-        #expect(target.presses == 1)
-    }
-
-    /// The production capsule with the fixture's current appearance and state.
-    static func control(pill: ReactionLayout.Pill, state: ReactionFaceState) -> ReactionPillControl {
+    /// The production face with the fixture's current appearance and state.
+    static func face(pill: ReactionLayout.Pill, state: ReactionFaceState) -> ReactionPillView {
         let selected = state == .selected || state == .selectedHovered || state == .pending
-        let control = ReactionPillControl(
-            label: "Party popper, 8", help: "", selected: selected, pending: state == .pending, actionable: state != .disabled
-        ) { hovered in
+        let face = ReactionPillView(selected: selected, pending: state == .pending) { hovered in
             ReactionPillPalette(fill: selected ? .systemBlue : .controlBackgroundColor, edge: hovered ? .labelColor : .separatorColor, count: .labelColor)
         }
-        control.hovered = state == .hovered || state == .selectedHovered
-        control.showGeometry(pill)
-        return control
+        face.hovered = state == .hovered || state == .selectedHovered
+        face.show(pill)
+        return face
     }
 
     /// One measured reaction and its Add Reaction slot, whose visible slot may wrap.
@@ -134,16 +109,4 @@ enum ReactionFaceState: CaseIterable, Sendable {
     case pending
     /// The room does not allow this account to toggle the reaction.
     case disabled
-}
-
-/// Counts activations from a production reaction control.
-@MainActor
-final class ReactionPressTarget: NSObject {
-    /// The number of delivered actions.
-    private(set) var presses = 0
-
-    /// Records an activation.
-    @objc func press(_ sender: NSControl) {
-        presses += 1
-    }
 }

@@ -158,13 +158,15 @@ package final class ReactionPillsView: NSView {
 /// `ownReactionEdge` round the account's own, and asks for Slack's dark hover card with the emoji and who reacted
 /// (`HoverCard`). AppKit's own tooltip is not set: the card says the same words (`toolTip` answers them), so two never
 /// show. A hover never sends, marks or opens anything.
-final class ReactionPill: ReactionPillControl, PointerFollowing {
+final class ReactionPill: NSControl, PointerFollowing {
     /// The reaction.
     let reaction: ReactionItem
     /// What the hover card says over it.
     let card: HoverCardContent
     /// Whether the transcript pointer reaches this pill.
-    var isHovered: Bool { hovered }
+    private(set) var isHovered = false
+    /// The measured face. The control takes its clicks and speaks for it.
+    private let face: ReactionPillView
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
     /// Opens the list of everyone who reacted, from the pill's Accessibility action.
@@ -177,23 +179,45 @@ final class ReactionPill: ReactionPillControl, PointerFollowing {
     init(reaction: ReactionItem, gating: ReactionGating, locale: Locale) {
         self.reaction = reaction
         card = HoverCardContent.of(reaction, gating: gating, locale: locale)
-        let isButton = gating.pillIsButton(reaction)
         let own = reaction.own != .none
         let pending: Bool = if case .sending = reaction.own { true } else { false }
-        super.init(
-            label: L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)),
-            help: own && isButton ? L10n.a11yRemovesYourReaction() : card.words,
-            selected: own, pending: pending, actionable: isButton
-        ) { hovered in
+        face = ReactionPillView(selected: own, pending: pending) { hovered in
             let edge: ColourRole = own ? .ownReactionEdge : (hovered ? .reactionHoverEdge : .reactionEdge)
             return ReactionPillPalette(
                 fill: FabricColor.color(own ? .ownReactionFill : .reactionFill), edge: FabricColor.color(edge),
                 count: FabricColor.color(own ? .reactionCountOwn : .reactionCountOther))
         }
-        beforePress = { [weak self] in
-            guard let self else { return }
-            hoverCard(nil, self)
-        }
+        super.init(frame: .zero)
+        wantsLayer = true
+        addSubview(face)
+        let isButton = gating.pillIsButton(reaction)
+        isEnabled = isButton
+        setAccessibilityElement(true)
+        setAccessibilityRole(isButton ? .button : .staticText)
+        setVoiceOverLabel(L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)))
+        setAccessibilitySelected(own)
+        setAccessibilityHelp(own && isButton ? L10n.a11yRemovesYourReaction() : card.words)
+    }
+
+    /// Applies the measured label positions inside the capsule's native hit area.
+    func showGeometry(_ geometry: ReactionLayout.Pill) {
+        face.frame = bounds
+        face.show(geometry)
+    }
+
+    /// The measured face paints the control.
+    override func draw(_ dirtyRect: NSRect) {}
+
+    /// A mouse press closes the temporary tooltip and toggles an enabled reaction.
+    override func mouseDown(with event: NSEvent) {
+        hoverCard(nil, self)
+        _ = accessibilityPerformPress()
+    }
+
+    /// VoiceOver can toggle the same enabled reaction.
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled else { return false }
+        return sendAction(action, to: target)
     }
 
     /// View Reactions, the pill's action for VoiceOver and every assistive application: the list of everyone who reacted,
@@ -236,7 +260,8 @@ final class ReactionPill: ReactionPillControl, PointerFollowing {
         guard lit != isHovered else {
             return
         }
-        hovered = lit
+        isHovered = lit
+        face.hovered = lit
         HoverWork.lookChanges += 1
         if lit {
             ListPointerLight.didLight(self)
