@@ -36,35 +36,40 @@ struct CompactListRowGalleryTests {
     }
 
     /// A passive label is spoken once. An option keeps text decoration separate from its own action.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func passiveAndChosenRowsShowTheirTextWithoutSharingAnAction(appearance: ComponentGalleryAppearance) throws {
+    @Test(arguments: CompactListRowGalleryTests.variants, ComponentGalleryAppearance.allCases)
+    func passiveAndChosenRowsShowTheirTextWithoutSharingAnAction(
+        variant: CompactListRowVariant, appearance: ComponentGalleryAppearance
+    ) throws {
         // Arrange
-        let passive = CompactListRowView(variant: .poll, spoken: "A bird, 09:00")
-        let chosen = CompactListRowView(variant: .recipient)
+        let isChoice = variant == .recipient || variant == .completion
+        let spoken = isChoice ? nil : "A bird, 09:00"
+        let row = CompactListRowView(variant: variant, spoken: spoken)
         let selection = NSColor(srgbRed: 0.16, green: 0.35, blue: 0.75, alpha: 1)
         let font = NSFont.systemFont(ofSize: 13)
-        for row in [passive, chosen] {
-            row.title.stringValue = "A bird"
-            row.title.font = font
-            row.detail.stringValue = "09:00"
-            row.detail.font = font
-        }
-        chosen.selection = selection
+        let size = CGSize(width: 144, height: variant.height)
+        row.title.stringValue = "A bird"
+        row.title.font = font
+        row.detail.stringValue = "09:00"
+        row.detail.font = font
 
         // Act
-        let plainBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 144, height: 28), appearance: appearance) { _ in passive })
-        let selectedBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 144, height: 32), appearance: appearance) { _ in chosen })
+        let plainBitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
         let plain = try #require(plainBitmap.cgImage)
-        let selected = try #require(selectedBitmap.cgImage)
         let plainBytes = try #require(plain.dataProvider?.data as Data?)
-        let selectionBytes = try #require(selected.dataProvider?.data as Data?)
+        row.selection = isChoice ? selection : nil
+        let currentBitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+        let current = try #require(currentBitmap.cgImage)
+        let currentBytes = try #require(current.dataProvider?.data as Data?)
 
         // Assert
         #expect(plainBytes[plain.bytesPerRow + 3] == 0)
-        #expect(selectionBytes[selected.bytesPerRow + 3] == 255)
-        #expect(passive.accessibilityRole() == .staticText)
-        #expect(passive.accessibilityLabel() == "A bird, 09:00")
-        #expect(!passive.title.isAccessibilityElement())
-        #expect(!chosen.isAccessibilityElement())
+        #expect(currentBytes[current.bytesPerRow + 3] == (isChoice ? 255 : 0))
+        #expect(row.isAccessibilityElement() == !isChoice)
+        #expect(row.accessibilityLabel() == spoken)
+        if !isChoice {
+            #expect(row.accessibilityRole() == .staticText)
+        }
+        #expect(!row.title.isAccessibilityElement())
+        #expect(!row.detail.isAccessibilityElement())
     }
 }
