@@ -22,20 +22,22 @@ struct NoticeBodyInkTests {
         // Arrange
         let second: DesignAppearance = first == .light ? .dark : .light
         let fixture = try Self.rows(in: first)
+        let theme = Self.alternateTheme
 
         // Act
-        let initial = try fixture.render(in: first)
-        let switched = try fixture.render(in: second)
+        let initial = try fixture.render(in: first, theme: .aubergine)
+        let switched = try fixture.render(in: second, theme: .aubergine)
+        let recoloured = try fixture.render(in: second, theme: theme)
 
         // Assert
-        for (image, appearance) in [(initial, first), (switched, second)] {
+        for (image, appearance, palette) in [(initial, first, FabricTheme.aubergine), (switched, second, .aubergine), (recoloured, second, theme)] {
             for word in Self.plain {
-                try image.notice.expectInk(.metaText, on: word, in: appearance)
-                try image.normal.expectInk(.bodyText, on: word, in: appearance)
+                try image.notice.expectInk(.metaText, on: word, in: appearance, theme: palette)
+                try image.normal.expectInk(.bodyText, on: word, in: appearance, theme: palette)
             }
             for (word, role) in Self.styled {
-                try image.notice.expectInk(role, on: word, in: appearance)
-                try image.normal.expectInk(role, on: word, in: appearance)
+                try image.notice.expectInk(role, on: word, in: appearance, theme: palette)
+                try image.normal.expectInk(role, on: word, in: appearance, theme: palette)
             }
             let emoji = try image.notice.pixels(of: "🌈")
             #expect(emoji.contains { $0.last == 255 })
@@ -46,6 +48,20 @@ struct NoticeBodyInkTests {
         #expect(noticeFonts == normalFonts)
         #expect(noticeFonts.flatMap { $0.values }.contains(.init(FabricFont.font(.inlineCode))))
         #expect(noticeFonts.flatMap { $0.values }.contains(.init(FabricFont.font(.messageNotice))))
+    }
+
+    /// A theme that changes the notice, leaves ordinary ink alone and also changes the link.
+    private static var alternateTheme: FabricTheme {
+        var theme = FabricTheme.aubergine
+        theme.content = [ColourRole.metaText.rawValue: colours(from: .link), ColourRole.link.rawValue: colours(from: .inlineCodeText)]
+        return theme
+    }
+
+    /// Two palette entries for an imported theme. Increased contrast keeps the built-in values.
+    private static func colours(from role: ColourRole) -> AppearanceValues<ThemeColour?> {
+        let light = ThemeColour(value: FabricColor.resolved(role, in: .light, theme: .aubergine))
+        let dark = ThemeColour(value: FabricColor.resolved(role, in: .dark, theme: .aubergine))
+        return AppearanceValues(light, dark, nil, nil)
     }
 
     /// Builds the same document as an ordinary message and a notice, each through the timeline layout and row view.
@@ -102,8 +118,10 @@ private struct NoticeRows {
     let normal: NoticeRow
 
     /// Both rasterized bodies in the requested appearance.
-    func render(in appearance: DesignAppearance) throws -> (notice: NoticeRaster, normal: NoticeRaster) {
-        try (notice.render(in: appearance), normal.render(in: appearance))
+    func render(in appearance: DesignAppearance, theme: FabricTheme) throws -> (notice: NoticeRaster, normal: NoticeRaster) {
+        try FabricTheme.$bound.withValue(theme) {
+            try (notice.render(in: appearance), normal.render(in: appearance))
+        }
     }
 }
 
@@ -115,15 +133,27 @@ private struct NoticeRow {
     /// The glyphs and their source ranges.
     let prepared: PreparedText
 
-    /// Renders only the body view into a bitmap. The prepared text is reused across appearances.
+    /// Calls the body's real draw method in a fixed-scale sRGB bitmap, independent of the display's colour profile.
     func render(in appearance: DesignAppearance) throws -> NoticeRaster {
         let body = view.textView
         body.appearance = appearance.appearance
         let bounds = body.bounds
-        let bitmap = try GalleryRenderer.blankBitmap(size: bounds.size)
+        let scale = CGFloat(GalleryRenderer.scale)
+        let width = Int(ceil(bounds.width * scale))
+        let height = Int(ceil(bounds.height * scale))
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: SRGBValue.colourSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: scale, y: -scale)
+        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         appearance.appearance.performAsCurrentDrawingAppearance {
-            body.cacheDisplay(in: bounds, to: bitmap)
+            body.draw(bounds)
         }
+        let bitmap = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
         return NoticeRaster(bitmap: bitmap, bounds: bounds, prepared: prepared)
     }
 }
@@ -159,8 +189,8 @@ private struct NoticeRaster {
     }
 
     /// Requires opaque glyph pixels close to the design role's colour.
-    func expectInk(_ role: ColourRole, on word: String, in appearance: DesignAppearance) throws {
-        let colour = FabricColor.resolved(role, in: appearance)
+    func expectInk(_ role: ColourRole, on word: String, in appearance: DesignAppearance, theme: FabricTheme) throws {
+        let colour = FabricColor.resolved(role, in: appearance, theme: theme)
         let expected = [colour.red, colour.green, colour.blue].map { Int(($0 * 255).rounded()) }
         let pixels = try pixels(of: word)
         let opaque = pixels.filter { $0.last == 255 }
