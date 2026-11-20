@@ -177,11 +177,15 @@ private struct SheetNameMarker: NSViewRepresentable {
 package final class SheetNameView: NSView {
     /// The name the window should announce.
     package var name: String {
-        didSet {
-            if name != oldValue, let window = host {
-                Self.name(window, name)
-            }
+        didSet { rename(from: oldValue) }
+    }
+
+    /// Updates an attached window when the visible title changes.
+    private func rename(from oldName: String) {
+        guard name != oldName, let host else {
+            return
         }
+        Self.name(host, name)
     }
 
     /// The host supplied by AppKit on attachment.
