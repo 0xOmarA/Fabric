@@ -277,6 +277,27 @@ struct ComponentTests {
         #expect(glyph.map { FabricColor.components(of: $0, in: .light) } == meta)
     }
 
+    /// The inline retry's title shares the message baseline and the entire button stays inside the line.
+    @Test func inlineRetryAlignsWithTheSentenceBaseline() throws {
+        // Arrange
+        let line = InlineErrorLineView(sentence: "The list could not load.", retry: StateAction(title: "Try Again") {}, appearance: .light)
+        line.setFrameSize(NSSize(width: 420, height: 40))
+
+        // Act
+        line.layout()
+        let button = try #require(line.retry)
+        let title = try #require(button.cell).titleRect(forBounds: button.bounds)
+        let titleTop = button.isFlipped ? title.minY : button.bounds.maxY - title.maxY
+        let actionBaseline = button.frame.minY + titleTop + button.firstBaselineOffsetFromTop
+        let sentenceBaseline = line.sentence.frame.minY + line.sentence.firstBaselineOffsetFromTop
+
+        // Assert
+        #expect(line.retryBesideSentence)
+        #expect(abs(sentenceBaseline - actionBaseline) <= 0.5)
+        #expect(abs(line.glyph.frame.maxY - sentenceBaseline) <= 0.5)
+        #expect(button.frame.minY >= 0 && line.contentHeight >= button.frame.maxY)
+    }
+
     /// The inline error line and a Settings field's entry error draw Slack's 12 × 10 pt field error triangle, the sign-in
     /// pages' own (`RefusalTriangle`), standing on the sentence's baseline, never the taller SF Symbol at 13 pt (C69).
     @Test func inlineErrorLinesDrawSlacksTriangle() {

@@ -99,8 +99,7 @@ package final class ComposerTrustRow: ComposerBandView {
         return max(width - Self.textLeading - ComposerLayout.textInset - link - closing, 1)
     }
 
-    /// The shield at the text's inset, the sentence after it, Review Devices… at the trailing edge, centred above the rule;
-    /// measured from the leading edge.
+    /// Centres the sentence above the rule and aligns the trailing action with its first baseline.
     override package func layout() {
         super.layout()
         let inner = bounds.height - 1
@@ -114,8 +113,11 @@ package final class ComposerTrustRow: ComposerBandView {
             height: Self.closeSize)
         let link = review.intrinsicContentSize
         review.frame = CGRect(
-            x: bounds.width - ComposerLayout.textInset - closing - link.width, y: ((inner - link.height) / 2).rounded(), width: link.width,
-            height: link.height)
+            x: bounds.width - ComposerLayout.textInset - closing - link.width, y: 0, width: link.width, height: link.height)
+        if !review.isHidden {
+            let baseline = sentence.frame.minY + sentence.firstBaselineOffsetFromTop
+            review.frame.origin.y = baseline - review.contentTitleBaselineFromTop
+        }
         LayoutMirror(self).apply(to: [glyph, sentence, review, close])
     }
 }

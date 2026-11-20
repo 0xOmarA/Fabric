@@ -557,12 +557,19 @@ package final class InlineErrorLineView: NSView {
         let textWidth = retryBesideSentence ? min(natural, bounds.width - textX - retryWidth) : bounds.width - textX
         let size = sentence.sizeThatFits(CGSize(width: max(40, textWidth), height: .greatestFiniteMagnitude))
         sentence.frame = CGRect(x: textX, y: 0, width: max(40, textWidth), height: size.height.rounded(.up))
-        glyph.frame = CGRect(origin: CGPoint(x: 0, y: (sentence.firstBaselineOffsetFromTop - mark.height).rounded()), size: mark)
         if let retry {
-            retry.frame.origin = retryBesideSentence
-                ? CGPoint(x: sentence.frame.maxX + 8, y: ((sentence.frame.height - retry.frame.height) / 2).rounded())
-                : CGPoint(x: textX, y: sentence.frame.maxY + 6)
+            if retryBesideSentence {
+                let sentenceBaseline = sentence.firstBaselineOffsetFromTop
+                let retryBaseline = retry.contentTitleBaselineFromTop
+                let baseline = max(sentenceBaseline, retryBaseline)
+                sentence.frame.origin.y = baseline - sentenceBaseline
+                retry.frame.origin = CGPoint(x: sentence.frame.maxX + 8, y: baseline - retryBaseline)
+            } else {
+                retry.frame.origin = CGPoint(x: textX, y: sentence.frame.maxY + 6)
+            }
         }
+        let baseline = sentence.frame.minY + sentence.firstBaselineOffsetFromTop
+        glyph.frame = CGRect(origin: CGPoint(x: 0, y: (baseline - mark.height).rounded()), size: mark)
     }
 
     /// The line's height after layout.
