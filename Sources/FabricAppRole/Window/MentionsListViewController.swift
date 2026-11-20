@@ -220,13 +220,11 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         guard let image = people?.images[photo] else {
             return
         }
-        table.enumerateAvailableRowViews { _, index in
-            guard displayed.indices.contains(index), Self.senderHeader(of: displayed[index])?.senderAvatar == photo.uri,
-                let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? MentionRowCell
-            else {
+        table.enumerateAvailableRowViews { view, index in
+            guard displayed.indices.contains(index), let row = view as? RoomListRowView else {
                 return
             }
-            cell.card.showPhoto(image, for: displayed[index].id, address: photo.uri)
+            row.showMentionPhoto(image, for: displayed[index].id, address: photo.uri)
         }
     }
 
@@ -286,7 +284,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         model?.loadMore()
     }
 
-    /// Projects this account's message and prepared portrait into the kit.
+    /// The mention's identity, shown text and pictures already decoded by the account.
     package func words(of row: MentionRow) -> ActivityMentionCard.Content {
         let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? row.room.rawValue
         let context = L10n.mentionsContext(room: room, time: row.time)
@@ -304,13 +302,12 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             excerpt: body, picture: image.map { .photo(header.sender, $0) } ?? .generated(header.sender))
     }
 
-    /// Opens the message of the row at `row`.
+    /// Activates the row chosen by AppKit's click or Return handling.
     func open(row: Int) {
-        guard displayed.indices.contains(row) else {
+        guard displayed.indices.contains(row), let view = table.rowView(atRow: row, makeIfNecessary: true) as? RoomListRowView else {
             return
         }
-        let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true) as? MentionRowCell
-        _ = cell?.card.activate()
+        _ = view.onPress()
     }
 
     /// A click on a row opens its message.
@@ -351,7 +348,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         displayed.count + (endLine == nil ? 0 : 1)
     }
 
-    /// The kit measures the activity card. Pagination keeps its own footer height.
+    /// The kit sets each card's pitch. The pagination footer retains its own height.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         displayed.indices.contains(row) ? Self.rowHeight : Self.endHeight
     }
@@ -361,17 +358,30 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         displayed.indices.contains(row)
     }
 
-    /// AppKit supplies selection and keyboard emphasis. The kit owns the paint for each state.
+    /// Each mention uses the sidebar row component and captures the event destination at configuration time.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        displayed.indices.contains(row) ? MentionCardTableRow() : nil
+        guard displayed.indices.contains(row) else {
+            return nil
+        }
+        let view = tableView.makeView(withIdentifier: RoomListRowView.mentionReuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
+        view.identifier = RoomListRowView.mentionReuseIdentifier
+        let mention = displayed[row]
+        view.configure(words(of: mention), makePicture: Self.makePicture) { [weak self] in
+            guard let self, displayed.contains(where: { $0.id == mention.id }) else {
+                return false
+            }
+            open(mention.destination)
+            return true
+        }
+        return view
     }
 
-    /// Synchronizes the hosted card when AppKit adds a row that was already chosen.
-    package func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
-        (rowView as? MentionCardTableRow)?.updateCardSelection()
+    /// Creates the picture at the shared row's requested size with the account's existing renderer.
+    private static func makePicture(side: CGFloat) -> AvatarView {
+        AvatarView(side: side, surface: .card)
     }
 
-    /// A row's cell: one element VoiceOver reads and presses; the end line, which asks for the next page.
+    /// AppKit supplies the cell for the sidebar row. The footer has its own controls and starts the next read.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayed.indices.contains(row) else {
             guard row == displayed.count, let line = endLine else {
@@ -383,14 +393,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
             end.retry.action = #selector(retryOlder(_:))
             return end
         }
-        let event = displayed[row]
-        return MentionRowCell(words: words(of: event)) { [weak self] in
-            guard let self, displayed.contains(where: { $0.id == event.id }) else {
-                return false
-            }
-            open(event.destination)
-            return true
-        }
+        return NSTableCellView()
     }
 }
 
@@ -406,89 +409,6 @@ package final class MentionsTable: NSTableView {
             return
         }
         super.keyDown(with: event)
-    }
-}
-
-/// The native table's row forwards selection and keyboard emphasis to its shared card.
-final class MentionCardTableRow: NSTableRowView {
-    /// The highlighted row changed.
-    override var isSelected: Bool {
-        didSet { updateCardSelection() }
-    }
-
-    /// The table gained or lost keyboard input.
-    override var isEmphasized: Bool {
-        didSet { updateCardSelection() }
-    }
-
-    /// Updates the one kit card when the cell is installed or AppKit's table state changes.
-    func updateCardSelection() {
-        guard numberOfColumns > 0, let cell = view(atColumn: 0) as? MentionRowCell else {
-            return
-        }
-        cell.card.showSelection(isSelected, emphasized: isEmphasized)
-    }
-
-    /// Selection is drawn in the card's own rounded path.
-    override func drawSelection(in dirtyRect: NSRect) {}
-}
-
-/// AppKit's cell supplies the native list target around the kit's Mentions content.
-final class MentionRowCell: NSTableCellView {
-    /// The complete activity card.
-    let card: ActivityMentionCard
-    /// The real row accessibility target used throughout the app.
-    private let pressTarget = RowPressTarget()
-
-    /// Creates a kit row, using the existing account picture adapter.
-    init(words: ActivityMentionCard.Content, open: @escaping () -> Bool) {
-        let portrait = AvatarView(side: ActivityCardGeometry.mentionPortraitSide, surface: .card)
-        card = ActivityMentionCard(style: Self.cardStyle(), portrait: portrait) { [weak portrait] state in
-            if let image = state.pixels {
-                portrait?.show(.photo(image))
-            } else if let user = state.user {
-                portrait?.show(.defaultAvatar(userID: user))
-            } else {
-                portrait?.show(.personNotKnown)
-            }
-        }
-        super.init(frame: .zero)
-        card.show(words, open: open)
-        addSubview(card)
-        pressTarget.install(in: self)
-        pressTarget.role = .button
-        pressTarget.read = { [weak card] in card?.spokenLabel }
-        pressTarget.press = { [weak card] in card?.activate() ?? false }
-    }
-
-    /// A table cell is built only with the row's content.
-    required init?(coder: NSCoder) { nil }
-
-    /// Gives the card the row's full pitch and current writing direction.
-    override func layout() {
-        super.layout()
-        card.userInterfaceLayoutDirection = userInterfaceLayoutDirection
-        card.frame = bounds
-        card.needsLayout = true
-    }
-
-    /// The card receives both updated text and background roles.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        let contrast = ContrastSetting(DesignAppearance(effectiveAppearance))
-        card.style = Self.cardStyle(contrast: contrast)
-    }
-
-    /// The same fonts with neutral inks that are shared with the grouped thread cards.
-    private static func cardStyle(contrast: ContrastSetting = .standard) -> ActivityMentionCard.Style {
-        ActivityMentionCard.Style(
-            contextFont: FabricFont.font(.mentionsRowContext),
-            senderFont: FabricFont.font(.mentionsRowName, list: .small),
-            excerptFont: FabricFont.font(.mentionsRowMessage),
-            contextInk: FabricColor.color(.fixed(.metaText), contrast: contrast),
-            senderInk: FabricColor.color(.fixed(.nameText), contrast: contrast),
-            excerptInk: FabricColor.color(.fixed(.bodyText), contrast: contrast),
-            palette: .fabric(contrast: contrast))
     }
 }
 
