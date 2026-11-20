@@ -214,6 +214,9 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     /// The line of a fact (MAP §20's wording): a tier-1 or tier-2 fact, or a lower-ranked tier-3 fact with its title and
     /// its first button.
     package static func of(_ banner: HealthBanner, wording: HealthWording, reason: ServerMessage? = nil) -> HealthLine {
+        if let reminder = NotificationsBannerContent.of(banner) {
+            return reminder.sidebarLine
+        }
         switch banner {
         case .offline:
             return offline
@@ -233,10 +236,6 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return HealthLine(glyph: .attention, text: "Fabric can't notify you while it's closed", button: ("Open Login Items…", .fix(.openLoginItems)))
         case .delivery(.agentNotRunning):
             return HealthLine(glyph: .attention, text: "Fabric can't notify you while it's closed", button: ("Open Settings…", .fix(.showSettings(.notifications))))
-        case .delivery(.notificationsNotAuthorized(.notDetermined)):
-            return HealthLine(glyph: .attention, text: "Notifications are off for Fabric", button: ("Turn On…", .fix(.requestNotificationPermission)))
-        case .delivery(.notificationsNotAuthorized):
-            return HealthLine(glyph: .attention, text: "Notifications are off for Fabric", button: ("Turn On…", .fix(.openNotificationPermissionSettings)))
         case .delivery(.syncStalled):
             return details("Fabric hasn't heard from \(wording.server)", banner)
         case .delivery(.catchUpKeepsFailing):
@@ -245,25 +244,12 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return details("\(wording.server)'s answers can't be read", banner)
         case .delivery(.posterStalled):
             return details("Notifications are stuck", banner)
-        case .thisMacUnverified:
-            return HealthLine(
-                glyph: .attention, text: L10n.bannerThisMacUnverified(), button: (L10n.bannerVerifyThisMac(), .fix(.verifyThisMac)), dismissal: .thisMacUnverified)
-        case .identitySetupNeedsYou:
-            return HealthLine(
-                glyph: .attention, text: L10n.bannerIdentitySetupNeedsYou(), button: (L10n.bannerContinueIdentitySetup(), .fix(.continueIdentitySetup)))
-        case .recoveryNotSetUp:
-            return HealthLine(glyph: .attention, text: L10n.bannerRecoveryNotSetUp(), button: (L10n.bannerSetUpRecovery(), .fix(.setUpRecovery)))
-        case .recoveryKeyNotSaved:
-            return HealthLine(glyph: .attention, text: L10n.bannerRecoveryKeyNotSaved(), button: (L10n.bannerShowRecoveryKey(), .fix(.showRecoveryKey)))
-        case .backupKeyNotHere:
-            return HealthLine(
-                glyph: .attention, text: L10n.bannerBackupKeyNotHere(), button: (L10n.bannerRestoreFromRecoveryKey(), .fix(.restoreFromRecoveryKey)),
-                dismissal: .backupKeyNotHere)
         case .changeNotSaved(let change):
             return HealthLine(
                 glyph: .attention, text: L10n.bannerChangeNotSaved(setting: BannerCopy.name(of: change.setting)),
                 button: ("Details…", .details(BannerCopy.text(of: banner))), dismissal: banner)
-        case .storage, .session, .delivery, .identityChanged:
+        default:
+            // Ranked cards that lose their slot keep their title and first available remedy in the sidebar.
             let card = HealthCard.of(banner, wording: wording, reason: reason)
             return HealthLine(glyph: .attention, text: card.title, button: card.buttons.first.map { (BannerCopy.label(of: $0), .fix($0)) })
         }
