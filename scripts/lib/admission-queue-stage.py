@@ -1,0 +1,126 @@
+"""Run a stage to completion while holding the admission queue's inherited lock."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from shadow_selector import filter_for
+
+
+PYTHON = "/usr/bin/python3"
+JOB_ID = re.compile(r"\d{4}-\d{6}-[0-9a-f]{4}")
+
+
+def run(*args, capture=False, env=None):
+    return subprocess.run(
+        args, check=True, text=True, stdout=subprocess.PIPE if capture else None, env=env
+    ).stdout
+
+
+class Limiter:
+    def __init__(self, repo, checkout, candidate):
+        self.command = (PYTHON, str(repo / ".tools/testq/q"))
+        self.checkout = str(checkout)
+        self.candidate = candidate
+
+    def job(self, kind, name, *command):
+        output = run(
+            *self.command, "submit", "--class", kind, "--priority", "11",
+            "--label", f"admission {self.candidate}: {name}", "--cwd", self.checkout,
+            "--group", str(Path(self.checkout) / ".build/b"), "--", *command, capture=True,
+        )
+        job = output.strip().rsplit("\n", 1)[-1]
+        if not JOB_ID.fullmatch(job):
+            raise ValueError(f"invalid limiter job ID: {job}")
+        print(f"ADMISSION JOB {name} {job}", flush=True)
+        while True:
+            status = subprocess.run((*self.command, "wait", "--max", "3000", job)).returncode
+            if status != 3:
+                break
+        if status:
+            subprocess.run((*self.command, "log", job, "--tail", "100"))
+            final = run(*self.command, "status", job, capture=True)
+            if re.search(r"\bdone exit=[1-9]\d*\b", final):
+                raise CheckFailed(f"{name} failed (job {job})")
+            raise RuntimeError(f"limiter did not finish {name} (job {job}): {final.strip()}")
+
+
+class CheckFailed(RuntimeError):
+    pass
+
+
+def main():
+    stage, root, worktree, candidate, directory, tools, *extra = sys.argv[1:]
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("MERGE_CHECK_", "ADMISSION_QUEUE_"))
+           and key not in ("FABRIC_TEST_REPORT_DIR", "TESTQ_JOB")}
+    os.environ.clear()
+    os.environ.update(env)
+    repo, checkout, out = Path(root), Path(worktree), Path(directory)
+    limiter = Limiter(repo, checkout, candidate)
+    if stage == "preflight":
+        limiter.job("test", "source", "scripts/check-source.sh")
+        limiter.job("test", "runner", PYTHON, "-I", "-B", "-m", "unittest",
+                    "discover", "-s", "scripts/acceptance", "-t", "scripts/acceptance", "-p", "test_*.py")
+        limiter.job("lint", "lint", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
+                    "scripts/lint.sh", "--skip-rules", "L6,L49")
+    elif stage == "check":
+        checked = Path(tools) / "checked-merge.sh"
+        run("/bin/zsh", str(checked), candidate, str(checkout),
+            "inventory ui integration system unit interop calls design",
+            env={**env, "ADMISSION_QUEUE_ROOT": str(repo), "ADMISSION_QUEUE_PROOF_ONLY": "1",
+                 "ADMISSION_QUEUE_CHECK_AT": str(checked.with_name("merge-check-at.sh")),
+                 "ADMISSION_QUEUE_REPORTS": str(out / "reports")})
+    elif stage == "manifest":
+        targets = Path(__file__).resolve().parent.parent / "test-targets.py"
+        limiter.job("build", "manifest", "/bin/sh", "-ec",
+                    'exec /usr/bin/python3 -I -B "$1" --repo . --dump > "$2"',
+                    "dump-package", str(targets), str(out / "manifest.json"))
+    elif stage == "selected":
+        selection = json.loads((out / "selection.json").read_text())["selection"]
+        limiter.job("build", "selected-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+        limiter.job("lint", "selected-graphs", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
+                    "scripts/lint.sh", "--rules", "L6,L49", "--symbol-graphs", str(checkout / ".build/symbolgraphs"))
+        for suite, filters in selection["filters"].items():
+            report = out / f"selected-{suite}"
+            report.mkdir()
+            arguments = [value for pattern in filter_for(filters) for value in ("--filter", pattern)]
+            limiter.job("test", f"selected-{suite}", "/usr/bin/env", f"FABRIC_TEST_REPORT_DIR={report}",
+                        "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b", "--", *arguments)
+    elif stage == "retry":
+        suite, = extra
+        command = limiter.command
+        owner = f"admission queue {repo}"
+        if run(*command, "quiet", "show", capture=True).strip() != "quiet: off":
+            raise RuntimeError("limiter quiet switch already held")
+        run(*command, "quiet", "on", "--by", owner, "--for", "3600")
+        try:
+            drained = run(*command, "quiet", "wait", "--max", "900", capture=True)
+            if "no job below priority 11 runs" not in drained:
+                raise RuntimeError(drained.strip())
+            report = out / "retry-report"
+            report.mkdir()
+            limiter.job("test", suite, "/usr/bin/env", f"FABRIC_TEST_REPORT_DIR={report}",
+                        "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
+        finally:
+            run(*command, "quiet", "off", "--by", owner)
+    else:
+        raise ValueError(f"unknown stage {stage}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except CheckFailed as error:
+        print(f"admission: {error}", file=sys.stderr)
+        sys.exit(1)
+    except subprocess.CalledProcessError as error:
+        print(f"admission: {error}", file=sys.stderr)
+        sys.exit(1 if len(sys.argv) > 1 and sys.argv[1] == "check" else 2)
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"admission: {error}", file=sys.stderr)
+        sys.exit(2)

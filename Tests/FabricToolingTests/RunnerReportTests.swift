@@ -425,14 +425,20 @@ struct RunnerReportTests {
 @Suite(.scratchDirectory)
 struct RunnerEventStreamTests {
     /// Each `swift test` call of a run (the locale suite makes three) gets a stream and an xUnit report of its own in
-    /// the run folder, and the run writes build/test-report.md and build/test-work-items.json.
+    /// the run folder, and the run writes its own reports even when an enclosing run has a report destination.
     @Test func everySwiftTestCallGetsItsOwnStreamAndXUnitReport() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let enclosing = try Tooling.makeScratchDirectory()
+        let enclosingReport = enclosing.appending(path: "test-report.md")
+        let enclosingContents = "Enclosing run report\n"
+        try enclosingContents.write(to: enclosingReport, atomically: true, encoding: .utf8)
+        var inherited = ProcessInfo.processInfo.environment
+        inherited["FABRIC_TEST_REPORT_DIR"] = enclosing.path(percentEncoded: false)
 
         // Act
-        let result = try await Tooling.run(repository.runner, arguments: ["locale"], environment: repository.environment)
+        let result = try await Tooling.run(repository.runner, arguments: ["locale"], environment: repository.environment, inheriting: inherited)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
         let streams = calls.compactMap { $0.word(after: "--event-stream-output-path") }
         let reports = calls.compactMap { $0.word(after: "--xunit-output") }
@@ -444,6 +450,8 @@ struct RunnerEventStreamTests {
         #expect(Set(reports).count == 3 && reports.allSatisfy { $0.hasSuffix(".xml") })
         #expect(FileManager.default.fileExists(atPath: repository.repositoryRoot.appending(path: "build/test-report.md").path()))
         #expect(FileManager.default.fileExists(atPath: repository.repositoryRoot.appending(path: "build/test-work-items.json").path()))
+        #expect(try String(contentsOf: enclosingReport, encoding: .utf8) == enclosingContents)
+        #expect(!FileManager.default.fileExists(atPath: enclosing.appending(path: "test-work-items.json").path()))
     }
 
     /// Every `swift test` call, of an ordinary run and of a cost run alike, gets

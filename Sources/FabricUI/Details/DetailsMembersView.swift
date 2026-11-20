@@ -277,8 +277,7 @@ package final class DetailsMembersView: NSView {
         }
         hoveredRow = row
         for index in [old, row].compactMap({ $0 }) where rows.indices.contains(index) {
-            (table.rowView(atRow: index, makeIfNecessary: false) as? DetailsMemberRowView)?.isHovered = index == row
-            (table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DetailsMemberCell)?.isHovered = index == row
+            (table.rowView(atRow: index, makeIfNecessary: false) as? MemberRowView)?.isHovered = index == row
         }
     }
 
@@ -426,7 +425,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
 
     /// The row view: the hover fill.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let view = DetailsMemberRowView()
+        let view = MemberRowView(.details)
         view.isHovered = row == hoveredRow
         return view
     }
@@ -534,49 +533,6 @@ extension DetailsMembersView {
             cell?.showPhoto(image)
         }
     }
-}
-
-/// A member row's background: the `rowHover` fill while hovered, and while the keyboard selected the row in the focused
-/// list (3.13.18: arrows move through the rows), inset 12 pt with radius 8; a keyboard-selected member shows its ⋯.
-final class DetailsMemberRowView: NSTableRowView {
-    /// Whether the row is hovered.
-    var isHovered = false {
-        didSet { needsDisplay = true }
-    }
-
-    /// Whether the keyboard's selection is on the row: selected in the list while the list has focus.
-    var isFocused: Bool {
-        isSelected && isEmphasized
-    }
-
-    /// The selection moved onto or off the row: its fill and its ⋯ follow.
-    override var isSelected: Bool {
-        didSet { focusChanged() }
-    }
-
-    /// The list took or lost focus: the selected row's fill and ⋯ follow.
-    override var isEmphasized: Bool {
-        didSet { focusChanged() }
-    }
-
-    /// Draws the fill again and shows or hides the member's ⋯.
-    private func focusChanged() {
-        needsDisplay = true
-        (numberOfColumns > 0 ? view(atColumn: 0) as? DetailsMemberCell : nil)?.isFocused = isFocused
-    }
-
-    /// The hover fill.
-    override func drawBackground(in dirtyRect: NSRect) {
-        guard isHovered || isFocused else {
-            return
-        }
-        let appearance = DesignAppearance(effectiveAppearance)
-        FabricColor.resolved(.rowHover, in: appearance).color.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 12, dy: 2), xRadius: 8, yRadius: 8).fill()
-    }
-
-    /// No selection drawing: focus shows through the ring.
-    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 /// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
