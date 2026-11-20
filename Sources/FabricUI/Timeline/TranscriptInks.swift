@@ -2,6 +2,7 @@ internal import Foundation
 internal import FabricPresentation
 package import FabricTextLayout
 
+/// The typography a message body uses wherever its row is drawn.
 extension TimelineItem {
     /// The role shared by layout and drawing for a message or its outgoing echo.
     var transcriptBodyRole: TextRole {

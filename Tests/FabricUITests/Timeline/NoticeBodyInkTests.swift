@@ -72,6 +72,32 @@ struct NoticeBodyInkTests {
         }
     }
 
+    /// The search card uses the notice role from its first text-only draw, before the full row arrives.
+    @Test func searchExcerptUsesTheNoticeStyle() throws {
+        // Arrange
+        let calendar = Calendar(identifier: .gregorian)
+        let locale = Locale(identifier: "en_US")
+        let formatter = TimeFormatter(calendar: calendar, locale: locale)
+        let sent = Date(timeIntervalSince1970: 1_700_000_000)
+        let record = SearchPageRecord(
+            event: try EventId("$search-notice"), room: try RoomId("!notices:example.org"), sender: try UserId("@sender:example.org"),
+            threadRoot: nil, kinds: [], text: "Build finished", sent: sent)
+        let result = SearchMessageResult(
+            record: record, score: 1, matches: [], senderName: "Sender", context: .room(name: "Builds", mark: .privateRoom), bodyStyle: .notice)
+        let card = SearchPageCardView(result: result, now: sent, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
+
+        // Act
+        _ = card.height(forWidth: 400)
+        let excerpt = try #require(card.excerpt)
+        let run = try #require(try AttributedString(excerpt.text, including: \.appKit).runs.first)
+
+        // Assert
+        #expect(!card.drawsRow)
+        #expect(excerpt.lineHeight == TextRole.messageNotice.style.lineHeight())
+        #expect(run.appKit.font == FabricFont.font(.messageNotice))
+        #expect(run.appKit.foregroundColor == FabricColor.color(.metaText))
+    }
+
     /// A theme that changes the notice, leaves ordinary ink alone and also changes the link.
     private static var alternateTheme: FabricTheme {
         var theme = FabricTheme.aubergine

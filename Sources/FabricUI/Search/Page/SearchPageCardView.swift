@@ -5,8 +5,8 @@ package import Foundation
 internal import FabricStrings
 internal import FabricRichText
 
-/// A message card's body (DESIGN.md 3.6.3, S17): the text in 13.5/19 pt with the matched spans marked, at most three
-/// lines around the first match, "…" where text is left out, and "Show More" at the end of the last line when cut.
+/// A message card's excerpt before its full row is available (DESIGN.md 3.6.3, S17): at most three lines around
+/// the first match, "…" where text is left out, and "Show More" at the end of the last line when cut.
 nonisolated package struct SearchCardExcerpt {
     /// The text drawn.
     package let text: NSAttributedString
@@ -18,17 +18,22 @@ nonisolated package struct SearchCardExcerpt {
     package let showMore: NSRange?
     /// How many lines it takes.
     package let lines: Int
+    /// How tall each line is.
+    package let lineHeight: CGFloat
 
     /// The link "Show More" carries.
     package static let showMoreLink = "fabric-search:show-more"
 
     /// The body of `text` with `matches` marked, `width` wide: whole when `whole` or when it fits three lines.
-    package static func make(text: String, matches: [SearchMatchSpan], edited: Bool, width: CGFloat, whole: Bool) -> SearchCardExcerpt {
+    package static func make(
+        text: String, matches: [SearchMatchSpan], edited: Bool, width: CGFloat, whole: Bool, style: MessageStyle = .text
+    ) -> SearchCardExcerpt {
+        let typography = ExcerptTypography(style)
         let string = text as NSString
-        let full = marked(string, matches: matches, from: 0, to: string.length, prefix: false, edited: edited)
-        let fullLines = lineCount(full.text, width: width)
+        let full = marked(string, matches: matches, from: 0, to: string.length, prefix: false, edited: edited, typography: typography)
+        let fullLines = lineCount(full.text, width: width, lineHeight: typography.lineHeight)
         if whole || fullLines <= SearchPageMetrics.bodyLines {
-            return SearchCardExcerpt(text: full.text, cut: false, marked: full.marked, showMore: nil, lines: fullLines)
+            return SearchCardExcerpt(text: full.text, cut: false, marked: full.marked, showMore: nil, lines: fullLines, lineHeight: typography.lineHeight)
         }
         // The lines shown are those around the first match: start at a word a little before it.
         let first = matches.map(\.range.lowerBound).min() ?? 0
@@ -38,70 +43,68 @@ nonisolated package struct SearchCardExcerpt {
         }
         var low = start + 1
         var high = string.length
-        var best = cutExcerpt(string, matches: matches, from: start, to: low, edited: edited)
+        var best = cutExcerpt(string, matches: matches, from: start, to: low, edited: edited, typography: typography)
         while low <= high {
             let middle = (low + high) / 2
             let end = wordEnd(in: string, at: middle)
-            let candidate = cutExcerpt(string, matches: matches, from: start, to: end, edited: edited)
-            if lineCount(candidate.text, width: width) <= SearchPageMetrics.bodyLines {
+            let candidate = cutExcerpt(string, matches: matches, from: start, to: end, edited: edited, typography: typography)
+            if lineCount(candidate.text, width: width, lineHeight: typography.lineHeight) <= SearchPageMetrics.bodyLines {
                 best = candidate
                 low = middle + 1
             } else {
                 high = middle - 1
             }
         }
-        return SearchCardExcerpt(text: best.text, cut: true, marked: best.marked, showMore: best.showMore, lines: lineCount(best.text, width: width))
-    }
-
-    /// The body's attributes in `colour`.
-    static func attributes(colour: NSColor) -> [NSAttributedString.Key: Any] {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = SearchPageMetrics.bodyLine
-        paragraph.maximumLineHeight = SearchPageMetrics.bodyLine
-        paragraph.lineBreakMode = .byWordWrapping
-        return [.font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: colour, .paragraphStyle: paragraph]
+        return SearchCardExcerpt(
+            text: best.text, cut: true, marked: best.marked, showMore: best.showMore,
+            lines: lineCount(best.text, width: width, lineHeight: typography.lineHeight), lineHeight: typography.lineHeight)
     }
 
     /// How many lines `text` takes `width` wide.
-    static func lineCount(_ text: NSAttributedString, width: CGFloat) -> Int {
+    private static func lineCount(_ text: NSAttributedString, width: CGFloat, lineHeight: CGFloat) -> Int {
         guard width > 0, text.length > 0 else {
             return 1
         }
         let bounds = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
-        return max(Int((bounds.height / SearchPageMetrics.bodyLine).rounded(.up)), 1)
+        return max(Int((bounds.height / lineHeight).rounded(.up)), 1)
     }
 
     /// `string` from `start` to `end`, "…" before it when it starts inside, " … Show More" after it.
-    private static func cutExcerpt(_ string: NSString, matches: [SearchMatchSpan], from start: Int, to end: Int, edited: Bool) -> SearchCardExcerpt {
-        let part = marked(string, matches: matches, from: start, to: end, prefix: start > 0, edited: false)
+    private static func cutExcerpt(
+        _ string: NSString, matches: [SearchMatchSpan], from start: Int, to end: Int, edited: Bool, typography: ExcerptTypography
+    ) -> SearchCardExcerpt {
+        let part = marked(string, matches: matches, from: start, to: end, prefix: start > 0, edited: false, typography: typography)
         let result = NSMutableAttributedString(attributedString: part.text)
-        result.append(NSAttributedString(string: " … ", attributes: attributes(colour: FabricColor.color(.bodyText))))
+        result.append(NSAttributedString(string: " … ", attributes: typography.attributes()))
         if edited {
-            result.append(NSAttributedString(string: "\(L10n.searchPageEdited()) ", attributes: attributes(colour: FabricColor.color(.metaText))))
+            result.append(NSAttributedString(string: "\(L10n.searchPageEdited()) ", attributes: typography.attributes(ink: .metaText)))
         }
-        var link = attributes(colour: FabricColor.color(.link))
+        var link = typography.attributes(ink: .link)
         link[.font] = FabricFont.font(size: 12.5, weight: .semibold, design: .standard)
         link[.link] = showMoreLink
         let words = L10n.searchPageShowMore()
         let range = NSRange(location: result.length, length: (words as NSString).length)
         result.append(NSAttributedString(string: words, attributes: link))
-        return SearchCardExcerpt(text: result, cut: true, marked: part.marked, showMore: range, lines: 0)
+        return SearchCardExcerpt(text: result, cut: true, marked: part.marked, showMore: range, lines: 0, lineHeight: typography.lineHeight)
     }
 
     /// `string` from `start` to `end` with the spans inside marked, "…" before it when `prefix`, "(edited)" after it.
-    private static func marked(_ string: NSString, matches: [SearchMatchSpan], from start: Int, to end: Int, prefix: Bool, edited: Bool) -> (text: NSAttributedString, marked: [NSRange]) {
+    private static func marked(
+        _ string: NSString, matches: [SearchMatchSpan], from start: Int, to end: Int, prefix: Bool, edited: Bool, typography: ExcerptTypography
+    ) -> (text: NSAttributedString, marked: [NSRange]) {
         let lead = prefix ? "… " : ""
         let offset = (lead as NSString).length - start
-        let result = NSMutableAttributedString(string: lead + string.substring(with: NSRange(location: start, length: end - start)), attributes: attributes(colour: FabricColor.color(.bodyText)))
+        let result = NSMutableAttributedString(
+            string: lead + string.substring(with: NSRange(location: start, length: end - start)), attributes: typography.attributes())
         var ranges: [NSRange] = []
-        let bold = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
+        let bold = FabricFont.font(size: typography.font.pointSize, weight: .semibold, design: .standard)
         for span in matches where span.range.lowerBound >= start && span.range.upperBound <= end {
             let range = NSRange(location: span.range.lowerBound + offset, length: span.range.count)
             result.addAttributes([.backgroundColor: FabricColor.color(.searchMatchFill), .foregroundColor: FabricColor.color(.searchMatchText), .font: bold], range: range)
             ranges.append(range)
         }
         if edited {
-            result.append(NSAttributedString(string: " \(L10n.searchPageEdited())", attributes: attributes(colour: FabricColor.color(.metaText))))
+            result.append(NSAttributedString(string: " \(L10n.searchPageEdited())", attributes: typography.attributes(ink: .metaText)))
         }
         return (result, ranges)
     }
@@ -130,6 +133,39 @@ nonisolated package struct SearchCardExcerpt {
     /// Whether a UTF-16 unit is white space.
     private static func isSpace(_ unit: unichar) -> Bool {
         unit == 0x20 || unit == 0x0A || unit == 0x09
+    }
+}
+
+/// The plain excerpt's font, ink and line height. A known notice uses the same role as its full row.
+nonisolated private struct ExcerptTypography {
+    /// The regular face used for plain excerpt text.
+    let font: NSFont
+    /// The body ink while drawing, in the view's appearance.
+    let ink: ColourRole
+    /// The exact height of an excerpt line.
+    let lineHeight: CGFloat
+
+    /// An ordinary excerpt uses the search page's metrics. A notice uses its body role.
+    init(_ style: MessageStyle) {
+        if style == .notice {
+            let role = TextRole.messageNotice
+            font = FabricFont.font(role)
+            ink = role.transcriptBodyInk
+            lineHeight = role.style.lineHeight() ?? SearchPageMetrics.bodyLine
+        } else {
+            font = FabricFont.font(size: 13.5, weight: .regular, design: .standard)
+            ink = .bodyText
+            lineHeight = SearchPageMetrics.bodyLine
+        }
+    }
+
+    /// Attributes for plain text, with a different ink for a styled part such as Show More.
+    func attributes(ink: ColourRole? = nil) -> [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = lineHeight
+        paragraph.maximumLineHeight = lineHeight
+        paragraph.lineBreakMode = .byWordWrapping
+        return [.font: font, .foregroundColor: FabricColor.color(ink ?? self.ink), .paragraphStyle: paragraph]
     }
 }
 
@@ -375,9 +411,9 @@ package final class SearchPageCardView: NSView {
             let more: CGFloat = rowShowMore.isHidden ? 0 : 18
             return SearchPageMetrics.cardPadding + Self.contextLine + 2 + rowHeight + more + SearchPageMetrics.cardBottom - 6
         }
-        let excerpt = SearchCardExcerpt.make(text: result.record.text, matches: result.matches, edited: result.edited, width: Self.textWidth(width), whole: whole)
+        let excerpt = makeExcerpt(width: Self.textWidth(width))
         self.excerpt = excerpt
-        var height = SearchPageMetrics.cardPadding + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * SearchPageMetrics.bodyLine
+        var height = SearchPageMetrics.cardPadding + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
         if !result.files.isEmpty {
             height += SearchPageMetrics.attachmentTop + SearchPageMetrics.fileCard
         }
@@ -419,9 +455,9 @@ package final class SearchPageCardView: NSView {
             chip.layer?.backgroundColor = cgColour(.tileFill)
             chipX = chip.frame.maxX + 6
         }
-        let excerpt = excerpt ?? SearchCardExcerpt.make(text: result.record.text, matches: result.matches, edited: result.edited, width: textWidth, whole: whole)
+        let excerpt = excerpt ?? makeExcerpt(width: textWidth)
         let bodyY = name.frame.maxY + SearchPageMetrics.bodyTop
-        body.frame = CGRect(x: textX, y: bodyY, width: textWidth, height: CGFloat(excerpt.lines) * SearchPageMetrics.bodyLine)
+        body.frame = CGRect(x: textX, y: bodyY, width: textWidth, height: CGFloat(excerpt.lines) * excerpt.lineHeight)
         body.show(excerpt.text, links: excerpt.showMore.map { [SearchTextLink(range: $0, link: SearchCardExcerpt.showMoreLink)] } ?? [])
         var y = body.frame.maxY
         if !fileCards.isEmpty {
@@ -457,6 +493,11 @@ package final class SearchPageCardView: NSView {
             lastReply.frame.origin = CGPoint(x: lastX, y: y + (line - lastReply.frame.height) / 2)
             lastReply.frame.size.width = min(lastReply.frame.width, max(end - lastX, 0))
         }
+    }
+
+    /// The text-only card before the full event's row is available.
+    private func makeExcerpt(width: CGFloat) -> SearchCardExcerpt {
+        SearchCardExcerpt.make(text: result.record.text, matches: result.matches, edited: result.edited, width: width, whole: whole, style: result.bodyStyle)
     }
 
     /// The row's layout: the context line (the conversation, the chips, the date and time at the trailing side), then the

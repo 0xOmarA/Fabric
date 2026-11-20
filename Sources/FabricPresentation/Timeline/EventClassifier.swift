@@ -227,7 +227,7 @@ nonisolated struct EventClassifier {
     /// The item of an `m.room.message`, with an edit's replacement content when one applies (DC 8.3). An edit the
     /// relations index refused shows its own top-level content (its "* …" fallback body).
     private func message(_ original: RoomMessageContent, event: SourceEvent, header: EventHeader) -> TimelineItemContent {
-        let shown = Self.replacement(of: event.edit).flatMap { serverNotices.ignores($0.kind) ? nil : $0 } ?? original
+        let shown = shownMessage(original, editedBy: event.edit)
         let reply = reply(of: event)
         switch shown.kind {
         case .text, .unknown:
@@ -255,6 +255,28 @@ nonisolated struct EventClassifier {
                     direction: event.sender == account ? .outgoing : .incoming, peer: UserText(event.sender.rawValue), outcome: .notOnThisMac)
             return .verificationRequest(header, line)
         }
+    }
+
+    /// Whether a search excerpt should already use the notice style, before its message row is prepared.
+    func showsNotice(_ event: SourceEvent) -> Bool {
+        guard event.redaction == .none else { return false }
+        let raw: JSONView?
+        switch event.decryption {
+        case .notEncrypted where event.type.rawValue == "m.room.message":
+            raw = (try? JSONDocument.parse(event.raw))?.root["content"]
+        case .decrypted(let message) where message.type.rawValue == "m.room.message":
+            raw = (try? JSONDocument.parse(message.content.bytes))?.root
+        default:
+            return false
+        }
+        guard let raw, let message = try? RoomMessageContent(json: raw) else { return false }
+        if case .notice = shownMessage(message, editedBy: event.edit).kind { return true }
+        return false
+    }
+
+    /// The original or the confirmed replacement that a message body draws.
+    private func shownMessage(_ original: RoomMessageContent, editedBy edit: EditSource) -> RoomMessageContent {
+        Self.replacement(of: edit).flatMap { serverNotices.ignores($0.kind) ? nil : $0 } ?? original
     }
 
     /// The quote of the event `event` replies to, read from the original's cleartext relation whatever the shown
