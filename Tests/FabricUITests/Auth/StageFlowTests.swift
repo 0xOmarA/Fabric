@@ -185,6 +185,9 @@ struct StageFlowTests {
         var found: [StageFlow: [String: (asks: Int, ends: Int)]] = [:]
         for case let file as URL in walker where file.pathExtension == "swift" && file.lastPathComponent != "UIAStageModel.swift" {
             let text = try String(contentsOf: file, encoding: .utf8)
+            guard count("responder(for: .", in: text) > 0 || count("stages(.", in: text) > 0 else {
+                continue
+            }
             for (flow, name) in flows {
                 let asked = count("responder(for: .\(name))", in: text) + count("stages(.\(name))", in: text)
                 guard asked > 0 else {

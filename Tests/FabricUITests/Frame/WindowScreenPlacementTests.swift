@@ -54,27 +54,27 @@ struct WindowScreenPlacementTests {
     /// A window in the external display's top left corner goes to the built-in display's top left corner.
     @Test func windowInACornerGoesToTheSameCorner() {
         // Arrange
-        let window = Self.window(CGRect(x: 0, y: 815, width: 800, height: 600))
+        let frame = CGRect(x: 0, y: 815, width: 800, height: 600)
         let placement = Self.placement()
 
         // Act
-        placement.place(window)
+        let placed = placement.frame(for: frame)
 
         // Assert
-        #expect(window.frame == CGRect(x: 2560, y: 349, width: 800, height: 600))
+        #expect(placed == CGRect(x: 2560, y: 349, width: 800, height: 600))
     }
 
     /// A window larger than the built-in display's visible frame is shrunk to it and lies inside it.
     @Test func windowLargerThanTheBuiltInDisplayIsClampedInsideIt() {
         // Arrange
-        let window = Self.window(CGRect(x: 100, y: 50, width: 2200, height: 1300))
+        let frame = CGRect(x: 100, y: 50, width: 2200, height: 1300)
         let placement = Self.placement()
 
         // Act
-        placement.place(window)
+        let placed = placement.frame(for: frame)
 
         // Assert
-        #expect(window.frame == Self.builtin.visibleFrame)
+        #expect(placed == Self.builtin.visibleFrame)
     }
 
     /// Without the request nothing moves, though both displays are there.
@@ -145,30 +145,26 @@ struct WindowScreenPlacementTests {
     @Test func windowAlreadyOnTheBuiltInDisplayStays() {
         // Arrange
         let frame = CGRect(x: 2700, y: 100, width: 800, height: 600)
-        let window = Self.window(frame)
         let placement = Self.placement()
 
         // Act
-        let moved = placement.place(window)
+        let placed = placement.frame(for: frame)
 
         // Assert
-        #expect(!moved)
-        #expect(window.frame == frame)
+        #expect(placed == nil)
     }
 
     /// A window built away from every display (shown on none) is not brought onto one.
     @Test func windowOnNoDisplayStays() {
         // Arrange
         let frame = CGRect(x: -20000, y: -20000, width: 800, height: 600)
-        let window = Self.window(frame)
         let placement = Self.placement()
 
         // Act
-        let moved = placement.place(window)
+        let placed = placement.frame(for: frame)
 
         // Assert
-        #expect(!moved)
-        #expect(window.frame == frame)
+        #expect(placed == nil)
     }
 
     /// A menu-level window follows its parent and is not moved on its own.
@@ -208,16 +204,14 @@ struct WindowScreenPlacementTests {
     /// external display.
     @Test func windowStraddlingFromTheBuiltInDisplayIsPulledInsideIt() {
         // Arrange
-        let window = Self.window(CGRect(x: 2300, y: 200, width: 800, height: 600))
+        let frame = CGRect(x: 2300, y: 200, width: 800, height: 600)
         let placement = Self.placement()
 
         // Act
-        let moved = placement.place(window)
+        let placed = placement.frame(for: frame)
 
         // Assert
-        #expect(moved)
-        #expect(window.frame == CGRect(x: 2560, y: 200, width: 800, height: 600))
-        #expect(Self.builtin.visibleFrame.contains(window.frame))
+        #expect(placed == CGRect(x: 2560, y: 200, width: 800, height: 600))
     }
 
     /// A straddling window taller than the built-in display's visible frame is shrunk to its height as it is pulled in.
