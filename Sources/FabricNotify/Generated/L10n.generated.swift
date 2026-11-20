@@ -130,187 +130,187 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
     var base: L10nTemplate {
         switch self {
         case .notificationHiddenTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric"),
             ])
         case .notificationNewActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New activity"),
             ])
         case .notificationNewMessage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New message"),
             ])
         case .notificationUnconfirmedSenderVia:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Unconfirmed sender, via "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .notificationNotEncrypted:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Not encrypted"),
             ])
         case .notificationFromUnverifiedDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message from an unverified device"),
             ])
         case .previewEmote:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("* "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .previewImage:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Photo"),
             ])
         case .previewVideo:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Video"),
             ])
         case .previewAudio:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Audio message"),
             ])
         case .previewSticker:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Sticker"),
             ])
         case .previewLocation:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Location"),
             ])
         case .previewFile:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("File: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .previewPoll:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Poll: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .inviteBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" invited you to join"),
             ])
         case .incomingVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling"),
             ])
         case .incomingVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling with video"),
             ])
         case .callWaiting:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling while you are on another call"),
             ])
         case .missedVoiceCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Missed call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .missedVideoCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Missed video call from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .unsupportedCall:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling in a way Fabric cannot answer"),
             ])
         case .roomSummary:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New messages in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .verificationRequestOwnDevice:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Another of your devices wants to verify"),
             ])
         case .verificationRequestUser:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify"),
             ])
         case .verificationRequestOwnDeviceUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Another of your devices wants to verify, but it doesn't offer a method Fabric supports."),
             ])
         case .verificationRequestUserUnsupported:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify, but their device doesn't offer a method Fabric supports."),
             ])
         case .responseNotSent:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Your reply was not sent. Open Fabric to send it again."),
             ])
         case .responseNotSentGuestsNotAllowed:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("This room doesn't allow guests."),
             ])
         case .quarantinedActivity:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("New activity. Fabric is repairing this room."),
             ])
         case .healthNoticeAccountPaused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(". Open Fabric to fix this."),
             ])
         case .healthNoticeAgentPaused:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
             ])
         case .healthNoticeAgentUpdated:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Fabric was updated. Open Fabric once to keep notifications working when it is closed."),
             ])
         case .agentRequestTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” wants to use Fabric"),
             ])
         case .agentRequestUnsignedTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("An unsigned program wants to use Fabric"),
             ])
         case .agentRequestBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Review the request in Fabric. Code "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
         case .agentStepTitle:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” needs your answer"),
             ])
         case .agentStepBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .literal("Review the request in Fabric before anything happens."),
             ])
         case .agentAttentionBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s request needs you in Fabric"),
             ])
         case .agentSentBody:
-            L10nTemplate(segments: [
+            return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
