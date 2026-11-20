@@ -75,6 +75,26 @@
     }
   },
   {
+    "name": "LinkButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/LinkButton.swift",
+      "Sources/FabricUI/Design/Components/LinkButton.swift"
+    ],
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:LinkButtonView|ContentLinkButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*LinkButtonView\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift": 1,
+      "Sources/FabricUI/Design/Components/Feedback/NotificationsBannerView.swift": 1,
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
+      "Sources/FabricUI/Onboarding/SetupParts.swift": 2,
+      "Sources/FabricUI/Onboarding/SetupRows.swift": 2,
+      "Sources/FabricUI/Search/SearchResultRows.swift": 1,
+      "Sources/FabricUI/Search/SearchSuggestionsView.swift": 1,
+      "Sources/FabricUI/Threads/ThreadCardHeader.swift": 1
+    }
+  },
+  {
     "name": "ActionButton",
     "owners": [
       "Sources/FabricComponents/Controls/ActionButton.swift",
