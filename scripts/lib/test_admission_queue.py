@@ -43,7 +43,8 @@ if verb == 'submit':
         while (root / 'pause-source').exists() and time.monotonic() < deadline:
             time.sleep(0.05)
     with (logs / (id + '.log')).open('wb') as log:
-        child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT)
+        child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
+                                 env={**os.environ, 'TOY_LIMITER_LABEL': opts.get('--label', '')})
         status = child.wait()
     fields = dict(child_pid=child.pid, cwd=cwd, started=start, ended=time.time(),
                   status='done', exit=status, cmd=call)
@@ -88,13 +89,17 @@ if '--filter' in sys.argv:
     for name in sys.argv[sys.argv.index('--filter') + 1].split('|'):
         print(f'Suite {name} passed')
     sys.exit(0)
+# Like the runner's Swift tooling fixtures, a nested run reads its own default
+# output directory. A queue-provided override would leak into that run.
+if 'FABRIC_TEST_REPORT_DIR' in os.environ:
+    sys.exit('outer report directory leaked into the suite')
 identity = 'Toy.Contract/twoPlusTwoIsFour()'
 stream = suite + '-toy'
 problems = []
 try:
     mode = Path('Sources/math.txt').read_text().strip()
     if suite == 'unit':
-        actual = int(mode) if mode != 'quiet' else (
+        actual = 4 if mode == 'missing-report' else int(mode) if mode != 'quiet' else (
             4 if Path('.tools/testq/state/quiet').exists() else 5)
         assert actual == 4, 'two plus two must equal four'
 except AssertionError:
@@ -103,8 +108,9 @@ except AssertionError:
 outcome = 'failed' if problems else 'passed'
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
-run.joinpath('test-report.json').write_text(json.dumps(dict(
-    passed=not problems, failures=problems, tests=[dict(id=identity, suite=stream, outcome=outcome)])))
+if suite != 'unit' or mode != 'missing-report':
+    run.joinpath('test-report.json').write_text(json.dumps(dict(
+        passed=not problems, failures=problems, tests=[dict(id=identity, suite=stream, outcome=outcome)])))
 reports = Path(os.environ.get('FABRIC_TEST_REPORT_DIR', 'build'))
 reports.mkdir(parents=True, exist_ok=True)
 result = '**FAILED**' if problems else 'passed'
@@ -122,13 +128,17 @@ from pathlib import Path
 
 suite = sys.argv[1]
 reports = Path(os.environ.get('FABRIC_TEST_REPORT_DIR', 'build'))
-narrow = reports.name.startswith('selected-')
+label = os.environ.get('TOY_LIMITER_LABEL', '')
+narrow = ': selected-' in label
+repeat = label.startswith('admission ') and label.endswith(': ' + suite)
 patterns = [sys.argv[i + 1] for i, word in enumerate(sys.argv[:-1]) if word == '--filter']
 if patterns and not narrow:
     for pattern in patterns:
         for name in pattern.split('|'):
             print(f'Suite {name} passed')
     sys.exit(0)
+if 'FABRIC_TEST_REPORT_DIR' in os.environ:
+    sys.exit('outer report directory leaked into the suite')
 
 def git(*arguments):
     return subprocess.check_output(['git', *arguments]).decode().strip()
@@ -136,7 +146,8 @@ def git(*arguments):
 root = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')).parent
 candidate = git('rev-parse', 'HEAD')
 plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-queue/run-*/selection.json')]
-trace = dict(suite=suite, stage=reports.name, main=git('rev-parse', 'develop'),
+stage = f'selected-{suite}' if narrow else f'retry-report-{suite}' if repeat else reports.name
+trace = dict(suite=suite, stage=stage, main=git('rev-parse', 'develop'),
              origin=git('ls-remote', 'origin', 'refs/heads/develop').split()[0], candidate=candidate,
              planned=any(plan['candidate'] == candidate for plan in plans))
 with Path('.tools/testq/state/selector-trace').open('a') as trace_file:
@@ -151,7 +162,6 @@ full_id = f'{identity}/{location}:3:5'
 mode = Path('Sources/Math/Answer.swift').read_text().strip()
 chosen = not narrow or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
 stream = suite + '-fixture'
-repeat = reports.name.startswith('retry-report-')
 quiet = Path('.tools/testq/state/quiet').exists()
 failures = {
     '// permanent failure': suite == 'integration',
@@ -287,6 +297,51 @@ done
     def gate_logs(self):
         logs = sorted(self.state.glob("run-*/check.log"))
         return "\n".join(log.read_text() for log in logs)
+
+    def rehearsal_verdict(self):
+        (path,) = (self.repo / ".build/admission-rehearsals").glob("run-*/verdict.json")
+        return json.loads(path.read_text())
+
+    def test_check_only_uses_the_current_develop_object_and_ignores_intake_state(self):
+        self.state.mkdir()
+        journal = self.state / "publication.json"
+        journal.write_text("a rehearsal must not read this file\n")
+        refs = self.git("for-each-ref", "--format=%(refname) %(objectname)")
+        remote = self.git("ls-remote", "origin")
+        self.queue("--check-only", "develop")
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["result"], "PASSED", verdict)
+        self.assertEqual(verdict["head"], self.base)
+        self.assertEqual(verdict["candidate"], self.base)
+        self.assertIn("unit", verdict["jobs"])
+        self.assertIn("source", verdict["jobs"])
+        self.assertEqual(self.git("ls-remote", "origin"), remote)
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+        self.assertEqual(journal.read_text(), "a rehearsal must not read this file\n")
+
+    def test_check_only_dry_merges_a_red_head_and_leaves_every_ref_alone(self):
+        head = self.submit("red-preview", "Sources/math.txt", "5\n")
+        refs = self.git("for-each-ref", "--format=%(refname) %(objectname)")
+        remote = self.git("ls-remote", "origin")
+        result = self.queue("--check-only", head, check=False)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["result"], "FAILED", verdict)
+        self.assertEqual(verdict["head"], head)
+        self.assertEqual(self.git("rev-parse", verdict["candidate"] + "^2"), head)
+        self.assertEqual(self.git("rev-parse", verdict["candidate"] + "^1"), self.base)
+        self.assertIn("design", verdict["jobs"])
+        self.assertEqual(self.git("ls-remote", "origin"), remote)
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+        self.assertFalse(self.state.exists())
+
+    def test_check_only_rejects_green_markdown_without_the_units_own_report(self):
+        head = self.submit("preview", "Sources/math.txt", "missing-report\n")
+        result = self.queue("--check-only", head, check=False)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["reason"], "full check had missing job evidence")
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
 
     def selector_setup(self):
         self.write("Package.swift", json.dumps({"targets": [
