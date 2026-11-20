@@ -139,16 +139,16 @@ struct CountBadgeTests {
         let digits = CountBadgeText("4", font: .systemFont(ofSize: 11))
 
         // Act
-        let initiallyDetached = badge.symbol.superview == nil
+        let initiallyDetached = !badge.subviews.contains { $0 === badge.symbol }
         badge.show(style: .iconOnly, glyph: glyph)
-        let attached = badge.symbol.superview === badge && !badge.symbol.isHidden
+        let attached = badge.subviews.contains { $0 === badge.symbol } && !badge.symbol.isHidden
         badge.show(style: .settingsCount, digits: digits)
-        let plainCountDetached = badge.symbol.superview == nil && badge.symbol.image == nil
+        let plainCountDetached = !badge.subviews.contains { $0 === badge.symbol } && badge.symbol.image == nil
         badge.show(style: .settingsDot)
 
         // Assert
         #expect(initiallyDetached && attached && plainCountDetached)
-        #expect(badge.symbol.superview == nil && badge.symbol.isHidden)
+        #expect(!badge.subviews.contains { $0 === badge.symbol } && badge.symbol.isHidden)
         #expect(badge.fittingSize == CGSize(width: 8, height: 8) && !badge.isHidden)
     }
 

@@ -163,7 +163,7 @@ open class CountBadgeView: NSView {
         symbol.isHidden = glyph == nil
         if glyph == nil {
             symbol.removeFromSuperview()
-        } else if symbol.superview == nil {
+        } else if !subviews.contains(where: { $0 === symbol }) {
             addSubview(symbol)
         }
     }
