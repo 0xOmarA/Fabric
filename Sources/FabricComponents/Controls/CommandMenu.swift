@@ -91,6 +91,7 @@ private final class CommandMenuTarget: NSObject {
     /// Keeps the command alive for the installed menu item's target.
     init(_ perform: @escaping () -> Void) {
         self.perform = perform
+        super.init()
     }
 
     /// Performs an enabled item and ignores any stale disabled invocation.

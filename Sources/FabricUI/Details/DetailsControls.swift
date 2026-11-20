@@ -117,7 +117,7 @@ package final class DetailsSelectBox: CommandSelectView {
             choice: choice, choices: choices, label: label, title: detailsLabel("", font: DetailsType.row),
             glyph: FabricSymbol.image(SymbolUse(.chevronDown, 10, .semibold)), maximumWidth: Self.maximumWidth, edgeLayer: edge,
             placeEdge: { bounds, radius, colour in
-                edge.place(in: bounds, radius: radius, width: 1, colour: colour.cgColor)
+                edge.place(in: bounds, radius: radius, width: SelectMetrics.outlineWidth, colour: colour.cgColor)
             },
             colours: { native, pressed in
                 let appearance = DesignAppearance(native)

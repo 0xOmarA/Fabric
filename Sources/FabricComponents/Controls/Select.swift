@@ -4,6 +4,8 @@ public import AppKit
 nonisolated package struct SelectMetrics: Sendable {
     /// The height of either visible select face.
     package static let height: CGFloat = 36
+    /// The measured inside edge of either face.
+    package static let outlineWidth: CGFloat = 1
     /// The settings pop-up includes an exterior halo in its frame.
     package static let preferences = SelectMetrics(radius: 8, leading: 12, trailing: 12, gap: 12, glyphSide: 11, focusRoom: 4)
     /// The channel-details command menu uses a native exterior focus ring.
@@ -157,13 +159,14 @@ open class MenuPickerView: NSPopUpButton {
             halo.setFill()
             outline.fill()
         }
-        let outline = NSBezierPath(roundedRect: face.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+        let halfStroke = SelectMetrics.outlineWidth / 2
+        let outline = NSBezierPath(roundedRect: face.insetBy(dx: halfStroke, dy: halfStroke), xRadius: radius, yRadius: radius)
         if let fill = palette.fill {
             fill.setFill()
             outline.fill()
         }
         palette.edge.setStroke()
-        outline.lineWidth = 1
+        outline.lineWidth = SelectMetrics.outlineWidth
         outline.stroke()
         let title = NSAttributedString(string: titleOfSelectedItem ?? "", attributes: titleAttributes(effectiveAppearance, isEnabled))
         title.draw(
