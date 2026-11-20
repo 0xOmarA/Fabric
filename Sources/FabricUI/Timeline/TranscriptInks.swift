@@ -16,7 +16,7 @@ extension TimelineItem {
 
 extension TextRole {
     /// The fixed palette role of a transcript body, resolved by the text view when it draws.
-    var transcriptBodyInk: ColourRole {
+    nonisolated var transcriptBodyInk: ColourRole {
         if case .role(.fixed(let ink)) = colour { return ink }
         return .bodyText
     }
