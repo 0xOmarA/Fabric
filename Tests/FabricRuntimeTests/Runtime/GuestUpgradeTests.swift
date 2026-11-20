@@ -5,6 +5,7 @@ import FabricJSON
 @testable import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import Testing
 
 /// A guest's upgrade through the production runtime (EI 1.36 steps 1 to 6, T7, T8; DC 9.10), against a `ServerModel`
@@ -14,6 +15,38 @@ import Testing
 /// each attempt; no clock moves.
 @Suite(.serialized, .scratchDirectory)
 struct GuestUpgradeTests {
+    /// Acquisition reads an empty upgrade journal without claiming the guest's queue, even when other work holds it.
+    @Test func recoveryWithAnEmptyJournalDoesNotWaitForTheGuestQueue() async throws {
+        // Arrange
+        let world = try await GuestWorld.make(role: .app, versions: ["v1.19"])
+        let launch = try await world.launch()
+        let queue = world.unit.environment.guestUpgrades
+        let held = ClockFreeLatch()
+        let finished = EventLatch()
+        let busy = world.time.activity.root("test.guestQueue") {
+            await queue.run(for: world.key) { await held.pass() }
+        }
+        await held.untilHeld(atLeast: 1)
+
+        // Act
+        let upgrade = launch.runtime.guestUpgrade(authenticator: NoBrowserAvailable())
+        let recovery = world.time.activity.root("test.guestRecovery") {
+            let outcome = await upgrade.recover(world.key)
+            finished.open()
+            return outcome
+        }
+        await world.settle()
+        let endedWhileHeld = finished.isOpen
+        held.open()
+        _ = await busy.value
+        let outcome = await recovery.value
+        await launch.quit()
+
+        // Assert
+        #expect(endedWhileHeld)
+        #expect(outcome == .nothingToDo)
+    }
+
     /// tuwunel ignores `guest_access_token` and refuses the guest's own localpart with 400 `M_USER_IN_USE` before any
     /// stage (T7, the model's `asTuwunel`): the outcome is `notOffered` after exactly one `/register`, answered 400; the
     /// store keeps no journal row, its credentials stay a guest's and its gate stays confirmed on local evidence; the

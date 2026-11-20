@@ -62,8 +62,16 @@ package struct GuestUpgrade: Sendable {
     }
 
     /// The journal's recovery (EI 1.36 "Recovery"): run when the app acquires the guest and after an attempt that left its
-    /// row; never while another attempt or recovery of the guest runs.
+    /// row; never while another attempt or recovery of the guest runs. Check for an empty journal before claiming the
+    /// queue so a guest with no recovery work can still be removed during acquisition. If there is a row or the check
+    /// could not read it, recovery reads the current journal once it has the queue.
     package func recover(_ guest: AccountKey) async -> GuestRecoveryOutcome {
+        if let runtime = await coordinator.runtime(of: guest),
+            let step = try? await runtime.readers.read({ snapshot throws(StoreFailure) in try GuestUpgradeRecord.read(in: snapshot) }).value,
+            step == .none
+        {
+            return .nothingToDo
+        }
         let upgrade = self
         return await environment.guestUpgrades.run(for: guest) { await upgrade.recoverInQueue(guest) }
     }
