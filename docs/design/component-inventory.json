@@ -1,17 +1,5 @@
 [
   {
-    "name": "StatusLine",
-    "owners": [
-      "Sources/FabricComponents/Feedback/StatusLineView.swift",
-      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
-    ],
-    "call": "\\b(?:StatusLineView|HealthLineRowView)\\s*\\(",
-    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift": 4
-    }
-  },
-  {
     "name": "PersonPicture",
     "owners": [
       "Sources/FabricComponents/Pictures/DefaultAvatar.swift",
@@ -70,6 +58,18 @@
       "Sources/FabricUI/Timeline/TimelinePeoplePhotos.swift": 1,
       "Sources/FabricUI/Timeline/TimelineRowView+Poll.swift": 1,
       "Sources/FabricUI/Timeline/TimelineRowView.swift": 2
+    }
+  },
+  {
+    "name": "StatusLine",
+    "owners": [
+      "Sources/FabricComponents/Feedback/StatusLineView.swift",
+      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
+    ],
+    "call": "\\b(?:StatusLineView|HealthLineRowView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift": 4
     }
   },
   {
