@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
@@ -54,10 +55,12 @@ package final class SearchPanelView: NSView {
     /// The pointer's shape over the panel: the pointing hand over a row or a chip.
     package let pointerCursor = PointerCursor()
 
-    /// The rounded, opaque surface.
-    private let surface = FlippedClearView()
-    /// Scrolls the rows past 480 pt.
-    private let scroller = NSScrollView()
+    /// The opaque surface around the live editor, scroll and hints.
+    private lazy var surface = SearchSuggestionsSurface(document: rowsView, footer: footer) {
+        SearchSuggestionsMaterial(fill: FabricColor.color(.floatingPillOpaque), edge: FabricColor.color(.hairline), shadow: FabricColor.color(.mediaDim))
+    }
+    /// The scroller with the suggestion rows.
+    private var scroller: NSScrollView { surface.scroller }
     /// The rows' container.
     private let rowsView = FlippedClearView()
     /// Every part stacked in the scroller, top to bottom.
@@ -72,16 +75,15 @@ package final class SearchPanelView: NSView {
     package private(set) var noticeViews: [SearchPanelNoticeView] = []
     /// The footer.
     package let footer = SearchPanelFooterView()
-    /// The height of the first row, where the toolbar's field sits while it is the panel's first row (Slack's field and
-    /// panel are one surface, `search/005` to `search/008`); 0 when the panel hangs under the field.
-    package var fieldRowHeight: CGFloat = 0 {
-        didSet {
-            fieldRule.isHidden = fieldRowHeight == 0
+    /// The native editor uses the first row while the panel is attached beneath it.
+    package var hasQueryRow: Bool {
+        get { surface.hasQuery }
+        set {
+            guard newValue != surface.hasQuery else { return }
+            surface.hasQuery = newValue
             needsLayout = true
         }
     }
-    /// The hairline under the field's row.
-    private let fieldRule = NSView()
     /// Whether rows were just rebuilt under a resting pointer, which keep the keyboard's selection.
     private var rebuilding = false
     /// Follows the rows' scrolling.
@@ -92,32 +94,12 @@ package final class SearchPanelView: NSView {
         hover = HoverTracker(container: .searchSuggestions, clock: clock)
         super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: 100))
         identifier = SearchIdentifier.suggestions
-        wantsLayer = true
-        layer?.masksToBounds = false
-        layer?.shadowOpacity = 0.5
-        layer?.shadowRadius = 12
-        layer?.shadowOffset = CGSize(width: 0, height: -4)
-        surface.wantsLayer = true
-        surface.layer?.cornerRadius = SearchPanelMetrics.radius
-        surface.layer?.cornerCurve = .continuous
-        surface.layer?.borderWidth = 1
-        surface.layer?.masksToBounds = true
+        clipsToBounds = false
         addSubview(surface)
-        scroller.drawsBackground = false
-        scroller.contentView.drawsBackground = false
-        scroller.hasVerticalScroller = true
-        scroller.autohidesScrollers = true
-        scroller.documentView = rowsView
-        surface.addSubview(scroller)
-        surface.addSubview(footer)
-        fieldRule.wantsLayer = true
-        fieldRule.isHidden = true
-        surface.addSubview(fieldRule)
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
         setAccessibilityLabel(L10n.searchSuggestionsLabel())
-        refreshColours()
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
         hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] _, target in self?.hoverChanged(to: target) }
@@ -139,11 +121,6 @@ package final class SearchPanelView: NSView {
         true
     }
 
-    /// Where the scrolled parts start: under the field's row and its hairline, if the field is the first row.
-    private var partsTop: CGFloat {
-        fieldRowHeight > 0 ? fieldRowHeight + 1 : 0
-    }
-
     /// The scrolled parts' top inset: none under the chips, which carry their own, else 6 pt.
     private var partsInset: CGFloat {
         chipRow == nil ? 6 : 0
@@ -157,9 +134,12 @@ package final class SearchPanelView: NSView {
         } + 6
     }
 
-    /// The panel's height at `width`: the field's row, its parts up to 480 pt, and the footer.
+    /// A typed search opens a compact viewport while the query actions and grouped matches remain scrollable.
     package func contentHeight(width: CGFloat) -> CGFloat {
-        partsTop + min(partsHeight(width: width), SearchPanelMetrics.maximumHeight) + (content.footer ? SearchPanelMetrics.footerHeight : 0)
+        let typing = rowViews.contains { view in
+            if case .query = view.row { true } else { false }
+        }
+        return surface.fittedHeight(rowsHeight: partsHeight(width: width), typing: typing)
     }
 
     /// The panel's height at its own width.
@@ -188,7 +168,7 @@ package final class SearchPanelView: NSView {
         headerViews = []
         noticeViews = []
         chipRow = nil
-        footer.isHidden = !content.footer
+        surface.hasFooter = content.footer
         guard !content.isHidden else {
             place(next)
             isHidden = true
@@ -318,11 +298,7 @@ package final class SearchPanelView: NSView {
     override package func layout() {
         super.layout()
         surface.frame = bounds
-        let footerHeight = content.footer ? SearchPanelMetrics.footerHeight : 0
-        fieldRule.frame = CGRect(x: 0, y: fieldRowHeight, width: bounds.width, height: 1)
-        scroller.frame = CGRect(x: 0, y: partsTop, width: bounds.width, height: max(bounds.height - footerHeight - partsTop, 0))
-        footer.frame = CGRect(x: 0, y: bounds.height - footerHeight, width: bounds.width, height: footerHeight)
-        layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: SearchPanelMetrics.radius, yRadius: SearchPanelMetrics.radius).cgPath
+        surface.layoutSubtreeIfNeeded()
         let width = scroller.contentSize.width
         rowsView.frame = CGRect(x: 0, y: 0, width: width, height: max(partsHeight(width: width), scroller.contentSize.height))
         var y = partsInset
@@ -332,22 +308,6 @@ package final class SearchPanelView: NSView {
             y += height
         }
         hover.install(on: scroller)
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-
-    /// The surface's fill, edge and shadow.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            surface.layer?.backgroundColor = FabricColor.color(.floatingPillOpaque).cgColor
-            surface.layer?.borderColor = FabricColor.color(.hairline).cgColor
-            fieldRule.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
-            layer?.shadowColor = FabricColor.color(.mediaDim).cgColor
-        }
     }
 
     /// Makes `next` the parts: the parts that went leave, the new ones are added, the ones that stay are not touched.
@@ -747,7 +707,7 @@ package final class SearchPanelFooterView: NSView {
 
     /// A footer.
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.footerHeight))
+        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchSuggestionsSurface.footerHeight))
         wantsLayer = true
         rule.wantsLayer = true
         addSubview(rule)

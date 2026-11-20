@@ -521,11 +521,21 @@ package final class BandSearchField: NSSearchField {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = textAlignment
         let row = drawsAsPanelRow
+        let queryFont = row ? FabricFont.font(size: ToolbarSearchMetrics.expandedFont, weight: .regular, design: .standard) : Self.font
+        if font != queryFont {
+            font = queryFont
+            if currentEditor() === editor {
+                editor.font = queryFont
+            }
+        }
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let query = row ? FabricColor.color(.bodyText) : FabricColor.color(.railGlyph)
             let hint = row ? FabricColor.color(.metaText) : FabricColor.color(.railLabel)
             textColor = query
-            placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: Self.font, .foregroundColor: hint, .paragraphStyle: paragraph])
+            if currentEditor() === editor, editor.textColor != query {
+                editor.textColor = query
+            }
+            placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: queryFont, .foregroundColor: hint, .paragraphStyle: paragraph])
         }
         clearInk = row ? FabricColor.resolved(.metaText, in: DesignAppearance(effectiveAppearance)).color : Self.secondaryInk(in: DesignAppearance(effectiveAppearance))
         if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = FabricSymbol.image(Self.clearGlyph) {

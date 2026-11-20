@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricRuntime
@@ -84,7 +85,7 @@ final class PanelBench {
         (shell, window) = FieldCoverTests.shell()
         let host = try #require(window.contentView)
         host.addSubview(panel, positioned: .above, relativeTo: nil)
-        panel.frame = CGRect(x: 300, y: host.isFlipped ? 60 : host.bounds.height - 60 - SearchPanelMetrics.maximumHeight, width: 600, height: SearchPanelMetrics.maximumHeight)
+        panel.frame = CGRect(x: 300, y: host.isFlipped ? 60 : host.bounds.height - 60 - SearchSuggestionsSurface.browsingHeight, width: 600, height: SearchSuggestionsSurface.browsingHeight)
         panel.hover.pointerSource = { [weak self] in self?.pointer }
         panel.pointerCursor.show = { _ in }
     }

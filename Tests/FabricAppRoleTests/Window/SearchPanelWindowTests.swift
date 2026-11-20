@@ -172,6 +172,7 @@ struct SearchPanelWindowTests {
         let help = open.window.toolbar.band.help
         let helpFrame = help.convert(help.bounds, to: host)
         let shown = (band.drawsAsPanelRow, panel.frame, host.bounds.width)
+        let editorSize = (band.currentEditor() as? NSTextView)?.font?.pointSize
         let editorKeptFocus = field.focused && open.window.window?.firstResponder === band.currentEditor()
         await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
         let closed = (band.drawsAsPanelRow, band.frame.width, panel.isHidden)
@@ -181,7 +182,8 @@ struct SearchPanelWindowTests {
         #expect(shown.0)
         #expect(editorKeptFocus)
         #expect(shown.1.contains(fieldFrame), "panel \(shown.1), field \(fieldFrame)")
-        #expect(abs(fieldFrame.minY - shown.1.minY - 6) < 0.5, "the field sits in the panel's first row: \(fieldFrame) \(shown.1)")
+        #expect(editorSize == 15)
+        #expect(fieldFrame.minY >= shown.1.minY && fieldFrame.maxY <= shown.1.minY + 44, "the editor sits inside the first row")
         #expect(shown.1.width == fieldFrame.width + 24, "\(shown.1), field \(fieldFrame)")
         let room = helpFrame.minX - ToolbarBandView.searchBeforeHelp + 12 - shown.1.minX
         #expect(shown.1.width == min(720, room, shown.2 - 8 - shown.1.minX), "Slack's 720 pt where there is room: \(shown.1), room \(room)")

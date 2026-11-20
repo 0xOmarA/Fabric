@@ -6,11 +6,7 @@ nonisolated package enum SearchPanelMetrics {
     package static let minimumWidth: CGFloat = 560
     /// The preferred expanded width when the window has room.
     package static let preferredWidth: CGFloat = 720
-    /// The maximum height of the scrollable rows.
-    package static let maximumHeight: CGFloat = 480
-    /// The radius of the panel surface and shadow outline.
-    package static let radius: CGFloat = 12
-    /// The horizontal inset around the editor, split across both edges vertically.
+    /// The horizontal inset around the editor.
     package static let fieldInset: CGFloat = 12
     /// Combined horizontal room reserved for both sides of the search editor.
     static let fieldInsets = 2 * fieldInset
@@ -24,6 +20,4 @@ nonisolated package enum SearchPanelMetrics {
     package static let headerHeight: CGFloat = 24
     /// The height of the quick filters and their vertical padding.
     package static let chipRowHeight: CGFloat = 44
-    /// The height of the keyboard hints.
-    package static let footerHeight: CGFloat = 28
 }

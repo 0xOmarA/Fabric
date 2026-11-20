@@ -28,6 +28,8 @@ nonisolated enum ToolbarSearchMetrics {
     static let pressedClearOpacity: CGFloat = 0.7
     /// The query's font size.
     static let font: CGFloat = 13
+    /// The query's font size in the panel's editor row (C63).
+    static let expandedFont: CGFloat = 15
     /// A resolved token's corner radius.
     static let tokenRadius: CGFloat = 3
     /// The resolved token's reach past the text at each end.

@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
@@ -375,9 +376,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return
         }
         let resting = field.convert(field.bounds, to: host)
-        let leading = max(resting.minX - SearchPanelMetrics.fieldInset, SearchPanelMetrics.windowInset)
+        let inset = SearchPanelMetrics.fieldInset
+        let boundary = host.bounds.insetBy(dx: SearchPanelMetrics.windowInset, dy: 0)
+        let rtl = field.userInterfaceLayoutDirection == .rightToLeft
+        let anchor = rtl ? min(resting.maxX + inset, boundary.maxX) : max(resting.minX - inset, boundary.minX)
         let fieldInsets = SearchPanelMetrics.fieldInsets
-        let available = host.bounds.width - SearchPanelMetrics.windowInset - leading
+        let available = rtl ? anchor - boundary.minX : boundary.maxX - anchor
         let wanted = max(min(panel.neededWidth, available), resting.width + fieldInsets)
         let fieldWidth = wanted - fieldInsets
         if band?.expandedSearchWidth != fieldWidth {
@@ -394,11 +398,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         if !Self.standsFrontmost(panel, in: host) {
             host.addSubview(panel, positioned: .above, relativeTo: nil)
         }
-        let top = host.isFlipped ? max(grown.minY - SearchPanelMetrics.fieldInset / 2, 0) : grown.maxY + SearchPanelMetrics.fieldInset / 2
-        panel.fieldRowHeight = grown.height + SearchPanelMetrics.fieldInset
-        let height = panel.contentHeight(width: width)
+        let x = rtl ? min(grown.maxX + inset, boundary.maxX) - width : max(grown.minX - inset, boundary.minX)
+        let editorPadding = max((SearchSuggestionsSurface.queryHeight - grown.height) / 2, 0)
+        let top = host.isFlipped ? max(grown.minY - editorPadding, host.bounds.minY) : min(grown.maxY + editorPadding, host.bounds.maxY)
+        let roomBelow = host.isFlipped ? host.bounds.maxY - top : top - host.bounds.minY
+        panel.hasQueryRow = true
+        let height = min(panel.contentHeight(width: width), roomBelow)
         let y = host.isFlipped ? top : top - height
-        panel.frame = CGRect(x: leading, y: y, width: width, height: height)
+        panel.frame = CGRect(x: x, y: y, width: width, height: height)
         panel.layoutSubtreeIfNeeded()
     }
 

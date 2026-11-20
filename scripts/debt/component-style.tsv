@@ -1160,13 +1160,12 @@ Sources/FabricUI/Search/SearchCardPresenter.swift	1	width:540
 Sources/FabricUI/Search/SearchFieldController.swift	1	letrowInset:CGFloat=12
 Sources/FabricUI/Search/SearchFieldController.swift	2	size:12.5
 Sources/FabricUI/Search/SearchFieldController.swift	2	size:13.5
-Sources/FabricUI/Search/SearchPanelView.swift	3	borderWidth=1
+Sources/FabricUI/Search/SearchPanelView.swift	2	borderWidth=1
 Sources/FabricUI/Search/SearchPanelView.swift	1	cornerRadius=4
 Sources/FabricUI/Search/SearchPanelView.swift	1	cornerRadius=5
 Sources/FabricUI/Search/SearchPanelView.swift	1	cornerRadius=6
 Sources/FabricUI/Search/SearchPanelView.swift	1	cornerRadius=8
-Sources/FabricUI/Search/SearchPanelView.swift	1	height:-4
-Sources/FabricUI/Search/SearchPanelView.swift	2	height:1
+Sources/FabricUI/Search/SearchPanelView.swift	1	height:1
 Sources/FabricUI/Search/SearchPanelView.swift	1	height:100
 Sources/FabricUI/Search/SearchPanelView.swift	3	height:14
 Sources/FabricUI/Search/SearchPanelView.swift	7	height:16
@@ -1175,7 +1174,6 @@ Sources/FabricUI/Search/SearchPanelView.swift	1	height:20
 Sources/FabricUI/Search/SearchPanelView.swift	2	height:28
 Sources/FabricUI/Search/SearchPanelView.swift	1	height:32
 Sources/FabricUI/Search/SearchPanelView.swift	1	letchipRowHeight:CGFloat=44
-Sources/FabricUI/Search/SearchPanelView.swift	1	letfooterHeight:CGFloat=28
 Sources/FabricUI/Search/SearchPanelView.swift	1	letheaderHeight:CGFloat=24
 Sources/FabricUI/Search/SearchPanelView.swift	1	letmessageRowHeight:CGFloat=66
 Sources/FabricUI/Search/SearchPanelView.swift	1	letpreferredWidth:CGFloat=720
