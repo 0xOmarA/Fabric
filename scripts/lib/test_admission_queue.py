@@ -274,8 +274,10 @@ done
             self.assertIn("already running", result.stdout)
 
     def test_watcher_picks_up_a_hand_in_appended_while_idle(self):
+        old = self.submit("legacy", "Sources/other.txt", "Before queue commissioning\n")
         with subprocess.Popen((PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
-                               "--poll", "0.05"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               "--poll", "0.05", "--from-now"),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) as worker:
             try:
                 deadline = time.monotonic() + 45
@@ -295,6 +297,8 @@ done
         self.assertIn("landed:", output)
         self.assertIn("stopped:", output)
         self.assertEqual(self.git("rev-parse", "develop^2"), head)
+        self.assertEqual(self.git("rev-parse", "legacy"), old)
+        self.assertNotIn(" legacy", output)
 
 
 if __name__ == "__main__":

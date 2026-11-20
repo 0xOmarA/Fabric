@@ -89,6 +89,11 @@ class Queue:
         self.progress = self.state / "state.json"
         self.publication = self.state / "publication.json"
         self.history = load(self.progress, {"resolved": {}, "last": {}})
+        if args.from_now and not self.progress.exists():
+            snapshot = self.ready.read_bytes()
+            complete = snapshot[:snapshot.rfind(b"\n") + 1]
+            self.history["ready_prefix"] = [len(complete), hashlib.sha256(complete).hexdigest()]
+            atomically(self.progress, json.dumps(self.history) + "\n")
         self.tools = self.prepare_tools()
         self.signers = self.find_signers()
         self.revisions = {}
@@ -145,7 +150,13 @@ class Queue:
         requests = []
         seen = set(self.history["resolved"])
         # A concurrent writer may still be writing the last line.
-        for raw in self.ready.read_bytes().split(b"\n")[:-1]:
+        snapshot = self.ready.read_bytes()
+        if "ready_prefix" in self.history:
+            length, digest = self.history["ready_prefix"]
+            if hashlib.sha256(snapshot[:length]).hexdigest() != digest:
+                raise Blocked("the READY file's recorded starting prefix changed")
+            snapshot = snapshot[length:]
+        for raw in snapshot.split(b"\n")[:-1]:
             line = raw.decode("utf-8", errors="replace")
             fields = [field.strip() for field in line.split("|", 5)]
             if len(fields) < 6 or not re.fullmatch(r"\d\d:\d\d(?::\d\d)?", fields[0]):
@@ -469,6 +480,8 @@ def main():
     parser.add_argument("--allowed-signers", type=Path)
     parser.add_argument("--max-batch", type=int, default=4)
     parser.add_argument("--poll", type=float, default=2)
+    parser.add_argument("--from-now", action="store_true",
+                        help="on first start, watch only lines appended after the current READY history")
     parser.add_argument("--once", action="store_true", help="process available requests and exit")
     args = parser.parse_args()
     args.repo = args.repo.resolve()
