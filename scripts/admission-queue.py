@@ -52,8 +52,14 @@ class Request:
 
 
 def git(repo, *args, check=True):
-    result = subprocess.run(("git", "-C", str(repo), *args), text=True, encoding="utf-8",
-                            errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    remote = args[0] in ("ls-remote", "push")
+    try:
+        result = subprocess.run(("git", "-C", str(repo), *args), text=True, encoding="utf-8",
+                                errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=120 if remote else None,
+                                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except subprocess.TimeoutExpired as error:
+        raise Blocked(f"git {args[0]} timed out") from error
     if check and result.returncode:
         raise Blocked(result.stderr.strip() or f"git {args[0]} exited {result.returncode}")
     return result
@@ -206,6 +212,11 @@ class Queue:
         if git(path, "status", "--porcelain", "--untracked-files=all").stdout:
             raise Blocked(f"checkout is dirty: {path}")
 
+    def main_checkout(self):
+        self.clean(self.repo)
+        if git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip() != DEVELOP:
+            raise Blocked("the main checkout must be on develop")
+
     def checkout(self, commit):
         self.clean(self.scratch)
         if git(self.scratch, "symbolic-ref", "--quiet", "HEAD", check=False).returncode != 1:
@@ -314,9 +325,7 @@ class Queue:
 
     def publish(self, record):
         base, candidate, heads = (record[key] for key in ("base", "candidate", "heads"))
-        self.clean(self.repo)
-        if git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip() != DEVELOP:
-            raise Blocked("the main checkout must be on develop")
+        self.main_checkout()
         remote, local = self.remote(), self.local()
         if not self.ancestor(base, candidate) or not all(self.ancestor(head, candidate) for head in heads):
             raise Blocked("publication would omit the tested base or a requested head")
@@ -353,6 +362,7 @@ class Queue:
         requests = [request for request in requests if request.head not in self.history["resolved"]]
         if not requests:
             return
+        self.main_checkout()
         if self.remote() != base:
             raise Blocked("local develop and origin/develop disagree")
         for request in requests:
@@ -372,6 +382,7 @@ class Queue:
             self.checkout(candidate)
             self.event("preflight", f"{candidate[:12]} {' '.join(branches)} ({folder})")
             code, preflight = self.stage("preflight", candidate, folder)
+            self.clean(self.scratch)
             if STOP:
                 return
             if code:
@@ -386,6 +397,7 @@ class Queue:
                 raise Refused(f"preflight: {reason}")
             self.event("checking", f"{candidate[:12]} {' '.join(branches)} ({folder})")
             code, check = self.stage("check", candidate, folder)
+            self.clean(self.scratch)
             if STOP:
                 return
             if code == 0:
@@ -436,7 +448,7 @@ class Queue:
             changed = set(git(self.repo, "diff", "--name-only", "-z", "--no-renames",
                               f"{base}...{request.head}").stdout.rstrip("\0").split("\0"))
             if paths & changed:
-                break
+                continue
             paths.update(changed)
             selected.append(request)
             if len(selected) >= self.args.max_batch:
