@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricPresentation
 
 /// The row a list mark is drawn on (C29): marks keep their list colours on the pane and the hover pill; on the
@@ -57,89 +58,64 @@ nonisolated package enum CountMark: Sendable, Hashable {
     }
 }
 
-/// A count or mention pill (C29): a capsule at least `minimumWidth` wide, the count in tabular Bold digits, a mention
-/// pill leading with `at` 1.5 pt before the count. Not an accessibility element: the row's or tile's label reads the
-/// exact number.
-package final class CountPillView: NSView {
-    /// The pill's style.
+/// Adapts a room or rail count and its theme roles to the kit's passive C29 badge.
+package final class CountPillView: CountBadgeView {
+    /// The placement of the pill.
     package let style: CountPillStyle
-    /// The list size, for list pills.
+    /// The density of the surrounding list.
     package let listSize: ListSize
-    /// The count shown; 0 hides the pill.
+    /// The exact count, before localization and capping.
     package private(set) var count: Int
-    /// Whether the pill leads with `at` (the room has highlights).
+    /// Whether a mention symbol precedes the digits.
     package private(set) var isMention: Bool
-    /// The digits.
-    package let label = NSTextField(labelWithString: "")
-    /// The `at` symbol of a mention pill: decorative, since marks are not elements (C29).
-    package let at = DecorativeImageView()
-    /// The locale the digits are in.
+    /// The locale used for the badge's displayed count.
     package var locale = Locale.current {
         didSet { update(count: count, isMention: isMention) }
     }
-    /// The display options' contrast: under Increase Contrast the pill's roles take their increased-contrast values
-    /// (2.9.9), as the dots beside it do.
+    /// The display options' contrast.
     package let contrast: ContrastSetting
 
-    /// A pill of `style`.
+    /// The measured gap between a mention symbol and its digits.
+    package static var atGap: CGFloat { CountBadgeView.glyphGap }
+
+    /// The native digits for callers and render checks that inspect the existing list adapter.
+    package var label: NSTextField { digitsLabel }
+    /// The decorative symbol in the rendered badge.
+    package var at: NSImageView { symbol }
+    /// The symbol's visible frame after layout.
+    package var atGlyphFrame: CGRect? { glyphFrame }
+    /// The digits' frame after layout.
+    package var digitsFrame: CGRect? { digitFrame }
+
+    /// A count in the placement's existing palette and density.
     package init(style: CountPillStyle, count: Int, isMention: Bool = false, listSize: ListSize = .medium, contrast: ContrastSetting = .standard) {
         self.style = style
         self.count = count
         self.isMention = isMention
         self.listSize = listSize
         self.contrast = contrast
-        super.init(frame: .zero)
-        wantsLayer = true
-        label.alignment = .natural
-        label.hideFromVoiceOver()
-        at.hideFromVoiceOver()
-        addSubview(label)
-        addSubview(at)
-        setAccessibilityElement(false)
+        let roles = Self.roles(for: style)
+        super.init(style: Self.badgeStyle(for: style, listSize: listSize)) { native in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            return CountBadgeColours(
+                fill: FabricColor.resolved(roles.fill, in: appearance).color, ink: FabricColor.resolved(roles.ink, in: appearance).color)
+        }
         update(count: count, isMention: isMention)
     }
 
-    /// Pills are never decoded from archives.
+    /// Pills are built in code only.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// The pill's height (2.5: 18 pt list at medium, 17 pt rail, 14 pt icon-only).
-    package var height: CGFloat {
-        switch style {
-        case .list: FabricMetric.listCountPillHeight(listSize)
-        case .rail: MetricToken.railBadge.numbers[0]
-        case .iconOnly: 14
-        }
-    }
+    /// The badge's existing height.
+    package var height: CGFloat { badgeStyle.height }
+    /// The badge's existing side padding.
+    package var padding: CGFloat { badgeStyle.padding }
+    /// The badge's existing minimum width.
+    package var minimumWidth: CGFloat { badgeStyle.minimumWidth }
 
-    /// The side padding (2.5: 5.5 pt list, 5 pt rail).
-    package var padding: CGFloat {
-        switch style {
-        case .list: FabricMetric.listCountPillPadding
-        case .rail: MetricToken.railBadge.numbers[2]
-        case .iconOnly: 2.5
-        }
-    }
-
-    /// The digits' font.
-    private var font: NSFont {
-        switch style {
-        case .list: FabricFont.font(.listCount, list: listSize)
-        case .rail: FabricFont.font(.railBadge)
-        case .iconOnly: FabricFont.font(size: 9, weight: .bold, design: .monospacedDigits)
-        }
-    }
-
-    /// The `at` symbol's use (2.8: 10 bold in count pills, 9 bold in icon-only marks).
-    private var atSymbol: SymbolUse {
-        SymbolUse(.at, style.isIconOnly ? 9 : 10, .bold)
-    }
-
-    /// The gap between `at` and the count.
-    package static let atGap: CGFloat = 1.5
-
-    /// Shows a room's count mark (3.4.4's rule): a mention pill, a count pill, or nothing.
+    /// Shows the count projected from the room's badge facts.
     package func show(_ mark: CountMark) {
         switch mark {
         case .none: update(count: 0, isMention: false)
@@ -148,101 +124,54 @@ package final class CountPillView: NSView {
         }
     }
 
-    /// Shows a new count; the change crossfades in production over `quick`.
+    /// Localizes the count and supplies its measured mention symbol.
     package func update(count: Int, isMention: Bool) {
         self.count = count
         self.isMention = isMention
-        label.font = font
-        label.stringValue = style.isIconOnly ? "" : (CountFormat.badge(count, locale: locale) ?? "")
-        label.isHidden = label.stringValue.isEmpty
-        at.image = isMention ? FabricSymbol.image(atSymbol) : nil
-        at.isHidden = !isMention
-        isHidden = count <= 0 && !isMention
-        setFrameSize(fittingSize)
-        needsLayout = true
-    }
-
-    /// The pill's natural size: the side padding, the `at` glyph's ink, the 1.5 pt gap and the digits' ink, then the
-    /// side padding again, and never narrower than `minimumWidth`; an icon-only mark is a circle.
-    override package var fittingSize: NSSize {
-        if style.isIconOnly {
-            return NSSize(width: height, height: height)
+        let digits = CountFormat.badge(count, locale: locale).map { NSAttributedString(string: $0, attributes: [.font: font]) }
+        let glyph: CountBadgeGlyph?
+        if isMention {
+            let symbol = SymbolUse(.at, style.isIconOnly ? 9 : 10, .bold)
+            glyph = FabricSymbol.image(symbol).map { CountBadgeGlyph(image: $0, ink: GlyphInk.bounds(of: $0, key: symbol)) }
+        } else {
+            glyph = nil
         }
-        return NSSize(width: max(minimumWidth, (contentWidth + 2 * padding).rounded(.up)), height: height)
+        super.show(style: badgeStyle, digits: digits, glyph: glyph)
     }
 
-    /// The narrowest the pill draws: a list pill is Slack's capsule, `listCountPill`'s 25 pt for its 18 pt height
-    /// (sidebar/041: 25 x 18 pt for one digit), scaled with the list size; a rail badge is a circle for one digit.
-    package var minimumWidth: CGFloat {
+    /// The existing list and rail text roles.
+    private var font: NSFont {
+        switch style {
+        case .list: FabricFont.font(.listCount, list: listSize)
+        case .rail: FabricFont.font(.railBadge)
+        case .iconOnly: FabricFont.font(size: 9, weight: .bold, design: .monospacedDigits)
+        }
+    }
+
+    /// The kit's measure for this placement.
+    private var badgeStyle: CountBadgeStyle { Self.badgeStyle(for: style, listSize: listSize) }
+
+    /// Translates the existing list and rail metrics into the kit's capsule measurements.
+    private static func badgeStyle(for style: CountPillStyle, listSize: ListSize) -> CountBadgeStyle {
         switch style {
         case .list:
+            let height = FabricMetric.listCountPillHeight(listSize)
             let numbers = MetricToken.listCountPill.numbers
-            return (height * numbers[1] / numbers[0]).rounded()
-        case .rail, .iconOnly:
-            return height
+            let width = (height * numbers[1] / numbers[0]).rounded()
+            return .notification(height: height, minimumWidth: width, padding: FabricMetric.listCountPillPadding)
+        case .rail:
+            let numbers = MetricToken.railBadge.numbers
+            return .notification(height: numbers[0], minimumWidth: numbers[0], padding: numbers[2])
+        case .iconOnly:
+            return .iconOnly
         }
     }
 
-    /// The `at` glyph's ink rectangle in its image (points, y up), or nothing without a mention.
-    private var atInk: CGRect? {
-        guard isMention, let image = at.image else {
-            return nil
-        }
-        return GlyphInk.bounds(of: image, key: atSymbol)
-    }
+    /// The role pair the row or rail supplies to the renderer.
+    package var roles: PillRoles { Self.roles(for: style) }
 
-    /// The digits' drawn width, without the text field's line-fragment padding.
-    private var digitsWidth: CGFloat {
-        label.stringValue.isEmpty ? 0 : label.attributedStringValue.size().width
-    }
-
-    /// The width of the `at` glyph, the gap and the digits together.
-    private var contentWidth: CGFloat {
-        let atWidth = atInk?.width ?? 0
-        let gap = atInk != nil && !label.stringValue.isEmpty ? Self.atGap : 0
-        return atWidth + gap + digitsWidth
-    }
-
-    /// The `at` glyph's ink in the pill's coordinates, from the last layout; nothing without a mention.
-    package var atGlyphFrame: CGRect? {
-        guard let ink = atInk, !at.isHidden else {
-            return nil
-        }
-        return CGRect(x: at.frame.minX + ink.minX, y: at.frame.minY + ink.minY, width: ink.width, height: ink.height)
-    }
-
-    /// The digits' drawn extent in the pill's coordinates, from the last layout; nothing when no digits show.
-    package var digitsFrame: CGRect? {
-        guard !label.isHidden else {
-            return nil
-        }
-        let fieldPadding = (label.frame.width - digitsWidth) / 2
-        return CGRect(x: label.frame.minX + fieldPadding, y: label.frame.minY, width: digitsWidth, height: label.frame.height)
-    }
-
-    /// Lays out the symbol and digits, centred as one run, and applies the roles.
-    override package func layout() {
-        super.layout()
-        label.sizeToFit()
-        var x = (bounds.width - contentWidth) / 2
-        if let ink = atInk, let image = at.image {
-            at.frame = CGRect(x: x - ink.minX, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height)
-            x += ink.width + (label.stringValue.isEmpty ? 0 : Self.atGap)
-        }
-        let fieldPadding = (label.frame.width - digitsWidth) / 2
-        label.frame.origin = CGPoint(x: x - fieldPadding, y: (bounds.height - label.frame.height) / 2)
-        layer?.cornerRadius = bounds.height / 2
-        applyColours()
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The fill and ink roles of the style.
-    package var roles: PillRoles {
+    /// The existing inversions for a selected or inactive row.
+    private static func roles(for style: CountPillStyle) -> PillRoles {
         switch style {
         case .list(.unselected), .iconOnly(.unselected): PillRoles(fill: .listCountPill, ink: .listCountText)
         case .list(.selected), .iconOnly(.selected): PillRoles(fill: .listSelectedText, ink: .listSelected)
@@ -250,15 +179,47 @@ package final class CountPillView: NSView {
         case .rail: PillRoles(fill: .railBadge, ink: .railBadgeText)
         }
     }
+}
 
-    /// Applies the style's roles in the current appearance and contrast.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let roles = roles
-        layer?.backgroundColor = FabricColor.resolved(roles.fill, in: appearance).color.cgColor
-        let ink = FabricColor.resolved(roles.ink, in: appearance).color
-        label.textColor = ink
-        at.contentTintColor = ink
+/// The Settings adapter projects its count, security dot and row role into the same count badge.
+package final class SettingsCountBadgeView: CountBadgeView {
+    /// Installs an empty badge for a Settings pane row.
+    package init() {
+        super.init(style: .hidden) { _ in CountBadgeColours(fill: .clear, ink: .clear) }
+    }
+
+    /// Badges are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows the current badge. Only selection in the key window inverts the Settings colours.
+    package func show(_ badge: SettingsBadge?, onSelectedRow: Bool, contrast: ContrastSetting = .standard) {
+        let style: CountBadgeStyle
+        let digits: NSAttributedString?
+        let restingFill: ColourRole
+        switch badge {
+        case .count(let count):
+            style = .settingsCount
+            var attributes = FabricFont.attributes(.prefsNavAccountDetail)
+            attributes[.font] = FabricFont.font(size: 11, weight: .bold, design: .standard)
+            digits = NSAttributedString(string: String(count), attributes: attributes)
+            restingFill = .prefsNavSelected
+        case .dot:
+            style = .settingsDot
+            digits = nil
+            restingFill = .securityMark
+        case nil:
+            style = .hidden
+            digits = nil
+            restingFill = .securityMark
+        }
+        super.show(style: style, digits: digits) { native in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            return CountBadgeColours(
+                fill: FabricColor.resolved(onSelectedRow ? .prefsNavSelectedText : restingFill, in: appearance).color,
+                ink: FabricColor.resolved(onSelectedRow ? .prefsNavSelected : .prefsNavSelectedText, in: appearance).color)
+        }
     }
 }
 
