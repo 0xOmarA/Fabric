@@ -42,7 +42,8 @@ package final class ComposerTrustRow: ComposerBandView {
         sentence.font = FabricFont.font(.composerFillQuote)
         sentence.textColor = FabricColor.color(.composerText)
         sentence.maximumNumberOfLines = 3
-        sentence.lineBreakMode = .byTruncatingTail
+        sentence.lineBreakMode = .byWordWrapping
+        sentence.cell?.truncatesLastVisibleLine = true
         sentence.setVoiceOverRole(.staticText)
         review.isHidden = true
         close.isHidden = true
@@ -63,6 +64,7 @@ package final class ComposerTrustRow: ComposerBandView {
         sentence.stringValue = copy.sentence
         sentence.setVoiceOverLabel(copy.sentence)
         sentence.maximumNumberOfLines = copy.closable ? 1 : 3
+        sentence.lineBreakMode = copy.closable ? .byTruncatingTail : .byWordWrapping
         sentence.toolTip = copy.help
         sentence.setAccessibilityHelp(copy.help)
         review.isHidden = !copy.offersReview && copy.showsPeople.isEmpty
@@ -80,9 +82,7 @@ package final class ComposerTrustRow: ComposerBandView {
         if shown?.closable == true {
             return 1
         }
-        let height = sentence.attributedStringValue.boundingRect(
-            with: CGSize(width: textWidth(forWidth: width), height: 1_000), options: [.usesLineFragmentOrigin]
-        ).height
+        let height = sentenceHeight(at: textWidth(forWidth: width))
         return height > 36 ? 3 : 2
     }
 
@@ -99,14 +99,18 @@ package final class ComposerTrustRow: ComposerBandView {
         return max(width - Self.textLeading - ComposerLayout.textInset - link - closing, 1)
     }
 
-    /// The shield at the text's inset, the sentence after it, Review Devices… at the trailing edge, centred above the rule;
-    /// measured from the leading edge.
+    /// The height the label needs at its actual text width.
+    private func sentenceHeight(at width: CGFloat) -> CGFloat {
+        sentence.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+    }
+
+    /// Centres the sentence above the rule and aligns the trailing action with its first baseline.
     override package func layout() {
         super.layout()
         let inner = bounds.height - 1
         glyph.frame = CGRect(x: ComposerLayout.textInset, y: (inner - 16) / 2, width: 16, height: 16)
         let width = textWidth(forWidth: bounds.width)
-        let height = sentence.attributedStringValue.boundingRect(with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin]).height.rounded(.up)
+        let height = sentenceHeight(at: width)
         sentence.frame = CGRect(x: Self.textLeading, y: ((inner - height) / 2).rounded(), width: width, height: height)
         let closing = close.isHidden ? 0 : Self.closeSize + 8
         close.frame = CGRect(
@@ -114,8 +118,11 @@ package final class ComposerTrustRow: ComposerBandView {
             height: Self.closeSize)
         let link = review.intrinsicContentSize
         review.frame = CGRect(
-            x: bounds.width - ComposerLayout.textInset - closing - link.width, y: ((inner - link.height) / 2).rounded(), width: link.width,
-            height: link.height)
+            x: bounds.width - ComposerLayout.textInset - closing - link.width, y: 0, width: link.width, height: link.height)
+        if !review.isHidden {
+            let baseline = sentence.frame.minY + sentence.firstBaselineOffsetFromTop
+            review.frame.origin.y = baseline - review.contentTitleBaselineFromTop
+        }
         LayoutMirror(self).apply(to: [glyph, sentence, review, close])
     }
 }

@@ -94,6 +94,30 @@ struct ComposerTrustRowTests {
         #expect(reviews == 1)
     }
 
+    /// Review Devices sits on the first line of a wrapped trust notice.
+    @Test func wrappedTrustNoticeAlignsItsActionWithTheFirstLine() throws {
+        // Arrange
+        let row = ComposerTrustRow()
+        let person = HeldPerson(user: try UserId("@sender:example.org"), name: UserText("Sender"), verified: true)
+        let copy = try #require(ComposerTrustCopy(ConversationTrust(changed: [person], unsigned: [])))
+        let width: CGFloat = 375
+
+        // Act
+        row.show(copy)
+        row.setFrameSize(NSSize(width: width, height: ComposerFillRow.trust(lines: row.lines(forWidth: width)).height))
+        row.layout()
+        let sentenceBaseline = row.sentence.frame.minY + row.sentence.firstBaselineOffsetFromTop
+        let cell = try #require(row.review.cell)
+        let title = cell.titleRect(forBounds: row.review.bounds)
+        let titleTop = row.review.isFlipped ? title.minY : row.review.bounds.maxY - title.maxY
+        let actionBaseline = row.review.frame.minY + titleTop + row.review.firstBaselineOffsetFromTop
+
+        // Assert
+        #expect(row.sentence.frame.height >= 2 * row.review.frame.height)
+        #expect(abs(sentenceBaseline - actionBaseline) <= 0.5)
+        #expect(row.review.frame.minY >= 0 && row.review.frame.maxX <= row.bounds.maxX)
+    }
+
     /// The row goes when its cause goes: a conversation that turns quiet shows no row and no band.
     @Test func theRowGoesWhenTheConversationTurnsQuiet() {
         // Arrange
