@@ -191,7 +191,7 @@ open class CountBadgeView: NSView {
 
     /// The gap is present only when both pieces of the mark have visible content.
     private var gap: CGFloat {
-        glyph != nil && !digitsLabel.stringValue.isEmpty ? Self.glyphGap : 0
+        glyph != nil && !digitsLabel.stringValue.isEmpty ? CountBadgeView.glyphGap : 0
     }
 
     /// The full width of the ink before the capsule's padding.
