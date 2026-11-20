@@ -2,7 +2,7 @@ package import FabricCore
 package import AppKit
 package import Foundation
 package import FabricPresentation
-package import SwiftUI
+internal import SwiftUI
 internal import FabricStrings
 
 /// Hosts every form of FabricUI in a view controller (ES 1.8.1: forms are SwiftUI inside `NSHostingController`, the
