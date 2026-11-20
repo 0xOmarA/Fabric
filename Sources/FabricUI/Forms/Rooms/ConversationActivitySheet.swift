@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricStrings
 package import FabricSync
 package import SwiftUI
@@ -152,7 +153,7 @@ nonisolated package struct ConversationChoicesShown: Sendable, Hashable {
     }
 }
 
-/// The Activity sheet (DESIGN 3.8.8.5) in Slack's dialog (`PrefsSheet`, C67, 520 pt): the title "Activity in this
+/// The Activity sheet (DESIGN 3.8.8.5) in Slack's dialog (`FormSheet`, C67, 520 pt): the title "Activity in this
 /// conversation" with the close ×, one sentence, one pop-up row per kind of activity line ("Same as Settings (Shown)",
 /// "Always Show", "Always Hide"), Reset to Settings, then Cancel and Save Changes. Choices made here are the account's
 /// and nobody else sees them, so no button refuses a first click. A document a newer version of Fabric wrote shows
@@ -163,12 +164,9 @@ struct ConversationActivityView: View {
     /// Closes the sheet.
     let close: () -> Void
 
-    /// The sheet's width (DESIGN 3.8.8.5, Slack's stacked dialog).
-    static let width: CGFloat = 520
-
     /// The sheet.
     var body: some View {
-        PrefsSheet(L10n.activitySheetTitle(), width: Self.width, close: close) {
+        FormSheet(L10n.activitySheetTitle(), size: .standard, close: close) {
             PrefsText(L10n.activitySheetLine(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(ActivityLineKind.allCases, id: \.self) { kind in

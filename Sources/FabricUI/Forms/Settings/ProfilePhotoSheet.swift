@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricMedia
 package import SwiftUI
@@ -134,7 +135,7 @@ package struct ProfilePhotoSheet: View {
 
     /// The sheet.
     package var body: some View {
-        PrefsSheet(AccountFormCopy.photoSheetTitle, width: 420, close: { perform(.closePhotoSheet) }) {
+        FormSheet(AccountFormCopy.photoSheetTitle, size: .compact, close: { perform(.closePhotoSheet) }) {
             VStack(spacing: 16) {
                 picture
                 Slider(value: Binding(get: { frame.zoom }, set: { frame.zoom(to: $0) }), in: ProfilePhotoFrame.zooms)

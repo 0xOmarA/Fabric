@@ -496,7 +496,7 @@ private struct BlockSheet: View {
     /// The sheet.
     var body: some View {
         let user = BlockEntry.user(in: text)
-        PrefsSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
+        FormSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
             PrefsTextInput(PrivacyCopy.blockField, text: $text)
             if let problem = BlockEntry.problem(in: text) {
                 PrefsErrorLine(problem)
@@ -1063,7 +1063,7 @@ struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        PrefsSheet(SecurityCopy.enterRecovery, close: close) {
+        FormSheet(SecurityCopy.enterRecovery, close: close) {
             PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
             if case .reencryptUnderDefault = offer {
                 PrefsSecureInput(SecurityCopy.olderRecoveryKeyField, text: $older)
@@ -1113,7 +1113,7 @@ struct ResetBackupSheet: View {
 
     /// The sheet.
     var body: some View {
-        PrefsSheet(SecurityPaneCopy.resetBackupTitle, close: close) {
+        FormSheet(SecurityPaneCopy.resetBackupTitle, close: close) {
             VStack(alignment: .leading, spacing: 6) {
                 PrefsText(SecurityCopy.recoveryKeyField, role: .prefsLabel, colour: .fixed(.bodyText))
                 PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret, content: .password)

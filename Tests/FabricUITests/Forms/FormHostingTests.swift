@@ -102,7 +102,7 @@ struct FormHostingTests {
         // Act
         let sizes = [
             Self.fittingSize(FormHosting.notificationSettings(notifications, actions: actions)), Self.fittingSize(FormHosting.storage(storage)),
-            Self.fittingSize(FormHosting.sessions(sessions, open: { _ in })), Self.fittingSize(FormHosting.logExport(logs, chooser: PanelFileChooser())),
+            Self.fittingSize(FormHosting.sessions(sessions, open: { _ in })), Self.fittingSize(ExportLogsSheet(model: logs, chooser: PanelFileChooser()) { _ in }),
         ]
 
         // Assert

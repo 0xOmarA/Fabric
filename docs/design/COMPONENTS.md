@@ -58,6 +58,27 @@ Declare every reachable state, including the precedence of combined states. A pa
 
 Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
 
+## SwiftUI sheet
+
+`SheetShell` takes a title, a measured size, the current body, and actions in reading order. The app adapter supplies the
+dialog title style, close control, and card surface. Verification supplies its native heading and phase actions.
+The dialog preserves the 24 pt edge inset, 20 pt header-to-body gap, 24 pt body-to-footer gap, and 12 pt action
+spacing. Resend and progress sit at the leading edge. Cancel precedes the primary action at the trailing edge.
+Verification uses 14 pt vertical gaps and divides its actions across the footer.
+
+| Width | Use |
+| --- | --- |
+| 420 pt | Contact, photo, discovery, and identity forms |
+| 440 pt | Verification |
+| 460 pt | Room report |
+| 480 pt | Export Logs with a native window title and trailing Close |
+| 520 pt | Password, account departure, privacy and recovery, theme, device rename, agent approval, and conversation activity |
+| 720 pt | Agent activity with a bounded table |
+
+The shell takes the natural height of its current content. Validation, waiting and result states can grow or shrink
+the same sheet. A caller with scrolling content supplies the bounded viewport. AppKit-hosted SwiftUI sheets publish
+their current preferred size through a single host. The shell names the sheet window for accessibility.
+
 ## Family catalogue and ownership
 
 These are the contracts for subsequent landings. A row or shell owns its arrangement of child components, and the owner of the caller file makes the integration edit. Each landing moves the whole migrated contract, its current and legacy callers, and the applicable views and tests. Delete each displaced implementation with its last caller.

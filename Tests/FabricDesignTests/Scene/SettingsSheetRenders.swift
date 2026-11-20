@@ -42,7 +42,7 @@ struct SettingsSheetRenders {
                 let host = NSHostingController(rootView: ChangePasswordSheet(model: model))
                 let window = FormsRenderFixtures.sheetWindow(host)
                 window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
-                let fitting = host.sizeThatFits(in: CGSize(width: PrefsSheetWidth.dialog, height: 900))
+                let fitting = host.sizeThatFits(in: CGSize(width: 520, height: 900))
                 let size = DesignSize(width: Int(fitting.width.rounded(.up)), height: Int(fitting.height.rounded(.up)))
                 let key = try RenderKey(surface: "s24-sheets", state: state, appearance: appearance, size: size)
                 written.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder).png)

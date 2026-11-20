@@ -191,14 +191,14 @@ final class StandInPreparation: QuitPreparing {
     private let prompts = SheetPrompts(windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { [] })))
 }
 
-/// A view that presents a Settings sheet (`PrefsSheet`) as SwiftUI presents it, attached to its window.
+/// A view that presents a Settings sheet (`FormSheet`) as SwiftUI presents it, attached to its window.
 struct SettingsSheetHost: View {
     /// Whether the sheet shows.
     @State private var shown = true
 
     var body: some View {
         Color.clear.frame(width: 480, height: 360).sheet(isPresented: $shown) {
-            PrefsSheet("Add Contact", close: { shown = false }) {
+            FormSheet("Add Contact", close: { shown = false }) {
                 Text("someone@example.org")
             } footer: {
                 EmptyView()
