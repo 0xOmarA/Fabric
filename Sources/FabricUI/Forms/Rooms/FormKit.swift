@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The pieces the room forms of DESIGN.md 3.15 to 3.18 share, in AppKit: Slack's modal anatomy (a 22 pt Bold title, the
 /// close ×, the controls, the step at the footer's leading end and the buttons at its trailing end), its 36 pt bordered
@@ -147,12 +148,7 @@ package enum FormKit {
 
     /// A vertical stack of `views`, leading-aligned, `spacing` apart.
     package static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = spacing
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        return stack
+        AppKitFormLayout.column(views, spacing: spacing)
     }
 
     /// A horizontal stack of `views`, centred on one line, `spacing` apart.
@@ -1126,13 +1122,11 @@ package final class FormSheetView: FormSurfaceView {
         titleLabel.setVoiceOverHeading()
         close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
-        close.translatesAutoresizingMaskIntoConstraints = false
         body = FormKit.column(views, spacing: spacing)
         self.buttons = buttons
         self.step = step.map { FormKit.label($0, font: FormKit.bodyFont, ink: .metaText) }
         self.notice = notice
         super.init(fill: .cardBackground, edge: nil, radius: 0)
-        let padding = FabricMetric[.sheetPadding]
         let titleRow: NSView
         if titleParts.isEmpty {
             titleRow = titleLabel
@@ -1145,52 +1139,10 @@ package final class FormSheetView: FormSurfaceView {
             titleRow.setAccessibilityRole(VoiceOverHeading.role)
             titleRow.setAccessibilityLabel(title)
         }
-        let header = FormKit.column([titleRow] + [subtitle].compactMap { $0 }, spacing: 2)
-        let footer = NSStackView()
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.spacing = 10
-        footer.translatesAutoresizingMaskIntoConstraints = false
-        if let stepLabel = self.step {
-            footer.addArrangedSubview(stepLabel)
-        }
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        footer.addArrangedSubview(spacer)
-        for button in buttons {
-            footer.addArrangedSubview(button)
-        }
-        var stack: [NSView] = [header, body]
-        if let notice {
-            stack.append(notice)
-        }
-        stack.append(footer)
-        let column = FormKit.column(stack, spacing: 20)
-        column.setCustomSpacing(24, after: notice ?? body)
-        column.setCustomSpacing(views.isEmpty ? 0 : titleGap, after: header)
-        addSubview(column)
-        addSubview(close)
-        NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: width),
-            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
-            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
-            column.topAnchor.constraint(equalTo: topAnchor, constant: padding),
-            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding),
-            header.trailingAnchor.constraint(lessThanOrEqualTo: column.trailingAnchor, constant: -32),
-            body.widthAnchor.constraint(equalTo: column.widthAnchor),
-            footer.widthAnchor.constraint(equalTo: column.widthAnchor),
-            close.widthAnchor.constraint(equalToConstant: 28),
-            close.heightAnchor.constraint(equalToConstant: 28),
-            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding + 6),
-            close.centerYAnchor.constraint(equalTo: titleRow.centerYAnchor),
-        ])
-        if let notice {
-            notice.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor).isActive = true
-        }
-        for view in views {
-            view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-        }
+        AppKitFormLayout.installSheet(
+            in: self, width: width, inset: FabricMetric[.sheetPadding], title: titleRow, subtitle: subtitle, close: close,
+            body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons
+        )
     }
 
     /// Sheets are never decoded from archives.
@@ -1260,10 +1212,7 @@ package class FormSheetController: NSViewController {
         guard let sheet else {
             return
         }
-        let size = sheet.fittingSize
-        if size != preferredContentSize {
-            preferredContentSize = size
-        }
+        AppKitFormLayout.publishSize(of: sheet, to: self)
     }
 
     /// The window showing the sheet.

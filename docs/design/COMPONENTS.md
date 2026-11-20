@@ -28,6 +28,14 @@ An implementation edit should compile one family and link one test bundle in the
 - Add a rule in `scripts/lint/rules/L<n>.pm` and document it in section 1.7 of `docs/architecture/00-backbone.md`. Add `bad-*` and `good-*` roots under `Tests/FabricToolingTests/Fixtures/lint/L<n>/`. The fixture runner discovers both by folder name. Set the rule's `bases` to the source folders it can inspect so lint's zero-files guard also works on smaller fixture repositories.
 - For a component migration, update `docs/design/component-inventory.json` with owners, callers, and bypass patterns. Remove migrated literals from `scripts/debt/component-style.tsv`.
 
+## AppKit form layout
+
+`AppKitFormLayout` supplies the vertically aligned column and the C67 sheet arrangement. The app passes
+its title and optional subtitle, close control, body, refusal, step and ordered actions. The sheet keeps
+the 24 pt edges, the 28 pt close, 10 pt between actions and 24 pt from the final content to the footer.
+The step stays at the leading edge and the actions go at the trailing edge. A body or refusal change
+publishes a new preferred size on the existing controller. The app supplies control policy and styled text.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
