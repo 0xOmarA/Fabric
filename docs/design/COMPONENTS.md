@@ -1,6 +1,25 @@
 # Component catalogue
 
+## Module boundaries
+
 The kit lives in `Sources/FabricComponents`. Its tests run without the app, account runtime, or the screen composition targets. `Sources/FabricUI/Design` holds the existing design tables and components until each family migrates. DESIGN.md remains the reference for measurements and states.
+
+Keep reusable UI used by several families in `FabricComponents`, starting with the person picture and offscreen gallery. Keep shared appearance values and metrics in a small `FabricDesignTokens` target once several targets need them. Move token values and their tests together. Put asset and framework adapters with the implementation that uses them. Resolve text layout, account state, and media access in the caller and pass only the facts or protocols the component needs.
+
+Extract one family at a time from `FabricUI`. Each family owns its local components, screen implementations, and tests. The composition root wires families together through typed inputs, view factories, and action callbacks. For example, it supplies the shell with a row view and a transcript with its attachment view factory. A family can import the shared kit and tokens. Keep family implementation targets out of each other's dependencies. Use a small contract in the shared kit when a factory needs a type shared by two hosts. Keep the contract narrow so an implementation edit stays local. Avoid re-exporting all families from one module.
+
+| Family | Implementation target | Component and local screen tests |
+| --- | --- | --- |
+| Rows and lists | `FabricRows` | `FabricRowsTests` |
+| Controls and marks | `FabricControls` | `FabricControlsTests` |
+| Feedback | `FabricFeedback` | `FabricFeedbackTests` |
+| Sheets, forms and Settings | `FabricForms` | `FabricFormsTests` |
+| Message anatomy and transcript overlays | `FabricMessages` | `FabricMessagesTests` |
+| Search and shell | `FabricSearchShell` | `FabricSearchShellTests` |
+
+These are the destination targets. Today shared components and any family components already in the kit use `FabricComponentsTests`. Move each screen's local tests and fixtures when its implementation moves. Fixtures can inject data, appearance, callbacks, and controlled asynchronous results. Keep tests that assemble multiple families, exercise an account session, or require a real window under the composition gate.
+
+An implementation edit should compile one family and link one test bundle in the focused command. For example, `scripts/test-target.sh FabricFeedbackTests --scratch-path .build/b` builds Feedback and its own dependency closure. Add manifest reachability checks as targets move. Compare the old and new discovered test inventories, and confirm the new target catches a deliberate mistake in the production path. A shared API or token change can invalidate its consumers. App and composition builds can also relink when a family changes. The build audit measured 7.48 processor-seconds for FabricUI module emission on a targeted leaf edit, and 10.13 for FabricUITests emission on a test-file edit. Small family test targets address both costs. See the build iteration report in `.build/reviews/speed-1120-build.md`.
 
 ## Using the kit
 
@@ -37,7 +56,7 @@ These are the contracts for subsequent landings. A row or shell owns its arrange
 | Message anatomy and transcript overlays | Message and editor text, header, reply context/summary, reaction, date pill, unread line and bar, viewport menu and jump controls, media/file tile and link preview. Start with `Timeline/`, `Threads/`, `Composer/`, `Media/`, and `Window/Inspector/`. Use one measured layout for the row and preserve viewport anchors through changes. | Inline and sticky date pill. |
 | Search and shell | Search field and suggestion panel, result navigation and cards, toolbar band, rail and shell card. Start with `Search/`, `Shell/`, `Window/InterfaceParts.swift` and search routing. Keep results, selection, capability checks and editor state on the shipped path when deleting earlier generations. | Move every suggestion caller onto the ordered panel. |
 
-Kit and gallery tests for the six families use `Rows`, `Controls`, `Feedback`, `Forms`, `Messages` and `SearchShell` under their respective targets. Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, SearchShell owns its frame and route, and Feedback owns its footer contract. Messages owns reply summary and attachment contracts, and SearchShell edits the search card that consumes them. Settings row files remain with Forms and use the row and mark APIs.
+Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, SearchShell owns its frame and route, and Feedback owns its footer contract. Messages owns reply summary and attachment contracts, and SearchShell edits the search card that consumes them. Settings row files remain with Forms and use the row and mark APIs.
 
 ## Gallery, lint and inventory
 
