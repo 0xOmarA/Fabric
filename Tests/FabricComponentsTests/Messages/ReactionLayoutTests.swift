@@ -62,13 +62,18 @@ struct ReactionLayoutTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in face })
         let image = try #require(bitmap.cgImage)
         let pixels = try #require(image.dataProvider?.data as Data?)
-        let middle = (image.height / 2) * image.bytesPerRow + (image.width / 4) * 4
-        let centre = pixels[middle..<(middle + 4)]
+        try #require(image.bitsPerPixel == 32 && image.alphaInfo == .premultipliedLast)
+        let middle = (image.height / 2) * image.bytesPerRow + (image.width - 12) * 4
+        let opacity = pixels[middle + 3]
         let corner = pixels.prefix(4)
 
         // Assert
-        #expect(image.bitsPerPixel == 32)
-        #expect(centre != corner)
+        if state == .pending {
+            #expect(opacity >= 150 && opacity <= 156)
+        } else {
+            #expect(opacity == 255)
+        }
+        #expect(corner == Data([0, 0, 0, 0]))
         #expect(size.height == 24 && size.width > 24)
     }
 
@@ -91,6 +96,7 @@ struct ReactionLayoutTests {
         // Assert
         #expect(face.accessibilityLabel() == "Party popper, 8")
         #expect(!blocked && pressed)
+        #expect(!enabled.acceptsFirstMouse(for: nil))
         #expect(target.presses == 1)
     }
 
