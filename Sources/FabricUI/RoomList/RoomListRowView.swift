@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricProtocol
@@ -1145,11 +1146,7 @@ extension RowLeading {
 
 /// The standard row's two preview lines (C34): the first breaks by word to fit the width left of the trailing slot,
 /// and the second takes the rest, on one line that runs to the trailing edge and truncates at its tail.
-nonisolated enum PreviewLines {
-    /// How close to the width a preview's one-line width must be for its lines to be typeset at that width rather than
-    /// read from the width: the line break's own rounding stays well inside it.
-    static let boundary: CGFloat = 1
-
+nonisolated package enum PreviewLines {
     /// The width `text` takes on one line in `font`, as `split` flattens it, trailing white space aside.
     static func extent(_ text: String, font: NSFont) -> CGFloat {
         let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -1160,16 +1157,13 @@ nonisolated enum PreviewLines {
         return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
     }
 
-    /// The lines a preview `extent` wide on one line takes at `width`: none for no text, one when it fits with room to
-    /// spare, two when it is wider; nil within `boundary` of the width, where only the line break itself can say.
-    static func lines(extent: CGFloat, isEmpty: Bool, width: CGFloat) -> Int? {
-        if isEmpty {
+    /// How many lines `text` lays out on in `font` at `width`: none for no text, two at most.
+    package static func count(_ text: String, font: NSFont, width: CGFloat) -> Int {
+        let lines = split(text, font: font, firstWidth: width)
+        if lines.first.isEmpty {
             return 0
         }
-        if extent <= width - boundary {
-            return 1
-        }
-        return extent >= width + boundary ? 2 : nil
+        return lines.second == nil ? 1 : 2
     }
 
     /// `text` split at the word break that fits `firstWidth` in `font`: the first line, and the rest when any is left.

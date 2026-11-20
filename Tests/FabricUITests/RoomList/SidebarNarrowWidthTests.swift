@@ -1,4 +1,5 @@
 import AppKit
+import enum FabricComponents.StandardRowGeometry
 import FabricCore
 import FabricPresentation
 import FabricProtocol
