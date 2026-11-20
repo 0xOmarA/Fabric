@@ -192,13 +192,28 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         return a.representation(using: .png, properties: [:]) == b.representation(using: .png, properties: [:]) ? nil : "row \(row): pixels differ"
     }
 
+    /// The rows already missing prepared text before the press, and their width. Read the cache without preparing it.
+    static func textBeforeOpening(in timeline: TimelineViewController) -> String {
+        guard let width = timeline.layoutWidth, let key = timeline.model?.key else {
+            return "no timeline width or model"
+        }
+        let layout = timeline.environment.textLayout
+        let visible = timeline.table.rows(in: timeline.scrollView.contentView.documentVisibleRect)
+        let missing = timeline.displayed.indices.filter { index in
+            let item = timeline.displayed[index]
+            return visible.contains(index) && layout.textRow(for: item, width: width) != nil && layout.preparedText(of: item, in: key, width: width) == nil
+        }
+        return "\(width.points) pt; visible \(visible), missing prepared text in rows \(missing)"
+    }
+
     /// Presses the thread's opener in its row, as a click does, and judges every frame until the panel shows it.
-    static func open(_ open: OpenWindow, top: CGFloat, place: Place) async throws -> (frames: [String], widths: (CGFloat, CGFloat)) {
+    static func open(_ open: OpenWindow, top: CGFloat, place: Place) async throws -> (frames: [String], widths: (CGFloat, CGFloat), beforePress: String) {
         let timeline = open.window.timeline
         let before = timeline.table.bounds.width
         let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(root)) })
         let row = try #require(timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
         let bar = try #require(row.accessibilityChildren()?.compactMap { $0 as? RepliesBarView }.first)
+        let beforePress = Self.textBeforeOpening(in: timeline)
         await open.scene.settled { _ = bar.accessibilityPerformPress() }
         var frames = Self.faults(open, top: top, place: place).map { "first frame: \($0)" }
         await open.scene.settle {
@@ -207,7 +222,7 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         }
         await open.scene.settle { true }
         frames += Self.faults(open, top: top, place: place).map { "settled: \($0)" }
-        return (frames, (before, timeline.table.bounds.width))
+        return (frames, (before, timeline.table.bounds.width), beforePress)
     }
 
     /// Opening the thread keeps its message's top where it was, at every frame.
@@ -222,7 +237,7 @@ struct ThreadPanelKeepsTheMessageInViewTests {
 
         // Assert
         #expect(opening.widths.1 < opening.widths.0 - 100, "the panel took width: \(opening.widths)")
-        #expect(opening.frames.isEmpty, "\(opening.frames.count) faults: \(opening.frames.prefix(4))")
+        #expect(opening.frames.isEmpty, "\(opening.frames.count) faults: \(opening.frames.prefix(4)); before the press: \(opening.beforePress)")
     }
 
     /// At the live edge with the root above newer messages, opening the thread rewraps and grows those messages.
