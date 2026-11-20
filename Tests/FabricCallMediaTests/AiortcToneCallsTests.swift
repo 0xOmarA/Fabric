@@ -17,13 +17,15 @@ import Testing
     private static let sendingAudio = CapturePlan(audio: .microphone, video: .synthetic(.frameCounter))
 
     /// aiortc accepts telephone tones: once the call connects Fabric reports that its audio carries them, and the
-    /// keypad's tones arrive at aiortc as RFC 4733 events in the order they were pressed.
+    /// keypad's tones arrive at aiortc as RFC 4733 events in the order they were pressed. The peer answers once it
+    /// has the invite, and the test opens the keypad after hearing audio, using the same fresh read as the More menu.
     @Test func keypadTonesReachAiortcInTheOrderPressed() async throws {
         let outcome = try await CallRig.run(captureAccess: .syntheticMicrophone) { rig in
             // Arrange
-            _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true, "accept_tones": true])
-            let call = try await rig.registry.startCall(in: rig.room, target: .anyMember, media: .video, capture: Self.sendingAudio)
-            _ = try await rig.session { phase in
+            let call = try await Self.answerAndHearAudio(in: rig, acceptTones: true)
+            _ = try await rig.session("the connected call") { if case .connected = $0 { true } else { false } }
+            try #require(await rig.registry.recheckKeypad(in: rig.room) == .available)
+            _ = try await rig.session("the connected call with a keypad") { phase in
                 guard case .connected(_, let media) = phase else {
                     return false
                 }
@@ -48,14 +50,12 @@ import Testing
     @Test func aiortcWithoutTelephoneEventIsNeverOfferedTheKeypad() async throws {
         let outcome = try await CallRig.run(captureAccess: .syntheticMicrophone) { rig in
             // Arrange
-            _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true])
-            let call = try await rig.registry.startCall(in: rig.room, target: .anyMember, media: .video, capture: Self.sendingAudio)
+            let call = try await Self.answerAndHearAudio(in: rig, acceptTones: false)
             let media = try await rig.mediaSession(of: call)
-            _ = try await rig.peer.waitForEvent(named: "audio_heard") { _ in true }
 
             // Act
             let engine = await rig.engine.sessions[media]?.keypad
-            let snapshot = try await rig.session { if case .connected = $0 { true } else { false } }
+            let snapshot = try await rig.session("the connected call without telephone events") { if case .connected = $0 { true } else { false } }
             return ToneAbsence(engine: engine, phase: snapshot.phase)
         }
 
@@ -66,6 +66,18 @@ import Testing
             return
         }
         #expect(media.keypad == .unavailable)
+    }
+
+    /// Lets the peer receive the invite before answering it, then waits for it to decode the call's audio.
+    private static func answerAndHearAudio(in rig: CallRig, acceptTones: Bool) async throws -> CallKey {
+        _ = try await rig.peer.send("configure", ["auto_answer": false, "send_video": true, "accept_tones": .bool(acceptTones)])
+        let call = try await rig.registry.startCall(in: rig.room, target: .anyMember, media: .video, capture: sendingAudio)
+        _ = try await rig.peerCall(in: "ringing", .call(call))
+        _ = try await rig.peer.send("answer", ["call_id": .string(call.call.rawValue)])
+        _ = try await rig.peer.waitForEvent(named: "audio_heard") {
+            (try? $0.decode(String.self, at: "call_id")) == call.call.rawValue
+        }
+        return call
     }
 }
 
