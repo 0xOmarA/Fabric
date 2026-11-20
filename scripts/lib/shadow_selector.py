@@ -334,7 +334,7 @@ def recover_failure_sources(repo, candidate, plan, runs):
 
 
 def incomplete_result(status, report, failures):
-    if status and not failures:
+    if status not in (0, 1) or (status == 1 and not failures):
         return True
     return bool(report and any(
         not item.startswith(("FAILED ", "UNFINISHED ", "UNJUDGED "))

@@ -145,6 +145,13 @@ class SelectorTests(unittest.TestCase):
         self.assertEqual(result["unresolved_failures"][0]["test"], "ambiguous()")
         self.assertEqual(result["missing_suites"], sorted(selector.TEST_SUITES))
 
+    def test_an_interrupted_run_cannot_vouch_for_the_remainder_after_a_named_failure(self):
+        finding = {"MathTests.Spec/assertion()": test_result("MathTests", "assertion", "Four.swift", "failed")}
+        for status in (None, -15, 124):
+            with self.subTest(status=status):
+                self.assertTrue(selector.incomplete_result(status, None, finding))
+        self.assertFalse(selector.incomplete_result(1, None, finding))
+
 
 if __name__ == "__main__":
     unittest.main()
