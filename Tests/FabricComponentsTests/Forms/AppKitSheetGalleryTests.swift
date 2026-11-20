@@ -48,6 +48,7 @@ struct AppKitSheetGalleryTests {
     }
 
     /// The reusable shell receives just the caller's views and spacing.
+    @MainActor
     private struct Sample {
         /// The AppKit host publishes fitted size through its ordinary controller API.
         let controller = NSViewController()
