@@ -34,6 +34,8 @@ struct SheetShellGalleryTests {
         let busy = Self.layout(host)
         host.rootView = Sample(size: size, state: .finished)
         let finished = Self.layout(host)
+        host.rootView = Sample(size: size, state: .withoutActions)
+        let withoutActions = Self.layout(host)
 
         // Assert
         #expect(short.size == CGSize(width: width, height: shortHeight))
@@ -46,6 +48,7 @@ struct SheetShellGalleryTests {
         #expect(busy.views["extra"] != nil)
         #expect(finished.views["extra"] == nil)
         #expect(finished.views["cancel"] == nil)
+        #expect(withoutActions.views["cancel"] == nil && withoutActions.views["confirm"] == nil)
         if verification {
             try Self.expectPosition("cancel", x: 24, top: shortHeight - 56, in: short)
             #expect(short.views["close"] == nil)
@@ -55,6 +58,8 @@ struct SheetShellGalleryTests {
             try Self.expectPosition("cancel", x: width - 176, top: shortHeight - 56, in: short)
             try Self.expectPosition("utility", x: 24, top: tallHeight - 56, in: busy)
             #expect(short.views["utility"] == nil)
+            #expect(withoutActions.size == CGSize(width: width, height: shortHeight - 32))
+            try Self.expectPosition("close", x: width - 50, top: 24, in: withoutActions)
         }
     }
 
@@ -121,6 +126,8 @@ struct SheetShellGalleryTests {
         case busy
         /// The short result with only the final action.
         case finished
+        /// An operation that leaves no footer actions while it runs.
+        case withoutActions
     }
 
     /// A sheet of geometric markers so the test does not depend on a font or button implementation.
@@ -145,13 +152,15 @@ struct SheetShellGalleryTests {
                     Marker(name: "extra").frame(width: 180, height: 210)
                 }
             } footer: {
-                if state != .finished {
-                    Marker(name: "cancel").frame(width: 60, height: 32)
+                if state != .withoutActions {
+                    if state != .finished {
+                        Marker(name: "cancel").frame(width: 60, height: 32)
+                    }
+                    if size == .verification {
+                        Spacer()
+                    }
+                    Marker(name: "confirm").frame(width: 80, height: 32)
                 }
-                if size == .verification {
-                    Spacer()
-                }
-                Marker(name: "confirm").frame(width: 80, height: 32)
             }
         }
     }
