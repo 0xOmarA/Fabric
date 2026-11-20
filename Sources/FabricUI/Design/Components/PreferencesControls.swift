@@ -138,6 +138,14 @@ package final class PrefsSelectButton: MenuPickerView {
         }
     }
 
+    /// Whether the native picker draws its focused face.
+    package var isFocused: Bool { showsFocus }
+
+    /// Requests the native focused face in the gallery or a host test.
+    package func showFocusLook(_ focused: Bool) {
+        setFocusDecoration(focused)
+    }
+
     /// A native picker with the measured preferences face.
     package init() {
         super.init(

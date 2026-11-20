@@ -24,7 +24,7 @@ struct SelectTests {
         let visible = picker.intrinsicContentSize
         let canvas = CGSize(width: visible.width + 8, height: visible.height + 8)
         let before = try Self.sample(picker, canvas, appearance, y: 2)
-        picker.showFocusLook(true)
+        picker.setFocusDecoration(true)
         let focused = try Self.sample(picker, canvas, appearance, y: 2)
         picker.isEnabled = false
         let disabled = try Self.sample(picker, canvas, appearance, y: 2)
@@ -50,7 +50,7 @@ struct SelectTests {
         var presentations = 0
         var pressFill: CGColor?
         var menuOrigin: CGPoint?
-        select.present = { native, point, view in
+        select.menuPresenter = { native, point, view in
             if native === menu.native && view === select {
                 presentations += 1
             }
@@ -59,17 +59,17 @@ struct SelectTests {
         }
 
         // Act
-        let size = CGSize(width: select.fittingWidth, height: 36)
+        let size = CGSize(width: select.measuredWidth, height: 36)
         let rest = try Self.sample(select, size, appearance, y: 9)
         select.performClick(nil)
         let returnedFill = select.layer?.backgroundColor
-        select.choice = "Members"
+        select.committedChoice = "Members"
         select.isEnabled = false
         select.performClick(nil)
 
         // Assert
         #expect(size.width < 224 && rest == [0, 0, 255, 255])
-        #expect(presentations == 1 && !select.isPressed)
+        #expect(presentations == 1 && !select.menuIsOpen)
         #expect(pressFill == NSColor.red.cgColor && returnedFill == NSColor.blue.cgColor)
         #expect(menuOrigin == CGPoint(x: 0, y: select.isFlipped ? select.bounds.maxY + 4 : -4))
         #expect(select.accessibilityRole() == .popUpButton && select.cell?.accessibilityLabel() == "Audience")

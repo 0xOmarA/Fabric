@@ -36,6 +36,30 @@ package final class DetailsSelectBox: CommandSelectView {
     /// The pointing hand where a click on the box acts.
     package let pointerHand = PointerHand()
 
+    /// The current native menu used by details hosts.
+    package var choices: NSMenu {
+        get { commandMenu }
+        set { commandMenu = newValue }
+    }
+
+    /// The current selected words, including the accessible value.
+    package var choice: String {
+        get { committedChoice }
+        set { committedChoice = newValue }
+    }
+
+    /// The current width of the native select face.
+    package var fittingWidth: CGFloat { measuredWidth }
+
+    /// Whether AppKit is tracking the command menu.
+    package var isPressed: Bool { menuIsOpen }
+
+    /// Presents the native command menu or records its shape in a focused test.
+    package var present: @MainActor (NSMenu, CGPoint, NSView) -> Void {
+        get { menuPresenter }
+        set { menuPresenter = newValue }
+    }
+
     /// A box showing `choice` that opens `choices`, read by VoiceOver as `label`.
     package init(choice: String, choices: NSMenu, label: String) {
         let edge = InsideEdgeLayer()

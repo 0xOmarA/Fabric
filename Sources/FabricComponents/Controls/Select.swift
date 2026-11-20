@@ -77,7 +77,7 @@ open class MenuPickerView: NSPopUpButton {
     /// Resolves plate roles for current focus.
     private var colours: (NSAppearance, Bool) -> SelectColours
     /// Whether the select paints the custom exterior ring.
-    package private(set) var isFocused = false
+    package private(set) var showsFocus = false
 
     /// A native picker displaying the selected option from its menu.
     package init(
@@ -126,7 +126,7 @@ open class MenuPickerView: NSPopUpButton {
     /// Matches the exterior decoration to native responder changes.
     override public func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
-        showFocusLook(took)
+        setFocusDecoration(took)
         return took
     }
 
@@ -134,20 +134,20 @@ open class MenuPickerView: NSPopUpButton {
     override public func resignFirstResponder() -> Bool {
         let gave = super.resignFirstResponder()
         if gave {
-            showFocusLook(false)
+            setFocusDecoration(false)
         }
         return gave
     }
 
     /// The gallery supplies the same focus state without taking focus in a real window.
-    package func showFocusLook(_ focused: Bool) {
-        isFocused = focused
+    package func setFocusDecoration(_ focused: Bool) {
+        showsFocus = focused
         needsDisplay = true
     }
 
     /// Draws the measured popup face over the native button's menu and accessibility.
     override public func draw(_ dirtyRect: NSRect) {
-        let focused = isFocused && isEnabled
+        let focused = showsFocus && isEnabled
         let palette = colours(effectiveAppearance, focused)
         let face = metrics.face(in: bounds)
         let radius = metrics.radius
@@ -195,9 +195,9 @@ open class MenuPickerView: NSPopUpButton {
 /// A select that shows a previously committed choice and dispatches a command menu below its field.
 open class CommandSelectView: NSButton {
     /// The current command menu.
-    package var choices: NSMenu
+    package var commandMenu: NSMenu
     /// The selected words, including the value VoiceOver reads.
-    package var choice: String {
+    package var committedChoice: String {
         didSet { needsLayout = true }
     }
     /// Slot geometry shared with the native popup.
@@ -213,9 +213,9 @@ open class CommandSelectView: NSButton {
     /// Resolves the palette while the command menu is open or closed.
     private let colours: (NSAppearance, Bool) -> SelectColours
     /// The command menu is being tracked.
-    package private(set) var isPressed = false
+    package private(set) var menuIsOpen = false
     /// The menu's native presenter, replaceable by an offscreen gallery probe.
-    package var present: @MainActor (NSMenu, CGPoint, NSView) -> Void
+    package var menuPresenter: @MainActor (NSMenu, CGPoint, NSView) -> Void
     /// Reports a pair of enter and exit transitions to the host.
     package var onPressChange: () -> Void = {}
     /// The vertical space between the select and its menu (channel-header/043).
@@ -227,13 +227,13 @@ open class CommandSelectView: NSButton {
         edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, CGFloat, NSColor) -> Void = { _, _, _ in },
         colours: @escaping (NSAppearance, Bool) -> SelectColours
     ) {
-        self.choice = choice
-        self.choices = choices
+        committedChoice = choice
+        commandMenu = choices
         words = title
         widthLimit = maximumWidth
         self.placeEdge = placeEdge
         self.colours = colours
-        present = { menu, point, view in menu.popUp(positioning: nil, at: point, in: view) }
+        menuPresenter = { menu, point, view in menu.popUp(positioning: nil, at: point, in: view) }
         super.init(frame: CGRect(x: 0, y: 0, width: maximumWidth, height: SelectMetrics.height))
         isBordered = false
         self.title = ""
@@ -264,13 +264,13 @@ open class CommandSelectView: NSButton {
     }
 
     /// The natural width, capped by the details card.
-    package var fittingWidth: CGFloat {
+    package var measuredWidth: CGFloat {
         min(widthLimit, metrics.fittingWidth(titleWidth: measuredTitleFrame.width))
     }
 
     /// Measures the title using the native field used to draw it.
     private var measuredTitleFrame: CGRect {
-        words.stringValue = choice
+        words.stringValue = committedChoice
         words.sizeToFit()
         return words.frame
     }
@@ -282,7 +282,7 @@ open class CommandSelectView: NSButton {
         let slot = metrics.titleFrame(in: bounds, height: measured.height, pixelAligned: true)
         words.frame = CGRect(x: slot.minX, y: slot.minY, width: min(measured.width, slot.width), height: slot.height)
         glyph.frame = metrics.glyphFrame(in: bounds, size: CGSize(width: metrics.glyphSide, height: metrics.glyphSide))
-        let palette = colours(effectiveAppearance, isPressed)
+        let palette = colours(effectiveAppearance, menuIsOpen)
         words.textColor = palette.ink
         glyph.contentTintColor = palette.ink
         CATransaction.begin()
@@ -308,17 +308,17 @@ open class CommandSelectView: NSButton {
 
     /// Native mouse, key and accessible activation open one command menu and unwind its pressed look.
     @objc private func open(_ sender: Any?) {
-        guard isEnabled, !isPressed else {
+        guard isEnabled, !menuIsOpen else {
             return
         }
         setPressed(true)
         defer { setPressed(false) }
-        present(choices, CGPoint(x: 0, y: isFlipped ? bounds.maxY + Self.menuGap : -Self.menuGap), self)
+        menuPresenter(commandMenu, CGPoint(x: 0, y: isFlipped ? bounds.maxY + Self.menuGap : -Self.menuGap), self)
     }
 
     /// Changes only the face while the command menu is being tracked.
     private func setPressed(_ pressed: Bool) {
-        isPressed = pressed
+        menuIsOpen = pressed
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = colours(effectiveAppearance, pressed).fill?.cgColor
@@ -328,6 +328,6 @@ open class CommandSelectView: NSButton {
 
     /// Speaks the same value as the visible title.
     override public func accessibilityValue() -> Any? {
-        choice
+        committedChoice
     }
 }
