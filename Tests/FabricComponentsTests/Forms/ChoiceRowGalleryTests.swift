@@ -75,7 +75,10 @@ struct ChoiceRowGalleryTests {
     /// Supplied mark and text views, with known geometry in place of font-dependent measurements.
     private struct Sample: View {
         /// The native button supplied to the layout.
-        let mark = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+        let mark = ChoiceMarkView(
+            variant: .preferences(.checkbox), isOn: false, label: "Choice",
+            palette: ChoiceMarkPalette(on: .systemBlue, off: .white, edge: .gray, ink: .black)
+        )
         /// The label's text bounds before its 2 pt vertical inset.
         let label = NSView()
         /// The help text's bounds before its vertical inset.
@@ -115,12 +118,20 @@ struct ChoiceRowGalleryTests {
         /// Installs the view being measured.
         func makeNSView(context: Context) -> NSView { view }
 
-        /// Gives a native button the row's current state.
+        /// Gives the choice its current value and availability.
         func updateNSView(_ view: NSView, context: Context) {
-            if let mark = view as? NSButton {
+            if let mark = view as? ChoiceMarkView {
                 mark.isEnabled = context.environment.isEnabled
-                mark.state = checked ? .on : .off
+                mark.isChecked = checked
             }
+        }
+
+        /// Offers the same measured choice size as the app's native adapter.
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
+            guard let mark = nsView as? ChoiceMarkView else {
+                return nil
+            }
+            return CGSize(width: mark.variant.side, height: mark.variant.side)
         }
     }
 }
