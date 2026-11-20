@@ -29,6 +29,27 @@
     }
   },
   {
+    "name": "AppKitFormSheet",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitFormLayout.swift",
+      "Sources/FabricUI/Forms/Rooms/FormKit.swift"
+    ],
+    "call": "\\b(?:FormSheetView|AppKitFormLayout\\.installSheet)\\s*\\(",
+    "bypass": "close\\.centerYAnchor\\.constraint\\(equalTo:\\s*title(?:Row)?\\.centerYAnchor\\)",
+    "callers": {
+      "Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift": 1,
+      "Sources/FabricUI/Forms/Banners/QuitAlert.swift": 1,
+      "Sources/FabricUI/Forms/Prompts/PromptSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift": 3,
+      "Sources/FabricUI/Forms/Rooms/FormKit.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/InviteSheet.swift": 2,
+      "Sources/FabricUI/Forms/Rooms/JoinSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift": 1,
+      "Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift": 1
+    }
+  },
+  {
     "name": "PersonPicture",
     "owners": [
       "Sources/FabricComponents/Pictures/DefaultAvatar.swift",
@@ -101,27 +122,6 @@
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
       "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
       "Sources/FabricUI/Shell/RailView.swift": 2
-    }
-  },
-  {
-    "name": "AppKitFormSheet",
-    "owners": [
-      "Sources/FabricComponents/Forms/AppKitFormLayout.swift",
-      "Sources/FabricUI/Forms/Rooms/FormKit.swift"
-    ],
-    "call": "\\b(?:FormSheetView|AppKitFormLayout\\.installSheet)\\s*\\(",
-    "bypass": "close\\.centerYAnchor\\.constraint\\(equalTo:\\s*title(?:Row)?\\.centerYAnchor\\)",
-    "callers": {
-      "Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift": 1,
-      "Sources/FabricUI/Forms/Banners/QuitAlert.swift": 1,
-      "Sources/FabricUI/Forms/Prompts/PromptSheet.swift": 1,
-      "Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift": 3,
-      "Sources/FabricUI/Forms/Rooms/FormKit.swift": 1,
-      "Sources/FabricUI/Forms/Rooms/InviteSheet.swift": 2,
-      "Sources/FabricUI/Forms/Rooms/JoinSheet.swift": 1,
-      "Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift": 1,
-      "Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift": 1,
-      "Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift": 1
     }
   }
 ]
