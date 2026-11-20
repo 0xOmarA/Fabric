@@ -66,7 +66,7 @@
       "Sources/FabricComponents/Feedback/NoticeCardView.swift",
       "Sources/FabricUI/Design/Components/Notices.swift"
     ],
-    "call": "\\b(?:NoticeCardView|BannerCardView)\\s*\\(",
+    "call": "(?:\\b|(?<=return))(?:NoticeCardView|BannerCardView)\\s*\\(",
     "bypass": "(?:class|struct)\\s*(?:\\w*NoticeCardView|\\w*BannerCardView)\\s*[:{]|(?:FabricColor\\.resolved\\(\\s*)\\.banner(?:Warning|Info)Fill",
     "callers": {
       "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
