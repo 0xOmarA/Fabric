@@ -188,5 +188,24 @@ package final class PointerCursor {
             show(.arrow)
         }
         shown = nil
+        holder = nil
+    }
+
+    /// The view that showed the shape, when views share one cursor (Settings' controls).
+    private var holder: ObjectIdentifier?
+
+    /// The pointer is over `holder`, one of the views sharing this cursor, where it decides `shape`.
+    package func follow(_ shape: PointerShape, holder: AnyObject) {
+        self.holder = ObjectIdentifier(holder)
+        follow(shape)
+    }
+
+    /// The pointer left `holder`: the shape goes only while `holder` is the view that showed it, so the exit AppKit may
+    /// send for one view after the enter of the next never takes the next view's hand away.
+    package func leave(holder: AnyObject) {
+        guard self.holder == nil || self.holder == ObjectIdentifier(holder) else {
+            return
+        }
+        leave()
     }
 }

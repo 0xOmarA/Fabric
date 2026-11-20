@@ -160,6 +160,8 @@ struct SettingsPointerTests {
         let links = bench.descendants.compactMap { $0 as? ContentLinkButton }
         let link = try #require(links.first { $0.title == "Reset Identity…" })
         let disabled = try #require(links.first { $0.title == "Reset Key Backup…" })
+        link.pointerHand.cursor.show = { _ in }
+        disabled.pointerHand.cursor.show = { _ in }
         let middle = bench.windowPoint(of: link)
 
         // Act
@@ -200,6 +202,7 @@ struct SettingsPointerTests {
         .padding(20).frame(width: 300, height: 80, alignment: .topLeading)
         let bench = SettingsBench(line, size: CGSize(width: 300, height: 80))
         let mark = try #require(bench.descendants.compactMap { $0 as? PrefsChoiceMarkButton }.first)
+        mark.pointerHand.cursor.show = { _ in }
         let centre = bench.windowPoint(of: mark)
         let title = CGPoint(x: centre.x + PrefsChoiceMark.titleIndent + 20, y: centre.y)
 
@@ -235,6 +238,7 @@ struct SettingsPointerTests {
     @Test func selectShowsTheHand() throws {
         // Arrange
         let select = PrefsSelectButton()
+        select.pointerHand.cursor.show = { _ in }
         select.addItems(withTitles: ["Everything", "Nothing"])
         select.setFrameSize(select.intrinsicContentSize)
         let window = SettingsBench.window(holding: select)
@@ -296,6 +300,7 @@ struct SettingsPointerTests {
         // Act
         for (row, _) in rows {
             let view = SettingsPaneRowView()
+            view.cursor.show = { _ in }
             view.read(as: row, label: "Row")
             view.setFrameSize(CGSize(width: 220, height: 44))
             let window = SettingsBench.window(holding: view)

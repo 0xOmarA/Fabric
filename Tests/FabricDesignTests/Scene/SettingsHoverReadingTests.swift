@@ -1,5 +1,5 @@
 import AppKit
-import FabricUI
+@testable import FabricUI
 import SwiftUI
 import Testing
 
@@ -13,6 +13,8 @@ struct SettingsHoverReadingTests {
     @Test func hoverLeavesWhatVoiceOverReads() throws {
         // Arrange
         DrawnTextReader.enable()
+        let cursor = PointerCursor()
+        cursor.show = { _ in }
         let column = VStack(alignment: .leading, spacing: 20) {
             Button("Try Again") {}.buttonStyle(PrefsButtonStyle()).fixedSize()
             Button("Continue") {}.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
@@ -20,7 +22,7 @@ struct SettingsHoverReadingTests {
             PrefsSheet("Change Password", close: {}) { Text("Body") } footer: { EmptyView() }.frame(height: 120)
         }
         .padding(20).frame(width: 560, height: 360, alignment: .topLeading)
-        let host = NSHostingView(rootView: column)
+        let host = NSHostingView(rootView: column.environment(\.prefsPointerCursor, cursor))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 360), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.colorSpace = .sRGB
@@ -28,6 +30,7 @@ struct SettingsHoverReadingTests {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         let over = host.convert(CGPoint(x: 40, y: 38), to: nil)
+        let region = try #require(Self.hoverRegion(in: host, at: over))
         let fill = CGPoint(x: 26, y: 38)
         let before = Self.reading(of: host)
         let restPixel = try Self.pixel(of: host, at: fill)
@@ -37,8 +40,9 @@ struct SettingsHoverReadingTests {
             NSEvent.mouseEvent(
                 with: .mouseMoved, location: over, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                 clickCount: 0, pressure: 0))
-        host.mouseEntered(with: event)
-        host.mouseMoved(with: event)
+        region.mouseEntered(with: event)
+        region.mouseMoved(with: event)
+        window.layoutIfNeeded()
         let hoveredPixel = try Self.pixel(of: host, at: fill)
         let during = Self.reading(of: host)
         window.close()
@@ -47,6 +51,14 @@ struct SettingsHoverReadingTests {
         #expect(hoveredPixel != restPixel, "the pointer did not light the button")
         #expect(["Try Again", "Continue", "Sign Out", "Close"].allSatisfy { title in before.contains { $0.contains("\"\(title)\"") } }, "\(before)")
         #expect(during == before)
+    }
+
+    /// The Settings tracking region under a point in the window.
+    private static func hoverRegion(in view: NSView, at point: CGPoint) -> PrefsHoverView? {
+        if let region = view as? PrefsHoverView, region.bounds.contains(region.convert(point, from: nil)) {
+            return region
+        }
+        return view.subviews.lazy.compactMap { hoverRegion(in: $0, at: point) }.first
     }
 
     /// The role, name and enabled state of every element under `view`, in tree order.
