@@ -70,7 +70,7 @@ import Testing
 
     /// Lets the peer receive the invite before answering it, then waits for it to decode the call's audio.
     private static func answerAndHearAudio(in rig: CallRig, acceptTones: Bool) async throws -> CallKey {
-        _ = try await rig.peer.send("configure", ["send_video": true, "accept_tones": .bool(acceptTones)])
+        _ = try await rig.peer.send("configure", ["auto_answer": false, "send_video": true, "accept_tones": .bool(acceptTones)])
         let call = try await rig.registry.startCall(in: rig.room, target: .anyMember, media: .video, capture: sendingAudio)
         _ = try await rig.peerCall(in: "ringing", .call(call))
         _ = try await rig.peer.send("answer", ["call_id": .string(call.call.rawValue)])
