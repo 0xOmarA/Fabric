@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricPresentation
 
 /// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
@@ -443,451 +444,129 @@ package enum HealthLinePalette: Sendable {
     }
 }
 
-/// One footer row (C36): 28 pt (36 with a progress bar); the glyph at 13 pt centred in x 16 to 34; the sentence from
-/// x 42 in 12.5 pt, on one line where it fits and on two where the pane is too narrow for it, as Slack's sidebar foot
-/// lines wrap (the row as tall as its lines, the glyph on the first), tail-truncated after the second, its whole
-/// sentence in the tooltip; at most one action,
-/// drawn as Slack draws its sidebar's links ("Learn more" under the sidebar's trial card, `sidebar/057`): 12.5 pt Lato
-/// Bold, underlined, in the pane's text colour (Fabric's `link` blue in the drawn list of every line), never the
-/// system's push button, its trailing edge 16 pt from the pane's edge, no key equivalent.
-///
-/// A dismissible line (only "This Mac isn't verified", 3.14.15) has a close ✕ (`xmark` 10 pt in the pane's meta colour on
-/// a 16 pt plain button, 4 pt before the line's link), drawn while the pointer is over the row and while the ✕ has
-/// keyboard focus, and VoiceOver's custom action "Dismiss" on the row. Its space is kept while it is not drawn, so the
-/// pointer lays nothing out.
-package final class HealthLineRowView: NSView, PointerHoverable {
-    /// The line, nil for the "N more…" row.
+/// Supplies account status, app symbols and the current controls to the kit's C36 line.
+package final class HealthLineRowView: StatusLineView, PointerHoverable {
+    /// The line's account fact, absent on the overflow disclosure.
     package let line: HealthLine?
-    /// A dismissible line's close ✕.
+    /// The host's close control, which supplies the pointer and key stop.
     package let dismissButton: HealthLineDismissButton?
-    /// The row's hover, for a dismissible line only: it shows the ✕.
+    /// Reports pointer changes from the host window.
     private let pointerHover: PointerHover?
-    /// Whether the pointer is over the row where a click reaches it.
-    package private(set) var isHovered = false
-    /// The glyph.
-    package let glyph: NSView
-    /// The sentence (or the "N more…" title).
-    package let label: NSTextField
-    /// The line's link, or the "N more…" row's plain button.
-    package let button: NSButton?
-    /// The progress bar's track and fill.
-    package let bar: (track: NSView, fill: NSView)?
-    /// The colours.
-    private let palette: HealthLinePalette
-    /// The glyph's colour role, resolved at each appearance change; nil for the spinner.
-    private let glyphTint: PaintRole?
-    /// Keeps the button's target alive.
-    private var target: ClosureButtonTarget?
-    /// The display options the waiting spinner follows.
-    private let options: DisplayOptionsSource
-    /// The spinner's following of `options` while the row is in a window.
-    private var motion: DisplayOptionsRegistration?
-    /// Where Details… shows its sentence.
+    /// Where Details… opens the complete sentence.
     var detailsAnchor: (HealthLineRowView, String) -> Void = { _, _ in }
-    /// Whether the row is in a window, so a popover can show from it.
-    private(set) var isInWindow = false
 
-    /// A row's height without and with a bar.
-    package static let height = HealthLineMetrics.height
-    /// A row with a progress bar.
-    package static let progressHeight = HealthLineMetrics.progressHeight
-
-    /// The close ✕'s side.
-    package static let dismissSide = HealthLineMetrics.dismissSide
-    /// The close ✕'s gap before the line's link.
-    package static let dismissGap = HealthLineMetrics.dismissGap
-    /// The close ✕'s label, tooltip and VoiceOver action.
-    package static let dismissLabel = "Dismiss"
-
-    /// The row of `line`, a waiting line's spinner following `options`; its button calls `perform`, and a dismissible
-    /// line's close ✕ calls `dismiss` with its fact (no ✕ without `dismiss`).
+    /// Resolves the current line's data and delegates all arrangement and painting to the kit.
     package init(
         line: HealthLine, palette: HealthLinePalette, options: DisplayOptionsSource = .shared, dismiss: ((HealthBanner) -> Void)? = nil,
         perform: @escaping (HealthLine.Action) -> Void
     ) {
         self.line = line
-        self.palette = palette
-        self.options = options
-        glyph = Self.glyphView(line.glyph, palette: palette)
-        glyphTint = Self.tint(of: line.glyph, palette: palette)
-        label = Self.label(line.text, palette: palette)
-        if let progress = line.progress {
-            let track = NSView(), fill = NSView()
-            for part in [track, fill] {
-                part.wantsLayer = true
-                part.layer?.cornerRadius = 2
-            }
-            bar = (track, fill)
-            fill.frame.size.width = CGFloat(progress)
-        } else {
-            bar = nil
-        }
         let anchor = RowAnchor()
-        var target: ClosureButtonTarget?
-        var made: NSButton?
-        if let (title, action) = line.button {
-            let run = ClosureButtonTarget {
+        let artwork = Self.artwork(line.glyph, palette: palette)
+        let button = line.button.map { HealthLineLink(title: $0.title, ink: palette.link) }
+        let close = line.dismissal != nil && dismiss != nil ? HealthLineDismissButton(palette: palette) : nil
+        dismissButton = close
+        pointerHover = close == nil ? nil : PointerHover(activity: .activeInActiveApp)
+        let applyDismiss: () -> Void = {
+            if let fact = line.dismissal {
+                dismiss?(fact)
+            }
+        }
+        super.init(
+            text: line.text, glyph: artwork.glyph, attributes: Self.attributes(palette), font: FabricFont.font(.healthLine),
+            progress: line.progress, button: button, dismissButton: close,
+            look: { Self.look(palette, artwork: artwork, appearance: $0) },
+            reducesMotion: { options.options.motion == .reduced },
+            observeMotion: { follow in
+                let registration = options.observe { follow($0.motion == .reduced) }
+                return { registration.cancel() }
+            },
+            action: {
+                guard let action = line.button?.action else { return }
                 if case .details(let text) = action, let row = anchor.row {
                     row.detailsAnchor(row, text)
                 }
                 perform(action)
-            }
-            target = run
-            made = HealthLineLink(title: title, ink: palette.link, target: run, action: #selector(ClosureButtonTarget.run(_:)))
-        }
-        button = made
-        self.target = target
-        if let fact = line.dismissal, let dismiss {
-            let close = HealthLineDismissButton(palette: palette) { dismiss(fact) }
-            dismissButton = close
-            pointerHover = PointerHover(activity: .activeInActiveApp)
-        } else {
-            dismissButton = nil
-            pointerHover = nil
-        }
-        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: Self.height))
+            },
+            dismiss: applyDismiss)
         anchor.row = self
-        configure(label: line.text)
-        (glyph as? WaitingSpinner)?.follow(options.options.motion)
-        if let dismissButton {
-            addSubview(dismissButton)
-            dismissButton.focusChanged = { [weak self] in self?.showDismiss() }
-            pointerHover?.install(on: self)
-            showDismiss()
-        }
+        close?.focusChanged = { [weak self, weak close] in self?.setDismissFocused(close?.hasKeyboardFocus == true) }
+        pointerHover?.install(on: self)
     }
 
-    /// The close ✕ as the row's action, through the getter, which is what an outside client (VoiceOver) asks: a list set
-    /// on the row never reached one (lint L44).
-    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard let dismissButton else {
-            return nil
-        }
-        return [
-            NSAccessibilityCustomAction(name: Self.dismissLabel) { [weak dismissButton] in
-                dismissButton?.performClick(nil)
-                return true
-            }
-        ]
-    }
-
-    /// Shows the close ✕ while the pointer is over the row.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered
-        showDismiss()
-    }
-
-    /// The close ✕ is drawn while the pointer is over the row or the ✕ has keyboard focus, and kept in its place
-    /// otherwise, so it stays a key-view stop.
-    private func showDismiss() {
-        guard let dismissButton else {
-            return
-        }
-        dismissButton.alphaValue = isHovered || dismissButton.hasKeyboardFocus ? 1 : 0
-    }
-
-    /// Whether the close ✕ is drawn now (tests).
-    package var showsDismiss: Bool {
-        (dismissButton?.alphaValue ?? 0) > 0
-    }
-
-    /// The "N more…" row: `ellipsis.circle` and a plain button that opens the popover of every line.
+    /// The sidebar overflow disclosure, which asks its host to open the full list.
     package init(moreCount: Int, open: @escaping (HealthLineRowView) -> Void) {
         line = nil
-        palette = .listPane
-        options = .shared
-        glyph = Self.symbolView(SymbolUse(.ellipsisCircle, HealthLineMetrics.glyphSize), tint: palette.meta)
-        glyphTint = palette.meta
-        label = Self.label("\(moreCount) more…", palette: .listPane)
-        bar = nil
-        let button = HealthPlateButton(palette: .listPane)
-        button.title = "\(moreCount) more…"
-        var attributes = FabricFont.attributes(.healthLine)
-        attributes[.foregroundColor] = FabricColor.color(HealthLinePalette.listPane.text)
-        button.attributedTitle = NSAttributedString(string: "\(moreCount) more…", attributes: attributes)
-        self.button = button
         dismissButton = nil
         pointerHover = nil
-        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: Self.height))
-        let run = ClosureButtonTarget { [weak self] in
-            guard let self else {
-                return
-            }
-            open(self)
-        }
-        target = run
-        button.target = run
-        button.action = #selector(ClosureButtonTarget.run(_:))
-        label.isHidden = true
-        configure(label: "\(moreCount) more")
+        let anchor = RowAnchor()
+        let text = "\(moreCount) more…"
+        let palette = HealthLinePalette.listPane
+        let button = HealthPlateButton(palette: palette)
+        button.title = text
+        let attributes = Self.attributes(palette)
+        button.attributedTitle = NSAttributedString(string: text, attributes: attributes)
+        let artwork = Artwork(glyph: Self.symbol(.ellipsisCircle), tint: palette.meta)
+        super.init(
+            text: text, accessibilityLabel: "\(moreCount) more", placement: .overflow, glyph: artwork.glyph,
+            attributes: attributes, font: FabricFont.font(.healthLine), button: button,
+            look: { Self.look(palette, artwork: artwork, appearance: $0) },
+            action: {
+                if let row = anchor.row { open(row) }
+            })
+        anchor.row = self
     }
 
-    /// Rows are built in code only.
+    /// Rows are built from presentation data.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
+    /// Forward the existing window hit test into the kit's dismiss affordance.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        setHovered(hovered)
     }
 
-    /// The height and frames share the same wrap and action placement decisions at the proposed width.
-    package func rowHeight(forWidth width: CGFloat) -> CGFloat {
-        geometry(forWidth: width).height
-    }
-
-    /// The row's height at its own width.
-    package var rowHeight: CGFloat {
-        rowHeight(forWidth: bounds.width)
-    }
-
-    /// The frames of a row, including the optional controls and the measured row height.
-    private struct Geometry {
-        /// The row's height in the footer or detail card.
-        var height: CGFloat
-        /// The symbol beside the first line.
-        var glyph: CGRect
-        /// The sentence.
-        var label: CGRect
-        /// The action or overflow disclosure.
-        var button: CGRect = .zero
-        /// The dismiss control, before the action.
-        var dismiss: CGRect = .zero
-        /// The full progress track.
-        var track: CGRect = .zero
-        /// The portion representing completed work.
-        var fill: CGRect = .zero
-    }
-
-    /// Measures a sentence that wraps at the available text width.
-    private func wrappedTextHeight(width: CGFloat) -> CGFloat {
-        let measure = CGRect(origin: .zero, size: CGSize(width: width, height: HealthLineMetrics.textMeasureHeight))
-        return label.cell?.cellSize(forBounds: measure).height.rounded(.up) ?? HealthLineMetrics.fallbackTextHeight
-    }
-
-    /// Measures one arrangement for the sentence, action, close and glyph, including the space the footer reserves.
-    private func geometry(forWidth width: CGFloat) -> Geometry {
-        let metrics = HealthLineMetrics.self
-        let font = FabricFont.font(.healthLine)
-        let glyphSize = glyph is NSProgressIndicator ? CGSize(width: metrics.glyphSize, height: metrics.glyphSize) : glyph.fittingSize
-        let glyphFrame = CGRect(
-            x: (metrics.glyphCentre - glyphSize.width / 2).rounded(), y: ((Self.height - glyphSize.height) / 2).rounded(),
-            width: glyphSize.width, height: glyphSize.height)
-        let textWidth = max(width - metrics.textLeading - metrics.trailing, 0)
-        let textHeight = font.boundingRectForFont.height.rounded(.up)
-        let labelFrame = CGRect(x: metrics.textLeading, y: ((Self.height - textHeight) / 2).rounded(), width: textWidth, height: textHeight)
-        var result = Geometry(height: bar == nil ? Self.height : Self.progressHeight, glyph: glyphFrame, label: labelFrame)
-
-        if let button {
-            let size = button.fittingSize
-            let y = ((Self.height - size.height) / 2).rounded()
-            if line == nil {
-                result.button = CGRect(x: metrics.textLeading, y: y, width: min(size.width, textWidth), height: size.height)
-                return result
-            }
-
-            let closeReserve = dismissButton == nil ? 0 : Self.dismissSide + Self.dismissGap
-            let natural = label.attributedStringValue.size().width.rounded(.up)
-            let stacks = natural + metrics.inlineGap + closeReserve + size.width > textWidth
-            if stacks {
-                result.label.origin.y = metrics.wrappedInset
-                result.label.size.height = wrappedTextHeight(width: textWidth)
-                result.button = CGRect(
-                    x: metrics.textLeading + closeReserve, y: result.label.maxY + metrics.stackedGap,
-                    width: min(size.width, max(textWidth - closeReserve, 0)), height: size.height)
-                result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
-                result.height = result.button.maxY + metrics.wrappedInset
-            } else {
-                result.button = CGRect(x: width - metrics.trailing - size.width, y: y, width: size.width, height: size.height)
-                result.label.size.width = max(result.button.minX - closeReserve - metrics.inlineGap - metrics.textLeading, 0)
-            }
-            if dismissButton != nil {
-                let link = result.button
-                result.dismiss = CGRect(
-                    x: link.minX - Self.dismissGap - Self.dismissSide, y: (link.midY - Self.dismissSide / 2).rounded(),
-                    width: Self.dismissSide, height: Self.dismissSide)
-            }
-            if stacks {
-                return result
-            }
-        }
-
-        if bar != nil, let progress = line?.progress {
-            let y = labelFrame.maxY + metrics.progressGap
-            result.track = CGRect(x: metrics.textLeading, y: y, width: textWidth, height: metrics.progressThickness)
-            result.fill = CGRect(x: metrics.textLeading, y: y, width: (textWidth * CGFloat(progress)).rounded(), height: metrics.progressThickness)
-        } else if button == nil, label.attributedStringValue.size().width.rounded(.up) + metrics.textCellPadding > textWidth {
-            let twoLines = (2 * NSLayoutManager().defaultLineHeight(for: font)).rounded(.up)
-            result.label.origin.y = metrics.wrappedInset
-            result.label.size.height = min(wrappedTextHeight(width: textWidth), twoLines)
-            result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
-            result.height = result.label.maxY + metrics.wrappedInset
-        }
-        return result
-    }
-
-    /// Aligns the glyph with the first text line when a row wraps.
-    private func firstLineGlyphY(label: CGRect, glyph: CGRect, font: NSFont) -> CGFloat {
-        (label.minY + (font.ascender - font.capHeight / 2) - glyph.height / 2).rounded()
-    }
-
-    /// Adds the parts and the row's accessibility group.
-    private func configure(label text: String) {
-        for view in [glyph, label] + [button].compactMap({ $0 }) {
-            addSubview(view)
-        }
-        if let bar {
-            addSubview(bar.track)
-            addSubview(bar.fill)
-        }
-        label.toolTip = text
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(text)
-        applyColours()
-    }
-
-    /// The sentence's label: up to two lines, the last tail-truncated.
-    private static func label(_ text: String, palette: HealthLinePalette) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
+    /// The label's C36 font and surface ink.
+    private static func attributes(_ palette: HealthLinePalette) -> [NSAttributedString.Key: Any] {
         var attributes = FabricFont.attributes(.healthLine)
         attributes[.foregroundColor] = FabricColor.color(palette.text)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byWordWrapping
-        attributes[.paragraphStyle] = paragraph
-        label.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
-        label.lineBreakMode = .byWordWrapping
-        label.maximumNumberOfLines = 2
-        label.usesSingleLineMode = false
-        label.cell?.wraps = true
-        label.cell?.truncatesLastVisibleLine = true
-        label.hideFromVoiceOver()
-        return label
+        return attributes
     }
 
-    /// The glyph of `glyph`: a small spinner for waiting (C36, as the timeline's spinners do), which the row starts as
-    /// Reduce Motion allows, else its symbol.
-    private static func glyphView(_ glyph: HealthLine.Glyph, palette: HealthLinePalette) -> NSView {
+    /// The native glyph paired with the theme role that tints it.
+    private struct Artwork {
+        /// A symbol or the native waiting state.
+        let glyph: StatusLineView.Glyph
+        /// The corresponding surface role. The spinner chooses its own tone.
+        let tint: PaintRole?
+    }
+
+    /// The account projection supplies an artwork kind and the host resolves the corresponding symbol.
+    private static func artwork(_ glyph: HealthLine.Glyph, palette: HealthLinePalette) -> Artwork {
         switch glyph {
-        case .waiting:
-            let spinner = WaitingSpinner()
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.isIndeterminate = true
-            spinner.isDisplayedWhenStopped = true
-            spinner.hideFromVoiceOver()
-            return spinner
-        case .offline: return symbolView(SymbolUse(.wifiSlash, HealthLineMetrics.glyphSize), tint: palette.meta)
-        case .weather: return symbolView(SymbolUse(.exclamationmarkTriangle, HealthLineMetrics.glyphSize), tint: palette.meta)
-        case .attention: return symbolView(SymbolUse(.exclamationmarkTriangleFill, HealthLineMetrics.glyphSize), tint: .fixed(.warningGlyph))
+        case .waiting: Artwork(glyph: .waiting, tint: nil)
+        case .offline: Artwork(glyph: symbol(.wifiSlash), tint: palette.meta)
+        case .weather: Artwork(glyph: symbol(.exclamationmarkTriangle), tint: palette.meta)
+        case .attention: Artwork(glyph: symbol(.exclamationmarkTriangleFill, opaqueTint: palette == .listPane), tint: .fixed(.warningGlyph))
         }
     }
 
-    /// The colour role of `glyph`'s symbol: the list's meta role for waiting and weather, the warning glyph for tier 2.
-    private static func tint(of glyph: HealthLine.Glyph, palette: HealthLinePalette) -> PaintRole? {
-        switch glyph {
-        case .waiting: nil
-        case .offline, .weather: palette.meta
-        case .attention: .fixed(.warningGlyph)
-        }
+    /// Resolves the existing Fabric symbol at C36's size.
+    private static func symbol(_ name: SymbolName, opaqueTint: Bool = false) -> StatusLineView.Glyph {
+        .symbol(FabricSymbol.image(SymbolUse(name, HealthLineMetrics.glyphSize)) ?? NSImage(), opaqueTint: opaqueTint)
     }
 
-    /// A symbol at its own size, tinted with `tint` (none for multicolour).
-    private static func symbolView(_ symbol: SymbolUse, tint: PaintRole?) -> NSImageView {
-        let view = SolidGlyphView(image: FabricSymbol.image(symbol) ?? NSImage())
-        view.imageScaling = .scaleNone
-        if let tint {
-            view.contentTintColor = FabricColor.color(tint)
-        }
-        view.hideFromVoiceOver()
-        return view
-    }
-
-    /// Places the same arrangement the footer measured.
-    override package func layout() {
-        super.layout()
-        let frames = geometry(forWidth: bounds.width)
-        glyph.frame = frames.glyph
-        label.frame = frames.label
-        button?.frame = frames.button
-        dismissButton?.frame = frames.dismiss
-        bar?.track.frame = frames.track
-        bar?.fill.frame = frames.fill
-        applyColours()
-    }
-
-    /// The bar's width share (tests).
-    package var barFillWidth: CGFloat? {
-        bar?.fill.frame.width
-    }
-
-    /// The bar's track width (tests).
-    package var barTrackWidth: CGFloat? {
-        bar?.track.frame.width
-    }
-
-    /// The tier-2 glyph's symbol.
-    private static let attentionSymbol = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, HealthLineMetrics.glyphSize))
-
-    /// `symbol` painted in `colour` as a plain image: the pane's glass draws a template symbol in its own vibrant
-    /// colour whatever its tint, which would grey the tier-2 warning colour.
-    private static func painted(_ symbol: NSImage, _ colour: NSColor) -> NSImage {
-        let image = NSImage(size: symbol.size, flipped: false) { rect in
-            symbol.draw(in: rect)
-            colour.set()
-            rect.fill(using: .sourceAtop)
-            return true
-        }
-        image.isTemplate = false
-        return image
-    }
-
-    /// Notes whether the row goes into a window; while it is in one, a waiting line's spinner follows Reduce Motion as
-    /// it changes.
-    override package func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        isInWindow = newWindow != nil
-        motion?.cancel()
-        motion = nil
-        guard newWindow != nil, let spinner = glyph as? WaitingSpinner else {
-            return
-        }
-        spinner.follow(options.options.motion)
-        motion = options.observe { [weak spinner] options in
-            spinner?.follow(options.motion)
-        }
-    }
-
-    /// Re-resolves the layer colours and the controls' tone.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The bar's colours in the view's appearance, and the pane's tone for its controls.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance)
-        if let bar {
-            bar.track.layer?.backgroundColor = FabricColor.resolved(palette.track, in: appearance).color.cgColor
-            bar.fill.layer?.backgroundColor = FabricColor.resolved(palette.fill, in: appearance).color.cgColor
-        }
-        guard case .listPane = palette else {
-            if let glyphTint, let image = glyph as? NSImageView {
-                image.contentTintColor = FabricColor.resolved(glyphTint, in: appearance).color
-            }
-            return
-        }
-        let paneTone = PaneTone.listPane(in: appearance)
-        let tone = paneTone.controlAppearance(contrast: appearance)
-        glyph.appearance = tone
-        if let glyphTint, let image = glyph as? NSImageView {
-            if glyphTint == .fixed(.warningGlyph), let base = Self.attentionSymbol {
-                image.image = Self.painted(base, FabricColor.resolved(glyphTint, in: paneTone.controlDesignAppearance(contrast: appearance)).color)
-            } else {
-                image.contentTintColor = FabricColor.resolved(glyphTint, in: appearance).color
-            }
-        }
+    /// Resolves the colours, including the list pane's native tint and solid warning colour.
+    private static func look(_ palette: HealthLinePalette, artwork: Artwork, appearance native: NSAppearance) -> StatusLineLook {
+        let appearance = DesignAppearance(native)
+        let pane = palette == .listPane ? PaneTone.listPane(in: appearance) : nil
+        let control = pane?.controlAppearance(contrast: appearance)
+        let tintAppearance = artwork.tint == .fixed(.warningGlyph) ? pane?.controlDesignAppearance(contrast: appearance) ?? appearance : appearance
+        return StatusLineLook(
+            track: FabricColor.resolved(palette.track, in: appearance).color,
+            progress: FabricColor.resolved(palette.fill, in: appearance).color,
+            glyphAppearance: control, glyphTint: artwork.tint.map { FabricColor.resolved($0, in: tintAppearance).color })
     }
 }
 
@@ -900,13 +579,11 @@ package final class HealthLineLink: NSButton {
     /// The pointing hand while the pointer is over the link where a click reaches it.
     package let pointerHand = PointerHand()
 
-    /// A link reading `title` in `ink` that sends `action` to `target`.
-    init(title: String, ink: PaintRole, target: AnyObject, action: Selector) {
+    /// A link reading `title` in `ink` whose owner wires activation.
+    init(title: String, ink: PaintRole) {
         self.ink = ink
         super.init(frame: .zero)
         self.title = title
-        self.target = target
-        self.action = action
         isBordered = false
         setButtonType(.momentaryChange)
         keyEquivalent = ""
@@ -942,48 +619,6 @@ package final class HealthLineLink: NSButton {
         attributedTitle = NSAttributedString(
             string: title,
             attributes: [.font: Self.font, .foregroundColor: FabricColor.color(ink), .underlineStyle: NSUnderlineStyle.single.rawValue])
-    }
-}
-
-/// A line's glyph that draws in its own tint: the pane's glass would otherwise draw a template symbol vibrant, which
-/// greys the tier-2 warning colour.
-private final class SolidGlyphView: NSImageView {
-    /// No vibrancy.
-    override var allowsVibrancy: Bool {
-        false
-    }
-}
-
-/// A waiting line's spinner, which says whether it spins (AppKit does not). It is the health area's one looping
-/// animation, so under Reduce Motion it rests on its static frame (DESIGN.md 3.20.7).
-package final class WaitingSpinner: NSProgressIndicator {
-    /// Whether `startAnimation` ran last.
-    package private(set) var isSpinning = false
-
-    /// Spins under standard motion; rests on its static frame (`isDisplayedWhenStopped`) under Reduce Motion.
-    package func follow(_ motion: MotionSetting) {
-        switch motion {
-        case .standard:
-            if !isSpinning {
-                startAnimation(nil)
-            }
-        case .reduced:
-            if isSpinning {
-                stopAnimation(nil)
-            }
-        }
-    }
-
-    /// Starts spinning.
-    override package func startAnimation(_ sender: Any?) {
-        super.startAnimation(sender)
-        isSpinning = true
-    }
-
-    /// Stops spinning.
-    override package func stopAnimation(_ sender: Any?) {
-        super.stopAnimation(sender)
-        isSpinning = false
     }
 }
 
@@ -1180,20 +815,12 @@ package final class HealthLineDismissButton: HealthPlateButton {
     package private(set) var hasKeyboardFocus = false {
         didSet { focusChanged() }
     }
-    /// Keeps the press's target alive.
-    private let run: ClosureButtonTarget
-
-    /// A close ✕ on `palette`'s surface whose press calls `dismiss`.
-    init(palette: HealthLinePalette, dismiss: @escaping () -> Void) {
-        run = ClosureButtonTarget(dismiss)
+    /// A close ✕ on `palette`'s surface whose owner wires activation.
+    override package init(palette: HealthLinePalette) {
         super.init(palette: palette)
         image = FabricSymbol.image(SymbolUse(.xmark, 10))
         imagePosition = .imageOnly
         contentTintColor = FabricColor.color(palette.meta)
-        target = run
-        action = #selector(ClosureButtonTarget.run(_:))
-        toolTip = HealthLineRowView.dismissLabel
-        setVoiceOverLabel(HealthLineRowView.dismissLabel)
     }
 
     /// Buttons are built in code only.
