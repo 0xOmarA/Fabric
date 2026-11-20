@@ -1,5 +1,5 @@
+internal import FabricComponents
 package import AppKit
-internal import CoreImage
 package import Foundation
 
 /// Renders the component gallery offscreen (DESIGN.md 5.4): each sheet in a window that is never ordered onto the
@@ -243,23 +243,12 @@ package enum GalleryRenderer {
         return rep
     }
 
-    /// The Core Image context blank bitmaps come from: one per process, on the CPU (a clear image needs no GPU, and
-    /// none is set up for it), without colour management.
-    private nonisolated static let blankContext = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .useSoftwareRenderer: true])
-
-    /// A transparent bitmap of exactly `pixelsWide` by `pixelsHigh` pixels, 8-bit RGBA with premultiplied alpha last,
-    /// tagged sRGB, so whatever draws into it is converted into sRGB as it draws. Its pixels come from Core Image
-    /// without colour management (a clear image needs none), which is the one way to make an empty bitmap of a chosen
-    /// layout without raw pointers.
+    /// A transparent bitmap of exactly `pixelsWide` by `pixelsHigh` pixels, tagged sRGB.
     nonisolated package static func blankBitmap(pixelsWide: Int, pixelsHigh: Int) throws(GalleryRenderError) -> NSBitmapImageRep {
-        guard pixelsWide > 0, pixelsHigh > 0, let srgb = CGColorSpace(name: CGColorSpace.sRGB) else {
+        guard let bitmap = FabricComponents.ComponentGallery.blankBitmap(pixelsWide: pixelsWide, pixelsHigh: pixelsHigh) else {
             throw .bitmap
         }
-        let clear = CIImage(color: .clear).cropped(to: CGRect(x: 0, y: 0, width: pixelsWide, height: pixelsHigh))
-        guard let pixels = blankContext.createCGImage(clear, from: clear.extent, format: .RGBA8, colorSpace: srgb) else {
-            throw .bitmap
-        }
-        return NSBitmapImageRep(cgImage: pixels)
+        return bitmap
     }
 }
 

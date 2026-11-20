@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricAPI
 package import FabricCore
 package import FabricMedia
@@ -9,7 +10,7 @@ package import FabricStore
 /// Where room rows get their avatar images (ES 1.8.4): a subscription per row to the account's media repository at the
 /// list's crop size, released when the row is reused for another room.
 @MainActor
-package protocol RoomAvatarImages: AnyObject {
+package protocol RoomAvatarImages: PersonPictureSource {
     /// Subscribes to the avatar `uri` decoded for `pixels` pixels and delivers each image; the token releases it.
     func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken
     /// Releases the subscription of `token`.
@@ -23,6 +24,24 @@ package protocol RoomAvatarImages: AnyObject {
 extension RoomAvatarImages {
     /// A source can deliver photos without keeping previously delivered copies.
     package func keptPhoto(_ uri: MxcUri) -> CGImage? { nil }
+
+    /// Adapts a photo-only source to the component's observation. A source that reports errors can override this.
+    package func requestPicture(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> () -> Void {
+        let token = subscribe(uri, pixels: pixels) { deliver(.ready($0)) }
+        return { [weak self] in self?.release(token) }
+    }
+
+    /// Adapts the local member read to a cancellable operation. The component owns when the result is valid.
+    package func lookupPicture(_ user: UserId, in room: RoomId?, deliver: @escaping (MxcUri?) -> Void) -> () -> Void {
+        let tasks = ModelTasks()
+        tasks.spawn { [weak self] in
+            let address = await self?.photoAddress(of: user, in: room)
+            if !Task.isCancelled {
+                deliver(address)
+            }
+        }
+        return { tasks.cancelAll() }
+    }
 
     /// A source without member records needs the caller to supply the address.
     package func photoAddress(of user: UserId, in room: RoomId?) async -> MxcUri? { nil }
@@ -81,13 +100,25 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
         }.value
     }
 
-    /// Subscribes to the avatar `uri` at the crop bucket that fits `pixels`.
+    /// Subscribes a legacy room tile to the decoded photo.
     package func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        observe(uri, pixels: pixels) { if case .ready(let image) = $0 { deliver(image) } }
+    }
+
+    /// Delivers ready and failed states to the person picture, with cancellation scoped to this observation.
+    package func requestPicture(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> () -> Void {
+        let token = observe(uri, pixels: pixels, deliver: deliver)
+        return { [weak self] in self?.release(token) }
+    }
+
+    /// Requests the avatar at the crop bucket that fits `pixels`.
+    private func observe(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
         guard let target = try? TargetPixels(max(pixels, 1)),
             let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(ThumbnailBucket.fitting(target, role: .avatar), .still))
         else {
+            deliver(.failed)
             return token
         }
         let request = MediaRequest(key: key, role: .avatar, target: .image(target), priority: .visible, demand: .automatic)
@@ -102,10 +133,15 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
                     guard self?.subscriptions[token] != nil else {
                         break
                     }
-                    if case .ready(.still(let decoded)) = state {
+                    switch state {
+                    case .ready(.still(let decoded)):
                         self?.statistics.delivered += 1
                         self?.kept.keep(decoded.image, for: uri)
-                        deliver(decoded.image)
+                        deliver(.ready(decoded.image))
+                    case .failed:
+                        deliver(.failed)
+                    default:
+                        break
                     }
                 }
             }

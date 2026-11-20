@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -156,84 +157,17 @@ final class DockMenuTarget: NSObject {
     }
 }
 
-/// An account's native menu item, whose picture can change without replacing the menu item.
+/// An account's native menu item. Only the menu owns the action and the accessible title.
 nonisolated final class AccountPhotoMenuItem: NSMenuItem {
-    /// The subscription owned by this item.
-    @MainActor private var picture: AccountMenuPhoto?
+    /// The picture demand for as long as the item lives.
+    @MainActor private var picture: PersonPicture?
 
-    /// Shows the account's decoded image or requests it from that account.
+    /// Binds the menu to the account's own picture.
     @MainActor func show(person user: UserId, photo: MxcUri?, from source: (any RoomAvatarImages)?, side: CGFloat) {
-        image = AvatarContent.defaultAvatar(userID: user).image(side: side)
-        picture = source.map { AccountMenuPhoto(item: self, source: $0, side: side) }
-        picture?.show(user, photo: photo)
-    }
-
-    /// A menu avatar clipped to the standard avatar shape.
-    @MainActor static func rounded(_ photo: CGImage, side: CGFloat) -> NSImage {
-        NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return false
-            }
-            context.addPath(Shapes.roundedRect(rect, radius: FabricMetric.avatarRadius(side: rect.width)))
-            context.clip()
-            context.draw(photo, in: rect)
-            return true
-        }
-    }
-}
-
-/// The account photo work that ends when a native menu item goes away.
-@MainActor
-private final class AccountMenuPhoto {
-    /// The native menu item receiving the picture.
-    private weak var item: NSMenuItem?
-    /// The account through which the item requests its picture.
-    private weak var avatars: (any RoomAvatarImages)?
-    /// The size of the menu's picture.
-    private let side: CGFloat
-    /// The media subscription while this item lives.
-    private var token: MediaInterestToken?
-    /// The local member read for an account whose own profile has not been read.
-    private let lookup = ModelTasks()
-
-    /// Binds the menu item's picture to the account that the item represents.
-    init(item: NSMenuItem, source: any RoomAvatarImages, side: CGFloat) {
-        self.item = item
-        avatars = source
-        self.side = side
-    }
-
-    /// Reads the local member profile if the own profile has not supplied a photo.
-    func show(_ user: UserId, photo: MxcUri?) {
-        if let photo {
-            load(photo)
-        } else if let source = avatars {
-            lookup.spawn { [weak self, weak source] in
-                if let uri = await source?.photoAddress(of: user, in: nil), !Task.isCancelled {
-                    self?.load(uri)
-                }
-            }
-        }
-    }
-
-    /// Uses a kept picture immediately and refreshes from the account's media.
-    private func load(_ uri: MxcUri) {
-        guard let avatars else {
-            return
-        }
-        if let photo = avatars.keptPhoto(uri) {
-            item?.image = AccountPhotoMenuItem.rounded(photo, side: side)
-        }
-        let side = side
-        token = avatars.subscribe(uri, pixels: Int((side * 2).rounded())) { [weak self] photo in
-            self?.item?.image = AccountPhotoMenuItem.rounded(photo, side: side)
-        }
-    }
-
-    /// Closing the menu drops its photo demand.
-    isolated deinit {
-        if let token {
-            avatars?.release(token)
-        }
+        let size = PersonPictureSize.avatar(side)
+        let picture = PersonPicture()
+        picture.changed = { [weak self] state in self?.image = state.menuImage(size: size) }
+        self.picture = picture
+        picture.show(user, photo: photo, from: source, size: size)
     }
 }
