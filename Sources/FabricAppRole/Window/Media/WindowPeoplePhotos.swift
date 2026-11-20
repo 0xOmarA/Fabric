@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricUI
 
@@ -19,6 +20,8 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
     private var issued: [MediaInterestToken: IssuedPhoto] = [:]
     /// The number of the last token.
     private var lastToken: UInt64 = 0
+    /// Changes whenever the displayed account changes, so old deliveries can no longer paint.
+    private var generation: UInt64 = 0
 
     /// A source with no account yet: the timelines ask for nothing until one is shown.
     package init() {}
@@ -30,17 +33,35 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
 
     /// Sends later subscriptions to `source` (the newly shown account's avatars).
     package func use(_ source: any RoomAvatarImages) {
+        if current !== source { generation &+= 1 }
         current = source
     }
 
-    /// Subscribes `uri` with the shown account's source; without an account the token stands for nothing.
+    /// Forwards the current account's decoded pixels to a legacy room consumer.
     package func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        observe(uri, pixels: pixels) { if case .ready(let image) = $0 { deliver(image) } }
+    }
+
+    /// Forwards picture state from the account currently shown.
+    package func requestPicture(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> () -> Void {
+        let token = observe(uri, pixels: pixels, deliver: deliver)
+        return { [weak self] in self?.release(token) }
+    }
+
+    /// A late delivery from a previously displayed account cannot paint this account's pictures.
+    private func observe(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
         guard let current else {
+            deliver(.failed)
             return token
         }
-        issued[token] = IssuedPhoto(source: current, token: current.subscribe(uri, pixels: pixels, deliver: deliver))
+        let account = generation
+        let cancel = current.requestPicture(uri, pixels: pixels) { [weak self] state in
+            guard self?.generation == account else { return }
+            deliver(state)
+        }
+        issued[token] = IssuedPhoto(source: current, cancel: cancel)
         return token
     }
 
@@ -50,10 +71,11 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
     package func leave(_ source: any RoomAvatarImages) {
         if let current, current as AnyObject === source as AnyObject {
             self.current = nil
+            generation &+= 1
         }
         for (token, photo) in issued where photo.source as AnyObject === source as AnyObject {
             issued[token] = nil
-            photo.source.release(photo.token)
+            photo.cancel()
         }
     }
 
@@ -62,7 +84,7 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
         guard let photo = issued.removeValue(forKey: token) else {
             return
         }
-        photo.source.release(photo.token)
+        photo.cancel()
     }
 
     /// The subscriptions registered and not yet released.
@@ -75,6 +97,6 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
 private struct IssuedPhoto {
     /// The source.
     let source: any RoomAvatarImages
-    /// Its token.
-    let token: MediaInterestToken
+    /// Cancellation of this account's exact request.
+    let cancel: () -> Void
 }

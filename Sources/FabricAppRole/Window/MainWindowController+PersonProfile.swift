@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricAPI
 package import FabricAccount
 package import FabricCore
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricProtocol
 internal import FabricRuntime
@@ -64,9 +65,9 @@ extension MainWindowController {
                 return
             }
             let arrival = PhotoArrival()
-            let token = photos.subscribe(photo, pixels: pixels) { image in
-                arrival.image = arrival.image ?? image
-            }
+            let picture = PersonPicture()
+            picture.changed = { state in arrival.image = arrival.image ?? state.pixels }
+            picture.observe(photo, pixels: pixels, from: photos)
             for _ in 0..<Self.personPagePhotoSteps where arrival.image == nil {
                 do throws(CancellationError) {
                     try await clock.sleep(for: Self.personPagePhotoWait / Self.personPagePhotoSteps)
@@ -74,7 +75,7 @@ extension MainWindowController {
                     break
                 }
             }
-            photos.release(token)
+            picture.cancel()
             open(PrefetchedPerson(name: name, photo: photo, image: arrival.image))
         }
     }
@@ -414,9 +415,7 @@ extension MainWindowController {
         let popover = details.cardPopover
         details.cardPopover = nil
         details.card = nil
-        if let (source, token) = details.cardPhoto {
-            source.release(token)
-        }
+        details.cardPhoto?.cancel()
         details.cardPhoto = nil
         popover?.close()
     }
@@ -436,10 +435,14 @@ extension MainWindowController {
         }
         let photos = session.profilePhotos
         let pixels = Int((ProfileCardController.photoSide * (window?.backingScaleFactor ?? 2)).rounded(.up))
-        let token = photos.subscribe(uri, pixels: pixels) { [weak card] image in
-            card?.show(photo: image)
+        let picture = PersonPicture()
+        details.cardPhoto = picture
+        picture.changed = { [weak card] state in
+            if let image = state.pixels {
+                card?.show(photo: image)
+            }
         }
-        details.cardPhoto = (photos, token)
+        picture.observe(uri, pixels: pixels, from: photos)
     }
 }
 

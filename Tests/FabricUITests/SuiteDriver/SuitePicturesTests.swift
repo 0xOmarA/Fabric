@@ -1,4 +1,5 @@
 import AppKit
+import enum FabricComponents.DefaultAvatarPalette
 @testable import FabricPlatform
 import FabricCore
 import FabricUI
@@ -36,8 +37,9 @@ struct SuitePicturesTests {
     }
 
     /// The sRGB components of `value`, to compare with a read.
-    static func components(_ value: SRGBValue) -> [Double] {
-        [Double(value.red), Double(value.green), Double(value.blue)]
+    static func components(_ hex: UInt32) -> [Double] {
+        let value = SRGBValue(hex: hex)
+        return [Double(value.red), Double(value.green), Double(value.blue)]
     }
 
     /// Whether two colours read alike, within rounding.
