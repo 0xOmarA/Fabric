@@ -12,11 +12,13 @@ nonisolated package enum ComponentGalleryAppearance: CaseIterable, Equatable, Se
     /// Dark with increased contrast.
     case increasedDark
 
-    /// The standard appearance AppKit can apply to an offscreen view.
+    /// The native appearance AppKit applies to an offscreen view, including increased contrast.
     package var appearance: NSAppearance.Name {
         switch self {
-        case .light, .increasedLight: .aqua
-        case .dark, .increasedDark: .darkAqua
+        case .light: .aqua
+        case .dark: .darkAqua
+        case .increasedLight: .accessibilityHighContrastAqua
+        case .increasedDark: .accessibilityHighContrastDarkAqua
         }
     }
 
