@@ -73,5 +73,17 @@
       "Sources/FabricUI/RoomList/RoomListRowView.swift": 1,
       "Sources/FabricUI/Shell/RailView.swift": 2
     }
+  },
+  {
+    "name": "ReplySummary",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",
+      "Sources/FabricComponents/Messages/ReplySummaryFace.swift"
+    ],
+    "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
+    "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b",
+    "callers": {
+      "Sources/FabricUI/Timeline/Interactions/ReplyViews.swift": 2
+    }
   }
 ]

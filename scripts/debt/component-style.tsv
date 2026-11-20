@@ -1535,15 +1535,8 @@ Sources/FabricUI/Timeline/Interactions/ReactionsList.swift	1	x:14
 Sources/FabricUI/Timeline/Interactions/ReactionsList.swift	1	y:4
 Sources/FabricUI/Timeline/Interactions/ReactionsList.swift	1	y:5
 Sources/FabricUI/Timeline/Interactions/ReactionsList.swift	4	y:6
-Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	height:1
-Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	lethoverLeadingOutset:CGFloat=3
-Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	lethoverTrailingPadding:CGFloat=6
-Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	lethoverVerticalPadding:CGFloat=3
-Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	letstrokeWidth=1
 Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	letsymbolSide:CGFloat=13
-Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	letunreadDotGap:CGFloat=6
 Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	size:12.5
-Sources/FabricUI/Timeline/Interactions/ReplyViews.swift	1	x:3
 Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift	1	letpillInnerGap:CGFloat=4
 Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift	1	letquoteHeight:CGFloat=18
 Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letlistHeight:CGFloat=360
