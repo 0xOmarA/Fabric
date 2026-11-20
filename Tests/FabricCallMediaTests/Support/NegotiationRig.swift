@@ -2,6 +2,7 @@
 import FabricCore
 import FabricJSON
 import FabricProtocol
+import FabricTestHarness
 import FabricTestScratch
 import FabricTestTime
 import FabricVoIP
@@ -609,7 +610,18 @@ final class LinePeer: Sendable {
 
     /// Sends `command` and returns its `result` once the peer answers; an `ok: false` answer or the peer's exit throws.
     func send(_ command: String, _ arguments: JSONValue = [:]) async throws -> JSONView {
-        let answer = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<JSONView, any Error>) in
+        let answer = try await PendingWaits.shared.awaiting("aiortc reply to \(command)") {
+            try await exchange(command, arguments)
+        }
+        guard try answer.member("ok").bool() else {
+            throw NegotiationRigFailure.peerRefused(command, String(decoding: try answer.member("error").raw.bytes, as: UTF8.self))
+        }
+        return try answer.member("result")
+    }
+
+    /// Writes the command and waits for its reply by line ID.
+    private func exchange(_ command: String, _ arguments: JSONValue) async throws -> JSONView {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<JSONView, any Error>) in
             let registered = state.withLock { state -> Result<Int, NegotiationRigFailure> in
                 if let status = state.exit {
                     return .failure(.peerExited(status))
@@ -632,14 +644,17 @@ final class LinePeer: Sendable {
                 }
             }
         }
-        guard try answer.member("ok").bool() else {
-            throw NegotiationRigFailure.peerRefused(command, String(decoding: try answer.member("error").raw.bytes, as: UTF8.self))
-        }
-        return try answer.member("result")
     }
 
     /// The first event named `name` whose data satisfies `predicate`, received before the call or after it.
     func waitForEvent(named name: String, where predicate: @escaping @Sendable (JSONView) -> Bool) async throws -> JSONView {
+        try await PendingWaits.shared.awaiting("aiortc event \(name)") {
+            try await event(named: name, where: predicate)
+        }
+    }
+
+    /// Checks the received events or parks until a matching event arrives.
+    private func event(named name: String, where predicate: @escaping @Sendable (JSONView) -> Bool) async throws -> JSONView {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<JSONView, any Error>) in
             let found = state.withLock { state -> Result<JSONView, NegotiationRigFailure>? in
                 if let event = state.events.first(where: { $0.name == name && predicate($0.data) }) {
@@ -662,6 +677,13 @@ final class LinePeer: Sendable {
     /// Closes the peer's standard input and returns once it exited.
     func stop() async {
         try? input.close()
+        await PendingWaits.shared.awaiting("aiortc process exit") {
+            await waitForExit()
+        }
+    }
+
+    /// Waits for the process termination handler.
+    private func waitForExit() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let gone = state.withLock { state -> Bool in
                 guard state.exit != nil else {

@@ -23,7 +23,7 @@ import Testing
             // Arrange
             _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true, "accept_tones": true])
             let call = try await rig.registry.startCall(in: rig.room, target: .anyMember, media: .video, capture: Self.sendingAudio)
-            _ = try await rig.session { phase in
+            _ = try await rig.session("the connected call with a keypad") { phase in
                 guard case .connected(_, let media) = phase else {
                     return false
                 }
@@ -55,7 +55,7 @@ import Testing
 
             // Act
             let engine = await rig.engine.sessions[media]?.keypad
-            let snapshot = try await rig.session { if case .connected = $0 { true } else { false } }
+            let snapshot = try await rig.session("the connected call without telephone events") { if case .connected = $0 { true } else { false } }
             return ToneAbsence(engine: engine, phase: snapshot.phase)
         }
 
