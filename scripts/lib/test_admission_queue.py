@@ -230,7 +230,7 @@ done
         wip = self.submit("unfinished", "Sources/unfinished.txt", "x", "wip: first pass")
         forbidden = self.submit("forbidden", "Sources/forbidden.txt", "x", "Plain title",
                                 "-m", "Co-authored-by: Person <person@example.invalid>")
-        first = self.submit("first", "Sources/math.txt", "4\n\n")
+        first = self.submit("first", "Sources/math.txt", "04\n")
         self.queue()
         conflict = self.submit("conflict", "Sources/math.txt", "6\n", base=self.base)
         log = self.queue().stdout
