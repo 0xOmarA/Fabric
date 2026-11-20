@@ -192,7 +192,7 @@ nonisolated package enum TimelineRowMetrics {
         return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
     }
 
-    /// The height alone for callers that do not install a row view.
+    /// Reports the row height without retaining its placement geometry.
     package static func height(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
         previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil

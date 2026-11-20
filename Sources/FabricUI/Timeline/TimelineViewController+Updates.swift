@@ -374,8 +374,9 @@ extension TimelineViewController {
         view.inLiveResize || (view as? TimelineContainerView)?.liveResizing == true
     }
 
-    /// Lays out the rows on screen at `width` to a fixed point, each in an anchored pass (`widthMayHaveChanged`).
+    /// Lays out the exposed rows at `width` to a fixed point, keeping the same anchor through every pass.
     func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel, holding held: TimelineRowID? = nil) {
+        var anchor: AnchorCapture?
         var passes = 0
         var laidOut = 0
         while passes <= displayed.count {
@@ -386,15 +387,18 @@ extension TimelineViewController {
             }
             passes += 1
             laidOut += rows.count
-            keepingReadingPlace(of: model, holding: held) {
-                let changed = typesetNow(rows, width: width, model: model)
-                table.noteHeightOfRows(withIndexesChanged: changed)
-                reconfigure(rows: changed)
-            }
+            let before = anchor ?? captureAnchor(model: model, holding: held)
+            anchor = before
+            let changed = typesetNow(rows, width: width, model: model)
+            table.noteHeightOfRows(withIndexesChanged: changed)
+            reconfigure(rows: changed)
+            // Project the original offset so the next pass can find the rows this pass made visible.
+            restore(before, restoringFocus: false)
         }
         statistics.widthPasses = passes
         statistics.widthRowsLaidOut = laidOut
-        if passes > 0 {
+        if let anchor {
+            repostFocus(previousView: anchor.focusedView)
             rowHeightsChanged()
         }
     }
@@ -582,7 +586,7 @@ extension TimelineViewController {
     /// line take that message into their run, and it loses its sender line; held by its top, every row under it moved up
     /// by the line's height each time older messages loaded while the person read at the top of the list (2026-11-17).
     /// When every visible row changed height, the first one still shown keeps its offset as before.
-    private func restore(_ before: AnchorCapture, keeping rule: AnchorRule = .firstShown) {
+    private func restore(_ before: AnchorCapture, keeping rule: AnchorRule = .firstShown, restoringFocus: Bool = true) {
         switch before.edge {
         case .pinned:
             scrollToLiveEdge()
@@ -622,7 +626,9 @@ extension TimelineViewController {
                 }
             }
         }
-        repostFocus(previousView: before.focusedView)
+        if restoringFocus {
+            repostFocus(previousView: before.focusedView)
+        }
     }
 
     /// The position of the folded line that `anchor`, a folded line the update renamed, became: a folded line is named by
