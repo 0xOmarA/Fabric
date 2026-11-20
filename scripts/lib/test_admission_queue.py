@@ -69,6 +69,10 @@ import json, os, subprocess, sys
 from pathlib import Path
 
 suite = sys.argv[1]
+if '--filter' in sys.argv:
+    for name in sys.argv[sys.argv.index('--filter') + 1].split('|'):
+        print(f'Suite {name} passed')
+    sys.exit(0)
 identity = 'Toy.Contract/twoPlusTwoIsFour()'
 stream = suite + '-toy'
 problems = []
@@ -190,6 +194,10 @@ done
         return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
                                 "--once", check=check)
 
+    def gate_logs(self):
+        logs = sorted(self.state.glob("run-*/check.log"))
+        return "\n".join(log.read_text() for log in logs)
+
     def test_red_group_splits_and_only_the_green_head_lands(self):
         green = self.submit("green", "Sources/guide.txt", "Update guide\n")
         red = self.submit("red", "Sources/math.txt", "5\n")
@@ -199,7 +207,7 @@ done
         result = self.queue().stdout
         self.assertIn("splitting:", result)
         self.assertIn(f"refused: red {red}", result)
-        self.assertIn("twoPlusTwoIsFour", result)
+        self.assertIn("twoPlusTwoIsFour", result, self.gate_logs())
         self.assertIn("retrying:", result)
         tip = self.git("rev-parse", "develop")
         self.assertEqual(self.git("rev-parse", f"{tip}^2"), green)
@@ -217,7 +225,9 @@ done
     def test_quiet_retry_records_the_two_jobs_and_exact_candidate(self):
         head = self.submit("needs-quiet", "Sources/math.txt", "quiet\n")
         self.queue()
-        finding, = map(json.loads, (self.state / "findings.jsonl").read_text().splitlines())
+        findings = self.state / "findings.jsonl"
+        self.assertTrue(findings.exists(), self.gate_logs())
+        finding, = map(json.loads, findings.read_text().splitlines())
         self.assertEqual(finding["test"], "Toy.Contract/twoPlusTwoIsFour()")
         self.assertNotEqual(finding["failed_job"], finding["retry_job"])
         self.assertEqual(self.git("rev-parse", "develop"), finding["candidate"])
@@ -254,7 +264,7 @@ done
         hook.write_text("#!/bin/sh\nexit 1\n")
         hook.chmod(0o755)
         result = self.queue(check=False)
-        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(result.returncode, 1, result.stdout + self.gate_logs())
         tip = self.git("rev-parse", "develop")
         self.assertIn(self.base, self.git("ls-remote", "origin", "refs/heads/develop"))
         self.assertTrue((self.state / "publication.json").exists())
@@ -287,14 +297,15 @@ done
                 self.assertTrue(status.exists(), "watcher did not start")
                 head = self.submit("late", "Sources/guide.txt", "Arrived while the worker was idle\n")
                 while worker.poll() is None and time.monotonic() < deadline:
-                    if "Last landed: " in status.read_text() and " late" in status.read_text():
+                    if any(line.startswith("Last landed: ") and line.endswith(" late")
+                           for line in status.read_text().splitlines()):
                         break
                     time.sleep(0.05)
             finally:
                 if worker.poll() is None:
                     worker.terminate()
                 output, _ = worker.communicate(timeout=60)
-        self.assertIn("landed:", output)
+        self.assertIn("landed:", output, self.gate_logs())
         self.assertIn("stopped:", output)
         self.assertEqual(self.git("rev-parse", "develop^2"), head)
         self.assertEqual(self.git("rev-parse", "legacy"), old)
