@@ -56,45 +56,51 @@ struct WindowAccountSwitchTests {
         let window = open.window
         let first = open.account.key
         let second = AppScene.secondAccount
-        try await open.showHeader(of: open.rooms[0])
-        try await open.showHeader(of: open.rooms[1])
+        let awayRoom = try #require(open.rooms.first)
+        let originalRoom = try #require(open.rooms.last)
+        let otherFirst = try #require(Self.others.first)
+        let otherLast = try #require(Self.others.last)
+        try await open.showHeader(of: awayRoom)
+        try await open.showHeader(of: originalRoom)
         open.session.chooseFilter(.people)
         window.header.find.performClick(nil)
-        let scopedInFirst = window.searchField.scope
+        let field = window.searchField
+        let scopedInFirst = (shown: field.field.stringValue, rooms: SearchFilterText(field.driver.reading.text).values(of: .in))
 
         // Act
         try await Self.choose(second, in: open)
-        let inSecond = (window.session?.surface.key, open.session.shownRoom, window.searchField.scope, window.canPerform(.back))
-        try await open.showHeader(of: Self.others[0])
-        try await open.showHeader(of: Self.others[1])
+        let inSecond = (window.session?.surface.key, open.session.shownRoom, field.field.stringValue, window.canPerform(.back))
+        try await open.showHeader(of: otherFirst)
+        try await open.showHeader(of: otherLast)
         window.router.perform(.goBack, sender: nil)
-        try await open.showHeader(of: Self.others[0])
+        try await open.showHeader(of: otherFirst)
         try await Self.choose(first, in: open)
-        await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
+        await open.scene.settle { window.shownFacts?.room == originalRoom }
         let backInFirst = (
-            open.session.shownRoom, open.session.listModel.filter, window.canPerform(.back), window.canPerform(.forward), window.searchField.scope
+            open.session.shownRoom, open.session.listModel.filter, window.canPerform(.back), window.canPerform(.forward), field.field.stringValue
         )
         window.router.perform(.goBack, sender: nil)
-        try await open.showHeader(of: open.rooms[0])
+        try await open.showHeader(of: awayRoom)
         let afterBack = (window.session?.surface.key, open.session.shownRoom)
         try await Self.choose(second, in: open)
-        await open.scene.settle { window.shownFacts?.room == Self.others[0] }
+        await open.scene.settle { window.shownFacts?.room == otherFirst }
         let backInSecond = (open.session.shownRoom, window.canPerform(.back), window.canPerform(.forward))
         await open.close()
 
         // Assert
-        #expect(scopedInFirst == .conversation(open.rooms[1]))
+        #expect(scopedInFirst.shown.hasPrefix("in:"))
+        #expect(scopedInFirst.rooms == [originalRoom.rawValue])
         #expect(inSecond.0 == second)
         #expect(inSecond.1 == nil)
-        #expect(inSecond.2 == .everywhere)
+        #expect(inSecond.2.isEmpty)
         #expect(inSecond.3 == false)
-        #expect(backInFirst.0 == open.rooms[1])
+        #expect(backInFirst.0 == originalRoom)
         #expect(backInFirst.1 == .people)
         #expect(backInFirst.2 && !backInFirst.3)
-        #expect(backInFirst.4 == .everywhere)
+        #expect(backInFirst.4.isEmpty)
         #expect(afterBack.0 == first)
-        #expect(afterBack.1 == open.rooms[0])
-        #expect(backInSecond.0 == Self.others[0])
+        #expect(afterBack.1 == awayRoom)
+        #expect(backInSecond.0 == otherFirst)
         #expect(!backInSecond.1 && backInSecond.2)
         #expect(window.statistics.accountSwitches == 3)
     }

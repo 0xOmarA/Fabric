@@ -455,7 +455,7 @@ package final class SearchPanelChipView: NSView {
     /// The chip.
     package let chip: SearchQuickFilter
     /// The symbol.
-    private let glyph = NSImageView()
+    private let glyph = DecorativeImageView()
     /// The words.
     private let words = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
     /// Called when clicked.
@@ -687,7 +687,7 @@ package final class SearchPanelNoticeView: NSView {
     /// The notice.
     package let notice: SearchPanelNotice
     /// The symbol.
-    private let glyph = NSImageView()
+    private let glyph = DecorativeImageView()
     /// The sentence.
     package let words = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard))
 
@@ -848,7 +848,7 @@ package final class SearchPanelRowView: NSView {
     /// The tile behind a glyph.
     private let tile = NSView()
     /// The glyph or symbol.
-    private let glyph = NSImageView()
+    private let glyph = DecorativeImageView()
     /// A person's or space's avatar.
     private let avatar: AvatarView
     /// A message's card: Slack's bordered, rounded rectangle around each recent message (`search/008`).
