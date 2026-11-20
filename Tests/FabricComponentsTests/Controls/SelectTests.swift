@@ -87,12 +87,12 @@ struct SelectTests {
         ])
 
         // Act
-        let edit = try #require(model.native.itemArray.first)
-        let remove = try #require(model.native.itemArray.last?.submenu?.itemArray.first)
+        let edit = try #require(model.native.items.first)
+        let remove = try #require(model.native.items.last?.submenu?.items.first)
         let action = try #require(edit.action)
         let invoked = NSApp.sendAction(action, to: edit.target, from: edit)
         model.show([.command(NativeMenuCommand(id: "remove", title: "Remove") { actions.remove() })])
-        let newRemove = try #require(model.native.itemArray.first)
+        let newRemove = try #require(model.native.items.first)
 
         // Assert
         #expect(edit.state == .on && edit.keyEquivalent == "e" && edit.identifier?.rawValue == "edit")
