@@ -87,6 +87,8 @@ struct EphemeralCapabilityTests {
             let surface = scenario.surface
             let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
             let choice = SetPresenceCommand(presence: .unavailable, status: .message(try PresenceStatusText("In a meeting")))
+            try await scenario.proxy.captureWire()
+            let mark = try await scenario.proxy.logMark()
 
             // Act
             _ = try await surface.commands.submit(try Command(choice, lane: .independent, origin: .ui))
@@ -98,10 +100,21 @@ struct EphemeralCapabilityTests {
                 return flag == 1 ? true : nil
             }
             let served = try await otherDevice.presence(of: scenario.user.userID)
+            let published = try await scenario.proxy.wire(since: mark).filter { $0.method == "PUT" && $0.path.contains("/presence/") }
+                .map { "\($0.index): \(String(decoding: $0.body, as: UTF8.self))" }
+            let exchanges = try await scenario.proxy.log().filter { $0.path.hasSuffix("/sync") || $0.path.contains("/presence/") }
+                .map { entry in
+                    let phase = entry.index < mark ? "before command mark" : "from command mark"
+                    let status = entry.status.map(String.init) ?? "none"
+                    let choice = entry.query["set_presence"] ?? ""
+                    return "\(entry.index) \(phase): \(entry.method) \(choice), \(entry.progress), HTTP \(status), start \(entry.wallStarted ?? 0), duration \(entry.wallSeconds ?? 0)"
+                }
 
             // Assert
             #expect(acknowledged == true)
-            #expect(served == ServedPresence(state: "unavailable", status: "In a meeting"))
+            #expect(
+                served == ServedPresence(state: "unavailable", status: "In a meeting"),
+                "Presence PUT bodies: \(published). Presence and sync exchanges: \(exchanges)")
         }
     }
 
