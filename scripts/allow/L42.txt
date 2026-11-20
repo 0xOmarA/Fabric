@@ -36,6 +36,7 @@ Tests/FabricCapabilityTests/:ActivityObservation  # boundary: the observation an
 Tests/FabricCapabilityTests/:CensusName  # value: the name of the census counter the composed host reads
 Tests/FabricCapabilityTests/:RichDocument  # value: the document the user types into the composer
 Tests/FabricCapabilityTests/:UserText  # value: the text the user types
+Tests/FabricCapabilityTests/:ServerSearchRequest  # value: the query and room passed to the existing account lease's older-message search
 Tests/FabricCapabilityTests/:Passphrase  # value: the passphrase the user types into the recovery sheet
 Tests/FabricCapabilityTests/:RecoveryKeyText  # value: the recovery key the user types into the recovery sheet
 Tests/FabricCapabilityTests/:NoBindings  # value: the empty parameters of a store read the test makes to report what the store holds, apart from the app
