@@ -7073,6 +7073,117 @@
 
 /* Configurable shortcut to open the focused Files tab item. */
 "shortcutOpenSelectedFile" = "Open Selected File";
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutConversationSwitcher" = "Jump to Conversation…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutBrowsePeople" = "Browse People…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCloseRightCard" = "Close Right Panel";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAllUnreads" = "All Unreads";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextSection" = "Next Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousSection" = "Previous Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutToggleSpaces" = "Show or Hide Spaces";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousSpace" = "Previous Space";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextSpace" = "Next Space";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousTab" = "Previous Conversation Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextTab" = "Next Conversation Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutMessagesTab" = "Messages Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPinsTab" = "Pins Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutFilesTab" = "Files Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAllSidebarSections" = "Expand or Collapse All Sidebar Sections";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAccountSettings" = "Account Settings…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAccountMenu" = "Open Account Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCreateMenu" = "Open Create Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutProfileMenu" = "Open Profile Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutLastHome" = "Return to Last Home View";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarFilter" = "Open Sidebar Filter";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutOpenSidebarRow" = "Open Selected Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarPreviousRow" = "Previous Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarNextRow" = "Next Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutExpandSidebarSection" = "Expand Sidebar Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCollapseSidebarSection" = "Collapse Sidebar Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarDecline" = "Decline Invitation…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutUnreadMention" = "Scroll to Unread Mention";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarContextMenu" = "Open Sidebar Context Menu";
+
+/* Keyboard command that opens the conversation header’s actions menu. */
+"shortcutConversationActions" = "Open Conversation Actions";
+/* Name of the Extend Selection Up composer shortcut. */
+"composerSelectUp" = "Extend Selection Up";
+/* Name of the Extend Selection Down composer shortcut. */
+"composerSelectDown" = "Extend Selection Down";
+/* Name of the Insert New Line composer shortcut. */
+"composerInsertNewLine" = "Insert New Line";
+/* Name of the Send Regardless of Return Preference composer shortcut. */
+"composerSendWithCommand" = "Send Regardless of Return Preference";
+/* Name of the Apply Markdown Formatting composer shortcut. */
+"composerApplyMarkdown" = "Apply Markdown Formatting";
+/* Name of the Indent List Item composer shortcut. */
+"composerIndentList" = "Indent List Item";
+/* Name of the Outdent List Item composer shortcut. */
+"composerOutdentList" = "Outdent List Item";
+/* Name of the Previous Suggestion composer shortcut. */
+"composerPreviousSuggestion" = "Previous Suggestion";
+/* Name of the Next Suggestion composer shortcut. */
+"composerNextSuggestion" = "Next Suggestion";
+/* Name of the Accept Suggestion composer shortcut. */
+"composerAcceptSuggestion" = "Accept Suggestion";
+/* Name of the Dismiss Suggestions composer shortcut. */
+"composerDismissSuggestions" = "Dismiss Suggestions";
 /* Keyboard shortcut settings and help. */
 "shortcutsTitle" = "Keyboard Shortcuts";
 
@@ -7101,6 +7212,10 @@
 /* Keyboard shortcut settings and help. */
 /* @args keys:text */
 "shortcutsDefault" = "Default: %1$@";
+
+/* Keyboard shortcut settings. A reassigned or cleared key with its original value. */
+/* @args keys:text */
+"shortcutsCustomizedDefault" = "Customized · Default %1$@";
 
 /* Keyboard shortcut settings and help. */
 "shortcutsRecord" = "Press the new shortcut";
@@ -7834,3 +7949,53 @@
 
 /* Keyboard shortcut settings: Choose a Recovery Passphrase. */
 "shortcutSettingsChooseRecoveryPassphrase" = "Choose a Recovery Passphrase";
+/* Name of the keyboard command that sends a poll. */
+"composerShortcutSendPoll" = "Send Poll";
+
+/* Name of the Move Emoji Selection Up keyboard command. */
+"composerShortcutEmojiUp" = "Move Emoji Selection Up";
+
+/* Name of the Move Emoji Selection Down keyboard command. */
+"composerShortcutEmojiDown" = "Move Emoji Selection Down";
+
+/* Name of the Move Emoji Selection Left keyboard command. */
+"composerShortcutEmojiLeft" = "Move Emoji Selection Left";
+
+/* Name of the Move Emoji Selection Right keyboard command. */
+"composerShortcutEmojiRight" = "Move Emoji Selection Right";
+
+/* Name of the Insert Selected Emoji keyboard command. */
+"composerShortcutChooseEmoji" = "Insert Selected Emoji";
+
+/* Name of the Close Emoji Picker keyboard command. */
+"composerShortcutCloseEmoji" = "Close Emoji Picker";
+
+/* Name of the Next Sticker Pack keyboard command. */
+"composerShortcutNextStickerPack" = "Next Sticker Pack";
+
+/* Name of the Previous Sticker Pack keyboard command. */
+"composerShortcutPreviousStickerPack" = "Previous Sticker Pack";
+
+/* Name of the Move Sticker Selection Up keyboard command. */
+"composerShortcutStickerUp" = "Move Sticker Selection Up";
+
+/* Name of the Move Sticker Selection Down keyboard command. */
+"composerShortcutStickerDown" = "Move Sticker Selection Down";
+
+/* Name of the Move Sticker Selection Left keyboard command. */
+"composerShortcutStickerLeft" = "Move Sticker Selection Left";
+
+/* Name of the Move Sticker Selection Right keyboard command. */
+"composerShortcutStickerRight" = "Move Sticker Selection Right";
+
+/* Name of the Send Selected Sticker keyboard command. */
+"composerShortcutChooseSticker" = "Send Selected Sticker";
+
+/* Name of the Close Sticker Picker keyboard command. */
+"composerShortcutCloseStickers" = "Close Sticker Picker";
+
+/* Name of the command that removes the focused sticker pack from the Manage Packs sheet. */
+"composerShortcutRemoveStickerPack" = "Remove Focused Sticker Pack";
+
+/* Name of the command that closes the Manage Packs sheet. */
+"composerShortcutCloseStickerPacks" = "Close Manage Packs";

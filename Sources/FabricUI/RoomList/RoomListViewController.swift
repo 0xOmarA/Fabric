@@ -476,20 +476,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// selected row's, keeping that row selected (a collapsed section still lists it); false when neither a header nor
     /// a row has the cursor or the section already is that way.
     package func disclose(_ disclosure: SectionDisclosure) -> Bool {
-        let index = cursorIndex
-        guard scope != .directMessages, rows.indices.contains(index) else {
-            return false
-        }
-        let section: SidebarSectionID
-        switch rows[index] {
-        case .header(let header): section = header.section
-        case .room(_, let owner): section = owner
-        }
-        guard collapsed.contains(section) == (disclosure == .expand) else {
-            return false
-        }
+        guard canDisclose(disclosure), let section = sectionUnderCursor else { return false }
         toggle(section)
         return true
+    }
+
+    /// Whether the current section can change to this disclosure state.
+    package func canDisclose(_ disclosure: SectionDisclosure) -> Bool {
+        guard let section = sectionUnderCursor else { return false }
+        return collapsed.contains(section) == (disclosure == .expand)
+    }
+
+    /// The current section follows either the header cursor or the selected conversation.
+    private var sectionUnderCursor: SidebarSectionID? {
+        let index = cursorIndex
+        guard scope != .directMessages, rows.indices.contains(index) else { return nil }
+        switch rows[index] {
+        case .header(let header): return header.section
+        case .room(_, let owner): return owner
+        }
     }
 
     /// Up or Down in the list: moves the keyboard cursor to the row or section header above or below it (C33), so a
@@ -600,6 +605,83 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         model?.setUnreadRows(needsUnreadRows)
         reloadRows()
+    }
+
+    /// Whether the visible room list has any collapsible groups.
+    package var hasSidebarSections: Bool {
+        rows.contains { $0.item == nil }
+    }
+
+    /// Whether the keyboard cursor is on a row that Return can open.
+    package var hasRowUnderCursor: Bool {
+        rows.indices.contains(cursorIndex)
+    }
+
+    /// Changes every displayed section to the same disclosure state as the section the person clicked or focused.
+    package func toggleAllSidebarSections(from section: SidebarSectionID? = nil) {
+        let sections = Set(rows.compactMap { row -> SidebarSectionID? in
+            if case .header(let header) = row { return header.section }
+            return nil
+        })
+        guard !sections.isEmpty else { return }
+        let expand = (section ?? focusedHeader).map { collapsed.contains($0) } ?? sections.isSubset(of: collapsed)
+        if expand {
+            collapsed.subtract(sections)
+        } else {
+            collapsed.formUnion(sections)
+        }
+        model?.setUnreadRows(needsUnreadRows)
+        reloadRows()
+    }
+
+    /// Moves the sidebar cursor through the same rows as its arrow keys.
+    package func stepShortcutCursor(_ direction: RowStep) {
+        if !step(direction) {
+            switch direction {
+            case .up: table.moveUp(nil)
+            case .down: table.moveDown(nil)
+            }
+        }
+    }
+
+    /// Opens the Filter button's own menu.
+    package func openSidebarFilter() {
+        showFilterMenu(header.filter)
+    }
+
+    /// The focused sidebar row or header whose contextual command can run.
+    package var rowUnderShortcutCursor: SidebarRow? {
+        hasRowUnderCursor && table.keyboardFocus == .focused ? rows[cursorIndex] : nil
+    }
+
+    /// Whether the unread mention capsule is available.
+    package var offersUnreadMentionShortcut: Bool {
+        !mentionsCapsule.isHidden && mentionsCapsule.button.isEnabled
+    }
+
+    /// The unread mention capsule's scroll action.
+    package func scrollToUnreadMentionFromShortcut() {
+        scrollToUnreadMention(nil)
+    }
+
+    /// Whether the Filter menu can choose a tag.
+    package var offersTagFilterShortcut: Bool {
+        !filterTags.isEmpty
+    }
+
+    /// Opens the existing Tags submenu next to the Filter button.
+    package func openTagFilter() {
+        guard let menu = filterMenu().items.compactMap(\.submenu).first else { return }
+        let button = header.filter
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4), in: button)
+    }
+
+    /// Opens a contextual sidebar menu at the current keyboard cursor.
+    package func openShortcutMenu(_ menu: NSMenu) {
+        guard hasRowUnderCursor else { return }
+        table.scrollRowToVisible(cursorIndex)
+        let frame = table.rect(ofRow: cursorIndex)
+        menu.popUp(positioning: nil, at: NSPoint(x: frame.minX, y: frame.maxY), in: table)
     }
 
     /// Whether the rows need the unread rooms past the model's page: the Unread filter is on, or a collapsed section
@@ -1047,7 +1129,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
             return
         }
-        toggle(header.section)
+        activateSidebarHeader(header.section)
+    }
+
+    /// Applies the current default pointer gesture on either the table or the row's first-click path.
+    private func activateSidebarHeader(_ section: SidebarSectionID) {
+        let event = NSApp.currentEvent
+        let gesture = ShortcutBindings.shared.pointerGesture(for: NavigationShortcuts.allSections)
+        if let event, event.type == .leftMouseDown || event.type == .leftMouseUp,
+            .click(MenuModifiers(event.modifierFlags)) == gesture
+        {
+            toggleAllSidebarSections(from: section)
+        } else {
+            toggle(section)
+        }
     }
 
     /// Opens the Filter menu under the Filter button.
@@ -1145,7 +1240,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.configure(header, listSize: environment.listSize)
             view.keyboardFocused = table.keyboardFocus == .focused && focusedHeader == header.section
             view.onToggle = { [weak self] section in
-                self?.toggle(section)
+                self?.activateSidebarHeader(section)
             }
             view.showHover(rows[row].id == hover.current)
             view.alphaValue = dragAlpha(of: rows[row])

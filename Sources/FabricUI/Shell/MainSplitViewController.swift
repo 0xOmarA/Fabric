@@ -291,6 +291,31 @@ package final class MainSplitViewController: NSSplitViewController {
         min(max(proposed, listMinimum), listMaximum)
     }
 
+    /// The sidebar's width from a keyboard step, clamped to the split view's usable divider range.
+    private func keyboardListWidth(by direction: Int) -> CGFloat? {
+        guard !listItem.isCollapsed else { return nil }
+        let width = listItem.viewController.view.frame.width
+        let minimum = max(Self.listMinimum, splitView.minPossiblePositionOfDivider(at: 0))
+        let maximum = min(Self.listMaximum, splitView.maxPossiblePositionOfDivider(at: 0))
+        guard width > 0, maximum >= minimum else { return nil }
+        return min(max(width + CGFloat(direction * 12), minimum), maximum)
+    }
+
+    /// Whether the divider can move one keyboard step in this direction.
+    package func canResizeList(by direction: Int) -> Bool {
+        guard let width = keyboardListWidth(by: direction) else { return false }
+        return abs(width - listItem.viewController.view.frame.width) > 0.5
+    }
+
+    /// Moves the same split divider a pointer drag uses.
+    package func resizeList(by direction: Int) {
+        guard let width = keyboardListWidth(by: direction), canResizeList(by: direction) else { return }
+        splitView.setPosition(width, ofDividerAt: 0)
+        let actual = listItem.viewController.view.frame.width
+        if actual > 0 { listWidths[listView] = actual }
+        layoutChanged()
+    }
+
     /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever
     /// squeezed below its minimum: narrowing first stacks an open right card in the conversation card's place, while the
     /// list pane, the conversation card and the right card no longer fit at 200, 400 and 320 pt, then collapses the list

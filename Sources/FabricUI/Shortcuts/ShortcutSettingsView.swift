@@ -25,7 +25,7 @@ package struct ShortcutSettingsView: View {
             Button(L10n.shortcutsRestoreDefaults()) { prompt = .restore(bindings.changedCount) }
                 .accessibilityLabel(L10n.shortcutsRestoreDefaults())
                 .disabled(bindings.changedCount == 0)
-            ForEach(ShortcutScope.allCases.filter { $0 != .windowOutsideComposer }, id: \.self) { scope in
+            ForEach(ShortcutScope.allCases.filter { Self.group($0) == $0 }, id: \.self) { scope in
                 let commands = visibleCommands(in: scope)
                 FormSection(hasRows: !commands.isEmpty, description: nil as Text?) {
                     Text(scope.title).font(.headline).accessibilityAddTraits(.isHeader)
@@ -36,32 +36,58 @@ package struct ShortcutSettingsView: View {
                 }
             }
         }
-        .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { choice in
-            switch choice {
-            case .restore:
-                Button(L10n.shortcutsRestoreConfirm(), role: .destructive) { bindings.restoreDefaults() }
-                    .accessibilityLabel(L10n.shortcutsRestoreConfirm())
-            case .move(let command, let keys, _):
-                Button(L10n.shortcutsMove()) { bindings.set(keys, for: command, movingConflicts: true) }
-                    .accessibilityLabel(L10n.shortcutsMove())
-            case .invalid:
-                EmptyView()
+        .sheet(isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
+            if let choice = prompt {
+                FormSheet(choice.title, size: .compact, close: { prompt = nil }) {
+                    PrefsText(choice.message, role: .prefsBody, colour: .fixed(.bodyText))
+                } footer: {
+                    Button(L10n.shortcutsCancel(), role: .cancel) { prompt = nil }
+                        .buttonStyle(PrefsButtonStyle()).fixedSize()
+                        .keyboardShortcut(.cancelAction).accessibilityLabel(L10n.shortcutsCancel())
+                    switch choice {
+                    case .restore:
+                        Button(L10n.shortcutsRestoreConfirm(), role: .destructive) {
+                            bindings.restoreDefaults()
+                            prompt = nil
+                        }
+                        .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                        .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsRestoreConfirm())
+                    case .move(let command, let keys, _):
+                        Button(L10n.shortcutsMove()) {
+                            bindings.set(keys, for: command, movingConflicts: true)
+                            prompt = nil
+                        }
+                        .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                        .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsMove())
+                    case .invalid:
+                        EmptyView()
+                    }
+                }
             }
-            Button(L10n.shortcutsCancel(), role: .cancel) {}
-                .accessibilityLabel(L10n.shortcutsCancel())
-        } message: { choice in
-            Text(choice.message)
         }
     }
 
     /// The commands shown in the requested group after filtering by name or keys.
     private func visibleCommands(in scope: ShortcutScope) -> [ShortcutCommand] {
         ShortcutRegistry.commands.filter { command in
-            let group = command.scope == .windowOutsideComposer ? .window : command.scope
-            guard group == scope else { return false }
+            guard Self.group(command.scope) == scope else { return false }
             return query.isEmpty || ShortcutCatalog.title(command).localizedCaseInsensitiveContains(query)
                 || bindings.keys(for: command).contains { $0.matchesSearch(query) }
                 || command.defaultKeys.contains { $0.matchesSearch(query) }
+                || command.pointerDefault.map {
+                    MenuKeyEquivalent(L10n.shortcutPointerClick().lowercased(), $0.modifiers).matchesSearch(query)
+                } == true
+        }
+    }
+
+    /// Shows overlapping window subsets with the other window commands.
+    private static func group(_ scope: ShortcutScope) -> ShortcutScope {
+        switch scope {
+        case .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs: .window
+        case .sidebarDivider: .sidebar
+        case .searchResults: .search
+        case .callWindow: .call
+        default: scope
         }
     }
 
@@ -69,18 +95,27 @@ package struct ShortcutSettingsView: View {
     private func row(_ command: ShortcutCommand) -> some View {
         let keys = bindings.keys(for: command)
         let name = ShortcutCatalog.title(command)
-        return LabeledFormRow(
-            style: .value, label: Text(name), help: Text(L10n.shortcutsDefault(keys: ShortcutCatalog.keyLabels(command.defaultKeys)))
-        ) {
+        let pointer = bindings.pointerGesture(for: command)
+        let defaults = ShortcutCatalog.keyLabels(command.defaultKeys, pointer: command.pointerDefault)
+        let help = bindings.hasOverride(for: command)
+            ? L10n.shortcutsCustomizedDefault(keys: defaults)
+            : L10n.shortcutsDefault(keys: defaults)
+        return LabeledFormRow(style: .value, label: Text(name), help: Text(help)) {
             HStack {
-                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys), commandID: command.id, commandName: name) { key in
+                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys, pointer: pointer), commandID: command.id, commandName: name) { key in
                     propose([key], for: command)
                 }
                 Spacer()
                 Button(L10n.shortcutsClear()) { bindings.set([], for: command) }
                     .accessibilityLabel(L10n.shortcutsClear() + " " + name)
-                    .disabled(keys.isEmpty)
-                Button(L10n.shortcutsReset()) { propose(command.defaultKeys, for: command) }
+                    .disabled(keys.isEmpty && pointer == nil)
+                Button(L10n.shortcutsReset()) {
+                    if command.pointerDefault != nil {
+                        bindings.resetPointerGesture(for: command)
+                    } else {
+                        propose(command.defaultKeys, for: command)
+                    }
+                }
                     .accessibilityLabel(L10n.shortcutsReset() + " " + name)
                     .disabled(!bindings.hasOverride(for: command))
             }

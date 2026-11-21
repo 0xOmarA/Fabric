@@ -526,15 +526,14 @@ package final class MainWindowController: NSWindowController {
         window.typing = { event in
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
+        registerComposerShortcuts(in: window)
         window.keyEquivalents = { [weak self] event in
             guard let self else {
                 return .notHandled
             }
             return self.answerHiddenKey(event)
         }
-        window.regionKeys = { [weak self] direction in
-            self?.cycleRegions(direction) ?? .notHandled
-        }
+        installNavigationShortcuts(on: window)
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []
         }

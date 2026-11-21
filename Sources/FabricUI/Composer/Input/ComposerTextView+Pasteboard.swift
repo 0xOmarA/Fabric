@@ -34,15 +34,17 @@ extension ComposerTextView {
 
     /// Pastes the richest supported type.
     override package func paste(_ sender: Any?) {
-        paste(ComposerPasteboard.content(of: .general), changeCount: NSPasteboard.general.changeCount)
+        guard isEditable, !hasMarkedText() else { return }
+        let board = pasteboardForReading()
+        paste(ComposerPasteboard.content(of: board), changeCount: board.changeCount)
     }
 
     /// Paste and Match Style: the plain text, literally.
     override package func pasteAsPlainText(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else {
+        guard isEditable, !hasMarkedText(), let text = pasteboardForReading().string(forType: .string) else {
             return
         }
-        paste(.plain(text), changeCount: NSPasteboard.general.changeCount)
+        pasteText(text, linkingSelection: false)
     }
 
     /// Rich paste is the composer's ordinary paste.
@@ -53,14 +55,30 @@ extension ComposerTextView {
     /// Paste as Formatted Markdown (Edit menu): the plain text typed through the shortcut subset, inserted visibly
     /// so the user sees the result before sending.
     @objc package func pasteAsFormattedMarkdown(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else {
+        guard isEditable, !hasMarkedText(), let text = pasteboardForReading().string(forType: .string) else {
             return
         }
         insert(MarkdownShortcuts.document(typing: text, settings: .standard))
     }
 
+    /// Enables paste when the same pasteboard the action reads has a supported type.
+    func validatePaste(_ action: Selector) -> Bool? {
+        switch action {
+        case #selector(paste(_:)), #selector(pasteAsRichText(_:)):
+            let available = pasteboardForReading().types ?? []
+            let supported: [NSPasteboard.PasteboardType] = [.fileURL, .URL, .composerDocument, .html, .rtf, .string, .png, .tiff]
+            return isEditable && supported.contains { available.contains($0) }
+        case #selector(pasteAsPlainText(_:)), #selector(pasteAsFormattedMarkdown(_:)):
+            return isEditable && pasteboardForReading().types?.contains(.string) == true
+        default: return nil
+        }
+    }
+
     /// Pastes `content` read from a pasteboard whose contents have `changeCount`.
     package func paste(_ content: PasteContent, changeCount: Int) {
+        guard isEditable, !hasMarkedText() else {
+            return
+        }
         switch content {
         case .attachments(let attachments):
             actions?.composer(self, didPasteAttachments: attachments, changeCount: changeCount)
@@ -68,12 +86,22 @@ extension ComposerTextView {
             actions?.composer(self, needsParsing: html)
         case .rtf(let rtf):
             insert(ComposerSerializer.document(from: Self.attributedText(rtf: rtf)))
-        case .plain(let text) where text.utf8.count > ComposerLimits.pasteAsFileThreshold:
-            actions?.composer(self, offersToSendAsFile: text)
         case .plain(let text):
-            replace(selectedRange(), withPlain: text)
+            pasteText(text, linkingSelection: true)
         case .nothing:
             break
+        }
+    }
+
+    /// Inserts a plain paste or offers a large one as a file. Ordinary Paste can link selected text.
+    private func pasteText(_ text: String, linkingSelection: Bool) {
+        let selection = selectedRange()
+        if text.utf8.count > ComposerLimits.pasteAsFileThreshold {
+            actions?.composer(self, offersToSendAsFile: text)
+        } else if linkingSelection, selection.length > 0, let url = try? LinkURL(text) {
+            applyLink(url, to: selection)
+        } else {
+            replace(selection, withPlain: text)
         }
     }
 
@@ -135,6 +163,10 @@ package enum ComposerPasteboard {
         let types = pasteboard.types ?? []
         if !types.contains(.string), let image = image(on: pasteboard, types: types) {
             return .attachments([image])
+        }
+        if let url = pasteboard.string(forType: .URL), (try? LinkURL(url)) != nil {
+            let plain = pasteboard.string(forType: .string)
+            if plain == nil || plain == url { return .plain(url) }
         }
         if let html = pasteboard.string(forType: .composerDocument) ?? pasteboard.string(forType: .html) {
             return .html(html)

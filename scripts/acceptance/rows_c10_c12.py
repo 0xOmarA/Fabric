@@ -112,7 +112,13 @@ def send_and_read(t: Row, app: kit.App, alice: matrix.User, room: str, seen: set
     keys(app, *(sending or ("return",)))
     event = t.wait("the message at the server", lambda: sent(alice, room, seen), 30)
     seen.add(event["event_id"])
-    t.wait("the box to be empty after the send", lambda: all(not l.get("text") for l in lines(app)), 10)
+    def emptied() -> bool:
+        if app.row.driver == backends.IN_APP:
+            box = app.find(role="AXTextArea", label="Message")
+            return box is not None and not box.get("value")
+        return all(not line.get("text") for line in lines(app))
+
+    t.wait("the box to be empty after the send", emptied, 10)
     return event.get("content", {})
 
 
@@ -206,10 +212,15 @@ def c11(t: Row) -> None:
     tokens.append("text:plain")
     taken = keys(app, *tokens)
     t.note("the keys: " + "; ".join(l for l in taken.splitlines() if any(l.startswith(k + ":") for k, *_ in formats)))
-    found = lines(app)
-    t.note(f"the box reads {shown(found)}; struck {found[0].get('struck') if found else None}, underlined "
-           f"{found[0].get('underlined') if found else None}")
     problems: List[str] = []
+    found = lines(app) if app.row.driver == backends.OUTSIDE else []
+    if app.row.driver == backends.OUTSIDE:
+        t.note(f"the box reads {shown(found)}; struck {found[0].get('struck') if found else None}, underlined "
+               f"{found[0].get('underlined') if found else None}")
+    else:
+        box = app.find(role="AXTextArea", label="Message")
+        expected = " ".join([word for _, word, _, _ in formats] + ["plain"])
+        t.check(box is not None and box.get("value") == expected, "the composer holds the five formatted words and the plain word")
     if found:
         fonts = " ".join(found[0].get("fonts", []))
         for _, word, _, font in formats:

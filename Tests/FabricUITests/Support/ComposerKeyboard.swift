@@ -23,11 +23,11 @@ final class ComposerKeyboard {
     let undo = EventUndoManager()
     /// Hands the undo manager to the view.
     private let undoSource: KeyboardUndoSource
-    /// The live menu that follows the app's shortcut assignment model.
+    /// The live menu using the keyboard's local assignments.
     private let menuBar: FabricMenuBar
 
     /// A composer 480 pt wide in light appearance, holding the keyboard focus of its window.
-    init(returnSetting: ReturnKeySetting = .returnSends) {
+    init(returnSetting: ReturnKeySetting = .returnSends, bindings: ShortcutBindings = ShortcutBindings()) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         view = ComposerTextView(typography: .standard)
@@ -36,7 +36,8 @@ final class ComposerKeyboard {
         // The message box draws no background of its own (`ComposerSurfaceView.bind`), so the marks are what is drawn.
         view.drawsBackground = false
         undoSource = KeyboardUndoSource(undo: undo)
-        menuBar = MainMenuBuilder.build()
+        menuBar = MainMenuBuilder.build(bindings: bindings)
+        view.shortcutBindings = bindings
         view.delegate = undoSource
         view.actions = actions
         view.returnSetting = returnSetting

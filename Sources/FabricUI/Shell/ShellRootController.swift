@@ -36,6 +36,8 @@ package final class ShellRootController: NSViewController {
     package let rightCard: CardHostController
     /// The split view of the list pane and the two cards.
     package let split: MainSplitViewController
+    /// The keyboard focus stop above the split view’s pointer-controlled divider.
+    package let sidebarDivider = SidebarResizeHandle()
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
     /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
@@ -112,6 +114,7 @@ package final class ShellRootController: NSViewController {
         field.addSubview(rail)
         addChild(split)
         field.addSubview(split.view)
+        field.addSubview(sidebarDivider)
         view = field
     }
 
@@ -175,7 +178,19 @@ package final class ShellRootController: NSViewController {
         let stacked = split.rightCardStacked
         rightCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: stacked && !listShown, isTrailingPane: true, follows: stacked ? (listShown ? .listPane : .field) : .card)
+        placeSidebarDivider(shown: listShown)
         contentLeadingChanged(conversationLeading, field.bounds.width)
+    }
+
+    /// Places the focus stop over the existing drag gutter, without changing its hit testing.
+    private func placeSidebarDivider(shown: Bool) {
+        sidebarDivider.isHidden = !shown
+        guard shown else { return }
+        let pane = listPane.view.convert(listPane.view.bounds, to: field)
+        let edge = field.userInterfaceLayoutDirection == .rightToLeft ? pane.minX : pane.maxX
+        let reach = MainSplitViewController.dragReach
+        sidebarDivider.frame = CGRect(x: edge - reach, y: pane.minY, width: reach * 2, height: pane.height)
+        sidebarDivider.setAccessibilityValue(Int(pane.width.rounded()))
     }
 
     /// How far from the window's leading edge the conversation card starts: after the list pane, or after the rail

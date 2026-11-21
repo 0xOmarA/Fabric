@@ -66,7 +66,7 @@ extension MainWindowController: MenuBarFacts {
             callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
             panes: MenuPanes(listPaneShown: signInPage == nil && !split.listItem.isCollapsed, detailsOpen: details.form != .none || details.opening != nil),
             read: shownReadState, person: verifiablePerson.map { $0.name ?? $0.user.rawValue },
-            spaces: session.map { session in session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:)) } ?? [],
+            spaces: workspaceShortcutNames,
             favourites: favouriteNames, messageSends: messageSends)
     }
 
@@ -527,6 +527,7 @@ extension MainWindowController: MenuBarFacts {
     /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus. The toolbar's search
     /// field is the search controller's (`configureSearch(for:)`).
     func configureShell() {
+        shell.sidebarDivider.onTab = { [weak self] direction in self?.cycleRegions(direction) ?? .notHandled }
         for button in [header.star, header.find] {
             button.target = router
         }
@@ -594,9 +595,9 @@ extension MainWindowController: MenuBarFacts {
             return copy
         }
         let offersDetails = Self.offersDetails(conversation: self.conversation)
-        func own(_ title: String, _ action: Selector, target: AnyObject, _ key: MenuKeyEquivalent?, _ symbol: SymbolName) -> NSMenuItem {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: key?.key ?? "")
-            item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
+        func own(_ title: String, _ action: Selector, target: AnyObject, _ command: ShortcutCommand, _ symbol: SymbolName) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            Self.applyShortcut(command, to: item)
             item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
             item.target = target
             item.isHidden = !offersDetails
@@ -613,13 +614,11 @@ extension MainWindowController: MenuBarFacts {
         let leaving = [FabricMenuAction.leaveConversation, .forgetConversation, .removeFromList].compactMap(borrowed)
         leaving.forEach { $0.drawsAsDestructive() }
         let groups: [[NSMenuItem]] = [
-            [own(L10n.headerConversationDetails(), #selector(MainWindowController.openConversationDetails(_:)), target: self, ShortcutBindings.shared.keys(for: WindowShortcuts.showDetails).first, .infoCircle)],
+            [own(L10n.headerConversationDetails(), #selector(MainWindowController.openConversationDetails(_:)), target: self, NavigationShortcuts.details, .infoCircle)],
             [borrowed(.togglePin), borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
             [
                 borrowed(.copyConversationLink),
-                own(
-                    L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router,
-                    ShortcutBindings.shared.keys(for: SearchCallFileShortcuts.findInConversation).first, .magnifyingglass),
+                own(L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router, SearchCallFileShortcuts.findInConversation, .magnifyingglass),
                 borrowed(.jumpToDate),
             ].compactMap(\.self),
             [borrowed(.verifyPerson)].compactMap(\.self),
@@ -699,9 +698,11 @@ extension MainWindowController: MenuBarFacts {
         }
         let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.addAccountFromMenu(_:)), keyEquivalent: "")
         add.target = self
+        Self.applyShortcut(NavigationShortcuts.addAccount, to: add)
         menu.addItem(add)
         let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
         settings.target = self
+        Self.applyShortcut(NavigationShortcuts.accountSettings, to: settings)
         menu.addItem(settings)
         return menu
     }
@@ -773,6 +774,12 @@ extension MainWindowController: MenuBarFacts {
         guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
             return
         }
+        switchToAccount(row.key)
+    }
+
+    /// Switches through the same account-opening path as a choice in the account menu.
+    func switchToAccount(_ key: AccountKey) {
+        guard let row = signedInAccounts.first(where: { $0.key == key }) else { return }
         // Choosing the shown account is a choice too: a switch to another account still waiting for its session lands
         // nowhere after it.
         let ticket = startNavigation()
@@ -849,10 +856,9 @@ extension MainWindowController: MenuBarFacts {
     /// Settings > Accounts, where 3.24's departure flow starts.
     package func profileMenu() -> NSMenu {
         let menu = NSMenu()
-        let settingsKey = ShortcutBindings.shared.keys(for: WindowShortcuts.settings).first { !$0.modifiers.isEmpty }
         guard let session else {
-            let settings = NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: settingsKey?.key ?? "")
-            settings.keyEquivalentModifierMask = settingsKey?.modifiers.mask ?? []
+            let settings = NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
+            Self.applyShortcut(WindowShortcuts.settings, to: settings)
             menu.addItem(settings)
             return menu
         }
@@ -870,6 +876,7 @@ extension MainWindowController: MenuBarFacts {
         if !guest, presence.offered {
             let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
             status.target = self
+            Self.applyShortcut(NavigationShortcuts.status, to: status)
             menu.addItem(status)
         }
         if presence.offered {
@@ -878,23 +885,32 @@ extension MainWindowController: MenuBarFacts {
             show.target = self
             show.state = presence.checked ? .on : .off
             show.isEnabled = presence.isKnown
+            Self.applyShortcut(NavigationShortcuts.onlineVisibility, to: show)
             menu.addItem(show)
         }
         let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
+        Self.applyShortcut(NavigationShortcuts.ownProfile, to: profile)
         menu.addItem(profile)
-        let settings = NSMenuItem(
-            title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: settingsKey?.key ?? "")
-        settings.keyEquivalentModifierMask = settingsKey?.modifiers.mask ?? []
+        let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
         settings.target = self
+        Self.applyShortcut(NavigationShortcuts.accountSettings, to: settings)
         menu.addItem(settings)
         menu.addItem(.separator())
         let leave = NSMenuItem(
             title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
             keyEquivalent: "")
         leave.target = self
+        Self.applyShortcut(NavigationShortcuts.signOut, to: leave)
         menu.addItem(leave)
         return menu
+    }
+
+    /// Copies a command's current key into a contextual menu item when the menu opens.
+    static func applyShortcut(_ command: ShortcutCommand, to item: NSMenuItem) {
+        let key = ShortcutBindings.shared.keys(for: command).first { !$0.modifiers.isEmpty }
+        item.keyEquivalent = key?.key ?? ""
+        item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
     }
 
     /// What the profile menu shows of the Show When I'm Online choice as last read: shown is "Online" and checked,
@@ -910,15 +926,19 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Show When I'm Online: sends what the Settings checkbox sends when clicked as the item showed it, the opposite of
-    /// its checkmark, whatever was read since the menu opened.
+    /// Show When I'm Online uses the checkmark shown by the menu, or the current reading for a keyboard shortcut.
     @objc func toggleShowOnline(_ sender: Any?) {
-        guard let session, let item = sender as? NSMenuItem else {
-            return
-        }
+        guard let session else { return }
         let presence = session.settings.presence
+        let show: Bool
+        if let item = sender as? NSMenuItem {
+            show = item.state != .on
+        } else {
+            let reading = Self.profilePresence(presence.showOnline)
+            guard reading.isKnown else { return }
+            show = !reading.checked
+        }
         let ui = session.ui
-        let show = item.state != .on
         tasks.spawn { [weak self] in
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
                 PressRecording.refused(.showOnline, failure, inform: { ui.inform($0, on: self?.window) })

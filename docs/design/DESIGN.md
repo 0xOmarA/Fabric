@@ -946,7 +946,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D4 | Composer placeholders: "Message #design-review" in a room, "Message Ava Chen" in a DM, "Message #glass-experiments (not encrypted)" in an unencrypted room, "Reply…" in a thread card. | Slack's placeholder names the destination; Fabric adds the one fact that differs. | Revised 2026-10-28 (was: "Message", "Unencrypted Message", "Reply"). |
 | D5 | The Home list draws Slack's 28 pt rows only, without previews: names, a glyph column, 20 pt avatars for people. The DMs view draws Slack's list with previews (standard rows, 36 pt avatars, as tall as their preview). There is no density setting: View › Use Compact Rows and Appearance's Conversation list are retired. | Slack's Home list is always one-line 28 pt rows (owner-01, sidebar/041); a Home list with previews is Messages', not Slack's. | Revised 2026-11-10, round 3 of the Slack match (was: a density setting, ES 1.8.4, that switched the Home list to standard rows); revised 2026-10-28 (was: 86 pt rows, 52 pt compact rows). [CP2] |
 | D6 | Retired: no title chip. The room's name is plain text in the header's title row [C35 Channel header]. | Slack's header; titles never sit on glass (GLASS §3). | Retired 2026-10-28; P1's result no longer applies. |
-| D7 | Room details are a centred window-modal sheet with About, Members and Settings tabs, Room Settings merged into Settings, opened from the title's chevron, the ⋯ menu's Conversation Details… and ⌥⌘I [S13]. A person's profile opens in the right card (400 pt, the thread card's slot); a click on a name opens the profile card popover. | Slack's channel details and profile panel; the inspector column was Messages'. | Revised 2026-10-28 (was: a 300 pt inspector column). |
+| D7 | Room details are a centred window-modal sheet with About, Members and Settings tabs, Room Settings merged into Settings, opened from the title's chevron, the ⋯ menu's Conversation Details… and its shortcut [S13]. A person's profile opens in the right card (400 pt, the thread card's slot); a click on a name opens the profile card popover. | Slack's channel details and profile panel; the inspector column was Messages'. | Revised 2026-10-28 (was: a 300 pt inspector column). |
 | D8 | One rail column, nothing left of it. Top-level spaces are tiles in the rail directly under Mentions, after a 24 pt hairline, scrolling under the fixed tabs when they overflow: 32 pt rounded squares (radius 8) on a 44 pt pitch with the space's photo, or, without one, Slack's workspace initials on the flat `accountTile` grey; the chosen one sits on the chosen tab's 36 pt `railTileSelected` plate; a dot for unread and a count pill for mentions; the name in a tooltip. Choosing one scopes the current tab; choosing it again, or Home with no space chosen, is the whole account. Go to Space… reaches them by keyboard [D50]. | The owner, 2026-11-13: two sidebars, one for the account and one for the spaces, are not how he expected it; the spaces belong right under Mentions. Slack's own rail is one column too (shell/011, shell/018): the workspace tile on top, then the tabs. 32 pt keeps the label-less space tiles below the labelled 36 pt tabs in rank and still holds three-letter initials ("S10"). | Revised 2026-11-13 by the owner's word (replaces owner decision 20, the space column left of the rail, 2026-11-09; which replaced owner decision 10). |
 | D9 | Unread rows are Bold at full ink. A count pill (11.5 pt Bold) shows the highlight count as "@ N" while the room has highlights, otherwise its notification count. Differentiate Without Color adds a 6 pt dot. An invitation is an 8 pt dot in the badge colour. Rows with hidden alerts are dimmed with `bell.slash`; their unread is a hollow dot. | Slack's marks; principle 6. | Revised 2026-10-28 (was: a 10 pt dot, "@", a hollow dot, no numbers). |
 | D10 | Reply ⌘R adds "Replying to Ava Chen ×" as a fill row inside the composer and sends an `m.in_reply_to` reply. Reply in Thread ⇧⌘R opens the thread card [C54 Thread card]: an opaque card (400 pt by default, at least 320 pt, resizable while the conversation keeps 400 pt) on 8 pt of field beside the conversation, with its own 78 pt header, the root, an "N replies" divider, the replies and its own composer. Nothing dims; Escape closes it. The root shows the replies bar and is tinted blue while its thread is open. | Matrix has two reply kinds. Slack's thread is its own content beside the channel, not an overlay. | Revised 2026-10-28 (was: both open the reply overlay). |
@@ -954,7 +954,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, nine panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
-| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-11-19 (the suggestions panel is 3.6.8.2's: quick filters, recent searches, filters, people and message previews, 3.6.2; was: recent conversations and photos). Revised 2026-10-28 (was: the sidebar field). |
+| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. Jump to Conversation focuses the suggestions field. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-11-19 (the suggestions panel is 3.6.8.2's: quick filters, recent searches, filters, people and message previews, 3.6.2; was: recent conversations and photos). Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
@@ -3900,7 +3900,7 @@ Title row, leading to trailing, vertically centred on y 22:
 | Kind | 6 pt after the star: `number` or `lock` at 16 pt Semibold `bodyText`, by [C34]'s join-rule rule [D40]; a one-to-one conversation's 24 pt avatar [C28] with presence [C29]; an unnamed group's 24 pt member stack [D23]; the server notices room's 24 pt monogram with the seal | always |
 | Name | 5 pt after the kind: 17 pt Bold, -0.35 tracking, `nameText` (2.6.6: titles take the brighter name colour over the quieter body), one line, tail-truncated | always |
 | Chevron | `chevron.down` 10.5 pt Bold `metaText`, 2 pt after the name | where the conversation has details to open (3.7.1: not in a preview or an invite) |
-| Title button | kind, name and chevron are one button: 4 pt padding, `rowHover` on hover, radius 6; tooltip "Conversation Details ⌥⌘I" | with the chevron; otherwise the three are plain text |
+| Title button | kind, name and chevron are one button: 4 pt padding, `rowHover` on hover, radius 6; tooltip "Conversation Details" with its current shortcut | with the chevron; otherwise the three are plain text |
 | Badge slot | 6 pt after the chevron (or the name): the verified seal, then the "Not encrypted" badge | below |
 | Topic | 12 pt after the badge slot: 13 pt `metaText`, one line (a topic's line breaks become spaces, `multiLineTopicDrawsOnOneLine`), tail-truncated; links in `accent`; the whole text as tooltip. A one-to-one conversation shows none, as Slack's DM header: no status message and not the room's topic (round 1, 2026-11-09) [D32] | in a room, while the card is at least 600 pt wide |
 | Buttons | 12 pt after the topic, ending 12 pt before the card's trailing edge | below |
@@ -8838,10 +8838,12 @@ first frame after a relaunch already locked); `storeCannotOpenShowsTheFullPage`;
 
 #### 3.3.6 Keyboard, VoiceOver, motion
 
-Keyboard: ⌃⌘S toggles the list pane (View > Show Sidebar); ⌘0 brings the
-main window forward; ⌘[ and ⌘] go Back and Forward; ⌘F focuses the search
-field [S6]; ⌥⌘I opens the details sheet [S13]; F6 and ⇧F6 cycle the regions
-(3.0). Escape closes the right card when focus is in it. Check:
+The shortcut registry supplies the current keys for sidebar visibility, Back,
+Forward, search and conversation details. The region commands cycle the rail,
+list, sidebar divider, conversation, right card and composer. F6 yields while a text field has
+focus. Control-Command-arrow also moves between regions. Left and Right
+resize the sidebar when its divider has focus. Escape closes the
+right card when focus is in it. Check:
 `shellKeysReachTheirTargets`.
 
 VoiceOver: toolbar items labelled "Show Sidebar", "Back", "Forward" and
@@ -9549,11 +9551,12 @@ in view, and none); `mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToI
 #### 3.4.10 Keyboard, VoiceOver, motion
 
 Keyboard: ↑ ↓ move; Return opens and keeps focus in the list (ES 1.8.7);
-type-select by name; ← → collapse and expand the focused section; ⌘1 to ⌘9
-go to the first nine favourites (Conversation > Go to Favourite 1 to 9,
-revision 2's Go to Pinned); ⌥⌘1 goes to the first conversation after the
-favourites; ⌃Tab and ⌃⇧Tab go to the next and previous conversation; ⇧⌘U
-marks as read or unread; ⌥⌘M hides alerts. Check: `listKeysReachTheirTargets`.
+type-select by name; ← → collapse and expand the focused section. Option-click
+on a section changes every section. The default Option-Up and Option-Down
+open the previous and next conversation. Adding Shift visits only unread
+conversations. Command-number selects a workspace. The Favourites, Unread
+and Hide Alerts actions are listed in Keyboard Shortcuts. Check:
+`listKeysReachTheirTargets`.
 
 VoiceOver: [C34 Sidebar row]'s labels; each section is a group with its expanded state
 ("Favourites, 2 conversations, expanded"); swipe actions are custom actions,
@@ -11138,7 +11141,7 @@ as Slack fills none of its header's buttons (revised 2026-11-10; owner/02, galle
      way first; the name never narrows below 120 pt while the topic still shows.
   4. `chevron.down` 10.5 pt bold `metaText`, 2 pt after the name. Kind, name and chevron are one button (4 pt padding,
      `rowHover` fill on hover, radius 6) that opens the conversation's details (3.13): the details sheet for a room or
-     group, the profile panel for a one-to-one conversation. Tooltip "Conversation Details ⌥⌘I"
+     group, the profile panel for a one-to-one conversation. Tooltip "Conversation Details" with its current shortcut
      (`channel-management/020`). Previews and invites offer no details: there the kind and name are plain text and
      there is no chevron.
   5. The badge slot, 6 pt after the chevron (3.7.2).
@@ -13093,7 +13096,7 @@ window for New message, two rows with chips, the reply row and the notice row; `
 
 #### 3.11.12 Keyboard, VoiceOver and motion
 
-Keyboard (ES rules 1 to 3 unchanged; while text is marked by an input method no command runs, ES C103):
+These are the default composer keys. Settings › Keyboard Shortcuts changes the assignment and updates the Format menu and toolbar hints immediately. While an input method has marked text, it takes the keys (ES C103).
 
 | Key | Does |
 |-----|------|
@@ -13105,6 +13108,9 @@ Keyboard (ES rules 1 to 3 unchanged; while text is marked by an input method no 
 | ⇧⌘U | Add Link… (Slack's key; the box takes it while it has the keyboard, 3.29.8) |
 | ⇧⌘7, ⇧⌘8, ⇧⌘9 | Numbered List, Bulleted List, Quote |
 | ⇧⌘C, ⌥⇧⌘C | Inline Code, Code Block |
+| ⇧⌘F | Apply Markdown Formatting to the plain text in the selection or draft, using the composer's Markdown rules |
+| ⌘V on selected text with a copied URL | Keep the selected words and link them to the copied address |
+| ⌘O | Open the active conversation's Files chooser. The files appear as attachment chips |
 | ⌃⌘Space | the system Character Viewer |
 | Tab, ⇧Tab | to the next or previous key view (the + circle, the tools, Send); ⌥Tab inserts a tab character. In a list item they nest it under the item before it and bring it back one level (only where the list can carry it: under an item at least as deep, at most four levels), and otherwise do nothing and keep the keyboard in the box; in a code block Tab inserts a tab |
 | the new-line key (⇧Return or ⌥Return; Return with the setting swapped) | in a list, the next item at the same level, numbered on; on an empty item, out of the list to a plain line (an empty nested item moves out one level first); in a quote, its next line; on its empty last line, out of the quote |
@@ -21146,7 +21152,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Menu | Items and keys |
 |------|----------------|
 | Fabric | About Fabric \| Settings… ⌘, \| Services › \| Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All \| Quit Fabric ⌘Q |
-| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link… ⌘O \| Close Window ⌘W |
+| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link…, Files… ⌘O \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⇧⌘U, Inline Code ⇧⌘C \| Quote ⇧⌘9, Bulleted List ⇧⌘8, Numbered List ⇧⌘7, Code Block ⌥⇧⌘C; each the message box's own action, checked while its format is on at the selection |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
@@ -21244,7 +21250,8 @@ Changed from revision 2, each for the reason given:
   `viewMenuKeysChooseViewsScopesAndFilters` (3.5); `largestTextStepNeverClips` (3.0).
 - File's items have the gates of the surfaces they open (3.16, 3.17) and are disabled while the account is locked
   [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4), but Open Link…, which creates
-  nothing. Open Link… ⌘O opens a [C68] sheet "Open a link" with one field: whatever is typed or pasted into it is read at
+  nothing. Files… shares the composer's attachment chooser and stages selected files for Send. Open Link… opens a
+  [C68] sheet "Open a link" with one field. Whatever is typed or pasted into it is read at
   once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
   "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
   field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
