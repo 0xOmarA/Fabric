@@ -61,6 +61,7 @@ package struct InlineNoticeField<Sentence: View, Action: View>: View {
     }
 }
 
+/// The passive field placement has no action view.
 extension InlineNoticeField where Action == EmptyView {
     /// A passive field warning. The field controls when it comes and goes.
     package init(tint: Color, @ViewBuilder sentence: () -> Sentence) {
