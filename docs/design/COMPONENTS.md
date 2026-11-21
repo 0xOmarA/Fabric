@@ -346,6 +346,12 @@ horizontal and 4 pt vertical extension are included in the native hit target.
 The primary retains its fill and renders a progress arc during its own request. Setup checkboxes share the kit's
 13 pt choice mark.
 
+## Reference text
+
+`ReferenceTextView` provides the original document as selectable, read-only native text. The View Source window
+uses `ReferenceWindow` for its 560 × 480 pt initial measure and resizable native chrome. The event and its account
+stay in the host. The gallery captures light and dark at 320 × 292 pt.
+
 ## Recovery key card
 
 `RecoveryKeyCardView` displays the already formatted key in first run and Settings. It draws four groups per line

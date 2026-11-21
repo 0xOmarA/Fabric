@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricComponents
 internal import FabricUI
 
 /// A timeline row's View Source (ES 1.8.5): the event's JSON exactly as the store holds it, in a read-only text view of
@@ -28,23 +29,10 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
         self.event = event
         self.text = text
         self.account = account
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 480), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = AppCopy.sourceTitle(event)
-        window.isReleasedWhenClosed = false
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 560, height: 480))
-        scroll.hasVerticalScroller = true
-        scroll.autoresizingMask = [.width, .height]
-        let view = NSTextView(frame: scroll.bounds)
-        view.isEditable = false
-        view.isSelectable = true
-        view.isRichText = false
-        view.font = FabricFont.font(.viewSource)
-        view.autoresizingMask = [.width]
-        view.string = text
-        view.setAccessibilityLabel(AppCopy.sourceTitle(event))
-        scroll.documentView = view
-        window.contentView = scroll
+        let title = AppCopy.sourceTitle(event)
+        let size = ReferenceWindow.sourceSize
+        let body = ReferenceTextView(text: text, title: title, font: FabricFont.font(.viewSource), size: size)
+        let window = ReferenceWindow.make(title: title, content: body, size: size)
         super.init(window: window)
         window.delegate = self
     }

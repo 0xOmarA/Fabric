@@ -2507,5 +2507,13 @@
     ],
     "call": "\\b(?:ToolbarBand|ToolbarBandView)\\s*\\(",
     "bypass": "\\bclass\\s+(?:ToolbarBand|ToolbarBandView)\\s*[:{]"
+  },
+  {
+    "name": "ReferenceTextView",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceWindowContent.swift"
+    ],
+    "call": "\\b(?:ReferenceTextView|ReferenceWindow\\.make)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceTextView\\s*[:{]"
   }
 ]
