@@ -87,6 +87,12 @@ nonisolated package struct DepartureLine: Sendable, Equatable {
     package let departure: RoomDeparture
     /// The display name the remover's member event holds, when another user removed the account and it holds one.
     package let removerName: UserText?
+
+    /// Carries the departure and the stored display name for its caption.
+    package init(departure: RoomDeparture, removerName: UserText?) {
+        self.departure = departure
+        self.removerName = removerName
+    }
 }
 
 /// An `m.room.member` event as the departure line reads it.

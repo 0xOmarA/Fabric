@@ -80,7 +80,7 @@ struct FormSheetCompositionTests {
 
         // Assert
         let expected: [SheetLook?] = [
-            .expected("directory", FormsCopy.browseTitle), .expected("new group", FormsCopy.newGroupTitle), .expected("report", RoomCopy.reportTitle),
+            .expected("directory", FormsCopy.browseTitle), .expected("new group", FormsCopy.newGroupTitle), .expected("report", "Report “Room 0”"),
             .expected("invite", "\(FormsCopy.addPeopleTo) Room 0"), .expected("space explorer", FormsCopy.conversationsIn("Work")),
             .expected("authentication stage", SetupCopy.confirmPasswordTitle), .expected("sign in again", AuthCopy.reauthTitle),
         ]

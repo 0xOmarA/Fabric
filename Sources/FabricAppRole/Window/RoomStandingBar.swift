@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricPresentation
 package import FabricSync
 internal import FabricStrings
@@ -10,7 +11,7 @@ package import FabricCore
 /// refused (its sentence, the invite kept with Decline), a request to join
 /// someone refused ("Your request to join wasn't accepted", with Ask Again while the knock conditions hold), or the line
 /// of a room the account left. From the press of Accept until its join ends, the bar says "Joining…" and Accept is
-/// disabled, so the press shows at once and cannot be repeated; whatever the standing shows meanwhile keeps that state
+/// disabled along with Decline and Block, so the choices cannot conflict; whatever the standing shows meanwhile keeps that state
 /// while it still offers Accept. It sits in the composer's slot, container and glass: a 44 pt shape for a one-line caption and
 /// 64 pt when the caption wraps; the caption is 14 pt in the label colour, 12 pt in from the leading edge, or centred
 /// when the bar has no button; the buttons are 28 pt capsules on the trailing side, 8 pt apart, and the one action that
@@ -27,9 +28,9 @@ package import FabricCore
 /// let bar = RoomStandingBar(actions: RoomStandingActions(accept: { ended in ...; ended() }, decline: { ... }))
 /// bar.show(RoomStandingBar.content(of: .invited(.open(party))))
 /// ```
-package final class RoomStandingBar: NSView, ComposerReplacementBar {
+package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     /// The line.
-    package let line = NSTextField(wrappingLabelWithString: "")
+    package var line: NSTextField { caption }
     /// Accept (join the room the invite names): the bar's forward action.
     package let acceptButton = ComposerBarButton(title: AppCopy.acceptInvite, forward: true)
     /// Decline (reject the invite, which also settles a refused Accept).
@@ -43,6 +44,16 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// Join New Room (a replaced room's successor the account may join and is not in): the bar's forward action, which
     /// joins it, so its tooltip and VoiceOver help say the people there will see the join.
     package let joinNewRoomButton = ComposerBarButton(title: L10n.standingJoinNewRoom(), forward: true)
+    /// Declines an existing request for admission.
+    package let cancelRequestButton = ComposerBarButton(title: FormsCopy.cancelRequest, forward: false)
+    /// Rejoins a previously held room.
+    package let rejoinButton = ComposerBarButton(title: "Rejoin", forward: true)
+    /// Opens the request form for a previously held room.
+    package let askToJoinButton = ComposerBarButton(title: L10n.joinLinkAskToJoin(), forward: true)
+    /// Forgets the held room through the existing confirmation.
+    package let forgetButton = ComposerBarButton(title: L10n.menuForgetConversation(), forward: false)
+    /// Drops a removed or banned room locally through the existing confirmation.
+    package let removeButton = ComposerBarButton(title: L10n.menuRemoveFromList(), forward: false)
     /// Keep Unencrypted (a failed change turning encryption on, DC 9.4): releases the hold for what is sent afterwards.
     package let keepUnencryptedButton = ComposerBarButton(title: L10n.encryptionChangeKeepUnencrypted(), forward: false)
     /// Try Again (a failed change turning encryption on): sends the change again; the bar's forward action.
@@ -53,20 +64,18 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package private(set) var shown = StandingBarContent(line: "", buttons: [])
     /// Whether an Accept pressed on this bar still runs: the bar says "Joining…" and Accept is disabled.
     package private(set) var isAccepting = false
-    /// The caption's inset from the leading edge, and the last button's from the trailing edge.
-    private static let inset: CGFloat = 12
-    /// The caption's gap to the first button, and the gap between buttons.
-    private static let gap: CGFloat = 8
+    /// The stable order of the room's actions.
+    private var orderedButtons: [(StandingBarButton, ComposerBarButton)] {
+        [(.decline, declineButton), (.block, blockButton), (.accept, acceptButton), (.askAgain, askAgainButton),
+         (.cancelRequest, cancelRequestButton), (.forget, forgetButton), (.removeFromList, removeButton),
+         (.rejoin, rejoinButton), (.askToJoin, askToJoinButton), (.goToNewRoom, goToNewRoomButton), (.joinNewRoom, joinNewRoomButton),
+         (.keepUnencrypted, keepUnencryptedButton), (.retryEncryption, retryEncryptionButton)]
+    }
 
     /// A bar whose buttons do `actions`.
     package init(actions: RoomStandingActions) {
         self.actions = actions
-        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: RoomPaneController.composerHeight))
-        line.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
-        line.textColor = FabricColor.color(.glassLabel)
-        line.maximumNumberOfLines = 2
-        line.lineBreakMode = .byTruncatingTail
-        line.setVoiceOverRole(.staticText)
+        super.init(font: FabricFont.font(size: 14, weight: .regular, design: .standard), ink: FabricColor.color(.glassLabel))
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self
@@ -82,21 +91,23 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         joinNewRoomButton.action = #selector(joinNewRoom(_:))
         joinNewRoomButton.toolTip = L10n.standingJoinNewRoomHelp()
         joinNewRoomButton.setVoiceOverHelp(L10n.standingJoinNewRoomHelp())
+        cancelRequestButton.target = self
+        cancelRequestButton.action = #selector(cancelRequest(_:))
+        rejoinButton.target = self
+        rejoinButton.action = #selector(rejoin(_:))
+        askToJoinButton.target = self
+        askToJoinButton.action = #selector(requestReentry(_:))
+        forgetButton.target = self
+        forgetButton.action = #selector(forget(_:))
+        removeButton.target = self
+        removeButton.action = #selector(removeFromList(_:))
         keepUnencryptedButton.target = self
         keepUnencryptedButton.action = #selector(keepUnencrypted(_:))
         retryEncryptionButton.target = self
         retryEncryptionButton.action = #selector(retryEncryption(_:))
-        addSubview(line)
-        addSubview(declineButton)
-        addSubview(blockButton)
-        addSubview(acceptButton)
-        addSubview(askAgainButton)
-        addSubview(goToNewRoomButton)
-        addSubview(joinNewRoomButton)
-        addSubview(keepUnencryptedButton)
-        addSubview(retryEncryptionButton)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
+        installControls(orderedButtons.map { _, button in
+            RoomStatusStrip.Control(button) { CGSize(width: button.capsuleWidth, height: ComposerBarButton.height) }
+        })
     }
 
     /// Views are built in code only.
@@ -104,14 +115,9 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         nil
     }
 
-    /// Top-left coordinates, as the composer's geometry is stated.
-    override package var isFlipped: Bool {
-        true
-    }
-
     /// What the pane shows below the timeline for `standing`: the composer while joined, not read yet, or for a
     /// standing the bar has nothing to say about; the bar otherwise.
-    package static func content(of standing: RoomStanding) -> PaneStanding {
+    package static func content(of standing: RoomStanding, canForget: Bool = false, canCancelRequest: Bool = true) -> PaneStanding {
         switch standing {
         case .notRead, .joined, .other:
             .composer
@@ -123,8 +129,14 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             .bar(StandingBarContent(line: GuestCopy.joinRefusal(refusal), buttons: [.decline]))
         case .requestRefused(let request):
             .bar(StandingBarContent(line: FormsCopy.requestNotAccepted, buttons: request.askAgain ? [.askAgain] : []))
-        case .left(let departure):
-            .bar(StandingBarContent(line: GuestCopy.departureLine(departure), buttons: []))
+        case .requestPending:
+            .bar(StandingBarContent(line: FormsCopy.requestSent, buttons: canCancelRequest ? [.cancelRequest] : [], pending: true))
+        case .banned:
+            .bar(StandingBarContent(line: "You were banned from this conversation", buttons: [canForget ? .forget : .removeFromList]))
+        case .bannedWithoutHistory:
+            .bar(StandingBarContent(line: FormsCopy.banned, buttons: []))
+        case .left(let departure, let reentry):
+            .bar(StandingBarContent(line: GuestCopy.departureLine(departure), buttons: departureButtons(departure, reentry: reentry, canForget: canForget)))
         case .replaced:
             .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
         case .readOnly:
@@ -135,16 +147,33 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         }
     }
 
+    /// Holds the list action after a removal and adds at most one permitted way back.
+    private static func departureButtons(_ departure: DepartureLine, reentry: HeldRoomReentry, canForget: Bool) -> Set<StandingBarButton> {
+        var buttons: Set<StandingBarButton> = []
+        if canForget {
+            buttons.insert(.forget)
+        } else if case .removed = departure.departure {
+            buttons.insert(.removeFromList)
+        }
+        switch reentry {
+        case .none: break
+        case .rejoin: buttons.insert(.rejoin)
+        case .askToJoin: buttons.insert(.askToJoin)
+        case .successor: buttons.insert(.goToNewRoom)
+        }
+        return buttons
+    }
+
     /// What a replaced room's bar shows for `offer` (nil while it is read): Go to New Room where the account is in the new
     /// room, Join New Room where it may join it (a join the people there see, so the button says so), the reason in the
     /// line where it may not, and no button while unknown.
     package static func replacedContent(offering offer: SuccessorOffer?) -> PaneStanding {
         switch offer {
-        case .open?:
+        case .open?, .askToJoin?:
             .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
         case .join?:
             .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.joinNewRoom]))
-        case .caption(.needsInvitation)?, .askToJoin?:
+        case .caption(.needsInvitation)?:
             .bar(StandingBarContent(line: L10n.standingReplacedInviteOnly(), buttons: []))
         case .caption(.restricted)?, .caption(.guestsNotAllowed)?, .caption(.versionUnsupported)?:
             .bar(StandingBarContent(line: L10n.standingReplacedClosed(), buttons: []))
@@ -153,87 +182,21 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         }
     }
 
-    /// Shows `content`; while an Accept runs and `content` still offers Accept, the line says "Joining…" and Accept is
-    /// disabled. Content that no longer offers Accept (the room joined, or the Accept refused) ends the waiting.
+    /// An Accept in progress shows "Joining…" and disables the membership choices. Finishing or refusing the join ends the wait.
     package func show(_ content: StandingBarContent) {
         shown = content
         if !content.buttons.contains(.accept) {
             isAccepting = false
         }
         let text = isAccepting ? L10n.timelineWaitingJoin() : content.line
-        if !isAccepting, let invitation = content.invitation {
-            line.maximumNumberOfLines = 0
-            line.lineBreakMode = .byWordWrapping
-            line.attributedStringValue = invitation.attributed()
-        } else {
-            line.maximumNumberOfLines = 2
-            line.lineBreakMode = .byTruncatingTail
-            line.stringValue = text
-        }
-        line.setVoiceOverLabel(text)
-        setAccessibilityLabel(text)
-        acceptButton.isEnabled = !isAccepting
-        acceptButton.isHidden = !content.buttons.contains(.accept)
-        declineButton.isHidden = !content.buttons.contains(.decline)
-        blockButton.isHidden = !content.buttons.contains(.block)
-        askAgainButton.isHidden = !content.buttons.contains(.askAgain)
-        goToNewRoomButton.isHidden = !content.buttons.contains(.goToNewRoom)
-        joinNewRoomButton.isHidden = !content.buttons.contains(.joinNewRoom)
-        keepUnencryptedButton.isHidden = !content.buttons.contains(.keepUnencrypted)
-        retryEncryptionButton.isHidden = !content.buttons.contains(.retryEncryption)
-        line.alignment = content.buttons.isEmpty ? .center : .natural
-        needsLayout = true
+        let invitation = isAccepting ? nil : content.invitation
+        let controls = orderedButtons.compactMap { action, button in content.buttons.contains(action) ? button as NSButton : nil }
+        let pendingGlyph = content.pending ? FabricSymbol.image(SymbolUse(.clock, 16)) : nil
+        showCaption(text, styled: invitation?.attributed(), expands: invitation?.hasNotes == true, actions: controls,
+                    pendingGlyph: pendingGlyph, actionsEnabled: !isAccepting)
     }
 
-    /// The bar's height at `width`: 44 pt while the caption takes one line, 64 pt when it wraps to its second; an
-    /// invitation's lines with 12 pt above and below, 64 pt at least, once it says more than who sent it.
-    package func barHeight(forWidth width: CGFloat) -> CGFloat {
-        let height = captionHeight(width: captionWidth(barWidth: width))
-        if shown.invitation?.hasNotes == true, !isAccepting {
-            return max(64, (height + 2 * Self.inset).rounded(.up))
-        }
-        return height > 20 ? 64 : 44
-    }
-
-    /// The buttons shown, in their order on the trailing side: Decline, Block…, then the forward action.
-    private var shownButtons: [ComposerBarButton] {
-        [declineButton, blockButton, acceptButton, askAgainButton, goToNewRoomButton, joinNewRoomButton, keepUnencryptedButton, retryEncryptionButton]
-            .filter { !$0.isHidden }
-    }
-
-    /// The caption's width in a bar `barWidth` wide, beside the buttons.
-    private func captionWidth(barWidth: CGFloat) -> CGFloat {
-        let buttons = shownButtons
-        let buttonsWidth = buttons.reduce(0) { $0 + $1.capsuleWidth } + CGFloat(max(buttons.count - 1, 0)) * Self.gap
-        let trailing = buttons.isEmpty ? Self.inset : Self.inset + buttonsWidth + Self.gap
-        return max(barWidth - Self.inset - trailing, 1)
-    }
-
-    /// The caption's height at `width`, wrapped at words: the field's own string carries its tail truncation, which
-    /// would measure every caption as one line.
-    private func captionHeight(width: CGFloat) -> CGFloat {
-        let caption =
-            shown.invitation.flatMap { isAccepting ? nil : $0.attributed() }
-            ?? NSAttributedString(string: line.stringValue, attributes: [.font: line.font ?? FabricFont.font(size: 14, weight: .regular, design: .standard)])
-        return caption.boundingRect(with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
-    }
-
-    /// The caption 12 pt in, vertically centred; the buttons on the trailing side, 8 pt apart, 12 pt from the edge.
-    package override func layout() {
-        super.layout()
-        let width = captionWidth(barWidth: bounds.width)
-        let height = shown.invitation?.hasNotes == true && !isAccepting ? captionHeight(width: width) : min(captionHeight(width: width), 40)
-        line.frame = NSRect(x: Self.inset, y: (bounds.height - height) / 2, width: width, height: height)
-        var x = bounds.width - Self.inset
-        for button in shownButtons.reversed() {
-            let buttonWidth = button.capsuleWidth
-            x -= buttonWidth
-            button.frame = NSRect(x: x, y: (bounds.height - ComposerBarButton.height) / 2, width: buttonWidth, height: ComposerBarButton.height)
-            x -= Self.gap
-        }
-    }
-
-    /// Accept: the bar says "Joining…" at once and Accept is disabled until the join ends, however it ends.
+    /// Accept disables the membership choices until the join settles.
     @objc package func accept(_ sender: Any?) {
         guard !isAccepting else {
             return
@@ -244,8 +207,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         }
     }
 
-    /// An Accept runs for the room: the bar says "Joining…" and Accept is disabled, for a bar built while the room's
-    /// join still runs (the conversation shown again before it ended) as for the one pressed.
+    /// A rebuilt bar keeps the join pending when the room returns before the request settles.
     package func showAccepting() {
         isAccepting = true
         show(shown)
@@ -259,17 +221,46 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
 
     /// Decline.
     @objc package func decline(_ sender: Any?) {
-        actions.decline()
+        if !isAccepting {
+            actions.decline()
+        }
     }
 
     /// Block…: asks first, then ignores the inviter and declines.
     @objc package func block(_ sender: Any?) {
-        actions.block()
+        if !isAccepting {
+            actions.block()
+        }
     }
 
     /// Ask Again: the request popover under the button.
     @objc package func askAgain(_ sender: Any?) {
         actions.askAgain(askAgainButton)
+    }
+
+    /// Withdraws the current request.
+    @objc private func cancelRequest(_ sender: Any?) {
+        actions.cancelRequest()
+    }
+
+    /// Joins a room whose held facts allow returning.
+    @objc private func rejoin(_ sender: Any?) {
+        actions.rejoin()
+    }
+
+    /// Opens the optional reason field for a new request.
+    @objc private func requestReentry(_ sender: Any?) {
+        actions.askToJoin(askToJoinButton)
+    }
+
+    /// Asks before forgetting held history and server membership.
+    @objc private func forget(_ sender: Any?) {
+        actions.heldListAction(.forget)
+    }
+
+    /// Asks before dropping held history from this Mac.
+    @objc private func removeFromList(_ sender: Any?) {
+        actions.heldListAction(.removeFromList)
     }
 
     /// Go to New Room.
@@ -309,11 +300,14 @@ package struct StandingBarContent: Equatable {
     package let buttons: Set<StandingBarButton>
     /// An invitation's words about who sent it, which the bar draws in place of `line`; nil for any other bar.
     package let invitation: InvitationCaption?
+    /// Whether the row shows the pending membership mark.
+    package let pending: Bool
 
     /// Content from its parts.
-    package init(line: String, buttons: Set<StandingBarButton>) {
+    package init(line: String, buttons: Set<StandingBarButton>, pending: Bool = false) {
         self.line = line
         self.buttons = buttons
+        self.pending = pending
         invitation = nil
     }
 
@@ -322,7 +316,7 @@ package struct StandingBarContent: Equatable {
         var buttons = self.buttons
         buttons.remove(button)
         guard let invitation else {
-            return StandingBarContent(line: line, buttons: buttons)
+            return StandingBarContent(line: line, buttons: buttons, pending: pending)
         }
         return StandingBarContent(invitation: invitation, buttons: buttons)
     }
@@ -332,6 +326,7 @@ package struct StandingBarContent: Equatable {
         line = invitation.lines.joined(separator: "\n")
         self.buttons = buttons
         self.invitation = invitation
+        pending = false
     }
 }
 
@@ -425,7 +420,17 @@ package enum StandingBarButton: Hashable {
     case block
     /// Ask to join again after a refused request.
     case askAgain
-    /// Go to the room that replaced this one, which the account is in.
+    /// Withdraw an awaiting request.
+    case cancelRequest
+    /// Join a room the account left or was removed from.
+    case rejoin
+    /// Open the request form for the held room.
+    case askToJoin
+    /// Ask to forget held history and membership.
+    case forget
+    /// Ask to remove the held conversation from this Mac.
+    case removeFromList
+    /// Go to the room that replaced this one, which the account is in or can preview.
     case goToNewRoom
     /// Join the room that replaced this one, which the account is not in.
     case joinNewRoom
@@ -433,6 +438,14 @@ package enum StandingBarButton: Hashable {
     case retryEncryption
     /// Keep the room unencrypted after turning encryption on failed.
     case keepUnencrypted
+}
+
+/// The held-room cleanup routes shared with the sidebar.
+package enum HeldRoomListAction: Equatable {
+    /// The server and this Mac forget the held conversation.
+    case forget
+    /// Drop the held conversation from this Mac.
+    case removeFromList
 }
 
 /// What the standing bar's buttons do.
@@ -446,6 +459,14 @@ package struct RoomStandingActions {
     package let block: () -> Void
     /// Opens a refused request's new request under the given button.
     package let askAgain: (NSView) -> Void
+    /// Withdraws a pending request.
+    package let cancelRequest: () -> Void
+    /// Rejoins the held room.
+    package let rejoin: () -> Void
+    /// Opens a new request for the held room.
+    package let askToJoin: (NSView) -> Void
+    /// Invokes the same confirmation as its sidebar row.
+    package let heldListAction: (HeldRoomListAction) -> Void
     /// Goes to the room that replaced this one, which the account is in; sends nothing.
     package let goToNewRoom: () -> Void
     /// Joins the room that replaced this one and goes there.
@@ -459,7 +480,8 @@ package struct RoomStandingActions {
     package init(
         accept: @escaping (@escaping @MainActor () -> Void) -> Void, decline: @escaping () -> Void, block: @escaping () -> Void = {},
         askAgain: @escaping (NSView) -> Void = { _ in }, goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {},
-        retryEncryption: @escaping () -> Void = {}, keepUnencrypted: @escaping () -> Void = {}
+        cancelRequest: @escaping () -> Void = {}, rejoin: @escaping () -> Void = {}, askToJoin: @escaping (NSView) -> Void = { _ in },
+        heldListAction: @escaping (HeldRoomListAction) -> Void = { _ in }, retryEncryption: @escaping () -> Void = {}, keepUnencrypted: @escaping () -> Void = {}
     ) {
         self.accept = accept
         self.decline = decline
@@ -467,6 +489,10 @@ package struct RoomStandingActions {
         self.askAgain = askAgain
         self.goToNewRoom = goToNewRoom
         self.joinNewRoom = joinNewRoom
+        self.cancelRequest = cancelRequest
+        self.rejoin = rejoin
+        self.askToJoin = askToJoin
+        self.heldListAction = heldListAction
         self.retryEncryption = retryEncryption
         self.keepUnencrypted = keepUnencrypted
     }
