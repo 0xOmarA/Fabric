@@ -388,9 +388,9 @@ extension TimelineViewController {
     }
 
     /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
-    /// view was told a live resize started (the window's edge dragged; `TimelineContainerView.liveResizing`).
+    /// view was told a live resize started (the window's edge dragged; `TimelineResizeHost.liveResizing`).
     var isInLiveResize: Bool {
-        view.inLiveResize || (view as? TimelineContainerView)?.liveResizing == true
+        view.inLiveResize || (view as? TimelineResizeHost)?.liveResizing == true
     }
 
     /// Lays out the exposed and retained rows at `width` to a fixed point, keeping one anchor through every pass.
