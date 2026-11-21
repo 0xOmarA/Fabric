@@ -531,18 +531,15 @@ A type counts as catalogued when its code, extensions or inherited implementatio
 
 The full output gives the qualified name, family, category, matched evidence and source location for each declaration. It retains catalogue evidence on mixed rows so the next migration can preserve the parts already shared. The scan is lexical and follows local inheritance, type aliases and extensions. Inspect indirect composition and run the relevant gallery cases before calling a mixed surface complete. Update the module and native base lists when adding a UI module or a new framework view type.
 
+The design gallery seats its captions and samples with `GallerySheetLayoutView`. Cell backdrops, colour swatches and type specimens use `AppKitFormSurface` with circular corners, and the text size gallery displays the same example as Settings.
+
 ### Views with no family assignment
 
 - `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
 - `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
 - `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
-- `FabricUI.ExampleMessageRow` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:801`
-- `FabricUI.GalleryCellBackground` · by itself · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:511`
-- `FabricUI.GallerySheetView` · tokens only · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:477`
 - `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
-- `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
-- `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
 
 ## Detached and docked calls
 

@@ -2627,5 +2627,13 @@
     ],
     "call": "\\bMemberRequestActions\\s*\\(",
     "bypass": "\\bclass\\s+MemberRequestActions\\s*:"
+  },
+  {
+    "name": "GallerySheetLayoutView",
+    "owners": [
+      "Sources/FabricComponents/Design/GallerySheetLayoutView.swift"
+    ],
+    "call": "\\bGallerySheetLayoutView\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GallerySheetView|GalleryCellBackground|SpecimenHolder|Swatch)\\s*:"
   }
 ]
