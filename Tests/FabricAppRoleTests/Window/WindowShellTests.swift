@@ -369,6 +369,35 @@ struct WindowShellTests {
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
     }
 
+    /// Either store failure at the minimum size draws one headline and one reason, and its prescribed action.
+    @Test(arguments: [false, true])
+    func storePageDrawsItsReasonOnce(newerVersion: Bool) throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: newerVersion ? .aqua : .darkAqua)
+        controller.present()
+        window.setContentSize(NSSize(width: 760, height: 480))
+
+        // Act
+        if newerVersion {
+            controller.showNewerVersionPage(quit: {})
+        } else {
+            controller.showStoreUnavailable(AppCopy.storeUnavailable)
+        }
+        window.layoutIfNeeded()
+        let page = try #require(controller.storePage)
+        let reason = newerVersion ? AppCopy.olderVersion : AppCopy.storeUnavailable
+        let labels = Self.views(in: controller.pane.view).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }
+
+        // Assert
+        #expect(labels.filter { $0.stringValue == reason }.count == 1)
+        #expect(labels.filter { $0.stringValue == page.headlineLabel.stringValue }.count == 1)
+        #expect(labels.filter { !$0.isDescendant(of: page) }.isEmpty)
+        #expect(page.primary?.title == (newerVersion ? AppCopy.quit : AppCopy.openStorageSettings))
+    }
+
     /// The full page of a store that cannot open follows Increase Contrast ([S31], 2.6): in a dark window with the
     /// display options' contrast increased, its sentence takes `metaText`'s high-contrast dark value, not the standard
     /// dark one, as every other surface of the shell does.

@@ -1507,28 +1507,6 @@ nonisolated package enum PeerIdentity: Sendable, Equatable {
     case notVerified
 }
 
-/// The conversation card's header slot: the conversation header [C35] as a controller.
-final class HeaderSlotController: NSViewController {
-    /// The header.
-    private let header: ConversationHeaderView
-
-    /// A slot holding `header`.
-    init(header: ConversationHeaderView) {
-        self.header = header
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header is the view.
-    override func loadView() {
-        view = header
-    }
-}
-
 /// What the profile menu shows of the Show When I'm Online choice.
 nonisolated package struct ProfileMenuPresence: Sendable, Equatable {
     /// The header's presence line, when the choice is known.

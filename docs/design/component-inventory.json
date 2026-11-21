@@ -2304,11 +2304,36 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultLinkContent\\w*\\s*[:{]"
   },
   {
+    "name": "CenteredStatusLine",
+    "owners": [
+      "Sources/FabricComponents/Shell/CenteredStatusLine.swift"
+    ],
+    "call": "\\bCenteredStatusLine\\s*\\(",
+    "bypass": "\\bclass\\s+(?:StatusLineController|CenteredStatusLine)\\s*[:{]"
+  },
+  {
+    "name": "ViewSlotController",
+    "owners": [
+      "Sources/FabricComponents/Shell/ViewSlotController.swift"
+    ],
+    "call": "\\bViewSlotController\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ViewSlotController\\w*\\s*[:{]"
+  },
+  {
     "name": "ConversationTransitionCover",
     "owners": [
       "Sources/FabricComponents/Shell/ConversationTransitionCover.swift"
     ],
     "call": "\\b(?:ConversationTransitionCover|PaneCurtainView)\\s*\\(",
     "bypass": "\\bclass\\s+(?:ConversationTransitionCover\\w*|PaneCurtainView\\s*:\\s*NSImageView)\\b"
+  },
+  {
+    "name": "FloatingCardSurface",
+    "owners": [
+      "Sources/FabricComponents/Shell/FloatingCardGeometry.swift",
+      "Sources/FabricComponents/Shell/FloatingCardSurface.swift"
+    ],
+    "call": "\\b(?:FloatingCardSurface|FloatingCardView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*FloatingCardSurface\\w*|CardEdgeOverlay)\\s*[:{]"
   }
 ]
