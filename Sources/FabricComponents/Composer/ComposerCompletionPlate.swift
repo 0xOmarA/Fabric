@@ -18,9 +18,9 @@ package final class ComposerCompletionPlate: NSView {
     /// The candidate's whole bounds remain its hit target.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Highlights hover or press under an unselected option. A departing pointer fades out immediately.
+    /// Press highlights any option. Hover highlights only an unselected option.
     package func show(_ state: InteractionState, ink: NSColor, duration: TimeInterval) {
-        let visible = state.plate == .hovered || state.plate == .pressed
+        let visible = state.isEnabled && (state.isPressed || state.plate == .hovered)
         if visible {
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 InteractionTreatmentLayer.placeFace(on: layer, geometry: InteractionGeometry(radius: 0, continuous: false), fill: ink)

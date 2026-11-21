@@ -689,7 +689,7 @@ package final class SuggestionRowView: NSView {
     private lazy var body = CompactListRowView(variant: .recipient, leading: avatar)
     /// Whether the current press is held inside the row.
     private(set) var showingPress = false {
-        didSet { body.pressedFill = showingPress ? FabricColor.color(.recipientSuggestionPressed) : nil }
+        didSet { body.pressedFill = showingPress ? FabricColor.color(.suggestionPressed) : nil }
     }
 
     /// A row for `suggestion`, highlighted or not.

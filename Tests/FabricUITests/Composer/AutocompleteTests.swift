@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPlatform
 import FabricRichText
@@ -100,14 +101,14 @@ struct AutocompleteTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
-    /// A mouse click on a suggestion accepts it, the first click on the popup that never becomes key.
+    /// A selected suggestion shows its held face, cancels a release outside, and accepts a complete click once.
     @Test func clickingASuggestionAcceptsIt() async throws {
         // Arrange
         let alfred = try UserId("@alfred:example.org")
-        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alfred"]))
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
-        let row = try Self.suggestion(1, of: fixture)
+        let row = try Self.suggestion(0, of: fixture)
         row.frame = NSRect(x: 0, y: 0, width: 300, height: 32)
         row.layoutSubtreeIfNeeded()
         let inside = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
@@ -117,15 +118,17 @@ struct AutocompleteTests {
         let outsideRelease = try Self.pointer(.leftMouseUp, at: below)
         let insideRelease = try Self.pointer(.leftMouseUp, at: inside)
 
+        let plate = try #require(row.subviews.compactMap { $0 as? ComposerCompletionPlate }.first)
+
         // Act
         let first = row.acceptsFirstMouse(for: click)
         let hit = row.hitTest(NSPoint(x: SuggestionCell.inset + SuggestionCell.picture + SuggestionCell.pictureGap + 4, y: 16))
         try #require(hit === row, "a click on the title lands on \(hit.map { String(describing: type(of: $0)) } ?? "nothing"), not the row")
         row.mouseDown(with: click)
-        let afterDown = fixture.controller.textView.string
+        let afterDown = (fixture.controller.textView.string, fixture.controller.popupVisibility, plate.alphaValue)
         row.mouseDragged(with: drag)
         row.mouseUp(with: outsideRelease)
-        let afterCancel = fixture.controller.textView.string
+        let afterCancel = (fixture.controller.textView.string, fixture.controller.popupVisibility, plate.alphaValue)
         row.mouseUp(with: insideRelease)
         let afterUnmatchedUp = fixture.controller.textView.string
         row.mouseDown(with: click)
@@ -133,7 +136,9 @@ struct AutocompleteTests {
 
         // Assert
         #expect(first)
-        #expect(afterDown == "@al" && afterCancel == "@al" && afterUnmatchedUp == "@al")
+        #expect(afterDown.0 == "@al" && afterDown.1 == .visible && afterDown.2 == 1)
+        #expect(afterCancel.0 == "@al" && afterCancel.1 == .visible && afterCancel.2 == 0)
+        #expect(afterUnmatchedUp == "@al")
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
         #expect(fixture.controller.popupVisibility == .hidden)
     }

@@ -397,7 +397,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
     /// Holds the candidate until the matching release.
     override package func mouseDown(with event: NSEvent) {
         click.press(event, in: self)
-        pointerPressed = true
+        pointerPressed = click.pressed
     }
 
     /// A press dragged off the candidate drops the pressed face.
@@ -426,7 +426,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
     private func refreshPlate() {
         plate.show(
             InteractionState(isHovered: pointerOver, isPressed: pointerPressed, selection: chosen ? .key : .unselected),
-            ink: FabricColor.color(.rowHover), duration: FormKit.window(of: self)?.isVisible == true ? MotionToken.quick.seconds : 0)
+            ink: FabricColor.color(pointerPressed ? .suggestionPressed : .rowHover), duration: FormKit.window(of: self)?.isVisible == true ? MotionToken.quick.seconds : 0)
     }
 
     /// The parts draw the row; a click anywhere on it is the row's.
