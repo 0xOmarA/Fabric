@@ -1,5 +1,6 @@
 internal import AppKit
 package import FabricAPI
+internal import FabricComponents
 internal import FabricCore
 internal import FabricStrings
 package import Foundation
@@ -64,12 +65,9 @@ struct IdentityTermsSheet: View {
         self.decline = decline
     }
 
-    /// The sheet's width.
-    static let width: CGFloat = 420
-
     /// The sheet.
     var body: some View {
-        PrefsSheet(L10n.identityTermsTitle(server: terms.server), width: Self.width, close: decline) {
+        FormSheet(L10n.identityTermsTitle(server: terms.server), size: .compact, close: decline) {
             PrefsText(L10n.identityTermsBody(server: terms.server), role: .prefsBody, colour: .fixed(.bodyText))
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(terms.policies, id: \.self) { policy in

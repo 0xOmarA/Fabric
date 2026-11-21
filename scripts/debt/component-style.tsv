@@ -2,14 +2,6 @@
 # Source path, maximum count, matched expression. Remove entries as a family adopts tokens.
 Sources/FabricAppRole/Settings/ProfileSettings.swift	1	letpreviewSide=1_024
 Sources/FabricAppRole/Settings/SettingsAgentActivity.swift	1	letpageSize=50
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	1	height:212
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	1	height:260
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	1	height:28
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	2	width:480
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	1	width:92
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	1	x:480
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	1	y:12
-Sources/FabricAppRole/Window/ExportLogsSheet.swift	1	y:48
 Sources/FabricAppRole/Window/HelpWindow.swift	2	height:560
 Sources/FabricAppRole/Window/HelpWindow.swift	2	width:480
 Sources/FabricAppRole/Window/Inspector/InspectorController.swift	1	height:60
@@ -667,7 +659,6 @@ Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	size:13
 Sources/FabricUI/Forms/FormHosting.swift	1	height:1
 Sources/FabricUI/Forms/FormHosting.swift	2	height:640
 Sources/FabricUI/Forms/FormHosting.swift	1	letinset:CGFloat=20
-Sources/FabricUI/Forms/FormHosting.swift	1	padding(20
 Sources/FabricUI/Forms/FormHosting.swift	3	padding(32
 Sources/FabricUI/Forms/FormHosting.swift	2	width:820
 Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift	1	height:20
@@ -676,7 +667,6 @@ Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift	1	spacing:8
 Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift	1	width:20
 Sources/FabricUI/Forms/Prompts/PromptSheet.swift	1	letwidth:CGFloat=480
 Sources/FabricUI/Forms/Prompts/PromptSheet.swift	1	spacing:4
-Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift	1	letwidth:CGFloat=520
 Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift	1	spacing:12
 Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift	1	letnameHelpGap:CGFloat=2
 Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift	1	letnameHelpLineHeight:CGFloat=18.5
@@ -721,10 +711,8 @@ Sources/FabricUI/Forms/Rooms/FormKit.swift	3	size:13
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	size:14
 Sources/FabricUI/Forms/Rooms/FormKit.swift	5	size:15
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	size:18
-Sources/FabricUI/Forms/Rooms/FormKit.swift	3	spacing:2
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	spacing:20
+Sources/FabricUI/Forms/Rooms/FormKit.swift	2	spacing:2
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	spacing:6
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	spacing=10
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	spacing=4
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	spacing=6
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	varedgeWidth:CGFloat=1
@@ -748,7 +736,6 @@ Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	width:440
 Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift	1	size:12
 Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift	1	spacing:6
 Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift	1	width:420
-Sources/FabricUI/Forms/Rooms/ReportView.swift	1	letwidth:CGFloat=460
 Sources/FabricUI/Forms/Rooms/ReportView.swift	2	spacing:8
 Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	radius:12
 Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	size:13
@@ -825,12 +812,9 @@ Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	1	spacing:12
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	3	spacing:6
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	2	spacing:8
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	height:210
-Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	padding(24
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:10
-Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:14
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:8
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	width:280
-Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	width:440
 Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	cornerRadius:6
 Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	cornerRadius:8
@@ -840,20 +824,16 @@ Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:16
 Sources/FabricUI/Forms/Settings/AccountForm.swift	2	spacing:6
 Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:8
-Sources/FabricUI/Forms/Settings/AddContactSheet.swift	1	letwidth:CGFloat=420
 Sources/FabricUI/Forms/Settings/AddContactSheet.swift	2	spacing:6
 Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	height:1
 Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	lettableHeight:CGFloat=340
-Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	letwidth:CGFloat=720
 Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/AgentStepsSection.swift	1	spacing:4
 Sources/FabricUI/Forms/Settings/AgentsPane.swift	1	leticonSide:CGFloat=48
 Sources/FabricUI/Forms/Settings/AgentsPane.swift	1	minWidth:240
 Sources/FabricUI/Forms/Settings/AgentsPane.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/AgentsPane.swift	2	spacing:8
-Sources/FabricUI/Forms/Settings/IdentityServerSection.swift	1	letwidth:CGFloat=420
 Sources/FabricUI/Forms/Settings/IdentityServerSection.swift	1	spacing:8
-Sources/FabricUI/Forms/Settings/IdentityTermsSheet.swift	1	letwidth:CGFloat=420
 Sources/FabricUI/Forms/Settings/IdentityTermsSheet.swift	1	spacing:4
 Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	minWidth:240
 Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:2
@@ -872,7 +852,6 @@ Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	textColor=.white
 Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	width:16
 Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	y:-4
 Sources/FabricUI/Forms/Settings/ProfilePhotoSheet.swift	1	spacing:16
-Sources/FabricUI/Forms/Settings/ProfilePhotoSheet.swift	1	width:420
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	height:1
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	height:400
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letavatarSize:CGFloat=20

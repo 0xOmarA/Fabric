@@ -1094,7 +1094,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        SheetWindow(contentViewController: sheet).begin(on: window)
+        SheetWindow(fitting: sheet).begin(on: window)
     }
 
     /// Ends the Export Logs sheet.

@@ -2,11 +2,12 @@ import AppKit
 import FabricCore
 import FabricTestTime
 import QuartzCore
+import SwiftUI
 import Testing
 
 @testable import FabricUI
 
-/// Geometry checks for a room form that changes size in place.
+/// Geometry checks for AppKit and SwiftUI forms that change size in place.
 @MainActor
 struct FormSheetFittingTests {
     /// The guest invite hint increases the window's height and the controller's preferred height. Choosing a
@@ -88,6 +89,53 @@ struct FormSheetFittingTests {
             #expect(abs(state.size.width - 480) < 0.5)
             #expect(abs(state.preferred.height - state.size.height) < 0.5)
             #expect(abs(state.footerBottom - 24) < 0.5)
+        }
+    }
+
+    /// A native sheet window follows the same SwiftUI view as its notice appears and then clears.
+    @Test func swiftUISheetWindowGrowsAndShrinksWithItsContent() {
+        // Arrange
+        let host = FormSheetHostingController(rootView: FittedSample(expanded: false), title: "Choose a conversation")
+        let window = SheetWindow(fitting: host)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        // Act
+        let short = Self.layoutSwiftUI(window)
+        host.rootView = FittedSample(expanded: true)
+        let expanded = Self.layoutSwiftUI(window)
+        host.rootView = FittedSample(expanded: false)
+        let restored = Self.layoutSwiftUI(window)
+
+        // Assert
+        #expect(short.width == 520)
+        #expect(expanded.height == short.height + 64)
+        #expect(restored == short)
+    }
+
+    /// Lets AppKit flush its own layout without measuring or changing the window in the fixture.
+    private static func layoutSwiftUI(_ window: SheetWindow) -> CGSize {
+        window.layoutIfNeeded()
+        CATransaction.flush()
+        window.layoutIfNeeded()
+        return window.contentRect(forFrameRect: window.frame).size
+    }
+
+    /// One mounted shell with an inline notice controlled by view state.
+    private struct FittedSample: View {
+        /// Whether the body includes the notice.
+        let expanded: Bool
+
+        /// An ordinary dialog with a notice after the nearest field.
+        var body: some View {
+            FormSheet("Choose a conversation", close: {}) {
+                Color.clear.frame(width: 160, height: 32)
+                if expanded {
+                    Color.clear.frame(width: 160, height: 52)
+                }
+            } footer: {
+                Text("Done").frame(height: 28)
+            }
         }
     }
 

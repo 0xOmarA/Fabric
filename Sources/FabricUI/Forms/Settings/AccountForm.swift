@@ -1122,7 +1122,7 @@ package struct ChangePasswordSheet: View {
     package var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
         let sending = state == .sending
-        PrefsSheet(AccountFormCopy.changePasswordTitle, close: { model.perform(.closePasswordSheet) }) {
+        FormSheet(AccountFormCopy.changePasswordTitle, close: { model.perform(.closePasswordSheet) }) {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
             } else {
@@ -1146,7 +1146,6 @@ package struct ChangePasswordSheet: View {
                 .disabled(sending || new.isEmpty || new != verify)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The fields and the checkbox: Current Password only for an account that signed in with a password (3.24.2); without

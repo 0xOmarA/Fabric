@@ -30,6 +30,14 @@ An implementation edit should compile one family and link one test bundle in the
 
 Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory tests check the merged counts against the source.
 
+## AppKit form layout
+
+`AppKitFormLayout` supplies the vertically aligned column and the C67 sheet arrangement. The app passes
+its title and optional subtitle, close control, body, refusal, step and ordered actions. The sheet keeps
+the 24 pt edges, the 28 pt close, 10 pt between actions and 24 pt from the final content to the footer.
+The step stays at the leading edge and the actions go at the trailing edge. A body or refusal change
+publishes a new preferred size on the existing controller. The app supplies control policy and styled text.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -64,6 +72,27 @@ accessibility names and text colours.
 | Callers | The inventory test looks for at least one construction or binding call outside the owner files using the entry-point pattern in `component-inventory.json`. `GeneratedPictureInventoryTests` also checks room/person face selection and direct uses of the fallback renderer. |
 
 Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
+
+## SwiftUI sheet
+
+`SheetShell` takes a title, a measured size, the current body, and actions in reading order. The app adapter supplies the
+dialog title style, close control, and card surface. Verification supplies its native heading and phase actions.
+The dialog preserves the 24 pt edge inset, 20 pt header-to-body gap, 24 pt body-to-footer gap, and 12 pt action
+spacing. Resend and progress sit at the leading edge. Cancel precedes the primary action at the trailing edge.
+Verification uses 14 pt vertical gaps and divides its actions across the footer.
+
+| Width | Use |
+| --- | --- |
+| 420 pt | Contact, photo, discovery, and identity forms |
+| 440 pt | Verification |
+| 460 pt | Room report |
+| 480 pt | Export Logs with a native window title and trailing Close |
+| 520 pt | Password, account departure, privacy and recovery, theme, device rename, agent approval, and conversation activity |
+| 720 pt | Agent activity with a bounded table |
+
+The shell takes the natural height of its current content. Validation, waiting and result states can grow or shrink
+the same sheet. A caller with scrolling content supplies the bounded viewport. AppKit-hosted SwiftUI sheets publish
+their current preferred size through a single host. The shell names the sheet window for accessibility.
 
 ## Family catalogue and ownership
 
