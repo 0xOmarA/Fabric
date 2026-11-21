@@ -2080,5 +2080,21 @@
     ],
     "call": "\\bChoiceRowTitle\\s*\\(",
     "bypass": "\\bstruct\\s+ChoiceRowTitle\\b"
+  },
+  {
+    "name": "FormActivityTable",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActivityTable.swift"
+    ],
+    "call": "\\bFormActivityTable\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormActivityTable\\b"
+  },
+  {
+    "name": "FormActionMenu",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActionMenu.swift"
+    ],
+    "call": "\\bFormActionMenu\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormActionMenu\\b"
   }
 ]
