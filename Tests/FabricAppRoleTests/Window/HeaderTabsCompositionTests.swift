@@ -64,14 +64,15 @@ struct HeaderTabsCompositionTests {
     }
 
     /// A conversation tab takes focus before replacing the editor, so toolbar suggestions never cover the new pane.
-    @Test(arguments: [HeaderTab.threads, .pins, .files])
-    func openingATabFromTheComposerKeepsFocusOnTheTab(tab: HeaderTab) async throws {
+    @Test(arguments: [HeaderTab.threads, .pins, .files], [false, true])
+    func openingATabFromTheComposerKeepsFocusOnTheTab(tab: HeaderTab, keyboardNavigation: Bool) async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let controller = open.window
         await open.scene.settle { controller.shownFacts?.room == open.rooms[0] }
-        let window = try #require(controller.window)
+        let window = try #require(controller.window as? ShellWindow)
+        window.keyboardNavigation = { keyboardNavigation }
         let composer = try #require(controller.pane.composer?.textView)
         let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
         let button = controller.header.tabs[index]
@@ -81,7 +82,7 @@ struct HeaderTabsCompositionTests {
         // Act
         let activated = button.accessibilityPerformPress()
         let focusedAtOnce = window.firstResponder === button
-        await open.scene.settle { controller.pane.tabContent != nil }
+        await open.scene.settle { controller.pane.composerSurface.isHiddenOrHasHiddenAncestor }
         let focusedAfterLayout = window.firstResponder === button
         let searchIsClosed = controller.searchField.driver.panel.isHidden
         let selected = controller.shownTab
