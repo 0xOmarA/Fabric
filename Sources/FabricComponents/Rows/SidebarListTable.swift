@@ -10,7 +10,7 @@ open class SidebarListTable: NSTableView {
     package var onFocusChanged: (Bool) -> Void = { _ in }
     /// An unmodified arrow can move through headers and rows or unfold the focused section.
     package var onArrowKey: (NSEvent.SpecialKey) -> Bool = { _ in false }
-    /// Told of Return (3.4.10): opens the conversation under the cursor, keeping focus in the list, or collapses or
+    /// Told of Return (3.4.10): opens the conversation under the cursor, or collapses or
     /// expands the section whose header has it; answers whether the key did something.
     package var onOpenKey: () -> Bool = { false }
     /// Update, the list's action that puts it in its current order; nil offers none. Answered through the getter, which
@@ -28,6 +28,10 @@ open class SidebarListTable: NSTableView {
     package var onDragExit: () -> Void = {}
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
     package private(set) var hasKeyboardFocus = false
+    /// Whether AppKit is moving the list cursor in response to a key.
+    package private(set) var isMovingKeyboardCursor = false
+    /// Distinguishes a requested focus handoff from AppKit proposing one on mouse-down.
+    private var explicitlyTakingFocus = false
     /// The application name of the optional reorder action.
     private let updateTitle: String?
     /// Whether a supplied row takes the first click of a non-key window.
@@ -67,10 +71,20 @@ open class SidebarListTable: NSTableView {
     /// coordinator): the behaviour ES 1.8.4 asks of `refusesFirstResponder`, stated here so it does not depend on how
     /// a given AppKit release reads that property for tables.
     public override var acceptsFirstResponder: Bool {
-        switch NSApplication.shared.currentEvent?.type {
+        if explicitlyTakingFocus {
+            return true
+        }
+        return switch NSApplication.shared.currentEvent?.type {
         case .leftMouseDown?, .rightMouseDown?, .otherMouseDown?: false
         default: true
         }
+    }
+
+    /// Takes the keyboard when a conversation has no editor or this list was explicitly chosen.
+    package func takeKeyboardFocus(in window: NSWindow) -> Bool {
+        explicitlyTakingFocus = true
+        defer { explicitlyTakingFocus = false }
+        return window.makeFirstResponder(self)
     }
 
     /// The menu of the row under `event`, which AppKit opens at the pointer for a secondary click (and a Control-click);
@@ -139,6 +153,8 @@ open class SidebarListTable: NSTableView {
     /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it,
     /// Return opens the row or toggles the header under the cursor; every other key is the table's.
     public override func keyDown(with event: NSEvent) {
+        isMovingKeyboardCursor = true
+        defer { isMovingKeyboardCursor = false }
         if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             let handled: Bool =
                 switch event.specialKey {

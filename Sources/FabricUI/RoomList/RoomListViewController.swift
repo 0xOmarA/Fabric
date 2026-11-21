@@ -613,8 +613,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor and keeps focus in the
-    /// list, or collapses or expands the section whose header has the cursor; false with no cursor.
+    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor, or collapses or
+    /// expands the section whose header has the cursor; false with no cursor.
     package func openUnderCursor() -> Bool {
         let index = cursorIndex
         guard rows.indices.contains(index) else {
@@ -1549,7 +1549,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         selectedRoom = item.id
         selectedSection = section
         focus(nil)
-        let origin: OpenOrigin = table.keyboardFocus == .focused ? .keyboard : .pointer
+        let origin: OpenOrigin = table.isMovingKeyboardCursor ? .selection : .pointer
         environment.open(item.id, origin)
         reloadRows()
     }
@@ -1743,8 +1743,10 @@ package struct RoomListEnvironment {
 nonisolated package enum OpenOrigin: Sendable, Equatable {
     /// A pointer click: focus moves to the room's composer.
     case pointer
-    /// The keyboard inside the list: focus stays in the list.
+    /// The keyboard explicitly opened a conversation: focus moves to its composer.
     case keyboard
+    /// The user moved the list cursor: the visible conversation follows while the list keeps the keyboard.
+    case selection
 }
 
 /// Counts of one room list view, so tests check the reorder rules with numbers.
