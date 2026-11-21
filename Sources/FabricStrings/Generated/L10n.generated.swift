@@ -7296,6 +7296,48 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings: Create Account after Guest Upgrade.
     case shortcutSettingsCreateAccountAfterUpgrade
 
+    /// The click part of a pointer shortcut after its modifier glyphs.
+    case shortcutPointerClick
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutSidebarDivider
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutNarrowSidebar
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutWidenSidebar
+
+    /// Keyboard shortcut settings: Cancel Security Form.
+    case shortcutSettingsCancelSecurityInput
+
+    /// Keyboard shortcut settings: Create a Recovery Key.
+    case shortcutSettingsSetUpRecoveryKey
+
+    /// Keyboard shortcut settings: Replace the Recovery Key.
+    case shortcutSettingsChangeRecoveryKey
+
+    /// Keyboard shortcut settings: Use the Entered Recovery Key.
+    case shortcutSettingsSubmitRecoveryKey
+
+    /// Keyboard shortcut settings: Choose the Key Export Destination.
+    case shortcutSettingsChooseKeyExportFile
+
+    /// Keyboard shortcut settings: Choose the Key Import File.
+    case shortcutSettingsChooseKeyImportFile
+
+    /// Keyboard shortcut settings: Export Message Keys.
+    case shortcutSettingsExportMessageKeys
+
+    /// Keyboard shortcut settings: Import Message Keys.
+    case shortcutSettingsImportMessageKeys
+
+    /// Keyboard shortcut settings: Choose a Random Recovery Key.
+    case shortcutSettingsChooseRandomRecovery
+
+    /// Keyboard shortcut settings: Choose a Recovery Passphrase.
+    case shortcutSettingsChooseRecoveryPassphrase
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -17856,6 +17898,62 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutSettingsCreateAccountAfterUpgrade:
             return L10nTemplate(segments: [
                 .literal("Create Account after Guest Upgrade"),
+            ])
+        case .shortcutPointerClick:
+            return L10nTemplate(segments: [
+                .literal("Click"),
+            ])
+        case .shortcutSidebarDivider:
+            return L10nTemplate(segments: [
+                .literal("Sidebar Divider"),
+            ])
+        case .shortcutNarrowSidebar:
+            return L10nTemplate(segments: [
+                .literal("Narrow Sidebar"),
+            ])
+        case .shortcutWidenSidebar:
+            return L10nTemplate(segments: [
+                .literal("Widen Sidebar"),
+            ])
+        case .shortcutSettingsCancelSecurityInput:
+            return L10nTemplate(segments: [
+                .literal("Cancel Security Form"),
+            ])
+        case .shortcutSettingsSetUpRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Create a Recovery Key"),
+            ])
+        case .shortcutSettingsChangeRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Replace the Recovery Key"),
+            ])
+        case .shortcutSettingsSubmitRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Use the Entered Recovery Key"),
+            ])
+        case .shortcutSettingsChooseKeyExportFile:
+            return L10nTemplate(segments: [
+                .literal("Choose the Key Export Destination"),
+            ])
+        case .shortcutSettingsChooseKeyImportFile:
+            return L10nTemplate(segments: [
+                .literal("Choose the Key Import File"),
+            ])
+        case .shortcutSettingsExportMessageKeys:
+            return L10nTemplate(segments: [
+                .literal("Export Message Keys"),
+            ])
+        case .shortcutSettingsImportMessageKeys:
+            return L10nTemplate(segments: [
+                .literal("Import Message Keys"),
+            ])
+        case .shortcutSettingsChooseRandomRecovery:
+            return L10nTemplate(segments: [
+                .literal("Choose a Random Recovery Key"),
+            ])
+        case .shortcutSettingsChooseRecoveryPassphrase:
+            return L10nTemplate(segments: [
+                .literal("Choose a Recovery Passphrase"),
             ])
         }
     }
@@ -38418,5 +38516,117 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutSettingsCreateAccountAfterUpgrade(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutSettingsCreateAccountAfterUpgrade, arguments: [])
+    }
+
+    /// The click part of a pointer shortcut after its modifier glyphs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPointerClick(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPointerClick, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarDivider(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarDivider, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNarrowSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNarrowSidebar, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutWidenSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutWidenSidebar, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Security Form.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelSecurityInput(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelSecurityInput, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Create a Recovery Key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSetUpRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSetUpRecoveryKey, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Replace the Recovery Key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsChangeRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsChangeRecoveryKey, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Use the Entered Recovery Key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSubmitRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSubmitRecoveryKey, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Choose the Key Export Destination.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsChooseKeyExportFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsChooseKeyExportFile, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Choose the Key Import File.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsChooseKeyImportFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsChooseKeyImportFile, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Export Message Keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsExportMessageKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsExportMessageKeys, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Import Message Keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsImportMessageKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsImportMessageKeys, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Choose a Random Recovery Key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsChooseRandomRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsChooseRandomRecovery, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Choose a Recovery Passphrase.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsChooseRecoveryPassphrase(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsChooseRecoveryPassphrase, arguments: [])
     }
 }
