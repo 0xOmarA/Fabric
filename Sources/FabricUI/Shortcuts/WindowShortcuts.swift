@@ -50,7 +50,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuBrowsePublicRooms command.
     package static let browsePublicRooms = ShortcutCommand(
-        "window.browsePublicRooms", title: .key(.menuBrowsePublicRooms), keys: [MenuKeyEquivalent("j", [.command])],
+        "window.browsePublicRooms", title: .key(.menuBrowsePublicRooms), keys: [],
         action: .fabric(.browsePublicRooms, tag: 0), trace: .feature("Directory and aliases"))
 
     /// menuOpenLink command.
