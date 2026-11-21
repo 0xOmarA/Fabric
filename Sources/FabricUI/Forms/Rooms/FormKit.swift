@@ -783,7 +783,7 @@ package final class FormChoiceRow: NSView {
     /// The radio button.
     package let radio: NSButton
     /// The pointing hand over the radio.
-    package let pointerHand = PointerHand()
+    package let pointerHand: PointerHand
     /// The pointing hand over the words, which press the radio.
     package let wordsHand = PointerHand()
     /// The label.
@@ -795,42 +795,21 @@ package final class FormChoiceRow: NSView {
 
     /// A row reading `title` over `line`, selected or not, sending `action` to `target` when chosen.
     package init(title: String, line: String?, selected: Bool, target: AnyObject?, action: Selector?) {
-        radio = FormRadioMark(target: target, action: action)
-        radio.imagePosition = .imageOnly
-        radio.isBordered = false
-        radio.focusRingType = .exterior
-        radio.image = PrefsChoiceMark.image(.radio, on: false, contrast: .standard)
-        radio.alternateImage = PrefsChoiceMark.image(.radio, on: true, contrast: .standard)
-        radio.state = selected ? .on : .off
-        // AppKit reads a radio button drawn by its own images as a checkbox ("toggle button"): its role is set back.
-        radio.setVoiceOverRole(.radioButton)
-        radio.setVoiceOverLabel(line.map { "\(title), \($0)" } ?? title)
-        // The radio shows only its mark: its tooltip names it, as every symbol-only control's does (DESIGN.md 3.32.3).
+        let mark = FabricChoiceMark(kind: .radio, isOn: selected, label: line.map { "\(title), \($0)" } ?? title)
+        radio = mark
+        pointerHand = mark.pointerHand
+        radio.target = target
+        radio.action = action
         radio.toolTip = title
         label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
         self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: .metaText, lines: 2) }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        radio.translatesAutoresizingMaskIntoConstraints = false
-        accessory.orientation = .horizontal
-        accessory.spacing = 4
-        accessory.translatesAutoresizingMaskIntoConstraints = false
-        let text = FormKit.column([label] + [self.line].compactMap { $0 } + [accessory], spacing: 2)
-        text.setCustomSpacing(6, after: self.line ?? label)
-        pointerHand.install(on: radio)
         wordsHand.install(on: self) { [weak radio] in radio?.isEnabled ?? false }
-        addSubview(radio)
-        addSubview(text)
-        NSLayoutConstraint.activate([
-            radio.leadingAnchor.constraint(equalTo: leadingAnchor),
-            radio.widthAnchor.constraint(equalToConstant: PrefsChoiceMark.side),
-            radio.heightAnchor.constraint(equalToConstant: PrefsChoiceMark.side),
-            radio.centerYAnchor.constraint(equalTo: label.firstBaselineAnchor, constant: -FormKit.bodyFont.capHeight / 2),
-            text.leadingAnchor.constraint(equalTo: radio.trailingAnchor, constant: PrefsChoiceMark.gap),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            text.topAnchor.constraint(equalTo: topAnchor),
-            text.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        AppKitChoiceRows.installRadio(
+            in: self, mark: radio, side: PrefsChoiceMark.side, gap: PrefsChoiceMark.gap,
+            label: label, capHeight: FormKit.bodyFont.capHeight, help: self.line, accessory: accessory
+        )
     }
 
     /// Rows are never decoded from archives.
@@ -841,39 +820,6 @@ package final class FormChoiceRow: NSView {
     /// A click on the label chooses the row, as a radio button's title would.
     override package func mouseDown(with event: NSEvent) {
         radio.performClick(nil)
-    }
-}
-
-/// A choice row's radio: AppKit's radio button drawn by `PrefsChoiceMark`'s images, its focus ring round the circle.
-private final class FormRadioMark: NSButton {
-    /// A radio with no title sending `action` to `target`.
-    init(target: AnyObject?, action: Selector?) {
-        super.init(frame: NSRect(x: 0, y: 0, width: PrefsChoiceMark.side, height: PrefsChoiceMark.side))
-        title = ""
-        setButtonType(.radio)
-        self.target = target
-        self.action = action
-    }
-
-    /// Marks are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A first click from another app only brings the window forward, as the Settings window's marks do; the radio lives
-    /// in sheets, which show only on an active window.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// The ring's bounds: the mark's.
-    override var focusRingMaskBounds: NSRect {
-        bounds
-    }
-
-    /// The circle the system draws its focus ring round.
-    override func drawFocusRingMask() {
-        NSBezierPath(ovalIn: bounds).fill()
     }
 }
 
@@ -922,33 +868,11 @@ package final class FormSwitchRow: NSView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         toggle.state = isOn ? .on : .off
-        toggle.translatesAutoresizingMaskIntoConstraints = false
         toggle.setVoiceOverLabel(title)
         let titleLabel = FormKit.label(title, font: FormKit.fieldLabelFont, ink: .bodyText)
-        let text = FormKit.column([titleLabel] + [line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
-        addSubview(text)
-        addSubview(toggle)
-        var leading = leadingAnchor
-        var inset: CGFloat = 0
-        if let symbol {
-            let image = FormKit.symbol(symbol, size: 14, weight: .medium, ink: .bodyText)
-            addSubview(image)
-            NSLayoutConstraint.activate([
-                image.leadingAnchor.constraint(equalTo: leadingAnchor),
-                image.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-                image.widthAnchor.constraint(equalToConstant: 18),
-            ])
-            leading = image.trailingAnchor
-            inset = 8
-        }
-        NSLayoutConstraint.activate([
-            text.leadingAnchor.constraint(equalTo: leading, constant: inset),
-            text.topAnchor.constraint(equalTo: topAnchor),
-            text.bottomAnchor.constraint(equalTo: bottomAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -12),
-            toggle.trailingAnchor.constraint(equalTo: trailingAnchor),
-            toggle.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        let help = line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }
+        let image = symbol.map { FormKit.symbol($0, size: AppKitChoiceRows.switchSymbolSize, weight: .medium, ink: .bodyText) }
+        AppKitChoiceRows.installSwitch(in: self, symbol: image, title: titleLabel, help: help, toggle: toggle)
     }
 
     /// Rows are never decoded from archives.
