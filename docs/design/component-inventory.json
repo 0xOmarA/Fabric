@@ -542,5 +542,13 @@
     ],
     "call": "\\bSheetReviewRows\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*SheetReviewRows\\b"
+  },
+  {
+    "name": "ConsentNoticeInset",
+    "owners": [
+      "Sources/FabricComponents/Forms/ConsentNoticeInset.swift"
+    ],
+    "call": "\\bConsentNoticeInset\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*ConsentNoticeInset\\b"
   }
 ]

@@ -26,6 +26,10 @@ final class IdentityServerPane {
     private var leaving: IdentityServerSwitch?
     /// Identifies the one leave question allowed to show progress or switch the server.
     private var leaveGeneration: UInt64 = 0
+    /// The requested choice until the check can name the old server's addresses.
+    private var checkingChoice: IdentityServerSwitch?
+    /// The visible state of the address check under the current selection.
+    private var addressCheck: IdentityAddressCheck = .idle
     /// The account's form.
     private let form: () -> AccountFormModel?
     /// The pane's background work.
@@ -67,7 +71,7 @@ final class IdentityServerPane {
         let termsMissing: Bool = if case .missing = settings.terms { true } else { false }
         return IdentityServerFacts(
             current: current, suggestion: suggested.map { IdentityServerSuggestion(server: $0.serverName, by: settings.homeserverName) },
-            failure: failure, termsMissing: termsMissing)
+            failure: failure, termsMissing: termsMissing, addressCheck: addressCheck)
     }
 
     /// Carries out `action`.
@@ -87,6 +91,9 @@ final class IdentityServerPane {
             askBeforeLeaving(then: .none)
         case .choose(.suggested):
             askBeforeLeaving(then: .suggested)
+        case .retryAddressCheck:
+            guard addressCheck == .unreadable, let checkingChoice else { return }
+            askBeforeLeaving(then: checkingChoice)
         case .leave(let stopping):
             leave(stopping: stopping)
         case .stay:
@@ -120,6 +127,8 @@ final class IdentityServerPane {
     func abandonLeave() {
         leaveGeneration &+= 1
         leaving = nil
+        checkingChoice = nil
+        addressCheck = .idle
     }
 
     /// Asks before `next` when the server in use may find the account by an address; otherwise switches at once. The
@@ -137,31 +146,34 @@ final class IdentityServerPane {
             switchTo(next)
             return
         }
+        checkingChoice = next
+        addressCheck = .checking
+        redraw()
         tasks.spawn { [weak self] in
             await contacts.refresh()
             guard let self, !Task.isCancelled, leaveGeneration == generation else {
                 return
             }
-            let addresses = Self.findable(in: contacts)
+            guard case .loaded(let list) = contacts.contacts else {
+                addressCheck = .unreadable
+                redraw()
+                return
+            }
+            checkingChoice = nil
+            addressCheck = .idle
+            redraw()
+            let addresses = list.map(\.address).filter { address in
+                switch contacts.findable[address] {
+                case .found, .unknown: true
+                case .notFound, .none: false
+                }
+            }
             guard !addresses.isEmpty else {
                 switchTo(next)
                 return
             }
             leaving = next
             form()?.showIdentityServerLeave(IdentityServerLeaveState(server: server.serverName, addresses: addresses))
-        }
-    }
-
-    /// The listed addresses the chosen server finds the account by, or could not tell about, in the account's order.
-    private static func findable(in contacts: ContactSettings) -> [String] {
-        guard case .loaded(let list) = contacts.contacts else {
-            return []
-        }
-        return list.map(\.address).filter { address in
-            switch contacts.findable[address] {
-            case .found, .unknown: true
-            case .notFound, .none: false
-            }
         }
     }
 

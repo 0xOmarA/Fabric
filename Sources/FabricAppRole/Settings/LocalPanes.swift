@@ -2,6 +2,7 @@ package import AppKit
 package import FabricAccount
 internal import FabricAPI
 package import FabricCallMedia
+internal import FabricComponents
 package import FabricCore
 internal import FabricE2EE
 package import FabricMedia
@@ -691,6 +692,10 @@ package final class SettingsAccountModels {
             }
             form.showPasswordSheet(passwordSending ? .sending : .editing(newPassword: nil, other: nil))
         case .submitPassword(let current, let new, let signOutOthers):
+            guard PasswordFormReadiness.canSubmit(
+                currentRequired: form.facts.asksCurrentPassword, hasCurrent: !current.isEmpty, hasNew: !new.isEmpty,
+                matches: true, pending: passwordSending)
+            else { return }
             passwordSending = true
             form.showPasswordSheet(.sending)
             let request = PasswordChangeRequest(current: current, signOutOthers: signOutOthers)

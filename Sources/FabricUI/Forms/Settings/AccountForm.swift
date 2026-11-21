@@ -1171,7 +1171,7 @@ package struct ChangePasswordSheet: View {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
             } else {
-                fields(state)
+                fields(state).disabled(sending)
             }
         } footer: {
             if case .changed = state {
@@ -1188,7 +1188,9 @@ package struct ChangePasswordSheet: View {
                 }
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
-                .disabled(sending || new.isEmpty || new != verify)
+                .disabled(!PasswordFormReadiness.canSubmit(
+                    currentRequired: model.facts.asksCurrentPassword, hasCurrent: !current.isEmpty, hasNew: !new.isEmpty,
+                    matches: new == verify, pending: sending))
             }
         }
     }
@@ -1196,7 +1198,6 @@ package struct ChangePasswordSheet: View {
     /// The fields and the checkbox: Current Password only for an account that signed in with a password (3.24.2); without
     /// it, the server's own stage asks the account to prove who it is.
     @ViewBuilder private func fields(_ state: PasswordSheetState) -> some View {
-        let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
         if model.facts.asksCurrentPassword {
             LabeledSheetField(AccountFormCopy.currentPassword, secure: $current, content: .password)
@@ -1210,7 +1211,7 @@ package struct ChangePasswordSheet: View {
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }
-        PrefsCheckboxRow(AccountFormCopy.signOutOthers, isOn: $signOutOthers, placement: .inline).disabled(sending)
+        PrefsCheckboxRow(AccountFormCopy.signOutOthers, isOn: $signOutOthers, placement: .inline)
         if case .editing(_, .some(let other)) = state {
             PrefsErrorLine(other)
         }

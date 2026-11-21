@@ -76,6 +76,42 @@ struct IdentityServerChoiceOrderTests {
         #expect(writes.compactMap { try? $0.decode(String.self, at: "base_url") } == [])
     }
 
+    /// An unreadable roster keeps the selected server. Retry names the now-readable address before a write.
+    @Test func unreadableAddressesKeepTheOldServerUntilTheCheckCanFinish() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: ContactFindMeCompositionTests.chosen)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let addresses = "/_matrix/client/v3/account/3pid"
+        let address = "noor@example.org"
+        transport.answer(.get, addresses, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not available"}"#)
+        let contacts = open.session.settings.contacts
+        let form = AccountFormModel(facts: try Self.formFacts()) { _ in }
+        let pane = IdentityServerPane(
+            settings: open.session.settings.identityServer, contacts: contacts, form: { form },
+            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+        let current = pane.facts?.current
+
+        // Act
+        pane.perform(.choose(.none))
+        let checking = pane.facts?.addressCheck
+        await open.scene.settle { pane.facts?.addressCheck == .unreadable || transport.count(.put, Self.identityServer) > 0 }
+        let unreadable = pane.facts
+        let writesBeforeRetry = transport.count(.put, Self.identityServer)
+        transport.answer(.get, addresses, status: 200, body: #"{"threepids":[{"medium":"email","address":"noor@example.org","validated_at":1,"added_at":2}]}"#)
+        pane.perform(.retryAddressCheck)
+        await open.scene.settle { form.identityServerLeave != nil }
+        let question = form.identityServerLeave
+        let writesBeforeConsent = transport.count(.put, Self.identityServer)
+        await open.close()
+
+        // Assert
+        #expect(checking == .checking && unreadable?.addressCheck == .unreadable)
+        #expect(current != nil && unreadable?.current == current)
+        #expect(writesBeforeRetry == 0 && writesBeforeConsent == 0)
+        #expect(question?.addresses == [address])
+    }
+
     /// A pending unbind holds the question. A refusal leaves only the uncompleted address for another attempt.
     @Test(arguments: [false, true])
     func leaveDoesNotDismissOrRepeatAnAddressDuringStops(disposed: Bool) async throws {
