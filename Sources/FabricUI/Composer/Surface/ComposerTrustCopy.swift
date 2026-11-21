@@ -1,0 +1,82 @@
+package import FabricCore
+package import FabricPresentation
+internal import FabricStrings
+
+/// The trust row's words for a conversation's statement, or nil where it says nothing.
+nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
+    /// The sentence.
+    package let sentence: String
+    /// Whether Review Devices… is offered (someone's identity changed).
+    package let offersReview: Bool
+    /// Whether the person can close the row: the one line about devices their owners have not verified. A changed
+    /// identity and devices Fabric could not get keep their rows.
+    package let closable: Bool
+    /// The tooltip and VoiceOver help, nil for none.
+    package let help: String?
+    /// The devices ("user|device") a close of the row records, so it comes back only when another joins them.
+    package let covers: Set<String>
+    /// The people Show Devices… lists: those with devices they have not verified; empty for the other rows.
+    package let showsPeople: [UserId]
+
+    /// The words of `trust`: a changed identity first, since it holds the user's messages; then devices Fabric could not
+    /// get, which may miss what is sent; then devices their owner has not verified; then devices a server listed wrongly,
+    /// which nothing the user does changes; nil when it is quiet.
+    package init?(_ trust: ConversationTrust) {
+        if let first = trust.changed.first {
+            switch trust.changed.count {
+            case 1: sentence = L10n.composerTrustIdentityChangedOne(person: first.name)
+            case 2: sentence = L10n.composerTrustIdentityChangedTwo(first: first.name, second: trust.changed[1].name)
+            default: sentence = L10n.composerTrustIdentityChangedMany(count: trust.changed.count)
+            }
+            offersReview = true
+            closable = false
+            help = nil
+            covers = []
+            showsPeople = []
+            return
+        }
+        if let first = trust.unreadDevices.first {
+            switch trust.unreadDevices.count {
+            case 1: sentence = L10n.composerTrustUnreadDevicesOne(person: first.name)
+            case 2: sentence = L10n.composerTrustUnreadDevicesTwo(first: first.name, second: trust.unreadDevices[1].name)
+            default: sentence = L10n.composerTrustUnreadDevicesMany(count: trust.unreadDevices.count)
+            }
+            offersReview = false
+            closable = false
+            help = nil
+            covers = []
+            showsPeople = []
+            return
+        }
+        guard let first = trust.unsigned.first else {
+            guard let wrong = trust.wronglyListed.first else {
+                return nil
+            }
+            switch trust.wronglyListed.count {
+            case 1 where wrong.devices == 1: sentence = L10n.composerTrustWronglyListedOne(person: wrong.name)
+            case 1: sentence = L10n.composerTrustWronglyListedOneMany(person: wrong.name, count: wrong.devices)
+            case 2: sentence = L10n.composerTrustWronglyListedTwo(first: wrong.name, second: trust.wronglyListed[1].name)
+            default: sentence = L10n.composerTrustWronglyListedMany(count: trust.wronglyListed.count)
+            }
+            // Nothing the user does changes a wrong listing, and closing the line would hide devices that cannot read.
+            offersReview = false
+            closable = false
+            help = nil
+            covers = []
+            showsPeople = []
+            return
+        }
+        switch trust.unsigned.count {
+        case 1 where first.devices == 1: sentence = L10n.composerTrustUnsignedOne(person: first.name)
+        case 1: sentence = L10n.composerTrustUnsignedOneMany(person: first.name, count: first.devices)
+        case 2: sentence = L10n.composerTrustUnsignedTwo(first: first.name, second: trust.unsigned[1].name)
+        case 3: sentence = L10n.composerTrustUnsignedThree(first: first.name, second: trust.unsigned[1].name, third: trust.unsigned[2].name)
+        default: sentence = L10n.composerTrustUnsignedMany(first: first.name, second: trust.unsigned[1].name, count: trust.unsigned.count - 2)
+        }
+        offersReview = false
+        closable = true
+        help = L10n.composerTrustUnsignedHelp()
+        covers = Set(trust.unsigned.flatMap { owner in owner.deviceIDs.map { "\(owner.user.rawValue)|\($0.rawValue)" } })
+        showsPeople = trust.unsigned.map(\.user)
+    }
+}
