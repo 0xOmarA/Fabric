@@ -288,7 +288,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             // A newer request of this kind took its place: the page shows that one.
             return SearchResultsPage(items: [])
         }
-        let described = await described(answer.hits, kind: request.kind, keepsFiles: ready.keepsFiles)
+        let described = await described(answer.hits, kind: request.kind, keepsFiles: ready.keepsFiles, query: seam.typed.revealForDisplay())
         let facts = request.cursor == nil ? await facts(of: answer.coverage) : nil
         let next = answer.next.map { SeamPageCursor.encode($0, for: request) }
         let older = Set(answer.hits.lazy.filter(\.olderMention).map(\.event))
@@ -305,7 +305,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// The items of `hits` as `kind` lists them, read in one snapshot; an unreadable store lists the hits by their
     /// records alone.
-    func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool) async -> [SearchResultItem] {
+    func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool, query: String) async -> [SearchResultItem] {
         let reader = RoomReader(account: own, locale: locale, title: title)
         let device = device
         let classifier = EventClassifier(
@@ -353,11 +353,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                         }
                         let bodyStyle: MessageStyle = classifier.showsNotice(event) ? .notice : .text
                         items.append(Self.item(
-                            of: hit, kind: kind, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity,
+                            of: hit, kind: kind, query: query, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity,
                             bodyStyle: bodyStyle))
                     } else if !keepsFiles, let sender = hit.sender {
                         let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
-                        items.append(Self.item(of: hit, kind: kind, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
+                        items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
                     }
                 }
                 return items
@@ -368,7 +368,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             }
             return kept.compactMap { hit in
                 hit.sender.map { sender in
-                    Self.item(of: hit, kind: kind, sender: sender, name: sender.rawValue, room: Self.unknownRoom(hit.room), threadRoot: hit.threadRoot)
+                    Self.item(of: hit, kind: kind, query: query, sender: sender, name: sender.rawValue, room: Self.unknownRoom(hit.room), threadRoot: hit.threadRoot)
                 }
             }
         }
@@ -376,14 +376,14 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
     static func item(
-        of hit: MessagePageHit, kind: SearchResultKind, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
+        of hit: MessagePageHit, kind: SearchResultKind, query: String, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
         authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text
     ) -> SearchResultItem {
         let sender = SearchSender(user: user, name: name)
         let record = SearchPageRecord(
             event: hit.event, room: hit.room, sender: user, threadRoot: threadRoot,
             kinds: hit.kinds, text: hit.text.revealForDisplay(), sent: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000))
-        let matches = spans(of: hit)
+        let matches = spans(marks: hit.marks, in: record.text, query: query)
         switch kind {
         case .files:
             let file = SearchAttachment(name: record.text, kind: hit.kinds.contains(.image) ? .visual : .document)
@@ -411,13 +411,22 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         return .room(name: room.name, mark: room.mark)
     }
 
-    /// The graded spans of a hit: the search file's own, or none from an engine that only finds the terms again.
-    static func spans(of hit: MessagePageHit) -> [SearchMatchSpan] {
-        guard case .spans(let spans) = hit.marks else {
-            return []
+    /// Keeps the engine's graded spans or finds the earlier index's folded terms in the displayed text.
+    static func spans(marks: MessageHitMarks, in text: String, query: String) -> [SearchMatchSpan] {
+        let words: String
+        switch marks {
+        case .spans(let spans):
+            return spans.compactMap { span in
+                SearchMatchGrade(rawValue: span.grade.rawValue).map { SearchMatchSpan(span.range, grade: $0) }
+            }
+        case .queryTerms:
+            words = query
+        case .serverHighlights(let highlights):
+            words = highlights.map { $0.revealForDisplay() }.joined(separator: " ")
         }
-        return spans.compactMap { span in
-            SearchMatchGrade(rawValue: span.grade.rawValue).map { SearchMatchSpan(span.range, grade: $0) }
+        return SearchMarks.ranges(in: text, query: words, rule: .message).map { range in
+            let span = NSRange(range, in: text)
+            return SearchMatchSpan(span.location..<NSMaxRange(span), grade: .folded)
         }
     }
 

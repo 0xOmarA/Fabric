@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricPresentation
 import FabricProtocol
 import FabricUI
@@ -76,7 +77,7 @@ struct ComponentRuleTests {
         row.layoutSubtreeIfNeeded()
         let settled = !row.needsLayout && !avatar.needsLayout
         row.layouts = 0
-        let tileImage = avatar.layer?.sublayers?.first?.contents as AnyObject?
+        let tileImage = avatar.pictureIdentity
 
         // Act
         for mark in [AvatarMark.presence(.online), .presence(.away), .none, .presence(.online)] {
@@ -89,7 +90,7 @@ struct ComponentRuleTests {
         #expect(settled)
         #expect(row.layouts == 0)
         #expect(!row.needsLayout && !avatar.needsLayout)
-        #expect(tileImage != nil && (avatar.layer?.sublayers?.first?.contents as AnyObject?) === tileImage)
+        #expect(tileImage != nil && avatar.pictureIdentity === tileImage)
     }
 
     /// Differentiate Without Color needs nothing beyond C29's shapes: the unread dot, the hollow dot and the

@@ -18,7 +18,7 @@ struct ExportLogsPointerTests {
             model: LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource),
             chooser: ChosenFile(url: URL(fileURLWithPath: "/dev/null"))
         ) { _ in }
-        let window = SheetWindow(contentViewController: sheet)
+        let window = SheetWindow(fitting: sheet)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.layoutIfNeeded()
@@ -43,6 +43,7 @@ struct ExportLogsPointerTests {
 
         // Assert
         #expect(reached)
+        #expect(frame == CGRect(x: 376, y: 12, width: 92, height: 28))
         #expect(rest == .rest && hovered == .hovered && after == .rest, "\(String(describing: rest)) \(String(describing: hovered)) \(String(describing: after))")
         #expect(hand == .pointingHand && handOutside == .arrow)
         #expect(close.style == .outlined && close.keyEquivalent == "\u{1b}")

@@ -1,15 +1,16 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricStore
 import FabricStrings
 import FabricSync
-import FabricUI
 import FabricWork
 import Foundation
 import Testing
 
 @testable import FabricPresentation
+@testable import FabricUI
 
 /// The transcript's rows as Slack draws them (DESIGN C40, C41, C45, 3.12): the avatar and name row of a run's first
 /// row, a continuation's gutter time, mentions of you, the day divider's words, nothing under a sent or read message and
@@ -424,17 +425,44 @@ struct TranscriptRowTests {
         let narrowText = TimelineRowMetrics.textWidth(inTableOf: 300)
 
         // Act
-        let frames = RowInteractionsLayout.pillFrames(of: reactions, textWidth: narrowText)
-        let wide = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: 820)
-        let tall = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: narrowText)
-        let wideReactions = RowInteractionsLayout.reactionsHeight(of: reactions, textWidth: 820)
-        let tallReactions = RowInteractionsLayout.reactionsHeight(of: reactions, textWidth: narrowText)
+        let wide = TimelineRowMetrics.measure(of: row, textHeight: 18, textWidth: 820)
+        let tall = TimelineRowMetrics.measure(of: row, textHeight: 18, textWidth: narrowText)
+        let wideReactions = try #require(wide.reactions)
+        let tallReactions = try #require(tall.reactions)
+        let frames = tallReactions.pills.map(\.frame) + [try #require(tallReactions.addSlot)]
 
         // Assert
         #expect(Set(frames.map(\.minY)).count > 1)
         #expect(frames.count == keys.count + 1)
         #expect(frames.allSatisfy { $0.maxX <= narrowText })
-        #expect(tall - wide == tallReactions - wideReactions)
+        #expect(tall.height - wide.height == tallReactions.height - wideReactions.height)
+    }
+
+    /// A bounds change cannot wrap the pills until the table installs the matching row measurement.
+    @Test func reactionsUseTheCommittedColumnWhileTheRowsBoundsChange() throws {
+        // Arrange
+        let reactions = ["👍", "🎉", "✅", "👀", "🚀"].map { ReactionItem(key: $0, count: 3, own: .none) }
+        let item = try Self.message("$1", from: Self.alice, at: 0, reactions: reactions)
+        let width: CGFloat = 165
+        let measurement = TimelineRowMetrics.measure(of: item, textHeight: 18, textWidth: width)
+        let laidOut = try #require(measurement.reactions)
+        let handler = SendingRowHandler()
+        let row = TimelineRowView()
+        row.configure(
+            TimelineRowConfiguration(item: item, prepared: nil, textHeight: 18, image: nil, context: Self.context(), handler: handler,
+                                     measurement: measurement))
+
+        // Act
+        row.frame = CGRect(x: 0, y: 0, width: 800, height: measurement.height + 30)
+        row.layoutSubtreeIfNeeded()
+        let frames = row.pills.pills.map(\.frame)
+
+        // Assert
+        #expect(laidOut.height > 24)
+        #expect(row.pills.frame.minY == TimelineRowMetrics.contentTop(of: item) + 18 + RowInteractionsLayout.reactionsAbove)
+        #expect(row.pills.frame.width == width)
+        #expect(row.pills.frame.height == laidOut.height)
+        #expect(frames == laidOut.pills.map(\.frame))
     }
 
     /// An own echo of transaction `id` in `phase`, stamped `seconds` after the fixed instant at 9:00 AM and shown for

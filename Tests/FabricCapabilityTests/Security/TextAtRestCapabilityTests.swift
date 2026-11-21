@@ -1,5 +1,6 @@
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -60,7 +61,7 @@ struct TextAtRestCapabilityTests {
                 (try? app.shownMessages().contains { $0.event == own && $0.text == words.edited }) == true
             }
             try await app.searchMessages(for: words.searched)
-            try await app.settle("Bob's message among the results") { (try? app.searchResults().contains { $0.event == received }) == true }
+            try await app.settle("Bob's message among the results") { (try? app.searchResults().contains { $0.record.event == received }) == true }
             try await app.open(secret)
             try await app.type(words.draft)
             let shownPlain = try await bob.sendText(words.plain, to: plain)

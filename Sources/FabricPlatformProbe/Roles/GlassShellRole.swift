@@ -165,6 +165,8 @@ final class GlassShell: NSObject {
 
     /// The production window's toolbar: the band.
     let toolbar = MainToolbar()
+    /// Names the probe's toolbar field through the window's search controller.
+    private lazy var searchField = SearchFieldController(field: toolbar.searchField)
     /// The resize observation, which gives the band the window's width as the shell does.
     private var resizeObservation: (any NSObjectProtocol)?
 
@@ -188,7 +190,7 @@ final class GlassShell: NSObject {
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.toolbar = toolbar.toolbar
-        toolbar.searchPlaceholder(server: "example.org")
+        searchField.name(server: "example.org", user: nil)
         toolbar.history(ToolbarNavigation(back: .enabled, forward: .disabled))
         window.contentView = field
         field.autoresizingMask = [.width, .height]

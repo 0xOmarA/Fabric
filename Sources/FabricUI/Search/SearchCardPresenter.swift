@@ -80,7 +80,7 @@ package final class SearchCardPresenter {
     package var arranged: () -> Void = {}
 
     /// A presenter of `results` in `split`.
-    package init(split: MainSplitViewController, results: SearchResultsViewController, options: DisplayOptionsSource) {
+    package init(split: MainSplitViewController, results: SearchResultsPageController, options: DisplayOptionsSource) {
         self.split = split
         host = SearchResultsCardHost(content: results, options: options)
         item = NSSplitViewItem(viewController: host)
@@ -245,10 +245,8 @@ package final class SearchResultsCardHost: NSViewController {
     package static let leadingInset = FabricMetric[.cardSharedInset]
     /// The card.
     package let card: FloatingCardView
-    /// The results.
-    package let content: SearchResultsViewController
-    /// What the card shows: `content`, or the new results page once `show(_:)` put it there.
-    package private(set) var shown: NSViewController
+    /// The results page in this card.
+    package private(set) var page: SearchResultsPageController
     /// The card's inset from the item's trailing edge: none beside the conversation card, `cardGutter` when it is the
     /// last card.
     package var trailingInset: CGFloat = 0 {
@@ -268,9 +266,8 @@ package final class SearchResultsCardHost: NSViewController {
     }
 
     /// A card holding `content`.
-    package init(content: SearchResultsViewController, options: DisplayOptionsSource) {
-        self.content = content
-        shown = content
+    package init(content: SearchResultsPageController, options: DisplayOptionsSource) {
+        page = content
         card = FloatingCardView(options: options)
         card.identifier = SearchIdentifier.resultsCardSurface
         super.init(nibName: nil, bundle: nil)
@@ -285,23 +282,23 @@ package final class SearchResultsCardHost: NSViewController {
     override package func loadView() {
         let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 540, height: 600))
         container.addSubview(card)
-        addChild(shown)
-        shown.view.frame = card.contentView.bounds
-        shown.view.autoresizingMask = [.width, .height]
-        card.contentView.addSubview(shown.view)
+        addChild(page)
+        page.view.frame = card.contentView.bounds
+        page.view.autoresizingMask = [.width, .height]
+        card.contentView.addSubview(page.view)
         view = container
     }
 
-    /// Shows `controller` in the card in place of what it showed (the new results page, DESIGN.md 3.6.3).
-    package func show(_ controller: NSViewController) {
-        guard controller !== shown else {
+    /// Installs a results page that reads the replacement source.
+    package func show(_ controller: SearchResultsPageController) {
+        guard controller !== page else {
             return
         }
         if isViewLoaded {
-            shown.view.removeFromSuperview()
+            page.view.removeFromSuperview()
         }
-        shown.removeFromParent()
-        shown = controller
+        page.removeFromParent()
+        page = controller
         guard isViewLoaded else {
             return
         }
@@ -318,7 +315,7 @@ package final class SearchResultsCardHost: NSViewController {
         let leading = Self.leadingInset
         card.frame = CGRect(x: leading, y: 0, width: max(bounds.width - leading - trailingInset, 0), height: bounds.height)
         card.placement = CardPlacement(layout: layout, isLeadingPane: !followsList, isTrailingPane: isTrailing, follows: followsList ? .listPane : .field)
-        shown.view.frame = card.contentView.bounds
+        page.view.frame = card.contentView.bounds
     }
 }
 

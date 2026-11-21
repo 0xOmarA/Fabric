@@ -913,7 +913,7 @@ package struct AgentApprovalSheet: View {
     /// The sheet.
     package var body: some View {
         let current = choice ?? approval.initialChoice
-        PrefsSheet(approval.title, close: { perform(.deny(approval.code)) }) {
+        FormSheet(approval.title, close: { perform(.deny(approval.code)) }) {
             VStack(alignment: .leading, spacing: 6) {
                 AgentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
                 ForEach(approval.lines, id: \.self) { line in

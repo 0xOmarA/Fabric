@@ -65,12 +65,12 @@ struct SearchGivesWayCompositionTests {
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 24 }
-        await open.scene.settled { search.results.choose(tab: .messages) }
-        search.results.view.layoutSubtreeIfNeeded()
-        search.results.scrollOffset = CGPoint(x: 0, y: 240)
-        let scrolled = search.results.scrollOffset
-        let opened = (search.isOpen, search.results.view.isDescendant(of: content))
+        await open.scene.settle { search.page.cards.count == 24 }
+        await open.scene.settled { search.page.model.choose(.messages) }
+        search.page.view.layoutSubtreeIfNeeded()
+        search.page.scrollOffset = CGPoint(x: 0, y: 240)
+        let scrolled = search.page.scrollOffset
+        let opened = (search.isOpen, search.page.view.isDescendant(of: content))
 
         // Act
         if let rail = way.rail {
@@ -84,15 +84,15 @@ struct SearchGivesWayCompositionTests {
         }
         await open.scene.settle { !search.isOpen && open.session.shownRoom == (way.rail == nil ? open.rooms[1] : open.rooms[0]) }
         let left = (
-            open: search.isOpen, inWindow: search.results.view.isDescendant(of: content), text: controller.searchField.field.stringValue,
+            open: search.isOpen, inWindow: search.page.view.isDescendant(of: content), text: controller.searchField.field.stringValue,
             room: open.session.shownRoom, shown: RailActiveTileCompositionTests.shown(in: open),
             drawn: RailActiveTileCompositionTests.drawnActive(in: open), back: controller.toolbar.navigation.back
         )
         await open.scene.settled { controller.perform(.back) }
-        search.results.view.layoutSubtreeIfNeeded()
+        search.page.view.layoutSubtreeIfNeeded()
         let back = (
-            open: search.isOpen, inWindow: search.results.view.isDescendant(of: content), text: controller.searchField.field.stringValue,
-            query: search.results.query, tab: search.results.selectedTab, scroll: search.results.scrollOffset
+            open: search.isOpen, inWindow: search.page.view.isDescendant(of: content), text: controller.searchField.field.stringValue,
+            query: search.page.model.text.text, tab: search.page.model.kind, scroll: search.page.scrollOffset
         )
         await open.close()
 

@@ -144,13 +144,19 @@ package final class SearchPageModel: Observable {
         today()
     }
 
-    /// Searches `text`, as typed in the field (Return). Words the person chose to search as typed stay chosen while the
-    /// text is the same (T9).
-    package func search(_ text: String) {
+    /// Searches the field's text. An explicit kind replaces the current kind before the query runs.
+    /// Words chosen as typed stay chosen while the text is the same (T9).
+    package func search(_ text: String, showing kind: SearchResultKind? = nil) {
         if text != chosenAsTyped {
             chosenAsTyped = nil
         }
-        if turnedToPeople {
+        if let kind {
+            kindChosen = true
+            turnedToPeople = false
+            if kind != storedKind {
+                mutate(\.kind) { storedKind = kind }
+            }
+        } else if turnedToPeople {
             turnedToPeople = false
             mutate(\.kind) { storedKind = .messages }
         }
@@ -444,39 +450,36 @@ package final class SearchPageModel: Observable {
                 request: request, searched: request, page: page, items: page.items, counts: counts, correction: nil,
                 loadingMore: false, olderMention: page.olderMention)
             // Names on Conversations and People are not corrected with the messages' word list (T7 is the names').
-            guard page.unresolved.isEmpty, page.items.count < 3, !asTypedByChoice, request.kind == .messages || request.kind == .files else {
+            guard page.unresolved.isEmpty, page.items.count < SpellingHelp.enoughFound, !asTypedByChoice,
+                request.kind == .messages || request.kind == .files
+            else {
                 return .success(shown)
             }
-            var corrected: [String: String] = [:]
-            for word in text.correctableWords where corrected[word] == nil {
-                if let best = await source.corrections(of: word).first, best != word {
-                    corrected[word] = best
-                }
-            }
-            guard !corrected.isEmpty else {
+            let parsed = SearchQueryParser.parse(text.text, dates: QueryDateContext(now: Date(timeIntervalSince1970: 0), timeZone: .gmt))
+            guard let other = await SpellingHelp.correctedText(in: parsed, suggestion: { await source.corrections(of: $0).first }) else {
                 return .success(shown)
             }
-            let other = text.correcting(corrected)
-            let otherRequest = request.searching(other.text)
+            let otherRequest = request.searching(other)
             if page.items.isEmpty {
-                let found = try await source.page(otherRequest)
-                guard !found.items.isEmpty else {
+                guard let found = try? await source.page(otherRequest), found.unresolved.isEmpty, !found.items.isEmpty else {
                     return .success(shown)
                 }
-                let otherCounts = try await source.counts(otherRequest)
+                let otherCounts = (try? await source.counts(otherRequest)) ?? [:]
                 return .success(
                     SearchPageShown(
                         request: request, searched: otherRequest, page: found, items: found.items, counts: otherCounts,
-                        correction: .showingInstead(corrected: other.text, typed: text.text), loadingMore: false, olderMention: found.olderMention))
+                        correction: .showingInstead(corrected: other, typed: text.text), loadingMore: false, olderMention: found.olderMention))
             }
-            let otherCounts = try await source.counts(otherRequest)
+            guard let otherCounts = try? await source.counts(otherRequest) else {
+                return .success(shown)
+            }
             let mine = Self.number(counts[request.kind])
             let theirs = Self.number(otherCounts[request.kind])
-            guard theirs >= 3 * max(mine, 1) else {
+            guard theirs >= SpellingHelp.didYouMeanFactor * max(mine, 1) else {
                 return .success(shown)
             }
             // The line names what the link runs: the corrected query, its words in the order typed (T5).
-            return .success(shown.correcting(.didYouMean(word: other.text, suggested: other.text)))
+            return .success(shown.correcting(.didYouMean(word: other, suggested: other)))
         } catch {
             return .failure(error)
         }
@@ -627,6 +630,14 @@ package struct SearchPageShown {
 
     /// Whether any page currently listed contains an approximate older mention.
     package let olderMention: Bool
+
+    /// The source's count when available. Loaded results are only a lower bound while more pages may exist.
+    package var resultCount: SearchCount {
+        if let count = counts[request.kind] {
+            return count
+        }
+        return page.next == nil && page.ranked == .everyMatch ? .exact(items.count) : .atLeast(items.count)
+    }
 
     /// The same page, loading more or not.
     func loading(more: Bool) -> SearchPageShown {

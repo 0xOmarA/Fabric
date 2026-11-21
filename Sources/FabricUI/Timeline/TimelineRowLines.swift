@@ -228,7 +228,7 @@ nonisolated package enum TimelineRowLines {
         case .gap:
             return gapRow(of: item, width: width, height: height, context: context)
         case .daySeparator:
-            return dayDivider(of: item, width: width, context: context)
+            return RowDrawing()
         case .readMarker:
             return newLine(width: width, height: height)
         }
@@ -648,7 +648,7 @@ nonisolated package enum TimelineRowLines {
         _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat,
         into drawing: inout RowDrawing
     ) {
-        let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, textWidth: textWidth)
+        let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, reactions: nil)
         let size = TimelineRowMetrics.echoMediaSize(of: media, textWidth: textWidth)
         let frame = NSRect(x: TimelineRowMetrics.textLeading, y: bottom - size.height, width: size.width, height: size.height)
         let radius: CGFloat = 8
@@ -1278,53 +1278,6 @@ nonisolated package enum TimelineRowLines {
         default: true
         }
     }
-
-    /// A day divider as Slack draws it (`messages/012`, `004`): a hairline across the card 20 pt from the band's top
-    /// and, centred on it, the day's 24 pt pill: `cardBackground` with a 1 pt `hairline` edge and a soft shadow, the day
-    /// in 13 pt Bold 15 pt from its leading edge, and 7 pt after it the chevron, 10 pt from the trailing edge.
-    private static func dayDivider(of item: TimelineItem, width: CGFloat, context: TimelineRowContext) -> RowDrawing {
-        guard case .daySeparator(let separator) = item.content else {
-            return RowDrawing()
-        }
-        var drawing = RowDrawing()
-        let rule = TimelineRowMetrics.dayRuleTop
-        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: rule, width: width, height: 1), shape: .rounded(radius: 0, fill: .hairline, edge: nil)))
-        let label = DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
-        let pill = datePill(label: label, centredIn: width, on: rule + 0.5)
-        drawing.marks += pill.marks
-        drawing.lines += pill.lines
-        return drawing
-    }
-
-    /// The date pill with `label`, centred across `width` with its middle on `middle`: its marks and its label, shared by
-    /// the divider and the sticky pill.
-    package static func datePill(label: String, centredIn width: CGFloat, on middle: CGFloat) -> (frame: NSRect, marks: [RowMark], lines: [RowLine]) {
-        let font = RowLineStyle.separator.font
-        let labelWidth = ceil(measure(label, font: font)) + 1
-        let pillWidth = datePillLeading + labelWidth + datePillChevronGap + datePillChevron + datePillTrailing
-        let pillHeight = TimelineRowMetrics.datePillHeight
-        let pill = NSRect(x: ((width - pillWidth) / 2).rounded(), y: middle - pillHeight / 2, width: pillWidth, height: pillHeight)
-        let marks = [
-            RowMark(frame: pill, shape: .raised(radius: pillHeight / 2, fill: .cardBackground, edge: .hairline)),
-            RowMark(
-                frame: NSRect(x: pill.minX + datePillLeading + labelWidth + datePillChevronGap, y: pill.minY, width: datePillChevron, height: pillHeight),
-                shape: .symbol(.chevronDown, size: 7, weight: .semibold, colour: .bodyText)),
-        ]
-        let labelHeight = ceil(font.ascender - font.descender)
-        let line = RowLine(
-            text: label, frame: NSRect(x: pill.minX + datePillLeading, y: pill.midY - labelHeight / 2, width: labelWidth, height: labelHeight + 2),
-            style: .separator)
-        return (pill, marks, [line])
-    }
-
-    /// The date pill's edge to its label (`messages/012`).
-    static let datePillLeading: CGFloat = 15
-    /// The label to the chevron.
-    static let datePillChevronGap: CGFloat = 7
-    /// The chevron's box.
-    static let datePillChevron: CGFloat = 7
-    /// The chevron to the pill's trailing edge.
-    static let datePillTrailing: CGFloat = 10
 
     /// The New line as Slack draws it (`messages/010`, `008`): a 1 pt rule in the New line's colour on the boundary
     /// between two messages, ending 6 pt before "New" at the trailing end, whose middle sits on the rule. The row is the

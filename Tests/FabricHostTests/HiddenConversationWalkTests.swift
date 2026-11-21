@@ -92,6 +92,22 @@ struct HiddenConversationWalkTests {
         }
     }
 
+    /// An operation-like substring in the sealed cursor does not change the compared wait answer.
+    @Test(arguments: ["e1.Exampleop-Remainder", "e1.Exampleop_Remainder"])
+    func anOperationLikeSubstringDoesNotChangeANormalisedEventCursor(_ cursor: String) {
+        // Arrange
+        let answer: JSONValue = [
+            "content": [["type": "text", "text": .string(#"{"events":[],"cursor":"\#(cursor)","outcome":"timeout","applied_timeout_seconds":0}"#)]],
+            "structuredContent": ["events": [], "cursor": .string(cursor), "outcome": "timeout", "applied_timeout_seconds": 0],
+        ]
+        // Act
+        let actual = Self.normalised(answer)
+
+        // Assert
+        let expected = String(decoding: answer.encoded(), as: UTF8.self).replacingOccurrences(of: cursor, with: "e1.*")
+        #expect(actual == expected)
+    }
+
     /// What one world answered: the normalised answers to the calls and to `resources/list`, and the paths of the
     /// requests the calls made that name another server.
     struct WorldAnswers {
@@ -140,7 +156,8 @@ struct HiddenConversationWalkTests {
     /// generated ID, an opaque cursor or handle) replaced by its kind, so only what the worlds hold can differ.
     static func normalised(_ answer: JSONValue) -> String {
         var text = String(decoding: answer.encoded(), as: UTF8.self)
-        let opaque = [(#"op[-_][A-Za-z0-9_-]+"#, "op-*"), (#"e1\.[A-Za-z0-9_-]+"#, "e1.*"), (#""[A-Za-z0-9_-]{24,}""#, "\"<opaque>\"")]
+        // A sealed cursor's base64url text can contain an operation-like substring, so replace it first.
+        let opaque = [(#"e1\.[A-Za-z0-9_-]+"#, "e1.*"), (#"op[-_][A-Za-z0-9_-]+"#, "op-*"), (#""[A-Za-z0-9_-]{24,}""#, "\"<opaque>\"")]
         for (pattern, replacement) in opaque {
             text = text.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
         }

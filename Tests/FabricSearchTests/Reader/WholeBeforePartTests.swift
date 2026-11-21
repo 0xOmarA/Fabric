@@ -34,4 +34,19 @@ struct WholeBeforePartTests {
         #expect(whole.texts == ["we deploy on fridays", "run deploy_script now", "the pre-deploy check"])
         #expect(first.texts == ["we deploy on fridays"])
     }
+
+    /// A literal part gets R4's better grade when the competing match is an inflected word.
+    @Test func aLiteralPartRanksBeforeAnInflection() throws {
+        // Arrange
+        let analyzer = SearchAnalyzer(forms: TableWordForms(table: ["mangos": "mango"]))
+        let fixture = try ReaderFixture(analyzer: analyzer)
+        try fixture.add("mangos flag is on", daysAgo: 1)
+        try fixture.add("mango_flag is on", daysAgo: 1)
+
+        // Act
+        let page = try fixture.page(Q.words("mango"))
+
+        // Assert
+        #expect(page.texts == ["mango_flag is on", "mangos flag is on"])
+    }
 }

@@ -21,7 +21,7 @@ extension MainWindowController {
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
         offerEmailInvitations(in: model, of: session)
         let title = inviteTitle(of: room, in: session)
-        let photos = SuggestionPhotoSource(readers: session.surface.readers, images: session.avatars)
+        let photos = SuggestionPhotoSource(images: session.avatars)
         present(
             .invite(model), titled: title.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, in: session.ui,
             controller: FormHosting.invite(model, title: title, server: server.rawValue, photos: photos, avatars: session.avatars) { [weak self] in self?.closeForm() })

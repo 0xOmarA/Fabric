@@ -463,7 +463,6 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
-        searchField.panelGeneration = parts.searchPanel
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
@@ -1094,7 +1093,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        SheetWindow(contentViewController: sheet).begin(on: window)
+        SheetWindow(fitting: sheet).begin(on: window)
     }
 
     /// Ends the Export Logs sheet.
@@ -1419,8 +1418,8 @@ extension MainWindowController: DestinationNavigating {
     /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`). The navigation is
     /// numbered `navigation`, the one a caller started before waiting itself, else a new one; when it has to wait for the
     /// account's session, it lands only while it is still the latest. `.readPosition` names a person going to the room: it
-    /// opens at its first unread message while the account's list counts it unread, else at its live end
-    /// (`AccountSession.openingAnchor(for:)`).
+    /// opens at its first unread message or at the live end, using the cold timeline's first read or a recent warm
+    /// window (`AccountSession.openingAnchor(for:)`).
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
         navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }

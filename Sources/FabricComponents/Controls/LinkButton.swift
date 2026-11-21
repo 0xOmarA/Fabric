@@ -1,0 +1,132 @@
+package import AppKit
+
+/// The native C41 link state and title. A button forwards its native events and keeps its existing key-loop host.
+@MainActor
+package final class LinkButtonPresentation {
+    /// The title measurement, also used to align a trailing symbol to its caps.
+    package let titleFont: NSFont
+    /// Whether a click reaches the link at the current pointer location.
+    package private(set) var isHovered = false
+    /// Whether the current pointer press began on the link.
+    package private(set) var isPressed = false
+    /// The C36 variant underlines an enabled link even at rest.
+    private var showsUnderlineAtRest: Bool
+    /// The palette for the current appearance and display options.
+    private var ink: @MainActor () -> NSColor
+    /// Creates the accompanying glyph in the title's current colour.
+    private let trailingImage: (@MainActor (NSColor) -> NSImage?)?
+    /// Assigning an attributed title may update the enclosing button's plain title.
+    private var applyingLook = false
+
+    /// The measured title, underline variant and optional trailing menu indication.
+    package init(
+        font: NSFont, showsUnderlineAtRest: Bool,
+        ink: @escaping @MainActor () -> NSColor, trailingImage: (@MainActor (NSColor) -> NSImage?)? = nil
+    ) {
+        titleFont = font
+        self.showsUnderlineAtRest = showsUnderlineAtRest
+        self.ink = ink
+        self.trailingImage = trailingImage
+    }
+
+    /// Sets up an accessible native link with the action's current first-click policy.
+    package func install(on button: ActionButtonView, title: String, reach: ActionButtonReach = .local) {
+        button.reach = reach
+        button.isBordered = false
+        button.bezelStyle = .regularSquare
+        button.setButtonType(.momentaryChange)
+        button.setAccessibilityRole(.link)
+        button.cell?.setAccessibilityRole(.link)
+        button.title = title
+        refresh(button)
+        button.setFrameSize(intrinsicSize(for: button))
+    }
+
+    /// The underline policy before removing the decoration from an unavailable action.
+    package var isUnderlined: Bool {
+        showsUnderlineAtRest || isHovered || isPressed
+    }
+
+    /// Updates the link's role when its host changes contrast or theme.
+    package func setInk(_ ink: @escaping @MainActor () -> NSColor, on button: NSButton) {
+        self.ink = ink
+        refresh(button)
+    }
+
+    /// Updates the rest underline without dropping the current pointer state.
+    package func setUnderlinedAtRest(_ always: Bool, on button: NSButton) {
+        showsUnderlineAtRest = always
+        refresh(button)
+    }
+
+    /// Projects reach-tested pointer movement into the native title.
+    package func setHovered(_ hovered: Bool, on button: NSButton) {
+        let reached = hovered && button.isEnabled
+        guard reached != isHovered else {
+            return
+        }
+        isHovered = reached
+        refresh(button)
+    }
+
+    /// An unavailable action clears a press in flight and drops the hover underline.
+    package func updateAvailability(on button: NSButton) {
+        if !button.isEnabled {
+            isHovered = false
+            isPressed = false
+        }
+        refresh(button)
+    }
+
+    /// Begins a pointer press without entering the native button's tracking loop.
+    package func beginPress(on button: NSButton) {
+        guard button.isEnabled else {
+            return
+        }
+        isPressed = true
+        refresh(button)
+    }
+
+    /// Releases a press inside the native click area and calls the same target as Space or VoiceOver.
+    package func releasePress(on button: NSButton, at location: CGPoint) {
+        guard isPressed else {
+            return
+        }
+        isPressed = false
+        refresh(button)
+        if button.bounds.contains(button.convert(location, from: nil)) {
+            button.performClick(nil)
+        }
+    }
+
+    /// Measures the native line and symbol as one title.
+    package func intrinsicSize(for button: NSButton) -> CGSize {
+        let size = button.attributedTitle.size()
+        return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+    }
+
+    /// Resolves title and image roles in the current appearance and updates the native title.
+    package func refresh(_ button: NSButton) {
+        guard !applyingLook else {
+            return
+        }
+        applyingLook = true
+        defer { applyingLook = false }
+        let colour = ink()
+        var attributes: [NSAttributedString.Key: Any] = [.font: titleFont, .foregroundColor: colour]
+        if isUnderlined && button.isEnabled {
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        let line = NSMutableAttributedString(string: button.title, attributes: attributes)
+        if let image = trailingImage?(colour) {
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            attachment.bounds = CGRect(
+                x: 0, y: ((titleFont.capHeight - image.size.height) / 2).rounded(), width: image.size.width, height: image.size.height)
+            line.append(NSAttributedString(string: "\u{2009}", attributes: [.font: titleFont]))
+            line.append(NSAttributedString(attachment: attachment))
+        }
+        button.attributedTitle = line
+        button.contentTintColor = colour
+    }
+}

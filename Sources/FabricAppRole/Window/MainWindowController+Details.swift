@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricAccount
 package import FabricCore
+internal import FabricComponents
 internal import FabricAPI
 package import FabricE2EE
 internal import FabricJSON
@@ -46,7 +47,7 @@ package final class WindowDetails {
     /// or the account leaves.
     var cardPresentation: AccountPresentation?
     /// The card's photo subscription, with the source to release it to.
-    var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
+    var cardPhoto: PersonPicture?
     /// The number of the latest profile card asked for: the store read of a card that lands after a later card was asked
     /// for shows nothing, so a quick second click never ends on the first person's card.
     var cardReading = 0
@@ -127,7 +128,7 @@ package final class WindowDetails {
     /// The photos asked for.
     var requested: Set<DetailsPhotoKey> = []
     /// The photo subscriptions, each with the source to release it to.
-    var photoTokens: [(any RoomAvatarImages, MediaInterestToken)] = []
+    var photoObservations: [PersonPicture] = []
 
     /// Nothing open.
     init() {}
@@ -673,14 +674,18 @@ extension MainWindowController {
         }
         let ticket = details.ticket
         let pixels = Int((side * (window?.backingScaleFactor ?? 2)).rounded(.up))
-        let token = source.subscribe(key.uri, pixels: pixels) { [weak self] image in
-            guard let self, self.details.ticket == ticket else {
+        let picture = PersonPicture()
+        details.photoObservations.append(picture)
+        picture.changed = { [weak self] state in
+            guard let self, self.details.ticket == ticket, let image = state.pixels else {
                 return
             }
             self.details.images[key] = image
-            self.photoArrived()
+            if case .photo = state {
+                self.photoArrived()
+            }
         }
-        details.photoTokens.append((source, token))
+        picture.observe(key.uri, pixels: pixels, from: source)
     }
 
     /// A photo arrived: the details showing it are drawn again.
@@ -748,10 +753,10 @@ extension MainWindowController {
         details.shared = nil
         details.addPage = nil
         details.addable = []
-        for (source, token) in details.photoTokens {
-            source.release(token)
+        for picture in details.photoObservations {
+            picture.cancel()
         }
-        details.photoTokens = []
+        details.photoObservations = []
         details.images = [:]
         details.shownACL = nil
         details.unblocking = []

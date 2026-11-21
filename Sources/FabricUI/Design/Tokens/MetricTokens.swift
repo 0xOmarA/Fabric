@@ -1,3 +1,4 @@
+internal import FabricComponents
 package import QuartzCore
 
 // The tokens of DESIGN.md 2.3 to 2.5, generated from the tables by the W14.16 token generator and reviewed;
@@ -486,7 +487,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .windowCorner: [20]
         case .cardRadius: [6]
         case .cardRadiusEdge: [0]
-        case .avatarRadius: [3.5, 14, 4, 16, 4.5, 18, 5, 20, 6, 24, 7, 28, 7.5, 32, 8, 36, 9, 40, 12, 72, 14, 96, 0.5]
+        case .avatarRadius: PersonPictureTokens.avatarRadius
         case .railTileRadius: [9]
         case .railSpaceTileRadius: [8]
         case .railRingRadius: [12]

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricRuntime
@@ -20,14 +21,14 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SearchPointerTests {
     /// Twenty typed suggestions: the query row, then conversations, more than the panel's 480 pt hold.
-    static func typed(_ count: Int = 20) throws -> SearchSuggestionsContent {
+    static func typed(_ count: Int = 20) throws -> SearchPanelContent {
         let conversations = try (1..<count).map { index in
-            SearchSuggestion.conversation(
+            SearchPanelRow.conversation(
                 SearchConversation(
                     room: try RoomId("!room\(index):example.org"), name: "noor \(index)", mark: .publicRoom, line: .members(3), membership: .joined,
-                    encrypted: false))
+                    encrypted: false), query: "noor")
         }
-        return .typing([.query("noor")] + conversations)
+        return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.query("noor")] + conversations)], footer: false)
     }
 
     /// The pointer over a row selects it (Slack's `search/007`), so Return acts on what it chose; moving on selects the
@@ -36,7 +37,7 @@ struct SearchPointerTests {
     @Test func thePointerSelectsTheRowUnderIt() throws {
         // Arrange
         let bench = try PanelBench()
-        bench.panel.show(try Self.typed(), selection: 0)
+        bench.panel.show(try Self.typed(), selection: .row(0))
         bench.layout()
         let rows = bench.rows
 
@@ -48,7 +49,7 @@ struct SearchPointerTests {
         bench.leave()
         let after = (bench.panel.selection, bench.panel.pointerCursor.shown)
         bench.point(at: try checked(2, of: bench.rows, "the suggestion rows"))
-        bench.panel.show(try Self.typed(19), selection: 0)
+        bench.panel.show(try Self.typed(19), selection: .row(0))
         bench.layout()
         let rebuilt = bench.panel.selection
         let third = try checked(2, of: bench.rows, "the rebuilt suggestion rows")
@@ -56,196 +57,17 @@ struct SearchPointerTests {
         let resting = third.convert(CGPoint(x: 60, y: 16), to: nil)
         bench.pointer = resting
         bench.panel.hover.recompute(.move)
-        try bench.scroll(by: 2 * SearchSuggestionsView.rowHeight)
+        try bench.scroll(by: 2 * SearchPanelMetrics.rowHeight)
         let afterScroll = bench.panel.selection
         let underPointer = bench.rows.firstIndex { $0.convert($0.bounds, to: nil).contains(resting) }
         bench.close()
 
         // Assert
-        #expect(overFourth.0 == 3 && overFourth.1 == .pointingHand, "\(overFourth)")
-        #expect(overSecond.0 == 1 && overSecond.1 == [1], "only the row under the pointer is selected: \(overSecond)")
-        #expect(after.0 == 1 && after.1 == nil, "\(after)")
-        #expect(rebuilt == 0, "rows rebuilt under a resting pointer took the selection: \(rebuilt)")
-        #expect(underPointer == 4 && afterScroll == 4, "after the scroll: \(afterScroll), under the pointer \(String(describing: underPointer))")
-    }
-
-    /// Recent Photos: each tile names its sender in a tooltip (the VoiceOver words) and shows the hand; Show More is the
-    /// shared link (the hand, the first click); the arrows stop on it between the last conversation and the photos, and
-    /// Return there grows the section and puts the keyboard on the first photo.
-    @Test func showMoreIsAKeyboardStopAndTheTilesNameTheirSender() throws {
-        // Arrange
-        let field = NSSearchField()
-        let controller = SearchFieldController(field: field)
-        let panel = controller.suggestions
-        let window = PanelBench.window()
-        window.contentView?.addSubview(panel)
-        panel.frame = CGRect(x: 40, y: 40, width: 600, height: 400)
-        panel.photosAvailable = 12
-        let photos = try (0..<6).map { index in
-            SearchPhoto(event: try EventId("$photo\(index)"), room: try RoomId("!photos:example.org"), sender: SearchSender(user: nil, name: "Ava Chen"), media: nil)
-        }
-        let recent = SearchConversation(room: try RoomId("!general:example.org"), name: "general", mark: .publicRoom, line: .members(3), membership: .joined, encrypted: false)
-        panel.show(.recents([recent], photos: photos, photosExpanded: false), selection: 0)
-        panel.layoutSubtreeIfNeeded()
-        let link = try #require(panel.showMoreLink as? ContentLinkButton)
-        let tiles = PanelBench.descendants(of: try #require(panel.photosRow)).compactMap { $0 as? PressableView }
-
-        // Act
-        let linkHand = link.pointerHand.shape(at: link.convert(CGPoint(x: link.bounds.midX, y: link.bounds.midY), to: nil))
-        let tipsAndHands = tiles.map { tile in
-            (tile.toolTip, panel.hover.element(tile.convert(CGPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: nil)))
-        }
-        controller.move(by: 1)
-        let fromRow = (panel.showMoreFocused, panel.photoFocus, link.layer?.borderWidth)
-        controller.move(by: 1)
-        let toPhotos = (panel.showMoreFocused, panel.photoFocus)
-        controller.move(by: -1)
-        let backUp = panel.showMoreFocused
-        controller.move(by: -1)
-        let toRow = (panel.showMoreFocused, panel.selection, link.layer?.borderWidth)
-        controller.move(by: 1)
-        controller.confirm()
-        let grown = controller.photosExpanded
-        window.close()
-
-        // Assert
-        #expect(linkHand == .pointingHand && link.acceptsFirstMouse(for: nil))
-        #expect(tipsAndHands.count == 6)
-        #expect(tipsAndHands.allSatisfy { $0.0 == L10n.searchPhotoFrom(sender: UserText("Ava Chen")) }, "\(tipsAndHands.map(\.0))")
-        #expect(zip(tipsAndHands, photos).allSatisfy { $0.1 == .photo($1.event) })
-        #expect(fromRow.0 && fromRow.1 == nil && fromRow.2 == 2, "\(fromRow)")
-        #expect(!toPhotos.0 && toPhotos.1 == 0, "\(toPhotos)")
-        #expect(backUp)
-        #expect(!toRow.0 && toRow.1 == 0 && toRow.2 == 0, "\(toRow)")
-        #expect(grown)
-    }
-
-    /// The server row is reached by the arrows like any result (3.6.6): ↓ from the last card selects it, its button shows
-    /// the keyboard's ring, and Return presses it, which asks the server once; under the pointer the button fills
-    /// `rowHover` and shows the hand, and the fill goes when the pointer leaves.
-    @Test func theServerRowIsReachedByTheArrowsAndLightsUnderThePointer() async throws {
-        // Arrange
-        let store = try await ListsStore.make()
-        let room = try RoomId("!server:example.org")
-        try await store.join(room, name: "Server", members: [ListsStore.alice])
-        _ = try await store.syncLimited([ListsMessage("$new", in: room, body: "budget review", at: 1_700_000_200_000)], prevBatch: "earlier")
-        let frames = HandFrameSource()
-        let scheduler = FrameScheduler(source: frames)
-        let results = SearchResultsViewController(account: ListsStore.account, scheduler: scheduler, open: { _ in })
-        let window = SideListsTests.window(for: results)
-        let source = StoringServerSearch(store: store, message: ListsMessage("$old", in: room, body: "budget plan", at: 1_700_000_100_000))
-        let search = SearchModel(
-            session: SearchSession(readers: store.readers, damage: ListsIgnoredDamage()), server: .available(FixedRoomsStarter(source: source, rooms: [room], readers: store.readers)))
-        results.server = .full(server: "example.org")
-        results.show(search)
-        search.query("budget", scope: .account)
-        await frames.run { results.displayed.count == 1 && scheduler.state == .paused }
-        results.view.layoutSubtreeIfNeeded()
-        let button = results.serverButton
-        let pointer = PointerPath(window: window)
-        let centre = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
-
-        // Act
-        let rest = button.layer?.backgroundColor
-        pointer.move(to: centre)
-        let hovered = (button.layer?.backgroundColor, button.pointerHand.shape(at: centre))
-        pointer.move(to: CGPoint(x: 5, y: 5))
-        let left = button.layer?.backgroundColor
-        let card = results.items.firstIndex { if case .message = $0 { true } else { false } }
-        results.table.selectRowIndexes(IndexSet(integer: card ?? 0), byExtendingSelection: false)
-        try PanelBench.pressDown(in: results.table)
-        let selected = results.table.selectedRow
-        let isServerRow = results.items.indices.contains(selected) && { if case .serverRow = results.items[selected] { true } else { false } }()
-        let ring = (button.layer?.borderWidth, button.keyboardChosen)
-        guard isServerRow else {
-            Issue.record("↓ from row \(String(describing: card)) selected row \(selected): \(results.items.map { String("\($0)".prefix(14)) })")
-            window.close()
-            await store.release()
-            return
-        }
-        results.insertNewline(nil)
-        await frames.run { results.displayed.count == 2 && scheduler.state == .paused }
-        let requests = source.requests
-        window.close()
-        await store.release()
-
-        // Assert
-        let appearance = DesignAppearance(button.effectiveAppearance)
-        let rowHover = ContentButtonLook.fill(of: .outlined, in: .hovered, appearance: appearance)?.cgColor
-        #expect(rest == NSColor.clear.cgColor || rest.map { NSColor(cgColor: $0)?.alphaComponent == 0 } == true, "\(String(describing: rest))")
-        #expect(hovered.0 == rowHover && hovered.1 == .pointingHand, "\(hovered)")
-        #expect(left == rest, "kept a look after the pointer left: \(String(describing: left))")
-        #expect(isServerRow, "↓ from the last card selected row \(selected): \(results.items.map { "\($0)".prefix(12) })")
-        #expect(ring.0 == 2 && ring.1, "\(ring)")
-        #expect(requests == 1)
-    }
-
-    /// "Search isn't available right now.": the arrows reach its row, its Try Again shows the keyboard's ring, and
-    /// Return runs the query again (the index answering this time, its result listed).
-    @Test func tryAgainIsReachedFromTheKeyboard() async throws {
-        // Arrange
-        let failing = FlakySearchSwitch()
-        let rig = try await SearchResultsBehaviourTests.results { FlakySearch(inner: $0, failing: failing) }
-        let results = rig.results
-        failing.fails = true
-        results.search("alpha", scope: .everywhere)
-        await rig.frames.run { results.items.contains { if case .unavailable = $0 { true } else { false } } && rig.scheduler.state == .paused }
-
-        // Act
-        try PanelBench.pressDown(in: results.table)
-        let selected = results.table.selectedRow
-        let row = selected >= 0 ? results.table.rowView(atRow: selected, makeIfNecessary: true) as? SearchUnavailableRowView : nil
-        let ring = row?.retry.layer?.borderWidth
-        guard row != nil else {
-            Issue.record("↓ selected row \(selected): \(results.items.map { String("\($0)".prefix(14)) })")
-            rig.window.close()
-            await rig.store.release()
-            return
-        }
-        failing.fails = false
-        results.insertNewline(nil)
-        await rig.frames.run { results.displayed.count == 1 && rig.scheduler.state == .paused }
-        let listed = results.displayed.map(\.hit.event)
-        rig.window.close()
-        await rig.store.release()
-
-        // Assert
-        #expect(row != nil, "↓ did not reach the unavailable row: \(selected)")
-        #expect(ring == 2)
-        #expect(listed == [try EventId("$alpha")])
-    }
-}
-
-/// Whether `FlakySearch` fails.
-final class FlakySearchSwitch: Sendable {
-    /// Whether the next first page fails.
-    private let failing = Mutex(false)
-
-    /// Whether the next first page fails.
-    var fails: Bool {
-        get { failing.withLock { $0 } }
-        set { failing.withLock { $0 = newValue } }
-    }
-}
-
-/// A search whose first page fails while its switch says so.
-struct FlakySearch: SearchQuerying {
-    /// The store's search.
-    let inner: SearchSession
-    /// The switch.
-    let failing: FlakySearchSwitch
-
-    /// The first page, or the failure.
-    func firstPage(_ query: SearchQuery) async throws(SearchFailure) -> SearchOutcome {
-        guard !failing.fails else {
-            throw .indexDamaged
-        }
-        return try await inner.firstPage(query)
-    }
-
-    /// The next page.
-    func nextPage(_ query: SearchQuery, after cursor: SearchCursor) async throws(SearchFailure) -> SearchOutcome {
-        try await inner.nextPage(query, after: cursor)
+        #expect(overFourth.0 == .row(3) && overFourth.1 == .pointingHand, "\(overFourth)")
+        #expect(overSecond.0 == .row(1) && overSecond.1 == [1], "only the row under the pointer is selected: \(overSecond)")
+        #expect(after.0 == .row(1) && after.1 == nil, "\(after)")
+        #expect(rebuilt == .row(0), "rows rebuilt under a resting pointer took the selection: \(rebuilt)")
+        #expect(underPointer == 4 && afterScroll == .row(4), "after the scroll: \(afterScroll), under the pointer \(String(describing: underPointer))")
     }
 }
 
@@ -255,7 +77,7 @@ struct FlakySearch: SearchQuerying {
 final class PanelBench {
     let shell: ShellRootController
     let window: NSWindow
-    let panel = SearchSuggestionsView()
+    let panel = SearchPanelView()
     /// Where the pointer is, in window coordinates; nil outside the window.
     var pointer: CGPoint?
 
@@ -263,16 +85,9 @@ final class PanelBench {
         (shell, window) = FieldCoverTests.shell()
         let host = try #require(window.contentView)
         host.addSubview(panel, positioned: .above, relativeTo: nil)
-        panel.frame = CGRect(x: 300, y: host.isFlipped ? 60 : host.bounds.height - 60 - SearchSuggestionsView.maximumHeight, width: 600, height: SearchSuggestionsView.maximumHeight)
+        panel.frame = CGRect(x: 300, y: host.isFlipped ? 60 : host.bounds.height - 60 - SearchSuggestionsSurface.browsingHeight, width: 600, height: SearchSuggestionsSurface.browsingHeight)
         panel.hover.pointerSource = { [weak self] in self?.pointer }
         panel.pointerCursor.show = { _ in }
-    }
-
-    /// A borderless window that is never shown.
-    static func window() -> NSWindow {
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        return window
     }
 
     func layout() {
@@ -280,8 +95,8 @@ final class PanelBench {
     }
 
     /// The selectable rows, top to bottom.
-    var rows: [SearchSuggestionRowView] {
-        Self.descendants(of: panel).compactMap { $0 as? SearchSuggestionRowView }.sorted { $0.frame.minY < $1.frame.minY }
+    var rows: [SearchPanelRowView] {
+        panel.rowViews
     }
 
     /// The rows drawn selected, by their place.

@@ -292,30 +292,6 @@ struct SettingsCompositionTests {
         #expect(kept == 20_971_520)
     }
 
-    /// The download limit reaches search as soon as it changes (fourth audit S-C5): search's results and the field's
-    /// recent photos fetch under "Never" once it is chosen, without the account being shown again.
-    @Test func aDownloadLimitChangeReachesSearch() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        open.window.openSettings(.messagesAndMedia)
-        let local = try #require(open.window.settings?.panes.local)
-        let search = try #require(open.window.search)
-        let resultsBefore = search.results.downloadLimit
-        let fieldBefore = open.window.searchField.downloadLimit
-
-        // Act
-        local.change { $0.downloadLimit = 0 }
-        let resultsAfter = search.results.downloadLimit
-        let fieldAfter = open.window.searchField.downloadLimit
-        await open.close()
-
-        // Assert
-        #expect(resultsBefore > 0)
-        #expect(fieldBefore > 0)
-        #expect(resultsAfter == 0)
-        #expect(fieldAfter == 0)
-    }
-
     /// Settings › Messages & Media › Link previews starts at its default (shown); a change is what the window's timelines
     /// read from then on, and it is kept in the window's preferences. There is no row for encrypted conversations, which
     /// never preview (fourth audit S-C4).

@@ -62,6 +62,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument('--repo', default=DEFAULT_REPO, help='the package root (default: this script\'s repository)')
     parser.add_argument('--graph', help='a `swift package dump-package` JSON to use instead of evaluating Package.swift')
     parser.add_argument('--cache', help='folder of cached dumps (default: <repo>/.build/test-targets)')
+    parser.add_argument('--dump', action='store_true', help='print the evaluated SwiftPM graph as JSON')
     args = parser.parse_args(argv)
     repo = os.path.abspath(args.repo)
     try:
@@ -69,6 +70,9 @@ def main(argv: list[str]) -> int:
     except (ManifestError, OSError, ValueError) as error:
         sys.stderr.write('test-targets.py: %s\n' % error)
         return 2
+    if args.dump:
+        sys.stdout.write(json.dumps(dump) + '\n')
+        return 0
     names = sorted(target['name'] for target in dump.get('targets', []) if target.get('type') == 'test')
     sys.stdout.write(''.join(name + '\n' for name in names))
     return 0
