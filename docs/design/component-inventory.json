@@ -2726,5 +2726,13 @@
     ],
     "call": "\\bDirectMessagesPalette\\s*\\.\\s*(?:color|drawSurface)\\s*\\(",
     "bypass": "(?:class|enum|struct)\\s*\\w*DirectMessagesPalette\\w*\\s*[:{]"
+  },
+  {
+    "name": "CallKeypad",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallKeypadView.swift"
+    ],
+    "call": "\\bCallKeypadView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*KeypadView\\s*:"
   }
 ]
