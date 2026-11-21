@@ -21,7 +21,8 @@ struct SidebarSwipeCompositionTests {
         let open = try await Self.launch()
         let list = open.session.list
         let room = try #require(open.rooms.first)
-        let window = SwipeWindow(list: list)
+        let window = try #require(open.window.window)
+        window.contentView?.layoutSubtreeIfNeeded()
         open.scene.prompts.confirmation = .cancelled
         let index = try #require(list.row(of: room))
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
@@ -48,7 +49,6 @@ struct SidebarSwipeCompositionTests {
         await open.scene.settled { menu.performActionForItem(at: leaveIndex) }
         let prompts = open.scene.prompts.confirmations
         let writes = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/\(room.rawValue)/leave")
-        window.close()
         await open.close()
 
         // Assert
@@ -68,7 +68,8 @@ struct SidebarSwipeCompositionTests {
         let open = try await Self.launch()
         let list = open.session.list
         let room = try #require(open.rooms.first)
-        let window = SwipeWindow(list: list)
+        let window = try #require(open.window.window)
+        window.contentView?.layoutSubtreeIfNeeded()
         let index = try #require(list.row(of: room))
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
         let before = try await open.session.surface.notifications.state(of: room)
@@ -84,7 +85,6 @@ struct SidebarSwipeCompositionTests {
         let newRow = try #require(list.table.rowView(atRow: newIndex, makeIfNecessary: true) as? RoomListRowView)
         let nextButtons = try Self.reveal(newRow, in: window)
         let writes = open.scene.transport.count(.put, RoomNotificationsCompositionTests.overridePath)
-        window.close()
         await open.close()
 
         // Assert
@@ -124,16 +124,5 @@ struct SidebarSwipeCompositionTests {
     private static func click(_ button: NSButton, in window: NSWindow) -> Bool {
         let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         return SuiteDriverCommands.clickRowButton(at: point, in: window)
-    }
-
-    /// An AppKit window that stays unpresented while its input is driven in-process.
-    private final class SwipeWindow: NSWindow {
-        /// Mounts the production list and its table in an unpresented window.
-        init(list: RoomListViewController) {
-            super.init(contentRect: CGRect(x: 120, y: 80, width: 280, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-            isReleasedWhenClosed = false
-            contentViewController = list
-            list.view.layoutSubtreeIfNeeded()
-        }
     }
 }
