@@ -290,8 +290,8 @@ final class SectionCaretView: NSView {
 /// from the pane's leading edge, as Slack's workspace name: in the whole account the account's server (Slack's
 /// workspace) and in a space the space's name, each with Slack's thin chevron 9 pt after it, the name and chevron one
 /// button that opens the account menu or the space menu; a space's topic under it; in the DMs view the view's name with
-/// no chevron and the Unread switch with its label on its line, trailing (the name truncates before the label goes, as
-/// Slack's header name truncates); and Filter and New Message trailing, 26 x 24 pt plain symbols in `listText`, 4 pt
+/// no chevron and the Unread switch with its label on its line, trailing. It uses the rail's short title when the full
+/// name won't fit. Filter and New Message are trailing, 26 x 24 pt plain symbols in `listText`, 4 pt
 /// apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
 /// label name the filter, so the state is a shape as well as a fill.
@@ -303,6 +303,8 @@ package final class ListHeaderView: NSView {
     private let chevron = ClickThroughImageView()
     /// The scope's name.
     private let name = RowLabel()
+    /// The full title and its optional compact visual form use the same typography.
+    private var styledTitles = (full: NSAttributedString(), compact: Optional<NSAttributedString>.none)
     /// A space's topic.
     private let topic = RowLabel()
     /// The Filter button.
@@ -391,6 +393,11 @@ package final class ListHeaderView: NSView {
         name.stringValue
     }
 
+    /// The scope name as spoken, even when the drawn title is abbreviated.
+    package var spokenTitle: String? {
+        name.cell?.accessibilityValue() as? String
+    }
+
     /// The topic as drawn, if any (tests read it back).
     package var topicText: String? {
         topic.isHidden ? nil : topic.stringValue
@@ -404,10 +411,10 @@ package final class ListHeaderView: NSView {
     /// Shows `content`.
     package func show(_ content: ListHeaderContent) {
         self.content = content
-        name.stringValue = content.title
         scopeButton.isHidden = content.kind == .directMessages
         chevron.isHidden = scopeButton.isHidden
         name.setVoiceOverElement(scopeButton.isHidden)
+        name.setVoiceOverValue(scopeButton.isHidden ? content.title : nil)
         scopeButton.setAccessibilityLabel(content.kind == .space ? L10n.a11ySpaceMenu(space: content.title) : content.title)
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
@@ -428,6 +435,9 @@ package final class ListHeaderView: NSView {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
         let titleInk = FabricColor.resolved(.listTextUnread, in: appearance).color
         let titleStyle = FabricFont.attributes(.listScopeName).merging([.foregroundColor: titleInk]) { _, ink in ink }
+        styledTitles = (
+            NSAttributedString(string: content.title, attributes: titleStyle),
+            content.kind == .directMessages ? NSAttributedString(string: L10n.railDirectMessages(), attributes: titleStyle) : nil)
         let style = SidebarHeaderLayout.Style(
             title: titleStyle, topic: (FabricFont.font(.listScopeTopic), FabricColor.resolved(.listMeta, in: appearance).color),
             unread: (FabricFont.font(.listSwitchLabel), FabricColor.resolved(.listText, in: appearance).color),
@@ -465,17 +475,22 @@ package final class ListHeaderView: NSView {
         let metrics = SidebarHeaderLayout.Metrics(
             leading: FabricMetric[.listHeaderLeading], trailing: FabricMetric[.listHeaderTrailing], baseline: FabricMetric[.listTitleBaseline],
             button: CGSize(width: button[0], height: button[1]))
-        name.sizeToFit()
+        let ascent = FabricFont.font(.listScopeName).ascender
+        let fullTitle = SidebarHeaderLayout.measureName(styledTitles.full, in: name, ascent: ascent)
+        let compactTitle = styledTitles.compact.map { SidebarHeaderLayout.measureName($0, in: name, ascent: ascent) }
         topic.sizeToFit()
         switchLabel.sizeToFit()
         let shown = [newMessage, filter].filter { !$0.isHidden }
         let frames = SidebarHeaderLayout.frames(
             width: bounds.width, metrics: metrics,
-            name: .init(size: name.frame.size, ascent: FabricFont.font(.listScopeName).ascender),
+            name: fullTitle, compactName: compactTitle,
             topic: .init(size: topic.frame.size, ascent: FabricFont.font(.listScopeTopic).ascender), buttons: shown.count,
             chevron: chevron.isHidden ? nil : chevron.image?.size,
             unread: unreadSwitch.isHidden ? nil : (switchLabel.frame.size, ListSwitch.size))
         for (view, frame) in zip(shown, frames.buttons) { view.frame = frame }
+        if compactTitle != nil && !frames.usesCompactName {
+            name.attributedStringValue = styledTitles.full
+        }
         name.frame = frames.name
         topic.frame = frames.topic
         titleTruncated = frames.truncated

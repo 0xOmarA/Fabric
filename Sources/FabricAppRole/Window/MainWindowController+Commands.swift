@@ -479,7 +479,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             switch lookup {
             case .existing(let room):
-                session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
+                session.show(room, anchor: session.openingAnchor(for: room), thread: .main, focusConversation: true)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
@@ -754,7 +754,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         closeForm()
-        session.show(room, anchor: .liveEnd, thread: .main)
+        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }
 

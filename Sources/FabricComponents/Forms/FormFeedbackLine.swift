@@ -1,5 +1,4 @@
 package import AppKit
-package import AppKit
 package import SwiftUI
 
 /// The compact mark and text in a form's refusal or pending state.
@@ -146,11 +145,14 @@ package struct FormFeedbackRetry: View {
     private let symbol: NSImage
     /// Retries the form's read or update.
     private let retry: () -> Void
+    /// The existing native control size for this placement.
+    private let size: ControlSize
 
     /// Uses the caller's translated action and the form's symbol role.
-    package init(_ title: String, symbol: NSImage, retry: @escaping () -> Void) {
+    package init(_ title: String, symbol: NSImage, size: ControlSize = .regular, retry: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
+        self.size = size
         self.retry = retry
     }
 
@@ -162,6 +164,6 @@ package struct FormFeedbackRetry: View {
                 Text(title)
             }
         }
-        .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(title)
+        .buttonStyle(.bordered).controlSize(size).fixedSize().accessibilityLabel(title)
     }
 }

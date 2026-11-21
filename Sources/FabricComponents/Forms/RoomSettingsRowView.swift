@@ -27,12 +27,18 @@ package struct RoomSettingsRowMetrics {
 package enum RoomSettingsRowContent {
     /// A title, current value, explanation and optional Edit or Copy action.
     case value(title: NSView, value: NSView, help: NSView?, action: NSButton?, summary: String)
+    /// A compact aligned value and its complete spoken description.
+    case pair(title: NSView, value: NSView, summary: String, help: String?)
+    /// A standalone heading and its optional action.
+    case heading(title: NSView, action: NSButton?)
     /// A label and checkbox whose explanation names the change.
     case toggle(title: NSView, sentence: NSView, checkbox: NSButton, markInset: CGFloat, sentenceIndent: CGFloat, capCentre: CGFloat)
     /// One action with an optional leading symbol.
     case action(button: NSButton, glyph: NSView?)
     /// A wrapped informational sentence.
     case note(NSView)
+    /// A notice or progress line with enough height for its controls.
+    case status(NSView)
 }
 
 /// A room's Settings row and the appearance it shares with its action.
@@ -68,12 +74,28 @@ package final class RoomSettingsRowView: NSView {
             setAccessibilityElement(true)
             setAccessibilityRole(.group)
             setAccessibilityLabel(summary)
+        case .pair(let title, let value, let summary, let help):
+            AppKitSettingsValueLayout.install(in: self, title: title, trailing: value, inset: metrics.inset)
+            Self.hideDuplicatedText(title)
+            Self.hideDuplicatedText(value)
+            setAccessibilityElement(true)
+            setAccessibilityRole(.group)
+            setAccessibilityLabel(summary)
+            toolTip = help
+        case .heading(let title, let action):
+            AppKitSettingsValueLayout.install(in: self, title: title, trailing: action, inset: metrics.inset)
         case .toggle(let title, let sentence, let checkbox, let markInset, let sentenceIndent, let capCentre):
             installToggle(title: title, sentence: sentence, checkbox: checkbox, markInset: markInset, sentenceIndent: sentenceIndent, capCentre: capCentre)
         case .action(let button, let glyph):
             installAction(button, glyph: glyph)
         case .note(let words):
             installNote(words)
+        case .status(let words):
+            installNote(words)
+            NSLayoutConstraint.activate([
+                words.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: metrics.padding / 2),
+                words.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -metrics.padding / 2),
+            ])
         }
     }
 

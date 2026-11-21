@@ -1,6 +1,6 @@
 import AppKit
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricUI
 import FabricTestScratchTesting
@@ -31,6 +31,25 @@ struct ClosedWindowsLetGoCompositionTests {
         // Assert
         #expect(shown == (1, 1))
         #expect(after == (0, 0))
+    }
+
+    /// A source window opens beside its conversation, and the next one reuses the clamped position.
+    @Test func sourcePlacementUsesTheInvokingDisplayAndRestoresItsPosition() {
+        // Arrange
+        let display = CGRect(x: 1_440, y: 28, width: 1_440, height: 872)
+        let conversation = CGRect(x: 1_490, y: 130, width: 1_164, height: 708)
+        let size = CGSize(width: 560, height: 480)
+
+        // Act
+        let opened = SourceWindowPlacement.frame(size: size, near: conversation, display: display, previous: nil)
+        let retained = SourceWindowPlacement.frame(size: size, near: .zero, display: display, previous: opened.origin)
+        let clamped = SourceWindowPlacement.frame(
+            size: size, near: conversation, display: display, previous: CGPoint(x: display.maxX + 12, y: 0))
+
+        // Assert
+        #expect(display.contains(opened) && opened.maxX == conversation.maxX - 24)
+        #expect(retained == opened)
+        #expect(clamped.maxX == display.maxX && clamped.minY == display.minY)
     }
 
     /// First run that ended (Done) is let go with its pages: the window no longer keeps it and it keeps no pages, so the

@@ -1168,6 +1168,16 @@ final class ScriptedPrompts: WindowPrompting {
         return .gone
     }
 
+    /// Records the room's new role member picker on its parent.
+    func chooseRoleMember(
+        _ question: FabricAppRole.Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?,
+        answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt {
+        askedOn.append(window)
+        answer(nil)
+        return .gone
+    }
+
     /// Records the offer and answers it, or holds it open.
     func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         reactionChoices.append(choices)

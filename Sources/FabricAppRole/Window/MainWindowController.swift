@@ -7,6 +7,7 @@ internal import FabricMedia
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
@@ -204,6 +205,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
+    /// Where View Source last opened, applied only on that display.
+    var lastSourcePosition: (display: CGRect, origin: CGPoint)?
     /// The quit question's model while it asks.
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).
@@ -568,7 +571,7 @@ package final class MainWindowController: NSWindowController {
             }
         }
         refreshShell()
-        sidebar.showStatus(AppCopy.loadingRooms)
+        showLoadingSidebar()
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
@@ -1019,6 +1022,20 @@ package final class MainWindowController: NSWindowController {
             accounts.append(session)
         }
         accounts.forEach { $0.composing.releaseAll() }
+    }
+
+    /// Shows the existing loading copy below the same compact placeholders that the account sidebar uses.
+    private func showLoadingSidebar() {
+        let loading = SidebarLoadingRows(listSize: .medium, label: AppCopy.loadingRooms, title: L10n.railHome(), earlyStatus: AppCopy.loadingRooms)
+        let controller = NSViewController()
+        controller.view = loading
+        sidebar.show(controller)
+        let clock = parts.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        tasks.spawn { [weak self, weak controller, weak loading] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let controller, self?.sidebar.shown === controller else { return }
+            loading?.showsRows = true
+        }
     }
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
@@ -1518,7 +1535,9 @@ extension MainWindowController: DestinationNavigating {
                 refuseSignedOut(account)
                 return
             }
-            session.show(room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor, thread: thread)
+            session.show(
+                room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor,
+                thread: thread, focusConversation: true)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1549,7 +1568,9 @@ extension MainWindowController: DestinationNavigating {
                 self?.refuseSignedOut(account)
                 return
             }
-            opened.show(room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor, thread: thread)
+            opened.show(
+                room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor,
+                thread: thread, focusConversation: true)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }

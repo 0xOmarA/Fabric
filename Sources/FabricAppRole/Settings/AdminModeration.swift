@@ -67,6 +67,24 @@ nonisolated package struct AdminModeration: Sendable {
             case .readMissing: await permissions.policy(trace: TraceID.random())
             case .storedFacts: await permissions.storedPolicy()
             }
+        return Self.availability(under: policy)
+    }
+
+    /// Checks the server's current grant when the administration sheet opens or retries.
+    package func refreshAvailability(for target: UserId) async -> AdminReading<ModerationAvailability> {
+        guard target.server == user.server else {
+            return .read(.notOffered(.remoteUser))
+        }
+        do throws(NetworkFailure) {
+            let policy = try await permissions.refreshModerationPolicy(trace: TraceID.random())
+            return .read(Self.availability(under: policy))
+        } catch {
+            return .failed(AdminFailure(error))
+        }
+    }
+
+    /// Reads the independent grants from the same policy for menus and the open sheet.
+    private static func availability(under policy: AccountManagementPolicy) -> ModerationAvailability {
         var granted: Set<ModerationKind> = []
         var undetermined = false
         for kind in [ModerationKind.lock, .suspend] {
@@ -96,6 +114,12 @@ nonisolated package struct AdminModeration: Sendable {
         guard case .offered(let granted) = await availability(for: target) else {
             return .failed(.notOffered)
         }
+        return await state(of: target, granted: granted)
+    }
+
+    /// Reads only the state the just-refreshed grant allows.
+    package func state(of target: UserId, granted: Set<ModerationKind>) async -> AdminReading<ModerationState> {
+        guard target.server == user.server else { return .failed(.notOffered) }
         let trace = TraceID.random()
         do throws(NetworkFailure) {
             let lock: ModerationStatus = granted.contains(.lock) ? .known(try await reads.lock(of: target, trace: trace)) : .notOffered
@@ -217,8 +241,10 @@ nonisolated package enum AdminReading<Value: Sendable & Equatable>: Sendable, Eq
 nonisolated package enum AdminFailure: Sendable, Equatable {
     /// The server refused it: the account is not a server administrator (`M_FORBIDDEN`).
     case notAnAdministrator
-    /// The server does not serve this endpoint (`M_UNRECOGNIZED`, 404).
+    /// The server does not serve this endpoint (`M_UNRECOGNIZED`).
     case notSupportedByServer
+    /// The server could no longer find an active account for this user.
+    case inactiveSubject
     /// Not offered for this user (another server's user, or the capability does not grant it); nothing was sent.
     case notOffered
     /// Any other failure, as the forms say it.
@@ -228,7 +254,8 @@ nonisolated package enum AdminFailure: Sendable, Equatable {
     init(_ failure: NetworkFailure) {
         switch failure {
         case .rejected(.forbidden, _): self = .notAnAdministrator
-        case .rejected(.unrecognized, _), .rejected(.notFound, _): self = .notSupportedByServer
+        case .rejected(.unrecognized, _): self = .notSupportedByServer
+        case .rejected(.notFound, _): self = .inactiveSubject
         default: self = .connection(ConnectionNotice(failure))
         }
     }

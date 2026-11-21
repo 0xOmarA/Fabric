@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -20,6 +21,7 @@ extension TimelineRowView {
     func layoutPollOptions(_ controls: [PollOptionControl]) {
         while pollButtons.count < controls.count {
             let button = PollOptionButton(frame: .zero)
+            button.windowResolver = FormKit.window(of:)
             button.target = self
             button.action = #selector(choosePollOption(_:))
             button.onKey = { [weak self] control, key in self?.pollControl(control, pressed: key) ?? false }
@@ -33,7 +35,7 @@ extension TimelineRowView {
         }
         for (index, button) in pollButtons.enumerated() {
             guard index < controls.count, controls[index].state != .display else {
-                button.leave(returningFocusTo: self)
+                button.leave(returnFocus: returnFocusToMessage)
                 button.answer = nil
                 continue
             }
@@ -75,6 +77,7 @@ extension TimelineRowView {
             .sorted { $0.minY < $1.minY }
         while pollFaceTargets.count < groups.count {
             let target = PollFacesTarget(frame: .zero)
+            target.hideFromVoiceOver(because: .rowAction)
             target.target = self
             target.action = #selector(pollFacesPressed(_:))
             addSubview(target)
@@ -113,10 +116,11 @@ extension TimelineRowView {
     /// Shows End Poll… at `frame`, or hides it.
     func layoutPollEnd(_ frame: NSRect?) {
         guard let frame else {
-            pollEndButton.leave(returningFocusTo: self)
+            pollEndButton.leave(returnFocus: returnFocusToMessage)
             return
         }
         if pollEndButton.target == nil {
+            pollEndButton.windowResolver = FormKit.window(of:)
             pollEndButton.target = self
             pollEndButton.action = #selector(endPollPressed(_:))
             pollEndButton.onKey = { [weak self] control, key in self?.pollControl(control, pressed: key) ?? false }
@@ -207,206 +211,5 @@ extension TimelineRowView {
                 return true
             }
         }
-    }
-}
-
-/// A key on one of a poll's controls that moves the focus.
-package enum PollControlKey: Equatable {
-    /// Tab.
-    case next
-    /// Shift-Tab.
-    case previous
-    /// Escape.
-    case escape
-}
-
-/// A control inside a poll's message: borderless, refusing the click that only brings Fabric forward, taking the keyboard
-/// focus only when the row moves it there by the keyboard, drawing the system's focus ring round its own shape, pressed by
-/// Space or Return, and handing Tab, Shift-Tab and Escape to the row.
-package class PollKeyButton: NSButton {
-    /// Takes Tab, Shift-Tab and Escape for the row; answers whether it took the key.
-    var onKey: (PollKeyButton, PollControlKey) -> Bool = { _, _ in false }
-    /// Whether the keyboard brought the focus here: only then does the control take it, so a click never moves it.
-    private var focusFromKeyboard = false
-
-    /// A borderless button.
-    override package init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        isBordered = false
-        focusRingType = .exterior
-        isHidden = true
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Takes the keyboard focus, as the row's Tab and Shift-Tab do; false when it cannot.
-    func takeKeyboardFocus() -> Bool {
-        guard let window = FormKit.window(of: self) else {
-            return false
-        }
-        focusFromKeyboard = true
-        let taken = window.makeFirstResponder(self)
-        if !taken {
-            focusFromKeyboard = false
-        }
-        return taken
-    }
-
-    /// Hides the control, giving the focus back to `row`'s message if it held it.
-    func leave(returningFocusTo row: TimelineRowView) {
-        if FormKit.window(of: self)?.firstResponder === self {
-            row.returnFocusToMessage()
-        }
-        isHidden = true
-    }
-
-    /// The control acts for others or asks first: the click that only brings Fabric forward from another app never presses
-    /// it (`FirstClick.swift`).
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// Only while the keyboard brings the focus, and only while it can be pressed.
-    override package var acceptsFirstResponder: Bool {
-        focusFromKeyboard && isEnabled && !isHidden
-    }
-
-    /// Never a stop of the window's key-view loop: Tab reaches it only from its message.
-    override package var canBecomeKeyView: Bool {
-        false
-    }
-
-    /// The focus comes only from the keyboard: a window asked to make the control first responder otherwise (a click's
-    /// focus, a test, an assistive tool's focus request goes through `takeKeyboardFocus`) is refused.
-    override package func becomeFirstResponder() -> Bool {
-        focusFromKeyboard && isEnabled && !isHidden && super.becomeFirstResponder()
-    }
-
-    /// Losing the focus ends the keyboard's claim on it.
-    override package func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            focusFromKeyboard = false
-        }
-        return resigned
-    }
-
-    /// Space and Return press the control; Tab, Shift-Tab and Escape go to the row.
-    override package func keyDown(with event: NSEvent) {
-        guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty, let key = event.charactersIgnoringModifiers else {
-            super.keyDown(with: event)
-            return
-        }
-        let moving: PollControlKey? =
-            switch key {
-            case "\t": event.modifierFlags.contains(.shift) ? .previous : .next
-            case "\u{19}": .previous
-            case "\u{1b}": .escape
-            default: nil
-            }
-        if let moving {
-            if !onKey(self, moving) {
-                super.keyDown(with: event)
-            }
-            return
-        }
-        if key == " " || key == "\r" || key == "\u{3}" {
-            performClick(nil)
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    /// The ring follows the control's rounded shape.
-    override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
-    }
-
-    /// The ring's extent: the control.
-    override package var focusRingMaskBounds: NSRect {
-        bounds
-    }
-}
-
-/// The click target over one answer's voters' faces: transparent, above the answer's button so a click on the faces
-/// opens Poll Details and never votes; the click that only brings Fabric forward does nothing. VoiceOver reaches Poll
-/// Details through the message's actions, so the target is not an element of its own.
-package final class PollFacesTarget: NSButton {
-    /// A titleless, transparent button.
-    override package init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        isBordered = false
-        isTransparent = true
-        title = ""
-        hideFromVoiceOver(because: .rowAction)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The first click from another app only brings Fabric forward (`FirstClick.swift`).
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// Never a stop of the keyboard: the message menu's Poll Details is the keyboard's way.
-    override package var acceptsFirstResponder: Bool {
-        false
-    }
-}
-
-/// One poll answer's button: transparent over the row the card draws, which shows the answer.
-package final class PollOptionButton: PollKeyButton {
-    /// The answer it votes for.
-    package var answer: String?
-
-    /// A titleless, transparent button.
-    override package init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        isTransparent = true
-        title = ""
-        setButtonType(.momentaryChange)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `control`: its frame, whether it takes a press, and what assistive tools are told it is.
-    func show(_ control: PollOptionControl) {
-        answer = control.answer
-        frame = control.frame
-        isEnabled = control.state == .pressable
-        toolTip = control.label
-        setVoiceOverRole(control.kind == .radio ? .radioButton : .checkBox)
-        setVoiceOverLabel(control.label)
-        setVoiceOverValue(control.chosen ? 1 : 0)
-        setVoiceOverHelp(control.result)
-        isHidden = false
-        noteFocusRingMaskChanged()
-    }
-}
-
-/// A poll's End Poll… in its footer: the link colour, asking "End this poll?" before anything is sent.
-package final class PollEndButton: PollKeyButton {
-    /// End Poll… in the link colour at the failure line's size.
-    override package init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        attributedTitle = NSAttributedString(
-            string: L10n.actionEndPoll(), attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
-        setVoiceOverLabel(L10n.actionEndPoll())
-        toolTip = L10n.timelineEndPollHelp()
-        setVoiceOverHelp(L10n.timelineEndPollHelp())
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 }

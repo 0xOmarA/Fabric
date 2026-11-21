@@ -12,6 +12,10 @@ internal import FabricProtocol
 class FilesThumbnailItem: FileCardItem {
     /// The entry shown.
     private(set) var entry: GalleryEntry?
+    /// A fetch for an original variant is still preparing that same file.
+    private(set) var preparingOriginal = false
+    /// Refreshes the controls for the current file when preparation changes.
+    var originalChanged: () -> Void = {}
     /// What opening the entry does.
     private var onOpen: () -> Void = {}
     /// The thumbnail's subscription task.
@@ -103,6 +107,7 @@ class FilesThumbnailItem: FileCardItem {
     func show(_ entry: GalleryEntry, pixels: Int, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
         tasks.cancelAll()
+        preparingOriginal = false
         self.entry = entry
         self.onOpen = onOpen
         drawsThumbnail = false
@@ -115,6 +120,9 @@ class FilesThumbnailItem: FileCardItem {
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
             for await state in subscription.states {
+                if request.key.variant == .original {
+                    self?.followOriginal(state, for: entry.id)
+                }
                 if case .ready(.still(let decoded)) = state {
                     self?.thumbnailArrived(decoded.image, for: entry.id)
                 }
@@ -146,10 +154,24 @@ class FilesThumbnailItem: FileCardItem {
         tasks.cancelAll()
     }
 
+    /// Reads preparation only while the subscription still belongs to this item.
+    private func followOriginal(_ state: MediaFetchState, for event: EventId) {
+        guard entry?.id == event, !Task.isCancelled else { return }
+        let pending = switch state {
+        case .queued, .downloading, .verifying, .decoding: true
+        case .idle, .ready, .failed: false
+        }
+        guard preparingOriginal != pending else { return }
+        preparingOriginal = pending
+        originalChanged()
+    }
+
     /// Gives the thumbnail subscription back when the item is reused, and drops a hover the item had.
     override func prepareForReuse() {
         super.prepareForReuse()
         tasks.cancelAll()
+        preparingOriginal = false
+        originalChanged = {}
         entry = nil
         hovered = false
         bar.isHidden = true

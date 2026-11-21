@@ -172,18 +172,20 @@ package final class ComposerBarButton: ContentButtonView {
         let metrics = ContentButtonMetrics(
             height: Self.height, radius: Self.height / 2, padding: ComposerTextActionMetrics.capsulePadding,
             outlineWidth: forward ? 0 : ComposerFieldMetrics.edge)
-        super.init(
-            .title(title, font), metrics: metrics, edgeLayer: edge,
-            placeEdge: { bounds, metrics, colour in
-                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
-            }
-        ) { appearance, _, _ in
+        let palette = ContentButtonPalette { appearance, _, _ in
             let design = DesignAppearance(appearance)
             return ContentButtonColours(
                 fill: FabricColor.resolved(forward ? .primaryGreen : .glassFill, in: design).color,
                 ink: FabricColor.resolved(forward ? .onPrimary : .glassLabel, in: design).color,
                 edge: forward ? nil : FabricColor.resolved(.hairline, in: design).color)
         }
+        super.init(
+            .title(title, font), metrics: metrics, edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            },
+            palette: palette
+        )
         setButtonType(.momentaryPushIn)
         setVoiceOverLabel(title)
         keyboardNavigation = { [weak self] in
