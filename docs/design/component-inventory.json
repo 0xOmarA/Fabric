@@ -361,5 +361,13 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "ReachableHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/ReachableHover.swift"
+    ],
+    "call": "\\bReachableHover\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ReachableHover\\s*[:{]"
   }
 ]

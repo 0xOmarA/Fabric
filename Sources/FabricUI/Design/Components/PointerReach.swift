@@ -1,4 +1,6 @@
 package import AppKit
+package import FabricComponents
+internal import FabricPresentation
 
 /// Where the window's own hit test lands at a point: what a click there would reach.
 package enum WindowHit {
@@ -82,8 +84,30 @@ package final class PointerHover: NSResponder {
     private weak var view: (any PointerHoverable)?
     /// The tracking area installed.
     private var area: NSTrackingArea?
+    /// The reusable hover face and measured transition.
+    private let feedback = ReachableHover()
     /// Whether the view is hovered.
-    package private(set) var isHovered = false
+    package var isHovered: Bool { feedback.isHovered }
+
+    /// All individual tracking areas, excluding container-owned row trackers.
+    private static let registered = NSHashTable<PointerHover>.weakObjects()
+    /// Key changes and nested AppKit layout updates both invalidate the last hit.
+    private static let windowUpdates = NotificationObservation(
+        center: .default, duringPostOf: [
+            NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+            NSWindow.didEndSheetNotification,
+        ]
+    ) { object in
+        if let window = object as? NSWindow {
+            refresh(in: window)
+        }
+    }
+    /// A sheet starts blocking the window before AppKit finishes attaching it.
+    private static let sheetBegins = NotificationObservation(center: .default, duringPostOf: [NSWindow.willBeginSheetNotification]) { object in
+        if let window = object as? NSWindow {
+            refresh(in: window, at: nil)
+        }
+    }
 
     /// A hover active as `activity` says.
     package init(activity: NSTrackingArea.Options = .activeInKeyWindow) {
@@ -103,6 +127,9 @@ package final class PointerHover: NSResponder {
             previous.removeTrackingArea(area)
         }
         self.view = view
+        Self.registered.add(self)
+        _ = Self.windowUpdates
+        _ = Self.sheetBegins
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, activity], owner: self)
         view.addTrackingArea(area)
         self.area = area
@@ -110,7 +137,7 @@ package final class PointerHover: NSResponder {
 
     /// Forgets the hover without telling the view, for a view reused for other content that drops its hover itself.
     package func reset() {
-        isHovered = false
+        feedback.reset(layer: view?.layer)
     }
 
     /// The pointer entered the view.
@@ -133,13 +160,57 @@ package final class PointerHover: NSResponder {
         set(view?.receivesClick(at: event.locationInWindow) ?? false)
     }
 
-    /// Records and tells a change.
-    private func set(_ hovered: Bool) {
-        guard hovered != isHovered else {
+    /// A content change in a window invalidates the point beneath its current pointer.
+    package static func refresh(in window: NSWindow) {
+        let point: CGPoint? = if window.isVisible, window.attachedSheet == nil,
+            NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        {
+            window.mouseLocationOutsideOfEventStream
+        } else {
+            nil
+        }
+        refresh(in: window, at: point)
+    }
+
+    /// Refreshes the window's individual controls using one hit test. Tests supply a stationary position directly.
+    package static func refresh(in window: NSWindow, at point: CGPoint?) {
+        let trackers = registered.allObjects.filter { tracker in
+            tracker.view.map { FormKit.window(of: $0) === window } ?? false
+        }
+        guard !trackers.isEmpty else {
             return
         }
-        isHovered = hovered
-        view?.pointerHoverChanged(hovered)
+        let hit = point.flatMap { window.contentView?.windowHit(at: $0) }
+        for tracker in trackers {
+            guard let view = tracker.view, let point, let hit, tracker.isActive(in: window) else {
+                tracker.set(false, invalidateCoveredLook: true)
+                continue
+            }
+            let reached = view.receivesClick(at: point, given: hit)
+            let overlaps = view.visibleRect.contains(view.convert(point, from: nil))
+            tracker.set(reached, invalidateCoveredLook: overlaps)
+        }
+    }
+
+    /// Uses the same inactivity policy as the tracking area.
+    private func isActive(in window: NSWindow) -> Bool {
+        if activity.contains(.activeAlways) {
+            return true
+        }
+        if activity.contains(.activeInKeyWindow) {
+            return window.isKeyWindow
+        }
+        return NSApp.isActive
+    }
+
+    /// Applies the new model and the design's 150 ms fill transition.
+    private func set(_ hovered: Bool, invalidateCoveredLook: Bool = false) {
+        guard let view else {
+            return
+        }
+        feedback.update(
+            reachable: hovered, invalidateCoveredLook: invalidateCoveredLook, fade: MotionToken.quick.seconds, layer: view.layer,
+            change: view.pointerHoverChanged)
     }
 }
 
