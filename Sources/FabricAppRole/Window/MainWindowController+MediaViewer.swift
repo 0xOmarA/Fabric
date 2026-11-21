@@ -97,16 +97,16 @@ extension MainWindowController {
     }
 
     /// Takes the media of `events`, messages someone deleted, off the window (DC 8.7): the media viewer drops their
-    /// pictures, showing the next or closing when none is left, and a Quick Look series holding one closes, deleting its
-    /// decrypted copy.
+    /// pictures and the Quick Look series drops their documents. Each keeps its current item if it still exists, moves
+    /// to a neighbour if it was removed, and closes when its last item is gone.
     func removeDeletedMedia(_ events: Set<EventId>) {
         if let viewer = MediaViewer.showing(in: window) {
             for event in events {
                 viewer.remove(event)
             }
         }
-        for series in quickLooks where series.series.entries.contains(where: { events.contains($0.id) }) {
-            series.window?.close()
+        for series in quickLooks {
+            series.remove(events)
         }
     }
 

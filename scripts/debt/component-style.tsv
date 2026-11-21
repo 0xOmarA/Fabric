@@ -163,7 +163,6 @@ Sources/FabricUI/Calls/CallViewController.swift	1	x:16
 Sources/FabricUI/Calls/CallWindowPlacement.swift	1	height:900
 Sources/FabricUI/Calls/CallWindowPlacement.swift	1	letaudioInset:CGFloat=16
 Sources/FabricUI/Calls/CallWindowPlacement.swift	1	width:1440
-Sources/FabricUI/Calls/RingMirrorPanel.swift	1	letgap:CGFloat=8
 Sources/FabricUI/Compose/NewMessagePane.swift	1	letsuggestionsWidth:CGFloat=360
 Sources/FabricUI/Compose/NewMessagePane.swift	1	lettitleRowHeight:CGFloat=44
 Sources/FabricUI/Compose/NewMessagePane.swift	1	lettoRowHeight:CGFloat=34

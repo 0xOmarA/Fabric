@@ -65,4 +65,20 @@ struct RingInvitationGalleryTests {
         }
         #expect(decline.isEnabled == (example != .pending))
     }
+
+    /// Simultaneous cards reserve the established first anchor and their own separate slots.
+    @Test func aSecondInvitationDoesNotCoverTheFirst() {
+        // Arrange
+        let height: CGFloat = 300
+
+        // Act
+        let first = RingInvitationMetrics.stackOffset(slot: 0, height: height, towardLeading: false)
+        let second = RingInvitationMetrics.stackOffset(slot: 1, height: height, towardLeading: false)
+        let third = RingInvitationMetrics.stackOffset(slot: 2, height: height, towardLeading: true)
+
+        // Assert
+        #expect(first == .zero)
+        #expect(second == CGPoint(x: 0, y: 132))
+        #expect(third == CGPoint(x: -252, y: 0))
+    }
 }

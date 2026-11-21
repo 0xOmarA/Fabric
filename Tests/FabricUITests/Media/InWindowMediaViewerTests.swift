@@ -565,6 +565,62 @@ struct InWindowMediaViewerTests {
         await Task.yield()
     }
 
+    /// A More action cannot target a neighbour reached when the original was deleted.
+    @Test func anOpenMoreMenuKeepsItsOriginalItem() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.success(try Self.file(png: 40)))
+        await arrivals.until(1)
+        let original = viewer.sequence.current.id
+        let menu = viewer.moreMenu()
+        let save = try #require(menu.items.first { $0.title == L10n.mediaViewerSave() && $0.isEnabled })
+        let selector = try #require(save.action)
+        let target = try #require(save.target)
+
+        // Act
+        NSApp.sendAction(selector, to: target, from: save)
+        viewer.remove(original)
+        await source.asked.until(2)
+        source.answer(.success(try Self.file(png: 40)))
+        await arrivals.until(2)
+        NSApp.sendAction(selector, to: target, from: save)
+        let neighbour = viewer.sequence.current.id
+        let actions = source.actions
+        viewer.close()
+
+        // Assert
+        #expect(neighbour != original)
+        #expect(actions == [.save])
+    }
+
+    /// Removing a neighbour updates the arrow and count without opening the current file again.
+    @Test func removingANeighbourUpdatesThePageControls() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let sequence = try Self.sequence([.image, .image], index: 1)
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
+        let other = try #require(sequence.items.first)
+        await source.asked.until(1)
+
+        // Act
+        viewer.remove(other.id)
+        let hidden = viewer.view.previousButton.isHidden
+        let count = viewer.sequence.items.count
+        let shown = viewer.sequence.current.id
+        source.answer(.failure(.interrupted))
+        viewer.close()
+
+        // Assert
+        #expect(hidden)
+        #expect(count == 1)
+        #expect(shown == sequence.current.id)
+    }
+
     // MARK: Motion
 
     /// The viewer fades in over the window's content, a page crossfades the viewer, the original replaces the preview

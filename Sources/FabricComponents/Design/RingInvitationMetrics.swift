@@ -26,4 +26,17 @@ nonisolated package enum RingInvitationMetrics {
     static let buttonInset: CGFloat = 16
     /// Space between responses.
     static let buttonGap: CGFloat = 8
+    /// The panel's separation from another ring and the list-pane foot.
+    package static let anchorGap: CGFloat = 8
+    /// The screen fallback's separation from the visible edges.
+    package static let screenInset: CGFloat = 16
+
+    /// Stacks the first column above the existing card anchor, filling another column when necessary.
+    package static func stackOffset(slot: Int, height: CGFloat, towardLeading: Bool) -> CGPoint {
+        let pitch = size.height + anchorGap
+        let rows = max(1, Int((height + anchorGap) / pitch))
+        let column = CGFloat(slot / rows)
+        let row = CGFloat(slot % rows)
+        return CGPoint(x: (towardLeading ? -1 : 1) * column * (size.width + anchorGap), y: row * pitch)
+    }
 }

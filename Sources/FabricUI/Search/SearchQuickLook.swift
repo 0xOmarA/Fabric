@@ -32,6 +32,13 @@ nonisolated package struct QuickLookSeries: Sendable, Equatable {
         entries[index]
     }
 
+    /// Drops the deleted entries, keeping the selected file or its closest surviving neighbour.
+    package func removing(_ events: Set<EventId>) -> QuickLookSeries? {
+        let kept = entries.filter { !events.contains($0.id) }
+        let before = entries.prefix(index).filter { !events.contains($0.id) }.count
+        return QuickLookSeries(entries: kept, index: min(before, kept.count - 1))
+    }
+
     /// Steps one file `way`; false at that end, where the file shown stays.
     @discardableResult
     package mutating func step(_ way: QuickLookStep) -> Bool {
@@ -114,6 +121,18 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
         if series.step(way) {
             load()
         }
+    }
+
+    /// Keeps the current preview unless that document was removed. Closes when the series is empty.
+    package func remove(_ events: Set<EventId>) {
+        guard series.entries.contains(where: { events.contains($0.id) }) else { return }
+        guard let remaining = series.removing(events) else {
+            window?.close()
+            return
+        }
+        let selectionChanged = series.current.id != remaining.current.id
+        series = remaining
+        if selectionChanged { load() }
     }
 
     /// Change the title and clear the preceding content in the same turn.

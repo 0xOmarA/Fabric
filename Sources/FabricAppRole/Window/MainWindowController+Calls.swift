@@ -66,15 +66,14 @@ extension MainWindowController {
     /// shown account's, then another signed-in account's, each in room order. Both items name the same call, and each is
     /// enabled only where that call's button would act. Only accounts offered calls ring (ES 1.4.7).
     func ringingCall() -> (session: AccountSession, room: RoomId, call: CallID, response: RingResponse)? {
-        var sessions = session.map { [$0] } ?? []
-        sessions += openedSessions().filter { opened in !sessions.contains { $0 === opened } }
-        for session in sessions where session.calls.offersCalls {
+        for session in callPreferenceSessions() where session.calls.offersCalls {
             let coordinator = session.calls.coordinator
             let rooms = coordinator.ringingRooms
             let preferred = session.shownRoom.flatMap { rooms.contains($0) ? $0 : nil }
             for room in [preferred].compactMap(\.self) + rooms {
-                if let call = session.calls.live[room]?.call.call {
-                    return (session, room, call, coordinator.response(for: room))
+                let response = coordinator.response(for: room)
+                if let call = session.calls.live[room]?.call.call, !response.offersNothing {
+                    return (session, room, call, response)
                 }
             }
         }
@@ -242,14 +241,20 @@ extension MainWindowController {
         bringForward()
     }
 
-    /// Places every account's ring mirror where the window now lets it sit.
+    /// The account order shared by the ring stack and the Window menu's call actions.
+    private func callPreferenceSessions() -> [AccountSession] {
+        let shown = session.map { [$0] } ?? []
+        return shown + openedSessions().filter { opened in !shown.contains { $0 === opened } }
+    }
+
+    /// Places every account's ring mirrors in one stack, whichever account receives the next invitation.
     func placeRingMirrors(at anchor: RingMirrorAnchor? = nil) {
-        var sessions = openedSessions()
-        if let session, !sessions.contains(where: { $0 === session }) {
-            sessions.append(session)
-        }
+        let sessions = callPreferenceSessions().filter { !$0.calls.coordinator.ringRooms.isEmpty }
+        guard !sessions.isEmpty else { return }
+        let anchor = anchor ?? ringAnchor()
+        var next = 0
         for session in sessions {
-            session.calls.coordinator.placeRings(at: anchor)
+            next = session.calls.coordinator.placeRings(at: anchor, startingAt: next, preferredRoom: session.shownRoom)
         }
     }
 

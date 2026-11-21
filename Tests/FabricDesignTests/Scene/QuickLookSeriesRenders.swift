@@ -29,14 +29,16 @@ struct QuickLookSeriesRenders {
             await scene.show(room, in: corpus.session)
             let shell = try #require(scene.composition.window)
             try await scene.settle("the timeline fixture is present") {
-                shell.timeline.displayed.contains { if case .media = $0.content { true } else { false } }
+                shell.timeline.displayed.filter { if case .media = $0.content { true } else { false } }.count >= 2
             }
-            let example = try #require(shell.timeline.displayed.compactMap { item -> MediaItem? in
+            let corpusFiles = shell.timeline.displayed.compactMap { item -> MediaItem? in
                 if case .media(let media) = item.content { return media }
                 return nil
-            }.first)
-            let initialEntry = Self.entry("Initial.txt", from: example)
-            let nextEntry = Self.entry("Replacement.txt", from: example)
+            }
+            let oldItem = try #require(corpusFiles.first)
+            let nextItem = try #require(corpusFiles.dropFirst().first)
+            let initialEntry = Self.entry("Initial.txt", from: oldItem)
+            let nextEntry = Self.entry("Replacement.txt", from: nextItem)
             let entries = [initialEntry, nextEntry]
             let first = try Self.file(initialEntry, in: files, text: "Initial document.")
             let next = try Self.file(nextEntry, in: files, text: "Replacement document.")
@@ -68,11 +70,14 @@ struct QuickLookSeriesRenders {
             source.answer(.success(next))
             try await scene.settle("next document delivered") { controller.pane.phase == .ready }
             let final = try await Self.capture("document-retried", controller: controller, in: scene, into: folder)
-            return (contentSize, initial, loading, failed, final, source.requests)
+            await scene.operate("scene.removeOtherDocument") { controller.remove([initialEntry.id]) }
+            let remaining = controller.series.entries.map(\.shownName)
+            let keptNativeItem = controller.preview.previewItem?.previewItemURL ?? nil
+            return (contentSize, initial, loading, failed, final, source.requests, remaining, keptNativeItem)
         }
 
         // Assert
-        let (size, first, loading, failed, last, requests) = run.value
+        let (size, first, loading, failed, last, requests, remaining, keptNativeItem) = run.value
         #expect(size == CGSize(width: 720, height: 540))
         #expect(first.windowTitle == "Initial.txt")
         #expect(first.itemTitle == first.windowTitle)
@@ -85,6 +90,8 @@ struct QuickLookSeriesRenders {
         #expect(last.itemTitle == last.windowTitle)
         #expect(last.itemURL?.lastPathComponent == last.windowTitle)
         #expect(requests == ["Initial.txt", "Replacement.txt", "Replacement.txt"])
+        #expect(remaining == ["Replacement.txt"])
+        #expect(keptNativeItem == last.itemURL)
     }
 
     /// A document sharing the fixture sender, with its own name and file kind.

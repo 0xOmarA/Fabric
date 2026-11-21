@@ -328,6 +328,8 @@ package final class MediaViewer {
         sequence = left
         if wasShown {
             showCurrent()
+        } else {
+            view.updatePlace(position: left.index + 1, count: left.items.count, hasPrevious: left.hasPrevious, hasNext: left.hasNext)
         }
     }
 
@@ -430,6 +432,7 @@ package final class MediaViewer {
     /// Asks for the original of the shown picture and shows it when it arrives; a late answer for a picture no longer
     /// shown, or after the viewer closed, is released.
     private func load() {
+        dismissTrackedMenu()
         loading?.cancel()
         generation += 1
         let current = generation
@@ -657,9 +660,9 @@ package final class MediaViewer {
     /// The More menu: Show in Conversation, Open in Preview (or QuickTime Player), Save…, Copy, Share.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
-        let target = MoreTarget(viewer: self)
-        moreTarget = target
         let item = sequence.current
+        let target = MoreTarget(viewer: self, event: item.id, generation: generation)
+        moreTarget = target
         let loaded = view.phase == .shown
         let entries: [(String, MediaViewerAction, Bool)] = [
             (MediaStrings.viewerShowInConversation, .showInConversation, true),
@@ -690,22 +693,44 @@ package final class MediaViewer {
         guard let submenu = source?.shareItem(for: sequence.current)?.submenu else {
             return
         }
-        let button = view.shareButton
-        submenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+        track(submenu, below: view.shareButton)
     }
 
     /// The target of the More menu's items, made with the menu.
     private var moreTarget: MoreTarget?
+    /// The native menu presented over the current picture.
+    private weak var trackedMenu: NSMenu?
 
-    /// A choice of the More menu.
-    fileprivate func chooseFromMore(_ action: MediaViewerAction) {
+    /// A More choice is valid only for the load and reachable action it was offered for.
+    fileprivate func chooseFromMore(_ action: MediaViewerAction, event: EventId, generation: Int) {
+        guard isShown, self.generation == generation, sequence.current.id == event, source?.offers(action) == true else { return }
+        switch action {
+        case .showInConversation: break
+        case .openInApp where view.phase == .shown: break
+        case .save where view.saveButton.isEnabled: break
+        case .copy where view.copyButton.isEnabled && sequence.current.kind == .image: break
+        default: return
+        }
         act(action, from: view.moreButton)
     }
 
     /// Pops the More menu up under its button.
     private func showMoreMenu() {
-        let button = view.moreButton
-        moreMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+        track(moreMenu(), below: view.moreButton)
+    }
+
+    /// Keeps the native tracking loop cancellable when its picture or load goes away.
+    private func track(_ menu: NSMenu, below button: NSView) {
+        trackedMenu = menu
+        defer { if trackedMenu === menu { trackedMenu = nil } }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + MediaViewerMetrics.menuGap), in: button)
+    }
+
+    /// Dismisses any More or Share menu that belongs to the preceding picture or load.
+    private func dismissTrackedMenu() {
+        let menu = trackedMenu
+        trackedMenu = nil
+        menu?.cancelTracking()
     }
 
     // MARK: Closing
@@ -716,6 +741,7 @@ package final class MediaViewer {
             return
         }
         isShown = false
+        dismissTrackedMenu()
         lateView?.cancel()
         lateView = nil
         source?.showing(nil)
@@ -852,17 +878,24 @@ private final class MoreTarget: NSObject {
     /// The viewer the menu acts for.
     private weak var viewer: MediaViewer?
 
-    /// A target that hands every choice to `viewer`.
-    init(viewer: MediaViewer) {
+    /// The item those actions were offered for.
+    private let event: EventId
+    /// The shown file request when the menu was made.
+    private let generation: Int
+
+    /// Binds the native target to one viewer item and generation.
+    init(viewer: MediaViewer, event: EventId, generation: Int) {
         self.viewer = viewer
+        self.event = event
+        self.generation = generation
     }
 
-    /// An item was chosen.
+    /// An enabled item was chosen.
     @objc func chosen(_ sender: NSMenuItem) {
-        guard let choice = sender.representedObject as? MoreChoice else {
+        guard sender.isEnabled, let choice = sender.representedObject as? MoreChoice else {
             return
         }
-        viewer?.chooseFromMore(choice.action)
+        viewer?.chooseFromMore(choice.action, event: event, generation: generation)
     }
 }
 

@@ -72,4 +72,6 @@ nonisolated package enum MediaViewerMetrics {
     static let increasedFailureVeilOpacity: CGFloat = 0.82
     /// Keyboard pan distance in points.
     package static let keyboardPan: CGFloat = 40
+    /// Offset from a viewer button to its native menu.
+    package static let menuGap: CGFloat = 4
 }

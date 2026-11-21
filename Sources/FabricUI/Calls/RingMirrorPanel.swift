@@ -19,7 +19,7 @@ package enum RingMirrorAnchor {
     /// window's right edge and the list pane lies to its left, so the mirror's right edge is 8 pt before the rail's left
     /// edge; measured from the rail's right edge, the window's own, it would fall off the window.
     package static func listPaneFoot(rail: CGRect, footerTop: CGFloat, direction: NSUserInterfaceLayoutDirection) -> CGPoint {
-        let gap: CGFloat = 8
+        let gap = RingInvitationMetrics.anchorGap
         let x = direction == .rightToLeft ? rail.minX - gap - RingMirrorView.size.width : rail.maxX + gap
         return CGPoint(x: x, y: footerTop + gap)
     }
@@ -80,12 +80,14 @@ package final class RingMirrorPanel {
     /// Places the panel at `anchor`. Over a main window it becomes that window's child panel (`addChildWindow`), so it
     /// moves with it; a panel that is only built (`SurfaceDisplay.held`) takes its frame and its host without joining a
     /// window on screen.
-    package func place(_ anchor: RingMirrorAnchor, display: SurfaceDisplay = .onScreen) {
+    package func place(_ anchor: RingMirrorAnchor, slot: Int = 0, display: SurfaceDisplay = .onScreen) {
         switch anchor {
         case .window(let parent, let origin):
             panel.appearance = NSAppearance(named: .darkAqua)
             let screenOrigin = parent.convertPoint(toScreen: origin)
-            panel.setFrameOrigin(screenOrigin)
+            let top = (parent.screen?.visibleFrame ?? parent.frame).maxY
+            let goesLeft = parent.contentView?.userInterfaceLayoutDirection == .rightToLeft
+            place(at: screenOrigin, slot: slot, top: top, goesLeft: goesLeft)
             host = parent
             if display.isOnScreen, panel.parent !== parent {
                 panel.parent?.removeChildWindow(panel)
@@ -98,8 +100,16 @@ package final class RingMirrorPanel {
             guard let visible = runScreen.targetVisibleFrame ?? (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
                 return
             }
-            panel.setFrameOrigin(CGPoint(x: visible.maxX - 16 - RingMirrorView.size.width, y: visible.minY + 16))
+            let inset = RingInvitationMetrics.screenInset
+            let base = CGPoint(x: visible.maxX - inset - RingMirrorView.size.width, y: visible.minY + inset)
+            place(at: base, slot: slot, top: visible.maxY - inset, goesLeft: true)
         }
+    }
+
+    /// Places a card in its assigned slot with the first position left exactly at the anchor.
+    private func place(at base: CGPoint, slot: Int, top: CGFloat, goesLeft: Bool) {
+        let offset = RingInvitationMetrics.stackOffset(slot: slot, height: max(0, top - base.y), towardLeading: goesLeft)
+        panel.setFrameOrigin(CGPoint(x: base.x + offset.x, y: base.y + offset.y))
     }
 
     /// Shows the panel in front: of every application in the shipping app, of the app's own windows in a test copy
