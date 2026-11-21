@@ -2326,5 +2326,23 @@
     ],
     "call": "\\bOriginalFileActionState\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*OriginalFileActionState\\b"
+  },
+  {
+    "name": "GlassJumpCapsule",
+    "owners": [
+      "Sources/FabricComponents/Design/GlassJumpCapsule.swift",
+      "Sources/FabricComponents/Rows/UnreadMentionsCapsule.swift",
+      "Sources/FabricUI/Design/Components/JumpCapsule.swift"
+    ],
+    "call": "\\b(?:GlassJumpCapsule|NewMessagesCapsule|UnreadMentionsCapsule)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GlassJumpCapsule(?:Content)?|NewMessagesCapsule|UnreadMentionsCapsule)\\s*[:{]"
+  },
+  {
+    "name": "InlineEditCover",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineEditCover.swift"
+    ],
+    "call": "\\bInlineEditCover\\s*\\(",
+    "bypass": "\\bclass\\s+InlineEditCover\\b"
   }
 ]
