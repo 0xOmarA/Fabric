@@ -46,8 +46,6 @@ enum SetupText {
     /// 2.2 and 2.55; Fabric's render gives 3.1 for both, because CoreText's font smoothing thickens every stem by about
     /// 0.45 pt in all of Fabric's text, where the Chromium capture draws without it. Size, weight, colour and place match.
     static let fieldLineFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
-    /// The line height of a field's line.
-    static let fieldLineHeight: CGFloat = 18
     /// An onboarding step's lead: 15 pt Regular on 22, Slack's step lead (`states/012` at 1x: 15 pt, 22 pt lines; gallery
     /// `06-guided-tutorial/01`).
     static let stepBodyFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
@@ -234,14 +232,14 @@ enum SetupNoticeRow {
         let top = SetupCalloutPlate.pointerHeight + SetupCalloutPlate.topPadding
         let textWidth = host.rowWidth - 2 * inset
         let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth + 2 * label.textInset))
-        let origins = SetupButtonFlow.origins(of: buttons, from: inset, to: host.rowWidth - inset, gap: 16, rowGap: 0)
+        let origins = NoticeActionFlow.place(sizes: buttons.map { $0.frame.size }, from: inset, to: host.rowWidth - inset, gap: 16, rowGap: 0)
         let linksHeight = buttons.isEmpty ? 0 : max(SetupText.lineHeight, origins.height)
         let height = top + textHeight + linksHeight + SetupCalloutPlate.bottomPadding
         let linksTop = top + textHeight
         return SetupRow(kind: .callout, height: height, views: [plate]) { frame in
             plate.frame = frame
             label.frame = CGRect(x: inset - label.textInset, y: top, width: textWidth + 2 * label.textInset, height: textHeight)
-            place(buttons, at: origins.points, top: linksTop)
+            place(buttons, at: origins.origins, top: linksTop)
         }
     }
 
@@ -290,22 +288,12 @@ enum SetupNoticeRow {
         }
     }
 
-    /// The outline triangle, then the sentence wrapping under its own first character, both in `colour`: Slack's field
-    /// error line (`states/030` at 2x, measured from the box's edges): the triangle's ink 1.5 pt in from the box's leading
-    /// edge and 12 × 10 pt (`RefusalTriangle`), sitting on the text's baseline; the sentence in 13 pt on 18 with its
-    /// ink 17 pt in. Its links follow under it as 13 pt Lato link buttons in `link`, Try Again among them, as Slack's
-    /// inline "Try again?" (`states/026`) and every other link of the page are: never a system push button.
+    /// Projects the field refusal or weather copy and the available native links into the kit.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let font = SetupText.fieldLineFont
-        let glyph = NSImageView()
-        glyph.image = RefusalTriangle.image()
-        glyph.contentTintColor = FabricColor.color(colour)
-        glyph.imageScaling = .scaleNone
-        let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: SetupText.fieldLineHeight))
-        let labelX = textInk - label.textInset
-        let textWidth = host.rowWidth - labelX
-        let textHeight = max(SetupText.fieldLineHeight, label.height(forWidth: textWidth))
+        let label = SetupLabel(
+            SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: InlineNoticeView.fieldLineHeight))
         let buttons: [NSButton] = links.map { link in
             let button = ContentLinkButton(title: link.title, font: font)
             button.contrast = host.contrast
@@ -313,54 +301,13 @@ enum SetupNoticeRow {
             host.bind(button, to: link.action)
             return button
         }
-        let origins = SetupButtonFlow.origins(of: buttons, from: labelX, to: host.rowWidth, gap: 8, rowGap: 4)
-        let height = textHeight + (buttons.isEmpty ? 0 : 8 + origins.height)
-        let baseline = baseline(of: font, lineHeight: SetupText.fieldLineHeight)
-        return SetupRow(kind: .fieldLine, height: height, views: [glyph, label] + buttons) { frame in
-            let size = RefusalTriangle.size
-            glyph.frame = CGRect(x: frame.minX + glyphInk, y: (frame.minY + baseline - size.height).rounded(), width: size.width, height: size.height)
-            label.frame = CGRect(x: frame.minX + labelX, y: frame.minY, width: textWidth, height: textHeight)
-            for (button, origin) in zip(buttons, origins.points) {
-                button.frame.origin = CGPoint(x: frame.minX + origin.x, y: frame.minY + textHeight + 8 + origin.y)
-            }
+        let notice = InlineNoticeView(
+            sentence: label, tint: FabricColor.color(colour),
+            placement: .field(textInset: label.textInset, fontDescender: font.descender), actions: buttons)
+        return SetupRow(kind: .fieldLine, height: notice.height(forWidth: host.rowWidth), views: [notice]) { frame in
+            notice.frame = frame
+            notice.layoutSubtreeIfNeeded()
         }
-    }
-
-    /// Where the triangle's ink starts, in from the box's leading edge.
-    static let glyphInk: CGFloat = 1.5
-    /// Where the sentence's ink starts, in from the box's leading edge.
-    static let textInk: CGFloat = 17
-
-    /// The first line's baseline under the top of a label of `font` on `lineHeight`: TextKit puts a fixed line's extra
-    /// height above the font's ascender.
-    static func baseline(of font: NSFont, lineHeight: CGFloat) -> CGFloat {
-        lineHeight + font.descender
-    }
-}
-
-/// Push buttons placed left to right on rows that wrap where the next one would pass the row's end, as a notice's buttons
-/// do in a narrow column.
-enum SetupButtonFlow {
-    /// The origin of each of `buttons`, sized already, starting at `start` and wrapping before `end`, with the height of
-    /// the rows they take.
-    @MainActor
-    static func origins(of buttons: [NSButton], from start: CGFloat, to end: CGFloat, gap: CGFloat, rowGap: CGFloat) -> (points: [CGPoint], height: CGFloat) {
-        var points: [CGPoint] = []
-        var x = start
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        for button in buttons {
-            let size = button.frame.size
-            if x > start, x + size.width > end {
-                x = start
-                y += rowHeight + rowGap
-                rowHeight = 0
-            }
-            points.append(CGPoint(x: x, y: y))
-            x += size.width + gap
-            rowHeight = max(rowHeight, size.height)
-        }
-        return (points, buttons.isEmpty ? 0 : y + rowHeight)
     }
 }
 
