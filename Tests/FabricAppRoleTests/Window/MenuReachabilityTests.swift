@@ -63,11 +63,6 @@ struct MenuReachabilityTests {
         let window = try #require(open.window.window)
         let sweep = MenuSweep(window: open.window)
         let owners = try RichWindow.focusOwners(of: open)
-        let composerView = try #require(open.window.pane.composer?.textView)
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("app.fabric.test.menu-reachability.\(UUID().uuidString)"))
-        defer { pasteboard.releaseGlobally() }
-        pasteboard.setString("**Draft**", forType: .string)
-        composerView.pasteboardForReading = { pasteboard }
 
         // Act
         var readings: [String: [MenuSweep.Entry]] = [:]
