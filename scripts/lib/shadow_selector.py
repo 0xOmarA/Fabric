@@ -1,7 +1,8 @@
 """An immutable affected-test plan and a comparison against a full-gate result."""
 
 from collections import defaultdict
-from pathlib import PurePosixPath
+from fnmatch import fnmatchcase
+from pathlib import Path, PurePosixPath
 import re
 import shlex
 import subprocess
@@ -11,12 +12,14 @@ COMPONENTS = {"generated", "resources", "assets", "fixtures", "vendor", "build",
 SUPPORT = {"support", "harness", "testsupport", "helpers", "doubles", "fixtures"}
 PARTS = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 FILE_LOCATION = re.compile(r"/([^/]+\.swift):\d+:\d+$")
-TEST_STAMP = re.compile(br"(?<![A-Za-z0-9_])@Test\b")
 GENERATED_STAMP = re.compile(br"\b(?:generated (?:by|from|file)|do not edit)\b", re.IGNORECASE)
 FINDINGS = re.compile(r"^test-report: (FAILED|UNFINISHED|UNJUDGED) (\S+)", re.MULTILINE)
 INVENTORY_FAILURE = re.compile(r"Test ([\w.]+(?:\([^\n]*?\))?) recorded an issue")
 STEP_LINE = re.compile(r"^([\w-]+): (\d{4}-\d{6}-[0-9a-f]{4}) done exit=(\d+) took=(\d+)s", re.MULTILINE)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+PATH_TABLE = Path(__file__).resolve().parents[1] / "test-paths.txt"
+INVENTORY = {"FabricUITests": "FirstClickInventoryTests.swift",
+             "FabricAppRoleTests": "LaunchPathTests.swift", "FabricDesignTests": "RenderMatrixTests.swift"}
 
 
 def step_logs(log):
@@ -34,7 +37,7 @@ def changes_from_raw(raw):
             for record, path in zip(fields[::2], fields[1::2])]
 
 
-def needs_everything(change):
+def legacy_full_check_input(change):
     path = PurePosixPath(change["path"])
     return (len(path.parts) < 3 or path.parts[0] not in {"Sources", "Tests"}
             or path.suffix != ".swift" or path.name.lower().endswith(".generated.swift")
@@ -44,14 +47,46 @@ def needs_everything(change):
             or any(mode not in {"000000", "100644", "100755"} for mode in change["modes"]))
 
 
+def read_paths():
+    rules = []
+    for line in PATH_TABLE.read_text().splitlines():
+        fields = line.partition("#")[0].split()
+        if not fields:
+            continue
+        pattern, action, *targets = fields
+        if action in {"targets", "peers"}:
+            if not targets or not all(PARTS.fullmatch(name) for name in targets):
+                raise ValueError(f"missing or invalid targets for {pattern}")
+        elif action not in {"everything", "inventory", "tooling", "harness", "module", "tests"} or targets:
+            raise ValueError(f"invalid path rule for {pattern}")
+        rules.append((pattern, action, targets))
+    if not rules:
+        raise ValueError("empty proof path table")
+    return rules
+
+
+def path_rule(change, rules):
+    if any(mode not in {"000000", "100644", "100755"} for mode in change["modes"]):
+        return "everything", []
+    path = change["path"]
+    for pattern, action, targets in rules:
+        if pattern.endswith("/**"):
+            matched = path.startswith(pattern[:-2])
+        else:
+            matched = pattern.count("/") == path.count("/") and fnmatchcase(path, pattern)
+        if matched:
+            return action, targets
+    return "everything", []
+
+
 def describe_changes(changes, read_blob):
-    if any(needs_everything(change) for change in changes):
+    if any(legacy_full_check_input(change) for change in changes):
         return changes
     for change in changes:
-        # Generated source sometimes lives under an ordinary source directory. The
-        # preimage matters for deletions and a candidate which removes the banner.
+        path = change["path"]
+        # The preimage matters for deletions and for edits that remove the banner.
         for version, mode in zip(("base", "candidate"), change["modes"]):
-            if mode != "000000" and GENERATED_STAMP.search(read_blob(version, change["path"])[:512]):
+            if mode in {"100644", "100755"} and GENERATED_STAMP.search(read_blob(version, path)[:512]):
                 change["generated"] = True
                 break
     return changes
@@ -132,7 +167,7 @@ def target_root(name, node):
     return PurePosixPath(node.get("path") or f"{'Tests' if node['type'] == 'test' else 'Sources'}/{name}")
 
 
-def owning_target(records, path):
+def owning_target(records, path, *, include_inputs=False):
     path = PurePosixPath(path)
     owners = []
     for name, node in records.items():
@@ -140,6 +175,10 @@ def owning_target(records, path):
         if root not in path.parents:
             continue
         relative = path.relative_to(root)
+        if include_inputs and node["type"] == "test" and any(
+                part.lower() in SUPPORT | COMPONENTS for part in relative.parts[:-1]):
+            owners.append((len(root.parts), name))
+            continue
         if any(PurePosixPath(excluded) == relative or PurePosixPath(excluded) in relative.parents
                for excluded in node.get("exclude", [])):
             continue
@@ -148,7 +187,8 @@ def owning_target(records, path):
                 PurePosixPath(source) == relative or PurePosixPath(source) in relative.parents
                 for source in sources):
             continue
-        if any(PurePosixPath(resource["path"]) == relative or PurePosixPath(resource["path"]) in relative.parents
+        if not include_inputs and any(
+                PurePosixPath(resource["path"]) == relative or PurePosixPath(resource["path"]) in relative.parents
                for resource in node.get("resources") or []):
             continue
         owners.append((len(root.parts), name))
@@ -172,53 +212,87 @@ def reaches(edges, root, wanted):
     return False
 
 
-def select(changes, package, script, classifications, test_sources):
+def retry_reach(changes, records, edges, tests):
+    # The full check has historically used transitive reach to decide which
+    # failures may be retried together. A smaller proof does not change that rule.
+    if any(legacy_full_check_input(change) for change in changes):
+        return {"scope": "everything"}
+    owners = {owning_target(records, change["path"]) for change in changes}
+    if None in owners or any(records[name]["type"] == "test" and name not in tests for name in owners):
+        return {"scope": "everything"}
+    reached = {test for test in tests if any(reaches(edges, test, name) for name in owners)}
+    return {"scope": "affected", "targets": sorted(reached), "files": {}}
+
+
+def select(changes, package, script, classifications, test_sources, path_rules=None):
     """Test source existence/count is evidence of a test file, not an inventory oracle."""
-    global_paths = [change["path"] for change in changes if needs_everything(change)]
-    if global_paths:
-        return broad(changes, f"global or unclassified input: {', '.join(global_paths)}")
-    if not changes:
-        return broad(changes, "no changed paths to classify")
     try:
+        path_rules = read_paths() if path_rules is None else path_rules
+        routed = [path_rule(change, path_rules) for change in changes]
+        global_paths = [change["path"] for change, (action, _) in zip(changes, routed) if action == "everything"]
+        if global_paths:
+            return broad(changes, f"full check required by path: {', '.join(global_paths)}")
+        if not changes:
+            return broad(changes, "no changed paths to classify")
         records, edges = package_graph(package, runner_edges(script))
         routing = classify_tests(classifications)
         declared_tests = {name for name, node in records.items() if node["type"] == "test"}
         if not declared_tests or not declared_tests <= routing.keys():
             raise ValueError("test targets do not all have a runner class")
         tests = {name for name in declared_tests if "platform" not in routing[name]}
-    except (KeyError, TypeError, IndexError, ValueError) as error:
-        return broad(changes, f"unavailable or untrusted package reach: {error}")
+    except (KeyError, TypeError, IndexError, OSError, ValueError) as error:
+        return broad(changes, f"unavailable proof inputs: {error}")
 
-    whole, files, rules = set(), defaultdict(set), []
-    for change in changes:
+    whole, files, changed_tests, reasons = set(), defaultdict(set), set(), []
+    shared_test_code = False
+    for change, (action, targets) in zip(changes, routed):
         path = change["path"]
-        name = owning_target(records, path)
-        if not name:
-            return broad(changes, f"no unambiguous SwiftPM target for {path}")
-        if name in declared_tests:
-            if name not in tests:
-                return broad(changes, f"{path}: changed tests belong to the separate platform lane")
-            relative = PurePosixPath(path).parts[2:-1]
-            if (not test_sources.get(path) or len(routing[name]) != 1
-                    or any(part.lower() in SUPPORT for part in relative)):
-                whole.add(name)
-                rules.append(f"{path}: support, removal, no declarations, or split lane; keep all of {name}")
+        if action in {"module", "tests"}:
+            name = owning_target(records, path, include_inputs=True)
+            if action == "module" and name and name not in declared_tests:
+                own = name + "Tests"
+                affected = {own} if own in tests else {test for test in tests if name in edges[test]}
+                if not affected:
+                    return broad(changes, f"{path}: no direct test consumer of {name}")
+                whole.update(affected)
+                reasons.append(f"{path}: run {', '.join(sorted(affected))}")
+            elif action == "tests" and name in tests:
+                relative = PurePosixPath(path).relative_to(target_root(name, records[name]))
+                if not test_sources.get(path) or len(routing[name]) != 1 or any(
+                        part.lower() in SUPPORT | COMPONENTS for part in relative.parts[:-1]):
+                    whole.add(name)
+                    reasons.append(f"{path}: support, removal, no declarations, or split lane; run {name}")
+                else:
+                    files[name].add(relative.name)
+                    changed_tests.add(name)
+                    reasons.append(f"{path}: run the changed test file")
             else:
-                files[name].add(PurePosixPath(path).name)
-                rules.append(f"{path}: changed test file stays selected by its target and basename")
-            dependents = {test for test in tests if test != name and reaches(edges, test, name)}
-            if dependents:
-                whole.update(dependents)
-                rules.append(f"{path}: other test targets reaching {name}: {', '.join(sorted(dependents))}")
+                return broad(changes, f"{path}: no unambiguous test route")
+        elif action == "inventory":
+            whole.add("FabricToolingTests")
+            for name, file in INVENTORY.items():
+                files[name].add(file)
+            reasons.append(f"{path}: run tooling and the UI and design inventories")
+        elif action == "tooling":
+            whole.add("FabricToolingTests")
+            reasons.append(f"{path}: run tooling")
         else:
-            affected = {test for test in tests if reaches(edges, test, name)}
-            if not affected:
-                return broad(changes, f"{path}: no recorded test consumer of {name}")
-            whole.update(affected)
-            rules.append(f"{path}: reverse SwiftPM and declared executable reach of {name}: {', '.join(sorted(affected))}")
+            whole.update(targets)
+            if action in {"harness", "peers"}:
+                shared_test_code = True
+            if action == "harness":
+                consumers = {test for test in tests if "FabricTestHarness" in edges[test]}
+                if not consumers:
+                    return broad(changes, f"{path}: no test harness consumers")
+                whole.update(consumers)
+            reasons.append(f"{path}: apply the {action} path rule")
+    if shared_test_code:
+        whole.update(changed_tests)
     selected = whole | files.keys()
+    if not selected or not selected <= tests:
+        return broad(changes, f"missing ordinary test targets: {', '.join(sorted(selected - tests))}")
     if whole == tests:
-        return broad(changes, "module reach includes every ordinary test target")
+        return broad(changes, "path rules include every ordinary test target")
     runs = {}
     for suite in TEST_SUITES:
         filters = {name: None if name in whole else sorted(files[name])
@@ -228,7 +302,8 @@ def select(changes, package, script, classifications, test_sources):
     return {"scope": "affected", "targets": sorted(whole),
             "files": {name: sorted(paths) for name, paths in files.items() if name not in whole},
             "file_roots": {name: str(target_root(name, records[name])) for name in files if name not in whole},
-            "suites": list(runs), "filters": runs, "changes": changes, "rules": rules}
+            "suites": list(runs), "filters": runs, "changes": changes, "rules": reasons,
+            "retry": retry_reach(changes, records, edges, tests)}
 
 
 def filter_for(suite_plan):
