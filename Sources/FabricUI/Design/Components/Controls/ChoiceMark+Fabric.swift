@@ -43,7 +43,7 @@ package class FabricChoiceMark: ChoiceMarkView {
         show(isOn: isOn, label: label, palette: Self.palette(for: variant, contrast: contrast))
     }
 
-    /// The same mark as a native button image, currently used by FormKit's radio.
+    /// The same mark as a native image, with the app's colour roles.
     static func image(for variant: ChoiceMarkVariant, isOn: Bool, contrast: ContrastSetting) -> NSImage {
         image(for: variant, isOn: isOn, palette: palette(for: variant, contrast: contrast))
     }
