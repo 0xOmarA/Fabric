@@ -1556,5 +1556,29 @@
     ],
     "call": "\\b(?:FormSectionBody)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:FormSectionBody)\\s*[:<{]"
+  },
+  {
+    "name": "ThreadCardsTable",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadCardsTable.swift"
+    ],
+    "call": "\\b(?:ThreadCardsTable\\s*\\(|class\\s+\\w+\\s*:\\s*ThreadCardsTable\\b)",
+    "bypass": "\\bclass\\s+ThreadCardsTable\\s*:"
+  },
+  {
+    "name": "ThreadCardRowFace",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadCardRowFace.swift"
+    ],
+    "call": "\\b(?:ThreadCardRowFace\\s*\\(|class\\s+\\w+\\s*:\\s*ThreadCardRowFace\\b)",
+    "bypass": "\\bclass\\s+ThreadCardRowFace\\s*:"
+  },
+  {
+    "name": "ThreadReplyRestButton",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadCardRowFace.swift"
+    ],
+    "call": "\\bThreadReplyRestButton\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*(?:ThreadReplyRestButton|ThreadsTabReplyRest)\\s*:"
   }
 ]
