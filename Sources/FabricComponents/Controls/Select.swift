@@ -214,6 +214,8 @@ open class CommandSelectView: NSButton {
     private let colours: (NSAppearance, ButtonFaceState) -> SelectColours
     /// Whether the pointer has reach to the native action.
     private var isHovering = false
+    /// Whether AppKit is holding the button's face down before activation.
+    private var isHeld = false
     /// The command menu is being tracked.
     package private(set) var menuIsOpen = false
     /// The menu's native presenter, replaceable by an offscreen gallery probe.
@@ -261,7 +263,7 @@ open class CommandSelectView: NSButton {
         cell?.setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(label)
         cell?.setAccessibilityLabel(label)
-        (cell as? CommandSelectCell)?.heldDidChange = { [weak self] in self?.refreshFace() }
+        (cell as? CommandSelectCell)?.heldDidChange = { [weak self] held in self?.setHeld(held) }
     }
 
     /// Selects are built in code only.
@@ -308,11 +310,22 @@ open class CommandSelectView: NSButton {
         refreshFace()
     }
 
+    /// Updates the face immediately when native tracking holds or cancels the press.
+    private func setHeld(_ held: Bool) {
+        let pressed = held && isEnabled
+        guard isHeld != pressed else {
+            return
+        }
+        isHeld = pressed
+        refreshFace()
+    }
+
     /// A disabled select immediately stops painting reach and press.
     override public var isEnabled: Bool {
         didSet {
             if !isEnabled {
                 isHovering = false
+                isHeld = false
             }
             refreshFace()
         }
@@ -321,7 +334,7 @@ open class CommandSelectView: NSButton {
     /// Menu tracking keeps the pressed face even after the mouse press itself has ended.
     package var faceState: ButtonFaceState {
         ButtonFaceState(interaction: InteractionState(
-            isEnabled: isEnabled, isHovered: isHovering, isPressed: menuIsOpen || cell?.isHighlighted == true))
+            isEnabled: isEnabled, isHovered: isHovering, isPressed: menuIsOpen || isHeld))
     }
 
     /// The native focus mask uses the visible outline.
@@ -351,6 +364,9 @@ open class CommandSelectView: NSButton {
     /// Changes only the face while the command menu is being tracked.
     private func setPressed(_ pressed: Bool) {
         menuIsOpen = pressed
+        if !pressed {
+            isHeld = false
+        }
         refreshFace()
         onPressChange()
     }
@@ -382,13 +398,19 @@ open class CommandSelectView: NSButton {
 /// The command trigger's cell relays native held changes before any menu command is dispatched.
 private final class CommandSelectCell: NSButtonCell {
     /// Receives changes during mouse tracking and cancellation.
-    var heldDidChange: (() -> Void)?
+    var heldDidChange: ((Bool) -> Void)?
+
+    /// Native tracking can paint the cell directly without going through its highlighted setter.
+    override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.highlight(flag, withFrame: cellFrame, in: controlView)
+        heldDidChange?(flag)
+    }
 
     /// The AppKit flag that changes when a press enters or leaves the button while held.
     override var isHighlighted: Bool {
         didSet {
             if isHighlighted != oldValue {
-                heldDidChange?()
+                heldDidChange?(isHighlighted)
             }
         }
     }
