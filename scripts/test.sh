@@ -10,9 +10,10 @@
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
-#   --prebuilt          build nothing and assemble nothing when scripts/prebuild.sh recorded a whole-package build of
+#   --prebuilt          build nothing when scripts/prebuild.sh recorded a whole-package build of
 #                       this exact tree in the build folder and no build ran there since (scripts/lib/prebuilt.sh): the
-#                       suites of one check share that build and its gui-suite bundle. When the record does not hold
+#                       suites of one check share that build. System uses the recorded bundle when present and
+#                       assembles it from the build when absent. When the record does not hold
 #                       (another tree, a changed file, a build since, no record) the run says why and builds as without
 #                       the option. Not with --coverage, which builds with other flags
 #   --prebuilt-only     as --prebuilt, but a record that does not hold fails the run before anything starts: suites
@@ -280,6 +281,8 @@ if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
 fi
 
 SUITE="${1:-}"
+CHECK_INVENTORY_FIRST="${FABRIC_CHECK_INVENTORY_FIRST:-0}"
+unset FABRIC_CHECK_INVENTORY_FIRST
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
 shift
 
@@ -910,7 +913,7 @@ bundle_pool_run() {
 # `unit` has `unit_bundles_apply`, the opt-in suites stay `swift test` calls).
 direct_suite() {
     case "$1" in
-        integration | interop | calls | system | ui | locale-* | design | design-*) return 0 ;;
+        integration | interop | calls | system | ui | locale-* | design | design-* | unit-inventory | ui-inventory) return 0 ;;
     esac
     return 1
 }
@@ -1611,6 +1614,7 @@ done
 # --prebuilt: the record of scripts/prebuild.sh, read after the generators above (a generator that changed a file
 # makes the tree differ from the recorded one, so the run builds).
 PREBUILT_BUNDLE=""
+USE_PREBUILT=0
 if [[ $PREBUILT -ge 1 && "$SUITE" != report ]]; then
     # shellcheck source=lib/prebuilt.sh
     source "$SCRIPT_DIR/lib/prebuilt.sh" || fail "cannot read scripts/lib/prebuilt.sh"
@@ -1618,6 +1622,7 @@ if [[ $PREBUILT -ge 1 && "$SUITE" != report ]]; then
         [[ $PREBUILT -eq 1 ]] || fail "--prebuilt-only: a coverage run builds with other flags"
         echo "test.sh: --prebuilt: a coverage run builds with other flags; building" >&2
     elif PREBUILT_BUNDLE="$(prebuilt_holds "$SCRATCH_PATH")"; then
+        USE_PREBUILT=1
         echo "test.sh: --prebuilt: the recorded whole-package build of this tree holds; building nothing" >&2
     else
         [[ $PREBUILT -eq 1 ]] || fail "--prebuilt-only: the record does not hold ($PREBUILT_BUNDLE); nothing built or run"
@@ -1628,7 +1633,7 @@ fi
 
 if [[ "$SUITE" != report ]]; then
     plan_build || fail "cannot plan the build"
-    if [[ -n "$PREBUILT_BUNDLE" ]]; then
+    if [[ $USE_PREBUILT -eq 1 ]]; then
         :
     elif [[ ${#BUILD_TARGETS[@]} -eq 0 ]]; then
         (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
@@ -1651,7 +1656,10 @@ if [[ "$SUITE" != report ]]; then
             if [[ -n "$PREBUILT_BUNDLE" ]]; then
                 FABRIC_GUI_BUNDLE="$PREBUILT_BUNDLE"
             else
-                FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$FABRIC_RUN_DIR/gui-bundle")" \
+                bundle_options=()
+                [[ $USE_PREBUILT -eq 0 ]] || bundle_options=(--skip-build)
+                FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$RUN_TMP/gui-bundle" debug \
+                    ${bundle_options[@]+"${bundle_options[@]}"})" \
                     || fail "assembling the gui-suite bundle the bundle checks copy failed"
             fi
             export FABRIC_GUI_BUNDLE ;;
@@ -1829,9 +1837,36 @@ report_run() {
         --work-items "$reports/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
 }
 
+# The admission check runs these inventory suites before the rest of their usual suite. Keep their events in the
+# same report and skip them in the remaining processes. Exit 65 tells the check to stop at a failed inventory.
+check_inventory() {
+    local label="$1-inventory" entry pattern
+    local -a entries filters=() skips=()
+    case "$1" in
+        unit) entries=(FabricToolingTests.RunnerSuiteSelectionTests FabricToolingTests.AcceptanceRowRulesTests FabricSyncTests.StatementPlanTests) ;;
+        ui) entries=(FabricUITests.FirstClickInventoryTests FabricAppRoleTests.LaunchPathTests) ;;
+        design) entries=(FabricDesignTests.RenderMatrixTests) ;;
+        *) return 0 ;;
+    esac
+    for entry in "${entries[@]}"; do
+        pattern="${entry%%.*}\\.${entry#*.}(/|\$)"
+        filters+=(--filter "$pattern")
+        skips+=(--skip "$pattern")
+    done
+    swift_test "$label" "${filters[@]}" || return 1
+    for entry in "${entries[@]}"; do
+        grep -qsF "Suite ${entry#*.} passed" "$FABRIC_RUN_DIR/swift-test-$label.log" || {
+            echo "test.sh: $label: ${entry#*.} did not pass" >&2
+            return 1
+        }
+    done
+    EXTRA+=("${skips[@]}")
+}
+
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit
 # statuses).
 OVERALL=0
+INVENTORY_FAILED=0
 case "$SUITE" in
     all) run_suites unit integration interop calls system ui locale || OVERALL=1 ;;
     cost)
@@ -1845,7 +1880,13 @@ case "$SUITE" in
             fi
         done
         COST=0 ;;
-    design) suite_timed design || OVERALL=1 ;;
+    unit | ui | design)
+        if [[ "$CHECK_INVENTORY_FIRST" == 1 && ${#USER_FILTERS[@]} -eq 0 \
+            && ${#EXTRA[@]} -eq 0 && -z "$DESIGN_SHARD" ]] && ! check_inventory "$SUITE"; then
+            INVENTORY_FAILED=1
+        else
+            suite_timed "$SUITE" || OVERALL=1
+        fi ;;
     *) suite_timed "$SUITE" || OVERALL=1 ;;
 esac
 # --keep-renders: the index of the kept renders (see the header).
@@ -1860,4 +1901,5 @@ case "$SUITE" in
     cost) report_run cost || OVERALL=1 ;;
     *) report_run run || OVERALL=1 ;;
 esac
+[[ $INVENTORY_FAILED -eq 0 ]] || exit 65
 exit $OVERALL

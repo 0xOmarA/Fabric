@@ -316,7 +316,7 @@ struct RoomFormsCompositionTests {
     /// Again while the knock conditions hold (here the store knows no join rule, which is trusted), and the caption alone
     /// for a room the store knows is invite-only. Ask Again opens the request popover; Send Request knocks through the
     /// refuser's server with the typed message. A request the account withdrew itself, opened from the list, reads as
-    /// leaving.
+    /// leaving and offers Forget Conversation while its history is held.
     @Test func refusedRequestShowsInTheBarWithAskAgain() async throws {
         // Arrange
         let refused = try RoomId("!refused:fabric.test")
@@ -367,7 +367,7 @@ struct RoomFormsCompositionTests {
         // Assert
         #expect(bars[0] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: [.askAgain]))
         #expect(bars[1] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: []))
-        #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: []))
+        #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: [.forget]))
         #expect(askAgainShown)
         #expect(anchors.count == 1)
         #expect(asked == 0)

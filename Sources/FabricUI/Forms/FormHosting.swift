@@ -131,9 +131,9 @@ package enum FormHosting {
         return page
     }
 
-    /// The report form, a Slack dialog in a window titled "Report" whose titlebar shows no second title.
-    package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle, drawsTitleBar: true)
+    /// The report form, with the target's title in the in-sheet header and the window's accessibility name.
+    package static func report(_ model: ReportModel, subject: ReportSubject, avatars: (any RoomAvatarImages)? = nil, close: @escaping () -> Void) -> NSViewController {
+        FormSheetHostingController(rootView: ReportView(model: model, subject: subject, avatars: avatars, close: close), title: subject.title, drawsTitleBar: true)
     }
 
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
