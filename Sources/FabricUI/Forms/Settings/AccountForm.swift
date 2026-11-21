@@ -1340,8 +1340,11 @@ package enum SettingsPaneViews {
     }
 
     /// Devices.
-    package static func devices(_ sessions: SessionsModel, open: @escaping (URL) -> Void) -> AnyView {
-        AnyView(SessionsView(model: sessions, open: open))
+    package static func devices(
+        _ sessions: SessionsModel, confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
+        open: @escaping (URL) -> Void
+    ) -> AnyView {
+        AnyView(SessionsView(model: sessions, open: open, confirm: confirm))
     }
 
     /// Storage.
@@ -1349,10 +1352,12 @@ package enum SettingsPaneViews {
         _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
         remeasure: @escaping (AccountKey) -> Void = { _ in },
         warning: HealthCard? = nil, bannerActions: (any BannerActions)? = nil,
+        confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
         picture: @escaping (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
     ) -> AnyView {
         AnyView(StoragePane(
-            model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure, warning: warning, bannerActions: bannerActions, picture: picture))
+            model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure,
+            warning: warning, bannerActions: bannerActions, confirm: confirm, picture: picture))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).

@@ -208,8 +208,8 @@ package final class PromptSheet: FormSheetController {
         // Slack's dialog opens with its green primary button focused, drawn with Slack's focus ring (`states/048`,
         // `states/051`); a field takes the keyboard instead where the sheet has one, and a red action never opens focused,
         // as Return never presses it.
-        if let confirm = confirmButton, confirm.style == .green {
-            confirm.ringFollowsFocus = true
+        if let primary = buttons.first(where: { $0.keyEquivalent == "\r" }) {
+            primary.ringFollowsFocus = true
         }
         show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
         // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
@@ -225,7 +225,7 @@ package final class PromptSheet: FormSheetController {
 
     /// What takes the keyboard when the sheet shows: the field asked for, else the green primary button.
     private var openingResponder: NSView? {
-        firstField ?? confirmButton.flatMap { $0.style == .green ? $0 : nil }
+        firstField ?? buttons.first { $0.keyEquivalent == "\r" }
     }
 
     /// The field that takes the focus when the sheet shows.
@@ -263,7 +263,9 @@ package final class PromptSheet: FormSheetController {
         let title = question.confirm
         let destructive = question.destructive
         if case .cancel = question.defaultButton {
-            let confirm = FormKit.dialogButton(title, style: .outlined)
+            let confirm = destructive
+                ? FormKit.dialogFilledButton(title, style: .destructive)
+                : FormKit.dialogButton(title, style: .outlined)
             confirm.target = self
             confirm.action = #selector(confirmPressed)
             // Open Link and the like open something on this Mac only, yet a click that only brings Fabric forward from
@@ -371,12 +373,15 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     }
 }
 
+/// Presents a Settings question on that pane's window and reports the answer to its model.
+package typealias PresentSettingsConfirmation = @MainActor (PromptQuestion, @escaping @MainActor (Bool) -> Void) -> Void
+
 /// Which button of a question Return presses.
 nonisolated package enum PromptDefaultButton: Sendable, Equatable {
     /// The confirming button (unless it destroys something): Cancel outlined, then the confirming button filled.
     case confirm
-    /// Cancel, for a question whose safe answer is no (a link whose text shows another address): the confirming button
-    /// outlined, then Cancel filled in Slack's green, last, where the default button stands.
+    /// Cancel trails as the safe default. The action before it is outlined for a reversible choice and filled red for
+    /// a destructive one.
     case cancel
 }
 
