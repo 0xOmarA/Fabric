@@ -61,3 +61,30 @@ package final class SessionSidebarController: NSViewController {
         view.needsLayout = true
     }
 }
+
+/// The empty account supplies C38 to the pane's existing replacement slot. The slot's normal
+/// lifecycle removes it when another status, draft or tab takes over.
+@MainActor
+enum FirstConversationCard {
+    private static let identifier = NSUserInterfaceItemIdentifier("first-conversation-state")
+
+    static func isShown(in pane: RoomPaneController) -> Bool {
+        pane.tabContent?.view.identifier == identifier
+    }
+
+    static func show(in pane: RoomPaneController, actions: [StateAction]) {
+        let content = SidebarNewAccountState.card(actions: actions, appearance: DesignAppearance(pane.view.effectiveAppearance))
+        content.identifier = identifier
+        content.frame = pane.body.bounds
+        content.autoresizingMask = [.width, .height]
+        let controller = NSViewController()
+        controller.view = content
+        pane.showStatus("")
+        pane.showTabContent(controller)
+    }
+
+    static func dismiss(in pane: RoomPaneController) {
+        guard isShown(in: pane) else { return }
+        pane.showStatus(AppCopy.noRoomSelected)
+    }
+}

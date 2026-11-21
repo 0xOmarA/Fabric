@@ -38,6 +38,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let headerRule = ListHeaderRule()
     /// The scroll view.
     private let scrollView = ListScrollView()
+    private let footerEdge = SidebarFooterEdge {
+        FabricColor.resolved(.listRule, in: DesignAppearance($0)).color
+    }
+    /// The C38 state occupying an empty list body, and its identity within the current scope.
+    private var emptyView: NSView?
+    private var emptyState: EmptyListState?
+    package var emptyAccountView: ListStateView? { emptyView as? ListStateView }
+    package var emptyAccountActions: () -> [StateAction] = { [] }
+    package var emptyAccountChanged: () -> Void = {}
+    package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
     /// The observations of the table's and the clip view's frames, which recheck the mentions capsule.
@@ -258,6 +268,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(header)
         container.addSubview(headerRule)
         container.addSubview(scrollView)
+        container.addSubview(footerEdge)
         container.addSubview(heldStrip)
         mentionsCapsule.isHidden = true
         mentionsCapsuleHost.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
@@ -265,6 +276,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         mentionsCapsule.button.target = self
         mentionsCapsule.button.action = #selector(scrollToUnreadMention(_:))
         view = container
+        requestFrame()
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
         ) { [weak self] in
@@ -316,7 +328,30 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let stripTop = bounds.height - header.height - headerRuleHeight
         heldStrip.frame = NSRect(x: 0, y: stripTop - heldStrip.height, width: bounds.width, height: heldStrip.height)
         let top = stripTop - heldStrip.height
-        scrollView.frame = NSRect(x: 0, y: footerHeight, width: bounds.width, height: max(top - footerHeight, 0))
+        let reserve = footerHeight > 0 ? SidebarFooterEdge.reserve : 0
+        let height = max(top - footerHeight - reserve, 0)
+        let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: height) : nil
+        let visibleHeight = SidebarFooterEdge.initialHeight(height, section: pair)
+        let frame = NSRect(x: 0, y: top - visibleHeight, width: bounds.width, height: visibleHeight)
+        if scrollView.frame != frame { scrollView.frame = frame }
+        footerEdge.isHidden = footerHeight == 0 || height == 0
+        footerEdge.frame = NSRect(x: 0, y: footerHeight + SidebarFooterEdge.breathingSpace, width: bounds.width, height: SidebarFooterEdge.ruleHeight)
+        emptyView?.frame = scrollView.frame
+    }
+
+    /// A cutoff inside a section heading or its first room returns the range they occupy together.
+    private func section(endingNear height: CGFloat) -> ClosedRange<CGFloat>? {
+        let cutoff = table.row(at: NSPoint(x: 0, y: height))
+        for index in [cutoff, cutoff - 1] where rows.indices.contains(index) {
+            guard case .header = rows[index] else { continue }
+            let heading = table.rect(ofRow: index)
+            let first = index + 1
+            if rows.indices.contains(first), case .room = rows[first] {
+                return heading.minY...table.rect(ofRow: first).maxY
+            }
+            return heading.minY...heading.maxY
+        }
+        return nil
     }
 
     /// Shows a row at the list's top for each held new conversation or room, and lays the list out under them.
@@ -331,6 +366,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.model = model
+        showEmptyView(nil, as: nil)
         model.setUnreadRows(needsUnreadRows)
         displayed = []
         rows = []
@@ -346,6 +382,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
+        defer { updateEmptyList() }
         let (target, scope, sections) = observedItems(of: model)
         if scope != self.scope {
             let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
@@ -602,6 +639,81 @@ package final class RoomListViewController: NSViewController, FrameClient {
         reloadRows()
     }
 
+    private enum EmptyListState: Equatable {
+        case account([String])
+        case filtered(ListScopeTitle, line: String, actionTitle: String?)
+    }
+
+    /// Follows an exhausted read of the actual scope, after table filtering has applied.
+    private func updateEmptyList() {
+        guard isViewLoaded, rows.isEmpty, let model, case .loaded(let loaded) = model.content, loaded.output.more == .complete else {
+            showEmptyView(nil, as: nil)
+            return
+        }
+        let appearance = DesignAppearance(view.effectiveAppearance)
+        if scope == .account, !filter.isOn, model.filter == .all {
+            guard model.freshness == .live else {
+                showEmptyView(nil, as: nil)
+                return
+            }
+            let actions = emptyAccountActions()
+            let kind = EmptyListState.account(actions.map(\.title))
+            guard emptyState != kind else { return }
+            showEmptyView(SidebarNewAccountState.list(actions: actions, appearance: appearance), as: kind)
+            return
+        }
+        let command = emptyFilterCommand(unjoined: loaded.output.sections.unjoined, appearance: appearance)
+        let line = emptyFilterLine
+        let kind = EmptyListState.filtered(scope, line: line, actionTitle: command?.title.string)
+        guard emptyState != kind else { return }
+        let heading = stateText(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
+        let tone = PaneTone.listPane(in: appearance)
+        let status = SidebarEmptyFilterView(
+            heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance))
+        showEmptyView(status, as: kind)
+    }
+
+    private var emptyFilterLine: String {
+        if scope == .directMessages {
+            return filter.unread ? "No Unread Direct Messages" : "No Direct Messages"
+        }
+        if let tag = filter.tag {
+            return "No Conversations Tagged \(tag)"
+        }
+        if filter.unread || model?.filter == .unread {
+            return "No Unread Conversations"
+        }
+        return "No Conversations in \(headerContent.title)"
+    }
+
+    private func emptyFilterCommand(unjoined: Int, appearance: DesignAppearance) -> SidebarEmptyFilterView.Command? {
+        if case .space(let space, _, _) = scope, unjoined > 0, let explore = exploreUnjoined(space) {
+            let count = unjoined.formatted(.number.locale(environment.locale))
+            let words = unjoined == 1 ? "+ \(count) more conversation to join" : "+ \(count) more conversations to join"
+            let title = stateText(words, role: .listMoreRow, colour: .theme(.listText), appearance: appearance, alignment: .center)
+            return .init(title: title, kind: .joinableRooms, perform: explore)
+        }
+        if scope == .directMessages, !filter.unread, let action = emptyAccountActions().first(where: { $0.title == L10n.menuNewMessage() }) {
+            return .init(title: NSAttributedString(string: action.title), kind: .push, perform: action.perform)
+        }
+        return nil
+    }
+
+    private func showEmptyView(_ next: NSView?, as state: EmptyListState?) {
+        guard state != emptyState else { return }
+        let hadNewAccount = emptyAccountView != nil
+        emptyView?.removeFromSuperview()
+        emptyView = next
+        emptyState = state
+        if let next {
+            next.frame = scrollView.frame
+            view.addSubview(next)
+        }
+        if hadNewAccount || emptyAccountView != nil {
+            emptyAccountChanged()
+        }
+    }
+
     /// Whether the rows need the unread rooms past the model's page: the Unread filter is on, or a collapsed section
     /// still lists its unread rows (3.4.3); in the whole account Low Priority's own rows are read apart, so it alone
     /// collapsed needs none, and the DMs view has no sections.
@@ -626,6 +738,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.show(headerContent)
         view.needsLayout = true
         reloadRows()
+        updateEmptyList()
         onFilterChange(filter)
     }
 
@@ -669,6 +782,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func observedItems(of model: RoomListModel) -> ([RoomListItem], ListScopeTitle, SpaceSections) {
         withObservationTracking {
             let content = model.content
+            _ = model.freshness
             switch content {
             case .loaded(let loaded), .failedKeeping(let loaded, _): return (content.items, loaded.output.scope, loaded.output.sections)
             case .loading, .failed: return (content.items, .account, .none)
@@ -734,6 +848,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             noteHeights(of: resized)
         }
         statistics.heightNotes += resized.count
+        if footerHeight > 0, isViewLoaded { frameList() }
         restoringSelection = .idle
         restoreSelection()
         showKeyboardFocus()
@@ -1105,6 +1220,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
         swipe.close()
+        if footerHeight > 0, isViewLoaded { frameList() }
         hover.recompute(.scroll)
         updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
