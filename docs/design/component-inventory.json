@@ -1381,5 +1381,22 @@
     ],
     "call": "\\b(?:FormSectionBody)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:FormSectionBody)\\s*[:<{]"
+  },
+  {
+    "name": "TimelineHoverBar",
+    "owners": [
+      "Sources/FabricComponents/Messages/TimelineHoverBar.swift"
+    ],
+    "call": "\\b(?:TimelineHoverBar|HoverBarContent|HoverCellButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TimelineHoverBar|HoverBarContent|HoverCellButton)\\s*[:{]"
+  },
+  {
+    "name": "SenderTarget",
+    "owners": [
+      "Sources/FabricComponents/Messages/SenderHitTargetView.swift",
+      "Sources/FabricUI/Timeline/SenderTargetView.swift"
+    ],
+    "call": "\\b(?:SenderHitTargetView|SenderTargetView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:SenderHitTargetView|SenderTargetView)\\s*[:{]"
   }
 ]
