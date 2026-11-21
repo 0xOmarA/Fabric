@@ -10,7 +10,7 @@ struct InviteResultsGalleryTests {
     func busyAndSettledResultsKeepTheSameBoundedBody(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
-        let viewport = AppKitFormResultsViewport()
+        let viewport = AppKitFormViewport()
         viewport.appearance = native
         viewport.sheetChromeHeight = 152
         let pending = (0..<14).map { index in Self.row(status: index == 0 ? "Inviting…" : "Queued") }

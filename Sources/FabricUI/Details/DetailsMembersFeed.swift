@@ -14,7 +14,7 @@ internal import SwiftUI
 /// partial one; the tab asks for the next page (`loadMore()`) as it scrolls near the end of the rows loaded.
 ///
 /// ```swift
-/// let feed = DetailsMembersFeed(model: members, facts: facts, scheduler: scheduler) { rows in sheet.showMembers(rows) }
+/// let feed = DetailsMembersFeed(model: members, facts: facts, scheduler: scheduler, clock: clock) { rows in sheet.showMembers(rows) }
 /// ```
 package final class DetailsMembersFeed: FrameClient {
     /// The room's member list.
@@ -45,6 +45,16 @@ package final class DetailsMembersFeed: FrameClient {
     }
     /// Where frames come from.
     private let scheduler: any FrameScheduling
+    /// The clock and cancellable delay for the first read's skeleton.
+    private let clock: any Clock<Duration>
+    /// Work for the current loading state.
+    private let loadingWait = ModelTasks()
+    /// Whether the model is reading the first page.
+    private var loading = false
+    /// Whether the first read has taken long enough to draw a skeleton.
+    private var showSkeleton = false
+    /// The query last typed, which may be ahead of the rows the store has read.
+    private var requestedFilter = MemberFilter("")
     /// Takes the rows.
     private let show: @MainActor (DetailsMembersContent) -> Void
     /// Reads the presence the runtime holds, once per frame: the lookup it returns gives a member's latest report, whose
@@ -65,10 +75,14 @@ package final class DetailsMembersFeed: FrameClient {
     private var frameRequest = ControllerFrameRequest.idle
 
     /// A feed of `model`'s members with `facts`, handing each new set of rows to `show` at `scheduler`'s frames.
-    package init(model: MemberListModel, facts: DetailsMemberFacts, scheduler: any FrameScheduling, show: @escaping @MainActor (DetailsMembersContent) -> Void) {
+    package init(
+        model: MemberListModel, facts: DetailsMemberFacts, scheduler: any FrameScheduling, clock: any Clock<Duration>,
+        show: @escaping @MainActor (DetailsMembersContent) -> Void
+    ) {
         self.model = model
         self.facts = facts
         self.scheduler = scheduler
+        self.clock = clock
         self.show = show
         model.lead(Self.privileged(facts))
         requestFrame()
@@ -117,12 +131,48 @@ package final class DetailsMembersFeed: FrameClient {
                 self?.requestFrame()
             }
         }
-        let rows = Self.rows(of: content, facts: facts, presence: presence(), verified: verified(), withoutKeys: withoutKeys(), only: only)
+        if case .loading = content {
+            updateLoading(true)
+        } else {
+            updateLoading(false)
+        }
+        let rows = Self.rows(
+            of: content, facts: facts, presence: presence(), verified: verified(), withoutKeys: withoutKeys(), only: only, showSkeleton: showSkeleton,
+            requestedFilter: requestedFilter)
         guard rows != shown else {
             return
         }
         shown = rows
         show(rows)
+    }
+
+    /// Starts a single wait per first read and drops its skeleton as soon as that read ends.
+    private func updateLoading(_ loading: Bool) {
+        guard self.loading != loading else {
+            return
+        }
+        self.loading = loading
+        loadingWait.cancelAll()
+        showSkeleton = false
+        guard loading else {
+            return
+        }
+        let clock = clock
+        loadingWait.spawn { [weak self] in
+            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil, let self, self.loading else {
+                return
+            }
+            self.showSkeleton = true
+            self.requestFrame()
+        }
+    }
+
+    /// Tries the local read again while the current failure can recover.
+    package func retry() {
+        guard shown?.feedback == .failed(canRetry: true) else {
+            return
+        }
+        model.refresh()
     }
 
     /// Grows the page by one when more members follow the rows shown.
@@ -132,7 +182,11 @@ package final class DetailsMembersFeed: FrameClient {
 
     /// Lists only the members Find members' `text` finds; every member for empty text.
     package func find(_ text: String) {
+        let filter = MemberFilter(text)
+        guard requestedFilter != filter else { return }
+        requestedFilter = filter
         model.find(text)
+        requestFrame()
     }
 
     /// Someone's presence changed: the rows are drawn again at the next frame, if they differ.
@@ -158,21 +212,36 @@ package final class DetailsMembersFeed: FrameClient {
     /// where `verified` says the account verified them.
     package static func rows(
         of content: MemberListContent, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence? = { _ in nil },
-        verified: (UserId) -> Bool = { _ in false }, withoutKeys: (UserId) -> [String] = { _ in [] }, only: Set<UserId>? = nil
+        verified: (UserId) -> Bool = { _ in false }, withoutKeys: (UserId) -> [String] = { _ in [] }, only: Set<UserId>? = nil, showSkeleton: Bool = false,
+        requestedFilter: MemberFilter? = nil
     ) -> DetailsMembersContent {
-        guard case .loaded(let output) = content else {
-            if case .failedKeeping(let output, _) = content {
-                return rows(of: output, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, only: only)
-            }
-            return DetailsMembersContent(addPeople: facts.canInvite, partial: false, groups: [], filtered: only != nil)
+        let feedback: DetailsMembersContent.Feedback
+        let output: MemberListOutput?
+        switch content {
+        case .loading:
+            (feedback, output) = (showSkeleton ? .loading : .none, nil)
+        case .failed(let failure):
+            (feedback, output) = (.failed(canRetry: failure.failureClass(under: .salvageReadOnly) == .storageTransient), nil)
+        case .failedKeeping(let kept, let failure):
+            (feedback, output) = (.failed(canRetry: failure.failureClass(under: .salvageReadOnly) == .storageTransient), kept)
+        case .loaded(let shown):
+            (feedback, output) = (.none, shown)
         }
-        return rows(of: output, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, only: only)
+        if let output {
+            return rows(
+                of: output, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, only: only, feedback: feedback,
+                requestedFilter: requestedFilter ?? output.filter)
+        }
+        let filtered = only != nil
+        return DetailsMembersContent(
+            addPeople: facts.canInvite && !filtered, partial: !filtered,
+            groups: [.init(kind: .joined, members: [], total: filtered ? only?.count : facts.knownJoined)], filtered: filtered, feedback: feedback)
     }
 
     /// The Members tab's rows for one page of the list.
     private static func rows(
         of output: MemberListOutput, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?, verified: (UserId) -> Bool,
-        withoutKeys: (UserId) -> [String], only: Set<UserId>?
+        withoutKeys: (UserId) -> [String], only: Set<UserId>?, feedback: DetailsMembersContent.Feedback, requestedFilter: MemberFilter
     ) -> DetailsMembersContent {
         let keeps: (MemberListItem) -> Bool = { item in only?.contains(item.id) ?? true }
         let partial: Bool
@@ -195,7 +264,7 @@ package final class DetailsMembersFeed: FrameClient {
             return leftRank == rightRank ? left.offset < right.offset : leftRank < rightRank
         }.map(\.element)
         let more: Bool
-        if case .available = output.more { more = true } else { more = false }
+        if case .available = output.more, feedback == .none { more = true } else { more = false }
         let joinedTotal: Int
         switch output.present {
         case .counted(let present): joinedTotal = max(Int(present) - output.invited, 0)
@@ -207,13 +276,15 @@ package final class DetailsMembersFeed: FrameClient {
         // While only some people are listed, each group counts the people it shows: the room's totals would say more
         // people are listed than the filter keeps, and no more pages are asked for once the led people are loaded.
         let filtered = only != nil
+        let searching = !output.filter.isEmpty
+        let noMatches = searching && output.filter == requestedFilter && feedback == .none && ranked.isEmpty && invited.isEmpty && knocking.isEmpty
         return DetailsMembersContent(
-            addPeople: facts.canInvite && !filtered, partial: partial && !filtered,
+            addPeople: facts.canInvite && !filtered && !searching, partial: (partial || feedback != .none) && !filtered,
             groups: [
                 DetailsMemberGroup(kind: .askedToJoin, members: knocking, total: filtered ? knocking.count : output.knocks),
                 DetailsMemberGroup(kind: .joined, members: ranked, total: filtered ? ranked.count : joinedTotal),
                 DetailsMemberGroup(kind: .invited, members: invited, total: filtered ? invited.count : output.invited),
-            ], more: more && !filtered, pendingInvites: filtered ? [] : pending, filtered: filtered)
+            ], more: more && !filtered, pendingInvites: filtered || searching ? [] : pending, filtered: filtered, feedback: noMatches ? .noMatches : feedback)
     }
 
     /// A member row of `item`, with the presence and status message `presence` gives a joined member (a request or an
@@ -286,11 +357,14 @@ nonisolated package struct DetailsMemberFacts: Sendable, Equatable {
     package let canInvite: Bool
     /// The user's capabilities in the room, which give each member's role.
     package let capabilities: RoomCapabilities
+    /// The joined count already read with the room facts.
+    package let knownJoined: Int
 
     /// Facts of these parts.
-    package init(own: UserId, canInvite: Bool, capabilities: RoomCapabilities) {
+    package init(own: UserId, canInvite: Bool, capabilities: RoomCapabilities, knownJoined: Int = 0) {
         self.own = own
         self.canInvite = canInvite
         self.capabilities = capabilities
+        self.knownJoined = knownJoined
     }
 }

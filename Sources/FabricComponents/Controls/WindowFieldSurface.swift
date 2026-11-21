@@ -76,16 +76,34 @@ open class WindowFieldSurface: NSView {
     package var artwork: (@MainActor () -> WindowFieldArtwork?)?
     /// The main window field is opaque and the sidebar uses the standard view contract.
     private let coversWholeField: Bool
+    /// Settings retains bottom-left window coordinates.
+    private let usesFlippedCoordinates: Bool
     /// Redraw count used by the static-field regression checks.
     package private(set) var drawCount = 0
 
     /// Creates a static, nonanimated backing for the window or the list pane.
-    package init(frame: CGRect = .zero, opaque: Bool) {
+    package init(frame: CGRect = .zero, opaque: Bool, flipped: Bool = true) {
         coversWholeField = opaque
+        usesFlippedCoordinates = flipped
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         setAccessibilityElement(false)
+    }
+
+    /// Creates the flat, opaque Settings background using the same static drawing surface.
+    package static func windowRoot(frame: CGRect, fill: @escaping (NSAppearance) -> NSColor) -> WindowFieldSurface {
+        let surface = WindowFieldSurface(frame: frame, opaque: true, flipped: false)
+        surface.artwork = { [weak surface] in
+            guard let surface else { return nil }
+            let colour = fill(surface.effectiveAppearance).cgColor
+            let bounds = surface.bounds
+            return WindowFieldArtwork { context, clip in
+                context.setFillColor(colour)
+                context.fill(clip ?? bounds)
+            }
+        }
+        return surface
     }
 
     /// Surfaces are installed in code only.
@@ -93,8 +111,8 @@ open class WindowFieldSurface: NSView {
         nil
     }
 
-    /// Artwork uses top-left coordinates throughout the window.
-    override public var isFlipped: Bool { true }
+    /// The main artwork uses top-left coordinates and Settings retains its native origin.
+    override public var isFlipped: Bool { usesFlippedCoordinates }
 
     /// The whole-window field covers everything beneath its contents.
     override public var isOpaque: Bool { coversWholeField }

@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricNotify
 import FabricPresentation
@@ -332,12 +333,9 @@ struct SeamResultsPageWindowTests {
     }
 
     /// With the default app composition, the gate turns once the move writes the account into the file.
-    /// The file answers the same typed query with the words marked as the file graded them,
-    /// and Most Relevant, Newest and Oldest offered. Both the suggestions panel and the results page offer
-    /// Mentions Me once the gate turns. The move rests a second before each step on the test's clock.
-    /// Mistake: the window still asking today's engine with the switch on, the file's spans dropped, or the sorts of
-    /// today's engine offered over the file.
-    @Test func theDefaultAppSearchesTheFileOnceTheMoveEnds() async throws {
+    /// C-358: the toolbar offers matching names and queries. The results page exposes the file engine's complete
+    /// facet bar and sorts once the move finishes.
+    @Test func theDefaultAppOffersFacetsOnResultsAfterTheMoveEnds() async throws {
         // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(time: time.timeSource)
@@ -356,7 +354,9 @@ struct SeamResultsPageWindowTests {
         let field = open.window.searchField
         await SearchPanelWindowTests.focus(open, field)
         let panelVisible = !field.driver.panel.isHidden
-        let suggestionChips = field.driver.panel.chipRow?.chipViews.map(\.chip) ?? []
+        await SearchPanelWindowTests.type("message", open, field)
+        let suggestions = field.driver.panel.content
+        let suggestionHeaders = suggestions.sections.compactMap(\.header)
 
         let page = try await Self.search("message", in: open)
         let events = page.cards.map(\.result.record.event)
@@ -370,10 +370,9 @@ struct SeamResultsPageWindowTests {
         #expect(AppLaunchOptions.production.searchEngine == .searchFile)
         #expect(turned == .searchFile)
         #expect(panelVisible)
-        #expect(suggestionChips.contains(.fromMe))
-        #expect(suggestionChips.contains(.mentionsMe))
-        #expect(chips.contains(.toggle(.hasLink)))
-        #expect(chips.contains(.toggle(.mentionsMe)))
+        #expect(suggestions.chips.isEmpty)
+        #expect(suggestionHeaders.allSatisfy { [.conversations, .people, .recentSearches].contains($0) })
+        #expect(chips == [.from, .in, .toggle(.mentionsMe), .toggle(.hasLink), .toggle(.inThread), .toggle(.lastSevenDays), .more])
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })

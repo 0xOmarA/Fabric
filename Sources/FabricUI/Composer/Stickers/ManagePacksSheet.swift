@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 internal import FabricProtocol
 internal import FabricRichText
@@ -29,6 +30,14 @@ package enum ManagedPackState: Equatable {
     case unavailable
 }
 
+/// The pack sheet distinguishes a stored list from an unavailable read.
+package enum ManagedPackRead {
+    /// The saved references, including members whose packs cannot be resolved.
+    case ready([ManagedPack])
+    /// The local reference list could not be read.
+    case unavailable
+}
+
 /// The packs sheet (DESIGN.md C57 "Manage Packs…"): a window-modal sheet, 420 pt wide, titled "Stickers and emoji", with
 /// "Packs you use in all conversations." and one 44 pt row per `m.image_pack.rooms` reference (the pack's 28 pt avatar,
 /// its name in 14 pt, the defining room's name in 12 pt `metaText` and a Remove button that asks nothing), a reference
@@ -37,35 +46,62 @@ package enum ManagedPackState: Equatable {
 ///
 /// ```swift
 /// let sheet = ManagePacksViewController(packs: rows, images: inlineImages)
-/// sheet.onRemove = { id in await preferences.stopUsingEverywhere(id) }
+/// sheet.onRemove = { id, finished in ... }
 /// ```
 package final class ManagePacksViewController: NSViewController {
     /// The sheet's width.
-    package static let width: CGFloat = 420
+    package static let width = ComposerPackManagement.width
     /// A row's height.
-    package static let rowHeight: CGFloat = 44
+    package static let rowHeight = ComposerPackManagement.rowHeight
+    /// The available width within the modal's C67 edges.
+    private static let contentWidth = width - 2 * FabricMetric[.sheetPadding]
 
     /// The rows shown, in the document's order.
     package private(set) var packs: [ManagedPack]
-    /// Called with the pack whose Remove was pressed; its row goes at once.
-    package var onRemove: @MainActor (ImagePackID) -> Void = { _ in }
+    /// Removes the row only after the account records the write.
+    package var onRemove: @MainActor (ImagePackID, @escaping @MainActor (Bool) -> Void) -> Void = { _, finished in finished(false) }
+    /// Retries the local reference list without closing the sheet.
+    package var onRead: @MainActor (@escaping @MainActor (ManagedPackRead) -> Void) -> Void = { finished in finished(.unavailable) }
     /// Called by Done and Escape.
     package var onDone: @MainActor () -> Void = {}
     /// The rows' views, in order.
     package private(set) var rows: [ManagedPackRow] = []
     /// The rows' stack.
-    private let list = NSStackView()
+    package let list = ComposerPackList(rowWidth: ManagePacksViewController.contentWidth)
     /// Shown in the list's place when there is no row.
-    package let empty = NSTextField(labelWithString: L10n.managePacksEmpty())
-    /// Done.
-    package let done = NSButton(title: L10n.managePacksDone(), target: nil, action: nil)
+    package let empty = ComposerPickerText.label(
+        font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText),
+        text: L10n.managePacksEmpty())
+    /// The C67 empty list card surrounds the original explanation.
+    package let emptyCard = FormSurfaceView(fill: .cardBackground, edge: .hairline, radius: FabricMetric[.searchCardRadius])
+    /// The dialog's default Done action.
+    package let done = FormKit.dialogFilledButton(L10n.managePacksDone(), style: .green)
+    /// Describes a refused removal or a local read we cannot complete.
+    package let feedback = ComposerPickerText.label(
+        font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText), wrapping: true)
+    /// Retries an unreadable reference list.
+    private let retryRead = ComposerPackManagement.action(L10n.designTryAgain())
+    /// Keeps load feedback and Retry together above the list.
+    private lazy var status = AppKitFormLayout.column([feedback, retryRead], spacing: ComposerPackManagement.feedbackGap)
+    /// The height the parent window makes available to this sheet.
+    private let availableHeight: CGFloat
+    /// A failed read must never be presented as an empty reference list.
+    private var readUnavailable: Bool
+    /// The list is replacing a failed read.
+    private var reading = false
+    /// Prevents duplicate writes while a particular pack is pending.
+    private var pending: Set<ImagePackID> = []
+    /// Failed rows retain their own retry action.
+    private var failed: Set<ImagePackID> = []
     /// Where the rows read the packs' avatars.
     private let images: any InlineImageSource
 
     /// A sheet of `packs`, their avatars read from `images`.
-    package init(packs: [ManagedPack], images: any InlineImageSource) {
+    package init(packs: [ManagedPack], images: any InlineImageSource, availableHeight: CGFloat = 480, readUnavailable: Bool = false) {
         self.packs = packs
         self.images = images
+        self.availableHeight = availableHeight
+        self.readUnavailable = readUnavailable
         super.init(nibName: nil, bundle: nil)
         title = L10n.managePacksTitle()
     }
@@ -77,35 +113,29 @@ package final class ManagePacksViewController: NSViewController {
 
     /// The title, the sentence, the rows or the empty line, and Done.
     override package func loadView() {
-        let heading = NSTextField(labelWithString: L10n.managePacksTitle())
-        heading.font = FabricFont.font(size: 17, weight: .bold, design: .standard)
-        let sentence = NSTextField(labelWithString: L10n.managePacksSubtitle())
-        sentence.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        sentence.textColor = FabricColor.color(.metaText)
-        list.orientation = .vertical
-        list.alignment = .leading
-        list.spacing = 0
-        empty.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        empty.textColor = FabricColor.color(.metaText)
-        done.bezelStyle = .push
-        done.keyEquivalent = "\r"
+        let sentence = ComposerPickerText.label(
+            font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard),
+            ink: FabricColor.color(.metaText), text: L10n.managePacksSubtitle())
         done.target = self
+        done.keyEquivalent = "\r"
         done.action = #selector(finish(_:))
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [spacer, done])
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
-        let column = NSStackView(views: [heading, sentence, list, empty, footer])
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = 12
-        column.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
-        column.setCustomSpacing(4, after: heading)
-        column.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
-        list.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
-        view = column
+        retryRead.target = self
+        retryRead.action = #selector(reload(_:))
+        feedback.preferredMaxLayoutWidth = Self.contentWidth
+        feedback.maximumNumberOfLines = 2
+        let padding = FabricMetric[.cardPadding]
+        empty.translatesAutoresizingMaskIntoConstraints = false
+        emptyCard.addSubview(empty)
+        NSLayoutConstraint.activate([
+            empty.leadingAnchor.constraint(equalTo: emptyCard.leadingAnchor, constant: padding),
+            empty.trailingAnchor.constraint(lessThanOrEqualTo: emptyCard.trailingAnchor, constant: -padding),
+            empty.topAnchor.constraint(equalTo: emptyCard.topAnchor, constant: padding),
+            empty.bottomAnchor.constraint(equalTo: emptyCard.bottomAnchor, constant: -padding),
+        ])
+        let sheet = FormSheetView(width: Self.width, title: L10n.managePacksTitle(), subtitle: sentence, body: [status, list, emptyCard], buttons: [done])
+        sheet.close.target = self
+        sheet.close.action = #selector(finish(_:))
+        view = sheet
         refreshRows()
     }
 
@@ -116,24 +146,73 @@ package final class ManagePacksViewController: NSViewController {
             let row = ManagedPackRow(pack: pack, images: images)
             row.remove.target = self
             row.remove.action = #selector(removePressed(_:))
+            row.showRemoval(pending: pending.contains(pack.id), failed: failed.contains(pack.id))
             row.heightAnchor.constraint(equalToConstant: Self.rowHeight).isActive = true
-            row.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
-            list.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
+            list.rows.addArrangedSubview(row)
             return row
         }
-        empty.isHidden = !packs.isEmpty
-        list.isHidden = packs.isEmpty
+        list.fit(count: packs.count, availableHeight: availableHeight)
+        let emptyHidden = !packs.isEmpty || readUnavailable || reading
+        emptyCard.isHidden = emptyHidden
+        empty.isHidden = emptyHidden
+        refreshStatus()
     }
 
-    /// Remove: the row goes, and the pack's reference is removed without asking.
+    /// Remove and Try Again both submit this row once, without a confirmation sheet.
     @objc private func removePressed(_ sender: NSButton) {
-        guard let row = rows.first(where: { $0.remove === sender }) else {
-            return
-        }
+        guard let row = rows.first(where: { $0.remove === sender }), !pending.contains(row.pack.id) else { return }
         let id = row.pack.id
-        packs.removeAll { $0.id == id }
-        refreshRows()
-        onRemove(id)
+        pending.insert(id)
+        failed.remove(id)
+        row.showRemoval(pending: true, failed: false)
+        refreshStatus()
+        onRemove(id) { [weak self] recorded in
+            guard let self, pending.remove(id) != nil else { return }
+            if recorded {
+                packs.removeAll { $0.id == id }
+                refreshRows()
+            } else {
+                failed.insert(id)
+                rows.first { $0.pack.id == id }?.showRemoval(pending: false, failed: true)
+                refreshStatus()
+            }
+        }
+    }
+
+    /// Reads the list again using the same account scope.
+    @objc private func reload(_ sender: NSButton) {
+        guard !reading else { return }
+        reading = true
+        refreshStatus()
+        onRead { [weak self] read in
+            guard let self else { return }
+            reading = false
+            switch read {
+            case .ready(let packs):
+                self.packs = packs
+                readUnavailable = false
+            case .unavailable:
+                readUnavailable = true
+            }
+            refreshRows()
+        }
+    }
+
+    /// Keeps read failure, pending work and removal failure visibly separate from the empty list.
+    private func refreshStatus() {
+        let text: String
+        if reading {
+            text = L10n.managePacksReading()
+        } else if readUnavailable {
+            text = L10n.managePacksReadFailed()
+        } else {
+            text = failed.isEmpty ? "" : L10n.managePacksRemoveFailed()
+        }
+        feedback.stringValue = text
+        feedback.setVoiceOverLabel(text)
+        retryRead.isHidden = !readUnavailable || reading
+        status.isHidden = text.isEmpty
     }
 
     /// Done.
@@ -157,56 +236,55 @@ package final class ManagedPackRow: NSView {
     /// The monogram, when it has none.
     private let monogram: AvatarView
     /// The pack's name.
-    package let name = NSTextField(labelWithString: "")
+    package let name = ComposerPickerText.label(
+        font: FabricFont.font(size: ComposerPackManagement.nameSize, weight: .regular, design: .standard), ink: FabricColor.color(.bodyText))
     /// The room's name, or the room ID of an unavailable pack.
-    package let room = NSTextField(labelWithString: "")
+    package let room = ComposerPickerText.label(
+        font: FabricFont.font(size: ComposerPickerText.detailSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText))
     /// Remove.
-    package let remove = NSButton(title: L10n.managePacksRemove(), target: nil, action: nil)
+    package let remove = ComposerPackManagement.action(L10n.managePacksRemove())
     /// Where the avatar is read.
     private let images: any InlineImageSource
     /// The avatar's subscription.
     private var token: MediaInterestToken?
+    /// The initial Remove explanation is restored after a retry.
+    private let removeHelp: String
 
     /// A row of `pack`, its avatar read from `images`.
     init(pack: ManagedPack, images: any InlineImageSource) {
         self.pack = pack
         self.images = images
-        monogram = AvatarView(side: 28, surface: .card)
-        super.init(frame: .zero)
-        name.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
-        room.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        room.textColor = FabricColor.color(.metaText)
-        for label in [name, room] {
-            label.lineBreakMode = .byTruncatingTail
+        let packName: String
+        switch pack.state {
+        case .available(let name, _, _): packName = name
+        case .unavailable: packName = L10n.managePacksUnavailable()
         }
-        remove.bezelStyle = .push
-        remove.controlSize = .small
-        picture.radius = 6
+        removeHelp = L10n.managePacksRemoveHelp(pack: packName)
+        monogram = AvatarView(side: ComposerPackManagement.pictureSide, surface: .card)
+        super.init(frame: .zero)
+        picture.radius = ComposerStickerFrames.avatarRadius
         picture.hideFromVoiceOver()
         monogram.setAccessibilityElement(false)
-        let shownName: String
         switch pack.state {
         case .available(let packName, let roomName, let avatar):
-            shownName = packName
             name.stringValue = packName
             room.stringValue = roomName
             if let avatar {
                 let view = picture
-                token = images.subscribe(InlineImage(source: avatar, alt: UserText(packName), kind: .picture(.absent)), pixels: 56) { image in
+                token = images.subscribe(InlineImage(source: avatar, alt: UserText(packName), kind: .picture(.absent)), pixels: Int(2 * ComposerPackManagement.pictureSide)) { image in
                     view.image = image
                 }
             } else {
                 monogram.show(.roomMonogram(roomID: pack.id.room.rawValue, name: packName))
             }
         case .unavailable:
-            shownName = L10n.managePacksUnavailable()
-            name.stringValue = shownName
+            name.stringValue = L10n.managePacksUnavailable()
             room.stringValue = pack.id.room.rawValue
             monogram.show(.roomMonogram(roomID: pack.id.room.rawValue, name: nil))
         }
         picture.isHidden = token == nil
         monogram.isHidden = token != nil
-        remove.setVoiceOverHelp(L10n.managePacksRemoveHelp(pack: shownName))
+        remove.setVoiceOverHelp(removeHelp)
         [picture, monogram, name, room, remove].forEach(addSubview)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -226,16 +304,19 @@ package final class ManagedPackRow: NSView {
         }
     }
 
+    /// A refused removal leaves the pack and offers one native retry action in place.
+    func showRemoval(pending: Bool, failed: Bool) {
+        let title = pending ? L10n.managePacksRemoving() : failed ? L10n.designTryAgain() : L10n.managePacksRemove()
+        remove.title = title
+        remove.isEnabled = !pending
+        remove.setVoiceOverLabel(title)
+        remove.setVoiceOverHelp(failed ? L10n.managePacksRemoveFailed() : removeHelp)
+        needsLayout = true
+    }
+
     /// The avatar, the two lines, and Remove at the trailing edge.
     override package func layout() {
         super.layout()
-        let avatar = CGRect(x: 0, y: (bounds.height - 28) / 2, width: 28, height: 28)
-        picture.frame = avatar
-        monogram.frame = avatar
-        let removeSize = remove.fittingSize
-        remove.frame = CGRect(x: bounds.width - removeSize.width, y: (bounds.height - removeSize.height) / 2, width: removeSize.width, height: removeSize.height)
-        let textWidth = max(remove.frame.minX - 40 - 8, 0)
-        name.frame = CGRect(x: 40, y: bounds.height / 2, width: textWidth, height: 18)
-        room.frame = CGRect(x: 40, y: bounds.height / 2 - 16, width: textWidth, height: 15)
+        ComposerPackManagement.place(in: bounds, images: [picture, monogram], name: name, source: room, remove: remove)
     }
 }

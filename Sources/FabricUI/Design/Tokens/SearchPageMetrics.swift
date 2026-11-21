@@ -60,6 +60,22 @@ nonisolated package enum SearchPageMetrics {
     package static let cardGap: CGFloat = 9
     /// A card's corner radius.
     package static let cardRadius: CGFloat = 10
+    /// The attachment's inset plate uses the smaller corners shown inside C64.
+    static let fileCardRadius: CGFloat = 8
+    /// The result's ordinary outline.
+    static let cardStroke: CGFloat = 1
+    /// The heavier outline of the selected result.
+    static let cardSelectedStroke: CGFloat = 1.5
+    /// The status label's pill has the attachment plate's 8 pt corners.
+    static let resultBadgeRadius: CGFloat = 8
+    /// The status label's semibold body size.
+    static let resultBadgeFont: CGFloat = 10.5
+    /// The height of a card placeholder while C38 is waiting.
+    static let loadingCardHeight: CGFloat = 72
+    /// The avatar placeholder's frame and corners, within the loading card.
+    static let loadingAvatar = (frame: CGRect(x: 16, y: 14, width: 28, height: 28), radius: CGFloat(6))
+    /// The two rounded lines beside the avatar and their trailing allowance.
+    static let loadingLines = (x: CGFloat(54), ys: [CGFloat(18), 36], widths: [CGFloat(210), 420], height: CGFloat(8), radius: CGFloat(4), trailing: CGFloat(16))
     /// A card's top padding, above the avatar: Slack's 16 at 0.9.
     package static let cardPadding: CGFloat = 14
     /// A card's bottom padding, under its last line: Slack's 17 at 0.9.

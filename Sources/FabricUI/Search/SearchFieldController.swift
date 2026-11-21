@@ -51,8 +51,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// A person's profile was chosen in the panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
-    /// A message was chosen in the panel: the results open for the text with it chosen beside them.
-    package var onOpenMessage: (String, SearchMessagePreview) -> Void = { _, _ in }
     /// The placeholder naming the account: "Search all of example.org".
     package private(set) var basePlaceholder = ""
     /// Whether "Message @user:server" is offered for any user: the account can start a direct conversation (a guest
@@ -72,6 +70,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onOpenLink: (MatrixLink) -> Void = { _ in }
     /// "Message @user:server" was chosen.
     package var onMessage: (UserId) -> Void = { _ in }
+    /// Dismisses an open results facet before Escape reaches the field or its suggestions.
+    package var dismissResultsFacet: () -> Bool = { false }
     /// Escape: the field is cleared; the results close.
     package var onEscape: () -> Void = {}
     /// Focus entered the field from this responder (nil when unknown), which Escape gives focus back to.
@@ -183,7 +183,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onOpenLink = { _ in }
         onMessage = { _ in }
         onOpenProfile = { _ in }
-        onOpenMessage = { _, _ in }
         driver.forgetAccount()
         people?.clear()
         people = nil
@@ -259,8 +258,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Routes commands from the native field editor to the panel while the editor retains focus.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
-            if !driver.escape() {
-                escape()
+            if !dismissResultsFacet(), !driver.escape() {
+                finishEscape()
             }
             return true
         }
@@ -283,8 +282,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         await driver.settled()
     }
 
-    /// Escape: clears the field and closes the panel and the results.
+    /// Gives an open facet first refusal before dismissing the search itself.
     package func escape() {
+        if !dismissResultsFacet() { finishEscape() }
+    }
+
+    /// Clears the field and gives focus back to the window's search destination.
+    private func finishEscape() {
         clear()
         onEscape()
     }
@@ -356,9 +360,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         driver.openProfile = { [weak self] user in
             self?.onOpenProfile(user)
-        }
-        driver.openMessage = { [weak self] text, preview in
-            self?.onOpenMessage(text, preview)
         }
     }
 

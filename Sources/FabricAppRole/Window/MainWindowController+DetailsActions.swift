@@ -1,5 +1,7 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricAccount
+internal import FabricComponents
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricNotify
@@ -57,6 +59,9 @@ extension MainWindowController {
         case .keySharing(let sharing):
             chooseKeySharing(sharing, of: room, in: session)
         case .verify:
+            if let person, details.personPage?.content.userID == person.rawValue, details.personPage?.content.serverUnavailable == true {
+                return
+            }
             if let peer {
                 if details.sheet != nil {
                     closeDetails()
@@ -84,7 +89,7 @@ extension MainWindowController {
             details.sheet?.select(.settings)
         case .sharedConversations:
             if let peer {
-                pushSharedConversations(with: peer, of: room, in: session)
+                pushSharedConversations(with: peer, in: session)
             }
         case .showUnverifiedPeople:
             showMembers(withUnverifiedDevices: (timeline.model?.trust?.state.unverifiedPeople ?? []).map(\.user))
@@ -92,9 +97,9 @@ extension MainWindowController {
             closeDetails()
             session.open(other, origin: .keyboard)
         case .showMore:
-            details.shared?.model?.loadMore()
+            details.shared?.model.loadMore()
         case .tryAgain:
-            details.shared?.model?.load()
+            details.shared?.model.retry()
         case .browseConversations:
             closeDetails()
             presentSpaceExplorer(of: room)
@@ -280,9 +285,11 @@ extension MainWindowController {
         let photo = member?.photo.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
         let name = member?.name ?? user.rawValue
         let presence = Self.profilePresence(of: user, in: session)
+        prepareSharedConversations(with: user, in: session)
         let profile = DetailsPlan.personPage(
-            of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
-            status: presence.status, localTime: localTime(of: user), trust: trust(of: user))
+            of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo,
+            offersMessage: offersProfileMessage(to: user, in: session), presence: presence.line, status: presence.status,
+            localTime: localTime(of: user), trust: trust(of: user))
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)
@@ -291,6 +298,7 @@ extension MainWindowController {
         sheet.push(page)
         readTimeZone(of: user, in: session)
         readMembership(of: user, in: room, session: session)
+        readGuestMessageAvailability(for: [user], in: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
         }
@@ -346,19 +354,11 @@ extension MainWindowController {
     /// room's rules let the account do them to this person now), with Role › after Copy User ID where the room's power
     /// levels let the user change this person's level; the user's own row offers what that menu offers on their own
     /// page. Each item does what the matching control elsewhere does; building the menu reads only what the open details
-    /// hold and sends nothing. The member's group in the list is their membership until a read says otherwise, so Remove,
+    /// hold and sends nothing. The member's displayed group supplies their membership, so Remove,
     /// Cancel Invitation and Ban are judged on it.
     func memberMenu(of user: UserId, in room: RoomId) -> NSMenu? {
         guard let session, details.room == room else {
             return nil
-        }
-        if details.memberships[user] == nil, let group = details.feed?.shown?.groups.first(where: { $0.members.contains { $0.id == user } }) {
-            details.memberships[user] =
-                switch group.kind {
-                case .joined: .join
-                case .invited: .invite
-                case .askedToJoin: .knock
-                }
         }
         guard let menu = personMenu(of: user, in: room) else {
             return nil
@@ -366,7 +366,10 @@ extension MainWindowController {
         guard user != session.surface.account.userId else {
             return menu
         }
-        var leading: [NSMenuItem] = [DetailsMenuItem(title: L10n.detailsMessage()) { [weak self] in self?.handleDetails(.message, room: room, person: user) }]
+        var leading: [NSMenuItem] = []
+        if offersProfileMessage(to: user, in: session) {
+            leading.append(DetailsMenuItem(title: L10n.detailsMessage()) { [weak self] in self?.handleDetails(.message, room: room, person: user) })
+        }
         if !trust(of: user).isVerified, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered {
             leading.append(
                 DetailsMenuItem(title: L10n.detailsVerifyPerson(name: UserText(personName(of: user)))) { [weak self] in
@@ -507,17 +510,57 @@ extension MainWindowController {
         }
     }
 
-    /// Shared Conversations of `person` (3.13.11): the page lists the store's conversations at once and the server's
-    /// pages as they arrive (`MutualRoomsModel`); a row opens its conversation.
-    private func pushSharedConversations(with person: UserId, of room: RoomId, in session: AccountSession) {
-        let page = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: [], inset: pageInset) { [weak self] command in
-            self?.handleDetails(command, room: room, person: person)
+    /// Starts the list as the profile opens, so its disclosure can count local and server rooms before it is pressed.
+    func prepareSharedConversations(with person: UserId, in session: AccountSession) {
+        guard person != session.surface.account.userId, session.capabilities.current.availability(of: .mutualRooms) != .needsFullAccount else {
+            details.shared = nil
+            return
+        }
+        if details.shared?.model.user == person { return }
+        details.shared = SharedConversationsFeed(
+            model: session.makeMutualRooms(with: person), readers: session.surface.readers,
+            previews: DirectoryReaderPreviews(reader: session.surface.links.directory), photos: session.avatars,
+            photoPixels: Int((DetailsMetrics.conversationAvatar * (window?.backingScaleFactor ?? 2)).rounded(.up)),
+            locale: parts.locale, clock: parts.time.continuous, options: { [weak self] in self?.parts.displayOptions.options ?? .standard }
+        ) { [weak self, weak session] in
+            guard let self, let session, self.details.owner === session, self.details.shared?.model.user == person else { return }
+            let count = self.sharedConversationsCount(for: person)
+            if let page = self.details.personPage, page.content.userID == person.rawValue {
+                page.showSharedConversationsCount(count)
+            } else if let panel = self.details.panel, panel.content.userID == person.rawValue {
+                panel.showSharedConversationsCount(count)
+            }
+        }
+    }
+
+    /// The count of the same list the disclosure opens, in the application's locale.
+    func sharedConversationsCount(for person: UserId) -> String? {
+        guard let shared = details.shared, shared.model.user == person, let count = shared.count else { return nil }
+        return count.formatted(.number.locale(parts.locale))
+    }
+
+    /// Shared Conversations of `person` uses the profile's running list and opens each result from either profile host.
+    func pushSharedConversations(with person: UserId, in session: AccountSession) {
+        prepareSharedConversations(with: person, in: session)
+        guard let shared = details.shared else { return }
+        let page = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: [], inset: pageInset) { [weak self, weak session, weak shared] command in
+            guard let self, let session, let shared, self.session === session, self.details.shared === shared else { return }
+            switch command {
+            case .openConversation(let room):
+                self.closeDetails()
+                session.open(room, origin: .keyboard)
+            case .showMore:
+                shared.model.loadMore()
+            case .tryAgain:
+                shared.model.retry()
+            default:
+                break
+            }
         }
         guard let cards = page.cards else {
             return
         }
-        let model = session.surface.makeMutualRooms(with: person, capabilities: session.capabilities.current)
-        details.shared = SharedConversationsFeed(model: model, page: cards, readers: session.surface.readers, locale: parts.locale)
+        shared.attach(cards)
         push(page)
     }
 
@@ -597,97 +640,219 @@ extension MainWindowController {
     }
 }
 
-/// Feeds the Shared Conversations page from its `MutualRoomsModel` (3.13.11): each change of the list is named from the
-/// store's summaries and shown as the page's cards, rows kept in the order the model shows them.
+/// Feeds the profile's count and section from the same shared rooms query, keeping the pushed page's reading order.
 @MainActor
 final class SharedConversationsFeed {
     /// Follows the list.
     private var follower: MutualRoomsFollower?
+    /// The profile and page read the same list.
+    let model: MutualRoomsModel
+    /// Redraws the disclosure when its count changes.
+    private let countChanged: @MainActor () -> Void
     /// The page, while pushed.
     private weak var page: DetailsCardsPageView?
     /// The account's store, which names the rows.
     private let readers: ReaderPool
+    /// Reads a server-side room summary using the same reader as room previews.
+    private let previews: DirectoryReaderPreviews
+    /// Decodes compact room pictures as they come in.
+    private let photos: any RoomAvatarImages
+    /// Pixel size of the 20 pt room pictures on this window's display.
+    private let photoPixels: Int
+    /// The window's current motion setting.
+    private let options: @MainActor () -> DisplayOptions
     /// The locale names are formatted in.
     private let locale: Locale
     /// The reads.
     private let tasks = ModelTasks()
-    /// The names read so far.
-    private var names: [RoomId: String] = [:]
+    /// The clock for the delayed skeleton.
+    private let clock: any Clock<Duration>
+    /// The pending skeleton delay.
+    private let loadingWait = ModelTasks()
+    /// Whether a local or server page is still being read.
+    private var loading = false
+    /// Summaries read locally or from the directory reader.
+    private var summaries: [RoomId: SharedConversationSummary] = [:]
+    /// Room IDs already sent through the summary reader, and the ones whose read could not supply a name.
+    private var requested: Set<RoomId> = []
+    /// Lookup failures use a static row with no open action.
+    private var unavailable: Set<RoomId> = []
+    /// The room's picture followers and decoded images.
+    private var pictures: [RoomId: PersonPicture] = [:]
+    /// The pixels are cached while the profile is open.
+    private var images: [RoomId: CGImage] = [:]
     /// The list last handed on.
     private var list: MutualRoomsList?
+    /// The merged disclosure count, once the local list has been read.
+    var count: Int64? { list?.count }
+    /// The order of room targets on the currently open page.
+    private var order: [RoomId] = []
 
-    /// Shows `model`'s list in `page`, naming it from `readers`; asks for the first page now.
-    init(model: MutualRoomsModel, page: DetailsCardsPageView, readers: ReaderPool, locale: Locale) {
-        self.page = page
+    /// Starts the first read for the profile. A pushed page can bind to this result later.
+    init(
+        model: MutualRoomsModel, readers: ReaderPool, previews: DirectoryReaderPreviews, photos: any RoomAvatarImages, photoPixels: Int,
+        locale: Locale, clock: any Clock<Duration>, options: @escaping @MainActor () -> DisplayOptions, countChanged: @escaping @MainActor () -> Void
+    ) {
+        self.model = model
         self.readers = readers
+        self.previews = previews
+        self.photos = photos
+        self.photoPixels = photoPixels
         self.locale = locale
+        self.clock = clock
+        self.options = options
+        self.countChanged = countChanged
         follower = MutualRoomsFollower(model: model) { [weak self] list in
             self?.changed(list)
         }
+        showLoading(true)
         model.load()
     }
 
-    /// The list.
-    var model: MutualRoomsModel? {
-        follower?.model
+    /// Orders an opening from the model's groups, then keeps the displayed order for subsequent pages.
+    func attach(_ page: DetailsCardsPageView) {
+        self.page = page
+        order = list?.grouped.map(\.room) ?? []
+        if let list { show(list) }
+        if loading, skeletonReady { page.showLoadingRow(true) }
     }
 
-    /// The list changed: rows the store has not named yet are named first.
+    /// The list changed. The page can draw known rooms without waiting for the others' summaries.
     private func changed(_ list: MutualRoomsList) {
+        let oldCount = count
         self.list = list
-        let unnamed = list.rooms.map(\.room).filter { names[$0] == nil }
-        guard unnamed.isEmpty else {
-            name(unnamed)
-            return
+        if count != oldCount { countChanged() }
+        if case .loading = list.server {
+            showLoading(true)
+        } else {
+            showLoading(false)
         }
         show(list)
     }
 
-    /// Reads the names of `rooms`, then shows the latest list.
-    private func name(_ rooms: [RoomId]) {
+    /// Reads new summaries in one store snapshot and asks the directory reader only for rooms still unknown.
+    private func resolve(_ rooms: [RoomId]) {
         let readers = readers
         let locale = locale
         tasks.spawn { [weak self] in
-            let named = await Self.names(of: rooms, readers: readers, locale: locale)
+            let local = await Self.localSummaries(of: rooms, readers: readers, locale: locale)
             guard let self else {
                 return
             }
-            self.names.merge(named) { first, _ in first }
+            for room in rooms {
+                if let summary = local[room] {
+                    self.resolved(summary, for: room)
+                } else {
+                    self.resolveRemotely(room)
+                }
+            }
             if let list = self.list {
                 self.show(list)
             }
         }
     }
 
-    /// Shows `list` as the page's cards.
-    private func show(_ list: MutualRoomsList) {
-        let rows = list.rooms.map { DetailsConversationEntry(room: $0.room, name: names[$0.room] ?? $0.room.rawValue) }
-        let more: Bool
-        if case .more = list.server { more = true } else { more = false }
-        page?.show(DetailsPlan.sharedCards(rows, more: more, caption: list.caption))
+    /// Resolves a server-only room's summary without opening or peeking at its transcript.
+    private func resolveRemotely(_ room: RoomId) {
+        let previews = previews
+        tasks.spawn { [weak self] in
+            let result = try? await previews.summary(of: .room(room), via: [])
+            guard let self else { return }
+            let name = result?.name.map { RoomListText.title(.plain($0), locale: self.locale) }
+            if let result, let name, !name.isEmpty {
+                self.resolved(SharedConversationSummary(name: name, avatar: result.avatar), for: room)
+            } else if let result, let alias = result.alias {
+                self.resolved(SharedConversationSummary(name: alias.rawValue, avatar: result.avatar), for: room)
+            } else {
+                self.unavailable.insert(room)
+            }
+            if let list = self.list { self.show(list) }
+        }
     }
 
-    /// The names of `rooms` from their summaries as the list formats them; the room ID for one the store has not
-    /// summarised.
-    nonisolated private static func names(of rooms: [RoomId], readers: ReaderPool, locale: Locale) async -> [RoomId: String] {
-        // Read again once when the store was busy for a moment: a failed read lists room IDs for names (Y-58).
-        let summaries =
-            await StoreReadRetry.once {
-                try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
-                    try rooms.map { room throws(StoreFailure) in
-                        switch try RoomSummaryRead.summary(of: room, in: snapshot) {
-                        case .summarised(let summary): (room, summary.displayName)
-                        case .notSummarised: (room, nil)
-                        }
-                    }
-                }.value
-            } ?? []
-        var names: [RoomId: String] = [:]
-        for (room, name) in summaries {
-            names[room] = name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue
+    /// Keeps the name and starts its thumbnail without delaying the compact row.
+    private func resolved(_ summary: SharedConversationSummary, for room: RoomId) {
+        summaries[room] = summary
+        guard let uri = summary.avatar else { return }
+        let picture = PersonPicture()
+        pictures[room] = picture
+        picture.changed = { [weak self] state in
+            guard let self, let pixels = state.pixels, self.images[room] !== pixels else { return }
+            self.images[room] = pixels
+            if let list = self.list { self.show(list) }
         }
-        return names
+        picture.observe(uri, pixels: photoPixels, from: photos)
     }
+
+    /// Shows `list` as the page's cards.
+    private func show(_ list: MutualRoomsList) {
+        guard let page else { return }
+        let current = Set(list.rooms.map(\.room))
+        order = order.filter(current.contains)
+        let kept = Set(order)
+        order += list.rooms.map(\.room).filter { !kept.contains($0) }
+        let rows = order.map { room in
+            if let summary = summaries[room] {
+                return DetailsConversationEntry(room: room, name: summary.name, avatar: images[room].map(AvatarContent.photo))
+            }
+            if unavailable.contains(room) {
+                return DetailsConversationEntry(room: room, name: L10n.detailsSharedRoomUnavailable(), style: .unavailable)
+            }
+            return DetailsConversationEntry(room: room, name: "", style: .pending)
+        }
+        page.showConversationCards(DetailsPlan.sharedCards(rows, server: list.server, caption: list.caption), options: options())
+        let missing = order.filter { requested.insert($0).inserted }
+        if !missing.isEmpty { resolve(missing) }
+    }
+
+    /// Whether the current page delay has elapsed before its view was installed.
+    private var skeletonReady = false
+
+    /// The skeleton belongs after the rows, and only appears if the current wait lasts 150 ms.
+    private func showLoading(_ loading: Bool) {
+        guard self.loading != loading else {
+            return
+        }
+        self.loading = loading
+        skeletonReady = false
+        loadingWait.cancelAll()
+        guard loading else {
+            page?.showLoadingRow(false)
+            return
+        }
+        let clock = clock
+        loadingWait.spawn { [weak self] in
+            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil else {
+                return
+            }
+            self?.skeletonReady = true
+            self?.page?.showLoadingRow(true)
+        }
+    }
+
+    /// The store's summaries with a real display title. Missing summaries still need the room summary reader.
+    nonisolated private static func localSummaries(of rooms: [RoomId], readers: ReaderPool, locale: Locale) async -> [RoomId: SharedConversationSummary] {
+        await StoreReadRetry.once {
+            try await readers.read { snapshot throws(StoreFailure) -> [RoomId: SharedConversationSummary] in
+                var named: [RoomId: SharedConversationSummary] = [:]
+                for room in rooms {
+                    guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else { continue }
+                    if case .roomId = summary.displayName { continue }
+                    let title = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
+                    named[room] = SharedConversationSummary(name: title, avatar: summary.avatar)
+                }
+                return named
+            }.value
+        } ?? [:]
+    }
+}
+
+/// A compact shared room's title and photo URI.
+private nonisolated struct SharedConversationSummary: Sendable {
+    /// The resolved room name or alias.
+    let name: String
+    /// The room's thumbnail, when one was advertised.
+    let avatar: MxcUri?
 }
 
 /// A menu item that runs a closure: the items of the details' person menus and the space tile's menu.

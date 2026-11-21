@@ -19,6 +19,34 @@ extension MainWindowController {
         header.onTab = { [weak self] tab in
             self?.showTab(tab)
         }
+        pane.focusTabContent = { [weak self] content in
+            self?.moveFocusToTab(content)
+        }
+    }
+
+    /// Transfers focus before AppKit reassigns it when the composer or transcript disappears.
+    private func moveFocusToTab(_ content: NSViewController) {
+        guard let window else {
+            return
+        }
+        if ShellWindow.keyboardNavigation(for: header),
+            let index = HeaderTab.allCases.firstIndex(of: header.selectedTab),
+            window.makeFirstResponder(header.tabs[index])
+        {
+            return
+        }
+        let target: NSView
+        switch content {
+        case let threads as ThreadListViewController:
+            target = threads.table
+        case let pins as PinsTabViewController:
+            target = pins.shownCards.first(where: \.canBecomeKeyView) ?? pins.view
+        case let files as FilesTabViewController:
+            target = files.grid
+        default:
+            target = content.view
+        }
+        window.makeFirstResponder(target.isHiddenOrHasHiddenAncestor ? content.view : target)
     }
 
     /// The tab the conversation card shows.

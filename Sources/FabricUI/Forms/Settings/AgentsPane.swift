@@ -1,3 +1,4 @@
+package import FabricComponents
 internal import AppKit
 internal import FabricStrings
 package import Foundation
@@ -23,7 +24,7 @@ nonisolated package enum AgentsCopy {
     /// Apps.
     package static let apps = "Apps"
     /// The empty card.
-    package static let noApps = "No apps yet. Use Set Up to connect one."
+    package static let noApps = "No apps connected. Copy Setup gives you a command to run in Terminal or configuration to paste into the app's settings."
     /// The card when the apps could not be read.
     package static let appsUnreadable = "Fabric couldn't read the apps that use it."
     /// The line under the checkbox when the preference could not be read.
@@ -840,47 +841,14 @@ struct AgentsPane: View {
     }
 }
 
-/// The approval sheet's icon (AA 4.5) in an image view, as AppKit's alert draws its icon: the image is read once for the
-/// icon shown, never again on each redraw of the sheet (a checkbox's change), and VoiceOver passes over it, since the
-/// title names the app.
-struct AgentAppIconView: NSViewRepresentable {
-    /// The icon.
-    let icon: AgentAppIcon
-    /// Its side in points.
-    let side: CGFloat
+/// The decorative icon of an approval sheet's app, loaded only when the app or display size changes.
+package typealias AgentAppIconImageView = CachedFormIconImageView<AgentAppIcon>
 
-    /// The image view, showing the icon.
-    func makeNSView(context: Context) -> AgentAppIconImageView {
-        let view = AgentAppIconImageView()
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.hideFromVoiceOver()
-        view.show(icon, side: side)
-        return view
-    }
-
-    /// Shows the icon, reading it only when it changed.
-    func updateNSView(_ view: AgentAppIconImageView, context: Context) {
-        view.show(icon, side: side)
-    }
-
-    /// Exactly the side, square.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AgentAppIconImageView, context: Context) -> CGSize? {
-        CGSize(width: side, height: side)
-    }
-}
-
-/// The image view of the approval sheet's icon, which keeps the icon it shows.
-package final class AgentAppIconImageView: NSImageView {
-    /// The icon shown, `nil` before the first.
-    package private(set) var icon: AgentAppIcon?
-
-    /// Shows `icon` at `side` points, reading its image only when it differs from the icon shown.
-    func show(_ icon: AgentAppIcon, side: CGFloat) {
-        guard icon != self.icon else {
-            return
-        }
-        self.icon = icon
-        image = icon.image(side: side)
+/// Displays the measured app's icon beside the approval heading.
+@MainActor
+private func agentAppIconView(icon: AgentAppIcon, side: CGFloat) -> some View {
+    NativeFormControl(size: CGSize(width: side, height: side), make: { AgentAppIconImageView() }) { view in
+        view.show(icon, side: side) { icon.image(side: side) }
     }
 }
 
@@ -915,7 +883,7 @@ package struct AgentApprovalSheet: View {
         let current = choice ?? approval.initialChoice
         FormSheet(approval.title, close: { perform(.deny(approval.code)) }) {
             VStack(alignment: .leading, spacing: 6) {
-                AgentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
+                agentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
                 ForEach(approval.lines, id: \.self) { line in
                     PrefsText(line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }

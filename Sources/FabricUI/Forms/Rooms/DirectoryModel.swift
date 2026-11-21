@@ -233,6 +233,8 @@ nonisolated package struct DirectoryState: Sendable, Equatable {
     package let activity: DirectoryActivity
     /// What went wrong with the last action.
     package let notice: DirectoryNotice?
+    /// The room that owns the current join or request refusal, when it is still in the results.
+    package var noticeRoom: RoomId? = nil
 }
 
 /// The model of the room directory (ES 1.8.1): search with paging, and join or knock as each room's join rule
@@ -419,12 +421,9 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             guard let self, case .finished(let found) = end else {
                 return
             }
-            var standing = state.standing
-            standing.merge(found) { _, new in new }
-            move(
-                to: DirectoryState(
-                    query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked, standing: standing,
-                    activity: state.activity, notice: state.notice))
+            var updated = state
+            updated.standing.merge(found) { _, new in new }
+            move(to: updated)
         }
     }
 
@@ -476,7 +475,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         move(
             to: DirectoryState(
                 query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: joined, knocked: knocked, standing: state.standing, activity: activity,
-                notice: notice))
+                notice: notice, noticeRoom: notice == nil ? nil : room.id))
     }
 
     /// Requests a page and appends it to `earlier`.
