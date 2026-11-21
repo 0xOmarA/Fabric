@@ -40,6 +40,28 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
   },
   {
+    "name": "SetupQuietAction",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupQuietActionPlate.swift"
+    ],
+    "call": "\\bSetupQuietActionPlate\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+SetupQuietActionPlate\\s*[:{]"
+  },
+  {
+    "name": "SetupCheckboxLayout",
+    "owners": ["Sources/FabricComponents/Onboarding/SetupCheckboxLayout.swift"],
+    "call": "\\bSetupCheckboxLayout\\.(?:draw|mark)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupCheckboxLayout\\s*[:{]"
+  },
+  {
+    "name": "SetupButtonFace",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupButtonFace.swift"
+    ],
+    "call": "\\bSetupButtonFace\\.show\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupButtonFace\\s*[:{]"
+  },
+  {
     "name": "ServerTile",
     "owners": [
       "Sources/FabricComponents/Onboarding/ServerTileView.swift"

@@ -369,7 +369,7 @@ package final class FirstRunController: NSViewController {
                     leading: SetupFooterButton(L10n.firstRunBack(), action: .back, isEnabled: stage != .checkingKey),
                     trailing: SetupFooterButton(
                         SetupCopy.continueButton, action: .submitRecoveryKey, isEnabled: !typed.isEmpty && stage != .checkingKey, isRunning: stage == .checkingKey)),
-                isBusy: stage == .checkingKey)
+                isBusy: stage == .checkingKey, reservedStatusLine: L10n.firstRunRecoveryChecking())
         case (.keepSafe, .offeringKey):
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
@@ -409,6 +409,6 @@ extension SetupPage {
     fileprivate func adding(_ part: SetupPart) -> SetupPage {
         SetupPage(
             layout: layout, header: header, kicker: kicker, title: title, body: body, parts: parts + [part], footer: footer, isBusy: isBusy,
-            refusalShakes: refusalShakes)
+            refusalShakes: refusalShakes, reservedStatusLine: reservedStatusLine)
     }
 }

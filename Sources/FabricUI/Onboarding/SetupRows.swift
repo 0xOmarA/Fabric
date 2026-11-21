@@ -53,10 +53,10 @@ struct SetupRowBuilder {
         }
         rows += parts
         if let leading {
-            let size = leading.frame.size
+            let size = leading.titleSize
             rows.append(
                 SetupRow(kind: .leading, height: size.height, views: [leading]) { frame in
-                    leading.frame = CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height)
+                    leading.place(titleFrame: CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height))
                 })
         }
         return rows
@@ -78,16 +78,24 @@ struct SetupRowBuilder {
             rows.append(textRow(.body, SetupText.stepBody(body), lines: 0))
         }
         var methods: [SetupMethodButton] = []
+        let spins = page.footer.trailing?.isRunning != true
         for part in page.parts {
             if case .method(let method) = part {
                 methods.append(stepMethodButton(method))
             } else if case .recoveryKey(let key) = part {
                 rows.append(recoveryKeyRow(key, leadingAligned: true))
             } else if case .notice(let notice) = part {
-                rows.append(SetupNoticeRow.row(notice, centred: false, host: host))
+                if page.reservedStatusLine == nil {
+                    rows.append(SetupNoticeRow.row(notice, centred: false, spins: spins, host: host))
+                }
             } else {
                 rows.append(row(part))
             }
+        }
+        if let status = page.reservedStatusLine {
+            let slot = SetupNoticeRow.row(.done(status), centred: false, host: host)
+            let notice = page.notice.map { SetupNoticeRow.row($0, centred: false, spins: spins, host: host) }
+            rows.append(slot.reservingSpace(for: notice))
         }
         let buttons: [NSButton] = (primary.map { [$0] } ?? []) + methods
         if !buttons.isEmpty || leading != nil {
@@ -126,9 +134,9 @@ struct SetupRowBuilder {
         var gaps = Array(repeating: Self.stepButtonGap, count: buttons.count)
         if let leading {
             all.append(leading)
-            let titleInset = ((leading.frame.width - leading.attributedTitle.size().width) / 2).rounded()
+            let titleInset = ((leading.titleSize.width - leading.attributedTitle.size().width) / 2).rounded()
             gaps.append(Self.stepSkipGap - titleInset)
-            sizes.append(leading.frame.size)
+            sizes.append(leading.titleSize)
         }
         let lineHeight = SetupPrimaryButton.height
         var origins: [CGPoint] = []
@@ -148,7 +156,12 @@ struct SetupRowBuilder {
         let height = (line + 1) * lineHeight + line * 12
         return SetupRow(kind: .buttons, height: height, views: all) { frame in
             for (view, (origin, size)) in zip(all, zip(origins, sizes)) {
-                view.frame = CGRect(x: frame.minX + origin.x, y: frame.minY + origin.y, width: size.width, height: size.height)
+                let placement = CGRect(x: frame.minX + origin.x, y: frame.minY + origin.y, width: size.width, height: size.height)
+                if let quiet = view as? SetupQuietButton {
+                    quiet.place(titleFrame: placement)
+                } else {
+                    view.frame = placement
+                }
             }
         }
     }
