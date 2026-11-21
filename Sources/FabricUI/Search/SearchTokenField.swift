@@ -352,6 +352,9 @@ final class SearchTokenFieldCell: AccessibleSearchFieldCell {
         }
         let idle = field.idleLayout(in: cellFrame)
         let glyphs = idle.layout.glyphRange(for: idle.container)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSBezierPath(rect: idle.viewport).addClip()
         idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
         idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
         withExtendedLifetime(idle.storage) {}
@@ -656,7 +659,9 @@ package final class BandSearchField: NSSearchField {
 
     /// The idle layout of the field's text in `cellFrame`: the editor's metrics, placed where the editor would sit, the
     /// tokens' attributes over the field's font and colour. Built for each drawing, from the plain text.
-    func idleLayout(in cellFrame: NSRect) -> (storage: NSTextStorage, layout: SearchTokenLayoutManager, container: NSTextContainer, origin: CGPoint) {
+    func idleLayout(in cellFrame: NSRect) -> (
+        storage: NSTextStorage, layout: SearchTokenLayoutManager, container: NSTextContainer, origin: CGPoint, viewport: CGRect
+    ) {
         let text = stringValue
         let base: [NSAttributedString.Key: Any] = [.font: font ?? Self.font, .foregroundColor: textColor ?? NSColor.textColor]
         let storage = NSTextStorage(string: text, attributes: base)
@@ -669,15 +674,18 @@ package final class BandSearchField: NSSearchField {
         layout.length = storage.length
         layout.fill = FabricColor.color(.searchTokenFill)
         storage.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        let rect = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: cellFrame) ?? cellFrame
+        let inset = editor.textContainerInset
+        let width = max(0, rect.width - 2 * inset.width)
+        let container = NSTextContainer(size: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = SearchTokenLook.padding
+        container.maximumNumberOfLines = 1
+        container.lineBreakMode = .byTruncatingTail
         layout.addTextContainer(container)
         layout.ensureLayout(for: container)
-        let rect = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: cellFrame) ?? cellFrame
         let used = layout.usedRect(for: container)
-        let inset = editor.textContainerInset
         let origin = CGPoint(x: rect.minX + inset.width, y: rect.minY + inset.height + max((rect.height - used.height) / 2 - inset.height, 0))
-        return (storage, layout, container, origin)
+        return (storage, layout, container, origin, rect)
     }
 
     /// Where each token's fill is drawn now, in the field's coordinates: the editor's while the field is edited, else the
@@ -692,5 +700,6 @@ package final class BandSearchField: NSSearchField {
         let idle = idleLayout(in: bounds)
         defer { withExtendedLifetime(idle.storage) {} }
         return SearchTokenLook.shapes(of: tokens, in: idle.layout, length: idle.storage.length, at: idle.origin)
+            .map { $0.intersection(idle.viewport) }.filter { !$0.isEmpty }
     }
 }

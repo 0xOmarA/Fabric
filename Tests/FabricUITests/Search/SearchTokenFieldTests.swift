@@ -530,6 +530,46 @@ struct SearchTokenFieldTests {
         #expect(differing * 100 <= compared, "\(differing) of \(compared) pixels differ between idle and editing")
     }
 
+    /// A long idle filter elides inside the toolbar field and leaves its clear button and Help area unobscured.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(760), 1_680])
+    func longIdleTokenStaysInsideTheSearchTextArea(appearance: NSAppearance.Name, width: CGFloat) throws {
+        // Arrange
+        let field = BandSearchField()
+        let query = "in:#" + String(repeating: "long-room-name-", count: 16)
+        field.tokenizer = { text in
+            [SearchFieldToken(range: NSRange(location: 0, length: (text as NSString).length), kind: .conversation)]
+        }
+        let (band, window) = Self.band(field)
+        defer { window.close() }
+        band.appearance = NSAppearance(named: appearance)
+        band.windowWidth = width
+        band.setFrameSize(CGSize(width: width, height: 28))
+
+        // Act
+        field.stringValue = query
+        band.layoutSubtreeIfNeeded()
+        let idle = field.idleLayout(in: field.bounds)
+        let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
+        withExtendedLifetime(idle.storage) {}
+        let area = field.convert(idle.viewport, to: band)
+        let fieldFrame = field.convert(field.bounds, to: band)
+        let grab = try #require(Self.pixels(of: band))
+        let samples: [CGFloat] = [-3, 0, 3]
+        func tokenFill(at x: CGFloat) -> Bool {
+            samples.contains { delta in
+                let colour = Self.colour(in: grab, at: CGPoint(x: x, y: area.midY + delta), height: band.bounds.height)
+                return Self.isRole(colour, .searchTokenFill, in: field, tolerance: 0.08)
+            }
+        }
+        let visible = stride(from: area.minX + 4, to: area.maxX - 4, by: 2).contains(where: tokenFill(at:))
+        let leaked = stride(from: area.maxX + 1, to: min(fieldFrame.maxX + 32, band.bounds.maxX), by: 1).contains(where: tokenFill(at:))
+
+        // Assert
+        #expect(truncated.length > 0 && truncated.location != NSNotFound)
+        #expect(visible && !leaked)
+        #expect(field.currentEditor() == nil && field.stringValue == query)
+    }
+
     /// A band laid out in a deferred window.
     static func band(_ field: BandSearchField) -> (ToolbarBandView, NSWindow) {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
