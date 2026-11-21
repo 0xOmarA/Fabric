@@ -711,6 +711,22 @@
     "bypass": "\\benum\\s+\\w*DirectoryRoomRowLayout\\b"
   },
   {
+    "name": "RoomSettingsRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/RoomSettingsRowView.swift"
+    ],
+    "call": "\\bRoomSettingsRowView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*(?:RoomSettingsRowView|SettingsRowView)\\w*\\s*:"
+  },
+  {
+    "name": "RoomSettingsCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/RoomSettingsRowView.swift"
+    ],
+    "call": "\\bRoomSettingsCardLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*RoomSettingsCardLayout\\w*\\s*[:{]"
+  },
+  {
     "name": "FormFocusOutline",
     "owners": [
       "Sources/FabricComponents/Forms/FormFocusOutlineView.swift"
