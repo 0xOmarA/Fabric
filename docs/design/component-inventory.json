@@ -116,9 +116,10 @@
   {
     "name": "TextFieldEditor",
     "owners": [
-      "Sources/FabricComponents/Controls/TextField.swift"
+      "Sources/FabricComponents/Controls/TextField.swift",
+      "Sources/FabricComponents/Forms/AppKitFormLayout.swift"
     ],
-    "call": "\\b(?:TextFieldEditor|TextFieldChrome)\\s*\\(",
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome|AppKitFormLayout\\.installField)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]"
   },
   {
@@ -227,7 +228,7 @@
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift",
       "Sources/FabricUI/Forms/Rooms/FormKit.swift"
     ],
-    "call": "\\b(?:FormSheetView|AppKitFormLayout\\.installSheet)\\s*\\(",
+    "call": "\\b(?:FormSheetView|AppKitFormLayout\\.(?:installSheet|sheetContainer))\\s*\\(",
     "bypass": "close\\.centerYAnchor\\.constraint\\(equalTo:\\s*title(?:Row)?\\.centerYAnchor\\)",
     "callers": {
       "Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift": 1,
@@ -428,8 +429,8 @@
     "owners": [
       "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
     ],
-    "call": "\\bFormFeedbackLine\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*FormFeedbackLine\\b"
+    "call": "\\b(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\b"
   },
   {
     "name": "MessageTargetPreviewView",
@@ -686,6 +687,123 @@
     "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
   },
   {
+    "name": "AppKitFormSurface",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitFormSurface.swift"
+    ],
+    "call": "\\b(?:FormSurfaceView\\s*\\(|AppKitFormSurface\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*AppKitFormSurface\\w*\\s*[:{]"
+  },
+  {
+    "name": "SetupEditorLine",
+    "owners": [
+      "Sources/FabricComponents/Design/SetupEditorMetrics.swift"
+    ],
+    "call": "\\b(?:SetupEditorLine\\.(?:draw|selectTitle)\\s*\\(|Setup(?:Secure)?InputCell\\.self\\b)",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupEditorLine\\s*[:{]"
+  },
+  {
+    "name": "SetupFieldBox",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupFieldBoxView.swift"
+    ],
+    "call": "\\b(?:SetupFieldBoxView|SetupFieldBox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFieldBoxView\\s*[:{]"
+  },
+  {
+    "name": "SetupRegionSelect",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupSelectBoxView.swift"
+    ],
+    "call": "\\b(?:SetupSelectBoxView(?:\\.configureMenu)?|SetupSelectBox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
+  },
+  {
+    "name": "SidebarInvitationText",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarInvitationText.swift"
+    ],
+    "call": "\\bSidebarInvitationText\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarInvitationText\\w*\\b"
+  },
+  {
+    "name": "SidebarFooterEdge",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarFooterEdge.swift"
+    ],
+    "call": "\\bSidebarFooterEdge\\s*(?:\\{|\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarFooterEdge\\w*\\b"
+  },
+  {
+    "name": "SidebarEmptyFilterView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarEmptyFilterView.swift"
+    ],
+    "call": "\\bSidebarEmptyFilterView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
+  },
+  {
+    "name": "MessageHoverClearance",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageHoverClearance.swift"
+    ],
+    "call": "\\bMessageHoverClearance\\.place\\s*\\(",
+    "bypass": "\\benum\\s+MessageHoverClearance\\b"
+  },
+  {
+    "name": "UnreadBannerClearance",
+    "owners": [
+      "Sources/FabricComponents/Messages/UnreadBannerClearance.swift"
+    ],
+    "call": "\\b(?:UnreadBannerClearance\\.(?:frame|markerOffset|coveredBand|coverFrame)|UnreadBannerCoverView)\\s*\\(",
+    "bypass": "\\b(?:enum\\s+UnreadBannerClearance|class\\s+UnreadBannerCoverView)\\b"
+  },
+  {
+    "name": "MessageRowMark",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageRowMark.swift"
+    ],
+    "call": "\\bMessageRowMark\\s*\\(",
+    "bypass": "private\\s+let\\s+(?:threadBar|jumpBar)\\s*=\\s*NSView\\s*\\("
+  },
+  {
+    "name": "CallStage",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallStageView.swift",
+      "Sources/FabricComponents/Calls/CallWindowFrame.swift",
+      "Sources/FabricComponents/Calls/CallOverlayView.swift",
+      "Sources/FabricComponents/Calls/CallTitleView.swift",
+      "Sources/FabricComponents/Calls/CallBandView.swift"
+    ],
+    "call": "\\b(?:(?:CallStageView|CallOverlayView|CallTitleView|CallBandView)\\s*\\(|CallWindowFrame\\s*\\.\\s*install\\s*\\()",
+    "bypass": "\\bclass\\s+ScrimView\\s*:"
+  },
+  {
+    "name": "CallParticipantTile",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallParticipantTileView.swift",
+      "Sources/FabricComponents/Calls/CallPreviewTileView.swift"
+    ],
+    "call": "\\b(?:CallParticipantTileView|CallPreviewTileView|CallParticipantTile|CallTileView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallTileView\\s*:\\s*NSView"
+  },
+  {
+    "name": "CallSplitControl",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallSplitControl.swift"
+    ],
+    "call": "\\b(?:CallSplitControl|CallControlCircle)\\s*\\(",
+    "bypass": "\\bclass\\s+CallControlCircle\\s*:\\s*NSView"
+  },
+  {
+    "name": "DockedCallBar",
+    "owners": [
+      "Sources/FabricComponents/Calls/DockedCallBar.swift"
+    ],
+    "call": "\\b(?:DockedCallBar|CallCapsuleView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallCapsuleView\\s*:\\s*NSView"
+  },
+  {
     "name": "StatusPlate",
     "owners": [
       "Sources/FabricComponents/Feedback/StatusPlateButton.swift"
@@ -701,14 +819,6 @@
     ],
     "call": "\\b(?:HealthDetailSurface|HealthDetailBody)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*(?:HealthDetailSurface|HealthDetailBody)\\s*[:{]"
-  },
-  {
-    "name": "SidebarInvitationText",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarInvitationText.swift"
-    ],
-    "call": "\\bSidebarInvitationText\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarInvitationText\\w*\\b"
   },
   {
     "name": "ListContentHost",
@@ -741,22 +851,6 @@
     ],
     "call": "\\bInlineMentionPill\\.(?:fill|attachment)\\s*\\(",
     "bypass": "\\benum\\s+InlineMentionPill\\b"
-  },
-  {
-    "name": "SidebarFooterEdge",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarFooterEdge.swift"
-    ],
-    "call": "\\bSidebarFooterEdge\\s*(?:\\{|\\()",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarFooterEdge\\w*\\b"
-  },
-  {
-    "name": "SidebarEmptyFilterView",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarEmptyFilterView.swift"
-    ],
-    "call": "\\bSidebarEmptyFilterView\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
   },
   {
     "name": "SearchSuggestionChip",
@@ -821,66 +915,5 @@
     ],
     "call": "\\bSearchSuggestionRemoveButton\\s*\\(",
     "bypass": "\\bclass\\s+\\w*SearchSuggestionRemoveButton\\s*[:<{]"
-  },
-  {
-    "name": "CallStage",
-    "owners": [
-      "Sources/FabricComponents/Calls/CallStageView.swift",
-      "Sources/FabricComponents/Calls/CallWindowFrame.swift",
-      "Sources/FabricComponents/Calls/CallOverlayView.swift",
-      "Sources/FabricComponents/Calls/CallTitleView.swift",
-      "Sources/FabricComponents/Calls/CallBandView.swift"
-    ],
-    "call": "\\b(?:(?:CallStageView|CallOverlayView|CallTitleView|CallBandView)\\s*\\(|CallWindowFrame\\s*\\.\\s*install\\s*\\()",
-    "bypass": "\\bclass\\s+ScrimView\\s*:"
-  },
-  {
-    "name": "CallParticipantTile",
-    "owners": [
-      "Sources/FabricComponents/Calls/CallParticipantTileView.swift",
-      "Sources/FabricComponents/Calls/CallPreviewTileView.swift"
-    ],
-    "call": "\\b(?:CallParticipantTileView|CallPreviewTileView|CallParticipantTile|CallTileView)\\s*\\(",
-    "bypass": "\\bclass\\s+CallTileView\\s*:\\s*NSView"
-  },
-  {
-    "name": "CallSplitControl",
-    "owners": [
-      "Sources/FabricComponents/Calls/CallSplitControl.swift"
-    ],
-    "call": "\\b(?:CallSplitControl|CallControlCircle)\\s*\\(",
-    "bypass": "\\bclass\\s+CallControlCircle\\s*:\\s*NSView"
-  },
-  {
-    "name": "DockedCallBar",
-    "owners": [
-      "Sources/FabricComponents/Calls/DockedCallBar.swift"
-    ],
-    "call": "\\b(?:DockedCallBar|CallCapsuleView)\\s*\\(",
-    "bypass": "\\bclass\\s+CallCapsuleView\\s*:\\s*NSView"
-  },
-  {
-    "name": "SetupEditorLine",
-    "owners": [
-      "Sources/FabricComponents/Design/SetupEditorMetrics.swift"
-    ],
-    "call": "\\b(?:SetupEditorLine\\.(?:draw|selectTitle)\\s*\\(|Setup(?:Secure)?InputCell\\.self\\b)",
-    "bypass": "\\b(?:class|struct|enum)\\s+SetupEditorLine\\s*[:{]"
-  },
-  {
-    "name": "SetupFieldBox",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupFieldBoxView.swift"
-    ],
-    "call": "\\b(?:SetupFieldBoxView|SetupFieldBox)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFieldBoxView\\s*[:{]"
-  },
-  {
-    "name": "SetupRegionSelect",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupSelectBoxView.swift"
-    ],
-    "call": "\\b(?:SetupSelectBoxView(?:\\.configureMenu)?|SetupSelectBox)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
   }
 ]

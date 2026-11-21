@@ -1,3 +1,4 @@
+package import AppKit
 package import SwiftUI
 
 /// The compact mark and text in a form's refusal or pending state.
@@ -57,5 +58,61 @@ package struct FormFeedbackLine<Mark: View, Words: View, Action: View>: View {
             mark.accessibilityHidden(true)
             words
         }
+    }
+}
+
+/// A verification refusal with a decorative system symbol and a wrapping explanation.
+package struct FormRefusalLine: View {
+    /// The explanation shown to the person.
+    private let text: String
+    /// The system symbol named by the form.
+    private let symbol: String
+
+    /// Places the form's warning symbol beside its explanation.
+    package init(_ text: String, symbol: String) {
+        self.text = text
+        self.symbol = symbol
+    }
+
+    /// Uses the same refusal measure as other forms.
+    package var body: some View {
+        FormFeedbackLine(.refusal) {
+            Image(systemName: symbol)
+        } words: {
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        } action: {
+            EmptyView()
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// The native retry control shown beside a recoverable form error.
+package struct FormFeedbackRetry: View {
+    /// The space between the arrow and the title.
+    private static let symbolGap: CGFloat = 4
+    /// The translated action title.
+    private let title: String
+    /// The decorative retry arrow.
+    private let symbol: NSImage
+    /// Retries the form's read or update.
+    private let retry: () -> Void
+
+    /// Uses the caller's translated action and the form's symbol role.
+    package init(_ title: String, symbol: NSImage, retry: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.retry = retry
+    }
+
+    /// Keeps the original native prominence, size and accessible title.
+    package var body: some View {
+        Button(action: retry) {
+            HStack(spacing: Self.symbolGap) {
+                Image(nsImage: symbol).renderingMode(.template).accessibilityHidden(true)
+                Text(title)
+            }
+        }
+        .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(title)
     }
 }
