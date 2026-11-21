@@ -606,7 +606,7 @@ struct DetailsActionsCompositionTests {
         let row = try #require(sheet.members.rows.firstIndex { if case .member(let member) = $0 { member.id == AppScene.alice } else { false } })
         let cell = try #require(sheet.members.table.view(atColumn: 0, row: row, makeIfNecessary: true))
         cell.layoutSubtreeIfNeeded()
-        let drawnDot = cell.subviews.compactMap { $0 as? NSTextField }.contains { field in
+        let drawnDot = cell.subviews.flatMap(\.subviews).compactMap { $0 as? NSTextField }.contains { field in
             let text = field.attributedStringValue
             return text.string.hasPrefix("Alice Liddell") && text.containsAttachments(in: NSRange(location: 0, length: text.length))
         }

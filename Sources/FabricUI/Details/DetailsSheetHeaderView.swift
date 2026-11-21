@@ -249,20 +249,21 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
     }
 }
 
-/// The two sizes of a details pill: the sheet header's (28 pt, radius 4, its words in 13 pt Bold, as Slack's channel
-/// details pills, `channel-header/039`) and the profile's buttons (30 pt, radius 8, 15 pt Bold, as Slack's profile pane's
-/// Message, `people/027`).
+/// The measured Details action roles for the conversation header, profiles and Members.
 nonisolated package enum DetailsPillSize: Sendable, Hashable {
-    /// The sheet header's pills and the members' ⋯.
+    /// The sheet header's 28 pt action.
     case header
     /// The profile's buttons.
     case profile
+    /// A trailing member or request action.
+    case member
 
     /// The pill's height.
     package var height: CGFloat {
         switch self {
         case .header: DetailsMetrics.pillHeight
         case .profile: DetailsMetrics.profileButtonHeight
+        case .member: DetailsMemberRowMetrics.accessory
         }
     }
 
@@ -271,13 +272,14 @@ nonisolated package enum DetailsPillSize: Sendable, Hashable {
         switch self {
         case .header: DetailsMetrics.pillRadius
         case .profile: DetailsMetrics.profileButtonRadius
+        case .member: DetailsMemberRowMetrics.actionRadius
         }
     }
 
     /// The words' font.
     @MainActor var font: NSFont {
         switch self {
-        case .header: DetailsType.link
+        case .header, .member: DetailsType.link
         case .profile: DetailsType.profileButton
         }
     }
@@ -311,7 +313,7 @@ package final class DetailsPillButton: PillAction, PointerHoverable {
     package let size: DetailsPillSize
 
     /// Binds the room or profile action with its palette and native pointer handling.
-    package init(symbol: SymbolName, title: String?, chevron: Bool = false, outlined: Bool = true, size: DetailsPillSize = .header) {
+    package init(symbol: SymbolName, title: String?, chevron: Bool = false, outlined: Bool = true, size: DetailsPillSize = .header, primary: Bool = false) {
         self.symbol = symbol
         label = title
         self.chevron = chevron
@@ -319,13 +321,13 @@ package final class DetailsPillButton: PillAction, PointerHoverable {
         let edge = InsideEdgeLayer()
         super.init(
             placement: .details, words: detailsLabel("", font: size.font), height: size.height, radius: size.radius,
-            outlined: outlined, edge: edge, placeEdge: { rect, radius, width, colour in
+            outlined: outlined || primary, edge: edge, placeEdge: { rect, radius, width, colour in
                 edge.place(in: rect, radius: radius, width: width, colour: colour)
             }, palette: { native, state, enabled in
-                Self.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: outlined)
+                Self.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: outlined, primary: primary)
             })
         palette = { [weak self] native, state, enabled in
-            Self.colours(in: native, state: state, enabled: enabled, symbol: self?.symbolInk ?? .bodyText, outlined: outlined)
+            Self.colours(in: native, state: state, enabled: enabled, symbol: self?.symbolInk ?? .bodyText, outlined: outlined, primary: primary)
         }
         pointerHover.install(on: self)
         pointerHand.install(on: self)
@@ -381,13 +383,14 @@ package final class DetailsPillButton: PillAction, PointerHoverable {
     }
 
     /// Resolves the same C67 roles for the profile card and the details pills.
-    static func colours(in native: NSAppearance, state: ButtonFaceState, enabled: Bool, symbol: ColourRole, outlined: Bool) -> PillAction.Palette {
+    static func colours(in native: NSAppearance, state: ButtonFaceState, enabled: Bool, symbol: ColourRole, outlined: Bool, primary: Bool = false) -> PillAction.Palette {
         let appearance = DesignAppearance(native)
-        let ink: ColourRole = enabled ? .bodyText : .disabledGlyph
+        let ink: ColourRole = enabled ? (primary ? .onPrimary : .bodyText) : .disabledGlyph
+        let style: ContentButtonStyle = primary ? .green : outlined ? .outlined : .plain
         return PillAction.Palette(
-            fill: ContentButtonLook.fill(of: outlined ? .outlined : .plain, in: ContentButtonState(state), appearance: appearance),
+            fill: ContentButtonLook.fill(of: style, in: ContentButtonState(state), appearance: appearance),
             text: FabricColor.resolved(ink, in: appearance).color,
-            glyph: FabricColor.resolved(enabled ? symbol : .disabledGlyph, in: appearance).color,
+            glyph: FabricColor.resolved(enabled ? (primary ? .onPrimary : symbol) : .disabledGlyph, in: appearance).color,
             outline: outlined ? FabricColor.resolved(.controlEdge, in: appearance).color : nil)
     }
 }

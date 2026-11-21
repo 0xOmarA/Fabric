@@ -110,7 +110,7 @@ struct DetailsMembersViewTests {
         let overMember = view.hoveredRow
         let cell = view.table.view(atColumn: 0, row: try checkedRow(3, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false)
         cell?.layoutSubtreeIfNeeded()
-        let more = cell?.subviews.compactMap { $0 as? DetailsPillButton }.first
+        let more = (cell as? DetailsMemberCell)?.more
         view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 1, of: view, in: window))
         let overHeader = view.hoveredRow
         view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 2, of: view, in: window))
@@ -152,7 +152,7 @@ struct DetailsMembersViewTests {
         let hovered = view.hoveredRow
         let hoveredCell = after[3]
         hoveredCell?.layoutSubtreeIfNeeded()
-        let more = hoveredCell?.subviews.compactMap { $0 as? DetailsPillButton }.first
+        let more = (hoveredCell as? DetailsMemberCell)?.more
         let changed = after[5].flatMap(Self.spoken)
         let newcomer = DetailsMember(id: try UserId("@new:example.org"), name: "Newcomer", avatar: .person("@new:example.org"))
         view.show(
@@ -183,7 +183,7 @@ struct DetailsMembersViewTests {
         _ = Self.shown(view, height: 300)
         let cell = try #require(view.table.view(atColumn: 0, row: try checkedRow(0, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false))
         cell.layoutSubtreeIfNeeded()
-        let shown = cell.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
+        let shown = cell.subviews.flatMap(\.subviews).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
         let name = try #require(shown.first { $0.attributedStringValue.string.hasPrefix("Ava") })
 
         // Assert

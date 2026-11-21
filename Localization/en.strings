@@ -6287,6 +6287,21 @@
 /* Members tab: the line under a pending invitation by email in the Invited group. */
 "detailsInvitedByEmail" = "Invited by email";
 
+/* The pending status when a third-party invitation has no readable inviter name. */
+"detailsPendingInvitation" = "Invitation pending";
+
+/* The Members row for an invitation whose inviter is known. */
+/* @args name:user */
+"detailsPendingInvitationBy" = "Pending · Invited by %1$@";
+
+/* The spoken first line of a member's request to join. */
+/* @args name:user */
+"detailsMemberAskedToJoin" = "%1$@ asked to join";
+
+/* The reason a person included in their request to join. */
+/* @args reason:user */
+"detailsMemberRequestReason" = "Reason: %1$@";
+
 /* Members tab: the button that revokes a pending invitation by email. */
 "detailsRevokeInvite" = "Revoke";
 

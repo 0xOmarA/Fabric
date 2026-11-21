@@ -118,7 +118,7 @@ struct MemberMenuCompositionTests {
         sheet.members.showHover(atRow: row)
         let cell = try #require(sheet.members.table.view(atColumn: 0, row: row, makeIfNecessary: false))
         cell.layoutSubtreeIfNeeded()
-        let more = try #require(cell.subviews.compactMap { $0 as? DetailsPillButton }.first)
+        let more = try #require(Self.descendants(of: cell).compactMap { $0 as? DetailsPillButton }.first)
         let moreHit = window.contentView?.hitTest(more.convert(CGPoint(x: more.bounds.midX, y: more.bounds.midY), to: nil))
         (moreHit as? NSButton)?.performClick(nil)
         let writesAfterMenus = Self.writes(open)

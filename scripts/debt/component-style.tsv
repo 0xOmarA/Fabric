@@ -48,13 +48,7 @@ Sources/FabricTextLayout/Style/StyleSheet.swift	1	hex:0x39AACA
 Sources/FabricTextLayout/Style/Typeface.swift	1	letbaseSize:CGFloat=13
 Sources/FabricUI/Calls/CallKeypad.swift	1	letkeySide:CGFloat=52
 Sources/FabricUI/Calls/CallKeypad.swift	1	letspacing:CGFloat=10
-Sources/FabricUI/Details/DetailsMembersView.swift	1	height:14
-Sources/FabricUI/Details/DetailsMembersView.swift	1	height:8
 Sources/FabricUI/Details/DetailsMembersView.swift	1	letpagingMargin=20
-Sources/FabricUI/Details/DetailsMembersView.swift	1	lineWidth=1.6
-Sources/FabricUI/Details/DetailsMembersView.swift	2	width:14
-Sources/FabricUI/Details/DetailsMembersView.swift	1	width:8
-Sources/FabricUI/Details/DetailsMembersView.swift	1	y:-2
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	2	size:12.5
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	1	size:13
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	1	width:480

@@ -54,17 +54,17 @@ nonisolated package enum DetailsMetrics {
     /// The title row's avatar for a group or a space.
     package static let titleAvatar = ConversationDetailsHeaderMetrics.avatarSide
     /// A member row and the Add People row.
-    package static let memberRow: CGFloat = 60
+    package static let memberRow = DetailsMemberRowMetrics.height
     /// A group header of the Members tab.
     package static let groupHeader: CGFloat = 28
     /// A member's avatar and the Add People tile.
-    package static let memberAvatar: CGFloat = 36
+    package static let memberAvatar = DetailsMemberRowMetrics.picture
     /// A conversation row's height (Shared Conversations, Add Conversations…).
     package static let conversationRow = DetailsRowMetrics.conversationRow
     /// A conversation row's avatar.
     package static let conversationAvatar = DetailsRowMetrics.conversationAvatar
     /// The member row's hover ⋯ button.
-    package static let memberMore: CGFloat = 26
+    package static let memberMore = DetailsMemberRowMetrics.accessory
     /// The initial size of the profile pane before the host supplies its viewport.
     static let profilePanelInitialSize = CGSize(width: 400, height: 700)
     /// The profile body's side insets.
