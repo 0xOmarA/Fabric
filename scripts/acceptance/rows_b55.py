@@ -1,4 +1,4 @@
-"""B54 reads the picture each timeline row draws without clicking the attachment."""
+"""B55 reads the picture each timeline row draws without clicking the attachment."""
 
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ def picture_parts(ticks: list[dict[str, Any]], event: str) -> list[set[str]]:
     ]
 
 
-@row("B54", "A conversation plays a GIF inline without a click, and obeys the autoplay preference", unlocked=True)
-def b54(t: kit.Row) -> None:
+@row("B55", "A conversation plays a GIF inline without a click, and obeys the autoplay preference", unlocked=True)
+def b55(t: kit.Row) -> None:
     fixture = t.folder / "dance.gif"
     kit.run(["/usr/bin/xcrun", "swift", str(Path(__file__).with_name("animated_picture_fixture.swift")), str(fixture)], timeout=60)
     data = fixture.read_bytes()
