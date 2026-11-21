@@ -945,6 +945,9 @@
 /* The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once. */
 "mediaTilePlay" = "Play";
 
+/* VoiceOver action and tooltip for the inline animation control. */
+"mediaTileStopAnimation" = "Stop Animation";
+
 /* The Try Again button of a picture row's tile whose picture could not be loaded. */
 "mediaTileTryAgain" = "Try Again";
 
@@ -6420,6 +6423,20 @@
 
 /* The Settings pane list's row and pane title for the appearance of messages. */
 "settingsPaneAppearance" = "Appearance";
+
+/* Settings sidebar and title. */
+"settingsPaneAccessibility" = "Accessibility";
+
+/* Accessibility preferences. */
+"settingsAccessibilityDisplayOptions" = "Other display options";
+/* Label of the animation choice in Accessibility settings. */
+"settingsAllowAnimatedImages" = "Allow animated images and emoji";
+/* Animation choice that follows the Mac accessibility setting. */
+"settingsAnimatedImagesFollowSystem" = "Use System Setting";
+/* Animation choice that enables automatic playback. */
+"settingsAnimatedImagesOn" = "On";
+/* Animation choice that keeps images still until played. */
+"settingsAnimatedImagesOff" = "Off";
 
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";

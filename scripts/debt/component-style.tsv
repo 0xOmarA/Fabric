@@ -1,4 +1,4 @@
-# Visual literals present at 784aff5f82 before the component migration.
+# Visual literals present at fa684ca272 before the component migration.
 # Source path, maximum count, matched expression. Remove entries as a family adopts tokens.
 Sources/FabricAppRole/Settings/ProfileSettings.swift	1	letpreviewSide=1_024
 Sources/FabricAppRole/Settings/SettingsAgentActivity.swift	1	letpageSize=50

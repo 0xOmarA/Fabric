@@ -344,25 +344,44 @@ open class MediaViewerPane: NSView {
     }
 
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
+    /// The last effective autoplay choice for the current original.
+    private var originalAutoplay: Bool?
+
     /// Motion), keeping the zoom.
-    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
+    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false, autoplay: Bool? = nil) {
         guard let content else {
             return
         }
         let size = content.size ?? image.size
         let wasShowing = showsPicture
         picture.show(image, size: size, keepingScale: wasShowing)
-        // An animated picture plays whatever the autoplay setting, since the person opened it; with Reduce Motion it shows
-        // its first frame and Play, which plays it once (C71, C42).
-        let still = reducesMotion && Self.isAnimated(image)
-        picture.imageView.animates = !still
-        playButton.isHidden = !still
         if wasShowing, !reducesMotion {
             fadeOriginal(picture.imageView)
         }
         showsPicture = true
         showsOriginal = true
+        originalAutoplay = nil
+        picture.imageView.animates = true
+        playButton.isHidden = true
+        applyAutoplay(autoplay ?? !reducesMotion)
         display(.shown)
+    }
+
+    /// Applies the effective preference and leaves a stopped original on its first frame.
+    package func applyAutoplay(_ allowed: Bool) {
+        guard showsOriginal, originalAutoplay != allowed, let image = picture.imageView.image, Self.isAnimated(image) else {
+            return
+        }
+        originalAutoplay = allowed
+        picture.imageView.animates = allowed
+        playButton.isHidden = allowed
+        if !allowed {
+            for rep in image.representations {
+                (rep as? NSBitmapImageRep)?.setProperty(.currentFrame, withValue: 0)
+            }
+            image.recache()
+            picture.imageView.needsDisplay = true
+        }
     }
 
     /// Takes `phase`: the bar and its value while loading, the indicator while nothing shows yet, the failure state.
