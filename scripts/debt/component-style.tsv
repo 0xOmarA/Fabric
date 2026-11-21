@@ -1384,7 +1384,6 @@ Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	letcornerRadius:CGFloat=6
 Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	lineWidth=1
 Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	size:16
 Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	width:1
-Sources/FabricUI/Timeline/TimelineJumpStatus.swift	1	x:16
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	height:1
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:14
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:17
@@ -1452,8 +1451,3 @@ Sources/FabricUI/Timeline/TimelineRowView.swift	1	letfocusRingRadius:CGFloat=6
 Sources/FabricUI/Timeline/TimelineRowView.swift	1	letfocusRingWidth:CGFloat=2
 Sources/FabricUI/Timeline/TimelineRowView.swift	1	letselectionBarWidth:CGFloat=2
 Sources/FabricUI/Timeline/TimelineRowView.swift	1	width:3
-Sources/FabricUI/Timeline/TypingLineView.swift	1	letdotDiameter:CGFloat=4
-Sources/FabricUI/Timeline/TypingLineView.swift	1	letdotsGap:CGFloat=6
-Sources/FabricUI/Timeline/UnreadSinceBar.swift	1	letpadding:CGFloat=12
-Sources/FabricUI/Timeline/UnreadSinceBar.swift	1	letsideInset:CGFloat=16
-Sources/FabricUI/Timeline/UnreadSinceBar.swift	1	width:320
