@@ -331,6 +331,14 @@
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
   },
   {
+    "name": "UnreadBannerClearance",
+    "owners": [
+      "Sources/FabricComponents/Messages/UnreadBannerClearance.swift"
+    ],
+    "call": "\\b(?:UnreadBannerClearance\\.(?:frame|markerOffset|coveredBand|coverFrame)|UnreadBannerCoverView)\\s*\\(",
+    "bypass": "\\b(?:enum\\s+UnreadBannerClearance|class\\s+UnreadBannerCoverView)\\b"
+  },
+  {
     "name": "ComposerNoticeBand",
     "owners": [
       "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
