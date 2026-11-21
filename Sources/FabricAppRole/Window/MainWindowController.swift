@@ -962,7 +962,9 @@ package final class MainWindowController: NSWindowController {
         let readers = session.surface.readers
         firstHomeReading = tasks.spawnCancellable { [weak self, weak session] in
             let found = try? await readers.read { snapshot throws(StoreFailure) in try RoomListPages.mostRecentJoined(in: snapshot) }.value
-            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket), let found else { return }
+            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket),
+                case .room(let found)? = found
+            else { return }
             self.firstHomeReading = nil
             session.show(found, anchor: session.openingAnchor(for: found), thread: .main)
             self.focus.roomOpened(found, keepingListFocus: self.focus.hasKeyboard(.roomList))

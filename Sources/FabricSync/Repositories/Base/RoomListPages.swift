@@ -31,9 +31,20 @@ package struct RoomListPages: Sendable {
         }
     }
 
+    /// The result of looking for a default Home conversation.
+    package enum FirstHomeRoom: Sendable {
+        /// The most recently active joined conversation.
+        case room(RoomId)
+        /// No eligible conversation is available.
+        case empty
+    }
+
     /// Finds the most recently active joined conversation across the Home sections in one local snapshot.
-    package static func mostRecentJoined(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomId? {
-        try snapshot.query(FirstHomeRoomQuery.recent, NoBindings()).first.flatMap { try? RoomId($0) }
+    package static func mostRecentJoined(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FirstHomeRoom {
+        guard let raw = try snapshot.query(FirstHomeRoomQuery.recent, NoBindings()).first,
+            let room = try? RoomId(raw)
+        else { return .empty }
+        return .room(room)
     }
 
     /// The `limit` rows that follow `cursor`.
