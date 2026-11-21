@@ -99,6 +99,8 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     case holdChanging(HoldProgress)
     /// Another call of the account rings, connects or is under way: the ended window's Call Back would place nothing.
     case anotherCall
+    /// The ended window already has a Call Back attempt in flight.
+    case placingCallBack
     /// The share the control started is being added to the call (3.25.6).
     case startingShare
     /// The share the control stopped is being removed from the call (3.25.6).
@@ -114,6 +116,7 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
         case .holdChanging(.holding): CallStrings.holding
         case .holdChanging(.resuming): CallStrings.resuming
         case .anotherCall: CallStrings.anotherCallReason
+        case .placingCallBack: CallStrings.statusCalling
         case .startingShare: CallStrings.shareStarting
         case .stoppingShare: CallStrings.shareStopping
         case .offline: CallStrings.offlineReason
@@ -139,7 +142,10 @@ nonisolated package struct CallControlState: Sendable, Equatable {
 
     /// The label of the control in its current state.
     package var label: String {
-        control.label(reading: reading)
+        if availability == .unavailable(.placingCallBack) {
+            return CallStrings.statusCalling
+        }
+        return control.label(reading: reading)
     }
 
     /// Whether the control draws the `callControlOn` disc.

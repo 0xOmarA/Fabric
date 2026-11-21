@@ -168,28 +168,29 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
         }
     }
 
-    /// The frames of `count` equal square tiles side by side, centred in `stage`: the small window's 78 pt tiles, or
-    /// the large window's, two thirds of the stage high and narrow enough to keep 24 pt from its sides, centred below the
-    /// stage's 40 pt top row.
-    package static func tiles(count: Int, in stage: CGRect, window: CallWindowSize) -> [CGRect] {
+    /// The side-by-side tiles in `stage`, including the compact audio identities when present. The large tiles occupy
+    /// two thirds of the stage height and leave at least 24 pt at either side below its 40 pt top row.
+    package static func tiles(count: Int, in stage: CGRect, window: CallWindowSize, compactIdentity: Bool = false) -> [CGRect] {
         guard count > 0 else {
             return []
         }
         let gap = window == .large ? tileGap : smallTileGap
         let gaps = CGFloat(count - 1) * gap
         let side: CGFloat
+        let identity = window == .small && compactIdentity ? CallVisualMetrics.compactIdentityHeight : 0
         switch window {
         case .large:
             side = max(0, min((stage.width - 2 * tileMargin - gaps) / CGFloat(count), stage.height * tileShare).rounded(.down))
         case .small:
-            side = max(0, min(smallTile, (stage.width - 2 * stageInset - gaps) / CGFloat(count), stage.height - 2 * stageInset).rounded(.down))
+            side = max(0, min(smallTile, (stage.width - 2 * stageInset - gaps) / CGFloat(count), stage.height - 2 * stageInset - identity).rounded(.down))
         }
         let total = side * CGFloat(count) + gaps
         let x = (stage.midX - total / 2).rounded()
         // The large window's tiles are centred below the stage's top row, the small window's on the stage.
         let centreY = window == .large ? stage.minY + max(0, stage.height - tileTopRow) / 2 : stage.midY
-        let y = (centreY - side / 2).rounded()
-        return (0..<count).map { CGRect(x: x + CGFloat($0) * (side + gap), y: y, width: side, height: side) }
+        let height = side + identity
+        let y = (centreY - height / 2).rounded()
+        return (0..<count).map { CGRect(x: x + CGFloat($0) * (side + gap), y: y, width: side, height: height) }
     }
 
     /// The shared stage takes the available height into account before arranging the previews.

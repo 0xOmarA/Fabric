@@ -110,6 +110,28 @@ struct CallWindowLookTests {
         #expect(smallSplit.radius == CallWindowLayout.controlRadius)
     }
 
+    /// A compact connecting call only fills the camera slot after the facts arrive.
+    @Test func theCameraSlotKeepsTheOtherMiniControlsInPlace() throws {
+        // Arrange
+        let (window, _) = makeWindow(.test(.calling, media: .voice, streams: .none))
+        let controller = window.callViewController
+        let camera = try #require(controller.circle(for: .camera))
+        let prior = controller.drawnRow
+        let wasHidden = camera.isHidden
+        let negotiating = NegotiatedControls(hold: .absent, camera: .disabled, sharing: .absent)
+
+        // Act
+        window.apply(CallWindowContent(.test(.connecting, media: .voice, streams: CallMediaFacts(negotiated: negotiating))))
+        let current = controller.drawnRow
+        let retained = current.filter { $0.control != .camera }
+
+        // Assert
+        #expect(wasHidden && !camera.isHidden && !camera.button.isEnabled)
+        #expect(prior.map(\.control) == [.microphone, .more, .hangUp])
+        #expect(current.map(\.control) == [.microphone, .camera, .more, .hangUp])
+        #expect(retained.map(\.frame) == prior.map(\.frame))
+    }
+
     /// The call window is dark whatever appearance it is given: Aqua and the high-contrast light appearance both become
     /// a dark appearance.
     @Test func callWindowsAreDarkInBothAppearances() throws {
