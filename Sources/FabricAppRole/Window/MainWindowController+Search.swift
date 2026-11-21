@@ -197,8 +197,14 @@ extension MainWindowController {
             self?.closeSearch(restore: false)
             self?.navigate(to: .chat(key, user))
         }
+        field.dismissResultsFacet = { [weak self] in
+            guard let search = self?.search, search.isOpen else { return false }
+            return search.page.dismissFacetByEscape()
+        }
         field.onEscape = { [weak self] in
-            self?.escapeSearch()
+            guard let self else { return }
+            if let search = self.search, search.isOpen { searchField.driver.remember(search.page.model.text.text) }
+            escapeSearch()
         }
         field.onOpenProfile = { [weak self] user in
             self?.showProfile(user, of: key, click: nil)

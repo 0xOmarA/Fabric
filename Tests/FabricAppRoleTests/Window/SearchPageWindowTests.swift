@@ -77,6 +77,48 @@ struct SearchPageWindowTests {
         #expect(field == "message is:thread")
     }
 
+    /// Escape from each search responder closes the facet first and keeps the committed query as the newest recent when leaving results.
+    @Test func escapeUnwindsTheFacetBeforeLeavingSearch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        try await open.showRoomWithRows(open.rooms[0])
+        let page = try await Self.usePage(in: open, query: "message from:\(AppScene.alice.rawValue)")
+        let search = try #require(controller.search)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        let field = controller.searchField
+        let query = page.model.text.text
+        let recents = try #require(field.driver.feeds.recents)
+        let escape = #selector(NSResponder.cancelOperation(_:))
+        let editor = NSTextView()
+
+        // Act
+        page.openFacet(.people, under: chip)
+        page.scrollOffset = CGPoint(x: 0, y: 120)
+        let place = page.scrollOffset
+        _ = field.control(field.field, textView: editor, doCommandBy: escape)
+        let toolbarClosedOnlyTheFacet = search.isOpen && page.popover == nil && window.firstResponder === chip && page.scrollOffset == place
+        page.openFacet(.people, under: chip)
+        let picker = try #require(page.popover)
+        _ = picker.control(picker.field, textView: editor, doCommandBy: escape)
+        let pickerClosedOnlyTheFacet = search.isOpen && page.popover == nil && window.firstResponder === chip
+        page.openFacet(.people, under: chip)
+        page.document.cancelOperation(nil)
+        let documentClosedOnlyTheFacet = search.isOpen && page.popover == nil && window.firstResponder === chip
+        let retainedQuery = page.model.text.text
+        await open.scene.settled { page.document.cancelOperation(nil) }
+        await field.settled()
+        let newest = await recents.recent().first
+        let returned = !search.isOpen && open.session.shownRoom == open.rooms[0]
+        await open.close()
+
+        // Assert
+        #expect(toolbarClosedOnlyTheFacet && pickerClosedOnlyTheFacet && documentClosedOnlyTheFacet)
+        #expect(retainedQuery == query && newest == query)
+        #expect(returned)
+    }
+
     /// With focus in the composer, both Find shortcuts advance in list order and wrap. The chosen card scrolls into
     /// view, VoiceOver speaks it, and the preview sends no message, receipt, read marker or typing notice.
     @Test func commandGStepsTheResultsFromTheComposer() async throws {

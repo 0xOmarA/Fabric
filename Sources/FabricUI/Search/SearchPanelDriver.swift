@@ -682,7 +682,7 @@ package final class SearchPanelDriver {
     }
 
     /// Keeps `text` as the newest recent search, unless remembering is off.
-    private func remember(_ text: String) {
+    package func remember(_ text: String) {
         guard feeds.remembersSearches(), let recents = feeds.recents else {
             return
         }
