@@ -209,7 +209,7 @@ struct ComposerRenders {
                 #expect(visibleNotice ? pane.headerHeight > 79 : pane.headerHeight == 79)
                 if state == "new-message-empty" {
                     let entry = pane.field.input
-                    #expect(entry.placeholderString == L10n.newMessageToPlaceholder())
+                    #expect(entry.placeholderAttributedString?.string == L10n.newMessageToPlaceholder())
                     #expect(entry.stringValue.isEmpty && !entry.isHiddenOrHasHiddenAncestor)
                     #expect(pane.view.bounds.contains(pane.view.convert(entry.bounds, from: entry)))
                 }
@@ -538,19 +538,10 @@ struct ComposerRenders {
         for appearance in RenderSet.a.appearances {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)
-            if state == "poll-editor-maximum" {
-                let frame = CGSize(width: CGFloat(size.width), height: CGFloat(size.height))
-                let pollWindow = try #require(window.window)
-                let first = try #require(window.pane.composerSurface.pollRow.fields.first as? ComposerPollChoiceField)
-                await scene.operate("scene.focusPollChoice") {
-                    pollWindow.setFrame(CGRect(origin: pollWindow.frame.origin, size: frame), display: false)
-                    pollWindow.layoutIfNeeded()
-                    #expect(pollWindow.makeFirstResponder(first))
-                    #expect(first.showsFocus)
-                }
-            }
             let output =
-                if hasRows {
+                if state == "poll-editor-maximum" {
+                    try await Self.renderFocusedPoll(RenderRequest(key: key), in: scene, window: window, into: folder)
+                } else if hasRows {
                     try await scene.render(RenderRequest(key: key), into: folder)
                 } else {
                     try await Self.renderWithoutRows(RenderRequest(key: key), of: try #require(window.window), in: scene, into: folder)
@@ -558,6 +549,24 @@ struct ComposerRenders {
             outputs.append(ComposerRender(state: state, output: output, tinted: window.pane.composerSurface.sendButton.isTinted))
         }
         return outputs
+    }
+
+    /// Sets native focus after the scene settles so the render captures the active choice on the same turn.
+    private static func renderFocusedPoll(
+        _ request: RenderRequest, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
+    ) async throws -> RenderOutput {
+        let target = request.key.size
+        let size = CGSize(width: CGFloat(target.width), height: CGFloat(target.height))
+        let pollWindow = try #require(window.window)
+        await scene.operate("scene.maximumPollSize") {
+            pollWindow.setFrame(CGRect(origin: pollWindow.frame.origin, size: size), display: false)
+            pollWindow.layoutIfNeeded()
+        }
+        try await scene.waitForRenderable()
+        let first = try #require(window.pane.composerSurface.pollRow.fields.first as? ComposerPollChoiceField)
+        try #require(pollWindow.makeFirstResponder(first))
+        #expect(first.showsFocus && first.layer?.borderWidth == 1)
+        return try WindowRenderer.render(pollWindow, request, into: folder)
     }
 
     /// Renders `window`, already in the request's appearance, once the scene rests.

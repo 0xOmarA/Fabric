@@ -42,7 +42,8 @@ package final class ComposerPollChoiceList: NSScrollView {
 
     /// Preserves one full choice when possible and keeps the whole composer inside the card.
     nonisolated package static func viewportHeight(fields: Int, target: CGFloat, available: CGFloat) -> CGFloat {
-        min(contentHeight(fields: fields), max(target, fieldHeight), max(available, 0))
+        // The glass snaps its origin to points. A fractional viewport otherwise puts the header a fraction above it.
+        min(contentHeight(fields: fields), max(target, fieldHeight), max(available, 0)).rounded(.down)
     }
 
     /// Fixes the viewport beneath the header while keeping every choice in the scrollable document.
