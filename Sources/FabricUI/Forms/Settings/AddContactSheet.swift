@@ -57,7 +57,7 @@ struct AddContactSheet: View {
     /// The title of `state`'s page.
     private func title(_ state: ContactSheetState) -> String {
         switch state {
-        case .confirming(.email, _, _): AccountFormCopy.checkEmail
+        case .confirming(.email, _, _), .finishing(.email, _, via: .link): AccountFormCopy.checkEmail
         default: state.kind == .email ? AccountFormCopy.addEmailTitle : AccountFormCopy.addPhoneTitle
         }
     }
@@ -73,18 +73,57 @@ struct AddContactSheet: View {
         case .sending(let kind):
             addressFields(kind).disabled(true)
         case .enterCode(_, let address, let problem):
-            PrefsText(AccountFormCopy.codeSent(to: address), role: .prefsBody, colour: .fixed(.bodyText))
-            labelled(AccountFormCopy.code) { PrefsTextInput(AccountFormCopy.code, text: $code) }
+            codeContext(address, confirmed: false, editable: true)
+            if let problem {
+                PrefsErrorLine(problem)
+            }
+        case .verifying(_, let address):
+            codeContext(address, confirmed: false, editable: false)
+            progress(AccountFormCopy.checkingCode)
+        case .verifiedCode(_, let address, let problem, _):
+            codeContext(address, confirmed: true, editable: false)
             if let problem {
                 PrefsErrorLine(problem)
             }
         case .confirming(let kind, _, let problem):
-            PrefsText(kind == .email ? AccountFormCopy.openTheLink(server) : AccountFormCopy.textConfirms(server), role: .prefsBody, colour: .fixed(.bodyText))
+            linkContext(kind)
             if let problem {
                 PrefsErrorLine(problem)
             }
-        case .finishing(_, let address):
-            PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText))
+        case .finishing(let kind, let address, let method):
+            switch method {
+            case .code:
+                codeContext(address, confirmed: true, editable: false)
+            case .link:
+                linkContext(kind)
+            }
+            progress(AccountFormCopy.addingVerifiedAddress)
+        }
+    }
+
+    /// Keeps the original code field and selected address beneath the explanation at every code step.
+    private func codeContext(_ address: String, confirmed: Bool, editable: Bool) -> some View {
+        let title = confirmed ? AccountFormCopy.codeConfirmed(for: address) : AccountFormCopy.codeSent(to: address)
+        return Group {
+            PrefsText(title, role: .prefsBody, colour: .fixed(.bodyText))
+            labelled(AccountFormCopy.code) { PrefsTextInput(AccountFormCopy.code, text: $code) }
+                .disabled(!editable)
+        }
+    }
+
+    /// The server-selected out-of-app validation instructions.
+    private func linkContext(_ kind: ContactKind) -> some View {
+        PrefsText(kind == .email ? AccountFormCopy.openTheLink(server) : AccountFormCopy.textConfirms(server), role: .prefsBody, colour: .fixed(.bodyText))
+    }
+
+    /// Places progress after the retained validation content.
+    private func progress(_ text: String) -> some View {
+        FormFeedbackLine(.progress) {
+            SlackSpinner()
+        } words: {
+            PrefsText(text, role: .prefsBody, colour: .fixed(.bodyText))
+        } action: {
+            EmptyView()
         }
     }
 
@@ -128,11 +167,18 @@ struct AddContactSheet: View {
         case .enterCode:
             cancel
             primary(AccountFormCopy.verify, enabled: !code.trimmingCharacters(in: .whitespaces).isEmpty) { model.perform(.submitContactCode(code)) }
+        case .verifying:
+            cancel.disabled(true)
+            primary(AccountFormCopy.verify, enabled: false) {}
+        case .verifiedCode(_, _, _, let canRetry):
+            cancel
+            if canRetry {
+                primary(AccountFormCopy.tryAgain, enabled: true) { model.perform(.finishContact) }
+            }
         case .confirming:
             cancel
             primary(AccountFormCopy.continueTitle, enabled: true) { model.perform(.finishContact) }
         case .finishing:
-            SlackSpinner()
             cancel.disabled(true)
             primary(AccountFormCopy.continueTitle, enabled: false) {}
         }
@@ -159,7 +205,7 @@ struct AddContactSheet: View {
         case .enterCode: title = AccountFormCopy.resendCode
         case .confirming(.email, _, _): title = AccountFormCopy.resendEmail
         case .confirming(.phone, _, _): title = AccountFormCopy.resendText
-        case .entering, .sending, .finishing: return nil
+        case .entering, .sending, .verifying, .verifiedCode, .finishing: return nil
         }
         return AnyView(Button(title) { model.perform(.resendContact) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(title))
     }

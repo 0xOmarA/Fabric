@@ -1,5 +1,13 @@
 [
   {
+    "name": "FormFeedbackLine",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
+    ],
+    "call": "\\bFormFeedbackLine\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFeedbackLine\\b"
+  },
+  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",
