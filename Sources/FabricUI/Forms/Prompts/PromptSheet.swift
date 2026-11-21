@@ -422,8 +422,8 @@ package typealias PresentSettingsConfirmation = @MainActor (PromptQuestion, @esc
 nonisolated package enum PromptDefaultButton: Sendable, Equatable {
     /// The confirming button (unless it destroys something): Cancel outlined, then the confirming button filled.
     case confirm
-    /// Cancel trails as the safe default. The action before it is outlined for a reversible choice and filled red for
-    /// a destructive one.
+    /// Cancel, for a question whose safe answer is no (a link whose text shows another address): the confirming button
+    /// before Cancel. A destructive action stays red and its Cancel is outlined.
     case cancel
 }
 

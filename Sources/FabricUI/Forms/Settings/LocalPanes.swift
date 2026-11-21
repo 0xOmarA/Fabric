@@ -315,28 +315,21 @@ struct ExampleMessage: View {
 
     /// Ava Chen's Matrix ID, which picks her monogram's hue.
     private static let ava = "@ava:example.org"
-    /// C40's avatar side.
-    private static let avatar: CGFloat = 36
-
-    /// The row.
+    /// Shows the selected type size with the C40 portrait and text roles.
     var body: some View {
-        HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
-            PersonPictureHost((try? UserId(Self.ava)).map { .generated($0) } ?? .unknown, size: .avatar(Self.avatar))
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    text("Ava Chen", role: .senderName)
-                    text("9:41\u{202F}AM", role: .messageTime)
-                }
-                text("The new header spacing works. Can we ship it Thursday?", role: .messageBody)
-            }
+        MessageExampleRow(
+            sender: text("Ava Chen", role: .senderName), time: text("9:41\u{202F}AM", role: .messageTime),
+            message: text("The new header spacing works. Can we ship it Thursday?", role: .messageBody),
+            avatarGap: FabricMetric[.avatarToText]
+        ) {
+            PersonPictureHost((try? UserId(Self.ava)).map { .generated($0) } ?? .unknown, size: .avatar(TimelineRowMetrics.avatarSide))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// `string` in `role` at the step, in the role's colour.
-    private func text(_ string: String, role: TextRole) -> some View {
+    /// Resolves the same role and selected scale the preview presents.
+    private func text(_ string: String, role: TextRole) -> MessageExampleText {
         let colour: PaintRole = if case .role(let paint) = role.colour { paint } else { .fixed(.bodyText) }
-        return Text(string).font(Font(FabricFont.font(role, scale: scale))).foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast)))
-            .fixedSize(horizontal: false, vertical: true)
+        return MessageExampleText(
+            string, font: Font(FabricFont.font(role, scale: scale)), ink: Color(nsColor: FabricColor.color(colour, contrast: contrast)))
     }
 }

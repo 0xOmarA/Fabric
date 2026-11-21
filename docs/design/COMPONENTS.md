@@ -173,6 +173,10 @@ The account departure warning uses the inset card placement of `FormFeedbackLine
 the native contact actions and the dialog's button role. `FormActivityTable` keeps fixed columns and a readable
 heading above its bounded scrolling rows. A reset note spans the columns and each activity is announced as one row.
 
+`NativeFormControl` mounts a measured AppKit control in SwiftUI, including the profile photo editor and the
+approval sheet's `CachedFormIconImageView`. `SettingsInlineIdentity` keeps the blocked person's picture, name,
+and optional ID together. `MessageExampleRow` aligns the sample sender and time above its wrapped message.
+
 ## Family catalogue and ownership
 
 These are the contracts for subsequent landings. A row or shell owns its arrangement of child components, and the owner of the caller file makes the integration edit. Each landing moves the whole migrated contract, its current and legacy callers, and the applicable views and tests. Delete each displaced implementation with its last caller.

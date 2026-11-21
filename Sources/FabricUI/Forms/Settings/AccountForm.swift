@@ -1004,7 +1004,7 @@ struct AccountInformationTab: View {
                 .frame(width: AccountFormLayout.fields, alignment: .leading)
                 if !facts.account.isGuest {
                     VStack(alignment: .leading, spacing: 6) {
-                        ProfilePhoto(model: model, facts: facts, picture: model.photoPicture)
+                        profilePhoto(model: model, facts: facts, picture: model.photoPicture)
                         if facts.photoManaged {
                             PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
                         }
@@ -1224,34 +1224,17 @@ nonisolated enum AccountFormLayout {
     static let fields: CGFloat = 496 - 64 - 16
 }
 
-/// The 64 pt profile photo (3.24.2) in the SwiftUI form: `ProfilePhotoButton`, the AppKit control that draws the photo
-/// (or the monogram), its hover and focus "Edit" band, its menu and its VoiceOver actions, over the form's facts and the
-/// photo's picture once it arrived.
-private struct ProfilePhoto: NSViewRepresentable {
-    /// The form.
-    let model: AccountFormModel
-    /// The facts shown.
-    let facts: AccountFormFacts
-    /// The photo's picture, once it arrived.
-    let picture: ProfilePhotoPicture?
-
-    /// The control, its actions wired to the form.
-    func makeNSView(context: Context) -> ProfilePhotoButton {
+/// Displays the native profile editor and updates it when the account's picture arrives.
+@MainActor
+private func profilePhoto(model: AccountFormModel, facts: AccountFormFacts, picture: ProfilePhotoPicture?) -> some View {
+    let side = ProfilePhotoButton.side
+    return NativeFormControl<ProfilePhotoButton>(size: CGSize(width: side, height: side), make: {
         let button = ProfilePhotoButton()
-        let model = model
         button.onChoose = { [weak button] in model.choosePhoto(on: button.flatMap { FormKit.window(of: $0) }) }
         button.onRemove = { model.perform(.removePhoto) }
         return button
-    }
-
-    /// Shows the facts' photo.
-    func updateNSView(_ button: ProfilePhotoButton, context: Context) {
+    }) { button in
         button.show(ProfilePhotoLook(facts: facts, picture: picture))
-    }
-
-    /// The photo's 64 pt square.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProfilePhotoButton, context: Context) -> CGSize? {
-        CGSize(width: ProfilePhotoButton.side, height: ProfilePhotoButton.side)
     }
 }
 

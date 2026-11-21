@@ -457,14 +457,15 @@ private struct BlockedRow: View {
 
     /// The row.
     var body: some View {
-        HStack(spacing: 10) {
+        SettingsInlineIdentity {
             SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars)
+        } name: {
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
+        } id: {
             if person.name != nil {
                 PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

@@ -112,14 +112,10 @@ Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	radius:12
 Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	size:15
 Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	spacing:12
 Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	spacing:2
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	height:12
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	height:640
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	2	size:13
+Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:13
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:14
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:15
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:17
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:10
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:5
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:8
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	width:560
 Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	cornerRadius:6
@@ -131,11 +127,8 @@ Sources/FabricUI/Forms/Settings/AgentsPane.swift	1	minWidth:240
 Sources/FabricUI/Forms/Settings/AgentsPane.swift	2	spacing:8
 Sources/FabricUI/Forms/Settings/IdentityServerSection.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	minWidth:240
-Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:2
-Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	height:28
-Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:10
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	width:28
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letrowHeight:CGFloat=32
