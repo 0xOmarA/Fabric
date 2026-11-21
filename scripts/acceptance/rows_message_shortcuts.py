@@ -37,6 +37,8 @@ def b60(t: Row) -> None:
     event = messages.wait_sent(t, bob, alice.user_id, "m.room.message", words,
                                lambda candidate: candidate.get("content", {}).get("body") == words)["event_id"]
     steps.wait_transcript_shows(t, app, t.room_name, words)
+    t.wait("Edit on the delivered message",
+           lambda: any(messages.action_name(node, "Edit") for node in messages.timeline_rows(app, words)), 30)
 
     transcript = f"role=AXTable;exact={steps.TRANSCRIPT}"
     keys(app, transcript, "end", "e")
