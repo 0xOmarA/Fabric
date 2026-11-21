@@ -172,6 +172,14 @@
     }
   },
   {
+    "name": "SkeletonPlaceholderRow",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SkeletonPlaceholderRow.swift"
+    ],
+    "call": "\\b(?:SkeletonPlaceholderRow|makeDirectoryLoadingRow)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SkeletonRowView|SearchPageSkeletonCard)\\s*[:{]"
+  },
+  {
     "name": "ContentState",
     "owners": [
       "Sources/FabricComponents/Feedback/ContentStateView.swift",

@@ -180,7 +180,7 @@ package final class SpaceBrowserPageController: NSViewController {
         roomRows = []
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
-            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if state.children.isEmpty, state.notice == nil {
             let empty = SpaceBrowserLayout.empty([
                 FormKit.label(FormsCopy.noConversations, font: FabricFont.font(.emptyTitle), ink: .bodyText),
@@ -214,7 +214,7 @@ package final class SpaceBrowserPageController: NSViewController {
                 }
                 var rows: [NSView] = roomRows
                 if state.activity == .loading {
-                    rows += (0..<3).map { _ in SkeletonRowView() }
+                    rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
                 }
                 views.append(DirectoryPageController.container(rows: rows))
                 if state.hasMore, state.activity == .idle {
