@@ -365,6 +365,38 @@
     "bypass": "\\bclass\\s+UnreadMentionsCapsule(?:Host)?\\b"
   },
   {
+    "name": "SidebarHeaderLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderLayout.swift"
+    ],
+    "call": "\\bSidebarHeaderLayout\\.(?:Style|frames|applyHover|fillFocusMask|drawSwitch|switchKnobFrame|glyphSize)\\s*\\(",
+    "bypass": "\\blet\\s+chevronGap\\s*:"
+  },
+  {
+    "name": "ListHeaderRule",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
+    ],
+    "call": "\\bListHeaderRule\\s*\\(",
+    "bypass": "\\bclass\\s+ListHeaderRule\\b"
+  },
+  {
+    "name": "ClickThroughImageView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
+    ],
+    "call": "\\bClickThroughImageView\\s*\\(",
+    "bypass": "\\bclass\\s+ClickThroughImageView\\b"
+  },
+  {
+    "name": "ListPaneView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
+    ],
+    "call": "\\bListPaneView\\s*\\(",
+    "bypass": "\\bclass\\s+ListPaneView\\b"
+  },
+  {
     "name": "InlineMentionPill",
     "owners": [
       "Sources/FabricComponents/Messages/InlineMentionPill.swift"
