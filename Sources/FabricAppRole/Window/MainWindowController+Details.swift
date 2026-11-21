@@ -82,9 +82,10 @@ package final class WindowDetails {
     package internal(set) weak var encryptionPage: DetailsCardsPageView?
     /// The Shared Conversations page's list, while the page is pushed.
     var shared: SharedConversationsFeed?
-    /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
-    /// follow.
-    var memberships: [UserId: Membership] = [:]
+    /// Membership reads for the open details' moderation menus.
+    var memberships: [DetailsModerationSubject: Membership] = [:]
+    /// Moderation attempts still being recorded or awaiting the server's decision.
+    var pendingModerations: Set<DetailsModerationSubject> = []
     /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
     var bannedLimit = BannedPeople.pageStep
     /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
@@ -749,6 +750,7 @@ extension MainWindowController {
         details.settingsWatch = nil
         details.bannedLimit = BannedPeople.pageStep
         details.personPage = nil
+        details.memberships.removeAll()
         details.encryptionPage = nil
         details.shared = nil
         details.addPage = nil

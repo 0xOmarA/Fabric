@@ -346,19 +346,11 @@ extension MainWindowController {
     /// room's rules let the account do them to this person now), with Role › after Copy User ID where the room's power
     /// levels let the user change this person's level; the user's own row offers what that menu offers on their own
     /// page. Each item does what the matching control elsewhere does; building the menu reads only what the open details
-    /// hold and sends nothing. The member's group in the list is their membership until a read says otherwise, so Remove,
+    /// hold and sends nothing. The member's displayed group supplies their membership, so Remove,
     /// Cancel Invitation and Ban are judged on it.
     func memberMenu(of user: UserId, in room: RoomId) -> NSMenu? {
         guard let session, details.room == room else {
             return nil
-        }
-        if details.memberships[user] == nil, let group = details.feed?.shown?.groups.first(where: { $0.members.contains { $0.id == user } }) {
-            details.memberships[user] =
-                switch group.kind {
-                case .joined: .join
-                case .invited: .invite
-                case .askedToJoin: .knock
-                }
         }
         guard let menu = personMenu(of: user, in: room) else {
             return nil

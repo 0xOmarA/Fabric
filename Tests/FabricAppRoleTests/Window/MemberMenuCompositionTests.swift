@@ -27,16 +27,17 @@ struct MemberMenuCompositionTests {
         SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)}"#)
     }
 
-    /// Opens Room 0's details on the Members tab once the room's power levels are read and Alice is listed.
-    static func openMembers(of open: OpenWindow) async throws -> DetailsSheetController {
-        try await open.showRoomWithRows(open.rooms[0])
+    /// Opens a room's Members tab once its power levels are read and the requested person is listed.
+    static func openMembers(of open: OpenWindow, room: RoomId? = nil, waitingFor user: UserId = AppScene.alice) async throws -> DetailsSheetController {
+        let room = try #require(room ?? open.rooms.first)
+        try await open.showRoomWithRows(room)
         let window = open.window
         window.openConversationDetails(tab: .members)
         await open.scene.settle {
             guard let reading = window.details.facts?.capabilities.powerReading, case .known = reading else {
                 return false
             }
-            return window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == AppScene.alice } == true
+            return window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == user } == true
         }
         let sheet = try #require(window.details.sheet)
         window.details.sheetWindow?.layoutIfNeeded()
@@ -85,6 +86,12 @@ struct MemberMenuCompositionTests {
     /// The titles of `menu`'s items, a separator as "—".
     static func titles(_ menu: NSMenu?) -> [String] {
         menu?.items.map { $0.isSeparatorItem ? "—" : $0.title } ?? []
+    }
+
+    /// Chooses the current menu's named item through AppKit.
+    static func choose(_ title: String, in menu: NSMenu) throws {
+        let index = try #require(menu.items.firstIndex { $0.title == title })
+        menu.performActionForItem(at: index)
     }
 
     /// An admin (100) over Alice (0): Alice's menu, by right-click and by her ⋯, starts with Message, holds Copy User ID
@@ -271,6 +278,54 @@ struct MemberMenuCompositionTests {
         #expect(titles.contains(L10n.detailsCancelInvitation()), "\(titles)")
         #expect(!titles.contains(L10n.detailsRemovePerson()), "\(titles)")
         #expect(titles.last == L10n.detailsBanPerson(), "\(titles)")
+    }
+
+    /// An invitation in one room does not turn the same person's joined row into an invitation in another room.
+    @Test func moderationUsesTheMembershipOfTheMenusRoom() async throws {
+        // Arrange
+        let invited = SceneState(type: "m.room.member", content: #"{"membership":"invite"}"#, sender: AppScene.me, stateKey: Self.carol.rawValue)
+        let admin = Self.levels(#"{"@me:fabric.test":100}"#)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [0, 1], state: [0: [admin, invited], 1: [admin]])
+        let room = try #require(open.rooms.last)
+        let invitedSheet = try await Self.openMembers(of: open, waitingFor: Self.carol)
+        let invitedTitles = Self.titles(invitedSheet.members.memberMenu?(Self.carol))
+
+        // Act
+        let joinedSheet = try await Self.openMembers(of: open, room: room, waitingFor: Self.carol)
+        let joinedTitles = Self.titles(joinedSheet.members.memberMenu?(Self.carol))
+        await open.close()
+
+        // Assert
+        #expect(invitedTitles.contains(L10n.detailsCancelInvitation()) && !invitedTitles.contains(L10n.detailsRemovePerson()))
+        #expect(joinedTitles.contains(L10n.detailsRemovePerson()) && !joinedTitles.contains(L10n.detailsCancelInvitation()))
+        #expect(!joinedTitles.contains(L10n.detailsUnbanPerson()))
+    }
+
+    /// A held Ban removes moderation commands until the server answers. Refusal restores the joined row's actions.
+    @Test func refusedBanKeepsTheMembersActualStanding() async throws {
+        // Arrange
+        let admin = Self.levels(#"{"@me:fabric.test":100}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0], state: [0: [admin]])
+        await open.waitUntilOwned()
+        let room = try #require(open.rooms.first)
+        let path = "/_matrix/client/v3/rooms/\(room.rawValue)/ban"
+        open.scene.transport.hold(.post, path)
+        let sheet = try await Self.openMembers(of: open, waitingFor: Self.carol)
+        let menu = try #require(sheet.members.memberMenu?(Self.carol))
+
+        // Act
+        try Self.choose(L10n.detailsBanPerson(), in: menu)
+        await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
+        let whilePending = Self.titles(sheet.members.memberMenu?(Self.carol))
+        open.scene.transport.answerOnce(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"refused"}"#)
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let afterRefusal = Self.titles(sheet.members.memberMenu?(Self.carol))
+        await open.close()
+
+        // Assert
+        #expect(!whilePending.contains(L10n.detailsBanPerson()) && !whilePending.contains(L10n.detailsUnbanPerson()))
+        #expect(afterRefusal.contains(L10n.detailsBanPerson()) && afterRefusal.contains(L10n.detailsRemovePerson()))
+        #expect(!afterRefusal.contains(L10n.detailsUnbanPerson()))
     }
 
     /// Carol, whom the crowded scene room holds.
