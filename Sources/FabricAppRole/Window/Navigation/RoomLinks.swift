@@ -75,7 +75,8 @@ nonisolated package struct RoomLinks: Sendable {
         case .known(.joined): return .joined(room)
         case .known(.invited): return .invited(room)
         case .known(.left) where await knockRefused(room): return .requestRefused(room)
-        case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: via)
+        case .known(.knocked): return .requestPending(room)
+        case .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: via)
         }
     }
 
@@ -105,7 +106,8 @@ nonisolated package struct RoomLinks: Sendable {
         case .known(.joined): return .joined(room)
         case .known(.invited): return .invited(room)
         case .known(.left) where await knockRefused(room): return .requestRefused(room)
-        case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: link.via)
+        case .known(.knocked): return .requestPending(room)
+        case .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: link.via)
         }
     }
 
@@ -263,6 +265,8 @@ nonisolated package enum LinkedRoomState: Sendable, Equatable {
     /// Someone refused the account's request to join: the room opens with its bar's "Your request to join wasn't
     /// accepted" and Ask Again where the knock conditions hold, and no join sheet (DESIGN 3.15.3's link table).
     case requestRefused(RoomId)
+    /// The account's request is currently awaiting an answer.
+    case requestPending(RoomId)
     /// The account is not in the room (never seen, left, knocked or banned): it can be previewed, or joined through
     /// `via` once the user agreed.
     case notJoined(RoomId, via: [ServerName])
@@ -308,6 +312,8 @@ nonisolated package enum LocalLinkState: Sendable, Equatable {
     case invited(RoomId)
     /// Someone refused the account's request to join it.
     case requestRefused(RoomId)
+    /// The account's request is currently awaiting an answer.
+    case requestPending(RoomId)
     /// The room is known by its ID, and the account is not in it.
     case notJoined(RoomId, via: [ServerName])
     /// An address no room this Mac holds publishes: only a server can say where it leads.
@@ -320,6 +326,7 @@ nonisolated package enum LocalLinkState: Sendable, Equatable {
         case .joined(let room): .joined(room)
         case .invited(let room): .invited(room)
         case .requestRefused(let room): .requestRefused(room)
+        case .requestPending(let room): .requestPending(room)
         case .notJoined, .unknownAddress: nil
         }
     }

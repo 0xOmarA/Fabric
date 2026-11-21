@@ -26,36 +26,19 @@
       "Sources/FabricUI/Design/Components/Marks.swift"
     ],
     "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+SettingsBadgeView\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Forms/Settings/SettingsPaneList.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+(?:SettingsBadgeView|CallCornerBadge)\\s*[:{]"
   },
   {
     "name": "ActionButton",
     "owners": [
       "Sources/FabricComponents/Controls/ActionButton.swift",
+      "Sources/FabricComponents/Controls/ButtonBackground.swift",
       "Sources/FabricComponents/Controls/ContentButton.swift",
       "Sources/FabricUI/Design/Components/Buttons.swift",
       "Sources/FabricUI/Shell/KeyStopButton.swift"
     ],
-    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
-    "callers": {
-      "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,
-      "Sources/FabricUI/Design/Components/Notices.swift": 4,
-      "Sources/FabricUI/Design/Components/Sheets.swift": 1,
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 2,
-      "Sources/FabricUI/Details/DetailsCardView.swift": 1,
-      "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
-      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
-      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
-      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
-      "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
-      "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
-      "Sources/FabricUI/Shell/SideCardController.swift": 1,
-      "Sources/FabricUI/Timeline/TimelineRowView.swift": 4
-    }
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ButtonBackground(?:View)?|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ButtonBackgroundView|\\w*ContentButtonView)\\s*[:{]"
   },
   {
     "name": "StatusLine",
@@ -225,20 +208,8 @@
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",
       "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
     ],
-    "call": "\\b(?:LabeledFormRow|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
-      "Sources/FabricUI/Design/Components/SettingsFormRows.swift": 2,
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
-      "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
-      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
-      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 6,
-      "Sources/FabricUI/Forms/Settings/AgentStepsSection.swift": 1,
-      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
-      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
-      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1
-    }
+    "call": "\\b(?:LabeledFormRow|LabeledSheetField|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LabeledSheetField|\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[<:{]"
   },
   {
     "name": "LinkButton",
@@ -478,14 +449,6 @@
     "bypass": "\\b(?:class|struct|enum|typealias)\\s+(?:ComposerUploadProgress|ComposerUploadPill)\\b"
   },
   {
-    "name": "ComposerStandingBarLayout",
-    "owners": [
-      "Sources/FabricComponents/Composer/ComposerStandingBarLayout.swift"
-    ],
-    "call": "\\bComposerStandingBarLayout\\.place\\s*\\(",
-    "bypass": "\\b(?:class|struct|enum|typealias)\\s+(?:ComposerStandingBarLayout)\\b"
-  },
-  {
     "name": "ComposerPackImageView",
     "owners": [
       "Sources/FabricComponents/Composer/ComposerPackImageView.swift",
@@ -719,5 +682,113 @@
     ],
     "call": "\\bRowSwipeActionsView\\s*\\(",
     "bypass": "\\bNSTableViewRowAction\\s*\\("
+  },
+  {
+    "name": "TranscriptNoticeLayout",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptNoticeLayout.swift"
+    ],
+    "call": "\\bTranscriptNoticeLayout\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TranscriptNoticeLayout|HistoryKeysLayout)\\s*[:{]|\\bfunc\\s+(?:historyKeysLayout|linkedLine)\\s*\\("
+  },
+  {
+    "name": "MenuCardViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/MenuCardViewport.swift"
+    ],
+    "call": "\\bMenuCardViewport\\s*(?:\\(|\\.fittedSize\\s*\\()",
+    "bypass": "\\bstruct\\s+\\w*MenuCardViewport\\b"
+  },
+  {
+    "name": "ReachableHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/ReachableHover.swift"
+    ],
+    "call": "\\bReachableHover\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ReachableHover\\s*[:{]"
+  },
+  {
+    "name": "SetupPageLayout",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"
+    ],
+    "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "RoomStatusStrip",
+    "owners": [
+      "Sources/FabricComponents/Feedback/RoomStatusStrip.swift"
+    ],
+    "call": "\\b(?:RoomStatusStrip(?:\\.Control)?|RoomStandingBar)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*RoomStatusStrip\\s*[:{]"
+  },
+  {
+    "name": "ChoiceMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/ChoiceMark.swift",
+      "Sources/FabricUI/Design/Components/Controls/ChoiceMark+Fabric.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*[:{]"
+  },
+  {
+    "name": "NativeTintedButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/TintedPushButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift"
+    ],
+    "call": "\\bTintedPushButton(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*TintedPushButton(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "FormFeedbackLine",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
+    ],
+    "call": "\\bFormFeedbackLine\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFeedbackLine\\b"
+  },
+  {
+    "name": "MessageTargetPreviewView",
+    "owners": [
+      "Sources/FabricComponents/Forms/MessageTargetPreviewView.swift"
+    ],
+    "call": "\\bMessageTargetPreviewView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageTargetPreviewView\\b"
+  },
+  {
+    "name": "AppKitConfirmationLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\bAppKitConfirmationLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AppKitConfirmationLayout\\s*[:{]"
+  },
+  {
+    "name": "SettingsExampleCard",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsExampleCard.swift"
+    ],
+    "call": "\\bSettingsExampleCard\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SettingsExampleCard\\s*[<{:]"
+  },
+  {
+    "name": "ControlHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/HoverRegion.swift"
+    ],
+    "call": "\\b(?:ControlHoverRegion|ControlHoverView)\\s*\\(|\\.prefsPointer\\b",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ControlHoverRegion|ControlHoverView|PrefsHoverRegion|PrefsHoverView)\\s*[:{]"
+  },
+  {
+    "name": "CallButtonFace",
+    "owners": [
+      "Sources/FabricComponents/Controls/ContentButton.swift"
+    ],
+    "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
+    "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
   }
 ]

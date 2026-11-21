@@ -41,6 +41,7 @@ suite ThreadImageFitRenders
 suite SmallestTileRenders
 suite ComposerRenders
 suite SignInReplicaRenders
+suite SetupWindowRenders
 
 screen s3/shell-design-review.*.standard.760x480.png The main window at the smallest size (760 x 480)
 screen s3/shell-design-review.*.standard.1440x900.png,s3/assembled-design-review.*,s3/assembled-alice-direct.*,s3/assembled-composer-text.* The main window at the default size (1440 x 900)
@@ -72,3 +73,5 @@ screen s11/new-message-empty.*,s11/new-message-selected.*,s11/new-message-invali
 screen s11/chip-remove-overhang.*,s11/chip-remove-held.*,s11/chip-remove-release-away.*,s11/chip-remove-focus.* The attachment Remove action during hover, hold, release away and keyboard focus
 screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
 screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)
+screen s22/* Standalone sign-in and registration
+screen s23/* First run and recovery setup

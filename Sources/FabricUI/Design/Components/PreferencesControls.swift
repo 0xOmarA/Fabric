@@ -517,7 +517,7 @@ struct PrefsPointer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(
-                PrefsHoverRegion(enabled: isEnabled) { over, holder in
+                ControlHoverRegion(enabled: isEnabled) { over, holder in
                     let cursor = shared ?? Self.common
                     if over {
                         cursor.follow(.pointingHand, holder: holder)
@@ -529,111 +529,8 @@ struct PrefsPointer: ViewModifier {
     }
 }
 
-/// The area a Settings view hears the pointer in: an AppKit view over it with one tracking area (enters, exits and
-/// moves over its visible bounds), telling only changes of whether the point the last event carried lies in its bounds.
-/// It takes no click and is no element for assistive tools, so the view under it keeps both.
-private struct PrefsHoverRegion: NSViewRepresentable {
-    /// Whether the view under the region takes a click: a disabled one is never hovered.
-    let enabled: Bool
-    /// Hears whether the pointer is over the enabled view, and which region says so.
-    let changed: (Bool, AnyObject) -> Void
-
-    /// The region's view, hearing the pointer for the view under it.
-    func makeNSView(context: Context) -> PrefsHoverView {
-        let view = PrefsHoverView()
-        view.changed = changed
-        view.enabled = enabled
-        return view
-    }
-
-    /// The view under the region changed: the region tells the new listener and enabled state.
-    func updateNSView(_ view: PrefsHoverView, context: Context) {
-        view.changed = changed
-        view.enabled = enabled
-    }
-}
-
-/// The AppKit side of `PrefsHoverRegion`.
-final class PrefsHoverView: NSView {
-    /// Hears whether the pointer is over the enabled view, and this region.
-    var changed: (Bool, AnyObject) -> Void = { _, _ in }
-    /// Whether the view under the region takes a click; turning it off drops the hover.
-    var enabled = true {
-        didSet {
-            if !enabled {
-                set(false)
-            }
-        }
-    }
-    /// Whether the pointer is over the enabled view now, as last told.
-    private(set) var inside = false
-    /// The tracking area installed.
-    private var tracking: NSTrackingArea?
-
-    /// A region that takes no click and is no assistive element.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Clicks go to the view under the region.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// One area over the visible bounds, with enters, exits and moves while the app is active.
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// The pointer came into the region's area: inside where the event's point lies in the bounds.
-    override func mouseEntered(with event: NSEvent) {
-        follow(event)
-    }
-
-    /// The pointer moved in the area: inside where the event's point lies in the bounds.
-    override func mouseMoved(with event: NSEvent) {
-        follow(event)
-    }
-
-    /// The pointer left the area.
-    override func mouseExited(with event: NSEvent) {
-        set(false)
-    }
-
-    /// A region taken out of its window has no pointer over it.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if FormKit.window(of: self) == nil {
-            set(false)
-        }
-    }
-
-    /// Inside where the point `event` carries lies in the bounds and the view is enabled.
-    private func follow(_ event: NSEvent) {
-        set(enabled && bounds.contains(convert(event.locationInWindow, from: nil)))
-    }
-
-    /// Tells a change.
-    private func set(_ now: Bool) {
-        guard now != inside else {
-            return
-        }
-        inside = now
-        changed(now, self)
-    }
-}
+/// The shared tracking area used by the Settings hosts.
+typealias PrefsHoverView = ControlHoverView
 
 /// Settings' SwiftUI views take the pointer through `PrefsPointer`.
 extension View {
@@ -654,9 +551,6 @@ extension EnvironmentValues {
 /// fill at rest, `rowHover` on a radius-6 plate while the pointer is over it and that fill once more while it is pressed
 /// (`ContentButtonLook`'s plain button), the pointing hand over it. The label sets the plate's size.
 struct PrefsPlainButtonStyle: ButtonStyle {
-    /// The plate's corner radius.
-    static let radius: CGFloat = 6
-
     /// The button: its face in the state the pointer and the mouse put it in.
     func makeBody(configuration: Configuration) -> some View {
         PrefsStatefulButton(configuration: configuration) { state, contrast in
@@ -666,17 +560,11 @@ struct PrefsPlainButtonStyle: ButtonStyle {
 
     /// What a plain button showing `label` draws in `state`.
     static func face<Label: View>(_ label: Label, state: ContentButtonState, contrast: ContrastSetting) -> some View {
-        label
-            .background(RoundedRectangle(cornerRadius: radius, style: .circular).fill(fill(in: state, contrast: contrast)))
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .circular))
-    }
-
-    /// The plate in `state`: clear at rest.
-    static func fill(in state: ContentButtonState, contrast: ContrastSetting) -> Color {
-        guard state != .rest else {
-            return .clear
-        }
-        return Color(nsColor: PrefsButtonLook.colour(of: .plain, in: state, contrast: contrast))
+        let geometry = SettingsButtonGeometry.icon
+        let fill = state == .rest ? nil : PrefsButtonLook.colour(of: .plain, in: state, contrast: contrast)
+        return label
+            .background(ButtonBackground(geometry: geometry, fill: fill))
+            .contentShape(geometry.hitShape)
     }
 }
 

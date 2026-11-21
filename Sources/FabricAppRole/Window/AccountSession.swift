@@ -1130,7 +1130,13 @@ package final class AccountSession {
         return RoomStandingBar(
             actions: RoomStandingActions(
                 accept: { [weak self] ended in
-                    self?.acceptsRunning.insert(room)
+                    guard let self else {
+                        ended()
+                        return
+                    }
+                    guard self.acceptsRunning.insert(room).inserted else {
+                        return
+                    }
                     let finish: @MainActor () -> Void = { [weak self] in
                         self?.acceptsRunning.remove(room)
                         ended()
@@ -1154,26 +1160,44 @@ package final class AccountSession {
                     guard let self, case .requestRefused(let request) = self.standing?.standing, self.standing?.room == room else {
                         return
                     }
-                    let via = [request.refuser.server]
-                    let popover = AskToJoinPopoverController { message in
-                        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
-                        tasks.spawn {
-                            do {
-                                try await actions.knock(room, via: via, reason: text.isEmpty ? .none : .stated(text))
-                            } catch {
-                                Log.ui.error("a request to join could not be recorded: \(cases: error)")
-                                inform(RoomAdminCopy.failure(.storage))
-                            }
-                        }
-                    }
-                    self.askAgainShown = popover
-                    self.showAsk(popover, anchor)
+                    self.showRequest(of: room, via: [request.refuser.server], from: anchor, inform: inform)
                 },
                 goToNewRoom: { [weak self] in
                     self?.goToSuccessor(of: room, mayJoin: false, inform: inform)
                 },
                 joinNewRoom: { [weak self] in
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
+                },
+                cancelRequest: { [weak self] in
+                    guard let self, self.drawsInWindow, self.shownRoom == room, case .requestPending = self.standing?.standing,
+                          self.capabilities.current.availability(of: .leave) == .offered else {
+                        return
+                    }
+                    self.services.withdrawRoomRequest(room, self)
+                },
+                rejoin: { [weak self] in
+                    guard let self, self.drawsInWindow, self.shownRoom == room,
+                          case .left(_, .rejoin) = self.standing?.standing, self.capabilities.current.availability(of: .joinRoom) == .offered else {
+                        return
+                    }
+                    self.services.rejoinHeldRoom(room, self)
+                },
+                askToJoin: { [weak self] anchor in
+                    guard let self, self.drawsInWindow, self.shownRoom == room,
+                          case .left(_, .askToJoin) = self.standing?.standing, self.capabilities.current.availability(of: .knock) == .offered else {
+                        return
+                    }
+                    self.showRequest(of: room, via: [], from: anchor, inform: inform)
+                },
+                heldListAction: { [weak self] action in
+                    guard let self, self.drawsInWindow, self.shownRoom == room, let standing = self.standing?.standing else {
+                        return
+                    }
+                    let button: StandingBarButton = action == .forget ? .forget : .removeFromList
+                    guard case .bar(let content) = Self.standingContent(standing, capabilities: self.capabilities.current), content.buttons.contains(button) else {
+                        return
+                    }
+                    self.services.heldRoomListAction(action, room, self)
                 },
                 retryEncryption: {
                     tasks.spawn {
@@ -1197,9 +1221,47 @@ package final class AccountSession {
                 }))
     }
 
+    /// Opens the request popover for a held conversation or a request the server previously refused.
+    private func showRequest(of room: RoomId, via: [ServerName], from anchor: NSView, inform: @escaping @MainActor (String) -> Void) {
+        let actions = actions
+        let tasks = standingTasks
+        let popover = AskToJoinPopoverController { message in
+            let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            tasks.spawn {
+                do {
+                    try await actions.knock(room, via: via, reason: text.isEmpty ? .none : .stated(text))
+                } catch {
+                    Log.ui.error("a request to join could not be recorded: \(cases: error)")
+                    inform(RoomAdminCopy.failure(.storage))
+                }
+            }
+        }
+        askAgainShown = popover
+        showAsk(popover, anchor)
+    }
+
+    /// The live account gates apply to the current facts as well as to each activation.
+    private static func standingContent(_ standing: RoomStanding, capabilities: AccountCapabilities) -> PaneStanding {
+        let canForget = capabilities.availability(of: .forget) == .offered && !capabilities.policy.forgetsOnLeave
+        let content = RoomStandingBar.content(of: standing, canForget: canForget, canCancelRequest: capabilities.availability(of: .leave) == .offered)
+        guard case .bar(var bar) = gated(content, capabilities: capabilities) else {
+            return content
+        }
+        if capabilities.availability(of: .joinRoom) != .offered {
+            bar = bar.without(.rejoin)
+        }
+        if capabilities.availability(of: .knock) != .offered {
+            bar = bar.without(.askToJoin)
+        }
+        return .bar(bar)
+    }
+
     /// Declines the invite to `room`, followed to the server's answer: one that could not be recorded, or that the server
     /// refused (the server notices room, `server_notices.md`, which keeps the invite), is said through `inform`.
     package func declineInvite(_ room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+        guard !acceptsRunning.contains(room) else {
+            return
+        }
         let actions = actions
         standingTasks.spawn {
             let end: DepartureEnd
@@ -1229,6 +1291,9 @@ package final class AccountSession {
     /// cannot imitate; then ignores them, which hides every invitation they sent or send (DC 9.2) and their messages, and
     /// declines this one. An invitation that names no inviter offers nothing to block.
     package func blockInviter(of room: RoomId) {
+        guard !acceptsRunning.contains(room) else {
+            return
+        }
         let readers = surface.readers
         let own = surface.account.userId
         let ui = ui
@@ -1237,17 +1302,17 @@ package final class AccountSession {
         let capabilities = capabilities.current
         let actions = actions
         let tasks = standingTasks
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             let membership = try? await readers.read { snapshot throws(StoreFailure) in try RoomFacts(account: own).ownMembership(of: room, in: snapshot) }
                 .value
-            guard case .known(.invited(inviter: .named(let inviter)))? = membership else {
+            guard case .known(.invited(inviter: .named(let inviter)))? = membership, self?.acceptsRunning.contains(room) == false else {
                 return
             }
             let question = Confirmation(
                 message: L10n.detailsBlockQuestion(name: UserText(inviter.rawValue)), detail: L10n.invitationBlockDetail(name: UserText(inviter.rawValue)),
                 confirmTitle: L10n.detailsBlockConfirm(), destructive: true, defaultButton: .cancel)
-            ui.confirm(question, on: pane.hostWindow) { answer in
-                guard case .confirmed = answer else {
+            ui.confirm(question, on: pane.hostWindow) { [weak self] answer in
+                guard case .confirmed = answer, self?.acceptsRunning.contains(room) == false else {
                     return
                 }
                 tasks.spawn {
@@ -1317,7 +1382,7 @@ package final class AccountSession {
         let access = capabilities.current.tokenAccess
         standingTasks.spawn { [weak self] in
             let navigation = await upgrades.goToSuccessor(from: room, access: access, mayJoin: mayJoin)
-            guard let self, self.shownRoom == room else {
+            guard let self, self.drawsInWindow, self.shownRoom == room else {
                 return
             }
             switch navigation {
@@ -1328,8 +1393,17 @@ package final class AccountSession {
             case .notRecorded:
                 inform(RoomAdminCopy.failure(.storage))
             case .wouldJoin:
-                if let model = self.standing, model.room == room {
-                    self.showReplacedBar(of: model)
+                let updated = await upgrades.offer(for: room, access: access)
+                guard self.drawsInWindow, self.shownRoom == room, let model = self.standing, model.room == room else {
+                    return
+                }
+                switch (model.standing, updated) {
+                case (_, .askToJoin(let link)), (.left(_, .successor), .join(let link)):
+                    self.services.previewSuccessor(link.room, link.via, self)
+                case (.replaced, _):
+                    self.services.pane.showStanding(RoomStandingBar.replacedContent(offering: updated))
+                default:
+                    break
                 }
             case .open, .joined, .stoppedWaiting, .noLink:
                 break
@@ -1377,27 +1451,48 @@ package final class AccountSession {
             services.pane.showStanding(.bar(StandingBarContent(line: AppCopy.newerStoreLine, buttons: [])))
             return
         }
-        guard case .replaced = standing else {
-            services.pane.showStanding(Self.gated(RoomStandingBar.content(of: standing), capabilities: capabilities.current))
-            return
+        let resolved: RoomStanding
+        if standing == .notRead {
+            switch list.displayed.first(where: { $0.id == room })?.standing {
+            case .held(.banned)?: resolved = .banned
+            case .knocked?: resolved = .requestPending
+            default: resolved = standing
+            }
+        } else {
+            resolved = standing
         }
-        showReplacedBar(of: model)
+        let content = Self.standingContent(resolved, capabilities: capabilities.current)
+        switch (resolved, content) {
+        case (.replaced, _):
+            showReplacedBar(of: model)
+        case (.left(_, .successor), .bar(let held)):
+            showReplacedBar(of: model, held: held)
+        default:
+            services.pane.showStanding(content)
+        }
     }
 
-    /// Shows the bar of the replaced room `model` follows, once its offer is read (`RoomUpgradeNavigation.offer`, its one
-    /// gate): Go to New Room where the account is in the new room, Join New Room where it may join it, and otherwise the
-    /// line saying why, with no button; no button while the offer is read.
-    private func showReplacedBar(of model: RoomStandingModel) {
+    /// Shows the successor's live offer without losing the held room's departure caption or cleanup action.
+    private func showReplacedBar(of model: RoomStandingModel, held: StandingBarContent? = nil) {
         let room = model.room
-        services.pane.showStanding(RoomStandingBar.replacedContent(offering: nil))
+        let standing = model.standing
+        let waiting = held.map { .bar($0.without(.goToNewRoom)) } ?? RoomStandingBar.replacedContent(offering: nil)
+        services.pane.showStanding(waiting)
         let upgrades = surface.upgrades
         let access = capabilities.current.tokenAccess
         standingTasks.spawn { [weak self, weak model] in
             let offer = await upgrades.offer(for: room, access: access)
-            guard let self, let model, self.standing === model, case .replaced = model.standing, self.shownRoom == room else {
+            guard let self, let model, self.drawsInWindow, self.standing === model, model.standing == standing, self.shownRoom == room else {
                 return
             }
-            self.services.pane.showStanding(RoomStandingBar.replacedContent(offering: offer))
+            if let held {
+                switch offer {
+                case .open, .join, .askToJoin: self.services.pane.showStanding(.bar(held))
+                case .caption, .none: self.services.pane.showStanding(waiting)
+                }
+            } else {
+                self.services.pane.showStanding(RoomStandingBar.replacedContent(offering: offer))
+            }
         }
     }
 
@@ -1598,6 +1693,14 @@ package struct SessionServices {
     /// Whether the window offers a conversation's own activity line choices and carries the old per-conversation
     /// switches into them (`InterfaceParts.conversationActivityOffered`).
     package let activityLinesOffered: Bool
+    /// Returns to a held room through the same join route as a preview.
+    package let rejoinHeldRoom: (RoomId, AccountSession) -> Void
+    /// Withdraws the pending request through the sidebar's route.
+    package let withdrawRoomRequest: (RoomId, AccountSession) -> Void
+    /// Shows the same destination preview as a link from this account.
+    package let previewSuccessor: (RoomId, [ServerName], AccountSession) -> Void
+    /// The sidebar's confirm-before-removing routes.
+    package let heldRoomListAction: (HeldRoomListAction, RoomId, AccountSession) -> Void
     /// The window cap of a test copy (`InterfaceParts.storedRowCap`); nil keeps the shipped cap.
     package let storedRowCap: Int?
 
@@ -1610,7 +1713,11 @@ package struct SessionServices {
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry, LeftPlaces) -> Void,
         readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil,
+        rejoinHeldRoom: @escaping (RoomId, AccountSession) -> Void,
+        withdrawRoomRequest: @escaping (RoomId, AccountSession) -> Void,
+        previewSuccessor: @escaping (RoomId, [ServerName], AccountSession) -> Void,
+        heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {
         self.storedRowCap = storedRowCap
         self.activityLinesOffered = activityLinesOffered
@@ -1637,6 +1744,10 @@ package struct SessionServices {
         self.conversations = conversations
         self.typing = typing
         self.attention = attention
+        self.rejoinHeldRoom = rejoinHeldRoom
+        self.withdrawRoomRequest = withdrawRoomRequest
+        self.previewSuccessor = previewSuccessor
+        self.heldRoomListAction = heldRoomListAction
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and Forward… as

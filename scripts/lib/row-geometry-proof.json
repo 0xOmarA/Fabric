@@ -1,0 +1,38 @@
+{
+  "paths": [
+    "Sources/FabricComponents/Rows/*",
+    "Sources/FabricUI/Timeline/*",
+    "Sources/FabricUI/Accessibility/TimelineRowDescription.swift",
+    "Sources/FabricUI/RoomList/*Row*",
+    "Sources/FabricUI/Composer/Controller/ComposerController.swift",
+    "Sources/FabricUI/Composer/Controller/ComposerHost.swift",
+    "Sources/FabricPresentation/Timeline/*",
+    "Sources/FabricSync/Timeline/*",
+    "Sources/FabricSync/Unread/*",
+    "Sources/FabricSync/Receipts/*",
+    "Sources/FabricRuntime/Receipts/*",
+    "Sources/FabricPush/Unread/*",
+    "Sources/FabricAppRole/Window/AccountSession*.swift",
+    "Sources/FabricAppRole/Window/MainWindowController*.swift",
+    "Sources/FabricAppRole/Window/RoomPaneController*.swift",
+    "Sources/FabricAppRole/Window/InboxReceipts.swift",
+    "Tests/FabricComponentsTests/Rows/StandardRowGeometryTests.swift",
+    "Tests/FabricAppRoleTests/Window/AnnouncementsCompositionTests.swift",
+    "Tests/FabricAppRoleTests/Window/OpensAtFirstUnreadTests.swift",
+    "Tests/FabricCapabilityTests/Security/EveryUpdateKeepsRowsOnTheirRowsWithKeys.swift",
+    "Tests/FabricCapabilityTests/Security/DeviceListReadRowPlacementCapabilityTests.swift",
+    "scripts/lib/feature-proof.py",
+    "scripts/lib/row-geometry-proof.json"
+  ],
+  "tests": {
+    "FabricComponentsTests.StandardRowGeometryTests/pitchTracksDrawnPreviewLines(_:)": 3,
+    "FabricComponentsTests.StandardRowGeometryTests/textNearTheTrailingClearanceNeedsTheActualLineBreak()": 0,
+    "FabricAppRoleTests.AnnouncementsCompositionTests/aReceiptMovingTheNewLineDoesNotHideNewMessagesFromVoiceOver()": 0,
+    "FabricAppRoleTests.OpensAtFirstUnreadTests/aConversationWithThreePagesOfUnreadOpensAtTheFirstUnreadUnderTheNewLine()": 0,
+    "FabricAppRoleTests.OpensAtFirstUnreadTests/openingReadsTheUnreadAnchorBeforeTheSidebarRefreshes()": 0,
+    "FabricAppRoleTests.OpensAtFirstUnreadTests/aMessageSentFromOutsideTheBoxLeavesTheReaderWhereTheyAre(_:)": 2,
+    "FabricCapabilityTests.EveryUpdateKeepsRowsOnTheirRowsWithKeys/aLateKeyFarAboveKeepsEveryRowInPlace()": 0,
+    "FabricCapabilityTests.DeviceListReadRowPlacementCapabilityTests/messageDeletedFarAboveWithItsNeighboursUnchangedKeepsEveryRowInPlace()": 0,
+    "FabricCapabilityTests.DeviceListReadRowPlacementCapabilityTests/trustChangesAboveTheViewportKeepEveryRowInPlace()": 0
+  }
+}

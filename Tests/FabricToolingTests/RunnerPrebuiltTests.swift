@@ -2,20 +2,20 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// `scripts/prebuild.sh` builds the whole package with its tests and assembles the gui-suite bundle once, and records
-/// both (scripts/lib/prebuilt.sh); `scripts/test.sh <suite> --prebuilt` then builds and assembles nothing while the
-/// record holds, and builds as without the option, saying why, when it does not: another tree, a changed file, or a
-/// build in the folder since. `--prebuilt-only` fails instead of building. The stand-in `swift` rewrites the stand-in
+/// `scripts/prebuild.sh` records the whole-package test build and an optional gui-suite bundle.
+/// `scripts/test.sh <suite> --prebuilt` reuses the build while the record holds, and system assembles a bundle if
+/// the record has none. A changed tree, file, or build database invalidates the record.
+/// `--prebuilt-only` fails instead of building. The stand-in `swift` rewrites the stand-in
 /// build database on every build, as the build system does (``RunnerStandIns``).
 @Suite(.scratchDirectory)
 struct RunnerPrebuiltTests {
-    /// After one prebuild, `unit` and `system` with --prebuilt make no build and no assembly, and `system` hands its
+    /// After prebuild --with-bundle, `unit` and `system` with --prebuilt make no build and no assembly, and `system` hands its
     /// tests the recorded bundle.
     @Test func suitesAfterAPrebuildBuildAndAssembleNothing() async throws {
         // Arrange
         let rig = try await Rig.make()
         defer { rig.remove() }
-        let prebuild = try await rig.prebuild()
+        let prebuild = try await rig.prebuild(withBundle: true)
         let buildsBefore = try rig.builds().count
         let assembliesBefore = try rig.assemblies().count
 
@@ -33,6 +33,29 @@ struct RunnerPrebuiltTests {
         #expect(try rig.assemblies().count == assembliesBefore)
         #expect(unit.standardError.contains("--prebuilt: the recorded whole-package build of this tree holds; building nothing"))
         #expect(system.standardError.contains("--prebuilt: the recorded whole-package build of this tree holds; building nothing"))
+    }
+
+    @Test func defaultPrebuildLeavesTheBundleToSystem() async throws {
+        // Arrange
+        let rig = try await Rig.make()
+        defer { rig.remove() }
+        let prebuild = try await rig.prebuild()
+
+        // Act
+        let unit = try await rig.suite("unit", "--prebuilt-only")
+        let assembliesAfterUnit = try rig.assemblies()
+        let system = try await rig.suite("system", "--prebuilt-only")
+
+        // Assert
+        #expect(prebuild.status == 0, "\(prebuild.standardError)")
+        #expect(unit.status == 0, "\(unit.standardError)")
+        #expect(system.status == 0, "\(system.standardError)")
+        #expect(assembliesAfterUnit.isEmpty)
+        #expect(try rig.builds().count == 1)
+        let assemblies = try rig.assemblies()
+        #expect(assemblies.count == 1)
+        #expect(assemblies.first?.contains("--skip-build") == true)
+        #expect(!FileManager.default.fileExists(atPath: rig.record.deletingLastPathComponent().appending(path: "gui-bundle").path))
     }
 
     /// Each way the record stops holding makes the suite build again and say why: a commit since, a changed file, a
@@ -175,9 +198,11 @@ struct RunnerPrebuiltTests {
                 .merging(extra) { _, new in new }
         }
 
-        func prebuild(_ extra: [String: String] = [:]) async throws -> ProcessResult {
-            try await Tooling.run(
-                repository.appending(path: "scripts/prebuild.sh"), arguments: ["--scratch-path", scratchPath.path(percentEncoded: false)],
+        func prebuild(_ extra: [String: String] = [:], withBundle: Bool = false) async throws -> ProcessResult {
+            let options = withBundle ? ["--with-bundle"] : []
+            return try await Tooling.run(
+                repository.appending(path: "scripts/prebuild.sh"),
+                arguments: options + ["--scratch-path", scratchPath.path(percentEncoded: false)],
                 environment: environment(extra), currentDirectory: repository)
         }
 

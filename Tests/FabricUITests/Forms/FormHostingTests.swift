@@ -110,7 +110,7 @@ struct FormHostingTests {
     }
 
     /// The room forms render.
-    @Test func roomFormsRender() {
+    @Test func roomFormsRender() throws {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let create = CreateRoomModel(creator: gateways, time: ManualTimeSource().timeSource)
@@ -120,12 +120,13 @@ struct FormHostingTests {
         let directory = DirectoryModel(directory: gateways, time: ManualTimeSource().timeSource)
         let space = SpaceExplorerModel(space: Self.room, browser: gateways, time: ManualTimeSource().timeSource)
         let report = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
+        let subject = ReportSubject(target: report.target, server: try ServerName("example.org"), name: "Plans")
 
         // Act
         let sizes = [
             Self.fittingSize(FormHosting.createRoom(create)), Self.fittingSize(FormHosting.invite(invite, close: {})),
             Self.fittingSize(FormHosting.roomSettings(settings, chooser: FixedFileChooser(destination: nil, source: nil))), Self.fittingSize(FormHosting.directory(directory) {}),
-            Self.fittingSize(FormHosting.spaceExplorer(space) {}), Self.fittingSize(FormHosting.report(report, close: {})),
+            Self.fittingSize(FormHosting.spaceExplorer(space) {}), Self.fittingSize(FormHosting.report(report, subject: subject, close: {})),
         ]
 
         // Assert
