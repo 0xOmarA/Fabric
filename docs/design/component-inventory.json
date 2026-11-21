@@ -217,6 +217,14 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton|HealthLineLink)\\s*[:{]"
   },
   {
+    "name": "ReceiptReaderList",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReceiptReaderList.swift"
+    ],
+    "call": "\\b(?:ReceiptReaderList\\.(?:table|viewport|Cell))\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SeenByTableView|SeenByRowView)\\b"
+  },
+  {
     "name": "AppKitFormSheet",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift",

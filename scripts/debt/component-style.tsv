@@ -323,12 +323,7 @@ Sources/FabricUI/Timeline/Interactions/MessageMenu.swift	1	size:13
 Sources/FabricUI/Timeline/Interactions/MessageMenu.swift	1	size:13.5
 Sources/FabricUI/Timeline/Interactions/MessageMenuReceipts.swift	1	letside:CGFloat=20
 Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift	1	letquoteHeight:CGFloat=18
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letlistHeight:CGFloat=360
 Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letpageSize=200
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letrowHeight:CGFloat=40
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letwidth:CGFloat=440
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	size:15
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	2	spacing:12
 Sources/FabricUI/Timeline/Interactions/TimelineViewController+InlineEdit.swift	1	letinlineEditBottom:CGFloat=8
 Sources/FabricUI/Timeline/IntroProfileButtonView.swift	1	letcornerRadius:CGFloat=8
 Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	lethideSide:CGFloat=20
