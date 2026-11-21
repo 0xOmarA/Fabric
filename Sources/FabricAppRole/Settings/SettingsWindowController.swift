@@ -519,6 +519,7 @@ package final class SettingsPanes {
             return SettingsPaneViews.storage(
                 storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
                 remeasure: { [weak self] key in self?.remeasure(key) },
+                warning: window.storageWarning(), bannerActions: window.bannerActions,
                 picture: { [weak self] key in
                     guard let session = self?.openSessions().first(where: { $0.surface.key == key }) else {
                         return (nil, nil)

@@ -183,12 +183,23 @@ struct StoragePane: View {
     let keepAll: (AccountKey, Bool) -> Void
     /// Measures an account's store again (Try Again under a report that could not be read).
     let remeasure: (AccountKey) -> Void
+    /// The exact C37 card projected by the main window.
+    var warning: HealthCard? = nil
+    /// Carries out the same storage remedy as the main window.
+    var bannerActions: (any BannerActions)? = nil
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
 
     /// The pane.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let warning {
+                let action = warning.buttons.first.flatMap { button in
+                    bannerActions.map { actions in StateAction(title: BannerCopy.label(of: button)) { actions.perform(button) } }
+                }
+                PrefsBannerRow(kind: warning.kind, text: BannerText(title: warning.title, body: warning.body), action: action)
+                    .id(warning.title + warning.body)
+            }
             PrefsSection(StorageCopy.onThisMac) {
                 if accounts.isEmpty {
                     PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))

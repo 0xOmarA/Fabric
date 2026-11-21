@@ -59,6 +59,10 @@ server and the other section-named selects omit the row label. A read-only value
 and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
 accessibility names and text colours.
 
+Settings Storage repeats the main window's active C37 storage warning above **On this Mac**. Both
+placements render the same `HealthCard` and `BannerCardView` and route its action through `BannerActions`.
+Settings uses the silent notice placement and clears it when the main window's storage warning clears.
+
 ## Person picture
 
 | Contract | Implementation |
