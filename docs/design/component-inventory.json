@@ -550,5 +550,61 @@
     ],
     "call": "\\bConsentNoticeInset\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*ConsentNoticeInset\\b"
+  },
+  {
+    "name": "RoomRoleMemberPicker",
+    "owners": [
+      "Sources/FabricUI/Forms/Rooms/RoomRoleMemberPicker.swift"
+    ],
+    "call": "\\bRoomRoleMemberPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RoomRoleMemberPicker\\b"
+  },
+  {
+    "name": "AppKitSettingsValueLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsValueLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsValueLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsValueLayout\\b"
+  },
+  {
+    "name": "AppKitSettingsPersonLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsPersonLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsPersonLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsPersonLayout\\b"
+  },
+  {
+    "name": "AppKitSettingsCardSection",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsCardSection.swift"
+    ],
+    "call": "\\bAppKitSettingsCardSection\\.make\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsCardSection\\b"
+  },
+  {
+    "name": "AppKitRoomPhotoEditorLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitRoomPhotoEditorLayout.swift"
+    ],
+    "call": "\\bAppKitRoomPhotoEditorLayout\\.make\\s*\\(",
+    "bypass": "class\\s+\\w+RoomPhotoEditorLayout\\s*[:{]"
+  },
+  {
+    "name": "AppKitNumberStepper",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitNumberStepper.swift"
+    ],
+    "call": "\\bAppKitNumberStepper\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitNumberStepper\\b"
+  },
+  {
+    "name": "AppKitPromptPicker",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPromptPicker.swift"
+    ],
+    "call": "\\bAppKitPromptPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPromptPicker\\b"
   }
 ]

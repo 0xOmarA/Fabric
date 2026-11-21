@@ -114,9 +114,14 @@ extension MainWindowController {
     /// `/unban` take: the one place every Remove, Ban and Unban of the window goes, the member menu's after its question
     /// and Room Settings' Banned People's Unban at once (3.18.8: an unban asks nothing). The rules are read from the
     /// store again first; a refusal, a failure to record it and the server's refusal once it answers are said, and a
-    /// change the server refused is then taken off the room's lane (`FailedIntentDismissal`).
-    func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) {
+    /// change the server refused is then taken off the room's lane (`FailedIntentDismissal`). A Settings row can hear
+    /// whether the server took the change or the attempt ended without applying it.
+    func moderate(
+        _ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId,
+        completed: (@MainActor (Bool) -> Void)? = nil
+    ) {
         guard let session else {
+            completed?(false)
             return
         }
         let surface = session.surface
@@ -131,12 +136,13 @@ extension MainWindowController {
                 self?.details.memberships[user] = moderation == .ban ? .ban : .leave
                 ui.spawn { [weak self] ui in
                     let intent = IntentID(receipt.id)
-                    guard case .failed(let failure) = await follower.end(of: intent, shownBy: landed) else {
-                        return
+                    let outcome = await follower.end(of: intent, shownBy: landed)
+                    if case .failed(let failure) = outcome {
+                        ui.inform(RoomAdminCopy.failure(failure), on: self?.detailsQuestionWindow)
+                        // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
+                        await dismissal.dismiss(intent)
                     }
-                    ui.inform(RoomAdminCopy.failure(failure), on: self?.detailsQuestionWindow)
-                    // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
-                    await dismissal.dismiss(intent)
+                    completed?(outcome == .accepted)
                 }
             } catch {
                 switch error {
@@ -146,6 +152,7 @@ extension MainWindowController {
                     Log.ui.error("a moderation could not be recorded: \(cases: failure)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.detailsQuestionWindow)
                 }
+                completed?(false)
             }
         }
     }

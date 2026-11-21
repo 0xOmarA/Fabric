@@ -9,8 +9,7 @@ import Testing
 
 /// A role change the account could not undo itself is asked about first (DESIGN.md 3.13.5), in the production window:
 /// giving a person the account's own level (they can then never be lowered by it) from the member menu's Role › and from
-/// Room Settings' Roles card, and lowering the account's own level from the Roles card's Make Someone a Moderator or
-/// Admin…, one question for all of them. Cancel sends the server nothing; the confirming button, named after the role,
+/// Room Settings' Roles card, and lowering the account's own level through its own row. Cancel sends the server nothing; the confirming button, named after the role,
 /// writes the room's power levels once. Any other role is set without a question.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -107,18 +106,19 @@ struct OwnLevelQuestionCompositionTests {
         #expect(bodies.first?.contains(#""@alice:fabric.test":100"#) == true, "\(bodies)")
     }
 
-    /// An admin (100) naming themself in Make Someone a Moderator or Admin… and choosing Moderator is asked "You won't be
-    /// able to raise it again yourself."; Cancel sends nothing.
+    /// An admin (100) lowering their own row to Moderator sees the warning. Cancel sends nothing.
     @Test func rolesCardAsksBeforeTheAccountLowersItsOwnLevel() async throws {
         // Arrange
         let open = try await Self.launch(users: #"{"@me:fabric.test":100,"@alice:fabric.test":50}"#)
-        let add = try await Self.rolesCardButton(L10n.roomAdminAddRole(), in: open)
-        open.scene.prompts.textAnswer = AppScene.me.rawValue
+        let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminRolesTitle())
+        let roles = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab))
+        let own = try #require(BannedPeopleCompositionTests.rows(of: roles).first { $0.user == AppScene.me.rawValue })
+        let change = try #require(own.button)
         open.scene.prompts.optionChoice = L10n.roomAdminRoleModerator()
         open.scene.prompts.confirmation = .cancelled
 
         // Act
-        add.performClick(nil)
+        change.performClick(nil)
         _ = await open.scene.rest()
         let asked = Self.ownLevelQuestions(open)
         let writes = Self.levelWrites(open)

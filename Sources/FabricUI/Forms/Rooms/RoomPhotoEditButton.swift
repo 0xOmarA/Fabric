@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// Name and Photo's Edit under the room's picture (3.18.2): its click opens the photo's menu, and the menu's Choose
 /// Photo… is also the button's VoiceOver action. The class answers its actions itself, as the profile photo does: an
@@ -8,6 +9,8 @@ package import AppKit
 package final class RoomPhotoEditButton: FormButton {
     /// What Choose Photo… does; no action is offered while it is nil.
     package var choosePhoto: (@MainActor () -> Void)?
+    /// Removes the current photo when the menu offers it.
+    package var removePhoto: (@MainActor () -> Void)?
 
     /// The button's cell answers for it: an outside Accessibility client (VoiceOver, an automation) reaches a button's
     /// cell, not the button, so the actions have to be the cell's (`RoomPhotoEditCell`).
@@ -22,7 +25,7 @@ package final class RoomPhotoEditButton: FormButton {
         (button.cell as? RoomPhotoEditCell)?.button = button
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(equalToConstant: 22),
+            button.heightAnchor.constraint(equalToConstant: AppKitRoomPhotoEditorLayout.editHeight),
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: button.intrinsicContentSize.width),
         ])
         button.setContentHuggingPriority(.required, for: .horizontal)
@@ -32,18 +35,23 @@ package final class RoomPhotoEditButton: FormButton {
     /// Choose Photo…, named as the menu names it: what the cell gives an outside client, and the button to one in
     /// process.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard choosePhoto != nil else {
-            return nil
-        }
-        return [
-            NSAccessibilityCustomAction(name: FormsCopy.choosePhoto) { [weak self] in
-                guard let choose = self?.choosePhoto else {
-                    return false
-                }
+        guard isEnabled else { return nil }
+        var actions: [NSAccessibilityCustomAction] = []
+        if choosePhoto != nil {
+            actions.append(NSAccessibilityCustomAction(name: FormsCopy.choosePhoto) { [weak self] in
+                guard let choose = self?.choosePhoto else { return false }
                 choose()
                 return true
-            }
-        ]
+            })
+        }
+        if removePhoto != nil {
+            actions.append(NSAccessibilityCustomAction(name: AccountFormCopy.removePhoto) { [weak self] in
+                guard let remove = self?.removePhoto else { return false }
+                remove()
+                return true
+            })
+        }
+        return actions.isEmpty ? nil : actions
     }
 }
 

@@ -43,8 +43,6 @@ Sources/FabricAppRole/Window/Inspector/UserProfileController.swift	1	y:536
 Sources/FabricAppRole/Window/Inspector/UserProfileController.swift	1	y:556
 Sources/FabricAppRole/Window/MainWindowController+PersonProfile.swift	1	height:2
 Sources/FabricAppRole/Window/MainWindowController+PersonProfile.swift	1	width:2
-Sources/FabricAppRole/Window/MainWindowController+RoomAdmin.swift	1	size:15
-Sources/FabricAppRole/Window/MainWindowController+RoomAdmin.swift	1	spacing:8
 Sources/FabricAppRole/Window/MainWindowController+RoomPreview.swift	1	height:560
 Sources/FabricAppRole/Window/MainWindowController+RoomPreview.swift	1	width:640
 Sources/FabricAppRole/Window/MainWindowController+Shell.swift	1	letside:CGFloat=36
@@ -69,10 +67,6 @@ Sources/FabricAppRole/Window/MentionsListViewController.swift	1	size:15
 Sources/FabricAppRole/Window/MentionsListViewController.swift	1	size:18
 Sources/FabricAppRole/Window/MentionsListViewController.swift	3	x:16
 Sources/FabricAppRole/Window/MentionsListViewController.swift	2	y:4
-Sources/FabricAppRole/Window/Prompts/ChoicePrompts.swift	1	height:26
-Sources/FabricAppRole/Window/Prompts/ChoicePrompts.swift	1	width:260
-Sources/FabricAppRole/Window/Prompts/Confirmations.swift	1	height:26
-Sources/FabricAppRole/Window/Prompts/Confirmations.swift	1	width:260
 Sources/FabricAppRole/Window/RoomPaneController.swift	2	height:40
 Sources/FabricAppRole/Window/RoomPaneController.swift	1	letcomposerHeight:CGFloat=44
 Sources/FabricAppRole/Window/RoomPaneController.swift	2	x:24
@@ -708,13 +702,11 @@ Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	spacing:2
 Sources/FabricUI/Forms/Rooms/RoomPreviewPage.swift	1	spacing:8
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	height:12
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	height:640
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:12.5
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	2	size:13
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	2	size:14
+Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:14
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:15
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	size:17
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:10
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:2
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:5
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:8
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	width:560
