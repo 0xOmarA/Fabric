@@ -375,5 +375,13 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "ControlHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/HoverRegion.swift"
+    ],
+    "call": "\\b(?:ControlHoverRegion|ControlHoverView)\\s*\\(|\\.prefsPointer\\b",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ControlHoverRegion|ControlHoverView|PrefsHoverRegion|PrefsHoverView)\\s*[:{]"
   }
 ]
