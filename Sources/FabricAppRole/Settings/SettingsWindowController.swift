@@ -77,6 +77,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// so a request that arrived (or was decided) while the person was elsewhere is listed and counted.
     package func windowDidBecomeKey(_ notification: Notification) {
         columns.list.keyState = .key
+        panes.refreshCaptureFacts()
         panes.readAgents()
     }
 
@@ -217,14 +218,16 @@ package final class SettingsPanes {
     private var answering: Set<String> = []
     /// The activity sheet's reads started, so only the newest one's answer is shown.
     private var activityReads = 0
+    /// The current activity page source, supplied by the window.
+    package var activityPage: @MainActor (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage?
+    /// The most recent request for the device cache’s usage.
+    private var mediaReads = ReadOrder()
     /// The Review… reads started, so only the newest one's sheet is shown: the sheet names its program, and a review of
     /// another program started after it is the one the person asked for last.
     private var reviewReads = 0
     /// Runs once a Review… read answered and before its sheet is shown (`review`); nothing in the app. Tests hold an
     /// earlier review's read here, as a busy Mac or a slow store would, and let a later one land first.
     package var reviewRead: @MainActor () async -> Void = {}
-    /// The oldest seq the activity sheet shows, where Show More reads on from.
-    private var activityOldest = Int64.max
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
     /// Whether the registry could be read the last time: while it cannot, the rows last read stay and the pane list says
@@ -257,6 +260,7 @@ package final class SettingsPanes {
     package init(window: SettingsWindowParts, settings: SettingsModel) {
         self.window = window
         self.settings = settings
+        activityPage = window.agents.activity
         tasks = ModelTasks(census: ResourceCensus(activity: window.time.activity))
         showAccounts()
         measure()
@@ -816,18 +820,19 @@ package final class SettingsPanes {
             showAgents { $0.confirming = nil }
         case .confirm(let confirmation):
             confirm(confirmation)
-        case .showActivity(let filter):
+        case .showActivity(let filter), .filterActivity(let filter):
             showAgents {
                 $0.activity = AgentActivityFacts(filter: filter, apps: $0.activity?.apps ?? [], rows: .reading)
                 $0.changeFailed = false
             }
             readActivity(filter: filter, before: .max)
-        case .filterActivity(let filter):
-            showAgents { $0.activity?.filter = filter }
-            readActivity(filter: filter, before: .max)
         case .moreActivity:
-            if let shown = agents.facts.activity {
-                readActivity(filter: shown.filter, before: activityOldest)
+            if let shown = agents.facts.activity, let cursor = shown.cursorForMore {
+                showAgents {
+                    $0.activity?.loadingMore = true
+                    $0.activity?.failedMore = false
+                }
+                readActivity(filter: shown.filter, before: cursor)
             }
         case .closeActivity:
             activityReads += 1
@@ -859,10 +864,11 @@ package final class SettingsPanes {
                 facts.selectedRequest = nil
             }
         case .clearHistory:
-            change { parts, accounts in await parts.clearActivity(accounts) } then: { facts in
-                if facts.activity != nil {
-                    facts.activity?.rows = .listed([], more: false)
-                }
+            change { parts, accounts in await parts.clearActivity(accounts) } then: { [weak self] facts in
+                self?.activityReads += 1
+                facts.activity?.rows = .listed([], more: false)
+                facts.activity?.loadingMore = false
+                facts.activity?.failedMore = false
             }
         }
     }
@@ -889,9 +895,6 @@ package final class SettingsPanes {
             }
             // The pane then shows what is stored, after a write that failed too, so a box never stays as clicked when
             // the change was not kept (audit T-28).
-            if kept {
-                activityReads += 1
-            }
             readAgents()
         }
     }
@@ -901,28 +904,27 @@ package final class SettingsPanes {
     private func readActivity(filter: String?, before: Int64) {
         activityReads += 1
         let read = activityReads
-        let parts = window.agents
+        let activityPage = activityPage
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let listed = await accounts().accounts ?? self?.rows ?? []
-            let page = await parts.activity(AgentActivityRequest(filter: filter, before: before), listed)
+            let page = await activityPage(AgentActivityRequest(filter: filter, before: before), listed)
             guard let self, activityReads == read else {
                 return
             }
-            if let page, before == .max || !page.entries.isEmpty {
-                activityOldest = page.entries.last?.id ?? .max
-            }
             showAgents {
-                guard $0.activity != nil else {
-                    return
+                guard var snapshot = $0.activity, snapshot.filter == filter else { return }
+                snapshot.loadingMore = false
+                if let page {
+                    let previous = before == .max ? [] : snapshot.entries
+                    snapshot.apps = page.apps
+                    snapshot.rows = .listed(previous + page.entries, more: page.more && !page.entries.isEmpty)
+                } else if before == .max {
+                    snapshot.rows = .unreadable
+                } else {
+                    snapshot.failedMore = true
                 }
-                guard let page else {
-                    $0.activity?.rows = .unreadable
-                    return
-                }
-                let shown = before == .max ? [] : $0.activity?.entries ?? []
-                $0.activity?.apps = page.apps
-                $0.activity?.rows = .listed(shown + page.entries, more: page.more)
+                $0.activity = snapshot
             }
         }
     }
@@ -1110,13 +1112,27 @@ package final class SettingsPanes {
         local.show(facts)
     }
 
-    /// Reads the cameras, the capture permissions and the media cache's use, without asking for any permission.
+    /// Refreshes the camera choices and privacy rows when Settings returns from another app.
+    package func refreshCaptureFacts() {
+        var facts = local.facts
+        readCaptureFacts(into: &facts)
+        local.show(facts)
+    }
+
+    /// Reads the device choices and permissions without requesting access.
+    private func readCaptureFacts(into facts: inout SettingsMachineFacts) {
+        facts.cameras = window.cameras.cameras()
+        facts.camera = Self.permission(window.captureAccess.authorization(for: .camera))
+        facts.microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
+    }
+
+    /// Reads device facts immediately and then measures only the media cache’s use.
     private func measure(notCleared: Bool = false) {
-        let cameras = window.cameras.cameras()
-        let camera = Self.permission(window.captureAccess.authorization(for: .camera))
-        let microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
-        let reach = window.linkPreviewReach()
-        var measuring = SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring, linkPreviews: reach)
+        let read = mediaReads.begin()
+        var measuring = local.facts
+        readCaptureFacts(into: &measuring)
+        measuring.linkPreviews = window.linkPreviewReach()
+        measuring.mediaCache = .measuring
         measuring.mediaCacheNotCleared = notCleared
         local.show(measuring)
         let mediaCaches = window.mediaCaches
@@ -1133,14 +1149,8 @@ package final class SettingsPanes {
                     }
                 }
             }
-            guard let self else {
-                return
-            }
-            var measured = SettingsMachineFacts(
-                cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total),
-                linkPreviews: self.local.facts.linkPreviews)
-            measured.mediaCacheNotCleared = notCleared
-            self.local.show(measured)
+            guard let self, mediaReads.isLatest(read) else { return }
+            local.showMediaCache(failed ? .unreadable : .measured(total))
         }
     }
 

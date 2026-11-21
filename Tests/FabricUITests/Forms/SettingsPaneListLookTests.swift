@@ -508,7 +508,7 @@ struct SettingsPaneListLookTests {
     }
 
     /// A scheduled press follows the account or pane when the list's indices shift and ignores a removed account.
-    @Test(arguments: [DesignAppearance.light, .dark])
+    @Test(arguments: DesignAppearance.allCases)
     func accessiblePressKeepsItsIdentityAcrossASettingsListReload(appearance: DesignAppearance) throws {
         // Arrange
         let model = Self.model(accounts: [ava, ben, otherAva], choosing: .appearance)

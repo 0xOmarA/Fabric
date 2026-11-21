@@ -250,6 +250,12 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]"
   },
   {
+    "name": "FormActivityTable",
+    "owners": ["Sources/FabricComponents/Forms/FormActivityTable.swift"],
+    "call": "\\b(?:FormActivityCells|FormActivityTable)\\s*\\(",
+    "bypass": "(?:class|struct)\\s+\\w+ActivityTable\\s*[:{]"
+  },
+  {
     "name": "AppKitFormSheet",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift",

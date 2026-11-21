@@ -160,6 +160,13 @@ package final class SettingsLocalModel: Observable {
         return storedFacts
     }
 
+    /// Changes only the cache measurement, preserving dedicated permission and camera facts.
+    package func showMediaCache(_ measurement: MediaCacheUse) {
+        var next = facts
+        next.mediaCache = measurement
+        show(next)
+    }
+
     /// Changes the values with `edit` and writes them when they changed.
     package func change(_ edit: (inout SettingsPreferenceValues) -> Void) {
         let previous = storedValues
