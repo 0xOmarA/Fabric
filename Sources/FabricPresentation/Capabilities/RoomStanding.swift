@@ -152,10 +152,10 @@ nonisolated package struct InvitationParty: Sendable, Equatable {
     /// The inviter.
     package let inviter: InvitingPerson
     /// What the account knows of them.
-    package let standing: InviterStanding
+    package let standing: FabricSync.InviterStanding
 
     /// A party from its parts.
-    package init(inviter: InvitingPerson, standing: InviterStanding) {
+    package init(inviter: InvitingPerson, standing: FabricSync.InviterStanding) {
         self.inviter = inviter
         self.standing = standing
     }
@@ -261,8 +261,8 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
         guard case .known(let access) = try facts.joinAccess(of: parameters.room, in: snapshot) else {
             return .none
         }
-        let stored = try ServerFactsRecord.read(in: snapshot).values
-        let versions = if case .known = stored.versions { stored.versions } else { parameters.versions }
+        let stored = try ServerFactsRecord.read(in: snapshot)
+        let versions = if case .recorded(let facts) = stored, case .known = facts.versions { facts.versions } else { parameters.versions }
         if case .known(let advertised) = ServerRoomVersions.from(stored.capabilities), !advertised.lists(access.version) {
             return .none
         }

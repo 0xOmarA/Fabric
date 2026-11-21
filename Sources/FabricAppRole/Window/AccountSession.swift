@@ -1130,8 +1130,11 @@ package final class AccountSession {
         return RoomStandingBar(
             actions: RoomStandingActions(
                 accept: { [weak self] ended in
-                    guard let self, self.acceptsRunning.insert(room).inserted else {
+                    guard let self else {
                         ended()
+                        return
+                    }
+                    guard self.acceptsRunning.insert(room).inserted else {
                         return
                     }
                     let finish: @MainActor () -> Void = { [weak self] in
