@@ -40,6 +40,7 @@
 #   --audit                        also assemble build/FabricAudit.app (own identifier, OSLogPreferences)
 #   --output DIR                   where bundles go (default build/ in the repository)
 #   --scratch-path DIR             SwiftPM build folder (default FABRIC_SCRATCH_PATH, else SwiftPM's own)
+#   --skip-build                   assemble a debug gui suite from current products in the SwiftPM build folder
 #   --identity-plist FILE          Identity.plist to use (default Packaging/Identity.plist)
 #
 # Refusals (exit 1) happen before anything is built: ad-hoc signing without --test-bundle, --test-bundle for a
@@ -89,6 +90,7 @@ AUDIT=0
 OUTPUT="$REPO_ROOT/build"
 OUTPUT_FILE=""
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
+SKIP_BUILD=0
 IDENTITY_PLIST="$REPO_ROOT/Packaging/Identity.plist"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -104,10 +106,13 @@ while [[ $# -gt 0 ]]; do
             if [[ "$COMMAND" == agent-plist ]]; then OUTPUT_FILE="$2"; else OUTPUT="$2"; fi
             shift 2 ;;
         --scratch-path) [[ $# -ge 2 ]] || usage "--scratch-path needs a folder"; SCRATCH_PATH="$2"; shift 2 ;;
+        --skip-build) SKIP_BUILD=1; shift ;;
         --identity-plist) [[ $# -ge 2 ]] || usage "--identity-plist needs a file"; IDENTITY_PLIST="$2"; shift 2 ;;
         *) usage "unknown argument $1" ;;
     esac
 done
+[[ $SKIP_BUILD -eq 0 || ( "$COMMAND" == assemble && "$SUITE" == gui && "$CONFIGURATION" == debug ) ]] \
+    || usage "--skip-build requires assemble --suite gui --configuration debug"
 
 # The channel as given: a real bundle's assembly needs it named (refused below); the other commands and the suites
 # read development when none is given, as before.
@@ -438,11 +443,13 @@ SWIFT_FLAGS=(-c "$CONFIGURATION" --cache-path "$SWIFTPM_CACHE")
 [[ -n "$SCRATCH_PATH" ]] && SWIFT_FLAGS+=(--scratch-path "$SCRATCH_PATH")
 PRODUCT=Fabric
 [[ "$SUITE" == platform ]] && PRODUCT=FabricPlatformProbe
-# The production catalog's index follows the tool files before the app is built (agent access 5.8), so the bundle
-# serves exactly the tools whose files it holds; lint L38 compares the checked-in index.
-/bin/bash "$SCRIPT_DIR/generate-catalog-index.sh" || fail "scripts/generate-catalog-index.sh failed"
-(cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product "$PRODUCT" >&2) || fail "swift build --product $PRODUCT failed"
-(cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product FabricMCPBridge >&2) || fail "swift build --product FabricMCPBridge failed"
+if [[ $SKIP_BUILD -eq 0 ]]; then
+    # The production catalog's index follows the tool files before the app is built (agent access 5.8), so the bundle
+    # serves exactly the tools whose files it holds; lint L38 compares the checked-in index.
+    /bin/bash "$SCRIPT_DIR/generate-catalog-index.sh" || fail "scripts/generate-catalog-index.sh failed"
+    (cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product "$PRODUCT" >&2) || fail "swift build --product $PRODUCT failed"
+    (cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product FabricMCPBridge >&2) || fail "swift build --product FabricMCPBridge failed"
+fi
 BIN_PATH="$(cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --show-bin-path)" || fail "cannot locate the build products"
 check_compiled_channel "$BIN_PATH/$PRODUCT" "$BUILD_CHANNEL"
 
