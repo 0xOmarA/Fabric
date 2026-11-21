@@ -57,10 +57,9 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     }
     /// A failed read stays in the picker with the shared local Retry placement.
     private lazy var failureNotice: InlineNoticeView = {
-        let sentence = SetupFormLabel(text: NSAttributedString(
-            string: L10n.searchPageUnavailable(),
-            attributes: [.font: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
-                         .foregroundColor: FabricColor.color(.metaText)]))
+        let sentence = SetupFormLabel(
+            text: L10n.searchPageUnavailable(), font: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
+            ink: FabricColor.color(.metaText))
         let retry = SearchOutlinedButton()
         retry.showTitle(L10n.searchTryAgain())
         retry.frame.size = retry.intrinsicContentSize
