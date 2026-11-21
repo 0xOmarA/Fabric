@@ -8750,7 +8750,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Cancel "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s invitation to this conversation?"),
+                .literal("'s invitation to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationCancelInvitationDetail:
             return L10nTemplate(segments: [
@@ -8764,7 +8766,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" from this conversation?"),
+                .literal(" from "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationRemoveDetail:
             return L10nTemplate(segments: [
@@ -8778,7 +8782,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Ban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" from this conversation?"),
+                .literal(" from "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationBanDetail:
             return L10nTemplate(segments: [
@@ -20911,9 +20917,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationCancelInvitationQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name)])
+    package static func moderationCancelInvitationQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What withdrawing an invitation does.
@@ -20936,9 +20943,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationRemoveQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationRemoveQuestion, arguments: [.user(name)])
+    package static func moderationRemoveQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRemoveQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What removing a person does.
@@ -20961,9 +20969,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationBanQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationBanQuestion, arguments: [.user(name)])
+    package static func moderationBanQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationBanQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What banning a person does.
