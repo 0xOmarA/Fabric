@@ -1,6 +1,7 @@
 """Integration tests for the admission queue using the lead scripts and an isolated origin."""
 
 import argparse
+from contextlib import contextmanager
 import fcntl
 from datetime import datetime, timedelta
 import json
@@ -13,6 +14,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import shadow_selector as selector
 
@@ -359,6 +361,17 @@ done
     def queue(self, *options, check=True):
         return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
                                 "--once", *options, check=check)
+
+    @contextmanager
+    def open_worker(self, *, fast_selector=False, max_batch=1):
+        self.state.mkdir()
+        module = runpy.run_path(str(QUEUE))
+        args = argparse.Namespace(repo=self.repo, scratch=self.scratch, state=self.state, ready=self.ready,
+                                  allowed_signers=self.signers, from_now=False, hold_tag=[], requeue_refused=[],
+                                  quiet_seconds=0, helper_break_seconds=0.05, poll=0.05,
+                                  check_only=None, once=True, max_batch=max_batch, fast_selector=fast_selector)
+        with (self.state / "fixture.lock").open("w") as lock:
+            yield module["Queue"](args, lock.fileno())
 
     def gate_logs(self):
         logs = sorted(self.state.glob("run-*/check.log"))
@@ -798,6 +811,90 @@ done
         self.assertEqual(len({row["retry_job"] for row in report}), 2)
         self.assertTrue(all(row["candidate"] == landing and row["failed_job"] != row["retry_job"]
                             for row in report))
+
+    def test_red_full_check_retries_each_plan_shape(self):
+        self.selector_setup()
+        self.write("Sources/Math/Answer.swift", "// first run only\n")
+        self.base = self.commit("Make the first integration run red")
+        self.git("push", "-q", "origin", "develop")
+        heads = [
+            self.submit("bare", "Packaging/First.txt", "first\n"),
+            self.submit("everything", "Packaging/Second.txt", "second\n"),
+            self.submit("targets", "Sources/Math/More.swift", "let more = 5\n"),
+            self.submit("files", "Tests/MathTests/Four.swift", "@Test func four() { }\n"),
+        ]
+        expected_plans = [
+            {"scope": "everything"},
+            {"scope": "everything", "targets": [], "files": {}},
+            {"scope": "affected", "targets": ["MathTests"]},
+            {"scope": "affected", "files": {"MathTests": ["Four.swift"]}},
+        ]
+        retried, selected = [], []
+        with self.open_worker(fast_selector=True) as worker:
+            prepare, retry, verify = worker.prepare_selection, worker.retry, worker.verify_selected
+
+            def prepare_with_legacy_reach(base, candidate, requests, folder):
+                plan = prepare(base, candidate, requests, folder)
+                (request,) = requests
+                # Exercise the legacy forms at the retry boundary. The real plan still
+                # drives the selected stage and is recorded and measured in the ledger.
+                if request.branch == "bare":
+                    plan["retry"] = {"scope": "everything"}
+                elif request.branch == "targets":
+                    plan["retry"] = {"scope": "affected", "targets": plan["retry"]["targets"]}
+                elif request.branch == "files":
+                    plan["retry"] = {"scope": "affected", "files": plan["files"]}
+                return plan
+
+            def verify_before_full_check(plan, log):
+                self.assertTrue(verify(plan, log), log)
+                selected.append(plan["filters"])
+                return False  # Require the full check and its retry for this fixture.
+
+            def capture_retry(log, candidate, folder, plan):
+                retried.append(plan)
+                return retry(log, candidate, folder, plan)
+
+            with patch.object(worker, "prepare_selection", prepare_with_legacy_reach), \
+                    patch.object(worker, "verify_selected", verify_before_full_check), \
+                    patch.object(worker, "retry", capture_retry):
+                worker.serve()
+
+        self.assertEqual(worker.history["resolved"], dict.fromkeys(heads, "landed"), worker.events.read_text())
+        self.assertEqual(retried, expected_plans)
+        self.assertEqual(selected, [{"unit": {"MathTests": None}}, {"unit": {"MathTests": ["Four.swift"]}}])
+        rows = self.shadow_rows()
+        self.assertEqual([row["disposition"] for row in rows], ["quiet-retry-green"] * 4)
+        self.assertEqual([row["scope"] for row in rows], ["everything"] * 2 + ["affected"] * 2)
+        self.assertEqual([len(row["misses"]) for row in rows], [0, 0, 1, 1])
+        for row in rows:
+            self.assertEqual(set(row["retry"]), {"scope", "targets", "files"})
+
+    def test_candidate_exception_refuses_the_batch_and_next_candidate_lands(self):
+        self.selector_setup()
+        broken = self.submit("broken", "Sources/Math/Answer.swift", "// first run only\n")
+        partner = self.submit("partner", "Packaging/Partner.txt", "same batch\n")
+        ready = self.submit("healthy", "Packaging/Ready.txt", "ready\n")
+        with self.open_worker(max_batch=2) as worker:
+            def broken_retry(*args):
+                raise RuntimeError("Internal detail\nPlanted retry fault")
+
+            with patch.object(worker, "retry", broken_retry):
+                worker.serve()
+
+        history = json.loads(worker.progress.read_text())
+        self.assertEqual(history["resolved"], {broken: "refused", partner: "refused", ready: "landed"})
+        self.assertEqual(history["gate_waiting"], {})
+        self.assertIn("RuntimeError: Planted retry fault", history["last"]["refused"])
+        self.assertIn(history["last"]["refused"], worker.status.read_text())
+        events = worker.events.read_text()
+        self.assertNotIn("Internal detail", events)
+        self.assertLess(events.index(" | refused | "), events.index(" | landed | "))
+        self.assertIn(f"broken {broken}", events)
+        self.assertIn(f"partner {partner}", events)
+        self.assertEqual(self.git("rev-parse", "develop^2"), ready)
+        self.assertEqual(self.remote_ref("develop"), self.git("rev-parse", "develop"))
+        self.assertEqual(self.shadow_rows()[0]["disposition"], "full-red")
 
     def test_outside_retry_red_stays_waiting_and_status_survives_idle(self):
         self.selector_setup()
