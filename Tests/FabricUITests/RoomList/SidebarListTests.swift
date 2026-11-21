@@ -1137,8 +1137,8 @@ struct SidebarListTests {
     /// its name, Slack's thin `chevron.down` 9 pt after its text (7 after the label) that opens the space menu and the
     /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct messages" at
     /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 27 x 17 pt) 12 pt before New Message with its
-    /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011), the label kept in a 260 pt pane where the title
-    /// truncates instead, as Slack's header name does, and the whole title in a 340 pt one.
+    /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011). At 200 pt the title uses the rail's short label,
+    /// which leaves enough space for both controls, and the full name remains available to VoiceOver.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 66))
@@ -1165,15 +1165,17 @@ struct SidebarListTests {
         let hit = header.hitTest(pane.convert(NSPoint(x: header.titleFrame.midX, y: header.titleFrame.midY), from: header)) === header.scopeButton
         header.show(ListHeaderContent(title: "Book Club", topic: nil, filter: nil, kind: .space))
         let bare = read()
+        header.frame.size.width = 200
         header.show(ListHeaderContent(title: "Direct messages", topic: nil, filter: nil, kind: .directMessages))
         let dms = read()
+        let spoken = header.spokenTitle
         let switchFrame = header.unreadSwitch.frame
         let newMessage = header.newMessage.frame
         let narrow = (header.titleTruncated, header.switchLabelShown)
         let narrowTitle = header.titleFrame
         let labelFont = header.switchLabelFont
         header.frame.size.width = 340
-        header.layoutSubtreeIfNeeded()
+        let expanded = read()
         let wide = (header.titleTruncated, header.switchLabelShown)
 
         // Assert
@@ -1182,9 +1184,10 @@ struct SidebarListTests {
         #expect(chevronGap == 7)
         #expect(!homePressed && !pressed && opened == 2 && hit)
         #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 50 && bare.chevron)
-        #expect(dms.title == "Direct messages" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
+        #expect(dms.title == "DMs" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
+        #expect(spoken == "Direct messages" && expanded.title == "Direct messages")
         #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
-        #expect(narrow == (true, true) && wide == (false, true))
+        #expect(narrow == (false, true) && wide == (false, true))
         #expect(narrowTitle.maxX <= switchFrame.minX - 7)
         #expect(labelFont?.fontName == "Lato-Bold" && labelFont?.pointSize == 12, "\(String(describing: labelFont))")
     }
