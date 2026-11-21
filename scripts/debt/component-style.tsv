@@ -201,7 +201,6 @@ Sources/FabricUI/Compose/PeopleTokenField.swift	1	letverticalInset:CGFloat=12
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	radius:4
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	radius:8
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	size:12
-Sources/FabricUI/Compose/PeopleTokenField.swift	1	size:15
 Sources/FabricUI/Compose/PeopleTokenField.swift	3	spacing:8
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	width:400
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	width:80

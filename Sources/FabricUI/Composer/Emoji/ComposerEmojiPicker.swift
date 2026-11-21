@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -597,6 +598,10 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     package private(set) var hovered: Int?
     /// The keyboard-chosen cell.
     package private(set) var chosen: Int?
+    /// The cell where the current pointer press began.
+    private var pressed: Int?
+    /// Whether the press still reaches that cell.
+    private var pressInside = false
     /// Called with the emoji clicked.
     var onChoose: @MainActor (EmojiEntry) -> Void = { _ in }
     /// Called with the emoji the footer previews.
@@ -624,6 +629,8 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         layout = EmojiGridLayout(sections)
         hovered = nil
         chosen = nil
+        pressed = nil
+        pressInside = false
         frame.size.height = layout.height
         cellElements = layout.items.indices.map { index in
             PressableElement(label: layout.items[index].entry.name, frame: layout.items[index].frame, in: self) { [weak self] in
@@ -668,19 +675,18 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
 
     /// The headings and the cells under `dirtyRect`.
     override package func draw(_ dirtyRect: NSRect) {
-        let heading: [NSAttributedString.Key: Any] = [.font: FabricFont.font(.pickerSection), .foregroundColor: FabricColor.color(.bodyText)]
+        let heading = FabricFont.font(.pickerSection)
+        let headingInk = FabricColor.color(.bodyText)
         for item in layout.headings where item.frame.intersects(dirtyRect) {
-            NSAttributedString(string: item.title, attributes: heading).draw(at: CGPoint(x: item.frame.minX + 2, y: item.frame.minY + 8))
+            ComposerEmojiCell.drawHeading(item.title, in: item.frame, font: heading, ink: headingInk)
         }
-        FabricColor.color(.pickerCellHover).setFill()
-        for index in Set([hovered, chosen].compactMap(\.self)) where layout.items.indices.contains(index) {
-            NSBezierPath(roundedRect: layout.items[index].frame.insetBy(dx: 1, dy: 0), xRadius: 8, yRadius: 8).fill()
-        }
-        let glyph: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: EmojiGridLayout.metric(6), weight: .regular, design: .standard)]
-        for item in layout.items where item.frame.intersects(dirtyRect) {
-            let text = NSAttributedString(string: item.entry.drawn(in: tone), attributes: glyph)
-            let size = text.size()
-            text.draw(at: CGPoint(x: item.frame.midX - size.width / 2, y: item.frame.midY - size.height / 2))
+        let glyph = FabricFont.font(size: EmojiGridLayout.metric(6), weight: .regular, design: .standard)
+        let hoverInk = FabricColor.color(.pickerCellHover)
+        let pressedInk = FabricColor.color(.suggestionPressed)
+        for (index, item) in layout.items.enumerated() where item.frame.intersects(dirtyRect) {
+            ComposerEmojiCell.drawGlyph(
+                item.entry.drawn(in: tone), font: glyph, in: item.frame, state: InteractionState(isHovered: hovered == index || chosen == index, isPressed: pressed == index && pressInside),
+                hoverInk: hoverInk, pressInk: pressedInk)
         }
     }
 
@@ -712,12 +718,34 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         onPreview(hoveredEntry ?? chosenEntry)
     }
 
-    /// A click on an emoji chooses it.
+    /// A press displays its candidate while AppKit follows the pointer.
     override package func mouseDown(with event: NSEvent) {
-        guard let index = layout.index(at: convert(event.locationInWindow, from: nil)) else {
-            return
+        pressed = index(at: event)
+        pressInside = pressed != nil
+        needsDisplay = true
+    }
+
+    /// Releasing over a different cell cancels the original press.
+    override package func mouseDragged(with event: NSEvent) {
+        pressInside = pressed != nil && pressed == index(at: event)
+        needsDisplay = true
+    }
+
+    /// A release over the same emoji chooses it. The keyboard selection is independent.
+    override package func mouseUp(with event: NSEvent) {
+        let accepted = pressed
+        pressed = nil
+        pressInside = false
+        needsDisplay = true
+        if let accepted, accepted == index(at: event) {
+            click(index: accepted)
         }
-        onChoose(layout.items[index].entry)
+    }
+
+    /// Finds the measured cell at a native pointer event.
+    private func index(at event: NSEvent) -> Int? {
+        let point = convert(event.locationInWindow, from: nil)
+        return visibleRect.contains(point) ? layout.index(at: point) : nil
     }
 
     /// The cells, as buttons VoiceOver reads by the emoji's names and presses to choose them.

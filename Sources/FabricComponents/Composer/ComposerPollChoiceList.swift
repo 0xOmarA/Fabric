@@ -16,6 +16,8 @@ package final class ComposerPollChoiceList: NSScrollView {
     private nonisolated static let separatorHeight: CGFloat = 1
     /// The poll controls have the same 24 pt hit target.
     fileprivate static let toolSide: CGFloat = 24
+    /// The choice text needs a consistent inset inside its fill.
+    fileprivate static let choiceTextInset: CGFloat = 8
     /// The clear space between a choice and its Remove button.
     private static let removeGap: CGFloat = 4
 
@@ -114,5 +116,73 @@ package enum ComposerPollHeader {
         for (view, rect) in [(title as NSView, name), (options, menu), (close, cancel)] {
             view.frame = ComposerPollChoiceList.fromLeading(rect, width: width, direction: direction)
         }
+    }
+}
+
+/// The poll's 32 pt field centres its text and keeps AppKit's editor.
+package final class ComposerPollChoiceField: NSTextField {
+    /// The tile ink covers the complete choice independently of the native text line.
+    private let fill: NSColor
+
+    /// A choice uses the native editing and accessibility behaviour.
+    package init(fill: NSColor) {
+        self.fill = fill
+        super.init(frame: .zero)
+        cell = ComposerPollChoiceCell(textCell: "")
+        isEditable = true
+        isSelectable = true
+        isBordered = false
+        drawsBackground = false
+        focusRingType = .none
+        wantsLayer = true
+        layer?.cornerRadius = ComposerPollChoiceList.fieldRadius
+        refreshFill()
+    }
+
+    /// The choice list creates fields in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The choice and its Remove button share this measured text centre.
+    package var lineFrame: CGRect {
+        (cell as? ComposerPollChoiceCell)?.lineFrame(in: bounds) ?? bounds
+    }
+
+    /// Resolves the field's fill when the window changes appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshFill()
+    }
+
+    /// Paints the full field, including the space above and below the text.
+    private func refreshFill() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = fill.cgColor
+        }
+    }
+}
+
+/// The native choice editor, placeholder and text use the same one-line rectangle.
+private final class ComposerPollChoiceCell: NSTextFieldCell {
+    /// Centres the font's full line and uses the same leading clearance for each native state.
+    func lineFrame(in bounds: CGRect) -> CGRect {
+        guard let font else { return bounds }
+        let height = min((font.ascender - font.descender + font.leading).rounded(.up), bounds.height)
+        let inset = min(ComposerPollChoiceList.choiceTextInset, bounds.width / 2)
+        return CGRect(x: bounds.minX + inset, y: bounds.midY - height / 2, width: bounds.width - 2 * inset, height: height)
+    }
+
+    /// Draws the entered answer or its native placeholder on the shared line.
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: lineFrame(in: controlView.bounds), in: controlView)
+    }
+
+    /// A pointer click uses the same line for the field editor.
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: lineFrame(in: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+
+    /// Tab and programmatic focus select text in the same editor rectangle.
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        super.select(withFrame: lineFrame(in: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
     }
 }

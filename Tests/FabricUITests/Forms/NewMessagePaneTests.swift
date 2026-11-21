@@ -38,21 +38,46 @@ struct NewMessagePaneTests {
         #expect(scene.pane.picker.panel.isHidden)
     }
 
-    /// A click on a suggestion chooses the person.
-    @Test func clickOnASuggestionChoosesThePerson() async throws {
+    /// The pressed suggestion and query survive a drag away, and a later click chooses the person once.
+    @Test func suggestionCommitsOnlyOnReleaseInside() async throws {
         // Arrange
         let scene = try await Self.typed("av")
-        let row = try #require(scene.pane.picker.panel.rows.last)
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: scene.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
+        let panel = scene.pane.picker.panel
+        let row = try #require(panel.rows.first as? SuggestionRowView)
+        scene.pane.view.layoutSubtreeIfNeeded()
+        let inside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let outside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.maxY + 1), to: nil)
+        let down = try Self.pointer(.leftMouseDown, at: inside, in: scene.window)
+        let drag = try Self.pointer(.leftMouseDragged, at: outside, in: scene.window)
+        let cancel = try Self.pointer(.leftMouseUp, at: outside, in: scene.window)
+        let release = try Self.pointer(.leftMouseUp, at: inside, in: scene.window)
 
         // Act
-        row.mouseDown(with: click)
+        row.mouseDown(with: down)
+        let holding = row.showingPress && scene.pane.field.tokens.isEmpty && !panel.isHidden
+        row.mouseDragged(with: drag)
+        let draggedOff = !row.showingPress && !panel.isHidden
+        row.mouseUp(with: cancel)
+        let cancelled = scene.pane.field.tokens.isEmpty && !panel.isHidden && panel.current?.user == Self.ava
+        row.mouseUp(with: release)
+        let unmatchedRelease = scene.pane.field.tokens.isEmpty
+        row.mouseDown(with: down)
+        row.mouseUp(with: release)
 
         // Assert
-        #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ben])
+        #expect(holding)
+        #expect(draggedOff)
+        #expect(cancelled)
+        #expect(unmatchedRelease)
+        #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ava])
+        #expect(panel.isHidden)
+    }
+
+    /// Builds an event sent directly to the offscreen row.
+    private static func pointer(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 1))
     }
 
     /// ↓ then Return chooses the second person.

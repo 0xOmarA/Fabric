@@ -736,7 +736,10 @@ package final class PeopleSuggestionsView: FormSurfaceView {
         rows = []
         for (index, suggestion) in suggestions.enumerated() {
             let row = SuggestionRowView(suggestion, isHighlighted: index == highlighted)
-            row.onClick = { [weak self] in self?.onChoose?(suggestion) }
+            row.onClick = { [weak self, weak row] in
+                guard let self, let row, rows.contains(where: { $0 === row }) else { return }
+                onChoose?(suggestion)
+            }
             if let photos {
                 let pixels = Int((SuggestionRowView.avatarSide * (FormKit.window(of: self)?.backingScaleFactor ?? 2)).rounded(.up))
                 photoTokens.append(photos.subscribe(suggestion.user, known: suggestion.photo, pixels: pixels) { [weak row] image in row?.showPhoto(image) })
@@ -771,21 +774,29 @@ package final class PeopleSuggestionsView: FormSurfaceView {
 
 /// One 32 pt suggestion row: a button VoiceOver reads as the person's name and user ID, chosen by a click or an
 /// Accessibility press.
-package final class SuggestionRowView: FormSurfaceView {
+package final class SuggestionRowView: NSView {
     /// The avatar's side.
     static let avatarSide = CompactListRowVariant.pictureSide
     /// Called on a click or a press.
     var onClick: (() -> Void)?
     /// The avatar.
     private let avatar = AvatarView(side: SuggestionRowView.avatarSide, surface: .card)
+    /// The native click follows the usual release-inside rule.
+    private let click = RowClickTarget()
+    /// The component keeps the pressed face separate from its keyboard selection.
+    private lazy var body = CompactListRowView(variant: .recipient, leading: avatar)
+    /// Whether the current press is held inside the row.
+    private(set) var showingPress = false {
+        didSet { body.pressedFill = showingPress ? FabricColor.color(.suggestionPressed) : nil }
+    }
 
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
-        super.init(fill: nil, edge: nil, radius: 0)
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
         avatar.show(.defaultAvatar(userID: suggestion.user))
-        let body = CompactListRowView(variant: .recipient, leading: avatar)
         body.title.stringValue = suggestion.name ?? suggestion.user.rawValue
-        body.title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        body.title.font = FabricFont.font(size: CompactListRowVariant.recipientTitleSize, weight: .bold, design: .standard)
         body.title.textColor = FabricColor.color(isHighlighted ? .onPrimary : .bodyText)
         body.detail.stringValue = suggestion.user.rawValue
         body.detail.font = FormKit.metaFont
@@ -812,9 +823,21 @@ package final class SuggestionRowView: FormSurfaceView {
         avatar.show(.photo(image))
     }
 
-    /// A click chooses the row.
+    /// Keeps a pressed row reachable until the pointer releases or leaves it.
     override package func mouseDown(with event: NSEvent) {
-        onClick?()
+        click.press(event, in: self)
+        showingPress = click.pressed
+    }
+
+    /// A dragged pointer drops the held treatment if it leaves this row.
+    override package func mouseDragged(with event: NSEvent) {
+        showingPress = click.pressed && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    /// Chooses the result on release on the same row.
+    override package func mouseUp(with event: NSEvent) {
+        showingPress = false
+        click.release(event, in: self) { onClick?() }
     }
 
     /// An Accessibility press (VoiceOver, Voice Control, Switch Control) chooses the row as a click does.

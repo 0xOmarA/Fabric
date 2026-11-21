@@ -22,6 +22,9 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         }
     }
 
+    /// The recipient name's measured font size.
+    package static let recipientTitleSize: CGFloat = 15
+
     /// The shared picture size across these compact people and suggestion rows.
     package static let pictureSide: CGFloat = 20
 
@@ -151,6 +154,11 @@ package final class CompactListRowView: NSView {
         didSet { needsDisplay = true }
     }
 
+    /// A held pointer adds a face without moving the keyboard selection.
+    package var pressedFill: NSColor? {
+        didSet { needsDisplay = true }
+    }
+
     /// A row with optional decoration. A passive row can expose one spoken name for all its contents.
     package init(
         variant: CompactListRowVariant, role: CompactListRowVariant.Role = .entry,
@@ -192,6 +200,9 @@ package final class CompactListRowView: NSView {
     package override func draw(_ dirtyRect: NSRect) {
         if let selection {
             Self.drawSelection(in: bounds, colour: selection)
+        }
+        if let pressedFill {
+            Self.drawSelection(in: bounds, colour: pressedFill)
         }
     }
 

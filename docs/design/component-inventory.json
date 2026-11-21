@@ -493,5 +493,13 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "ComposerEmojiCell",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerEmojiCell.swift"
+    ],
+    "call": "\\bComposerEmojiCell\\.(?:draw|drawGlyph|drawHeading|drawPlate)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerEmojiCell\\b"
   }
 ]

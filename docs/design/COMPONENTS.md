@@ -65,10 +65,15 @@ Declare every reachable state, including the precedence of combined states. A pa
 
 `ComposerPollChoiceList` keeps the option menu and Cancel above a bounded viewport of native answer fields. It displays
 up to twenty choices at the 32 pt height and 6 pt gap from DESIGN C44. The question and Send stay below the choices,
-using the composer's C55 40 percent growth target when the fixed controls fit.
+using the composer's C55 40 percent growth target when the fixed controls fit. The native 32 pt answer field centres its
+placeholder and editor line with an 8 pt inset inside the full-height plate.
 
 `ComposerCompletionPlate` draws a held mention candidate across its full 32 pt row while retaining the keyboard
 selection. A pointer release on the same row accepts the candidate. Releasing outside cancels the press.
+
+`ComposerEmojiCell` draws the emoji and its held pointer face. Pressing a cell leaves the draft and picker in place.
+Only a release inside the same cell inserts the emoji. `CompactListRowView` composes a held pointer face over the
+keyboard selection for recipient results, whose native row commits on release inside its 32 pt target.
 
 ## Native composer editor
 

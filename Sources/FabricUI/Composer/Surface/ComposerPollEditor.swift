@@ -117,13 +117,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         self.draft = draft
         rebuildOptions()
         while fields.count < draft.choices.count {
-            let field = NSTextField(string: "")
-            field.isBordered = false
-            field.drawsBackground = true
-            field.backgroundColor = FabricColor.color(.tileFill)
-            field.focusRingType = .none
-            field.wantsLayer = true
-            field.layer?.cornerRadius = ComposerPollChoiceList.fieldRadius
+            let field = ComposerPollChoiceField(fill: FabricColor.color(.tileFill))
             field.font = FabricFont.font(.composerFillQuote)
             field.identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-choice")
             field.delegate = self
@@ -209,7 +203,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
 
     /// Keyboard traversal scrolls the newly focused choice into view.
     package func controlTextDidBeginEditing(_ notification: Notification) {
-        guard let field = notification.object as? NSTextField else { return }
+        guard let field = notification.object as? ComposerPollChoiceField else { return }
         choiceList.choices.scrollToVisible(field.frame)
     }
 
