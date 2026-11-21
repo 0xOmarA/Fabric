@@ -207,8 +207,7 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
         if let direction {
             SetupPageTransition.crossfade(on: view, direction: direction, duration: token.seconds, includeSlide: false)
         }
-        form?.view.removeFromSuperview()
-        form?.removeFromParent()
+        removeForm()
         addChild(controller)
         view.addSubview(controller.view)
         form = controller
@@ -217,6 +216,14 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
             SetupPageTransition.slide(controller.view, direction: direction, duration: token.seconds, enabled: true)
         }
         view.needsLayout = true
+    }
+
+    /// Removes the displayed step and the navigation action it owned.
+    func removeForm() {
+        form?.view.removeFromSuperview()
+        form?.removeFromParent()
+        form = nil
+        back = nil
     }
 
     /// Back: leaves the form.
