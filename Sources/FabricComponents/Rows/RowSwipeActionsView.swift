@@ -63,7 +63,7 @@ package final class RowSwipeActionsView: NSView {
     /// A word-only or short translated command remains comfortably targetable.
     private static let minimumButtonWidth: CGFloat = 48
     /// A narrow strip can relax the padding and icon before it has to shorten a command.
-    private static let compactButtonWidth: CGFloat = 36
+    private static let compactButtonWidth: CGFloat = 32
     /// Exposes the first part of the conversation name, including room for its ellipsis.
     private static let readableTitleWidth: CGFloat = 72
     /// Protects a shorter prefix when several localized commands need more of the row.
