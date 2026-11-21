@@ -3,6 +3,9 @@ package import AppKit
 /// Measures and opens a small read-only utility window.
 @MainActor
 package enum ReferenceWindow {
+    /// The Help window's initial content size.
+    package static let helpSize = CGSize(width: 480, height: 560)
+
     /// The event source viewer's initial content size.
     package static let sourceSize = CGSize(width: 560, height: 480)
 

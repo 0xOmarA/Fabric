@@ -297,16 +297,6 @@ Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letwidth:CGFloat=440
 Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	size:15
 Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	2	spacing:12
 Sources/FabricUI/Timeline/Interactions/TimelineViewController+InlineEdit.swift	1	letinlineEditBottom:CGFloat=8
-Sources/FabricUI/Timeline/IntroProfileButtonView.swift	1	letcornerRadius:CGFloat=8
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	lethideSide:CGFloat=20
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letimageGap:CGFloat=8
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letinset:CGFloat=10
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letlineGap:CGFloat=2
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letthumbnailSide:CGFloat=80
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letwideImageWidth=400
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	y:4
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCardView.swift	1	borderWidth=1
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCardView.swift	1	cornerRadius=6
 Sources/FabricUI/Timeline/MessageTextView.swift	1	alpha:1
 Sources/FabricUI/Timeline/PollCard.swift	1	height:16
 Sources/FabricUI/Timeline/PollCard.swift	1	letfaceGap:CGFloat=4
