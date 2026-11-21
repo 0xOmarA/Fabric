@@ -152,6 +152,8 @@ package final class MainWindowController: NSWindowController {
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
     package private(set) var storePage: FullPageStateView?
+    /// Replaces the conversation body while a store error takes over the card.
+    private lazy var storePageSlot = ContentStateView.BlockingSlot(view: pane.view, body: pane.body)
     /// The account the store page stands for, while it is up for a known account: the account tile shows it and the
     /// account menu checks it (3.3.5, 3.19).
     package private(set) var storePageAccount: AccountKey?
@@ -1049,9 +1051,7 @@ package final class MainWindowController: NSWindowController {
         // gives the page its high-contrast colours.
         let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
         let page = FullPageStateView.storeCannotOpen(sentence: text, actions: actions, appearance: appearance)
-        page.frame = pane.view.bounds
-        page.autoresizingMask = [.width, .height]
-        pane.view.addSubview(page)
+        storePageSlot.show(page)
         storePage = page
         storePageOptions?.cancel()
         storePageOptions = shell.options.observe { [weak page] options in
@@ -1064,7 +1064,7 @@ package final class MainWindowController: NSWindowController {
         guard let page = storePage else {
             return
         }
-        page.removeFromSuperview()
+        storePageSlot.dismiss(page)
         storePage = nil
         storePageOptions?.cancel()
         storePageOptions = nil

@@ -346,6 +346,38 @@ struct WindowShellTests {
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
     }
 
+    /// Both store failures take the entire conversation slot and leave the reason and its remedy on the page.
+    @Test(arguments: [false, true])
+    func storeFailureCoversTheGenericStatus(newerCopy: Bool) throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        window.setContentSize(NSSize(width: 760, height: 480))
+        controller.present()
+        var quits = 0
+
+        // Act
+        if newerCopy {
+            controller.showNewerVersionPage { quits += 1 }
+        } else {
+            controller.showStoreUnavailable(AppCopy.storeUnavailable)
+        }
+        window.layoutIfNeeded()
+        let page = try #require(controller.storePage)
+        let covered = controller.pane.body.isHiddenOrHasHiddenAncestor
+        let sentence = page.sentenceLabels.map(\.stringValue)
+        let action = page.primary?.title
+        if newerCopy { page.primary?.performClick(nil) }
+        controller.showStatus(AppCopy.noRoomSelected)
+
+        // Assert
+        #expect(covered && sentence == [newerCopy ? AppCopy.olderVersion : AppCopy.storeUnavailable])
+        #expect(action == (newerCopy ? AppCopy.quit : AppCopy.openStorageSettings))
+        #expect(quits == (newerCopy ? 1 : 0))
+        #expect(!controller.pane.body.isHiddenOrHasHiddenAncestor && controller.storePage == nil)
+    }
+
     /// The full page of a store that cannot open follows Increase Contrast ([S31], 2.6): in a dark window with the
     /// display options' contrast increased, its sentence takes `metaText`'s high-contrast dark value, not the standard
     /// dark one, as every other surface of the shell does.
