@@ -82,7 +82,7 @@ extension SuiteDriverCommands {
     }
 
     /// Converts an AppKit window rectangle to the driver's plain JSON number list.
-    private static func rowInputBox(_ rect: CGRect) -> [CGFloat] {
-        [rect.minX, rect.minY, rect.width, rect.height]
+    private static func rowInputBox(_ rect: CGRect) -> [Double] {
+        [rect.minX, rect.minY, rect.width, rect.height].map(Double.init)
     }
 }
