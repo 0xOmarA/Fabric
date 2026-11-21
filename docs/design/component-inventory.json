@@ -445,5 +445,13 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "FocusedTextInput",
+    "owners": [
+      "Sources/FabricComponents/Controls/FocusedTextInput.swift"
+    ],
+    "call": "\\bFocusedTextInput\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*FocusedTextInput\\s*[<{:]"
   }
 ]
