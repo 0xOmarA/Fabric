@@ -309,7 +309,8 @@ struct DetailsSheetTests {
         // Assert
         #expect(bitmap.pixelsWide == 740)
         #expect(!profile.presence.isHidden && !profile.localTime.isHidden)
-        #expect(profile.presence.frame.minX == 20 + inset)
+        let expectedX = CGFloat(inset) + 20
+        #expect(profile.presence.frame.minX == expectedX)
         #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
         #expect(abs(profile.localTime.frame.midY - profile.presence.frame.midY - 26) <= 0.5)
         #expect(clock?.frame.size == CGSize(width: 12, height: 12))
