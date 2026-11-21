@@ -17,8 +17,8 @@ nonisolated package enum CallWindowSize: Sendable, Equatable {
 /// view. The large window is Slack's large huddle window measured at its own scale (`huddles/013` is a 1x capture: its
 /// traffic lights are 12 px): a 36 pt title band and a 60 pt control band of 47 pt rounded squares, 9 pt apart (a 56 pt
 /// pitch), 4 pt above the window's bottom and centred on the window, the split controls 77 pt wide with their divider
-/// 42 pt in, Leave 16 pt from the trailing edge, and between the bands the stage with equal square tiles side by side,
-/// 18 pt apart, two thirds of the stage high, centred below the stage's 40 pt top row (`huddles/013`: the tiles span y 193
+/// 42 pt in, and Leave 16 pt from the trailing edge when it fits beside the centred controls. Between the bands the
+/// stage has equal square tiles side by side, 18 pt apart, two thirds of the stage high, centred below the stage's 40 pt top row (`huddles/013`: the tiles span y 193
 /// to 720 of 897). The small window is Slack's current mini window (`huddles/031`, 2026, a 1x capture), whose row is the
 /// large window's in small: the title on a 30 pt band, the stage 8 pt in from the sides with 78 pt tiles 8 pt apart,
 /// and a centred row of 40 pt rounded squares 8 pt apart (the microphone and the camera 64 pt splits) with Leave, an
@@ -132,11 +132,9 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
             controlBand = bands ? CGRect(x: 0, y: 0, width: size.width, height: bottom) : .zero
             stage = CGRect(x: 0, y: bottom, width: size.width, height: max(0, size.height - top - bottom))
             let rowY = Self.rowBottom
-            let total = widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * Self.controlGap
-            let leaveX = size.width - Self.edge - leaveWidth
-            let start = min(((size.width - total) / 2).rounded(), leaveX - Self.edge - total)
-            controls = bands ? Self.row(widths, from: start, y: rowY, height: Self.control, gap: Self.controlGap) : []
-            leave = bands ? CGRect(x: leaveX, y: rowY, width: leaveWidth, height: Self.control) : .zero
+            let toolbar = CallWindowMetrics.videoToolbar(in: size.width, controls: widths, leave: leaveWidth)
+            controls = bands ? Self.row(widths, from: toolbar.controls, y: rowY, height: Self.control, gap: Self.controlGap) : []
+            leave = bands ? CGRect(x: toolbar.leave, y: rowY, width: leaveWidth, height: Self.control) : .zero
             // Slack centres the large window's title and size glyph on its 36 pt band (`huddles/013`: the title's capitals
             // 13 to 24 pt, the glyph 9 to 26); with the band hidden a failure text takes the traffic lights' line.
             titleCentreY = bands ? size.height - Self.titleBand / 2 : size.height - titleCentre

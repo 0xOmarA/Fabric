@@ -53,8 +53,8 @@ struct CallWindowLookTests {
 
     /// The large window's row is Slack's (`huddles/013`): 47 pt rounded squares 9 pt apart in a 60 pt band, 4 pt above
     /// the bottom, the microphone and the camera 77 pt splits whose main segment ends at the divider 42 pt in, centred on
-    /// the window at 960 and 1440 pt and sliding leading at 480 pt to keep 16 pt from Leave, which sits 16 pt from the
-    /// trailing edge. The small window's row is Slack's current mini row (`huddles/031`): 40 pt rounded squares 8 pt
+    /// the window at 960 and 1440 pt with Leave 16 pt from the trailing edge. At 480 pt the whole group is centred
+    /// with 16 pt before Leave. The small window's row is Slack's current mini row (`huddles/031`): 40 pt rounded squares 8 pt
     /// apart, the two splits 64 pt with their divider 35 pt in, then the 80 x 40 pt rounded Leave, the whole row centred
     /// 8 pt above the bottom. The drawn row keeps microphone, camera (each with its chevron segment), screen share, more
     /// and Leave in that order, and a control that is not drawn leaves the others' order.
@@ -89,10 +89,14 @@ struct CallWindowLookTests {
             #expect(xs == xs.sorted() && layout.controls.allSatisfy { $0.minY == 4 && $0.height == 47 })
             #expect(zip(layout.controls, layout.controls.dropFirst()).allSatisfy { $1.minX - $0.maxX == 9 }, "width \(width)")
             #expect(layout.controlBand == CGRect(x: 0, y: 0, width: width, height: 60) && layout.titleBand.height == 36)
-            #expect(layout.leave.maxX == width - 16 && layout.leave.minY == 4 && layout.leave.height == 47)
+            #expect(layout.leave.minY == 4 && layout.leave.height == 47)
             #expect((layout.controls.last?.maxX ?? 0) <= layout.leave.minX - 16, "width \(width)")
             if width >= 960 {
+                #expect(layout.leave.maxX == width - 16)
                 #expect(abs(((layout.controls.first?.minX ?? 0) + (layout.controls.last?.maxX ?? 0)) / 2 - width / 2) <= 0.5, "width \(width)")
+            } else {
+                #expect(abs((layout.controls.first?.minX ?? 0) - (width - layout.leave.maxX)) <= 1)
+                #expect(layout.leave.minX - (layout.controls.last?.maxX ?? 0) == 16)
             }
         }
         #expect(small.controls.map(\.size) == [CGSize(width: 64, height: 40), CGSize(width: 64, height: 40), CGSize(width: 40, height: 40), CGSize(width: 40, height: 40)])
