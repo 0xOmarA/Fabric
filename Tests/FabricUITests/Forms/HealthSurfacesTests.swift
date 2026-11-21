@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricNotify
 import FabricPresentation
 import FabricRuntime

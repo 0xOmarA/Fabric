@@ -53,5 +53,17 @@
       "Sources/FabricUI/Shell/SideCardController.swift": 1,
       "Sources/FabricUI/Timeline/TimelineRowView.swift": 4
     }
+  },
+  {
+    "name": "StatusLine",
+    "owners": [
+      "Sources/FabricComponents/Feedback/StatusLineView.swift",
+      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
+    ],
+    "call": "\\b(?:StatusLineView|HealthLineRowView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift": 4
+    }
   }
 ]
