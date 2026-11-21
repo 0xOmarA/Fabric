@@ -525,9 +525,6 @@ package final class CallFlatButton: CallControlButton {
     }
 }
 
-/// The call window's measured pressed step.
-package typealias CallPressed = FabricComponents.CallPressed
-
 /// The call window's title: Slack's centred outlined headphones and "Huddle with …" line (`huddles/013`, `huddles/031`),
 /// here "Call with Ava Chen" in Bold white, the headphones 13 pt wide before 15 pt words in the large window and 11 pt
 /// before 13 pt words in the small one. It is a button that opens the call's conversation; a remote share and the
