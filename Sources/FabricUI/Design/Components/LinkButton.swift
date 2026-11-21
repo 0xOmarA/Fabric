@@ -3,8 +3,8 @@ package import AppKit
 /// The shared link-styled button (DESIGN 3.22.2, C41: links in `link`, underlined on hover; the lead's rules of
 /// 2026-11-13; named apart from Room Settings' own `LinkButton`, which batch B22 owns): its
 /// title in `link`, underlined while the pointer is over it where a click reaches it (`PointerHover`) and while it is
-/// pressed, the pointing hand there (`PointerHand`, from `KeyStopButton`), and it acts on the first click when Fabric's
-/// window is not the active one (`acceptsFirstMouse`), as Slack's links do. A press acts when the mouse comes up over it,
+/// pressed, the pointing hand there (`PointerHand`, from `KeyStopButton`), and it may act on the first click when Fabric's
+/// window is not the active one (`acceptsFirstMouse`). A press acts when the mouse comes up over it,
 /// with no tracking loop. It joins the key-view loop as the window's other buttons do, and VoiceOver reads it as a link.
 ///
 /// ```swift
@@ -40,6 +40,8 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
     /// A symbol drawn after the title in the title's colour and counted in the link's size (a pull-down link's
     /// `chevron.down`), or nil.
     package let trailingSymbol: SymbolUse?
+    /// Whether a click in an inactive window can also follow the link.
+    private let takesFirstClick: Bool
 
     /// A disabled link neither underlines nor shows the hand (DESIGN 3.22.2: Create Account… while the page checks the
     /// server): turning it off drops its hover and press.
@@ -56,12 +58,13 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
     /// A link titled `title` in `font` (13 pt regular unless given), coloured `ink`, underlined as `underline` says.
     package init(
         title: String, font: NSFont = ContentLinkButton.standardFont, ink: PaintRole = .fixed(.link), underline: LinkUnderline = .onHover,
-        trailingSymbol: SymbolUse? = nil
+        trailingSymbol: SymbolUse? = nil, takesFirstClick: Bool = true
     ) {
         titleFont = font
         self.ink = ink
         self.underline = underline
         self.trailingSymbol = trailingSymbol
+        self.takesFirstClick = takesFirstClick
         super.init(frame: .zero)
         self.title = title
         isBordered = false
@@ -94,9 +97,9 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
         isHovered = hovered && isEnabled
     }
 
-    /// A link acts on the first click even while Fabric's window is not the active one.
+    /// Whether the link acts on the click that brings its window forward.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
+        takesFirstClick
     }
 
     /// The mouse went down on the link: it shows pressed until the mouse comes up.

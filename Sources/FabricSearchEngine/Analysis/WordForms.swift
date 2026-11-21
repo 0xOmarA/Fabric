@@ -7,8 +7,17 @@ internal import NaturalLanguage
 package protocol WordForms: Sendable {
     /// The forms of the words of `text`, each with the word's range in `text`.
     func forms(in text: String) -> [(Range<String.Index>, String)]
+    /// The forms of a query, with any available language context on the query side only.
+    func queryForms(in text: String) -> [(Range<String.Index>, String)]
     /// The system build whose data gives the forms, recorded in `AnalyzerRevision`.
     var systemBuild: String { get }
+}
+
+extension WordForms {
+    /// A form source without a separate query policy uses the same forms for queries and messages.
+    package func queryForms(in text: String) -> [(Range<String.Index>, String)] {
+        forms(in: text)
+    }
 }
 
 /// Word forms from the system's tagger (`NLTagger`, the `lemma` scheme), the language chosen by the tagger itself
@@ -20,19 +29,48 @@ package protocol WordForms: Sendable {
 /// SystemWordForms().forms(in: "searching")   // [(range of "searching", "search")]
 /// ```
 package struct SystemWordForms: WordForms {
-    /// The system's word forms.
-    package init() {}
+    /// Preferred languages with lemma data, in the system's order.
+    private let queryLanguages: [NLLanguage]
+
+    /// The system's word forms, allowing short queries to use the person's preferred languages.
+    package init(preferredLanguages: [String] = Locale.preferredLanguages) {
+        var seen = Set<NLLanguage>()
+        queryLanguages = preferredLanguages.compactMap { identifier in
+            guard let code = Locale.Language(identifier: identifier).languageCode else {
+                return nil
+            }
+            let language = NLLanguage(rawValue: code.identifier)
+            guard seen.insert(language).inserted, NLTagger.availableTagSchemes(for: .word, language: language).contains(.lemma) else {
+                return nil
+            }
+            return language
+        }
+    }
 
     /// This Mac's system build, whose tagger data gives the forms.
     package var systemBuild: String { Self.currentBuild }
 
     /// The tagger's forms of the words of `text`; a word with no form is left out.
     package func forms(in text: String) -> [(Range<String.Index>, String)] {
+        Self.forms(in: text, language: nil)
+    }
+
+    /// A short query can have too little context for auto-detection. Ask the same tagger in each supported preferred
+    /// language too, so it can find forms already written by the message's sentence-level analysis.
+    package func queryForms(in text: String) -> [(Range<String.Index>, String)] {
+        forms(in: text) + queryLanguages.flatMap { Self.forms(in: text, language: $0) }
+    }
+
+    /// Tags the text using an explicit query language when one is supplied.
+    private static func forms(in text: String, language: NLLanguage?) -> [(Range<String.Index>, String)] {
         guard !text.isEmpty else {
             return []
         }
         let tagger = NLTagger(tagSchemes: [.lemma])
         tagger.string = text
+        if let language {
+            tagger.setLanguage(language, range: text.startIndex..<text.endIndex)
+        }
         var forms: [(Range<String.Index>, String)] = []
         tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lemma, options: [.omitWhitespace, .omitPunctuation]) {
             tag, range in
