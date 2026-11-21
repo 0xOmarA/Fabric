@@ -386,5 +386,29 @@
     ],
     "call": "\\bTintedPushButton(?:View)?\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*TintedPushButton(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "FormFeedbackLine",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
+    ],
+    "call": "\\bFormFeedbackLine\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFeedbackLine\\b"
+  },
+  {
+    "name": "MessageTargetPreviewView",
+    "owners": [
+      "Sources/FabricComponents/Forms/MessageTargetPreviewView.swift"
+    ],
+    "call": "\\bMessageTargetPreviewView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageTargetPreviewView\\b"
+  },
+  {
+    "name": "AppKitConfirmationLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\bAppKitConfirmationLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AppKitConfirmationLayout\\s*[:{]"
   }
 ]
