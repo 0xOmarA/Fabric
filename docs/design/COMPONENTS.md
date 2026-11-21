@@ -48,6 +48,12 @@ action gap and capped preview. Drawing, control placement and VoiceOver all read
 The layout also draws the card and question. Its destructive action uses the shared native button face and the
 C68 focus halo. The host keeps the modal key cycle and the confirmation callback.
 
+## Space browser and Join All
+
+`SpaceBrowserLayout` keeps the header, scrollable directory and footer on one measure. `SpaceGroupDisclosure`
+handles pointer, keyboard and VoiceOver activation and keeps hover and focus on the same plate. `SpaceJoinAllLayout`
+fits the pending and confirmation cards and caps the scrollable room list at eight visible rows.
+
 ## Message action preview
 
 `MessageTargetPreviewView` takes the visible sender, time and excerpt, a decorative account-bound portrait,
