@@ -556,7 +556,7 @@ package final class RoomSettingsTabController: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let document = SettingsDocumentView()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -911,14 +911,6 @@ package final class RoomSettingsTabController: NSViewController {
             answer(response == .alertFirstButtonReturn)
         }
         presentSheet(prompt)
-    }
-}
-
-/// The scroll view's flipped document.
-private final class SettingsDocumentView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 }
 

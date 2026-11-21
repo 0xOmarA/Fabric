@@ -15823,7 +15823,7 @@ person left, the chat grew or the account left: a new one). Still to come: rende
 #### 3.17.2 New Group or Room and Create Space
 
 ⇧⌘N, File > New Group or Room… and New Group or Room… in the rail's + menu (3.3.4) open a sheet in Slack's
-create-modal anatomy (520 pt wide, height following its step): the title "New group or room" (`sheetTitle`, 22 pt
+create-modal anatomy (520 pt wide and 440 pt tall throughout the three steps): the title "New group or room" (`sheetTitle`, 22 pt
 Bold) with the close × at the top trailing corner, 24 pt padding, and a footer with the step ("Step 1 of 3" in 14 pt
 `metaText`) at the leading end and the buttons at the trailing end. Create Space… (File menu and the rail's + menu)
 opens the same sheet in space mode, titled "Create space". Return presses the step's primary button and Escape or ×
@@ -15927,8 +15927,8 @@ Where it opens: the Add People row of the room's or space's members list (3.13) 
 (18 pt, `bodyText`) and name, in `sheetTitle` (`channel-management/015`); a space shows its name with no glyph. Under
 it, its edge 35 pt under the title's baseline as Slack's (`channel-management/016`: 30 pt from the title), the people
 token field in a bordered 45.5 pt box (radius 8, growing to four lines) with the placeholder of 3.17.2's step 3 and the
-suggestions of 3.17.1. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is
-chosen (nothing selected, 3.0).
+suggestions of 3.17.1. If the editing body outgrows the parent window, it scrolls below the title and above the
+actions. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is chosen (nothing selected, 3.0).
 
 - After Add the box gives way to one result row per person, 44 pt: a 28 pt [C28], the name in 14 pt Semibold, and the
   result in 13 pt `metaText` at the trailing end: Invited (with a `checkmark` in `primaryGreen`), Already a member,
