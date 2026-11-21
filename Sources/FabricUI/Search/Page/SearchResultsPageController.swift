@@ -25,6 +25,8 @@ internal import SwiftUI
 package final class SearchResultsPageController: NSViewController {
     /// The page's state.
     package let model: SearchPageModel
+    /// The account's connection notice while this page covers the sidebar.
+    private var accountConnection: SearchAccountConnection?
     /// Shows a chosen message beside the results (S18).
     package var opened: (SearchMessageResult) -> Void = { _ in }
     /// Makes a message the window's conversation (Return, a double click).
@@ -284,6 +286,15 @@ package final class SearchResultsPageController: NSViewController {
         follow()
     }
 
+    /// Shows the account's current connection state without replacing hits, selection or the request.
+    package func showAccountConnection(_ connection: SearchAccountConnection?) {
+        guard accountConnection != connection else { return }
+        accountConnection = connection
+        guard isViewLoaded else { return }
+        refreshNote(state: model.state)
+        view.needsLayout = true
+    }
+
     /// Shows what the model holds.
     package func refresh() {
         let text = model.text
@@ -448,7 +459,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The coverage note: the facts given to the page and the page's ranking bound, 3.6.3's words.
     private func refreshNote(state: SearchPageState) {
-        let sentences = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale)
+        let sentences = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
         let shows = !sentences.isEmpty
         note.isHidden = !shows
         noteGlyph.isHidden = !shows || sentences.contains(where: \.spinner)

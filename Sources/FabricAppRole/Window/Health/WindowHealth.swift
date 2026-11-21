@@ -166,6 +166,7 @@ package final class WindowHealth {
         }
         relay.target = session.health.actions
         window?.restrictionAlerts.observe(session.health.restriction, of: session)
+        window?.refreshSearchConnection(for: session)
         let drawn = Self.drawn(
             tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
             dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId),

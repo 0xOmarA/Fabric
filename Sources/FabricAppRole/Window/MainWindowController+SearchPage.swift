@@ -3,6 +3,7 @@ package import Foundation
 internal import FabricCore
 internal import FabricE2EE
 package import FabricPresentation
+internal import FabricRuntime
 internal import FabricUI
 
 extension MainWindowController {
@@ -34,6 +35,7 @@ extension MainWindowController {
         model.itemReader = StoreSearchMessageItems(
             readers: surface.readers, own: own, formatter: TimeFormatter(calendar: calendar, locale: parts.locale))
         let page = SearchResultsPageController(model: model, avatars: session.avatars, displayOptions: parts.displayOptions)
+        page.showAccountConnection(Self.searchConnection(for: session))
         let driver = searchField.driver
         page.conversationName = { [weak driver] value in driver?.conversation(value) }
         driver.conversationNamesChanged = { [weak page] in
@@ -65,6 +67,24 @@ extension MainWindowController {
             self?.searchField.escape()
         }
         return page
+    }
+
+    /// Follows the same current-account status while full-width results cover the sidebar.
+    func refreshSearchConnection(for session: AccountSession) {
+        guard self.session === session else { return }
+        search?.page.showAccountConnection(Self.searchConnection(for: session))
+    }
+
+    /// Uses the ordinary account wording if this query already has complete server coverage.
+    private static func searchConnection(for session: AccountSession) -> SearchAccountConnection? {
+        let wording = HealthWording(user: session.surface.account.userId)
+        if session.health.isOffline || session.listModel.standing == .noPath {
+            return SearchAccountConnection(server: wording.server, summary: HealthLine.offline.text)
+        }
+        if session.listModel.standing == .serverUnreachable {
+            return SearchAccountConnection(server: wording.server, summary: HealthLine.serverUnreachable(wording).text)
+        }
+        return nil
     }
 
     /// ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous): while the results page is open they choose the next and
