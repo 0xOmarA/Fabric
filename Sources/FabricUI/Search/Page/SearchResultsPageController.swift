@@ -259,6 +259,7 @@ package final class SearchResultsPageController: NSViewController {
         if let selected {
             reveal(selected)
         }
+        startTextLayout()
     }
 
     // MARK: Following the model
@@ -676,7 +677,6 @@ package final class SearchResultsPageController: NSViewController {
             messageRows.textLayout.names.learn(people: model.mentionedNames(of: event))
         }
         messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
-        startTextLayout()
     }
 
     /// A person's picture arriving lays the page out again.
@@ -723,13 +723,11 @@ package final class SearchResultsPageController: NSViewController {
             }
             self.textLayoutRunning = false
             self.relayout()
-            self.startTextLayout()
         }
     }
 
-    /// Lays `card` out `width` wide: its message drawn by the timeline's row once its item is read and its text
-    /// measured, three lines unless Show More grew it; the card's own drawing of the record before.
-    func cardHeight(_ card: SearchPageCardView, width: CGFloat) -> CGFloat {
+    /// Measures a result's transcript before its first visible frame. Offscreen text takes the existing background batch.
+    func cardHeight(_ card: SearchPageCardView, width: CGFloat, preparingVisibleText: Bool) -> CGFloat {
         cardWidth = width
         let event = card.result.record.event
         guard let messageRows, let item = model.items[event], let layoutWidth = rowLayoutWidth else {
@@ -737,8 +735,13 @@ package final class SearchResultsPageController: NSViewController {
             return card.height(forWidth: width)
         }
         let key = messageRows.timeline(of: card.result.record.room)
-        let full = messageRows.textLayout.preparedText(of: item, in: key, width: layoutWidth)
-        guard let measured = full?.size.height ?? messageRows.textLayout.textHeight(of: item, in: key, width: layoutWidth) else {
+        let layout = messageRows.textLayout
+        var full = layout.preparedText(of: item, in: key, width: layoutWidth)
+        if full == nil, preparingVisibleText, let row = layout.textRow(for: item, width: layoutWidth) {
+            _ = layout.prepareNow(row, in: key)
+            full = layout.preparedText(of: item, in: key, width: layoutWidth)
+        }
+        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth) else {
             card.showRow(nil, height: 0, cut: false, marks: [])
             return card.height(forWidth: width)
         }
@@ -1349,8 +1352,9 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             skeleton.frame = CGRect(x: cardX, y: y, width: cardWidth, height: SearchPageSkeletonCard.height)
             y += SearchPageSkeletonCard.height + SearchPageMetrics.cardGap
         }
+        let visibleEnd = page.scrollOffset.y + visibleHeight
         for card in page.cards {
-            let height = page.cardHeight(card, width: cardWidth)
+            let height = page.cardHeight(card, width: cardWidth, preparingVisibleText: y < visibleEnd)
             card.frame = CGRect(x: cardX, y: y, width: cardWidth, height: height)
             card.needsLayout = true
             y += height + SearchPageMetrics.cardGap

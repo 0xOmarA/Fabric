@@ -411,14 +411,15 @@ package final class SearchPageCardView: NSView {
         }
         let excerpt = makeExcerpt(width: Self.textWidth(width))
         self.excerpt = excerpt
-        var height = SearchPageMetrics.cardPadding + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
+        let bodyTop = SearchPageMetrics.cardPadding + Self.contextLine + 2
+        var height = bodyTop + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
         if !result.files.isEmpty {
             height += SearchPageMetrics.attachmentTop + SearchPageMetrics.fileCard
         }
         if result.replies != nil {
             height += SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight
         }
-        height = max(height, SearchPageMetrics.cardPadding + SearchPageMetrics.avatar)
+        height = max(height, bodyTop + SearchPageMetrics.avatar)
         return height + SearchPageMetrics.cardBottom
     }
 
@@ -433,7 +434,8 @@ package final class SearchPageCardView: NSView {
         time.isHidden = false
         let width = bounds.width
         let side = SearchPageMetrics.cardSide
-        let top = SearchPageMetrics.cardPadding
+        let top = SearchPageMetrics.cardPadding + Self.contextLine + 2
+        layoutContext(endingAt: width - side)
         avatar.frame = CGRect(x: side, y: top, width: SearchPageMetrics.avatar, height: SearchPageMetrics.avatar)
         let textX = avatar.frame.maxX + SearchPageMetrics.avatarGap
         let textWidth = Self.textWidth(width)
@@ -443,17 +445,6 @@ package final class SearchPageCardView: NSView {
         let room = max(time.frame.minX - 12 - textX, 0)
         let nameWidth = min(ceil(name.fittingSize.width), room)
         name.frame = CGRect(x: textX, y: top - 1, width: nameWidth, height: SearchPageMetrics.nameLine)
-        var x = name.frame.maxX + 6
-        contextGlyph.frame = CGRect(x: x, y: top + 2, width: 13, height: 13)
-        x += 15
-        let contextWidth = min(ceil(context.fittingSize.width), max(time.frame.minX - 12 - x, 0))
-        context.frame = CGRect(x: x, y: top + 1, width: contextWidth, height: 16)
-        var chipX = context.frame.maxX + 6
-        for chip in [serverChip, leftChip] where !chip.isHidden {
-            let chipWidth = ceil(chip.fittingSize.width) + 12
-            chip.frame = CGRect(x: chipX, y: top + 1, width: chipWidth, height: 16)
-            chipX = chip.frame.maxX + 6
-        }
         let excerpt = excerpt ?? makeExcerpt(width: textWidth)
         let bodyY = name.frame.maxY + SearchPageMetrics.bodyTop
         body.frame = CGRect(x: textX, y: bodyY, width: textWidth, height: CGFloat(excerpt.lines) * excerpt.lineHeight)
@@ -510,9 +501,19 @@ package final class SearchPageCardView: NSView {
         time.sizeToFit()
         let timeWidth = ceil(time.frame.width)
         time.frame = CGRect(x: width - side - timeWidth, y: top, width: timeWidth, height: 16)
+        layoutContext(endingAt: time.isHidden ? width - side : time.frame.minX - 12)
+        if !rowShowMore.isHidden {
+            let more = rowShowMore.intrinsicContentSize
+            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
+        }
+    }
+
+    /// The same conversation context precedes a local message and a remote excerpt.
+    private func layoutContext(endingAt contextEnd: CGFloat) {
+        let side = SearchPageMetrics.cardSide
+        let top = SearchPageMetrics.cardPadding
         contextGlyph.frame = CGRect(x: side, y: top + 1, width: 13, height: 13)
         let x = side + 17
-        let contextEnd = time.isHidden ? width - side : time.frame.minX - 12
         let contextWidth = min(ceil(context.fittingSize.width), max(contextEnd - x, 0))
         context.frame = CGRect(x: x, y: top, width: contextWidth, height: 16)
         var chipX = context.frame.maxX + 6
@@ -520,10 +521,6 @@ package final class SearchPageCardView: NSView {
             let chipWidth = ceil(chip.fittingSize.width) + 12
             chip.frame = CGRect(x: chipX, y: top, width: chipWidth, height: 16)
             chipX = chip.frame.maxX + 6
-        }
-        if !rowShowMore.isHidden {
-            let more = rowShowMore.intrinsicContentSize
-            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
         }
     }
 
