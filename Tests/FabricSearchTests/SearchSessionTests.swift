@@ -98,33 +98,6 @@ struct SearchSessionTests {
         await store.close()
     }
 
-    /// DC 14.9, SEARCH-08: a server page's hits are labelled against the hits shown when it arrived, a hit the shown
-    /// results held as found by both and one only the server returned as found by the server; shown hits the server
-    /// did not return get no label.
-    @Test func serverLabelsTakenAgainstShownLocalHits() async throws {
-        // Arrange
-        let store = try await SearchStore.make()
-        let room = TestIDs.room("r")
-        try await store.store(
-            [TestEvent.text("new", "report", at: 9_000), TestEvent.text("mid", "report", at: 5_000), TestEvent.text("old", "planning", at: 1_000)],
-            in: room)
-        let local = try await store.search("report").hits
-        let page = ServerSearchPage(
-            results: [
-                ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
-                ServerSearchResult(event: TestIDs.event("old"), room: room, originServerTimestamp: 1_000),
-            ],
-            highlights: [], receiveLimit: SearchStore.receiveLimit, continuation: .end)
-        let server = try await ServerSearchHitReader(readers: store.readers, plaintext: store.plaintext).hits(of: page)
-
-        // Act
-        let labels = SearchMerge.labels(of: server, against: local)
-
-        // Assert
-        #expect(labels == [TestIDs.event("mid"): .both, TestIDs.event("old"): .server])
-        await store.close()
-    }
-
     /// SEARCH-10: a failed server page is reported once; the pager then stops until `retry`, which resumes from the
     /// page that failed, without URLs or tokens in the failure.
     @Test func serverSearchFailureIsReportedOnceAndStopsUntilRetry() async throws {

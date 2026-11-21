@@ -45,7 +45,7 @@ struct HealthBannerTests {
     /// opened yet, as right after sign-in) is the opening wait: once the window shows it, it is "opening the account" as a
     /// waiting line, never the Keychain, and before that nothing. The same reason reported by custody shows the Keychain
     /// wait, and so does a locked or refused Keychain the session read alone.
-    @Test func accountNotOpenedYetSaysOpeningNotTheKeychain() {
+    @Test func accountStillOpeningShowsItsOpeningStatus() {
         // Arrange
         let now = ManualClock().continuousInstant
         let notOpened = SessionPresentation.credentialsUnavailable(.interactionRequired)
