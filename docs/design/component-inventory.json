@@ -480,5 +480,13 @@
     ],
     "call": "\\b(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*[:{]"
+  },
+  {
+    "name": "SettingsControlRows",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsControlRows.swift"
+    ],
+    "call": "\\b(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*[<{:]"
   }
 ]
