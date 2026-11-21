@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 internal import AppKit
 internal import FabricPresentation
 

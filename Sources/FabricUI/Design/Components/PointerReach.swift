@@ -1,5 +1,5 @@
-package import FabricCore
 package import AppKit
+internal import FabricCore
 internal import FabricComponents
 internal import FabricPresentation
 
