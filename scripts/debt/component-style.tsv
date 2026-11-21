@@ -496,8 +496,6 @@ Sources/FabricUI/Details/DetailsCardView.swift	1	size:18
 Sources/FabricUI/Details/DetailsCardView.swift	2	size:22
 Sources/FabricUI/Details/DetailsCardView.swift	2	width:1
 Sources/FabricUI/Details/DetailsCardView.swift	2	width:512
-Sources/FabricUI/Details/DetailsControls.swift	1	letheadingTextInset:CGFloat=2
-Sources/FabricUI/Details/DetailsControls.swift	1	letsentenceIndent:CGFloat=25
 Sources/FabricUI/Details/DetailsGlyphs.swift	1	height:14
 Sources/FabricUI/Details/DetailsGlyphs.swift	1	height:18
 Sources/FabricUI/Details/DetailsGlyphs.swift	1	height:7

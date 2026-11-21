@@ -366,5 +366,16 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "ChoiceMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/ChoiceMark.swift",
+      "Sources/FabricUI/Design/Components/Controls/ChoiceMark+Fabric.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*[:{]"
   }
 ]
