@@ -129,8 +129,8 @@ struct GuestWindowCompositionTests {
         await open.close()
 
         // Assert
-        let ownActions: Set<StandingBarButton> = access == .member ? [.forget] : []
-        let removalActions: Set<StandingBarButton> = access == .member ? [.forget] : [.removeFromList]
+        let ownActions: Set<StandingBarButton> = access.token == .member ? [.forget] : []
+        let removalActions: Set<StandingBarButton> = access.token == .member ? [.forget] : [.removeFromList]
         #expect(ownLeave == StandingBarContent(line: access.expectations.ownLeaveLine, buttons: ownActions))
         #expect(ownComposerHidden)
         #expect(removal == StandingBarContent(line: "@alice:fabric.test removed you: spam", buttons: removalActions))
