@@ -42,6 +42,7 @@ package final class ShortcutRecorderButton: ActionButtonView {
     /// Installs the native activation action.
     override package init(frame: NSRect) {
         super.init(frame: frame)
+        reach = .local
         bezelStyle = .rounded
         setButtonType(.momentaryChange)
         setAccessibilityRole(.button)
