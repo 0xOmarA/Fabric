@@ -11,20 +11,31 @@ struct MessageHoverClearanceGalleryTests {
         // Arrange
         let viewport = CGRect(x: 0, y: 0, width: 456, height: 244)
         let previous = CGRect(x: 64, y: 132, width: 320, height: 22)
-        let timestamp = CGRect(x: 160, y: 168, width: 42, height: 15)
+        let timestamp = CGRect(x: 160, y: 168, width: 64, height: 16)
+        let current = CGRect(x: 64, y: 192, width: 320, height: 22)
         let preferred = CGRect(x: 165, y: 134, width: 273, height: 40)
 
         // Act
-        let placed = try #require(MessageHoverClearance.place(preferred: preferred, compactWidth: 40, viewport: viewport, ink: [previous, timestamp], textGap: 8))
+        let placed = try #require(MessageHoverClearance.place(preferred: preferred, compactWidth: 40, viewport: viewport, ink: [previous, timestamp, current], textGap: 8))
         let image = try #require(ComponentGallery.bitmap(size: viewport.size, appearance: appearance) { _ in
-            let host = NSView()
+            let host = NSView(frame: viewport)
+            host.addSubview(MessageGalleryPictures.panel(viewport))
             host.addSubview(Self.label("A complete line of the preceding message", frame: previous, in: viewport.height))
-            host.addSubview(Self.label("9:40 AM", frame: timestamp, in: viewport.height))
-            let more = NSButton(title: "…", target: nil, action: nil)
-            more.frame = Self.rect(placed.frame, in: viewport.height)
+            let time = Self.label("9:40 AM", frame: timestamp, in: viewport.height)
+            time.font = .systemFont(ofSize: 11)
+            host.addSubview(time)
+            host.addSubview(Self.label("The hovered message remains readable", frame: current, in: viewport.height))
+            let frame = Self.rect(placed.frame, in: viewport.height)
+            host.addSubview(MessageGalleryPictures.panel(frame, fill: .controlBackgroundColor, radius: 6, edge: true))
+            let more = NSTextField(labelWithString: "⋯")
+            more.font = .systemFont(ofSize: 19, weight: .semibold)
+            more.alignment = .center
+            more.frame = CGRect(x: frame.minX, y: frame.midY - 12, width: frame.width, height: 24)
             host.addSubview(more)
             return host
         })
+
+        try MessageGalleryPictures.save(image, as: "hover-narrow-\(appearance)")
 
         // Assert
         #expect(preferred.intersects(previous) && preferred.intersects(timestamp))

@@ -15,6 +15,14 @@ struct MessageRowMarkGalleryTests {
         let navigation = MessageRowMark(.navigation)
         let outline = MessageRowMark(.focus)
         let host = NSView(frame: row)
+        let surface = NSBox(frame: row)
+        surface.boxType = .custom
+        surface.borderWidth = 0
+        surface.fillColor = .textBackgroundColor
+        host.addSubview(surface)
+        let label = NSTextField(labelWithString: "A selected message stays readable")
+        label.frame = CGRect(x: 18, y: 18, width: 324, height: 24)
+        host.addSubview(label)
 
         // Act
         let marks = [selection, navigation, outline]
@@ -27,6 +35,9 @@ struct MessageRowMarkGalleryTests {
         navigation.paint(.systemPurple)
         outline.paint(.systemBlue)
         let bitmap = try #require(ComponentGallery.bitmap(size: row.size, appearance: appearance) { _ in host })
+        navigation.isHidden = true
+        let focused = try #require(ComponentGallery.bitmap(size: row.size, appearance: appearance) { _ in host })
+        try MessageGalleryPictures.save(focused, as: "keyboard-selection-\(appearance)-\(direction.rawValue)")
 
         // Assert
         #expect(selection.frame == CGRect(x: mirrored ? 358 : 0, y: 0, width: 2, height: 60))

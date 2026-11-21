@@ -14,13 +14,14 @@ struct UnreadBannerClearanceGalleryTests {
         let band = UnreadBannerClearance.frame(in: viewport, height: 28, gap: 8, flipped: true)
         let rest = UnreadBannerClearance.markerOffset(height: 28, gap: 8)
         let marker = atLiveEnd ? 87 : rest
-        let joined = CGRect(x: 64, y: 60, width: 190, height: 16)
+        let joined = CGRect(x: 64, y: 60, width: 260, height: 16)
 
         // Act
         let covered = try #require(UnreadBannerClearance.coveredBand(in: viewport, markerTop: marker, height: 28, gap: 8, atLiveEnd: atLiveEnd))
         let maskFrame = UnreadBannerClearance.coverFrame(in: viewport, height: preceding.maxY, flipped: true)
         let image = try #require(ComponentGallery.bitmap(size: viewport.size, appearance: appearance) { _ in
-            let host = NSView()
+            let host = NSView(frame: viewport)
+            host.addSubview(MessageGalleryPictures.panel(viewport))
             host.addSubview(Self.label("Previously read", frame: preceding, in: viewport.height))
             if atLiveEnd {
                 host.addSubview(Self.label("A member joined the conversation", frame: joined, in: viewport.height))
@@ -28,10 +29,20 @@ struct UnreadBannerClearanceGalleryTests {
             let cover = UnreadBannerCoverView(fill: .windowBackgroundColor)
             cover.frame = Self.rect(maskFrame, in: viewport.height)
             host.addSubview(cover)
-            host.addSubview(Self.label("12 new messages", frame: band, in: viewport.height))
-            host.addSubview(Self.label("New", frame: CGRect(x: 420, y: marker, width: 36, height: 16), in: viewport.height))
+            host.addSubview(MessageGalleryPictures.panel(Self.rect(band, in: viewport.height), fill: .controlBackgroundColor, radius: 14, edge: true))
+            let words = CGRect(x: band.minX + 12, y: band.minY + 5, width: 265, height: 18)
+            let action = CGRect(x: band.maxX - 102, y: words.minY, width: 90, height: words.height)
+            host.addSubview(Self.label("12 new messages", frame: words, in: viewport.height))
+            host.addSubview(Self.label("Mark as Read", frame: action, in: viewport.height))
+            let line = CGRect(x: 0, y: marker + 8, width: 414, height: 1)
+            host.addSubview(MessageGalleryPictures.panel(Self.rect(line, in: viewport.height), fill: .systemRed))
+            let new = Self.label("New", frame: CGRect(x: 420, y: marker, width: 36, height: 16), in: viewport.height)
+            new.textColor = .systemRed
+            host.addSubview(new)
             return host
         })
+
+        try MessageGalleryPictures.save(image, as: "unread-\(atLiveEnd ? "short-tail" : "landing")-\(appearance)")
 
         // Assert
         #expect(band == CGRect(x: 16, y: 8, width: 424, height: 28))
