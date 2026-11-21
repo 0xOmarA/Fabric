@@ -9,53 +9,37 @@ import rows_d7 as settings
 import steps
 from kit import Row, row
 
-HELP = "Fabric Help"
-RECORDER_ID = "fabric.shortcut.window.fabricHelp"
+RECORDER_ID = "fabric.shortcut.window.settings"
 RECORDER = f"id={RECORDER_ID}"
-DEFAULT = "⌘/"
+DEFAULT = "⌘,"
 CUSTOM = "⌥⌘Y"
 
 
-def press_keys(app: kit.App, target: str, *keys: str) -> str:
-    """Deliver the combination in the test copy and read which target answered it."""
-    result = app.ax("keys", target, *keys, backend=backends.IN_APP)
-    return result.stdout
-
-
-def help_window(app: kit.App) -> dict | None:
-    """The window shown by Help, read in the test copy."""
-    return app.find(role="AXWindow", exact=HELP)
-
-
-def close_help(t: Row, app: kit.App) -> None:
-    """Close the test copy's shortcut panel through its own native close button."""
-    window = t.wait("the shortcut panel", lambda: help_window(app), 20)
-    close = t.wait("the shortcut panel close button", lambda: next((
-        node for node in app.tree() if node["path"].startswith(window["path"] + "/")
-        and node.get("subrole") == "AXCloseButton"), None), 20)
-    app.press(f"path={close['path']}")
-    t.wait("the shortcut panel closes", lambda: help_window(app) is None, 20)
-
-
-def open_preferences(t: Row, app: kit.App) -> None:
-    """Open the Keyboard Shortcuts pane of the app's test copy."""
-    composer.keys(app, "cmd+,")
+def open_preferences(t: Row, app: kit.App, chord: str) -> None:
+    """Open Settings through its live menu equivalent and select the shortcuts pane."""
+    route = composer.keys(app, chord)
+    t.check("Fabric › Settings" in route, f"{chord} reaches Settings through the menu")
     steps.select_settings_row(t, app, "Keyboard Shortcuts")
 
 
 def assignment(t: Row, app: kit.App, keys: str) -> None:
     """Read the named command's current key from its native record control."""
     def showing() -> bool:
-        found = next((
-            node for node in app.tree() if node.get("id") == RECORDER_ID or node.get("identifier") == RECORDER_ID
-        ), None)
+        found = app.find(role="AXButton", label=RECORDER_ID)
         if found is None:
             return False
-        words = kit.tree_texts([found]) + [found.get("label", "")]
-        return any(keys in str(text) for text in words)
+        return any(keys in text for text in kit.tree_texts([found]))
 
-    t.wait(f"Settings to show {keys} for Fabric Help", showing, 20)
-    t.note(f"Settings shows {keys} for Fabric Help")
+    try:
+        t.wait(f"Settings to show {keys} for the Settings command", showing, 20)
+    except kit.Fail:
+        window = settings.settings_window(app)
+        if window:
+            contents = [node for node in app.tree() if node["path"].startswith(window + "/")]
+            t.note(f"Settings accessibility snapshot begins {kit.tree_texts(contents)[:36]}")
+            t.note(f"Shortcut button identifiers begin {[n.get('identifier') for n in contents if n['role'] == 'AXButton'][:18]}")
+        raise
+    t.note(f"Settings shows {keys} for the Settings command")
 
 
 def select_room(t: Row, app: kit.App, name: str) -> None:
@@ -67,7 +51,7 @@ def select_room(t: Row, app: kit.App, name: str) -> None:
 
 @row("K19", "A custom shortcut takes effect in the menu and the running window, and Restore Defaults brings back the original key")
 def k19(t: Row) -> None:
-    """Use the live recorder, menu equivalent and shortcut panel without posting keys."""
+    """Use the live recorder and menu equivalent without posting keys."""
     server = t.server()
     reader = server.register("shortcut_reader")
     name = "Shortcut fixture"
@@ -75,21 +59,20 @@ def k19(t: Row) -> None:
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, reader)
     select_room(t, app, name)
-    open_preferences(t, app)
+    open_preferences(t, app, "cmd+,")
     assignment(t, app, DEFAULT)
     app.press(RECORDER)
-    press_keys(app, RECORDER, "opt+cmd+y")
+    app.ax("keys", RECORDER, "opt+cmd+y", backend=backends.IN_APP)
     assignment(t, app, CUSTOM)
     settings.close_settings(t, app)
 
-    new_key = composer.keys(app, "opt+cmd+y")
-    t.check("Help › Fabric Help" in new_key, "the menu assigns the new combination to Fabric Help")
-    close_help(t, app)
+    open_preferences(t, app, "opt+cmd+y")
+    assignment(t, app, CUSTOM)
 
     app.quit()
     app = t.launch(agent=False)
     select_room(t, app, name)
-    open_preferences(t, app)
+    open_preferences(t, app, "opt+cmd+y")
     assignment(t, app, CUSTOM)
     app.press("role=AXButton;exact=Restore Defaults…")
     app.wait_for("the Restore Defaults confirmation", 20, role="AXButton", exact="Restore Defaults")
@@ -97,6 +80,5 @@ def k19(t: Row) -> None:
     assignment(t, app, DEFAULT)
     settings.close_settings(t, app)
 
-    default = composer.keys(app, "cmd+/")
-    t.check("Help › Fabric Help" in default, "the menu restores Command-slash to Fabric Help")
-    close_help(t, app)
+    open_preferences(t, app, "cmd+,")
+    assignment(t, app, DEFAULT)
