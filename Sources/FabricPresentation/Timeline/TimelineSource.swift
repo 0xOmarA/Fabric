@@ -59,8 +59,8 @@ nonisolated package struct TimelinePage: Sendable {
     package var unreadStart: UnreadStartPosition = .nothingUnread
     /// Whether the store counts anything of the main timeline unread now, whatever the window holds.
     package var anythingUnread = false
-    /// Where the first timeline snapshot would open a cold room.
-    var openingAnchor: TimelineAnchor?
+    /// What the cold opening can tell from the snapshot that supplied these rows.
+    var openingPlacement: TimelineOpeningPlacement?
 }
 
 /// One row of a page.
@@ -374,19 +374,51 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
     }
 }
 
-/// The anchor used by the latest applied cold-opening page. A live-end fallback can give way to unread once.
+/// The decisions a cold opening makes as its timeline becomes known.
+nonisolated enum TimelineOpeningPlacement: Equatable, Sendable {
+    /// The initial page has no unread line. A later page can supply unread history that predates the opening.
+    case awaitingUnread
+    /// The opening found the first unread message it should place.
+    case unread
+    /// The first unread message arrived as new activity after opening. Stay with the established live end.
+    case liveEnd
+
+    /// The rows to read for this placement.
+    var anchor: TimelineAnchor { self == .unread ? .readPosition : .liveEnd }
+}
+
+/// The decision shared by the snapshot reader and the main-actor cold timeline.
 nonisolated final class TimelineOpening: Sendable, Equatable {
-    /// The chosen anchor, shared by the reader and the main-actor model.
-    private let choice = Mutex<TimelineAnchor?>(nil)
+    /// When the reader opened the conversation, compared with the first unread message's recorded send time.
+    private let openedAt: ServerInstant
+    /// The opening decision accepted by the model.
+    private let choice = Mutex<TimelineOpeningPlacement?>(nil)
 
-    /// The anchor already applied, if any.
-    var applied: TimelineAnchor? { choice.withLock { $0 } }
+    /// Keeps the opening boundary for pages that arrive after the first one.
+    init(openedAt: ServerInstant) {
+        self.openedAt = openedAt
+    }
 
-    /// Records the first applied anchor and lets an unread page replace a provisional live end.
-    func apply(_ anchor: TimelineAnchor) {
+    /// The opening decision already applied, if any.
+    var applied: TimelineOpeningPlacement? { choice.withLock { $0 } }
+
+    /// The first page can place unread directly. Later pages can only restore unread history from before the opening.
+    func placement(for unread: UnreadStartPosition) -> TimelineOpeningPlacement {
+        let earlier = applied
+        if let earlier, earlier != .awaitingUnread {
+            return earlier
+        }
+        guard case .event(_, let since) = unread else {
+            return .awaitingUnread
+        }
+        return earlier == nil || since.firstSent <= openedAt ? .unread : .liveEnd
+    }
+
+    /// Records the applied page's decision. A settled opening keeps that decision.
+    func apply(_ placement: TimelineOpeningPlacement) {
         choice.withLock { choice in
-            if choice != .readPosition {
-                choice = anchor
+            if choice == nil || choice == .awaitingUnread {
+                choice = placement
             }
         }
     }
@@ -430,10 +462,8 @@ nonisolated struct TimelineSnapshot {
         // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
         // and the landing follow it.
         let live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
-        let opening: TimelineAnchor? = parameters.opening.map {
-            $0.applied == .readPosition || live != .nothingUnread ? .readPosition : .liveEnd
-        }
-        let anchor = opening ?? parameters.anchor
+        let opening = parameters.opening?.placement(for: live)
+        let anchor = opening?.anchor ?? parameters.anchor
         let held = parameters.unread?.take(live: live, opensAtReadPosition: anchor == .readPosition) ?? (shown: live, landing: nil)
         let unreadStart = held.shown
         switch anchor {
@@ -517,7 +547,7 @@ nonisolated struct TimelineSnapshot {
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
         page.unreadStart = unreadStart
         page.anythingUnread = live != .nothingUnread
-        page.openingAnchor = opening
+        page.openingPlacement = opening
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(
             in: MentionedPeople.events(of: rows), room: parameters.room, names: &names, snapshot: snapshot)
         page.storedBefore = storedBefore

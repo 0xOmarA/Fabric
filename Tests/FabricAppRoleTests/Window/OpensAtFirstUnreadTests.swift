@@ -111,6 +111,44 @@ struct OpensAtFirstUnreadTests {
         #expect(afterArrival.allSatisfy { $0.lineAtTop && $0.firstOffset != nil && !$0.newestShown }, "\(afterArrival)")
     }
 
+    /// Unread messages sent after the first draw are live arrivals for the open conversation.
+    @Test func liveArrivalsKeepTheEstablishedEndOfAColdConversation() async throws {
+        // Arrange
+        let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read])
+        await open.waitUntilOwned()
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+        let timeline = open.window.timeline
+        let readRow = TimelineRowID.item(.event(try EventId("$read:fabric.test")))
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { timeline.showsTop(of: readRow) }
+        let opening = try #require(timeline.model)
+        let before = opening.anchor
+        let sentAfterOpening = SystemEchoClock().now().advanced(by: .seconds(1)).milliseconds
+        let arrivals = (0..<60).map { index in
+            SceneMessage.text("$live\(index):fabric.test", in: Self.room, body: "new since opening \(index)", at: sentAfterOpening + Int64(index))
+        }
+        let first = TimelineRowID.item(.event(try EventId("$live0:fabric.test")))
+        let newest = TimelineRowID.item(.event(try EventId("$live59:fabric.test")))
+
+        // Act
+        try await Self.commitUnread(in: open, messages: arrivals)
+        await open.scene.settle {
+            timeline.displayed.contains { $0.id == newest } && timeline.displayed.contains { $0.content == .readMarker }
+        }
+        _ = await open.scene.rest()
+        let after = opening.anchor
+        let firstShown = timeline.showsTop(of: first)
+        let newestShown = timeline.showsTop(of: newest)
+        await open.close()
+
+        // Assert
+        #expect(before == .liveEnd && after == .liveEnd)
+        #expect(newestShown && !firstShown)
+    }
+
     /// Scrolling or typing takes the reading position before the late unread page arrives.
     @Test(arguments: [OpeningActivity.scroll, .type])
     func lateUnreadDoesNotTakeOverAfterTheReaderActs(_ activity: OpeningActivity) async throws {
@@ -335,12 +373,12 @@ struct OpensAtFirstUnreadTests {
     }
 
     /// Commits the events on the runtime's writer while the test holds the next UI frame.
-    static func commitUnread(in open: OpenWindow) async throws {
+    static func commitUnread(in open: OpenWindow, messages: [SceneMessage] = unreadMessages) async throws {
         let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
         let room = Self.room
         let edges = SyncTimelineEdges(
             limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
-        let events = try unreadMessages.map { try $0.batchEvent() }
+        let events = try messages.map { try $0.batchEvent() }
         let batch = try ServerOrderedBatch(room: room, events: events, arrival: .liveSync, edges: .sync(edges))
         _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
