@@ -1,0 +1,86 @@
+import AppKit
+import FabricComponents
+import QuartzCore
+import Testing
+
+/// The production stage and previews in offscreen call states.
+@MainActor
+@Suite(.serialized)
+struct CallStageGalleryTests {
+    /// The reason still fits above the controls when it spans multiple lines.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theEndedReasonKeepsItsCompleteInstruction(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let stage = CallStageView(heldFont: .systemFont(ofSize: 13), endedFont: .systemFont(ofSize: 12)) { _ in
+            (.black, .black, .white, .black.withAlphaComponent(0.35))
+        }
+        let text = "Aster’s identity changed, so Fabric stopped the call. Make sure it’s really them, then call again."
+        let avatar = NSView()
+        let size = CGSize(width: 388, height: 270)
+        let area = CGRect(x: 0, y: 60, width: 388, height: 174)
+        stage.addSubview(avatar)
+        stage.addSubview(stage.endedReason)
+
+        // Act
+        stage.endedReason.stringValue = text
+        stage.placeEndedContent(avatar: avatar, in: area, width: size.width)
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in stage })
+
+        // Assert
+        #expect(stage.endedReason.frame.width == 356)
+        #expect(stage.endedReason.frame.height >= 26)
+        #expect(stage.endedReason.stringValue.hasSuffix("then call again."))
+        #expect(avatar.frame.minY - stage.endedReason.frame.maxY == 10)
+        #expect(area.contains(stage.endedReason.frame.union(avatar.frame)))
+    }
+
+    /// Replacing or removing the caption uses the same quick fade, without geometry changes.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func callCaptionReplacesItsWordsWithoutMoving(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let caption = CallOverlayView()
+        caption.wantsLayer = true
+        let label = NSTextField(labelWithString: "Call with Aster")
+        let size = CGSize(width: 240, height: 30)
+        label.frame = CGRect(origin: .zero, size: size)
+        caption.addSubview(label)
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in caption })
+        let original = label.frame
+
+        // Act
+        caption.crossfadeCaption(duration: 0.15)
+        label.stringValue = "Couldn't put the call on hold"
+        let animation = try #require(caption.layer?.animation(forKey: CallOverlayView.captionFadeKey) as? CATransition)
+
+        // Assert
+        #expect(animation.type == .fade && animation.duration == 0.15)
+        #expect(caption.frame.size == size)
+        #expect(label.frame == original)
+    }
+
+    /// Over a bright preview, the 20 pt caption has a dark enough centre for its white text.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func sharingCaptionKeepsItsContrast(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let tile = CallPreviewTileView(caption: "Sharing Screen", font: .systemFont(ofSize: 12), radius: 8) { _ in
+            (.white, .black, .black.withAlphaComponent(0.75), .white)
+        }
+        let picture = NSBox()
+        picture.boxType = .custom
+        picture.borderType = .noBorder
+        picture.fillColor = .white
+
+        // Act
+        tile.show(picture)
+        let size = CGSize(width: 131, height: 82)
+        let drawing = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
+        let caption = try #require(tile.sharingCapsule)
+        let sample = try #require(drawing.colorAt(x: Int(caption.frame.minX + 4) * 2, y: 32)?.usingColorSpace(.sRGB))
+
+        // Assert
+        #expect(abs(caption.frame.midY - 66) <= 0.5)
+        #expect(abs(caption.frame.midX - size.width / 2) <= 0.5)
+        #expect(sample.redComponent < 0.46)
+        #expect(caption.stringValue == "Sharing Screen")
+    }
+}

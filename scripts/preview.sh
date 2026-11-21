@@ -15,6 +15,7 @@
 # identifier or display name is not the named channel's. The build writes HANDOVER.md beside the bundle, starting with
 # the channel, the name and the identifier read from the bundle itself (scripts/preview/handover.py); a note an earlier
 # build left there is kept as HANDOVER-replaced.md.
+# Release builds require green ancestry (or an exact whole-check certificate before green exists).
 #
 # --dest puts the build in DIR (relative to the main repository; default build/preview), so a second build goes beside
 # the first (--dest build/preview-2). A build never replaces a Fabric.app already at its destination unless --replace is
@@ -33,6 +34,7 @@
 #
 # Exit status: 0 built and every check passed, 1 a step or a check failed, 64 bad arguments.
 set -uo pipefail
+export GIT_NO_REPLACE_OBJECTS=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 MAIN="$(cd "$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir)/.." && pwd -P)"
@@ -44,6 +46,11 @@ LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 fail() { echo "preview.sh: $*" >&2; exit 1; }
 usage() { echo "preview.sh: $*" >&2; exit 64; }
 q() { /usr/bin/python3 "$QUEUE" "$@"; }
+
+require_certified() {
+    /usr/bin/python3 -B "$SCRIPT_DIR/preview/certificate.py" --repo "$MAIN" require --commit "$COMMIT" \
+        || fail "release commit $COMMIT is uncertified"
+}
 
 check_bundle() {
     /usr/bin/python3 "$SCRIPT_DIR/preview/check.py" "$@"
@@ -85,8 +92,25 @@ case "$CHANNEL" in
     development) SCRATCH="$SOURCE/.build/b-development" ;;
     *) usage "unknown channel $CHANNEL" ;;
 esac
-COMMIT="$(git -C "$MAIN" rev-parse --verify "$REF^{commit}")" || fail "$REF names no commit"
+COMMIT="$(git -C "$MAIN" rev-parse --verify --end-of-options "$REF^{commit}")" || fail "$REF names no commit"
+if [[ "$CHANNEL" == release ]]; then
+    require_certified
+fi
 [[ "$DESTINATION" == /* ]] || DESTINATION="$MAIN/$DESTINATION"
+
+# The limiter serializes assembly, but checkout and inspection also use the shared source.
+LOCK="$MAIN/.build/preview-source.lock"
+mkdir -p "$MAIN/.build" || fail "cannot create $MAIN/.build"
+mkdir "$LOCK" || fail "the preview source is locked at $LOCK"
+STAGING=""
+IN_FLIGHT=0
+cleanup() {
+    # An interrupted caller can leave its limiter job writing in the shared checkout.
+    [[ $IN_FLIGHT -eq 0 ]] || return 0
+    [[ -z "$STAGING" ]] || rm -rf "$STAGING"
+    rmdir "$LOCK"
+}
+trap cleanup EXIT
 
 # Where the bundle goes, known before anything is built: a proof build's own folder inside the destination, or the
 # destination itself, which must not already hold a build unless --replace says so.
@@ -118,7 +142,7 @@ echo "building $COMMIT ($(git -C "$SOURCE" log -1 --format='%cd %s' --date=forma
 mkdir -p "$DESTINATION" || fail "cannot create $DESTINATION"
 touch "$DESTINATION/.metadata_never_index"
 STAGING="$(mktemp -d "$DESTINATION/.staging.XXXXXX")" || fail "cannot create a staging folder"
-trap 'rm -rf "$STAGING"' EXIT
+IN_FLIGHT=1
 JOB="$(q submit --class build --priority "$PRIORITY" --label "preview-build-$CHANNEL" --cwd "$SOURCE" --group "$SOURCE" -- \
     "$SOURCE/scripts/bundle.sh" assemble --channel "$CHANNEL" --configuration release \
     --scratch-path "$SCRATCH" --output "$STAGING" | tail -n 1 | awk '{print $1}')"
@@ -129,12 +153,19 @@ while true; do
     [[ $? -eq 3 ]] || break
 done
 STATUS="$(q status "$JOB")"
+if [[ "$STATUS" == *" done exit="* ]]; then
+    IN_FLIGHT=0
+fi
 if [[ "$STATUS" != *"exit=0"* ]]; then
     q log "$JOB" --tail 40 >&2
     fail "the build failed: $STATUS"
 fi
 [[ -d "$STAGING/Fabric.app" ]] || fail "the build left no Fabric.app in $STAGING"
+[[ "$(git -C "$SOURCE" rev-parse HEAD)" == "$COMMIT" ]] || fail "the build checkout changed commits"
 [[ -z "$(git -C "$SOURCE" status --porcelain)" ]] || fail "the build left $SOURCE changed: $(git -C "$SOURCE" status --porcelain)"
+if [[ "$CHANNEL" == release ]]; then
+    require_certified
+fi
 
 # 3. Into place, then the checks; a proof build is disarmed after them.
 mkdir -p "$PLACE" || fail "cannot create $PLACE"
@@ -167,4 +198,8 @@ if [[ $PROOF -eq 1 ]]; then
 fi
 [[ $CHECKED -eq 0 ]] || fail "a check failed; the bundle at $APP is not ready"
 cat "$PLACE/BUILD-INFO.txt"
+if [[ "$CHANNEL" == release && $PROOF -eq 0 ]]; then
+    /usr/bin/python3 -B "$SCRIPT_DIR/preview/qualification.py" --repo "$MAIN" seal-build \
+        --commit "$COMMIT" --app "$APP" || fail "could not record the release artifact"
+fi
 echo "$APP"

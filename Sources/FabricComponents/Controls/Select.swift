@@ -194,6 +194,8 @@ open class MenuPickerView: NSPopUpButton {
 
 /// A select that shows a previously committed choice and dispatches a command menu below its field.
 open class CommandSelectView: NSButton {
+    /// The widest the channel-details select grows, including its title and chevron.
+    package static let maximumWidth: CGFloat = 224
     /// The current command menu.
     package var commandMenu: NSMenu
     /// The selected words, including the value VoiceOver reads.
@@ -202,8 +204,6 @@ open class CommandSelectView: NSButton {
     }
     /// Slot geometry shared with the native popup.
     private let metrics = SelectMetrics.details
-    /// The maximum width in the channel-details card.
-    private let widthLimit: CGFloat
     /// The passive title and chevron.
     private let words: NSTextField
     /// The chevron is decorative. Menu value and actions belong to this button.
@@ -223,18 +223,17 @@ open class CommandSelectView: NSButton {
 
     /// Creates the menu trigger and its announced choice and label.
     package init(
-        choice: String, choices: NSMenu, label: String, title: NSTextField, glyph: NSImage?, maximumWidth: CGFloat,
+        choice: String, choices: NSMenu, label: String, title: NSTextField, glyph: NSImage?,
         edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, CGFloat, NSColor) -> Void = { _, _, _ in },
         colours: @escaping (NSAppearance, Bool) -> SelectColours
     ) {
         committedChoice = choice
         commandMenu = choices
         words = title
-        widthLimit = maximumWidth
         self.placeEdge = placeEdge
         self.colours = colours
         menuPresenter = { menu, point, view in menu.popUp(positioning: nil, at: point, in: view) }
-        super.init(frame: CGRect(x: 0, y: 0, width: maximumWidth, height: SelectMetrics.height))
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.maximumWidth, height: SelectMetrics.height))
         isBordered = false
         self.title = ""
         wantsLayer = true
@@ -263,7 +262,7 @@ open class CommandSelectView: NSButton {
 
     /// The natural width, capped by the details card.
     package var measuredWidth: CGFloat {
-        min(widthLimit, metrics.fittingWidth(titleWidth: measuredTitleFrame.width))
+        min(Self.maximumWidth, metrics.fittingWidth(titleWidth: measuredTitleFrame.width))
     }
 
     /// Measures the title using the native field used to draw it.
