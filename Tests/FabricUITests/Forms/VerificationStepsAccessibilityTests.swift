@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricPresentation
 import FabricCrypto
 import FabricE2EE
 import FabricPlatform
