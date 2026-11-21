@@ -156,9 +156,7 @@ struct RoomAdminEntryRulesTests {
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !repeated:example.org", "join !other:example.org"])
     }
 
-    /// What New Room offers follows the room versions the server lists as stable: a server with version 9 but not 12
-    /// offers a space-members room and no co-creators, one with version 12 offers both, one creating in version 6 only
-    /// offers neither, and one whose capabilities are not read offers nothing beyond a plain room.
+    /// Join rules follow the advertised default, while co-creators still use an offered stable version.
     @Test func creationOfferFollowsTheServersRoomVersions() throws {
         // Arrange
         let versions = { (json: String) throws -> RoomCreationVersions in
@@ -177,7 +175,8 @@ struct RoomAdminEntryRulesTests {
         // Assert
         #expect(
             offers == [
-                RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered), RoomCreationOffer(spaceMembers: .offered, coCreators: .offered),
+                .plainRoomsOnly,
+                RoomCreationOffer(spaceMembers: .offered, coCreators: .offered, requests: .offered, spaceMembersOrRequests: .offered),
                 .plainRoomsOnly, .plainRoomsOnly,
             ])
     }

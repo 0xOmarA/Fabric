@@ -139,15 +139,37 @@ nonisolated package enum FormsCopy {
     }
 
     /// The line under a join rule (3.17.2's table).
-    package static func joinRuleLine(_ rule: FormJoinRule, space: String?) -> String {
+    package static func joinRuleLine(_ rule: FormJoinRule, space: String?, moreSpaces: Bool = false) -> String {
         switch rule {
         case .invite: "People join when someone invites them."
-        case .restricted: space.map { "Members of \($0) can join without an invitation." } ?? "Members of the space can join without an invitation."
+        case .restricted:
+            moreSpaces ? "Members of the selected spaces can join without an invitation." :
+                space.map { "Members of \($0) can join without an invitation." } ?? "Members of the space can join without an invitation."
         case .knock: "Anyone can ask to join."
-        case .knockRestricted: space.map { "Members of \($0) can join. Anyone else can ask." } ?? "Members of the space can join. Anyone else can ask."
+        case .knockRestricted:
+            moreSpaces ? "Members of the selected spaces can join. Anyone else can ask." :
+                space.map { "Members of \($0) can join. Anyone else can ask." } ?? "Members of the space can join. Anyone else can ask."
         case .public: "Anyone who finds it can join."
         }
     }
+
+    /// The first allowed space and, when more were chosen, the remaining count.
+    package static func allowedSpaces(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? first : "\(first) and \(names.count - 1) More"
+    }
+
+    /// The scoped fallback on a server that cannot create a room with a space rule.
+    package static func spaceRuleUnavailable(_ server: String, space: String) -> String {
+        let server = server.isEmpty ? "This server" : server
+        return "\(server) can't create conversations that only members of \(space) can join."
+    }
+
+    /// The action beside the allow list.
+    package static let addAllowedSpace = "Add a space"
+
+    /// The action on one selected space.
+    package static func removeAllowedSpace(_ name: String) -> String { "Remove \(name)" }
 
     // MARK: Add People (3.17.3)
 

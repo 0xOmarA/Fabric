@@ -26,7 +26,7 @@ open class RecipientTokenView: ComposerSurfacePlate {
     /// Installs the leading portrait or address glyph, native action and spoken content.
     package init(
         title: String, spokenName: String, help: String?, font: NSFont, ink: NSColor, leading: NSView?, flushLeading: Bool,
-        removeImage: NSImage?, removeLabel: String, palette: @escaping () -> (fill: NSColor?, edge: NSColor?)
+        removeImage: NSImage?, removeLabel: String, maximumTitleWidth: CGFloat? = nil, palette: @escaping () -> (fill: NSColor?, edge: NSColor?)
     ) {
         removeButton = ContentButtonView(
             .icon(removeImage, removeLabel), metrics: ContentButtonMetrics(
@@ -41,6 +41,12 @@ open class RecipientTokenView: ComposerSurfacePlate {
         let name = NSTextField(labelWithString: title)
         name.font = font
         name.textColor = ink
+        if let maximumTitleWidth {
+            name.translatesAutoresizingMaskIntoConstraints = false
+            name.maximumNumberOfLines = 1
+            name.lineBreakMode = .byTruncatingTail
+            name.widthAnchor.constraint(lessThanOrEqualToConstant: maximumTitleWidth).isActive = true
+        }
         let row = NSStackView(views: [leading, name, removeButton].compactMap(\.self))
         row.orientation = .horizontal
         row.alignment = .centerY
