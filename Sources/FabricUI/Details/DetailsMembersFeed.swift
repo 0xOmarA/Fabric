@@ -14,7 +14,7 @@ internal import SwiftUI
 /// partial one; the tab asks for the next page (`loadMore()`) as it scrolls near the end of the rows loaded.
 ///
 /// ```swift
-/// let feed = DetailsMembersFeed(model: members, facts: facts, scheduler: scheduler) { rows in sheet.showMembers(rows) }
+/// let feed = DetailsMembersFeed(model: members, facts: facts, scheduler: scheduler, clock: clock) { rows in sheet.showMembers(rows) }
 /// ```
 package final class DetailsMembersFeed: FrameClient {
     /// The room's member list.
@@ -76,7 +76,7 @@ package final class DetailsMembersFeed: FrameClient {
 
     /// A feed of `model`'s members with `facts`, handing each new set of rows to `show` at `scheduler`'s frames.
     package init(
-        model: MemberListModel, facts: DetailsMemberFacts, scheduler: any FrameScheduling, clock: any Clock<Duration> = ContinuousClock(),
+        model: MemberListModel, facts: DetailsMemberFacts, scheduler: any FrameScheduling, clock: any Clock<Duration>,
         show: @escaping @MainActor (DetailsMembersContent) -> Void
     ) {
         self.model = model

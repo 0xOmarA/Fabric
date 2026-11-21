@@ -29,7 +29,7 @@ struct MembersFindKeepsRowsTests {
         let model = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
         let view = DetailsMembersView { _ in }
         let facts = DetailsMemberFacts(own: ListsStore.me, canInvite: true, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
-        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler) { view.show($0) }
+        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler, clock: ContinuousClock()) { view.show($0) }
         view.onFind = { feed.find($0) }
         let window = DetailsMembersViewTests.shown(view, height: 640)
         await frames.run { Self.listed(view).contains("Anna") && !frames.running }
@@ -71,7 +71,7 @@ struct MembersFindKeepsRowsTests {
         let model = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
         let view = DetailsMembersView { _ in }
         let facts = DetailsMemberFacts(own: ListsStore.me, canInvite: false, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
-        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler) { view.show($0) }
+        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler, clock: ContinuousClock()) { view.show($0) }
         view.onFind = { feed.find($0) }
         let window = DetailsMembersViewTests.shown(view, height: 900)
         await frames.run { Self.listed(view) == Self.found(by: "") && !frames.running }

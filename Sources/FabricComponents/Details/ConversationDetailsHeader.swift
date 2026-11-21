@@ -35,7 +35,7 @@ nonisolated package enum ConversationDetailsHeaderMetrics {
     /// Distance from the leading edge to a private room title.
     package static let lockAdvance: CGFloat = 20
     /// Space after the avatar or encryption badge.
-    package static let identityGap: CGFloat = 8
+    package static let titleItemGap: CGFloat = 8
     /// How far the Back target overhangs the content column.
     package static let backOverhang: CGFloat = 8
     /// Space between Back and the pushed title.
@@ -161,11 +161,11 @@ open class ConversationDetailsHeader: NSView {
         closeControl.frame = CGRect(x: bounds.width - Metrics.closeCentreInset - side / 2, y: centre - side / 2, width: side, height: side)
         let x = placeLeading(content.leading)
         titleField.sizeToFit()
-        let badgeWidth = content.badge.map { $0.width + Metrics.identityGap } ?? 0
+        let badgeWidth = content.badge.map { $0.width + Metrics.titleItemGap } ?? 0
         let titleWidth = min(titleField.frame.width, closeControl.frame.minX - Metrics.closeGap - x - badgeWidth)
         titleField.frame = CGRect(x: x, y: (centre - titleField.frame.height / 2).rounded(), width: max(titleWidth, 0), height: titleField.frame.height)
         if let badge = content.badge {
-            badge.view.frame = CGRect(x: titleField.frame.maxX + Metrics.identityGap, y: centre - Metrics.badgeHeight / 2,
+            badge.view.frame = CGRect(x: titleField.frame.maxX + Metrics.titleItemGap, y: centre - Metrics.badgeHeight / 2,
                                       width: badge.width, height: Metrics.badgeHeight)
         }
 
@@ -191,7 +191,7 @@ open class ConversationDetailsHeader: NSView {
         case .avatar(let avatar):
             let side = Metrics.avatarSide
             avatar.frame = CGRect(x: inset, y: centre - side / 2, width: side, height: side)
-            return avatar.frame.maxX + Metrics.identityGap
+            return avatar.frame.maxX + Metrics.titleItemGap
         case .roomGlyph(let glyph, let height, let isPublic):
             let offset = isPublic ? Metrics.numberOffset : Metrics.lockOffset
             glyph.view.frame = CGRect(x: inset + offset, y: (centre - height / 2 - Metrics.glyphLift).rounded(), width: glyph.width, height: height)

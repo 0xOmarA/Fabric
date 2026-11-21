@@ -19,8 +19,8 @@ struct DetailsInlineTextGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in field })
-        let lock = Self.attribute(.attachment, in: locked, at: 0) as? NSTextAttachment
-        let kern = Self.attribute(.kern, in: channel, at: 0) as? CGFloat
+        let lock = try AttributedString(locked, including: \.appKit).runs.first?.appKit.attachment
+        let kern = try AttributedString(channel, including: \.appKit).runs.first?.appKit.kern
 
         // Assert
         #expect(named.string == text)
@@ -48,8 +48,9 @@ struct DetailsInlineTextGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in label })
-        let first = Self.attribute(.attachment, in: line, at: line.length - 2) as? NSTextAttachment
-        let last = Self.attribute(.attachment, in: line, at: line.length - 1) as? NSTextAttachment
+        let marks = try AttributedString(line, including: \.appKit).runs.compactMap { $0.appKit.attachment }
+        let first = marks.first
+        let last = marks.dropFirst().first
 
         // Assert
         #expect(plain.string == "Mara")
@@ -57,10 +58,5 @@ struct DetailsInlineTextGalleryTests {
         #expect(first?.image === seal && first?.bounds.minY == -2)
         #expect(last?.image === dot && last?.bounds.width == 15)
         #expect(bitmap.pixelsWide == 440)
-    }
-
-    /// Reads an attribute without asking AppKit to write through its optional range pointer.
-    private static func attribute(_ key: NSAttributedString.Key, in text: NSAttributedString, at index: Int) -> Any? {
-        unsafe text.attribute(key, at: index, effectiveRange: nil)
     }
 }

@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricAccount
 internal import FabricComponents
 internal import FabricCore
@@ -759,7 +760,8 @@ final class SharedConversationsFeed {
         tasks.spawn { [weak self] in
             let result = try? await previews.summary(of: .room(room), via: [])
             guard let self else { return }
-            if let result, let name = result.name?.revealForDisplay(), !name.isEmpty {
+            let name = result?.name.map { RoomListText.title(.plain($0), locale: self.locale) }
+            if let result, let name, !name.isEmpty {
                 self.resolved(SharedConversationSummary(name: name, avatar: result.avatar), for: room)
             } else if let result, let alias = result.alias {
                 self.resolved(SharedConversationSummary(name: alias.rawValue, avatar: result.avatar), for: room)
