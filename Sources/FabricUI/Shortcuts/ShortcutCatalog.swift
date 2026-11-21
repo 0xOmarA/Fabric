@@ -47,6 +47,15 @@ package enum ShortcutCatalog {
         }
     }
 
+    /// Appends the current keys to the title of a control's tooltip.
+    package static func hint(
+        for command: ShortcutCommand, title: String, bindings: ShortcutBindings = .shared
+    ) -> String {
+        let name = VoiceOverText.withoutKeys(title)
+        let keys = bindings.keys(for: command)
+        return keys.isEmpty ? name : name + " " + keyLabels(keys)
+    }
+
     /// The current assignments as visible keys.
     package static func keyLabels(_ keys: [MenuKeyEquivalent]) -> String {
         keys.isEmpty ? L10n.shortcutsUnbound() : keys.map(\.display).joined(separator: ", ")

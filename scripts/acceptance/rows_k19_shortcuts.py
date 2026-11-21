@@ -10,6 +10,7 @@ import steps
 from kit import Row, row
 
 HELP = "Fabric Help"
+DEFAULT = "Fabric Help ⌘/, ⌘Ö, ⌘・, ⌘', ⌘À"
 SEARCH = "role=AXTextField;exact=Search commands or keys"
 
 
@@ -47,8 +48,8 @@ def k19(t: Row) -> None:
     """Use the live recorder, menu equivalent and shortcut panel without posting keys."""
     app, _, _, _ = composer.open_room(t)
     open_preferences(t, app)
-    recorder = "role=AXButton;exact=Fabric Help ⌘/"
-    app.wait_for("the default shortcut recorder", 20, role="AXButton", exact="Fabric Help ⌘/")
+    recorder = f"role=AXButton;exact={DEFAULT}"
+    app.wait_for("the default shortcut recorder", 20, role="AXButton", exact=DEFAULT)
     app.press(recorder)
     press_keys(app, recorder, "opt+cmd+y")
     app.wait_for("the new binding in settings", 20, role="AXButton", exact="Fabric Help ⌥⌘Y")
@@ -62,7 +63,7 @@ def k19(t: Row) -> None:
     app.press("role=AXButton;exact=Restore Defaults…")
     app.wait_for("the Restore Defaults confirmation", 20, role="AXButton", exact="Restore Defaults")
     app.press("role=AXButton;exact=Restore Defaults")
-    app.wait_for("the original assignment in settings", 20, role="AXButton", exact="Fabric Help ⌘/")
+    app.wait_for("the original assignment in settings", 20, role="AXButton", exact=DEFAULT)
     settings.close_settings(t, app)
 
     default = composer.keys(app, "cmd+/")
