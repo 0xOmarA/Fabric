@@ -17,15 +17,17 @@ struct WindowFieldSurfaceTests {
         let red = NSColor.red.cgColor
         let green = NSColor.green.cgColor
         let blue = NSColor.blue.cgColor
-        let paint: (CGContext, CGRect?) -> Void = { context, _ in
+        let paint: @MainActor @Sendable (CGContext, CGRect?) -> Void = { context, _ in
             context.setFillColor(red)
             context.fill(window)
             context.setFillColor(blue)
             context.fill(CGRect(x: 24, y: 0, width: 16, height: 30))
         }
+        let washClip = CGMutablePath()
+        washClip.addRect(greenArea)
         field.artwork = { WindowFieldArtwork(background: paint) }
         wash.artwork = {
-            WindowFieldArtwork(background: paint, pane: WindowFieldPane(frame: pane, clip: CGPath(rect: greenArea, transform: nil), rim: nil) {
+            WindowFieldArtwork(background: paint, pane: WindowFieldPane(frame: pane, clip: washClip, rim: nil) {
                 context, frame, clip in
                 context.addPath(clip)
                 context.clip()
@@ -55,7 +57,9 @@ struct WindowFieldSurfaceTests {
         let wash = WindowFieldSurface(opaque: false)
         let blue = NSColor.blue.cgColor
         let rim = WindowFieldRim(leftToRight: leftToRight, radius: 3, width: 2, colour: NSColor.red.cgColor)
-        let foreground = WindowFieldPane(frame: pane, clip: CGPath(rect: pane, transform: nil), rim: rim) { _, _, _ in }
+        let clip = CGMutablePath()
+        clip.addRect(pane)
+        let foreground = WindowFieldPane(frame: pane, clip: clip, rim: rim) { _, _, _ in }
         wash.artwork = {
             WindowFieldArtwork(
                 background: { context, _ in
