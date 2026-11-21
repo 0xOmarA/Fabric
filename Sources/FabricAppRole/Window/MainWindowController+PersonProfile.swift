@@ -336,7 +336,9 @@ extension MainWindowController {
     /// was asked for shows nothing.
     package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint, clickedIn clicked: RoomId? = nil) {
         closeProfileCard()
-        details.cardReading += 1
+        guard let host = window?.contentView, host.bounds.contains(point) else { return }
+        let origin = ProfileCardOrigin(account: session.surface.key, room: session.shownRoom)
+        details.cardOrigin = origin
         let reading = details.cardReading
         let landing = profileCardRead
         let me = session.surface.account.userId
@@ -345,7 +347,7 @@ extension MainWindowController {
         let readers = session.surface.readers
         let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
-        session.ui.spawn { [weak self, weak session] ui in
+        session.ui.spawn { [weak self, weak session, weak host] ui in
             // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
             let read = await StoreReadRetry.once {
                 try await readers.read { snapshot throws(StoreFailure) in
@@ -355,7 +357,7 @@ extension MainWindowController {
             let stored = read?.0
             let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
             await landing(user)
-            guard let self, let session, self.session === session, self.details.cardReading == reading else {
+            guard let self, let session, self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room else {
                 return
             }
             var name = user.rawValue
@@ -364,9 +366,10 @@ extension MainWindowController {
             }
             let photo = stored?.photo.uri
             let presence = Self.presenceMark(of: report, guest: guest)
+            let local = self.details.owner === session ? self.localTime(of: user)?.time : nil
             let content = ProfileCardContent(
                 name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
-                status: guest ? nil : report?.statusMessage, localTime: nil,
+                status: guest ? nil : report?.statusMessage, localTime: local,
                 offersMessage: user != me && account.availability(of: .startDirectChat) == .offered, isYou: user == me)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in
                 guard let self, let session else {
@@ -385,15 +388,14 @@ extension MainWindowController {
                 self.statistics.profilePhotos.append(photo)
                 self.showCardPhoto(photo, on: card, in: session)
                 await self.waitForTheCardsPhoto(card)
-                guard self.session === session, self.details.cardReading == reading else {
-                    return
-                }
             }
+            guard self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room,
+                let host, self.window?.contentView === host, host.bounds.contains(point)
+            else { return }
             // Slack's own card (`people/024`): 8 pt corners, a 1 pt edge and the card's shadow, no arrow and no
             // system popover material.
             let popover = CardPopover(content: card)
             let slot = PresentationSlot()
-            let host = self.window?.contentView
             // The scope's one close path: the card closing itself (a click outside, Escape) or the departure closing
             // it releases the card, its popover and its photo, not only the next card or panel.
             slot.presentation = ui.show(
@@ -435,8 +437,11 @@ extension MainWindowController {
 
     /// Closes the profile card, if one is open, and releases it, its popover and its photo.
     package func closeProfileCard() {
-        details.cardPresentation?.end()
+        details.cardReading &+= 1
+        details.cardOrigin = nil
+        let presentation = details.cardPresentation
         details.cardPresentation = nil
+        presentation?.end()
         let popover = details.cardPopover
         details.cardPopover = nil
         details.card = nil
@@ -469,6 +474,14 @@ extension MainWindowController {
         }
         picture.observe(uri, pixels: pixels, from: photos)
     }
+}
+
+/// The window's selected surface when someone opened a profile card.
+nonisolated struct ProfileCardOrigin: Sendable {
+    /// The account whose window accepted the click.
+    let account: AccountKey
+    /// The shown conversation, if any, when the person was clicked.
+    let room: RoomId?
 }
 
 extension MainWindowController {

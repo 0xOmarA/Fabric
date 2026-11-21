@@ -725,6 +725,39 @@ struct ProfileCardCompositionTests {
         #expect(cards == [AppScene.me])
     }
 
+    /// Either leaving the click's conversation or dismissing its pending card invalidates the opening.
+    @Test(arguments: [false, true])
+    func leavingOrDismissingAPendingProfileCardKeepsItClosed(changesRoom: Bool) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let first = try #require(open.rooms.first)
+        let next = try #require(open.rooms.last)
+        try await open.showRoomWithRows(first)
+        let window = open.window
+        let held = HeldFirstPass()
+        window.profileCardRead = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { held.gate.waiting == 1 }
+
+        // Act
+        if changesRoom {
+            try await open.showRoomWithRows(next)
+        } else {
+            window.closeProfileCard()
+        }
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let card = window.details.card
+        let shown = window.statistics.profileCards
+        await open.close()
+
+        // Assert
+        #expect(card == nil)
+        #expect(shown.isEmpty)
+    }
+
     /// The card shows the presence and status message the runtime received for Alice: online is Slack's dot, unavailable
     /// its ring; Message starts the direct chat with her (nobody shares one with her yet) and closes the card.
     @Test func cardShowsReceivedPresenceAndMessageStartsTheChat() async throws {
@@ -1105,8 +1138,7 @@ struct ProfileCardCompositionTests {
         #expect(shown == (shows ? expected : nil), "\(version) \(body)")
     }
 
-    /// The Local Time line keeps current (3.13.13): with the panel open, a minute on the window's clock draws the line again
-    /// with the person's time then, and it says how far their zone is from the Mac's ("…, 9 hours ahead" or "behind").
+    /// A minute changes Local Time in place. A card opened after the minute uses the same cached time without a read.
     @Test func localTimeLineKeepsCurrentAndSaysHowFarAhead() async throws {
         // Arrange
         let facts = try AccountPolicyCompositionTests.facts(versions: ["v1.16"])
@@ -1116,8 +1148,8 @@ struct ProfileCardCompositionTests {
             }
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#)
+        let profilePath = "/_matrix/client/v3/profile/@alice:fabric.test"
+        open.scene.transport.answer(.get, profilePath, status: 200, body: #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
@@ -1127,8 +1159,14 @@ struct ProfileCardCompositionTests {
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel?.content.localTime != nil }
         await open.commandsSettled()
-        let first = window.details.panel?.content.localTime
+        let panel = try #require(window.details.panel)
+        let first = panel.content.localTime
         let firstExpected = expected()
+        let shell = try #require(window.window as? ShellWindow)
+        shell.keyboardNavigation = { true }
+        let verification = try #require(panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == .verify })
+        let focused = shell.makeFirstResponder(verification)
+        let actions = panel.body.buttons.map(ObjectIdentifier.init)
 
         // Act
         await open.scene.time.advance(by: .seconds(60))
@@ -1136,12 +1174,21 @@ struct ProfileCardCompositionTests {
         let later = window.details.panel?.content.localTime
         let laterExpected = expected()
         let instant = TimeFormatter.date(of: window.parts.echoClock.now())
+        let keptFocus = shell.firstResponder === verification
+        let keptActions = panel.body.buttons.map(ObjectIdentifier.init) == actions
+        let reads = open.scene.transport.count(.get, profilePath)
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let cardTime = window.details.card?.content.localTime
+        let readsAfterCard = open.scene.transport.count(.get, profilePath)
         await open.close()
 
         // Assert
         #expect(first == firstExpected)
         #expect(later == laterExpected)
         #expect(later?.time != first?.time)
+        #expect(focused && keptFocus && keptActions)
+        #expect(cardTime == later?.time && readsAfterCard == reads)
         let ahead = (tokyo.secondsFromGMT(for: instant) - TimeZone.autoupdatingCurrent.secondsFromGMT(for: instant)) / 60
         #expect(later?.minutesAhead == ahead)
     }

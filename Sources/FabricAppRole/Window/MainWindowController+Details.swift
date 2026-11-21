@@ -51,6 +51,8 @@ package final class WindowDetails {
     /// The number of the latest profile card asked for: the store read of a card that lands after a later card was asked
     /// for shows nothing, so a quick second click never ends on the first person's card.
     var cardReading = 0
+    /// The account and conversation the window was showing at the click.
+    var cardOrigin: ProfileCardOrigin?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account the open or opening details belong to.
@@ -785,6 +787,9 @@ extension MainWindowController {
     /// Another conversation was selected: the details of the one they belong to close (3.13.3), and so do the details
     /// of another account than the one shown, a space's included, whatever room they name (two accounts can share one).
     func closeDetailsOfAnotherConversation() {
+        if let origin = details.cardOrigin, origin.account != session?.surface.key || origin.room != session?.shownRoom {
+            closeProfileCard()
+        }
         guard details.form != .none else {
             return
         }

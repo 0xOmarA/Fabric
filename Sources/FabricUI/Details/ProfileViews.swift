@@ -47,6 +47,7 @@ package final class ProfileBodyView: ProfileDocument {
 
     /// Shows `content`.
     package func show(_ content: ProfileContent) {
+        let previous = self.content
         self.content = content
         serverStatus.isHidden = !content.serverUnavailable
         updatePicture(content.photo)
@@ -56,6 +57,28 @@ package final class ProfileBodyView: ProfileDocument {
         status.toolTip = content.status
         localTime.stringValue = content.localTime?.line(locale: .autoupdatingCurrent) ?? ""
         localTime.setVoiceOverLabel(content.localTime?.spoken(locale: .autoupdatingCurrent))
+        if content.buttons != previous.buttons || buttons.count != content.buttons.count {
+            showActions()
+        }
+        if let index = content.buttons.firstIndex(of: .message), buttons.indices.contains(index) {
+            buttons[index].setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
+        }
+        if content.cards != previous.cards || cardViews.count != content.cards.count {
+            showCards(content.cards)
+        }
+        // Keep the identity's accessibility group in place while its text changes.
+        name.setVoiceOverLabel(([content.name] + (content.isVerified ? [L10n.detailsVerified()] : [])).joined(separator: ", "))
+        name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(
+            ([content.name] + (content.isVerified ? [L10n.detailsVerified()] : []) + [content.userID] + [presence.stringValue, content.status ?? ""])
+                .filter { !$0.isEmpty }.joined(separator: ", "))
+        needsLayout = true
+    }
+
+    /// Replaces the native targets when the available actions change.
+    private func showActions() {
         buttons.forEach { $0.removeFromSuperview() }
         callSplit?.removeFromSuperview()
         callSplit = nil
@@ -69,7 +92,6 @@ package final class ProfileBodyView: ProfileDocument {
                 // Its label is its title, "Message", so Voice Control's "Click Message" finds it (DESIGN.md 3.32.3);
                 // whom it messages is its help.
                 pill.setVoiceOverLabel(L10n.detailsMessage())
-                pill.setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
             case .call(let item):
                 let split = DetailsCallSplitButton(item: item)
@@ -99,21 +121,21 @@ package final class ProfileBodyView: ProfileDocument {
             }
             return .init(button, overflow: role == .overflow)
         }
-        cardViews.forEach { $0.removeFromSuperview() }
-        cardViews = content.cards.map { DetailsCardView(card: $0, command: command) }
-        cardViews.forEach(addSubview)
+    }
+
+    /// Reuses native targets of cards that still show the same rows.
+    private func showCards(_ cards: [DetailsCard]) {
+        var replaced = cardViews
+        cardViews = cards.map { card in
+            if let index = replaced.firstIndex(where: { $0.card == card }) {
+                return replaced.remove(at: index)
+            }
+            let view = DetailsCardView(card: card, command: command)
+            addSubview(view)
+            return view
+        }
+        replaced.forEach { $0.removeFromSuperview() }
         sections = cardViews
-        // The seal is a picture inside the name, which VoiceOver cannot read: the name says "Verified" in words, its
-        // tooltip says who is verified (3.14.5), and the body is one group whose label holds the whole identity block,
-        // so a reader of the window finds the person's standing beside their user ID.
-        name.setVoiceOverLabel(([content.name] + (content.isVerified ? [L10n.detailsVerified()] : [])).joined(separator: ", "))
-        name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(
-            ([content.name] + (content.isVerified ? [L10n.detailsVerified()] : []) + [content.userID] + [presence.stringValue, content.status ?? ""])
-                .filter { !$0.isEmpty }.joined(separator: ", "))
-        needsLayout = true
     }
 
     /// The long form of a presence (3.13.12).
