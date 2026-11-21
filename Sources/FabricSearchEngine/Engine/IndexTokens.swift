@@ -99,10 +99,14 @@ package struct AnalyzedTerm: Sendable, Hashable {
     /// For a compound, the alternatives of each part in order; empty otherwise.
     package let parts: [[TermAlternative]]
 
+    /// Whether this term was typed as one complete compound.
+    package let wholeCompound: Bool
+
     /// A term from its parts.
-    package init(alternatives: [TermAlternative], parts: [[TermAlternative]]) {
+    package init(alternatives: [TermAlternative], parts: [[TermAlternative]], wholeCompound: Bool = false) {
         self.alternatives = alternatives
         self.parts = parts
+        self.wholeCompound = wholeCompound
     }
 }
 
