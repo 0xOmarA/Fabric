@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPlatform
 import FabricPresentation

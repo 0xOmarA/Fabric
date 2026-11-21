@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricAPI
 package import FabricPresentation
 internal import FabricMedia
@@ -10,7 +10,6 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
-internal import FabricStrings
 
 /// One timeline row (ES 1.8.5, 1.8.9): a reusable, layer-backed, manually framed view that only assigns values
 /// computed before it was configured.
@@ -32,12 +31,14 @@ package final class TimelineRowView: NSTableRowView {
     /// A media row's box.
     private let media = MediaBoxView()
     /// The target over a file's card or a picture's name line, which opens the file on a click (C42).
-    let openTarget = RowOpenTargetView()
+    private lazy var openTarget = MessageOverlayTarget(role: .media, tracking: openTargetClick)
+    /// Tracking shared with the file target and exposed for pointer policy checks.
+    let openTargetClick = RowClickTarget()
     /// The full date and time over the message's time, as its tooltip (C40).
-    private let timeTip = TimeTipView()
+    private let timeTip = MessageOverlayTarget(role: .timestamp(afterAnswering: TimelineMessageElement.afterAnswering), tracking: RowClickTarget())
     /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
     /// click it.
-    package var timeLink: TimeTipView {
+    package var timeLink: MessageOverlayTarget {
         timeTip
     }
     /// The message's words, for tests that click or drag on them.
@@ -690,7 +691,7 @@ package final class TimelineRowView: NSTableRowView {
         // One click opens a picture, a video or a file where the message offers Open, as Slack's do (C42, 3.26.1).
         let opens: (() -> Void)? = pressAction == .open ? { [weak self] in self?.perform(.open) } : nil
         media.onOpen = opens
-        openTarget.onOpen = opens
+        openTarget.onActivate = opens
         media.toolTip = Self.mediaToolTip(of: configuration.item)
         configureGap(configuration)
         configureInteractions(configuration)
@@ -895,12 +896,12 @@ package final class TimelineRowView: NSTableRowView {
             timeTip.isHidden = false
             // Where the handler makes times links (the Threads tab's cards), a click on the time goes to the message.
             let handler = configuration.handler
-            timeTip.onClick = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
+            timeTip.onActivate = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
             timeTip.setAccessibilityLabel(time.text)
         } else {
             timeTip.isHidden = true
         }
-        if let opens = drawing.opens, openTarget.onOpen != nil {
+        if let opens = drawing.opens, openTarget.onActivate != nil {
             openTarget.frame = opens
             openTarget.isHidden = false
         } else {
@@ -1106,7 +1107,7 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, shown: .placeholder, name: "")
         media.onOpen = nil
         media.toolTip = nil
-        openTarget.onOpen = nil
+        openTarget.onActivate = nil
         openTarget.isHidden = true
         accessibilityFocus = .unfocused
         hovering = false
