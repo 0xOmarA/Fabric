@@ -237,7 +237,7 @@ class Queue:
             self.history["last"][kind] = message
             for head in heads:
                 self.gate_waiting.pop(head, None)
-        elif kind == "MISS":
+        elif kind in ("MISS", "first assertion"):
             self.history["last"][kind] = message
             persist = True
         if resolved or persist:
@@ -270,6 +270,7 @@ class Queue:
                     f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
                     f"Last reverted: {seen.get('reverted', '—')}\n"
                     f"Last selector miss: {seen.get('MISS', '—')}\n"
+                    f"First failing assertion: {seen.get('first assertion', '—')}\n"
                     f"Held:\n{held}")
         if contents != self.rendered_status:
             atomically(self.status, contents)
@@ -430,6 +431,14 @@ class Queue:
                           "-p", request.head, "-m", title).stdout.strip()
         return current
 
+    def report_first_assertion(self, candidate, folder):
+        finding = load(folder / "first-assertion.json")
+        if finding and finding.get("candidate") == candidate:
+            place = f" at {finding['file']}:{finding['line']}" if finding["file"] else ""
+            detail = f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
+            if " ".join(detail.split()) != self.history["last"].get("first assertion"):
+                self.event("first assertion", detail, persist=True)
+
     def stage(self, stage, candidate, folder, *args):
         log = folder / f"{stage}.log"
         with log.open("w", encoding="utf-8") as output:
@@ -438,15 +447,20 @@ class Queue:
                  candidate, folder, self.tools, *args), stdout=output, stderr=subprocess.STDOUT,
                 pass_fds=(self.lock,), start_new_session=True,
             ) as process:
+                next_refresh = time.monotonic() + self.args.poll
                 while True:
                     try:
-                        code = process.wait(timeout=self.args.poll)
+                        code = process.wait(timeout=min(self.args.poll, 1))
+                        self.report_first_assertion(candidate, folder)
                         break
                     except subprocess.TimeoutExpired:
-                        if self.args.check_only:
-                            self.write_status()
-                        else:
-                            self.pending()
+                        self.report_first_assertion(candidate, folder)
+                        if time.monotonic() >= next_refresh:
+                            if self.args.check_only:
+                                self.write_status()
+                            else:
+                                self.pending()
+                            next_refresh = time.monotonic() + self.args.poll
         return code, log.read_text(errors="replace")
 
     def quiet_command(self, *args):

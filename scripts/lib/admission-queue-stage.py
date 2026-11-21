@@ -1,5 +1,6 @@
 """Run a stage to completion while holding the admission queue's inherited lock."""
 
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from admission_assertions import FirstAssertion
 from shadow_selector import filter_for
 
 
@@ -100,6 +102,12 @@ def main():
     if rehearsal:
         extra.remove("--rehearsal")
     limiter = Limiter(repo, checkout, candidate, rehearsal=rehearsal)
+    monitor = FirstAssertion(repo, checkout, candidate, out) if stage in {"check", "selected", "retry"} else nullcontext()
+    with monitor:
+        run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
+
+
+def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter):
     if stage == "preflight":
         limiter.job("test", "source", "scripts/check-source.sh")
         base = extra[0] if extra else None
