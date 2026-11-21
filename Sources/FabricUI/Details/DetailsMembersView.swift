@@ -202,7 +202,7 @@ package final class DetailsMembersView: NSView {
             let clear = ContentButton(title: L10n.detailsClearMemberSearch(), style: .smallOutlined)
             clear.target = self
             clear.action = #selector(clearMemberSearch)
-            let line = InlineNoticeLine(sentence: sentence, action: clear) { clear.contentTitleBaselineFromTop }
+            let line = InlineNoticeLine(sentence: sentence, action: clear)
             noMatches = line
             addSubview(line)
         }

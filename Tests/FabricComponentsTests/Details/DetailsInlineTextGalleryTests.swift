@@ -19,9 +19,8 @@ struct DetailsInlineTextGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in field })
-        // SAFETY: nil suppresses the optional output pointer in each attribute lookup.
-        let lock = unsafe locked.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment
-        let kern = unsafe channel.attribute(.kern, at: 0, effectiveRange: nil) as? CGFloat
+        let lock = Self.attribute(.attachment, in: locked, at: 0) as? NSTextAttachment
+        let kern = Self.attribute(.kern, in: channel, at: 0) as? CGFloat
 
         // Assert
         #expect(named.string == text)
@@ -49,9 +48,8 @@ struct DetailsInlineTextGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in label })
-        // SAFETY: nil suppresses the optional output pointer in each attribute lookup.
-        let first = unsafe line.attribute(.attachment, at: line.length - 2, effectiveRange: nil) as? NSTextAttachment
-        let last = unsafe line.attribute(.attachment, at: line.length - 1, effectiveRange: nil) as? NSTextAttachment
+        let first = Self.attribute(.attachment, in: line, at: line.length - 2) as? NSTextAttachment
+        let last = Self.attribute(.attachment, in: line, at: line.length - 1) as? NSTextAttachment
 
         // Assert
         #expect(plain.string == "Mara")
@@ -59,5 +57,10 @@ struct DetailsInlineTextGalleryTests {
         #expect(first?.image === seal && first?.bounds.minY == -2)
         #expect(last?.image === dot && last?.bounds.width == 15)
         #expect(bitmap.pixelsWide == 440)
+    }
+
+    /// Reads an attribute without asking AppKit to write through its optional range pointer.
+    private static func attribute(_ key: NSAttributedString.Key, in text: NSAttributedString, at index: Int) -> Any? {
+        unsafe text.attribute(key, at: index, effectiveRange: nil)
     }
 }

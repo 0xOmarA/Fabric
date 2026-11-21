@@ -376,7 +376,7 @@ package final class InlineErrorLineView: InlineNoticeLine {
         self.retry = retry
         let glyph = NSImageView()
         self.glyph = glyph
-        super.init(sentence: sentence, action: retry, marker: (glyph, RefusalTriangle.size)) { retry?.contentTitleBaselineFromTop ?? 0 }
+        super.init(sentence: sentence, action: retry, marker: (glyph, RefusalTriangle.size))
         if let retry, let retryAction {
             retry.contrast = ContrastSetting(appearance)
             let target = ClosureButtonTarget(retryAction.perform)

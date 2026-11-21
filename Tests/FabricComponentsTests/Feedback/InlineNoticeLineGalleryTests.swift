@@ -14,7 +14,7 @@ struct InlineNoticeLineGalleryTests {
         action.sizeToFit()
         let mark = NSView()
         let markSize = CGSize(width: 12, height: 10)
-        let line = InlineNoticeLine(sentence: sentence, action: action, marker: marked ? (mark, markSize) : nil) { 15 }
+        let line = InlineNoticeLine(sentence: sentence, action: action, marker: marked ? (mark, markSize) : nil)
 
         // Act
         let wide = try #require(ComponentGallery.bitmap(size: CGSize(width: 380, height: 80), appearance: appearance) { _ in line })

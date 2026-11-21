@@ -18,15 +18,11 @@ open class InlineNoticeLine: NSView {
     private static let stackedGap: CGFloat = 6
     /// A minimum readable width for the wrapped sentence.
     private static let minimumWidth: CGFloat = 40
-    /// The control's own text baseline.
-    private let actionBaseline: () -> CGFloat
-
     /// Installs the native sentence, optional remedy and decorative artwork.
-    package init(sentence: NSTextField, action: NSButton?, marker: (NSView, CGSize)? = nil, actionBaseline: @escaping () -> CGFloat) {
+    package init(sentence: NSTextField, action: NSButton?, marker: (NSView, CGSize)? = nil) {
         self.sentence = sentence
         actionControl = action
         self.marker = marker
-        self.actionBaseline = actionBaseline
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 22))
         if let marker { addSubview(marker.0) }
         addSubview(sentence)
@@ -56,7 +52,7 @@ open class InlineNoticeLine: NSView {
         if let actionControl {
             if actionBesideSentence {
                 let sentenceBaseline = sentence.firstBaselineOffsetFromTop
-                let controlBaseline = actionBaseline()
+                let controlBaseline = actionControl.contentTitleBaselineFromTop
                 let baseline = max(sentenceBaseline, controlBaseline)
                 sentence.frame.origin.y = baseline - sentenceBaseline
                 actionControl.frame.origin = CGPoint(x: sentence.frame.maxX + Self.actionGap, y: baseline - controlBaseline)
