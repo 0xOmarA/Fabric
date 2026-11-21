@@ -5568,6 +5568,9 @@
 /* @args destination:text */
 "designToastForwarded" = "Forwarded to %1$@";
 
+/* Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70). */
+"designToastJoinRequestWithdrawn" = "Join request withdrawn";
+
 /* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
 "designLockedHeadline" = "Your Account Is Locked";
 

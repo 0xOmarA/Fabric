@@ -8022,14 +8022,15 @@ The results page is composed with the card host in 3.6.8.3. The original table m
   Only these actions show one: Copy Link and Copy Link to Conversation
   ("Link copied"), a code block's copy button ("Copied") and Forward… to
   another conversation ("Forwarded to design-review", the destination's
-  name). Copy (⌘C) of text shows nothing, as on the rest of macOS.
+  name). Withdrawing a join request returns to the previous conversation and shows
+  “Join request withdrawn”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
 - Never for an error (3.0: errors show where they happen, in the row, field
   or card), never for a state that has its own place (sending, uploads,
   health, joining), never with a button (none of these actions has an undo),
   and never two at once: a new toast replaces the one showing.
 - Look: a 28 pt capsule of regular glass (`NSGlassEffectView` in the card's
   floating container), a 13 pt symbol (`link`, `document.on.document`,
-  `arrowshape.turn.up.right`) and the label in 13 pt Semibold in the system
+  `arrowshape.turn.up.right`, `checkmark`) and the label in 13 pt Semibold in the system
   label colour, 12 pt horizontal padding. Centred on the card the action
   came from (the conversation or the thread card), 12 pt above the top of
   its composer or join bar.
@@ -22102,7 +22103,8 @@ alert opened from the [C60] bar's Forget Conversation… (W14.4 renders the aler
   own action; this list collects them. Check: `immediateActionsAskNothing` (new: each listed action in the production
   window raises no alert and no sheet, and its result is drawn in the same frame as the local echo).
 - Toasts [C70] confirm only actions whose result has no place on screen: Copy Link and Copy Link to Conversation ("Link
-  copied"), a code block's copy button ("Copied") and Forward… ("Forwarded to design-review"). ⌘C on text shows
+  copied"), a code block's copy button ("Copied"), Forward… ("Forwarded to design-review"), and successful withdrawal
+  of a join request ("Join request withdrawn"). ⌘C on text shows
   nothing, as everywhere on macOS. A toast never carries an error or a button. Check: [C70]'s
   `toastsOnlyForTheListedActions` and `toastNeverCarriesAButton`.
 - Fabric offers no Undo for sent actions: each is already on the server, and the opposite action (Remove from
