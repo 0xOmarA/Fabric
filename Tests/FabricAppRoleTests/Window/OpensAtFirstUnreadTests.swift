@@ -75,6 +75,95 @@ struct OpensAtFirstUnreadTests {
         #expect(updates.allSatisfy { $0.lineAtTop && $0.firstOffset != nil && !$0.newestShown }, "\(updates)")
     }
 
+    /// The first page draws before sync delivers the unread events and their marker.
+    @Test func aColdOpeningLandsWhenUnreadArrivesAfterItsFirstDraw() async throws {
+        // Arrange
+        let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read])
+        await open.waitUntilOwned()
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+        let timeline = open.window.timeline
+        let recorder = Recorder(open: open, room: Self.room)
+        timeline.onApplied = { recorder.record() }
+        let readRow = TimelineRowID.item(.event(try EventId("$read:fabric.test")))
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { timeline.showsTop(of: readRow) && !recorder.updates.isEmpty }
+        _ = await open.scene.rest()
+        let opening = try #require(timeline.model)
+        let firstAnchor = opening.anchor
+        let drawsWithoutUnread = recorder.updates
+
+        // Act
+        try await Self.commitUnread(in: open)
+        await open.scene.settle { timeline.displayed.contains { $0.content == .readMarker || $0.id == Self.newest } }
+        _ = await open.scene.rest()
+        let afterArrival = Array(recorder.updates.dropFirst(drawsWithoutUnread.count))
+        let arrivedAnchor = opening.anchor
+        await open.close()
+
+        // Assert
+        #expect(firstAnchor == .liveEnd)
+        #expect(!drawsWithoutUnread.isEmpty && drawsWithoutUnread.allSatisfy { !$0.lineAtTop && $0.firstOffset == nil })
+        #expect(arrivedAnchor == .readPosition)
+        #expect(!afterArrival.isEmpty)
+        #expect(afterArrival.allSatisfy { $0.lineAtTop && $0.firstOffset != nil && !$0.newestShown }, "\(afterArrival)")
+    }
+
+    /// Scrolling or typing takes the reading position before the late unread page arrives.
+    @Test(arguments: [OpeningActivity.scroll, .type])
+    func lateUnreadDoesNotTakeOverAfterTheReaderActs(_ activity: OpeningActivity) async throws {
+        // Arrange
+        let read = (0..<40).map { index in
+            SceneMessage.ownText("$already\(index):fabric.test", in: Self.room, body: "already read \(index)", at: 1_700_000_100_000 + Int64(index))
+        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: read)
+        await open.waitUntilOwned()
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+        let timeline = open.window.timeline
+        let oldest = TimelineRowID.item(.event(try EventId("$already0:fabric.test")))
+        let newest = TimelineRowID.item(.event(try EventId("$already39:fabric.test")))
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { timeline.showsTop(of: newest) }
+        _ = await open.scene.rest()
+        let opening = try #require(timeline.model)
+        let oldestWasOffscreen = !timeline.showsTop(of: oldest)
+
+        // Act
+        let acted: Bool
+        switch activity {
+        case .scroll:
+            acted = timeline.scrollToTop(of: oldest) && timeline.showsTop(of: oldest)
+        case .type:
+            let composer = try #require(open.window.pane.composer)
+            composer.textView.insertText("draft", replacementRange: NSRange(location: 0, length: 0))
+            acted = composer.textView.string == "draft"
+        }
+        try await Self.commitUnread(in: open)
+        await open.scene.settle { timeline.displayed.contains { $0.id == Self.newest || $0.id == Self.first } }
+        _ = await open.scene.rest()
+        let arrivedAnchor = opening.anchor
+        let movedToUnread = timeline.showsTop(of: Self.first)
+        await open.close()
+
+        // Assert
+        #expect(oldestWasOffscreen)
+        #expect(acted)
+        #expect(arrivedAnchor == .liveEnd)
+        #expect(!movedToUnread)
+    }
+
+    /// What the reader did before the first unread page arrived.
+    enum OpeningActivity: Sendable {
+        /// Scrolled the conversation.
+        case scroll
+        /// Typed a draft in the composer.
+        case type
+    }
+
     /// A page can contain the live end while the viewport is still at the first unread message.
     @Test func anUnreadOpeningFollowsTheLiveEndOnceTheReaderReachesIt() async throws {
         // Arrange

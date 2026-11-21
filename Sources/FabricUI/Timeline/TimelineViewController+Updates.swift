@@ -60,7 +60,8 @@ extension TimelineViewController {
     /// drawn again. A row is made anew only when it is new or its cell kind changes. `RowRedrawProbe` in the interface
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
-        let before = captureAnchor(model: model)
+        let landsAtUnread = model.needsOpeningUnreadPlacement && target.contains { $0.content == .readMarker }
+        let before = captureAnchor(model: model, landingAtUnread: landsAtUnread)
         let renamed = renamedPending
         renamedPending = []
         applyingUpdate = true
@@ -139,6 +140,9 @@ extension TimelineViewController {
         }
         fitViewportToRows()
         restore(before, keeping: .unchangedRow)
+        if landsAtUnread {
+            model.placedUnreadOpening()
+        }
         if pendingNewLine, let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
             // The bar's words moved the window to the first unread message: it opens at the New line, in this update.
             pendingNewLine = false
@@ -469,6 +473,7 @@ extension TimelineViewController {
         guard let index = index(of: row) else {
             return false
         }
+        model?.keepOpeningPosition()
         scroll(toY: table.rect(ofRow: index).minY)
         viewportChanged()
         return true
@@ -506,8 +511,8 @@ extension TimelineViewController {
 
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
-    private func captureAnchor(model: TimelineModel, holding held: TimelineRowID? = nil) -> AnchorCapture {
-        if displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
+    private func captureAnchor(model: TimelineModel, holding held: TimelineRowID? = nil, landingAtUnread: Bool = false) -> AnchorCapture {
+        if !landingAtUnread, displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
             // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
             // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
             // shows none (its heights refreshed for the new conversation's intro), and spending the place there left
@@ -521,7 +526,9 @@ extension TimelineViewController {
         let visible = scrollView.contentView.documentVisibleRect
         let focusedView = focus.row.flatMap(index(of:)).flatMap { table.rowView(atRow: $0, makeIfNecessary: false) }
         let edge: LiveEdgePin =
-            if displayed.isEmpty {
+            if landingAtUnread {
+                .newLine
+            } else if displayed.isEmpty {
                 switch model.anchor {
                 case .liveEnd, .before, .after, .threadBefore, .threadAfter: .pinned
                 case .around(let event): .centering(event)

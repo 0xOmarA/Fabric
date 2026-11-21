@@ -490,6 +490,28 @@ package final class TimelineModel: Observable {
         return result
     }
 
+    /// Whether this cold opening has already placed its first unread row.
+    private var placedOpeningUnread = false
+
+    /// Whether the cold opening has an unread page that the viewport has yet to place.
+    package var needsOpeningUnreadPlacement: Bool {
+        !placedOpeningUnread && query.parameters.opening?.applied == .readPosition
+    }
+
+    /// The viewport placed the opening's New line with the unread rows.
+    package func placedUnreadOpening() {
+        placedOpeningUnread = true
+    }
+
+    /// Typing or scrolling owns the reading position from now on, even if an unread read is in flight.
+    package func keepOpeningPosition() {
+        let parameters = query.parameters
+        guard parameters.opening != nil, !placedOpeningUnread else {
+            return
+        }
+        query.update(parameters.moved(to: .liveEnd, rows: parameters.rows))
+    }
+
     /// The timeline's first rows are on screen: the intro and the trust statement start reading now, so a cold room's
     /// first rows wait for no read but the window's (ES-B3). Later calls do nothing.
     package func rowsShown() {
@@ -872,7 +894,11 @@ package final class TimelineModel: Observable {
             return nil
         }
         if Self.reachesLiveEnd(output.liveEdge) {
-            return parameters.moved(to: .liveEnd, rows: rows)
+            var grown = parameters.moved(to: .liveEnd, rows: rows)
+            if parameters.opening?.applied != .readPosition {
+                grown.opening = parameters.opening
+            }
+            return grown
         }
         guard case .main(let newest)? = cursors.last else {
             return nil
@@ -980,7 +1006,9 @@ package final class TimelineModel: Observable {
     /// Follows the live end once the viewport has reached it after opening at the read position.
     package func followLiveEndAfterOpening() {
         let parameters = query.parameters
-        guard parameters.opening?.applied == .readPosition, case .loaded(let loaded) = content, Self.reachesLiveEnd(loaded.output.liveEdge) else {
+        guard placedOpeningUnread, parameters.opening?.applied == .readPosition,
+            case .loaded(let loaded) = content, Self.reachesLiveEnd(loaded.output.liveEdge)
+        else {
             return
         }
         query.update(parameters.moved(to: .liveEnd, rows: parameters.rows))

@@ -374,7 +374,7 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
     }
 }
 
-/// The opening anchor committed with the first applied page of a cold conversation.
+/// The anchor used by the latest applied cold-opening page. A live-end fallback can give way to unread once.
 nonisolated final class TimelineOpening: Sendable, Equatable {
     /// The chosen anchor, shared by the reader and the main-actor model.
     private let choice = Mutex<TimelineAnchor?>(nil)
@@ -382,10 +382,10 @@ nonisolated final class TimelineOpening: Sendable, Equatable {
     /// The anchor already applied, if any.
     var applied: TimelineAnchor? { choice.withLock { $0 } }
 
-    /// Records the anchor once the model accepts the page that used it.
+    /// Records the first applied anchor and lets an unread page replace a provisional live end.
     func apply(_ anchor: TimelineAnchor) {
         choice.withLock { choice in
-            if choice == nil {
+            if choice != .readPosition {
                 choice = anchor
             }
         }
@@ -430,7 +430,9 @@ nonisolated struct TimelineSnapshot {
         // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
         // and the landing follow it.
         let live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
-        let opening = parameters.opening.map { $0.applied ?? (live == .nothingUnread ? .liveEnd : .readPosition) }
+        let opening: TimelineAnchor? = parameters.opening.map {
+            $0.applied == .readPosition || live != .nothingUnread ? .readPosition : .liveEnd
+        }
         let anchor = opening ?? parameters.anchor
         let held = parameters.unread?.take(live: live, opensAtReadPosition: anchor == .readPosition) ?? (shown: live, landing: nil)
         let unreadStart = held.shown
