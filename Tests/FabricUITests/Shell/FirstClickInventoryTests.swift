@@ -260,7 +260,6 @@ struct FirstClickInventoryTests {
         "AgentStepsSection.swift": (2, 1, "the ask card's Allow, which lets a connected program take a step for the person, refuses; Don't Allow takes it"),
         "AgentsPane.swift": (7, 1, "Allow for a connected program refuses; Don't Allow, Copy Setup, Review, Forget All (asks first) and Try Again take it"),
         "ConversationActivitySheet.swift": (3, 0, "Reset to Settings, Cancel and Save Changes: a conversation's activity choices are the account's own data, which nobody else sees"),
-        "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
         "FormFeedbackLine.swift": (1, 0, "Try Again reads preferences on this Mac"),
         "FormTitleBar.swift": (1, 0, "Closes the Settings window or uses the sheet caller’s dismissal reach"),
@@ -276,11 +275,12 @@ struct FirstClickInventoryTests {
         "ProfilePhotoSheet.swift": (2, 1, "Save of the photo refuses; Cancel takes it"),
         "ReportView.swift": (1, 2, "Send Report and Don't Send (which removes a report) refuse; Cancel, Done and Close take it; while a report sends there is no button"),
         "VerificationSheetView.swift": (0, 7, "Accept, Decline, Compare Emoji, They Match, They Don't Match, Yes, They Saw It and both footer Cancel placements use the FormButton’s remote-action policy; Scan Their Code, Try Again and Done take the first click"),
-        "SecurityEncryptionCard.swift": (3, 1, "the card's action button (set up, reset) refuses; Export Keys… and Import Keys… ask for a file first"),
         "SecurityInputSheetView.swift": (4, 2, "Confirm and Reset Without Key refuse; Not Now and Choose File… take it"),
-        "SessionsView.swift": (11, 3, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses"),
         "ServerSupportSheet.swift": (5, 0, "Message opens a conversation or draft, Send Email and Open Support Page open their destination, and Done closes"),
-        "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),
+        "SessionsView.swift": (9, 2, "a session's Sign Out and its native confirmation refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses"),
+        "SignInCodeSheet.swift": (4, 0, "Get Sign-In Code and Get New Code authenticate this account only; Copy and Done act on this Mac"),
+        "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
+        "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
         "ThemePane.swift": (9, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme…, Export… and Save Schema… ask for a file first; Copy Schema writes this Mac's clipboard; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
     ]
 

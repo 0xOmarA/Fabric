@@ -1,5 +1,7 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricAccount
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricProtocol
@@ -27,50 +29,147 @@ extension MainWindowController {
         Self.topmostSheet(of: details.sheetWindow ?? window)
     }
 
-    /// Reads the room's permissions and addresses and shows their cards under `tab`'s. Each load is numbered and only the
-    /// newest draws (the once-and-order audit's T-14): loads overlap (a change of the room's state, an edit's answer, Show
-    /// More), and one that ends after a newer one would show what the room held earlier.
+    /// Loads each administration section independently. A later load owns the results as soon as it starts.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         details.adminLoads &+= 1
         let load = details.adminLoads
         readDirectoryListing(of: room, into: tab, session: session)
+        let presentation = applyDirectoryCard(in: tab, room: room, session: session)
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
         let readers = session.surface.readers
         let user = session.surface.account.userId
-        let bannedLimit = details.bannedLimit
-        session.ui.spawn { [weak self, weak tab, weak session] _ in
-            let permissions = await admin.permissions(of: room)
-            let addresses = await admin.addresses(of: room)
-            let moderation = await Self.moderationReading(of: room, admin: admin, capabilities: session?.capabilities.current)
-            let plan = await upgrader.plan(of: room)
-            let banned = await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)
-            await self?.details.adminCardsRead?(load)
-            guard let self, let tab, let session, self.session === session, self.details.room == room, self.details.adminLoads == load else {
-                return
+        let capabilities = session.capabilities.current
+        let bannedLimit = presentation.bannedLimit
+        let bansRevision = presentation.bansRevision
+        let clock = OpenedClock.continuous(of: parts.time)
+        let grace = AppKitSettingsCardSection.loadingGrace
+        session.ui.spawn { [weak self, weak settingsTab = tab, weak session] _ in
+            await withTrackedTaskGroup(in: Activity.current, of: RoomAdminSectionResult.self) { group in
+                group.addTask("roomAdmin.addresses") { .addresses(await admin.addresses(of: room)) }
+                group.addTask("roomAdmin.permissions") { .permissions(await admin.permissions(of: room)) }
+                group.addTask("roomAdmin.bans") { .bans(await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)) }
+                group.addTask("roomAdmin.acl") { .acl(await admin.serverACL(of: room)) }
+                group.addTask("roomAdmin.policy") { .policy(await admin.policyServer(of: room, capabilities: capabilities)) }
+                group.addTask("roomAdmin.upgrade") { .upgrade(await upgrader.plan(of: room)) }
+                group.addTask("roomAdmin.loading") {
+                    try? await clock.sleep(for: grace)
+                    return .loading
+                }
+                defer { group.cancelAll() }
+                var waiting = Set(RoomAdminSection.allCases.filter { $0 != .directory })
+                var presented = false
+                while !waiting.isEmpty, let result = await group.next() {
+                    if !presented {
+                        await self?.details.adminCardsRead?(load)
+                        presented = true
+                    }
+                    guard let self, let tab: RoomSettingsTabController = settingsTab, let session, !Task.isCancelled,
+                        self.session === session, self.details.room == room, self.details.adminLoads == load
+                    else {
+                        return
+                    }
+                    if let section = result.section {
+                        waiting.remove(section)
+                        if case .bans(let banned) = result {
+                            guard presentation.bannedLimit == bannedLimit, presentation.bansRevision == bansRevision else { continue }
+                            if let banned {
+                                presentation.bans = banned
+                                self.showBannedPeople(presentation, in: tab, room: room, session: session)
+                                continue
+                            }
+                            if presentation.bans != nil { continue }
+                        }
+                        let actions = RoomAdminActions()
+                        let cards = self.adminSectionCards(result, section: section, actions: actions, tab: tab, room: room, session: session)
+                        presentation.show(section, cards: cards, actions: actions)
+                    } else {
+                        var showPolicy = false
+                        if case .known(let versions) = capabilities.versions {
+                            showPolicy = versions.advertises(atLeast: MatrixVersion(major: 1, minor: 18))
+                        }
+                        for section in RoomAdminSection.allCases where waiting.contains(section) && (section != .policy || showPolicy) && !presentation.hasCards(section) {
+                            let actions = RoomAdminActions()
+                            let cards = self.adminSectionStatus(section, status: .loading, actions: actions) {}
+                            presentation.show(section, cards: cards, actions: actions)
+                        }
+                    }
+                    tab.appendix = presentation.cards
+                }
             }
-            let actions = RoomAdminActions()
-            // In DESIGN 3.18.1's order of groups: General (addresses), Access (the directory), Permissions, Moderation
-            // (Banned People, Blocked Servers, Policy Server), Advanced (upgrade).
-            var cards: [NSView] = []
-            if case .read(.known(let addresses)) = addresses {
-                cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
+        }
+    }
+
+    /// Updates only the directory card, retaining the other cards and their live action targets.
+    func refreshDirectoryCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        _ = applyDirectoryCard(in: tab, room: room, session: session)
+    }
+
+    /// Installs the current directory card in the shared appendix.
+    private func applyDirectoryCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> RoomAdminCardsPresentation {
+        let presentation = (tab.adminActions as? RoomAdminCardsPresentation) ?? RoomAdminCardsPresentation()
+        tab.adminActions = presentation
+        let directoryActions = RoomAdminActions()
+        let directory = directoryCard(actions: directoryActions, tab: tab, room: room, session: session)
+        presentation.show(.directory, cards: [directory].compactMap(\.self), actions: directoryActions)
+        tab.appendix = presentation.cards
+        return presentation
+    }
+
+    /// Renders the answer through the existing card builders. A supported card with an unreadable answer has its own retry.
+    private func adminSectionCards(
+        _ reading: RoomAdminSectionResult, section: RoomAdminSection, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> [NSView] {
+        switch reading {
+        case .addresses(.read(.known(let addresses))):
+            return [addressCard(addresses, actions: actions, tab: tab, room: room, session: session)]
+        case .permissions(.read(.known(let permissions))):
+            return permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
+        case .acl(let acl):
+            if let card = aclCard(acl, actions: actions, tab: tab, room: room, session: session) {
+                return [card]
             }
-            if let directory = self.directoryCard(actions: actions, tab: tab, room: room, session: session) {
-                cards.append(directory)
+        case .policy(.notSupported):
+            return []
+        case .policy(let policy):
+            if let card = policyCard(policy, actions: actions, tab: tab, room: room, session: session) {
+                return [card]
             }
-            if case .read(.known(let permissions)) = permissions {
-                cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
+        case .upgrade(let plan):
+            if let card = upgradeCard(of: room, plan: plan, actions: actions, session: session) {
+                return [card]
             }
-            if let banned {
-                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room, session: session))
+        case .addresses(.read(.confirmedAbsent)), .permissions(.read(.confirmedAbsent)):
+            return adminSectionStatus(section, status: .empty, actions: actions) {}
+        case .addresses, .permissions, .bans, .loading:
+            break
+        }
+        return adminSectionStatus(section, status: .unavailable, actions: actions) { [weak self, weak session, weak tab] in
+            guard let self, let session, let tab, self.session === session, self.details.room == room else { return }
+            self.loadRoomAdmin(into: tab, room: room, session: session)
+        }
+    }
+
+    /// Makes a placeholder in the same measured slot as the relevant Settings card.
+    private func adminSectionStatus(
+        _ section: RoomAdminSection, status: RoomAdminSectionStatus, actions: RoomAdminActions, retry: @escaping @MainActor () -> Void
+    ) -> [NSView] {
+        section.titles.map { title in
+            let row: SettingsRow
+            switch status {
+            case .loading:
+                let words = FormKit.label(FormsCopy.adminReading(title), font: FormKit.metaFont, ink: .metaText)
+                row = .status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words))
+            case .empty:
+                row = .note(FormsCopy.adminSectionEmpty)
+            case .unavailable:
+                let line = FormWeatherLine(
+                    FormsCopy.adminSectionUnavailable, buttonTitle: FormsCopy.tryAgain, target: actions,
+                    action: #selector(RoomAdminActions.fire(_:)))
+                line.button?.tag = actions.add(retry)
+                row = .status(line)
             }
-            cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
-            if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
-                cards.append(upgrade)
-            }
-            tab.adminActions = actions
-            tab.appendix = cards
+            return adminCard(title, rows: [row], handlers: [], actions: actions)
         }
     }
 
@@ -81,47 +180,47 @@ extension MainWindowController {
         _ permissions: RoomPermissions, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) -> [NSView] {
         let levels = permissions.facts.levels
-        var rows: [SettingsRow] = []
-        var handlers: [@MainActor () -> Void] = []
-        for line in RoomAdminWords.permissionLines(of: levels) {
-            let choices = RoomAdminWords.permissionChoices(levels: levels).filter { Self.allows(permissions, line.target, $0.level) }
-            let editable = !choices.isEmpty && Self.allows(permissions, line.target, line.level)
-            rows.append(
-                .label(
-                    label: line.title, value: RoomAdminWords.permission(line.level, levels: levels), placeholder: false, line: nil, glyph: nil,
-                    link: editable ? (FormsCopy.edit, #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
-            if editable {
-                handlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else {
-                        return
-                    }
-                    self.askLevel(
-                        of: line.target, title: line.title, detail: L10n.roomAdminPermissionDetail(), choices: choices, current: line.level, tab: tab, room: room,
-                        session: session)
-                }
-            }
+        let policies = RoomAdminWords.permissionLines(of: levels)
+        let changeable = policies.compactMap { line -> RoomAdminPermissionEdit? in
+            guard let target = line.target, Self.allows(permissions, target, line.level) else { return nil }
+            let choices = target == .action(.scalar(.usersDefault))
+                ? RoomAdminWords.defaultRoleChoices : RoomAdminWords.permissionChoices(levels: levels)
+            let allowed = choices.filter { Self.allows(permissions, target, $0.level) }
+            guard !allowed.isEmpty else { return nil }
+            return RoomAdminPermissionEdit(title: line.title, target: target, current: line.level, choices: allowed)
         }
-        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions)
+        let edit = #selector(RoomAdminActions.fire(_:))
+        let rows: [SettingsRow] = [.heading(title: L10n.roomAdminPermissionsTitle(), action: changeable.isEmpty ? nil : edit)] + policies.map { line in
+            let value: String
+            if line.explanation != nil {
+                value = FormsCopy.mixedPermission
+            } else if line.target == .action(.scalar(.usersDefault)) {
+                value = RoomAdminWords.defaultRole(line.level)
+            } else {
+                value = RoomAdminWords.permission(line.level, levels: levels)
+            }
+            return .pair(label: line.title, value: value, explanation: line.explanation)
+        }
+        let handlers: [@MainActor () -> Void] = changeable.isEmpty ? [] : [
+            { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.askWhichPermission(changeable, permissions: permissions, tab: tab, room: room, session: session)
+            }
+        ]
+        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions, headingInCard: true)
         var roleRows: [SettingsRow] = []
         var roleHandlers: [@MainActor () -> Void] = []
         // A version 12 room's creators stand above every level and are never in the list: they show first, as admins no
         // one can change.
         for user in permissions.elevatedCreators.users {
-            let name = memberName(of: user)
-            roleRows.append(
-                .label(
-                    label: name, value: L10n.roomAdminRoleAdmin(), placeholder: false, line: name == user.rawValue ? nil : user.rawValue, glyph: nil,
-                    link: nil, monospaced: false))
+            roleRows.append(settingsRole(user, role: L10n.detailsRoleCreator(), editable: false, room: room, session: session))
         }
         let people = permissions.explicitUsers.filter { $0.value > levels.usersDefault }.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }
         for (user, level) in people {
             let name = memberName(of: user)
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { Self.allows(permissions, .user(user), $0.level) }
-            let editable = user != session.surface.account.userId && !choices.isEmpty && Self.allows(permissions, .user(user), level)
-            roleRows.append(
-                .label(
-                    label: name, value: RoomAdminWords.role(level, levels: levels), placeholder: false, line: name == user.rawValue ? nil : user.rawValue,
-                    glyph: nil, link: editable ? (L10n.roomAdminChangeRole(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
+            let editable = choices.contains { $0.level != level } && Self.allows(permissions, .user(user), level)
+            roleRows.append(settingsRole(user, role: RoomAdminWords.role(level, levels: levels), editable: editable, room: room, session: session))
             if editable {
                 roleHandlers.append { [weak self, weak tab, weak session] in
                     guard let self, let tab, let session else {
@@ -129,7 +228,7 @@ extension MainWindowController {
                     }
                     self.askLevel(
                         of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(name)), detail: L10n.roomAdminRoleDetail(), choices: choices,
-                        current: level, own: permissions.ownPower, tab: tab, room: room, session: session)
+                        current: level, permissions: permissions, tab: tab, room: room, session: session)
                 }
             }
         }
@@ -153,6 +252,33 @@ extension MainWindowController {
         return [permissionsCard, adminCard(L10n.roomAdminRolesTitle(), rows: roleRows, handlers: roleHandlers, actions: actions)]
     }
 
+    /// The overview offers one Edit action. The first choice names which policy to edit, and the next shows its value.
+    private func askWhichPermission(
+        _ policies: [RoomAdminPermissionEdit], permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) {
+        let question = Confirmation(
+            message: L10n.roomAdminPermissionsTitle(), detail: FormsCopy.permissionPickerHelp,
+            confirmTitle: L10n.roomAdminNext(), chooserWidth: AppKitSettingsValueLayout.permissionSheetWidth)
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.chooseOption(question, options: policies.map(\.title), selected: nil, on: detailsQuestionWindow, answer: $0)
+        } answer: { [weak self, weak tab, weak session] answer in
+            guard case .chosen(let index) = answer, policies.indices.contains(index), let self, let tab, let session else { return }
+            let policy = policies[index]
+            self.askLevel(
+                of: policy.target, title: policy.title, detail: L10n.roomAdminPermissionDetail(), choices: policy.choices,
+                current: policy.current, permissions: permissions, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// A compact role row with the room portrait and the same Creator vocabulary as Members.
+    private func settingsRole(_ user: UserId, role: String, editable: Bool, room: RoomId, session: AccountSession) -> SettingsRow {
+        let name = memberName(of: user)
+        let spoken = (name == user.rawValue ? [name, role] : [name, user.rawValue, role]).joined(separator: ", ")
+        let button: (String, Selector)? = editable ? (L10n.roomAdminChangeRole(), #selector(RoomAdminActions.fire(_:))) : nil
+        return .person(SettingsPersonRow(
+            user: user.rawValue, name: UserText(name), lines: [], spoken: spoken, button: button, avatars: session.avatars, room: room, role: role))
+    }
+
     /// Whether `permissions` let the account set `target` to `level`.
     private static func allows(_ permissions: RoomPermissions, _ target: PermissionTarget, _ level: Int64) -> Bool {
         guard let level = try? PowerLevel(level), case .edit = permissions.setting(target, to: level) else {
@@ -161,54 +287,146 @@ extension MainWindowController {
         return true
     }
 
-    /// Asks which of `choices` `target` takes, then sets it; a person's role that the account could not undo itself
-    /// (`own`, the account's power: the same level as its own, or its own lowered) is asked about first
-    /// (`confirmLevelChange`).
+    /// Starts at the saved level and accepts only a changed preset or an authorized custom value.
     private func askLevel(
-        of target: PermissionTarget, title: String, detail: String, choices: [RoomAdminChoice], current: Int64, own: EffectivePower? = nil,
+        of target: PermissionTarget, title: String, detail: String, choices: [RoomAdminChoice], current: Int64,
+        permissions: RoomPermissions, minimum: Int64 = -RoomPermissions.roomMaximum,
         tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) {
-        let question = Confirmation(message: title, detail: detail, confirmTitle: FormsCopy.saveChanges)
-        let selected = choices.firstIndex { $0.level == current }
+        var levels: Set<Int64> = []
+        var shown = choices.filter { levels.insert($0.level).inserted }
+        if !shown.contains(where: { $0.level == current }) {
+            shown.insert(RoomAdminChoice(title: L10n.roomAdminCustomLevel(level: Int(clamping: current)), level: current), at: 0)
+        }
+        let options = shown
+        let selected = options.firstIndex { $0.level == current }
+        let question = Confirmation(
+            message: title, detail: detail, confirmTitle: FormsCopy.saveChanges, optionBehavior: .edit(alternate: options.count))
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.chooseOption(question, options: choices.map(\.title), selected: selected, on: detailsQuestionWindow, answer: $0)
+            session.ui.chooseOption(
+                question, options: options.map(\.title) + [FormsCopy.customLevelOption], selected: selected, on: detailsQuestionWindow, answer: $0)
         } answer: { [weak self, weak tab, weak session] answer in
-            guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self, let tab, let session
-            else {
+            guard case .chosen(let index) = answer, index != selected, let self, let tab, let session else {
                 return
             }
-            let choice = choices[index]
-            guard case .user(let user) = target, let own else {
-                self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
-                return
-            }
-            self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.detailsQuestionWindow) { [weak self, weak tab, weak session] in
-                guard let self, let tab, let session else {
-                    return
-                }
-                self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+            if index == options.count {
+                self.askCustomLevel(
+                    of: target, current: current, permissions: permissions, minimum: minimum, tab: tab, room: room, session: session)
+            } else if options.indices.contains(index) {
+                self.finishLevelChange(of: target, to: options[index], permissions: permissions, tab: tab, room: room, session: session)
             }
         }
     }
 
-    /// Asks for the person to give a role, then for the role.
+    /// Custom… opens a bounded integer field with inline validation. Nothing is written until Save Changes.
+    private func askCustomLevel(
+        of target: PermissionTarget, current: Int64, permissions: RoomPermissions, minimum: Int64,
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) {
+        let lower = max(-RoomPermissions.roomMaximum, minimum)
+        let upper = min(RoomPermissions.roomMaximum, permissions.grantCeiling)
+        guard lower <= upper else {
+            return
+        }
+        let range = lower...upper
+        let question = Confirmation(
+            message: FormsCopy.customLevelTitle, detail: FormsCopy.customLevelBounds(range), confirmTitle: FormsCopy.saveChanges, stepperRange: range)
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.askForText(
+                question, placeholder: FormsCopy.customLevelTitle, initial: String(current), on: detailsQuestionWindow,
+                validating: { text in
+                    guard let value = Int64(text), range.contains(value) else { return FormsCopy.customLevelBounds(range) }
+                    guard value != current else { return FormsCopy.customLevelUnchanged }
+                    return Self.allows(permissions, target, value) ? nil : FormsCopy.customLevelNotAllowed
+                }, answer: $0)
+        } answer: { [weak self, weak tab, weak session] answer in
+            guard case .confirmed(let value) = answer, let level = Int64(value), level != current, range.contains(level),
+                let self, let tab, let session else {
+                return
+            }
+            let choice = RoomAdminChoice(title: L10n.roomAdminCustomLevel(level: Int(clamping: level)), level: level)
+            self.finishLevelChange(of: target, to: choice, permissions: permissions, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// Commits a level the room allows. A change that cannot be undone by this account keeps its confirmation.
+    private func finishLevelChange(
+        of target: PermissionTarget, to choice: RoomAdminChoice, permissions: RoomPermissions,
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) {
+        guard Self.allows(permissions, target, choice.level) else {
+            return
+        }
+        guard case .user(let user) = target else {
+            setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+            return
+        }
+        confirmLevelChange(of: user, to: choice, own: permissions.ownPower, in: session, on: detailsQuestionWindow) { [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else {
+                return
+            }
+            self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// Chooses one joined person without an elevated role, then asks which level they should receive.
     private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
+        let picker = RoomRoleMemberPicker(photos: SuggestionPhotoSource(images: session.avatars))
+        let account = session.surface.account.userId
+        let readers = session.surface.readers
+        picker.search = { [weak self, weak session, weak picker] text, revision in
+            guard let session else { return }
+            session.ui.spawn { [weak self, weak session, weak picker] _ in
+                let people = await Self.roleMemberMatches(text, room: room, account: account, readers: readers)
+                guard let self, let session, self.session === session, self.details.room == room else { return }
+                picker?.show(people, revision: revision)
+            }
+        }
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow, answer: $0)
-        } answer: { [weak self] answer in
-            guard case .confirmed(let text) = answer, let self else {
-                return
-            }
-            guard let user = try? UserId(text) else {
-                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.detailsQuestionWindow)
-                return
-            }
+            session.ui.chooseRoleMember(question, picker: picker, on: detailsQuestionWindow, answer: $0)
+        } answer: { [weak self, weak tab, weak session] member in
+            guard let member, let self, let tab, let session, levels.usersDefault < RoomPermissions.roomMaximum else { return }
+            let user = member.user
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
+            let name = UserText(member.name ?? user.rawValue)
             self.askLevel(
-                of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(self.memberName(of: user))), detail: L10n.roomAdminRoleDetail(),
-                choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, own: permissions.ownPower, tab: tab, room: room,
-                session: session)
+                of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: name), detail: L10n.roomAdminRoleDetail(),
+                choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, permissions: permissions,
+                minimum: levels.usersDefault + 1, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// Searches the same local member index as the Members tab and gates each result with the room's current powers.
+    nonisolated static func roleMemberMatches(
+        _ text: String, room: RoomId, account: UserId, readers: ReaderPool
+    ) async -> [PersonSuggestion]? {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> [PersonSuggestion]? in
+                guard case .known(let permissions) = try RoomPermissions.read(of: room, for: account, in: snapshot) else { return nil }
+                let baseline = permissions.facts.levels.usersDefault
+                guard baseline < RoomPermissions.roomMaximum, let grant = try? PowerLevel(baseline + 1), grant.value <= permissions.grantCeiling else {
+                    return []
+                }
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let typed = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
+                let parameters = MemberListParameters(room: room, rows: PageRows(clamping: Int.max), filter: MemberFilter(typed))
+                let people = try MemberListDefinition().read(parameters, in: snapshot).members
+                let eligible = people.lazy.filter { person in
+                    guard person.membership == .join, person.id != account, (permissions.explicitUsers[person.id] ?? baseline) <= baseline,
+                        case .edit = permissions.setting(.user(person.id), to: grant)
+                    else { return false }
+                    return true
+                }
+                return Array(eligible.prefix(RoomRoleMemberPicker.resultLimit).map { person in
+                    let name: String? = if case .named(let name) = person.label { name.revealForDisplay() } else { nil }
+                    let photo: MxcUri? = if case .media(let photo) = person.avatar { photo } else { nil }
+                    return PersonSuggestion(user: person.id, name: name, showsUserID: true, photo: photo)
+                })
+            }.value
+        } catch {
+            Log.ui.error("room members for a role could not be read: \(cases: error)")
+            return nil
         }
     }
 
@@ -278,13 +496,14 @@ extension MainWindowController {
             message: main ? L10n.roomAdminPublishedAddress() : L10n.roomAdminAddAlternativeQuestion(), detail: L10n.roomAdminAddressDetail(),
             confirmTitle: FormsCopy.saveChanges)
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow, answer: $0)
+            session.ui.askForText(
+                question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow,
+                validating: { (try? RoomAlias($0)) == nil ? L10n.roomAdminNotAnAddress() : nil }, answer: $0)
         } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self, text != current else {
                 return
             }
             guard let alias = try? RoomAlias(text) else {
-                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.detailsQuestionWindow)
                 return
             }
             let admin = session.surface.admin.roomSettings
@@ -338,21 +557,23 @@ extension MainWindowController {
 
     /// The newest `limit` bans of `room` (3.18.8: the card pages `RoomFacts.bannedMembers`, newest ban first), and
     /// whether more follow; nil when the store cannot be read.
-    nonisolated static func bannedPeople(of room: RoomId, for user: UserId, limit: Int, readers: ReaderPool) async -> BannedPeople? {
+    nonisolated static func bannedPeople(
+        of room: RoomId, for user: UserId, from start: BannedPagePosition = .first, limit: Int, readers: ReaderPool
+    ) async -> BannedPeople? {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> BannedPeople in
                 let facts = RoomFacts(account: user)
                 var members: [BannedMember] = []
-                var position = BannedPagePosition.first
+                var position = start
                 while true {
                     let page = try facts.bannedMembers(of: room, from: position, size: BannedPageSize(clamping: limit - members.count), in: snapshot)
                     members += page.members
                     switch page.continuation {
                     case .end:
-                        return BannedPeople(members: members, more: false)
+                        return BannedPeople(members: members, next: nil)
                     case .more(let cursor):
                         guard members.count < limit else {
-                            return BannedPeople(members: members, more: true)
+                            return BannedPeople(members: members, next: cursor)
                         }
                         position = .after(cursor)
                     }
@@ -364,6 +585,63 @@ extension MainWindowController {
         }
     }
 
+    /// Replaces only Banned People, keeping the other cards and their controls in place.
+    private func showBannedPeople(_ presentation: RoomAdminCardsPresentation, in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard let banned = presentation.bans else { return }
+        let actions = RoomAdminActions()
+        let card = bannedCard(banned, actions: actions, presentation: presentation, tab: tab, room: room, session: session)
+        presentation.show(.bans, cards: [card], actions: actions)
+        tab.appendix = presentation.cards
+    }
+
+    /// Appends the next page of bans to the visible list. Only the outstanding request owns the footer.
+    private func readMoreBans(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard let presentation = tab.adminActions as? RoomAdminCardsPresentation, !presentation.bansPaging,
+            let cursor = presentation.bans?.next, self.session === session, details.room == room
+        else { return }
+        presentation.bansPaging = true
+        presentation.banPageFailed = false
+        showBannedPeople(presentation, in: tab, room: room, session: session)
+        let user = session.surface.account.userId
+        let readers = session.surface.readers
+        session.ui.spawn { [weak self, weak tab, weak session, weak presentation] _ in
+            let next = await Self.bannedPeople(of: room, for: user, from: .after(cursor), limit: BannedPeople.pageStep, readers: readers)
+            guard let self, let tab, let session, let presentation, self.session === session, self.details.room == room,
+                tab.adminActions === presentation, let current = presentation.bans
+            else { return }
+            presentation.bansPaging = false
+            if current.next == cursor, let next {
+                let visible = Set(current.members.map(\.user))
+                presentation.bans = BannedPeople(members: current.members + next.members.filter { !visible.contains($0.user) }, next: next.next)
+                presentation.bannedLimit += BannedPeople.pageStep
+            } else if current.next == cursor {
+                presentation.banPageFailed = true
+            }
+            self.showBannedPeople(presentation, in: tab, room: room, session: session)
+        }
+    }
+
+    /// All Unban inputs share this guard, including actions created before the row changed.
+    private func unbanFromSettings(_ user: UserId, in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard self.session === session, details.room == room, self.details.sheet?.settings === tab,
+            let presentation = tab.adminActions as? RoomAdminCardsPresentation,
+            presentation.bans?.members.contains(where: { $0.user == user }) == true
+        else { return }
+        moderate(user, .unban, reason: UserText(""), in: room, started: {
+            self.showBannedPeople(presentation, in: tab, room: room, session: session)
+        }) { [weak self, weak session] accepted in
+            guard let self else { return }
+            guard let session, self.session === session, self.details.room == room,
+                let tab = self.details.sheet?.settings as? RoomSettingsTabController, let presentation = tab.adminActions as? RoomAdminCardsPresentation
+            else { return }
+            if accepted, let banned = presentation.bans {
+                presentation.bansRevision &+= 1
+                presentation.bans = BannedPeople(members: banned.members.filter { $0.user != user }, next: banned.next)
+            }
+            self.showBannedPeople(presentation, in: tab, room: room, session: session)
+        }
+    }
+
     /// Room Settings › Moderation's Banned People card (3.18.8): each banned person, newest ban first, with the ban's
     /// reason when it states one and who banned them on which day, and Unban where the room's rules let the account
     /// lift that ban now (`RoomCapabilities.unban`: the ban and kick levels, and more power than the person); Show More
@@ -371,7 +649,10 @@ extension MainWindowController {
     /// the window's one moderation path (`moderate`), which reads the rules again and says a refusal; the row leaves
     /// once the server's member event arrives (`RoomSettingsWatch`). Its handlers hold the window weakly and nothing
     /// else, as every card's do.
-    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView {
+    private func bannedCard(
+        _ banned: BannedPeople, actions: RoomAdminActions, presentation: RoomAdminCardsPresentation,
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> NSView {
         let capabilities = details.facts?.capabilities
         let now = TimeFormatter.date(of: parts.echoClock.now())
         var rows: [SettingsRow] = []
@@ -396,31 +677,42 @@ extension MainWindowController {
                 spoken = L10n.roomAdminBannedSpoken(name: name, by: UserText(by), date: spokenDay)
             }
             lines.append(L10n.roomAdminBannedBy(name: UserText(by), date: shown))
-            let mayUnban = capabilities?.unban(member.user) == .allowed
+            let subject = DetailsModerationSubject(account: session.surface.key, room: room, user: member.user)
+            let pending = details.pendingModerations.contains(subject)
+            let mayUnban = !pending && capabilities?.unban(member.user) == .allowed
             rows.append(
                 .person(
                     SettingsPersonRow(
                         user: member.user.rawValue, name: name, lines: lines, spoken: spoken,
                         button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil,
-                        avatars: session.avatars, room: room)))
+                        avatars: session.avatars, room: room, progress: pending ? FormsCopy.unbanPending : nil)))
             if mayUnban {
                 let person = member.user
-                handlers.append { [weak self] in
-                    self?.moderate(person, .unban, reason: UserText(""), in: room)
+                handlers.append { [weak self, weak tab, weak session] in
+                    guard let self, let tab, let session else { return }
+                    self.unbanFromSettings(person, in: tab, room: room, session: session)
                 }
             }
         }
         if banned.members.isEmpty {
             rows.append(.note(L10n.roomAdminNoOneBanned()))
         }
-        if banned.more {
-            rows.append(.action(symbol: nil, title: L10n.detailsShowMore(), action: #selector(RoomAdminActions.fire(_:))))
-            handlers.append { [weak self, weak tab] in
-                guard let self, let tab, let session = self.session, self.details.room == room else {
-                    return
-                }
-                self.details.bannedLimit += BannedPeople.pageStep
-                self.loadRoomAdmin(into: tab, room: room, session: session)
+        if presentation.bansPaging {
+            let words = FormKit.label(FormsCopy.moreBansPending, font: FormKit.metaFont, ink: .metaText)
+            rows.append(.status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words)))
+        } else if banned.next != nil {
+            let load: @MainActor () -> Void = { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.readMoreBans(in: tab, room: room, session: session)
+            }
+            if presentation.banPageFailed {
+                let refusal = FormWeatherLine(
+                    FormsCopy.moreBansUnavailable, buttonTitle: FormsCopy.tryAgain, target: actions, action: #selector(RoomAdminActions.fire(_:)))
+                rows.append(.status(refusal))
+                handlers.append(load)
+            } else {
+                rows.append(.action(symbol: nil, title: L10n.detailsShowMore(), action: #selector(RoomAdminActions.fire(_:))))
+                handlers.append(load)
             }
         }
         return adminCard(L10n.roomAdminBannedTitle(), rows: rows, handlers: handlers, actions: actions)
@@ -521,19 +813,18 @@ extension MainWindowController {
 
     /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
     func adminCard(
-        _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false, footer: NSView? = nil
+        _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false,
+        footer: NSView? = nil, headingInCard: Bool = false
     ) -> NSView {
         let card = SettingsCardView(rows: rows, target: actions, readOnly: readOnly)
         card.setAccessibilityLabel(title)
-        let heading = FormKit.label(title, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .bodyText)
         let buttons = Self.buttons(in: card).filter { $0.action == #selector(RoomAdminActions.fire(_:)) }
         for (button, handler) in zip(buttons, handlers) {
             button.tag = actions.add(handler)
         }
-        let column = FormKit.column([heading, card] + [footer].compactMap(\.self), spacing: 8)
-        FormKit.fillWidth(column)
-        card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-        return column
+        guard !headingInCard else { return card }
+        let heading = FormKit.label(title, font: FabricFont.font(size: AppKitSettingsCardSection.titleSize, weight: .bold, design: .standard), ink: .bodyText)
+        return AppKitSettingsCardSection.make(title: heading, card: card, footer: footer)
     }
 
     /// Every button under `view`, depth first in subview order: the order of the card's rows.
@@ -544,6 +835,107 @@ extension MainWindowController {
     /// The name the open details give `user`, else the ID.
     private func memberName(of user: UserId) -> String {
         details.feed?.shown?.groups.flatMap(\.members).first { $0.id == user }?.name ?? user.rawValue
+    }
+}
+
+/// The original top-to-bottom order of the administration groups.
+private enum RoomAdminSection: CaseIterable, Hashable {
+    /// Canonical and alternative room addresses.
+    case addresses
+    /// The room's directory visibility.
+    case directory
+    /// Permissions and Roles share one store read.
+    case permissions
+    /// Banned People.
+    case bans
+    /// The server access control list.
+    case acl
+    /// The optional policy server.
+    case policy
+    /// The room version and upgrade.
+    case upgrade
+
+    /// Visible names during the wait and on a read failure.
+    var titles: [String] {
+        switch self {
+        case .addresses: [L10n.roomAdminAddressesTitle()]
+        case .directory: [L10n.roomAdminDirectoryTitle()]
+        case .permissions: [L10n.roomAdminPermissionsTitle(), L10n.roomAdminRolesTitle()]
+        case .bans: [L10n.roomAdminBannedTitle()]
+        case .acl: [L10n.roomAdminBlockedServersTitle()]
+        case .policy: [L10n.roomAdminPolicyTitle()]
+        case .upgrade: [L10n.roomUpgradeTitle()]
+        }
+    }
+}
+
+/// One answer in the concurrent administration reads.
+nonisolated private enum RoomAdminSectionResult: Sendable {
+    /// The grace period expired before every read finished.
+    case loading
+    /// The room's addresses.
+    case addresses(AdminStoreReading<RoomAddresses>)
+    /// Permissions and Roles.
+    case permissions(AdminStoreReading<RoomPermissions>)
+    /// The bans shown, or a failed read.
+    case bans(BannedPeople?)
+    /// The server access control list.
+    case acl(AdminStoreReading<ServerACLDisplay>)
+    /// The policy server and whether the room supports it.
+    case policy(PolicyServerSetting)
+    /// The room's version and upgrade.
+    case upgrade(RoomUpgradePlanReading)
+
+    /// The group whose visible cards this reply can change.
+    @MainActor var section: RoomAdminSection? {
+        switch self {
+        case .addresses: .addresses
+        case .permissions: .permissions
+        case .bans: .bans
+        case .acl: .acl
+        case .policy: .policy
+        case .upgrade: .upgrade
+        case .loading: nil
+        }
+    }
+}
+
+/// What a named card can say before its ordinary content is available.
+private enum RoomAdminSectionStatus {
+    /// The display grace period has elapsed.
+    case loading
+    /// The store confirmed that the section has no items.
+    case empty
+    /// The read failed, so the card provides Try Again.
+    case unavailable
+}
+
+/// Retains the unchanged cards and their targets as other groups finish or the room rereads them.
+@MainActor
+private final class RoomAdminCardsPresentation {
+    /// The views and action target for each rendered group.
+    private var groups: [RoomAdminSection: (cards: [NSView], actions: RoomAdminActions)] = [:]
+
+    /// The bans beneath Moderation and the cursor for their next page.
+    var bans: BannedPeople?
+    /// The first read after a membership update includes every page already requested.
+    var bannedLimit = BannedPeople.pageStep
+    /// Bans already confirmed to be lifted cannot return in a snapshot read before their membership update.
+    var bansRevision = 0
+    /// A second page read cannot start while the first waits.
+    var bansPaging = false
+    /// A failed page leaves the visible rows in place and changes the footer to Retry.
+    var banPageFailed = false
+
+    /// The currently rendered cards in the Settings tab's established order.
+    var cards: [NSView] { RoomAdminSection.allCases.flatMap { groups[$0]?.cards ?? [] } }
+
+    /// A displayed group stays readable while it refreshes.
+    func hasCards(_ section: RoomAdminSection) -> Bool { !(groups[section]?.cards.isEmpty ?? true) }
+
+    /// Replaces a single group and keeps its handlers alive with it.
+    func show(_ section: RoomAdminSection, cards: [NSView], actions: RoomAdminActions) {
+        groups[section] = (cards, actions)
     }
 }
 
@@ -574,8 +966,8 @@ struct BannedPeople: Sendable {
     static let pageStep = 100
     /// The banned members, newest ban first.
     let members: [BannedMember]
-    /// Whether older bans follow.
-    let more: Bool
+    /// Where the next read starts, when older bans follow.
+    let next: BannedCursor?
 }
 
 /// One choice of a level, by its words.
@@ -586,14 +978,28 @@ struct RoomAdminChoice {
     let level: Int64
 }
 
-/// One action of the Permissions card.
+/// One row of the Permissions overview.
 struct RoomAdminPermissionLine {
     /// What the action is.
     let title: String
-    /// What it sets.
-    let target: PermissionTarget
-    /// Its level now.
+    /// The directly editable policy; grouped policies come from multiple targets.
+    let target: PermissionTarget?
+    /// The current level.
     let level: Int64
+    /// The separate levels when the room has a mixed policy.
+    var explanation: String? = nil
+}
+
+/// A policy whose current and available values can be edited.
+private struct RoomAdminPermissionEdit {
+    /// The menu label.
+    let title: String
+    /// The command's target.
+    let target: PermissionTarget
+    /// The current value at the time of presentation.
+    let current: Int64
+    /// The presets the room permits.
+    let choices: [RoomAdminChoice]
 }
 
 /// The words of levels, as Slack-style roles.
@@ -601,19 +1007,41 @@ enum RoomAdminWords {
     /// The actions the Permissions card lists, with their levels in `levels`.
     static func permissionLines(of levels: RoomPowerLevels) -> [RoomAdminPermissionLine] {
         var lines: [RoomAdminPermissionLine] = [
+            RoomAdminPermissionLine(title: FormsCopy.permissionDefaultRole, target: .action(.scalar(.usersDefault)), level: levels.usersDefault),
             RoomAdminPermissionLine(title: L10n.roomAdminSendMessages(), target: .action(.scalar(.eventsDefault)), level: levels.eventsDefault),
+            RoomAdminPermissionLine(title: L10n.roomAdminChangeSettings(), target: .action(.scalar(.stateDefault)), level: levels.stateDefault),
             RoomAdminPermissionLine(title: L10n.roomAdminInvite(), target: .action(.scalar(.invite)), level: levels.invite),
             RoomAdminPermissionLine(title: L10n.roomAdminRemovePeople(), target: .action(.scalar(.kick)), level: levels.kick),
             RoomAdminPermissionLine(title: L10n.roomAdminBanPeople(), target: .action(.scalar(.ban)), level: levels.ban),
             RoomAdminPermissionLine(title: L10n.roomAdminDeleteOthers(), target: .action(.scalar(.redact)), level: levels.redact),
-            RoomAdminPermissionLine(title: L10n.roomAdminChangeSettings(), target: .action(.scalar(.stateDefault)), level: levels.stateDefault),
             RoomAdminPermissionLine(title: L10n.roomAdminNotifyEveryone(), target: .action(.roomNotification), level: levels.notifications["room"] ?? 50),
         ]
+        if let name = try? EventType("m.room.name"), let photo = try? EventType("m.room.avatar") {
+            let nameLevel = levels.events[name] ?? levels.stateDefault
+            let photoLevel = levels.events[photo] ?? levels.stateDefault
+            let explanation = nameLevel == photoLevel ? nil : FormsCopy.permissionNameAndPhotoDetail(
+                name: permission(nameLevel, levels: levels), photo: permission(photoLevel, levels: levels))
+            lines.append(RoomAdminPermissionLine(title: FormsCopy.permissionNameAndPhoto, target: nil, level: nameLevel, explanation: explanation))
+        }
         if let type = try? EventType("m.room.power_levels") {
             lines.append(
                 RoomAdminPermissionLine(title: L10n.roomAdminChangePermissions(), target: .action(.event(type)), level: levels.events[type] ?? levels.stateDefault))
         }
         return lines
+    }
+
+    /// The standard default membership level before custom overrides.
+    static var defaultRoleChoices: [RoomAdminChoice] {
+        [
+            RoomAdminChoice(title: L10n.roomAdminRoleMember(), level: 0),
+            RoomAdminChoice(title: L10n.roomAdminRoleModerator(), level: 50),
+            RoomAdminChoice(title: L10n.roomAdminRoleAdmin(), level: 100),
+        ]
+    }
+
+    /// The starting role uses the literal value, including a nonstandard default.
+    static func defaultRole(_ level: Int64) -> String {
+        defaultRoleChoices.first { $0.level == level }?.title ?? L10n.roomAdminCustomLevel(level: Int(clamping: level))
     }
 
     /// Everyone, Moderators and admins, Admins only.

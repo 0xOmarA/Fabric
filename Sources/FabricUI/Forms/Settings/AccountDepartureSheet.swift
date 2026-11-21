@@ -1,5 +1,5 @@
-internal import FabricComponents
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -36,6 +36,14 @@ nonisolated package enum DepartureSheetState: Sendable, Hashable {
     case running(AccountDepartureAction, cancellable: Bool)
     /// How `action` ended: the sentences, and whether Cancel Request is offered beside OK.
     case outcome(AccountDepartureAction, [String], cancelRequest: Bool)
+
+    /// The window and header follow the same availability rule as the footer's Cancel.
+    package var allowsClose: Bool {
+        if case .running(_, let cancellable) = self {
+            return cancellable
+        }
+        return true
+    }
 
     /// The action the sheet is about.
     package var action: AccountDepartureAction {
@@ -80,7 +88,10 @@ package struct AccountDepartureSheet: View {
     /// The sheet.
     package var body: some View {
         let state = model.departureSheet ?? .outcome(.signOutOfAllDevices, [], cancelRequest: false)
-        FormSheet(Self.title(of: state.action, user: model.facts.account.userId.rawValue), close: { model.perform(.closeDepartureSheet) }) {
+        FormSheet(
+            Self.title(of: state.action, user: model.facts.account.userId.rawValue), size: .compact, allowsClose: state.allowsClose,
+            close: { model.perform(.closeDepartureSheet) }
+        ) {
             content(state)
         } footer: {
             footer(state)
@@ -132,9 +143,14 @@ package struct AccountDepartureSheet: View {
             Button(L10n.departureCancel()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureCancel())
         case .running(let action, let cancellable):
-            SlackSpinner()
-            PrefsText(
-                action == .signOutOfAllDevices ? L10n.departureSigningOut() : L10n.departureDeactivating(), role: .prefsHelp, colour: .fixed(.metaText))
+            FormFeedbackLine(.progress) {
+                SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
+            } words: {
+                PrefsText(
+                    action == .signOutOfAllDevices ? L10n.departureSigningOut() : L10n.departureDeactivating(), role: .prefsHelp, colour: .fixed(.metaText))
+            } action: {
+                EmptyView()
+            }
             if cancellable {
                 Button(L10n.departureCancel()) { model.perform(.cancelDeparture) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(L10n.departureCancel())
