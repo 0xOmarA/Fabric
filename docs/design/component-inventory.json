@@ -232,6 +232,22 @@
     }
   },
   {
+    "name": "FormTitleBar",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormTitleBar.swift"
+    ],
+    "call": "\\bFormTitleBar\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormTitleBar\\s*[<:{]"
+  },
+  {
+    "name": "SettingsWindowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsWindowLayout.swift"
+    ],
+    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.install(?:Columns|Title))\\s*\\(",
+    "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
+  },
+  {
     "name": "LabeledFormRow",
     "owners": [
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",

@@ -94,6 +94,17 @@ The shell takes the natural height of its current content. Validation, waiting a
 the same sheet. A caller with scrolling content supplies the bounded viewport. AppKit-hosted SwiftUI sheets publish
 their current preferred size through a single host. The shell names the sheet window for accessibility.
 
+## Settings window
+
+`FormTitleBar` arranges the heading and the existing close control for both a fitted SwiftUI sheet and the
+Settings window. Settings keeps its 76 pt title and 1 pt separator, and its close target stays centred 38 pt
+from the trailing edge. Sheet titles keep their own padding and fit their content.
+
+`SettingsWindowLayout` pins that title above the Settings navigation and pane. `SettingsPaneLayout` keeps the
+account header and authorization notice above the scroll view and gives notices and sections the same 496 pt
+measure. The app supplies the selected pane, enabled actions and account identity. A change of pane or account
+restarts the scroll view and its local form state.
+
 ## Family catalogue and ownership
 
 These are the contracts for subsequent landings. A row or shell owns its arrangement of child components, and the owner of the caller file makes the integration edit. Each landing moves the whole migrated contract, its current and legacy callers, and the applicable views and tests. Delete each displaced implementation with its last caller.

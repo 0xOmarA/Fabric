@@ -1,41 +1,11 @@
+package import FabricComponents
 package import FabricCore
 package import AppKit
 package import FabricPresentation
 package import SwiftUI
 
-/// The geometry of the content column (3.24, "Pane layout").
-nonisolated package enum SettingsColumnMetrics {
-    /// The window's width, fixed.
-    package static let windowWidth: CGFloat = 780
-    /// The window's default height.
-    package static let windowHeight: CGFloat = 640
-    /// The window's least height.
-    package static let minimumHeight: CGFloat = 480
-    /// The modal header's height above its hairline: Slack's Preferences header measures 76 pt to its 1 pt hairline
-    /// (`preferences/003`).
-    package static let modalHeader: CGFloat = 76
-    /// The modal title's leading inset (Slack's "Preferences" starts 28 pt in).
-    package static let modalTitleInset: CGFloat = 28
-    /// The close ×'s centre from the window's trailing edge (Slack's sits 38 pt in, centred on the title).
-    package static let closeCentre: CGFloat = 38
-    /// The close ×'s target side.
-    package static let closeTarget: CGFloat = 28
-    /// An account header's name line.
-    package static let accountTitle: CGFloat = 40
-    /// An account header's tab row.
-    package static let tabRow: CGFloat = 34
-    /// The column's trailing inset, and the space under its last section.
-    package static let inset: CGFloat = 32
-    /// The column's leading inset from the pane list's end: Slack's section titles' first ink sits 250 pt from the
-    /// modal's leading edge (`preferences/003`, 500 px at 2x), 29 pt after its list's 221 pt; a label's own side bearing
-    /// takes the other half point.
-    package static let leadingInset: CGFloat = 28.5
-    /// The space above the first section, so its title's cap sits 28 pt under the modal header's hairline as Slack's
-    /// first section does.
-    package static let top: CGFloat = 24
-    /// The gap between account tabs.
-    package static let tabGap: CGFloat = 24
-}
+/// The shared window dimensions used by the Settings host and its composition.
+package typealias SettingsColumnMetrics = SettingsWindowMetrics
 
 /// A pane's rows as the composition hands them to the column.
 package typealias SettingsPaneBody = AnyView
@@ -83,25 +53,10 @@ package final class SettingsColumnsController: NSViewController {
 
     /// The surface with the list at its leading edge and the column filling the rest.
     override package func loadView() {
-        let root = SettingsSurfaceView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
+        let root = SettingsSurfaceView(frame: SettingsWindowLayout.initialFrame)
         addChild(list)
         addChild(column)
-        let listView = list.view
-        let columnView = column.view
-        for part in [listView, columnView] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(part)
-        }
-        NSLayoutConstraint.activate([
-            listView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            listView.topAnchor.constraint(equalTo: root.topAnchor),
-            listView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            listView.widthAnchor.constraint(equalToConstant: SettingsListMetrics.width),
-            columnView.leadingAnchor.constraint(equalTo: listView.trailingAnchor),
-            columnView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            columnView.topAnchor.constraint(equalTo: root.topAnchor),
-            columnView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
+        SettingsWindowLayout.installColumns(navigation: list.view, width: SettingsListMetrics.width, content: column.view, in: root)
         view = root
     }
 }
@@ -139,31 +94,31 @@ struct SettingsColumnView: View {
     /// The column.
     var body: some View {
         let pane = model.pane
-        VStack(alignment: .leading, spacing: 0) {
-            if case .account = pane {
-                SettingsAccountHeaderView(model: model)
-                Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, SettingsColumnMetrics.leadingInset)
-                    .padding(.trailing, SettingsColumnMetrics.inset)
-            }
-            if model.authenticationWaitsForForm {
-                PrefsBannerRow(
-                    kind: .info, text: BannerText(title: SettingsCopy.authenticationWaitsForForm, body: ""),
-                    action: StateAction(title: SettingsCopy.showMainWindow) { model.showMainWindow?() }
-                )
-                .frame(width: PreferencesRows.measure, alignment: .leading)
-                .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.top, SettingsColumnMetrics.top)
-            }
-            ScrollView(.vertical) {
-                content.pane(pane)
-                    .frame(width: PreferencesRows.measure, alignment: .leading)
-                    .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.top, SettingsColumnMetrics.top).padding(.bottom, SettingsColumnMetrics.inset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .id(SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key))
+        SettingsPaneLayout(
+            identity: SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key),
+            header: accountHeader(for: pane), notice: authenticationNotice, surface: colour(.cardBackground), separator: colour(.hairline)
+        ) {
+            content.pane(pane)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(colour(.cardBackground))
-        .ignoresSafeArea()
+    }
+
+    /// Only the account pane supplies an account header and its tab controls.
+    private func accountHeader(for pane: SettingsPane) -> SettingsAccountHeaderView? {
+        if case .account = pane {
+            return SettingsAccountHeaderView(model: model)
+        }
+        return nil
+    }
+
+    /// The authorization notice is pinned until the form no longer has to wait.
+    private var authenticationNotice: PrefsBannerRow? {
+        guard model.authenticationWaitsForForm else {
+            return nil
+        }
+        return PrefsBannerRow(
+            kind: .info, text: BannerText(title: SettingsCopy.authenticationWaitsForForm, body: ""),
+            action: StateAction(title: SettingsCopy.showMainWindow) { model.showMainWindow?() }
+        )
     }
 
     /// `role` in the display options' contrast.
@@ -245,9 +200,9 @@ struct SettingsModalHeader: View {
     /// The header.
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                PrefsText(SettingsCopy.windowTitle, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
+            FormTitleBar(style: .settings) {
+                PrefsText(SettingsCopy.windowTitle, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1)
+            } close: {
                 Button(action: close) {
                     Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
                         .foregroundStyle(colour(.bodyText))
@@ -255,10 +210,7 @@ struct SettingsModalHeader: View {
                 }
                 .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(SettingsCopy.close).help(SettingsCopy.close)
             }
-            .padding(.leading, SettingsColumnMetrics.modalTitleInset)
-            .padding(.trailing, SettingsColumnMetrics.closeCentre - SettingsColumnMetrics.closeTarget / 2)
-            .frame(height: SettingsColumnMetrics.modalHeader)
-            Rectangle().fill(colour(.hairline)).frame(height: 1)
+            Rectangle().fill(colour(.hairline)).frame(height: SettingsColumnMetrics.hairline)
         }
         .background(colour(.cardBackground))
         .ignoresSafeArea()
@@ -301,30 +253,16 @@ package final class SettingsModalController: NSViewController {
     }
 
     /// The header's height with its hairline.
-    package static var headerHeight: CGFloat { SettingsColumnMetrics.modalHeader + 1 }
+    package static var headerHeight: CGFloat { SettingsWindowMetrics.headerHeight }
 
     /// The header on top and the columns filling the rest.
     override package func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
+        let root = NSView(frame: SettingsWindowLayout.initialFrame)
         let close = close
         let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }).environment(\.prefsPointerCursor, pointerCursor))
         header.sizingOptions = []
-        header.translatesAutoresizingMaskIntoConstraints = false
         addChild(columns)
-        let body = columns.view
-        body.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(body)
-        root.addSubview(header)
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor),
-            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            header.heightAnchor.constraint(equalToConstant: Self.headerHeight),
-            body.topAnchor.constraint(equalTo: header.bottomAnchor),
-            body.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            body.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            body.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
+        SettingsWindowLayout.installTitle(header, above: columns.view, in: root)
         view = root
     }
 
