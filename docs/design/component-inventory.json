@@ -653,5 +653,21 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "ThreadReplyPlacement",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadReplyPlacement.swift"
+    ],
+    "call": "\\bThreadReplyPlacement\\s*\\(",
+    "bypass": "\\bstruct\\s+ThreadReplyPlacement\\s*\\{"
+  },
+  {
+    "name": "DetailsDisclosureMark",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsDisclosureMark.swift"
+    ],
+    "call": "\\bDetailsDisclosureMark\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsDisclosureMark\\s*:"
   }
 ]

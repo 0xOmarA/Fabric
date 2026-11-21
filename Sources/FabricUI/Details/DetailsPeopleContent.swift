@@ -338,7 +338,7 @@ extension ProfileContent {
         let updated = cards.map { card in
             DetailsCard(caption: card.caption, rows: card.rows.map { row in
                 guard case .disclosure(let item) = row, item.command == .sharedConversations else { return row }
-                return .disclosure(DetailsDisclosureRow(symbol: item.symbol, title: item.title, value: count, command: item.command))
+                return .disclosure(DetailsDisclosureRow(symbol: item.symbol, title: item.title, value: count, subtitle: item.subtitle, command: item.command))
             })
         }
         return ProfileContent(

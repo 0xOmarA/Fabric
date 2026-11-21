@@ -3,9 +3,9 @@ public import AppKit
 /// The profile's shared scroll body in DESIGN §3.13.3.
 nonisolated package enum ProfileDocumentMetrics {
     /// The side inset shared by the profile panel's portrait, identity and controls.
-    package static let paneInset: CGFloat = 20
+    package static let paneInset = PersonPictureTokens.profileInset
     /// Space above the profile picture.
-    package static let photoTop: CGFloat = 16
+    package static let photoTop = PersonPictureTokens.profileTop
     /// Space from the picture to the person’s name.
     package static let nameGap: CGFloat = 16
     /// Space between the identity lines and commands.
@@ -14,8 +14,6 @@ nonisolated package enum ProfileDocumentMetrics {
     package static let sectionsGap: CGFloat = 20
     /// Between the bordered cards beneath a profile's actions.
     package static let cardGap: CGFloat = 12
-    /// The navigation mark beside Shared Conversations.
-    package static let sharingSymbol: CGFloat = 15
     /// Always allow two full-width button shares after the overflow slot.
     package static let actionShares = 2
     /// Initial document proposal before it is placed in a clip view.

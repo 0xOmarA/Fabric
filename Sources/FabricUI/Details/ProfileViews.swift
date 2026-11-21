@@ -156,6 +156,12 @@ package final class ProfileBodyView: ProfileDocument {
         _ = layoutProfile(width: bounds.width, apply: true)
     }
 
+    /// Updates the mounted disclosure's count and leaves its native target in place.
+    package func showSharedConversationsCount(_ count: String?) {
+        content = content.with(sharedConversationsCount: count)
+        cardViews.lazy.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations }?.showSharedConversationsCount(count)
+    }
+
     /// Resolves the identity before measuring it through either host.
     private func prepareIdentity() {
         name.attributedStringValue = nameString(in: DesignAppearance(effectiveAppearance))
@@ -263,7 +269,7 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
                                             label: L10n.detailsClose(), radius: DetailsMetrics.closeSide / 2)
         let link = ContentLinkButton(title: "", font: DetailsType.panelContext, ink: .fixed(.metaText))
         let label = detailsLabel("", font: DetailsType.panelContext)
-        let kind = NSImageView()
+        let kind = DetailsGlyphs.decorativeView(nil)
         titleLabel = title
         self.back = back
         self.close = close
@@ -319,7 +325,7 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
         titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
         conversationLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
         conversationKind.contentTintColor = conversationLabel.textColor
-        contextRule.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        setRuleColour(FabricColor.resolved(.hairline, in: appearance).color)
     }
 
     /// Colours follow the appearance.
@@ -453,6 +459,12 @@ package final class ProfilePanelController: NSViewController {
             headerController.preferredContentSize.height = header.height
         }
         viewIfLoaded?.needsLayout = true
+    }
+
+    /// Follows the disclosure's count without rebuilding the pane.
+    package func showSharedConversationsCount(_ count: String?) {
+        body.showSharedConversationsCount(count)
+        content = body.content
     }
 
     /// Lays the header and the body out.

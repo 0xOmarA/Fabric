@@ -43,7 +43,7 @@ open class ProfilePaneHeading: NSView {
     /// The conversation's decorative kind.
     private let contextKind: NSImageView
     /// The rule under the conversation context.
-    package let contextRule = CALayer()
+    package let contextRule = NSView()
 
     /// Installs the title and available navigation actions.
     package init(heading: NSTextField, back: NSButton, close: NSButton, contextLink: NSButton, contextLabel: NSTextField, contextKind: NSImageView) {
@@ -65,7 +65,9 @@ open class ProfilePaneHeading: NSView {
         addSubview(contextKind)
         addSubview(contextLink)
         addSubview(contextLabel)
-        layer?.addSublayer(contextRule)
+        contextRule.wantsLayer = true
+        contextRule.setAccessibilityElement(false)
+        addSubview(contextRule)
         showContext(nil, kind: nil, canLink: false)
     }
 
@@ -95,6 +97,11 @@ open class ProfilePaneHeading: NSView {
         needsLayout = true
     }
 
+    /// Applies the resolved separator colour to the native rule.
+    package func setRuleColour(_ colour: NSColor) {
+        contextRule.layer?.backgroundColor = colour.cgColor
+    }
+
     /// The measured title and conversation rows, when present.
     package var height: CGFloat {
         ProfilePaneHeadingMetrics.titleHeight + (contextKind.isHidden ? 0 : ProfilePaneHeadingMetrics.contextHeight)
@@ -109,9 +116,9 @@ open class ProfilePaneHeading: NSView {
         let y = centre - side / 2
         back.frame = CGRect(x: ProfilePaneHeadingMetrics.backInset, y: y, width: side, height: side)
         heading.sizeToFit()
-        let height = heading.frame.height
+        let titleHeight = heading.frame.height
         let width = max(bounds.width - leading - ProfilePaneHeadingMetrics.titleClearance, 0)
-        heading.frame = CGRect(x: leading, y: centre - height / 2, width: width, height: height)
+        heading.frame = CGRect(x: leading, y: centre - titleHeight / 2, width: width, height: titleHeight)
         glass.frame = CGRect(x: bounds.width - ProfilePaneHeadingMetrics.trailing - side, y: y, width: side, height: side)
         close.frame = CGRect(x: 0, y: 0, width: side, height: side)
         guard !contextKind.isHidden else {
@@ -129,10 +136,7 @@ open class ProfilePaneHeading: NSView {
             let size = contextLink.intrinsicContentSize
             contextLink.frame = CGRect(x: start, y: contextCentre - size.height / 2, width: min(size.width, available), height: size.height)
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         let rule = ProfilePaneHeadingMetrics.rule
         contextRule.frame = CGRect(x: 0, y: height - rule, width: bounds.width, height: rule)
-        CATransaction.commit()
     }
 }

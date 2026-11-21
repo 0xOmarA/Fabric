@@ -283,10 +283,16 @@ package final class DetailsRowView: DetailsRowFace {
         case .disclosure(let disclosure):
             // Slack's action rows: Bold words after a leading glyph, no chevron.
             title = detailsLabel(disclosure.title, font: DetailsType.label)
-            detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
+            if disclosure.command == .sharedConversations {
+                let count = detailsLabel(disclosure.value ?? "", font: DetailsType.row)
+                count.isHidden = disclosure.value == nil
+                detail = count
+                symbol = disclosure.symbol.map { DetailsDisclosureMark(image: FabricSymbol.image(SymbolUse($0, DetailsDisclosureMark.side))) }
+            } else {
+                detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
+                symbol = disclosure.symbol.map { Self.glyph($0) }
+            }
             subtitle = disclosure.subtitle.map { detailsLabel($0, font: DetailsType.meta) }
-            let pointSize = disclosure.command == .sharedConversations ? ProfileDocumentMetrics.sharingSymbol : DetailsRowMetrics.actionSymbol
-            symbol = disclosure.symbol.map { Self.glyph($0, pointSize: pointSize) }
         case .notificationLevel(let text, let level, let menu):
             title = detailsLabel(text, font: DetailsType.label)
             let choices = DetailsNotificationMenuBuilder.menu(menu, current: level, title: level.title)
@@ -378,6 +384,17 @@ package final class DetailsRowView: DetailsRowFace {
             needsLayout = true
         }
         return true
+    }
+
+    /// Refreshes the trailing count without replacing the native focus target.
+    func showSharedConversationsCount(_ count: String?) {
+        guard case .disclosure(let disclosure) = row, disclosure.command == .sharedConversations, let detail else { return }
+        row = .disclosure(DetailsDisclosureRow(symbol: disclosure.symbol, title: disclosure.title, value: count, subtitle: disclosure.subtitle,
+                                               command: disclosure.command))
+        detail.stringValue = count ?? ""
+        detail.isHidden = count == nil
+        configureAccessibility()
+        needsLayout = true
     }
 
     /// Chooses the kit's measured face for this row's use.

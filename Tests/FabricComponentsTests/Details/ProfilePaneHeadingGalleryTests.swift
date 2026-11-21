@@ -41,7 +41,7 @@ struct ProfilePaneHeadingGalleryTests {
         let header = ProfilePaneHeading(heading: title, back: NSButton(), close: NSButton(), contextLink: link, contextLabel: label, contextKind: glyph)
         let room = "A conversation title long enough to be clipped at the minimum width of the profile panel"
         let image = NSImage(systemSymbolName: "bubble.left", accessibilityDescription: nil)
-        header.contextRule.backgroundColor = NSColor.systemTeal.cgColor
+        header.contextRule.layer?.backgroundColor = NSColor.systemTeal.cgColor
 
         // Act
         header.showTitle("Profile", canGoBack: false)
@@ -56,6 +56,7 @@ struct ProfilePaneHeadingGalleryTests {
         #expect(glyph.frame == CGRect(x: 16, y: 55, width: 12, height: 12))
         #expect(name.frame.minX == 34 && name.frame.maxX <= 304)
         #expect(name.frame.midY == 61)
-        #expect(!header.contextRule.isHidden && header.contextRule.frame == CGRect(x: 0, y: 77, width: 320, height: 1))
+        #expect(!header.contextRule.isHidden)
+        #expect(header.contextRule.frame == CGRect(x: 0, y: 77, width: 320, height: 1))
     }
 }

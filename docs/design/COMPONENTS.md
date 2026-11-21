@@ -202,6 +202,9 @@ the row's height, label lines and optional control slots. The room or account su
 edit policy and commands. `FragmentLinkControl` follows the measured fragments of a wrapped
 topic link and leaves the surrounding words selectable.
 
+`DetailsDisclosureMark` fits a 15 pt navigation symbol beside the Shared Conversations
+disclosure. The row keeps its trailing count and accessible action when the count updates.
+
 `ProfileDocument` shares the photo, identity, actions and section placement between the pane and
 the pushed person page. The leading-aligned portrait takes up to 240 pt, with the panel's
 20 pt inset common to the photo, identity and actions. The first bordered card sits 20 pt below the actions and each later
@@ -233,6 +236,11 @@ takes its side insets from the adjoining conversation's header.
 `ThreadPanelState` fits the static transcript placeholder and inline read failure below that
 heading at the transcript's margins. The first 150 ms are clear. The header keeps Close
 available and waits for the root before offering the root link or its menu.
+
+`ThreadReplyPlacement` fits the measured transcript and editor. When the root announces
+existing replies, the editor and its drop target wait for the first prepared screen. After
+the shared 150 ms delay, the loading surface can fill the spare space beneath the root. The
+editor first appears with the measured 10 pt gap.
 
 A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
 

@@ -433,9 +433,10 @@ struct DetailsActionsCompositionTests {
         await open.scene.settle {
             panel.body.cardViews.flatMap(\.rowViews).contains { $0.rowCommand == .sharedConversations && $0.detail?.stringValue == "1" }
         }
-        let sharing = panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations }
-        let disclosureCount = sharing?.detail?.stringValue
-        let disclosureSymbol = sharing?.symbol?.image
+        let sharing = try #require(panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations })
+        sharing.layoutSubtreeIfNeeded()
+        let mark = sharing.subviews.compactMap { $0 as? DetailsDisclosureMark }.first
+        let count = sharing.detail
 
         // Act
         let menu = try #require(panel.body.overflowMenu?())
@@ -460,8 +461,8 @@ struct DetailsActionsCompositionTests {
         #expect(copied == Self.carol.rawValue)
         #expect(asked == [L10n.detailsBlockQuestion(name: UserText("Carol Chen"))])
         #expect(kinds.contains("sync.sharedDocumentEdit"))
-        #expect(disclosureCount == "1")
-        #expect(disclosureSymbol != nil)
+        #expect(mark?.image != nil && mark?.frame.size == CGSize(width: 15, height: 15))
+        #expect(count?.isHidden == false && count?.stringValue == "1")
         #expect(pageTitle == L10n.detailsSharedConversations())
         #expect(shared == [.openConversation(Self.direct)])
         #expect(afterBack.pages == 0)
@@ -651,6 +652,8 @@ struct ProfileCardCompositionTests {
         let header = window.details.panel?.header
         let context = header?.conversationLink
         let hasContext = context?.isHidden == false && context?.title == window.header.content?.name && header?.height == 78
+        window.focus.focus(.timeline(room))
+        let focusBeforeLink = window.focus.current
         context?.performClick(nil)
         let focusedRoom = window.focus.current
         window.showProfileCard(of: AppScene.me, in: open.session, at: CGPoint(x: 200, y: 300))
@@ -669,6 +672,7 @@ struct ProfileCardCompositionTests {
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
         #expect(hasContext)
+        #expect(focusBeforeLink == .timeline(room))
         #expect(focusedRoom == .mainComposer(room))
         #expect(own?.offersMessage == false)
         #expect(own?.isYou == true)

@@ -287,13 +287,14 @@ open class DetailsRowFace: NSView {
             placeholder?.frame = bounds
         default:
             var right = trailing
-            if let detail {
+            if let detail, !detail.isHidden {
                 detail.sizeToFit()
                 let detailWidth = min(detail.frame.width, max(right - leading - DetailsRowMetrics.minimumTitleWidth, DetailsRowMetrics.minimumTextWidth))
                 detail.frame = CGRect(x: right - detailWidth, y: ((height - detail.frame.height) / 2).rounded(), width: detailWidth, height: detail.frame.height)
                 right = detail.frame.minX - DetailsRowMetrics.trailingGap
             }
-            if let symbol, let size = symbol.image?.size {
+            if let symbol, let image = symbol.image {
+                let size = (symbol as? DetailsDisclosureMark)?.intrinsicContentSize ?? image.size
                 symbol.frame = CGRect(
                     x: (inset + DetailsRowMetrics.symbolCentre - size.width / 2).rounded(), y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
             }

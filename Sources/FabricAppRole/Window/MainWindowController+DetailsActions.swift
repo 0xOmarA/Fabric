@@ -524,10 +524,11 @@ extension MainWindowController {
             locale: parts.locale, clock: parts.time.continuous, options: { [weak self] in self?.parts.displayOptions.options ?? .standard }
         ) { [weak self, weak session] in
             guard let self, let session, self.details.owner === session, self.details.shared?.model.user == person else { return }
+            let count = self.sharedConversationsCount(for: person)
             if let page = self.details.personPage, page.content.userID == person.rawValue {
-                page.show(page.content.with(sharedConversationsCount: self.sharedConversationsCount(for: person)))
-            } else {
-                self.redrawDetails(in: session)
+                page.showSharedConversationsCount(count)
+            } else if let panel = self.details.panel, panel.content.userID == person.rawValue {
+                panel.showSharedConversationsCount(count)
             }
         }
     }
