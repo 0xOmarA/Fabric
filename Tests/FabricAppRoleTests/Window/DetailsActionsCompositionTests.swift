@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricNet
@@ -642,6 +643,8 @@ struct ProfileCardCompositionTests {
         let header = window.details.panel?.header
         let context = header?.conversationLink
         let hasContext = context?.isHidden == false && context?.title == window.header.content?.name && header?.height == 78
+        window.focus.focus(.timeline(room))
+        let focusBeforeLink = window.focus.current
         context?.performClick(nil)
         let focusedRoom = window.focus.current
         window.showProfileCard(of: AppScene.me, in: open.session, at: CGPoint(x: 200, y: 300))
@@ -660,6 +663,7 @@ struct ProfileCardCompositionTests {
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
         #expect(hasContext)
+        #expect(focusBeforeLink == .timeline(room))
         #expect(focusedRoom == .mainComposer(room))
         #expect(own?.offersMessage == false)
         #expect(own?.isYou == true)
