@@ -12,6 +12,13 @@ nonisolated package enum CountBadgeStyle: Equatable {
     case settingsCount
     /// The 8 pt Settings security dot (DESIGN 3.24).
     case settingsDot
+    /// The fixed paper-plane badge flush with the invited participant's tile (huddles/037).
+    case callInvitation
+
+    /// The radius of the invitation's rounded bottom-right corner in its y-up tile.
+    package static let invitationRadius: CGFloat = 4
+    /// The paper plane's point size, measured against the invitation square.
+    package static let invitationGlyphSize: CGFloat = 14.5
 
     /// The height at which the mark draws.
     package var height: CGFloat {
@@ -21,6 +28,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
         case .iconOnly: 14
         case .settingsCount: 18
         case .settingsDot: 8
+        case .callInvitation: 26
         }
     }
 
@@ -28,7 +36,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
     package var minimumWidth: CGFloat {
         switch self {
         case .notification(_, let width, _): width
-        case .hidden, .iconOnly, .settingsCount, .settingsDot: height
+        case .hidden, .iconOnly, .settingsCount, .settingsDot, .callInvitation: height
         }
     }
 
@@ -38,13 +46,18 @@ nonisolated package enum CountBadgeStyle: Equatable {
         case .notification(_, _, let padding): padding
         case .iconOnly: 2.5
         case .settingsCount: 5
-        case .hidden, .settingsDot: 0
+        case .hidden, .settingsDot, .callInvitation: 0
         }
     }
 
     /// Whether the mark has no visible digits.
     fileprivate var hidesDigits: Bool {
-        self == .hidden || self == .iconOnly || self == .settingsDot
+        self == .hidden || self == .iconOnly || drawsWithoutContents
+    }
+
+    /// Marks that are meaningful even while their symbol is unavailable.
+    fileprivate var drawsWithoutContents: Bool {
+        self == .settingsDot || self == .callInvitation
     }
 
     /// Whether the visible text uses the Settings optical baseline rather than the list's native line box.
@@ -138,7 +151,7 @@ open class CountBadgeView: NSView {
         nil
     }
 
-    /// Replaces the mark's display data. A nil string and glyph hide the badge, except for its dot style.
+    /// Replaces the mark's display data. A nil string and glyph hide the badge, except for the security dot and call invitation.
     package func show(
         style: CountBadgeStyle, digits: CountBadgeText? = nil, glyph: CountBadgeGlyph? = nil,
         colours: (@MainActor (NSAppearance) -> CountBadgeColours)? = nil
@@ -152,7 +165,7 @@ open class CountBadgeView: NSView {
         digitsLabel.attributedStringValue = (style.hidesDigits ? nil : digits?.attributed) ?? NSAttributedString(string: "")
         digitsLabel.isHidden = style.usesOpticalBaseline || digitsLabel.stringValue.isEmpty
         updateSymbol(glyph)
-        isHidden = style == .hidden || (style != .settingsDot && (digits?.attributed.length ?? 0) == 0 && glyph == nil)
+        isHidden = style == .hidden || (!style.drawsWithoutContents && (digits?.attributed.length ?? 0) == 0 && glyph == nil)
         setFrameSize(fittingSize)
         needsLayout = true
         needsDisplay = true
@@ -172,7 +185,14 @@ open class CountBadgeView: NSView {
 
     /// The glyph's visible ink in the mark's coordinates after layout.
     package var glyphFrame: CGRect? {
-        glyph?.ink.offsetBy(dx: symbol.frame.minX, dy: symbol.frame.minY)
+        guard let glyph else {
+            return nil
+        }
+        if badgeStyle == .callInvitation {
+            let size = glyph.image.size
+            return glyph.ink.offsetBy(dx: symbol.frame.midX - size.width / 2, dy: symbol.frame.midY - size.height / 2)
+        }
+        return glyph.ink.offsetBy(dx: symbol.frame.minX, dy: symbol.frame.minY)
     }
 
     /// The list digits' visible extent in the mark's coordinates after layout.
@@ -218,14 +238,16 @@ open class CountBadgeView: NSView {
         super.layout()
         digitsLabel.sizeToFit()
         var x = (bounds.width - contentWidth) / 2
-        if let glyph {
+        if badgeStyle == .callInvitation {
+            symbol.frame = bounds
+        } else if let glyph {
             let size = glyph.image.size
             symbol.frame = CGRect(x: x - glyph.ink.minX, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
             x += glyph.ink.width + gap
         }
         let fieldPadding = (digitsLabel.frame.width - digitsWidth) / 2
         digitsLabel.frame.origin = CGPoint(x: x - fieldPadding, y: (bounds.height - digitsLabel.frame.height) / 2)
-        layer?.cornerRadius = bounds.height / 2
+        layer?.cornerRadius = badgeStyle == .callInvitation ? 0 : bounds.height / 2
         applyColours()
     }
 
@@ -241,12 +263,19 @@ open class CountBadgeView: NSView {
         needsDisplay = true
     }
 
-    /// The Settings badge preserves the visible-glyph centring of 3.24, including narrow single digits.
+    /// Optically centres Settings digits or fills the invitation's one-corner shape.
     override public func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard badgeStyle.usesOpticalBaseline, let context = NSGraphicsContext.current?.cgContext,
-            !digitsLabel.stringValue.isEmpty, let font = digitFont
-        else {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        if let invitationOutline {
+            context.addPath(invitationOutline)
+            context.setFillColor(colours(effectiveAppearance).fill.cgColor)
+            context.fillPath()
+            return
+        }
+        guard badgeStyle.usesOpticalBaseline, !digitsLabel.stringValue.isEmpty, let font = digitFont else {
             return
         }
         let ink = colours(effectiveAppearance).ink
@@ -260,11 +289,28 @@ open class CountBadgeView: NSView {
         context.restoreGState()
     }
 
+    /// The invitation's tile clips its own top corner. The badge rounds only its bottom-right corner.
+    package var invitationOutline: CGPath? {
+        guard badgeStyle == .callInvitation else {
+            return nil
+        }
+        let rect = bounds
+        let corner = min(CountBadgeStyle.invitationRadius, rect.width / 2, rect.height / 2)
+        let shape = CGMutablePath()
+        shape.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        shape.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.minY))
+        shape.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY), radius: corner)
+        shape.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        shape.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        shape.closeSubpath()
+        return shape
+    }
+
     /// Resolves the fill and ink for all render paths from the same palette.
     private func applyColours() {
         let colours = colours(effectiveAppearance)
         let fill = colours.fill.cgColor
-        layer?.backgroundColor = badgeStyle == .settingsDot ? nil : fill
+        layer?.backgroundColor = badgeStyle.drawsWithoutContents ? nil : fill
         digitsLabel.textColor = colours.ink
         symbol.contentTintColor = colours.ink
         if badgeStyle == .settingsDot {

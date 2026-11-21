@@ -50,6 +50,11 @@ package struct ContentButtonMetrics {
     /// The stroke drawn inside its face.
     package let outlineWidth: CGFloat
 
+    /// Measures the fitted title, optional leading item and both sides of native button padding.
+    package static func fittedTitleWidth(title: CGFloat, leadingItem: CGFloat = 0, padding: CGFloat) -> CGFloat {
+        (title + leadingItem + 2 * padding).rounded(.up)
+    }
+
     /// Uses the host's existing measurements for the button's role and density.
     package init(height: CGFloat, radius: CGFloat, padding: CGFloat, outlineWidth: CGFloat, fixedWidth: CGFloat? = nil) {
         self.height = height
@@ -58,6 +63,20 @@ package struct ContentButtonMetrics {
         self.fixedWidth = fixedWidth
         self.outlineWidth = outlineWidth
     }
+}
+
+/// The measured title button in the call window, docked call bar and ring prompt (DESIGN 3.25).
+nonisolated package enum CallButtonMetrics {
+    /// The ring and ended-window text buttons' corner radius.
+    package static let radius: CGFloat = 6
+    /// The ring and ended-window text buttons' font size.
+    package static let titleSize: CGFloat = 14
+    /// The Leave button's font size.
+    package static let leaveTitleSize: CGFloat = 15
+    /// The space between the call glyph and the button title.
+    package static let glyphGap: CGFloat = 6
+    /// The left and right padding inside the native button's target.
+    package static let padding: CGFloat = 16
 }
 
 /// The palette and press feedback of a measured C67 button.
@@ -185,7 +204,9 @@ open class ContentButtonView: ActionButtonView {
     override public var intrinsicContentSize: NSSize {
         switch content {
         case .title:
-            NSSize(width: metrics.fixedWidth ?? (attributedTitle.size().width + 2 * metrics.padding).rounded(.up), height: metrics.height)
+            NSSize(
+                width: metrics.fixedWidth ?? ContentButtonMetrics.fittedTitleWidth(title: attributedTitle.size().width, padding: metrics.padding),
+                height: metrics.height)
         case .icon:
             NSSize(width: metrics.fixedWidth ?? metrics.height, height: metrics.height)
         }

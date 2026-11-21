@@ -152,6 +152,34 @@ struct CountBadgeTests {
         #expect(badge.fittingSize == CGSize(width: 8, height: 8) && !badge.isHidden)
     }
 
+    /// A visible invitation keeps three square corners and clears its passive mark when the invite ends.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func callInvitationRoundsOnlyItsBottomRightCorner(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let badge = CountBadgeView(style: .hidden) { _ in CountBadgeColours(fill: .blue, ink: .white) }
+        let image = NSImage(size: CGSize(width: 8, height: 6))
+        let glyph = CountBadgeGlyph(image: image, ink: CGRect(origin: .zero, size: image.size))
+
+        // Act
+        badge.show(style: .callInvitation, glyph: glyph)
+        let size = badge.fittingSize
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in badge })
+        let topRight = try Self.pixel(bitmap, x: bitmap.pixelsWide - 2, y: 1)
+        let bottomRight = try Self.pixel(bitmap, x: bitmap.pixelsWide - 2, y: bitmap.pixelsHigh - 2)
+        let bottomLeft = try Self.pixel(bitmap, x: 1, y: bitmap.pixelsHigh - 2)
+        let symbolSlot = badge.symbol.frame
+        let glyphInk = badge.glyphFrame
+        let passive = !badge.isAccessibilityElement() && badge.hitTest(.zero) == nil
+        badge.show(style: .hidden)
+
+        // Assert
+        #expect(size == CGSize(width: 26, height: 26))
+        #expect(topRight == [0, 0, 255, 255] && bottomLeft == topRight && bottomRight.last == 0)
+        #expect(symbolSlot == CGRect(origin: .zero, size: size))
+        #expect(glyphInk == CGRect(x: 9, y: 10, width: 8, height: 6))
+        #expect(passive && badge.isHidden && badge.symbol.superview == nil)
+    }
+
     /// Reads one RGBA pixel without using AppKit's colour-profile conversion.
     private static func pixel(_ bitmap: NSBitmapImageRep, x: Int, y: Int) throws -> [UInt8] {
         let image = try #require(bitmap.cgImage)
