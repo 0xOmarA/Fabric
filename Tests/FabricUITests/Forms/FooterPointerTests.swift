@@ -43,7 +43,7 @@ struct FooterPointerTests {
         bench.move(to: bench.point(in: close))
         let overClose = (second.showsDismiss, try bench.plate(of: close))
         let hands = [first.button, second.button, close].map { control in control.map { bench.shape(of: $0) } }
-        let arrowOnSentence = (second.button as? HealthLineLink)?.pointerHand.shape(at: bench.point(in: second.label))
+        let arrowOnSentence = (second.button as? ContentLinkButton)?.pointerHand.shape(at: bench.point(in: second.label))
         bench.move(to: bench.point(in: first.button ?? first))
         let backOnFirst = (second.showsDismiss, try bench.plate(of: close))
         bench.move(to: bench.outside)
@@ -124,7 +124,8 @@ struct FooterPointerTests {
         let after = try bench.plate(of: more)
         let hovered = bench.plateColour(.hovered, for: more)
         let appearance = DesignAppearance(more.effectiveAppearance)
-        let pressed = HealthPlateButton.plate(on: .listPane, in: .pressed, appearance: appearance)
+        let hoverInk = HealthPlateButton.hoverInk(on: .listPane, in: appearance)
+        let pressed = StatusPlateButton.plate(for: .pressed, hover: hoverInk)
         let firstClick = more.acceptsFirstMouse(for: nil)
         bench.close()
 
@@ -133,7 +134,7 @@ struct FooterPointerTests {
         #expect(FooterBench.same(overMore, hovered) && hovered != nil, "\(String(describing: overMore)) against \(String(describing: hovered))")
         #expect(after == nil)
         #expect(hand == .pointingHand)
-        #expect(pressed.alphaComponent > HealthPlateButton.plate(on: .listPane, in: .hovered, appearance: appearance).alphaComponent)
+        #expect(pressed.alphaComponent > StatusPlateButton.plate(for: .hovered, hover: hoverInk).alphaComponent)
         #expect(firstClick)
     }
 
@@ -281,7 +282,7 @@ final class FooterBench {
     init(lines: [HealthLine], order: PointerPath.Order, appearance: NSAppearance.Name = .aqua) throws {
         (shell, window) = FieldCoverTests.shell()
         window.appearance = NSAppearance(named: appearance)
-        shell.split.listItem.addBottomAlignedAccessoryViewController(HealthLinesViewController(footer: footer))
+        shell.split.listItem.addBottomAlignedAccessoryViewController(StatusLineAccessoryController(footer: footer, initialWidth: MainSplitViewController.listWidth))
         footer.show(lines)
         pointer = PointerPath(window: window, order: order)
         layout()
@@ -312,7 +313,7 @@ final class FooterBench {
     func shape(of control: NSControl) -> PointerShape? {
         let point = point(in: control)
         switch control {
-        case let link as HealthLineLink: return link.pointerHand.shape(at: point)
+        case let button as HealthPlateButton: return button.pointerHand.shape(at: point)
         case let button as KeyStopButton: return button.pointerHand.shape(at: point)
         case let button as ContentButton: return button.pointerHand.shape(at: point)
         default: return nil
@@ -328,8 +329,9 @@ final class FooterBench {
     }
 
     /// The list pane's plate in `state`, as `button`'s appearance resolves it.
-    func plateColour(_ state: ContentButtonState, for button: NSView) -> NSColor? {
-        let colour = HealthPlateButton.plate(on: .listPane, in: state, appearance: DesignAppearance(button.effectiveAppearance))
+    func plateColour(_ state: ButtonFaceState, for button: NSView) -> NSColor? {
+        let ink = HealthPlateButton.hoverInk(on: .listPane, in: DesignAppearance(button.effectiveAppearance))
+        let colour = StatusPlateButton.plate(for: state, hover: ink)
         return NSColor(cgColor: colour.cgColor)
     }
 

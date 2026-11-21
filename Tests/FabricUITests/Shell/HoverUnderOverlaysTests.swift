@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import Testing
@@ -190,12 +191,8 @@ private final class Scene {
             let host = try #require(window.contentView)
             let card = NSViewController()
             card.view = NSView(frame: NSRect(x: 0, y: 0, width: HealthDetailSurface.width, height: 60))
-            let surface = HealthDetailSurface(content: card, label: "Details") { _ in }
-            surface.hostWindow = window
-            surface.runsDown = host.isFlipped
-            surface.frame = host.bounds
-            host.addSubview(surface)
-            surface.place(beside: CGRect(x: 600, y: 500, width: 10, height: 10))
+            let surface = HealthLinesView.makeDetailSurface(content: card, label: "Details") { _ in }
+            surface.mount(in: window, over: host, beside: CGRect(x: 600, y: 500, width: 10, height: 10))
             return { surface.close() }
         }
     }
