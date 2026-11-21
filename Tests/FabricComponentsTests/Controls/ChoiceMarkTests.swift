@@ -69,6 +69,28 @@ struct ChoiceMarkTests {
         #expect(!button.isEnabled)
     }
 
+    /// The Details heading and sentence keep their measured alignment with the 14 pt checkbox.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func detailsLabelsKeepTheirOffsetFromTheCheckbox(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let mark = ChoiceMarkView(variant: .details, isOn: true, label: "Allow replies", palette: appearance.choicePalette)
+        let size = CGSize(width: 150, height: 22)
+        let container = NSView(frame: CGRect(origin: .zero, size: size))
+        let label = NSTextField(labelWithString: "Allow replies")
+
+        // Act
+        let leading = DetailsChoiceMetrics.headingTextInset
+        mark.frame.origin = CGPoint(x: leading, y: 4)
+        label.frame = CGRect(x: leading + DetailsChoiceMetrics.sentenceIndent, y: 0, width: 110, height: size.height)
+        container.addSubview(mark)
+        container.addSubview(label)
+        let gallery = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in container })
+
+        // Assert
+        #expect(mark.frame.minX == 2 && mark.frame.width == 14)
+        #expect(label.frame.minX == 27 && gallery.pixelsWide == 300)
+    }
+
     /// Allows for pixel quantization and colour-space conversion.
     private static func matches(_ pixel: NSColor, _ expected: NSColor) -> Bool {
         guard let expected = expected.usingColorSpace(.sRGB) else {
