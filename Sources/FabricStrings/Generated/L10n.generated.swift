@@ -2272,6 +2272,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Tooltip of the conversation header's title button, which opens the conversation's details.
     case headerDetailsTooltip
 
+    /// Conversation header title description for a room anyone can join.
+    case headerPublicRoom
+
+    /// Conversation header title description for a room that requires an invitation.
+    case headerPrivateRoom
+
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     case headerAlerts
 
@@ -9802,6 +9808,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerDetailsTooltip:
             return L10nTemplate(segments: [
                 .literal("Conversation Details ⌥⌘I"),
+            ])
+        case .headerPublicRoom:
+            return L10nTemplate(segments: [
+                .literal("Public room"),
+            ])
+        case .headerPrivateRoom:
+            return L10nTemplate(segments: [
+                .literal("Private room"),
             ])
         case .headerAlerts:
             return L10nTemplate(segments: [
@@ -22935,6 +22949,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerDetailsTooltip(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerDetailsTooltip, arguments: [])
+    }
+
+    /// Conversation header title description for a room anyone can join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerPublicRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerPublicRoom, arguments: [])
+    }
+
+    /// Conversation header title description for a room that requires an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerPrivateRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerPrivateRoom, arguments: [])
     }
 
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// The details sheet's fixed header (DESIGN.md 3.13.2): the 56 pt title row (the kind's glyph or avatar, the name in
@@ -23,7 +24,7 @@ package final class DetailsSheetHeaderView: NSView {
     /// The name, or the page's title.
     package let titleLabel = detailsLabel("", font: DetailsType.title)
     /// The "Not encrypted" badge.
-    private let badge = NotEncryptedBadge()
+    private let badge = PrivacyBadgeStyle.make()
     /// The close button: C67's 28 pt plain button, `rowHover` while hovered and a step darker while pressed, the
     /// pointing hand over it.
     package let close = ContentButton(symbol: SymbolUse(.xmark, 15, .regular), label: L10n.detailsClose())
