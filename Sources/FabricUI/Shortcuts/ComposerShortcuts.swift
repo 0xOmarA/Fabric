@@ -320,7 +320,7 @@ nonisolated package enum ComposerPickerCommand: String, CaseIterable, Sendable {
 
 extension EmojiSection {
     /// The assignable keyboard command for this category tab.
-    package var shortcut: ShortcutCommand {
+    nonisolated package var shortcut: ShortcutCommand {
         let title: L10nKey
         switch self {
         case .smileysAndPeople: title = .emojiSectionSmileysPeople
@@ -338,7 +338,7 @@ extension EmojiSection {
 
 extension EmojiSkinTone {
     /// The assignable keyboard command for this skin tone.
-    package var shortcut: ShortcutCommand {
+    nonisolated package var shortcut: ShortcutCommand {
         let title: L10nKey
         switch self {
         case .none: title = .emojiToneDefault

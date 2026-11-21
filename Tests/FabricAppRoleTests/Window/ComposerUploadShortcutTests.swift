@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -16,7 +17,7 @@ struct ComposerUploadShortcutTests {
         let surface = open.controller.pane.composerSurface
         let composer = try #require(open.controller.pane.composer)
         composer.textView.isEditable = editable
-        let file = URL(filePath: "/tmp/keyboard-attachment.txt")
+        let file = try TestScratch.folder().appending(path: "keyboard-attachment.txt")
         var chooserUses: [Bool] = []
         surface.choose = { visual, _, chosen in
             chooserUses.append(visual)
