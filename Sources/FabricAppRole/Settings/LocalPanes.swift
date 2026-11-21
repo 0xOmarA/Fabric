@@ -1315,6 +1315,8 @@ package struct SettingsWindowParts {
     package let openURL: (URL) -> Void
     /// The banners' fixes, which the notification pane's buttons share.
     package let bannerActions: any BannerActions
+    /// The live C37 storage warning of the main window's shown account.
+    package var storageWarning: () -> HealthCard? = { nil }
     /// The damaged `ui.sqlite` files.
     package let damagedFiles: any DamagedUIStateAccess
     /// The draft store salvaged drafts go back into.

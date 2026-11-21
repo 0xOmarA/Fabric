@@ -83,6 +83,10 @@ accessibility names and text colours.
 The Settings account header reserves the width of a complete account ID or the shortened `@…:server`
 form before fitting the display name. The name and ID stay in one 40 pt row, and VoiceOver reads the complete ID.
 
+Settings Storage repeats the main window's active C37 storage warning above **On this Mac**. Both
+placements render the same `HealthCard` and `BannerCardView` and route its action through `BannerActions`.
+Settings uses the silent notice placement and clears it when the main window's storage warning clears.
+
 ## Person picture
 
 | Contract | Implementation |
