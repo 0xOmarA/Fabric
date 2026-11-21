@@ -7161,6 +7161,141 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Configurable command to open the other sign-in options menu.
     case shortcutOpenOtherSignInOptions
 
+    /// Keyboard shortcut settings: Submit New Password.
+    case shortcutSettingsSubmitPassword
+
+    /// Keyboard shortcut settings: Cancel Password Change.
+    case shortcutSettingsCancelPassword
+
+    /// Keyboard shortcut settings: Finish Password Change.
+    case shortcutSettingsFinishPassword
+
+    /// Keyboard shortcut settings: Toggle Signing Out Other Devices.
+    case shortcutSettingsSignOutOtherDevices
+
+    /// Keyboard shortcut settings: Save Device Name.
+    case shortcutSettingsSaveDeviceName
+
+    /// Keyboard shortcut settings: Cancel Device Rename.
+    case shortcutSettingsCancelDeviceRename
+
+    /// Keyboard shortcut settings: Close Theme Review.
+    case shortcutSettingsCloseThemeReview
+
+    /// Keyboard shortcut settings: Add Reviewed Theme.
+    case shortcutSettingsAddReviewedTheme
+
+    /// Keyboard shortcut settings: Confirm Block.
+    case shortcutSettingsConfirmBlock
+
+    /// Keyboard shortcut settings: Cancel Blocking.
+    case shortcutSettingsCancelBlock
+
+    /// Keyboard shortcut settings: Continue Key Storage Repair.
+    case shortcutSettingsContinueRecoveryRepair
+
+    /// Keyboard shortcut settings: Cancel Key Storage Repair.
+    case shortcutSettingsCancelRecoveryRepair
+
+    /// Keyboard shortcut settings: Reset Backup with Recovery Key.
+    case shortcutSettingsResetBackupWithKey
+
+    /// Keyboard shortcut settings: Reset Backup without Recovery Key.
+    case shortcutSettingsResetBackupWithoutKey
+
+    /// Keyboard shortcut settings: Cancel Backup Reset.
+    case shortcutSettingsCancelBackupReset
+
+    /// Keyboard shortcut settings: Save Profile Photo Crop.
+    case shortcutSettingsSaveProfilePhoto
+
+    /// Keyboard shortcut settings: Cancel Profile Photo Crop.
+    case shortcutSettingsCancelProfilePhoto
+
+    /// Keyboard shortcut settings: Submit Contact Address.
+    case shortcutSettingsSubmitContactAddress
+
+    /// Keyboard shortcut settings: Verify Contact Code.
+    case shortcutSettingsSubmitContactCode
+
+    /// Keyboard shortcut settings: Finish Adding Contact.
+    case shortcutSettingsFinishContact
+
+    /// Keyboard shortcut settings: Resend Contact Confirmation.
+    case shortcutSettingsResendContactCode
+
+    /// Keyboard shortcut settings: Cancel Adding Contact.
+    case shortcutSettingsCancelAddContact
+
+    /// Keyboard shortcut settings: Confirm Find Me Code.
+    case shortcutSettingsSubmitFindMeCode
+
+    /// Keyboard shortcut settings: Cancel Find Me Confirmation.
+    case shortcutSettingsCancelFindMe
+
+    /// Keyboard shortcut settings: Use This Identity Server.
+    case shortcutSettingsUseIdentityServer
+
+    /// Keyboard shortcut settings: Cancel Identity Server Change.
+    case shortcutSettingsCancelIdentityServer
+
+    /// Keyboard shortcut settings: Confirm Leaving Identity Server.
+    case shortcutSettingsLeaveIdentityServer
+
+    /// Keyboard shortcut settings: Keep the Current Identity Server.
+    case shortcutSettingsKeepIdentityServer
+
+    /// Keyboard shortcut settings: Agree to Identity Server Terms.
+    case shortcutSettingsAgreeIdentityTerms
+
+    /// Keyboard shortcut settings: Decline Identity Server Terms.
+    case shortcutSettingsDeclineIdentityTerms
+
+    /// Keyboard shortcut settings: Close Activity History.
+    case shortcutSettingsCloseActivityHistory
+
+    /// Keyboard shortcut settings: Load Older Activity.
+    case shortcutSettingsLoadOlderActivity
+
+    /// Keyboard shortcut settings: Retry Loading Activity History.
+    case shortcutSettingsRetryActivityHistory
+
+    /// Keyboard shortcut settings: Clear Activity History.
+    case shortcutSettingsClearActivityHistory
+
+    /// Keyboard shortcut settings: Allow App Request.
+    case shortcutSettingsAllowAppRequest
+
+    /// Keyboard shortcut settings: Decline App Request.
+    case shortcutSettingsDenyAppRequest
+
+    /// Keyboard shortcut settings: Close Account Departure.
+    case shortcutSettingsCloseDeparture
+
+    /// Keyboard shortcut settings: Confirm Sign-Out of All Devices.
+    case shortcutSettingsConfirmSignOutAll
+
+    /// Keyboard shortcut settings: Confirm Account Deactivation.
+    case shortcutSettingsConfirmDeactivation
+
+    /// Keyboard shortcut settings: Toggle Erasing Messages on Deactivation.
+    case shortcutSettingsToggleEraseOnDeparture
+
+    /// Keyboard shortcut settings: Stop Account Departure.
+    case shortcutSettingsStopDeparture
+
+    /// Keyboard shortcut settings: Cancel Account Departure Request.
+    case shortcutSettingsCancelDepartureRequest
+
+    /// Keyboard shortcut settings: Close Guest Upgrade.
+    case shortcutSettingsCloseGuestUpgrade
+
+    /// Keyboard shortcut settings: Submit Guest Upgrade.
+    case shortcutSettingsSubmitGuestUpgrade
+
+    /// Keyboard shortcut settings: Create Account after Guest Upgrade.
+    case shortcutSettingsCreateAccountAfterUpgrade
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -17541,6 +17676,186 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutOpenOtherSignInOptions:
             return L10nTemplate(segments: [
                 .literal("Show Other Sign-In Options"),
+            ])
+        case .shortcutSettingsSubmitPassword:
+            return L10nTemplate(segments: [
+                .literal("Submit New Password"),
+            ])
+        case .shortcutSettingsCancelPassword:
+            return L10nTemplate(segments: [
+                .literal("Cancel Password Change"),
+            ])
+        case .shortcutSettingsFinishPassword:
+            return L10nTemplate(segments: [
+                .literal("Finish Password Change"),
+            ])
+        case .shortcutSettingsSignOutOtherDevices:
+            return L10nTemplate(segments: [
+                .literal("Toggle Signing Out Other Devices"),
+            ])
+        case .shortcutSettingsSaveDeviceName:
+            return L10nTemplate(segments: [
+                .literal("Save Device Name"),
+            ])
+        case .shortcutSettingsCancelDeviceRename:
+            return L10nTemplate(segments: [
+                .literal("Cancel Device Rename"),
+            ])
+        case .shortcutSettingsCloseThemeReview:
+            return L10nTemplate(segments: [
+                .literal("Close Theme Review"),
+            ])
+        case .shortcutSettingsAddReviewedTheme:
+            return L10nTemplate(segments: [
+                .literal("Add Reviewed Theme"),
+            ])
+        case .shortcutSettingsConfirmBlock:
+            return L10nTemplate(segments: [
+                .literal("Confirm Block"),
+            ])
+        case .shortcutSettingsCancelBlock:
+            return L10nTemplate(segments: [
+                .literal("Cancel Blocking"),
+            ])
+        case .shortcutSettingsContinueRecoveryRepair:
+            return L10nTemplate(segments: [
+                .literal("Continue Key Storage Repair"),
+            ])
+        case .shortcutSettingsCancelRecoveryRepair:
+            return L10nTemplate(segments: [
+                .literal("Cancel Key Storage Repair"),
+            ])
+        case .shortcutSettingsResetBackupWithKey:
+            return L10nTemplate(segments: [
+                .literal("Reset Backup with Recovery Key"),
+            ])
+        case .shortcutSettingsResetBackupWithoutKey:
+            return L10nTemplate(segments: [
+                .literal("Reset Backup without Recovery Key"),
+            ])
+        case .shortcutSettingsCancelBackupReset:
+            return L10nTemplate(segments: [
+                .literal("Cancel Backup Reset"),
+            ])
+        case .shortcutSettingsSaveProfilePhoto:
+            return L10nTemplate(segments: [
+                .literal("Save Profile Photo Crop"),
+            ])
+        case .shortcutSettingsCancelProfilePhoto:
+            return L10nTemplate(segments: [
+                .literal("Cancel Profile Photo Crop"),
+            ])
+        case .shortcutSettingsSubmitContactAddress:
+            return L10nTemplate(segments: [
+                .literal("Submit Contact Address"),
+            ])
+        case .shortcutSettingsSubmitContactCode:
+            return L10nTemplate(segments: [
+                .literal("Verify Contact Code"),
+            ])
+        case .shortcutSettingsFinishContact:
+            return L10nTemplate(segments: [
+                .literal("Finish Adding Contact"),
+            ])
+        case .shortcutSettingsResendContactCode:
+            return L10nTemplate(segments: [
+                .literal("Resend Contact Confirmation"),
+            ])
+        case .shortcutSettingsCancelAddContact:
+            return L10nTemplate(segments: [
+                .literal("Cancel Adding Contact"),
+            ])
+        case .shortcutSettingsSubmitFindMeCode:
+            return L10nTemplate(segments: [
+                .literal("Confirm Find Me Code"),
+            ])
+        case .shortcutSettingsCancelFindMe:
+            return L10nTemplate(segments: [
+                .literal("Cancel Find Me Confirmation"),
+            ])
+        case .shortcutSettingsUseIdentityServer:
+            return L10nTemplate(segments: [
+                .literal("Use This Identity Server"),
+            ])
+        case .shortcutSettingsCancelIdentityServer:
+            return L10nTemplate(segments: [
+                .literal("Cancel Identity Server Change"),
+            ])
+        case .shortcutSettingsLeaveIdentityServer:
+            return L10nTemplate(segments: [
+                .literal("Confirm Leaving Identity Server"),
+            ])
+        case .shortcutSettingsKeepIdentityServer:
+            return L10nTemplate(segments: [
+                .literal("Keep the Current Identity Server"),
+            ])
+        case .shortcutSettingsAgreeIdentityTerms:
+            return L10nTemplate(segments: [
+                .literal("Agree to Identity Server Terms"),
+            ])
+        case .shortcutSettingsDeclineIdentityTerms:
+            return L10nTemplate(segments: [
+                .literal("Decline Identity Server Terms"),
+            ])
+        case .shortcutSettingsCloseActivityHistory:
+            return L10nTemplate(segments: [
+                .literal("Close Activity History"),
+            ])
+        case .shortcutSettingsLoadOlderActivity:
+            return L10nTemplate(segments: [
+                .literal("Load Older Activity"),
+            ])
+        case .shortcutSettingsRetryActivityHistory:
+            return L10nTemplate(segments: [
+                .literal("Retry Loading Activity History"),
+            ])
+        case .shortcutSettingsClearActivityHistory:
+            return L10nTemplate(segments: [
+                .literal("Clear Activity History"),
+            ])
+        case .shortcutSettingsAllowAppRequest:
+            return L10nTemplate(segments: [
+                .literal("Allow App Request"),
+            ])
+        case .shortcutSettingsDenyAppRequest:
+            return L10nTemplate(segments: [
+                .literal("Decline App Request"),
+            ])
+        case .shortcutSettingsCloseDeparture:
+            return L10nTemplate(segments: [
+                .literal("Close Account Departure"),
+            ])
+        case .shortcutSettingsConfirmSignOutAll:
+            return L10nTemplate(segments: [
+                .literal("Confirm Sign-Out of All Devices"),
+            ])
+        case .shortcutSettingsConfirmDeactivation:
+            return L10nTemplate(segments: [
+                .literal("Confirm Account Deactivation"),
+            ])
+        case .shortcutSettingsToggleEraseOnDeparture:
+            return L10nTemplate(segments: [
+                .literal("Toggle Erasing Messages on Deactivation"),
+            ])
+        case .shortcutSettingsStopDeparture:
+            return L10nTemplate(segments: [
+                .literal("Stop Account Departure"),
+            ])
+        case .shortcutSettingsCancelDepartureRequest:
+            return L10nTemplate(segments: [
+                .literal("Cancel Account Departure Request"),
+            ])
+        case .shortcutSettingsCloseGuestUpgrade:
+            return L10nTemplate(segments: [
+                .literal("Close Guest Upgrade"),
+            ])
+        case .shortcutSettingsSubmitGuestUpgrade:
+            return L10nTemplate(segments: [
+                .literal("Submit Guest Upgrade"),
+            ])
+        case .shortcutSettingsCreateAccountAfterUpgrade:
+            return L10nTemplate(segments: [
+                .literal("Create Account after Guest Upgrade"),
             ])
         }
     }
@@ -37743,5 +38058,365 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutOpenOtherSignInOptions(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutOpenOtherSignInOptions, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Submit New Password.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSubmitPassword(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSubmitPassword, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Password Change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelPassword(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelPassword, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Finish Password Change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsFinishPassword(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsFinishPassword, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Toggle Signing Out Other Devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSignOutOtherDevices(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSignOutOtherDevices, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Save Device Name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSaveDeviceName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSaveDeviceName, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Device Rename.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelDeviceRename(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelDeviceRename, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Close Theme Review.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCloseThemeReview(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCloseThemeReview, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Add Reviewed Theme.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsAddReviewedTheme(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsAddReviewedTheme, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Confirm Block.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsConfirmBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsConfirmBlock, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Blocking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelBlock, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Continue Key Storage Repair.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsContinueRecoveryRepair(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsContinueRecoveryRepair, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Key Storage Repair.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelRecoveryRepair(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelRecoveryRepair, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Reset Backup with Recovery Key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsResetBackupWithKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsResetBackupWithKey, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Reset Backup without Recovery Key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsResetBackupWithoutKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsResetBackupWithoutKey, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Backup Reset.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelBackupReset(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelBackupReset, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Save Profile Photo Crop.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSaveProfilePhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSaveProfilePhoto, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Profile Photo Crop.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelProfilePhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelProfilePhoto, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Submit Contact Address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSubmitContactAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSubmitContactAddress, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Verify Contact Code.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSubmitContactCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSubmitContactCode, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Finish Adding Contact.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsFinishContact(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsFinishContact, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Resend Contact Confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsResendContactCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsResendContactCode, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Adding Contact.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelAddContact(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelAddContact, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Confirm Find Me Code.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSubmitFindMeCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSubmitFindMeCode, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Find Me Confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelFindMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelFindMe, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Use This Identity Server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsUseIdentityServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsUseIdentityServer, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Identity Server Change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelIdentityServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelIdentityServer, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Confirm Leaving Identity Server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsLeaveIdentityServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsLeaveIdentityServer, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Keep the Current Identity Server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsKeepIdentityServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsKeepIdentityServer, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Agree to Identity Server Terms.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsAgreeIdentityTerms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsAgreeIdentityTerms, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Decline Identity Server Terms.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsDeclineIdentityTerms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsDeclineIdentityTerms, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Close Activity History.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCloseActivityHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCloseActivityHistory, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Load Older Activity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsLoadOlderActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsLoadOlderActivity, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Retry Loading Activity History.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsRetryActivityHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsRetryActivityHistory, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Clear Activity History.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsClearActivityHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsClearActivityHistory, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Allow App Request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsAllowAppRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsAllowAppRequest, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Decline App Request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsDenyAppRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsDenyAppRequest, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Close Account Departure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCloseDeparture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCloseDeparture, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Confirm Sign-Out of All Devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsConfirmSignOutAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsConfirmSignOutAll, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Confirm Account Deactivation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsConfirmDeactivation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsConfirmDeactivation, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Toggle Erasing Messages on Deactivation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsToggleEraseOnDeparture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsToggleEraseOnDeparture, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Stop Account Departure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsStopDeparture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsStopDeparture, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Cancel Account Departure Request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCancelDepartureRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCancelDepartureRequest, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Close Guest Upgrade.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCloseGuestUpgrade(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCloseGuestUpgrade, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Submit Guest Upgrade.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsSubmitGuestUpgrade(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsSubmitGuestUpgrade, arguments: [])
+    }
+
+    /// Keyboard shortcut settings: Create Account after Guest Upgrade.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSettingsCreateAccountAfterUpgrade(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSettingsCreateAccountAfterUpgrade, arguments: [])
     }
 }

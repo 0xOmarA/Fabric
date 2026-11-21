@@ -157,15 +157,17 @@ struct SearchCallShortcutTests {
         #expect(presses == 1)
     }
 
-    /// Assigns an unbound Settings pane command and uses it in the Settings window only.
-    @Test func unboundSettingsPaneTakesAnAssignmentInItsOwnWindow() async throws {
+    /// Every fixed pane opens on its assigned key in Settings, and only there.
+    @Test(arguments: SearchCallFileShortcuts.settingsPanes.map(\.1))
+    func unboundSettingsPaneTakesAnAssignmentInItsOwnWindow(_ pane: SettingsPaneKind) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        open.window.openSettings(.notifications)
+        let initial: SettingsPane = pane == .notifications ? .appearance : .notifications
+        open.window.openSettings(initial)
         let settings = try #require(open.window.settings)
         let window = try #require(settings.window)
         let main = try #require(open.window.window)
-        let command = try #require(SearchCallFileShortcuts.settingsPanes.first { $0.1 == .appearance }?.0)
+        let command = try #require(SearchCallFileShortcuts.settingsPanes.first { $0.1 == pane }?.0)
         let bindings = ShortcutBindings.shared
         let original = bindings.keys(for: command)
         defer { bindings.set(original, for: command) }
@@ -180,17 +182,21 @@ struct SearchCallShortcutTests {
         window.sendEvent(settingsKey)
         let afterSettings = settings.model.pane
         _ = bindings.set([], for: command)
-        settings.model.select(.notifications)
+        settings.model.select(initial)
         let takenAfterClear = window.performKeyEquivalent(with: settingsKey)
         let afterClear = settings.model.pane
+        _ = bindings.set(command.defaultKeys, for: command)
+        let takenAfterReset = window.performKeyEquivalent(with: settingsKey)
+        let afterReset = settings.model.pane
         await open.close()
 
         // Assert
-        #expect(original.isEmpty)
-        #expect(assigned == .available)
-        #expect(!takenByMain && afterMain == .notifications)
-        #expect(afterSettings == .appearance)
-        #expect(!takenAfterClear && afterClear == .notifications)
+        #expect(original.isEmpty, command.id)
+        #expect(assigned == .available, command.id)
+        #expect(!takenByMain && afterMain == initial, command.id)
+        #expect(afterSettings == pane.pane, command.id)
+        #expect(!takenAfterClear && afterClear == initial, command.id)
+        #expect(!takenAfterReset && afterReset == initial, command.id)
     }
 
     /// Builds a call chord for the dispatcher's in-process key path.

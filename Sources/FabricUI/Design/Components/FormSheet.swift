@@ -12,6 +12,8 @@ package struct FormSheet<Content: View, Footer: View>: View {
     private let leading: AnyView?
     /// Cancels or dismisses the current state.
     private let close: () -> Void
+    /// Commands for the current sheet controls.
+    private let shortcuts: [SheetShortcutAction]
     /// The sheet content for the current state.
     private let content: Content
     /// The actions in reading order.
@@ -22,12 +24,13 @@ package struct FormSheet<Content: View, Footer: View>: View {
     /// Supplies the content and allowed actions to a fitted sheet.
     package init(
         _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, close: @escaping () -> Void,
-        @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
+        shortcuts: [SheetShortcutAction] = [], @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.size = size
         self.leading = leading
         self.close = close
+        self.shortcuts = shortcuts
         self.content = content()
         self.footer = footer()
     }
@@ -56,6 +59,9 @@ package struct FormSheet<Content: View, Footer: View>: View {
             content
         } footer: {
             footer
+        }
+        .background {
+            if !shortcuts.isEmpty { FormSheetShortcutHost(actions: shortcuts).frame(width: 0, height: 0) }
         }
     }
 

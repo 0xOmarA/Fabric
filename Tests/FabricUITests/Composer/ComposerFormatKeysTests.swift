@@ -41,6 +41,48 @@ struct ComposerFormatKeysTests {
         #expect(keyboard.document == before)
     }
 
+    /// Reassignment, clear and reset each change the keys that reach a real composer action.
+    @Test(arguments: ComposerFormat.allCases)
+    func reassignmentFollowsTheFocusedComposer(_ format: ComposerFormat) throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("some words")
+        keyboard.select(NSRange(location: 0, length: 4))
+        let command = ComposerShortcuts.command(for: format)
+        let original = try #require(command.defaultKeys.first)
+        let custom = MenuKeyEquivalent("j", [.control, .option, .command])
+        let bindings = ShortcutBindings.shared
+        let stored = bindings.keys(for: command)
+        defer { bindings.set(stored, for: command) }
+        let before = keyboard.document
+        let effect = {
+            format == .link ? keyboard.actions.requests.count : (keyboard.view.formatsCoveringSelection().contains(format) ? 1 : 0)
+        }
+
+        // Act
+        let assigned = bindings.set([custom], for: command)
+        keyboard.shortcut(original.key, keyCode: 0, original.modifiers.mask)
+        let oldEffect = effect()
+        keyboard.shortcut(custom.key, keyCode: 38, custom.modifiers.mask)
+        let changedEffect = effect()
+        let changedDocument = keyboard.document
+        bindings.set([], for: command)
+        keyboard.shortcut(custom.key, keyCode: 38, custom.modifiers.mask)
+        let clearedEffect = effect()
+        bindings.set(command.defaultKeys, for: command)
+        keyboard.shortcut(original.key, keyCode: 0, original.modifiers.mask)
+        let restoredEffect = effect()
+
+        // Assert
+        #expect(assigned == .available, command.id)
+        #expect(oldEffect == 0, command.id)
+        #expect(changedEffect == 1 && clearedEffect == 1, command.id)
+        #expect(restoredEffect == (format == .link ? 2 : 0), command.id)
+        #expect(format == .link ? changedDocument == before : changedDocument != before, command.id)
+        #expect(keyboard.document == before, command.id)
+    }
+
     /// With nothing selected an inline key is a typing state: what is typed next takes the format, and the key again
     /// turns it off for what follows; the bar hears of each change.
     @Test(arguments: inline)

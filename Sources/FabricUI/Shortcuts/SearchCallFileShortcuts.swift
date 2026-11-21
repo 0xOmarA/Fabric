@@ -500,6 +500,198 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("call.cameraChoices", title: .callChooseCamera, keys: [], scope: .callWindow, menu: .conversation), .camera),
     ]
 
+    /// Submits the verified new password.
+    static let submitPassword = ShortcutCommand(
+        "settings.sheet.password.submit", title: .shortcutSettingsSubmitPassword, keys: [], scope: .sheet)
+
+    /// Cancel Password Change.
+    static let cancelPassword = ShortcutCommand(
+        "settings.sheet.password.cancel", title: .shortcutSettingsCancelPassword, keys: [], scope: .sheet)
+
+    /// Finish Password Change.
+    static let finishPassword = ShortcutCommand(
+        "settings.sheet.password.done", title: .shortcutSettingsFinishPassword, keys: [], scope: .sheet)
+
+    /// Toggle Signing Out Other Devices.
+    static let signOutOtherDevices = ShortcutCommand(
+        "settings.sheet.password.signOutOthers", title: .shortcutSettingsSignOutOtherDevices, keys: [], scope: .sheet)
+
+    /// Save Device Name.
+    static let saveDeviceName = ShortcutCommand(
+        "settings.sheet.renameDevice.save", title: .shortcutSettingsSaveDeviceName, keys: [], scope: .sheet)
+
+    /// Cancel Device Rename.
+    static let cancelDeviceRename = ShortcutCommand(
+        "settings.sheet.renameDevice.cancel", title: .shortcutSettingsCancelDeviceRename, keys: [], scope: .sheet)
+
+    /// Close Theme Review.
+    static let closeThemeReview = ShortcutCommand(
+        "settings.sheet.themeReview.close", title: .shortcutSettingsCloseThemeReview, keys: [], scope: .sheet)
+
+    /// Add Reviewed Theme.
+    static let addReviewedTheme = ShortcutCommand(
+        "settings.sheet.themeReview.add", title: .shortcutSettingsAddReviewedTheme, keys: [], scope: .sheet)
+
+    /// Confirm Block.
+    static let confirmBlock = ShortcutCommand(
+        "settings.sheet.block.confirm", title: .shortcutSettingsConfirmBlock, keys: [], scope: .sheet)
+
+    /// Cancel Blocking.
+    static let cancelBlock = ShortcutCommand(
+        "settings.sheet.block.cancel", title: .shortcutSettingsCancelBlock, keys: [], scope: .sheet)
+
+    /// Continue Key Storage Repair.
+    static let continueRecoveryRepair = ShortcutCommand(
+        "settings.sheet.repair.continue", title: .shortcutSettingsContinueRecoveryRepair, keys: [], scope: .sheet)
+
+    /// Cancel Key Storage Repair.
+    static let cancelRecoveryRepair = ShortcutCommand(
+        "settings.sheet.repair.cancel", title: .shortcutSettingsCancelRecoveryRepair, keys: [], scope: .sheet)
+
+    /// Reset Backup with Recovery Key.
+    static let resetBackupWithKey = ShortcutCommand(
+        "settings.sheet.resetBackup.continue", title: .shortcutSettingsResetBackupWithKey, keys: [], scope: .sheet)
+
+    /// Reset Backup without Recovery Key.
+    static let resetBackupWithoutKey = ShortcutCommand(
+        "settings.sheet.resetBackup.withoutKey", title: .shortcutSettingsResetBackupWithoutKey, keys: [], scope: .sheet)
+
+    /// Cancel Backup Reset.
+    static let cancelBackupReset = ShortcutCommand(
+        "settings.sheet.resetBackup.cancel", title: .shortcutSettingsCancelBackupReset, keys: [], scope: .sheet)
+
+    /// Save Profile Photo Crop.
+    static let saveProfilePhoto = ShortcutCommand(
+        "settings.sheet.photo.save", title: .shortcutSettingsSaveProfilePhoto, keys: [], scope: .sheet)
+
+    /// Cancel Profile Photo Crop.
+    static let cancelProfilePhoto = ShortcutCommand(
+        "settings.sheet.photo.cancel", title: .shortcutSettingsCancelProfilePhoto, keys: [], scope: .sheet)
+
+    /// Submit Contact Address.
+    static let submitContactAddress = ShortcutCommand(
+        "settings.sheet.contact.submitAddress", title: .shortcutSettingsSubmitContactAddress, keys: [], scope: .sheet)
+
+    /// Verify Contact Code.
+    static let submitContactCode = ShortcutCommand(
+        "settings.sheet.contact.submitCode", title: .shortcutSettingsSubmitContactCode, keys: [], scope: .sheet)
+
+    /// Finish Adding Contact.
+    static let finishContact = ShortcutCommand(
+        "settings.sheet.contact.finish", title: .shortcutSettingsFinishContact, keys: [], scope: .sheet)
+
+    /// Resend Contact Confirmation.
+    static let resendContactCode = ShortcutCommand(
+        "settings.sheet.contact.resend", title: .shortcutSettingsResendContactCode, keys: [], scope: .sheet)
+
+    /// Cancel Adding Contact.
+    static let cancelAddContact = ShortcutCommand(
+        "settings.sheet.contact.cancel", title: .shortcutSettingsCancelAddContact, keys: [], scope: .sheet)
+
+    /// Confirm Find Me Code.
+    static let submitFindMeCode = ShortcutCommand(
+        "settings.sheet.findMe.submit", title: .shortcutSettingsSubmitFindMeCode, keys: [], scope: .sheet)
+
+    /// Cancel Find Me Confirmation.
+    static let cancelFindMe = ShortcutCommand(
+        "settings.sheet.findMe.cancel", title: .shortcutSettingsCancelFindMe, keys: [], scope: .sheet)
+
+    /// Use This Identity Server.
+    static let useIdentityServer = ShortcutCommand(
+        "settings.sheet.identity.use", title: .shortcutSettingsUseIdentityServer, keys: [], scope: .sheet)
+
+    /// Cancel Identity Server Change.
+    static let cancelIdentityServer = ShortcutCommand(
+        "settings.sheet.identity.cancel", title: .shortcutSettingsCancelIdentityServer, keys: [], scope: .sheet)
+
+    /// Confirm Leaving Identity Server.
+    static let leaveIdentityServer = ShortcutCommand(
+        "settings.sheet.identity.leave", title: .shortcutSettingsLeaveIdentityServer, keys: [], scope: .sheet)
+
+    /// Keep the Current Identity Server.
+    static let keepIdentityServer = ShortcutCommand(
+        "settings.sheet.identity.keep", title: .shortcutSettingsKeepIdentityServer, keys: [], scope: .sheet)
+
+    /// Agree to Identity Server Terms.
+    static let agreeIdentityTerms = ShortcutCommand(
+        "settings.sheet.identity.agreeTerms", title: .shortcutSettingsAgreeIdentityTerms, keys: [], scope: .sheet)
+
+    /// Decline Identity Server Terms.
+    static let declineIdentityTerms = ShortcutCommand(
+        "settings.sheet.identity.declineTerms", title: .shortcutSettingsDeclineIdentityTerms, keys: [], scope: .sheet)
+
+    /// Close Activity History.
+    static let closeActivityHistory = ShortcutCommand(
+        "settings.sheet.activity.done", title: .shortcutSettingsCloseActivityHistory, keys: [], scope: .sheet)
+
+    /// Load Older Activity.
+    static let loadOlderActivity = ShortcutCommand(
+        "settings.sheet.activity.more", title: .shortcutSettingsLoadOlderActivity, keys: [], scope: .sheet)
+
+    /// Retry Loading Activity History.
+    static let retryActivityHistory = ShortcutCommand(
+        "settings.sheet.activity.retry", title: .shortcutSettingsRetryActivityHistory, keys: [], scope: .sheet)
+
+    /// Clear Activity History.
+    static let clearActivityHistory = ShortcutCommand(
+        "settings.sheet.activity.clear", title: .shortcutSettingsClearActivityHistory, keys: [], scope: .sheet)
+
+    /// Allow App Request.
+    static let allowAppRequest = ShortcutCommand(
+        "settings.sheet.approval.allow", title: .shortcutSettingsAllowAppRequest, keys: [], scope: .sheet)
+
+    /// Decline App Request.
+    static let denyAppRequest = ShortcutCommand(
+        "settings.sheet.approval.deny", title: .shortcutSettingsDenyAppRequest, keys: [], scope: .sheet)
+
+    /// Close Account Departure.
+    static let closeDeparture = ShortcutCommand(
+        "settings.sheet.departure.close", title: .shortcutSettingsCloseDeparture, keys: [], scope: .sheet)
+
+    /// Confirm Sign-Out of All Devices.
+    static let confirmSignOutAll = ShortcutCommand(
+        "settings.sheet.departure.signOutAll", title: .shortcutSettingsConfirmSignOutAll, keys: [], scope: .sheet)
+
+    /// Confirm Account Deactivation.
+    static let confirmDeactivation = ShortcutCommand(
+        "settings.sheet.departure.deactivate", title: .shortcutSettingsConfirmDeactivation, keys: [], scope: .sheet)
+
+    /// Toggle Erasing Messages on Deactivation.
+    static let toggleEraseOnDeparture = ShortcutCommand(
+        "settings.sheet.departure.erase", title: .shortcutSettingsToggleEraseOnDeparture, keys: [], scope: .sheet)
+
+    /// Stop Account Departure.
+    static let stopDeparture = ShortcutCommand(
+        "settings.sheet.departure.stop", title: .shortcutSettingsStopDeparture, keys: [], scope: .sheet)
+
+    /// Cancel Account Departure Request.
+    static let cancelDepartureRequest = ShortcutCommand(
+        "settings.sheet.departure.cancelRequest", title: .shortcutSettingsCancelDepartureRequest, keys: [], scope: .sheet)
+
+    /// Close Guest Upgrade.
+    static let closeGuestUpgrade = ShortcutCommand(
+        "settings.sheet.guestUpgrade.close", title: .shortcutSettingsCloseGuestUpgrade, keys: [], scope: .sheet)
+
+    /// Submit Guest Upgrade.
+    static let submitGuestUpgrade = ShortcutCommand(
+        "settings.sheet.guestUpgrade.submit", title: .shortcutSettingsSubmitGuestUpgrade, keys: [], scope: .sheet)
+
+    /// Create Account after Guest Upgrade.
+    static let createAccountAfterUpgrade = ShortcutCommand(
+        "settings.sheet.guestUpgrade.createAccount", title: .shortcutSettingsCreateAccountAfterUpgrade, keys: [], scope: .sheet)
+
+    /// The commands offered inside nested Settings dialogs.
+    private static let settingsSheetCommands = [
+        submitPassword, cancelPassword, finishPassword, signOutOtherDevices, saveDeviceName, cancelDeviceRename,
+        closeThemeReview, addReviewedTheme, confirmBlock, cancelBlock, continueRecoveryRepair,
+        cancelRecoveryRepair, resetBackupWithKey, resetBackupWithoutKey, cancelBackupReset,
+        saveProfilePhoto, cancelProfilePhoto, submitContactAddress, submitContactCode, finishContact, resendContactCode, cancelAddContact,
+        submitFindMeCode, cancelFindMe, useIdentityServer, cancelIdentityServer, leaveIdentityServer, keepIdentityServer,
+        agreeIdentityTerms, declineIdentityTerms, closeActivityHistory, loadOlderActivity, retryActivityHistory, clearActivityHistory,
+        allowAppRequest, denyAppRequest, closeDeparture, confirmSignOutAll, confirmDeactivation, toggleEraseOnDeparture,
+        stopDeparture, cancelDepartureRequest, closeGuestUpgrade, submitGuestUpgrade, createAccountAfterUpgrade,
+    ]
+
     /// Commands declared in this scope for the common registry.
     package static let commands: [ShortcutCommand] = [
         search, findInConversation, findNext, findPrevious, useSelectionForFind,
@@ -508,7 +700,7 @@ nonisolated package enum SearchCallFileShortcuts {
         showMediaInConversation, openMediaInApp, videoPlayPause, openSearchResult, closeSearchResults,
         clearSearchFilters, searchSpelling, retryResults, loadMoreResults, expandSearchResult, removeFocusedFilter, closeSearchFacet,
         toggleHold, closeKeypad, resizeCallWindow, showCallConversation,
-    ] + contextualCommands
+    ] + contextualCommands + settingsSheetCommands
 
     /// Dynamic groups which share their action path.
     private static let contextualCommands: [ShortcutCommand] = [

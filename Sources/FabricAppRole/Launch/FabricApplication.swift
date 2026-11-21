@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricPlatform
+internal import FabricUI
 
 /// The app role's application object (PN 1.10.4; DESIGN.md 3.30.4): Quit always does something the person can see.
 ///
@@ -42,13 +43,14 @@ package final class FabricApplication: NSApplication {
     /// Whether the question about acts still being saved shows.
     private var askingAboutActs = false
 
-    /// Composing text owns its keystroke before the app considers menu equivalents.
+    /// Gives composing text and hosted sheet controls the first chance at their keys.
     override package func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, let responder = keyWindow?.firstResponder,
            (responder as? any NSTextInputClient)?.hasMarkedText() == true {
             responder.keyDown(with: event)
             return
         }
+        if event.type == .keyDown, keyWindow?.takeHostedFormShortcut(event) == true { return }
         super.sendEvent(event)
     }
 

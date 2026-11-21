@@ -1149,7 +1149,18 @@ package struct ChangePasswordSheet: View {
     package var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
         let sending = state == .sending
-        FormSheet(AccountFormCopy.changePasswordTitle, close: { model.perform(.closePasswordSheet) }) {
+        let close = { model.perform(.closePasswordSheet) }
+        let canSubmit = !sending && !new.isEmpty && new == verify
+        let commands: [SheetShortcutAction] = if case .changed = state {
+            [SheetShortcutAction(SearchCallFileShortcuts.finishPassword, perform: close)]
+        } else {
+            [
+                SheetShortcutAction(SearchCallFileShortcuts.cancelPassword, enabled: !sending, perform: close),
+                SheetShortcutAction(SearchCallFileShortcuts.submitPassword, enabled: canSubmit, perform: submit),
+                SheetShortcutAction(SearchCallFileShortcuts.signOutOtherDevices, enabled: !sending) { signOutOthers.toggle() },
+            ]
+        }
+        FormSheet(AccountFormCopy.changePasswordTitle, close: close, shortcuts: commands) {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
             } else {
@@ -1165,14 +1176,17 @@ package struct ChangePasswordSheet: View {
                 }
                 Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(sending)
-                Button(AccountFormCopy.continueTitle) {
-                    model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
-                }
+                Button(AccountFormCopy.continueTitle, action: submit)
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
-                .disabled(sending || new.isEmpty || new != verify)
+                .disabled(!canSubmit)
             }
         }
+    }
+
+    /// Sends the current form through its normal password change flow.
+    private func submit() {
+        model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
     }
 
     /// The fields and the checkbox: Current Password only for an account that signed in with a password (3.24.2); without

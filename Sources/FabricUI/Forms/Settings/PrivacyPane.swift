@@ -567,15 +567,20 @@ private struct BlockSheet: View {
     /// The sheet.
     var body: some View {
         let user = BlockEntry.user(in: text)
-        FormSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
+        let cancel = { finish(nil) }
+        let confirm = { finish(user?.rawValue) }
+        FormSheet(PrivacyCopy.blockTitle, close: cancel, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelBlock, perform: cancel),
+            SheetShortcutAction(SearchCallFileShortcuts.confirmBlock, enabled: user != nil, perform: confirm),
+        ]) {
             PrefsTextInput(PrivacyCopy.blockField, text: $text)
             if let problem = BlockEntry.problem(in: text) {
                 PrefsErrorLine(problem)
             }
         } footer: {
-            Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+            Button(PrivacyCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(PrivacyCopy.cancel)
-            Button(PrivacyCopy.block) { finish(user?.rawValue) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize()
+            Button(PrivacyCopy.block, action: confirm).buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block).disabled(user == nil)
         }
     }
@@ -1129,7 +1134,15 @@ struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(SecurityCopy.enterRecovery, close: close) {
+        let repair = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy)
+        let confirm = {
+            if let repair { actions.begin(repair) }
+            close()
+        }
+        FormSheet(SecurityCopy.enterRecovery, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelRecoveryRepair, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.continueRecoveryRepair, enabled: repair != nil, perform: confirm),
+        ]) {
             PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
             if case .reencryptUnderDefault = offer {
                 PrefsSecureInput(SecurityCopy.olderRecoveryKeyField, text: $older)
@@ -1138,14 +1151,9 @@ struct RepairSheet: View {
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.confirm) {
-                if let action = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) {
-                    actions.begin(action)
-                }
-                close()
-            }
-            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-            .disabled(Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) == nil).firstClick(.others)
+            Button(SecurityCopy.confirm, action: confirm)
+                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
+                .disabled(repair == nil).firstClick(.others)
         }
     }
 
@@ -1179,7 +1187,13 @@ struct ResetBackupSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(SecurityPaneCopy.resetBackupTitle, close: close) {
+        let withoutKey = Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)
+        let withKey = Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)
+        FormSheet(SecurityPaneCopy.resetBackupTitle, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelBackupReset, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithoutKey, enabled: withoutKey != nil) { start(withoutKey) },
+            SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithKey, enabled: withKey != nil) { start(withKey) },
+        ]) {
             VStack(alignment: .leading, spacing: 6) {
                 PrefsText(SecurityCopy.recoveryKeyField, role: .prefsLabel, colour: .fixed(.bodyText))
                 PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret, content: .password)
@@ -1188,12 +1202,12 @@ struct ResetBackupSheet: View {
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)) }
+            Button(SecurityCopy.resetWithoutKey) { start(withoutKey) }
                 .buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SecurityCopy.resetWithoutKey)
-                .disabled(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy) == nil)
-            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)) }
+                .disabled(withoutKey == nil)
+            Button(SecurityCopy.confirm) { start(withKey) }
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-                .disabled(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy) == nil)
+                .disabled(withKey == nil)
         }
     }
 

@@ -24,6 +24,51 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ChangePasswordCompositionTests {
+    /// A rebound Cancel reaches the password form with the editing state still intact.
+    @Test func cancelPasswordShortcutClosesTheHostedForm() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let pane: SettingsPane = .account(open.account.key, tab: .accountInformation)
+        open.window.openSettings(pane)
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: pane)
+        let form = try #require(panes.accountModels(open.account.key)?.form)
+        let command = try #require(ShortcutRegistry.commands.first { $0.id == "settings.sheet.password.cancel" })
+        let bindings = ShortcutBindings.shared
+        let original = bindings.keys(for: command)
+        defer { bindings.set(original, for: command) }
+        form.showPasswordSheet(.editing(newPassword: nil, other: nil))
+        let host = NSHostingView(rootView: ChangePasswordSheet(model: form))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
+
+        // Act
+        let assigned = bindings.set([changed], for: command)
+        let ran = window.takeHostedFormShortcut(event)
+        let closed = form.passwordSheet == nil
+        form.showPasswordSheet(.editing(newPassword: nil, other: nil))
+        bindings.set([], for: command)
+        let cleared = window.takeHostedFormShortcut(event)
+        let stayed = form.passwordSheet != nil
+        bindings.set(command.defaultKeys, for: command)
+        let reset = window.takeHostedFormShortcut(event)
+        form.showPasswordSheet(nil)
+        window.close()
+        await open.close()
+
+        // Assert
+        #expect(assigned == .available)
+        #expect(ran && closed)
+        #expect(!cleared && stayed)
+        #expect(!reset && !bindings.hasOverride(for: command))
+    }
+
     /// A password sign-in records the password and the sheet asks for it; single sign-on and OAuth leave the account with
     /// no password Fabric knows of, so the sheet draws New and Verify alone.
     @Test(arguments: SignInRoute.allCases)

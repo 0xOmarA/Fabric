@@ -7658,3 +7658,138 @@
 
 /* Configurable command to open the other sign-in options menu. */
 "shortcutOpenOtherSignInOptions" = "Show Other Sign-In Options";
+
+/* Keyboard shortcut settings: Submit New Password. */
+"shortcutSettingsSubmitPassword" = "Submit New Password";
+
+/* Keyboard shortcut settings: Cancel Password Change. */
+"shortcutSettingsCancelPassword" = "Cancel Password Change";
+
+/* Keyboard shortcut settings: Finish Password Change. */
+"shortcutSettingsFinishPassword" = "Finish Password Change";
+
+/* Keyboard shortcut settings: Toggle Signing Out Other Devices. */
+"shortcutSettingsSignOutOtherDevices" = "Toggle Signing Out Other Devices";
+
+/* Keyboard shortcut settings: Save Device Name. */
+"shortcutSettingsSaveDeviceName" = "Save Device Name";
+
+/* Keyboard shortcut settings: Cancel Device Rename. */
+"shortcutSettingsCancelDeviceRename" = "Cancel Device Rename";
+
+/* Keyboard shortcut settings: Close Theme Review. */
+"shortcutSettingsCloseThemeReview" = "Close Theme Review";
+
+/* Keyboard shortcut settings: Add Reviewed Theme. */
+"shortcutSettingsAddReviewedTheme" = "Add Reviewed Theme";
+
+/* Keyboard shortcut settings: Confirm Block. */
+"shortcutSettingsConfirmBlock" = "Confirm Block";
+
+/* Keyboard shortcut settings: Cancel Blocking. */
+"shortcutSettingsCancelBlock" = "Cancel Blocking";
+
+/* Keyboard shortcut settings: Continue Key Storage Repair. */
+"shortcutSettingsContinueRecoveryRepair" = "Continue Key Storage Repair";
+
+/* Keyboard shortcut settings: Cancel Key Storage Repair. */
+"shortcutSettingsCancelRecoveryRepair" = "Cancel Key Storage Repair";
+
+/* Keyboard shortcut settings: Reset Backup with Recovery Key. */
+"shortcutSettingsResetBackupWithKey" = "Reset Backup with Recovery Key";
+
+/* Keyboard shortcut settings: Reset Backup without Recovery Key. */
+"shortcutSettingsResetBackupWithoutKey" = "Reset Backup without Recovery Key";
+
+/* Keyboard shortcut settings: Cancel Backup Reset. */
+"shortcutSettingsCancelBackupReset" = "Cancel Backup Reset";
+
+/* Keyboard shortcut settings: Save Profile Photo Crop. */
+"shortcutSettingsSaveProfilePhoto" = "Save Profile Photo Crop";
+
+/* Keyboard shortcut settings: Cancel Profile Photo Crop. */
+"shortcutSettingsCancelProfilePhoto" = "Cancel Profile Photo Crop";
+
+/* Keyboard shortcut settings: Submit Contact Address. */
+"shortcutSettingsSubmitContactAddress" = "Submit Contact Address";
+
+/* Keyboard shortcut settings: Verify Contact Code. */
+"shortcutSettingsSubmitContactCode" = "Verify Contact Code";
+
+/* Keyboard shortcut settings: Finish Adding Contact. */
+"shortcutSettingsFinishContact" = "Finish Adding Contact";
+
+/* Keyboard shortcut settings: Resend Contact Confirmation. */
+"shortcutSettingsResendContactCode" = "Resend Contact Confirmation";
+
+/* Keyboard shortcut settings: Cancel Adding Contact. */
+"shortcutSettingsCancelAddContact" = "Cancel Adding Contact";
+
+/* Keyboard shortcut settings: Confirm Find Me Code. */
+"shortcutSettingsSubmitFindMeCode" = "Confirm Find Me Code";
+
+/* Keyboard shortcut settings: Cancel Find Me Confirmation. */
+"shortcutSettingsCancelFindMe" = "Cancel Find Me Confirmation";
+
+/* Keyboard shortcut settings: Use This Identity Server. */
+"shortcutSettingsUseIdentityServer" = "Use This Identity Server";
+
+/* Keyboard shortcut settings: Cancel Identity Server Change. */
+"shortcutSettingsCancelIdentityServer" = "Cancel Identity Server Change";
+
+/* Keyboard shortcut settings: Confirm Leaving Identity Server. */
+"shortcutSettingsLeaveIdentityServer" = "Confirm Leaving Identity Server";
+
+/* Keyboard shortcut settings: Keep the Current Identity Server. */
+"shortcutSettingsKeepIdentityServer" = "Keep the Current Identity Server";
+
+/* Keyboard shortcut settings: Agree to Identity Server Terms. */
+"shortcutSettingsAgreeIdentityTerms" = "Agree to Identity Server Terms";
+
+/* Keyboard shortcut settings: Decline Identity Server Terms. */
+"shortcutSettingsDeclineIdentityTerms" = "Decline Identity Server Terms";
+
+/* Keyboard shortcut settings: Close Activity History. */
+"shortcutSettingsCloseActivityHistory" = "Close Activity History";
+
+/* Keyboard shortcut settings: Load Older Activity. */
+"shortcutSettingsLoadOlderActivity" = "Load Older Activity";
+
+/* Keyboard shortcut settings: Retry Loading Activity History. */
+"shortcutSettingsRetryActivityHistory" = "Retry Loading Activity History";
+
+/* Keyboard shortcut settings: Clear Activity History. */
+"shortcutSettingsClearActivityHistory" = "Clear Activity History";
+
+/* Keyboard shortcut settings: Allow App Request. */
+"shortcutSettingsAllowAppRequest" = "Allow App Request";
+
+/* Keyboard shortcut settings: Decline App Request. */
+"shortcutSettingsDenyAppRequest" = "Decline App Request";
+
+/* Keyboard shortcut settings: Close Account Departure. */
+"shortcutSettingsCloseDeparture" = "Close Account Departure";
+
+/* Keyboard shortcut settings: Confirm Sign-Out of All Devices. */
+"shortcutSettingsConfirmSignOutAll" = "Confirm Sign-Out of All Devices";
+
+/* Keyboard shortcut settings: Confirm Account Deactivation. */
+"shortcutSettingsConfirmDeactivation" = "Confirm Account Deactivation";
+
+/* Keyboard shortcut settings: Toggle Erasing Messages on Deactivation. */
+"shortcutSettingsToggleEraseOnDeparture" = "Toggle Erasing Messages on Deactivation";
+
+/* Keyboard shortcut settings: Stop Account Departure. */
+"shortcutSettingsStopDeparture" = "Stop Account Departure";
+
+/* Keyboard shortcut settings: Cancel Account Departure Request. */
+"shortcutSettingsCancelDepartureRequest" = "Cancel Account Departure Request";
+
+/* Keyboard shortcut settings: Close Guest Upgrade. */
+"shortcutSettingsCloseGuestUpgrade" = "Close Guest Upgrade";
+
+/* Keyboard shortcut settings: Submit Guest Upgrade. */
+"shortcutSettingsSubmitGuestUpgrade" = "Submit Guest Upgrade";
+
+/* Keyboard shortcut settings: Create Account after Guest Upgrade. */
+"shortcutSettingsCreateAccountAfterUpgrade" = "Create Account after Guest Upgrade";

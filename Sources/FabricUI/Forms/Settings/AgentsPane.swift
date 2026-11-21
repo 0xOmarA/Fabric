@@ -951,7 +951,13 @@ package struct AgentApprovalSheet: View {
     /// The sheet.
     package var body: some View {
         let current = choice ?? approval.initialChoice
-        FormSheet(approval.title, close: { perform(.deny(approval.code)) }) {
+        let deny = { perform(.deny(approval.code)) }
+        let allow = { perform(.allow(approval.code, current)) }
+        let canAllow = current.canAllow(approval)
+        FormSheet(approval.title, close: deny, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.denyAppRequest, perform: deny),
+            SheetShortcutAction(SearchCallFileShortcuts.allowAppRequest, enabled: canAllow, perform: allow),
+        ]) {
             VStack(alignment: .leading, spacing: 6) {
                 AgentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
                 ForEach(approval.lines, id: \.self) { line in
@@ -1013,10 +1019,10 @@ package struct AgentApprovalSheet: View {
                 }
             }
         } footer: {
-            Button(AgentsCopy.dontAllow) { perform(.deny(approval.code)) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
+            Button(AgentsCopy.dontAllow, action: deny).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AgentsCopy.dontAllow)
-            Button(AgentsCopy.allow) { perform(.allow(approval.code, current)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
-                .accessibilityLabel(AgentsCopy.allow).disabled(!current.canAllow(approval))
+            Button(AgentsCopy.allow, action: allow).buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
+                .accessibilityLabel(AgentsCopy.allow).disabled(!canAllow)
         }
     }
 

@@ -326,7 +326,10 @@ struct RenameDeviceSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(SessionsCopy.renameTitle, close: close) {
+        FormSheet(SessionsCopy.renameTitle, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelDeviceRename, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.saveDeviceName, enabled: canSave, perform: save),
+        ]) {
             VStack(alignment: .leading, spacing: 6) {
                 PrefsText(SessionsCopy.nameField, role: .prefsLabel, colour: .fixed(.bodyText))
                 PrefsTextField(
