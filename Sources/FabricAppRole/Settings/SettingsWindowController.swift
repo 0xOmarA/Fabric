@@ -479,7 +479,8 @@ package final class SettingsPanes {
             case .accountInformation:
                 models.readUpgradeState()
                 return SettingsPaneViews.accountInformation(models.form, settings: settings)
-            case .devices: return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL)
+            case .devices:
+                return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL, confirm: confirmInSettings)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
         case .notifications:
@@ -519,6 +520,7 @@ package final class SettingsPanes {
             return SettingsPaneViews.storage(
                 storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
                 remeasure: { [weak self] key in self?.remeasure(key) },
+                confirm: confirmInSettings,
                 picture: { [weak self] key in
                     guard let session = self?.openSessions().first(where: { $0.surface.key == key }) else {
                         return (nil, nil)
@@ -528,6 +530,14 @@ package final class SettingsPanes {
         case .advanced:
             return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
+    }
+
+    /// Asks through the window's existing prompt presenter so the pane remains visible behind the confirmation.
+    private func confirmInSettings(_ question: PromptQuestion, _ answer: @escaping @MainActor (Bool) -> Void) {
+        let confirmation = Confirmation(
+            message: question.title, detail: question.detail, confirmTitle: question.confirm,
+            destructive: question.destructive, defaultButton: question.defaultButton, reach: question.reach)
+        window.prompts.confirm(confirmation, on: window.settingsWindow()) { answer($0 == .confirmed) }
     }
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and

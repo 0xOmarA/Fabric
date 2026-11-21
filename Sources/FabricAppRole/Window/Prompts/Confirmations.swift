@@ -241,19 +241,22 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let destructive: Bool
     /// Which button Return presses: Cancel for a question whose safe answer is no.
     package let defaultButton: PromptDefaultButton
+    /// Whether the confirming action reaches outside this Mac.
+    package let reach: FirstClickReach
     /// The line under the question's field, when it asks with one; empty for none.
     package let fieldLine: String
 
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
-        fieldLine: String = ""
+        reach: FirstClickReach = .others, fieldLine: String = ""
     ) {
         self.message = message
         self.detail = detail
         self.confirmTitle = confirmTitle
         self.destructive = destructive
         self.defaultButton = defaultButton
+        self.reach = reach
         self.fieldLine = fieldLine
     }
 }
@@ -386,7 +389,7 @@ package final class SheetPrompts: WindowPrompting {
     static func words(of question: Confirmation) -> PromptQuestion {
         PromptQuestion(
             title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive,
-            defaultButton: question.defaultButton, fieldLine: question.fieldLine)
+            defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine)
     }
 
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought

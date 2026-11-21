@@ -68,6 +68,12 @@ nonisolated package enum StorageCopy {
         "\(file.name) will be deleted. Drafts you did not recover from it are lost; nothing else is."
     }
 
+    /// The default-safe confirmation before discarding unrecovered drafts.
+    static func removalQuestion(_ file: DamagedUIFile) -> PromptQuestion {
+        PromptQuestion(title: "Remove damaged interface data?", detail: removalWarning(file),
+                       confirm: confirmRemove, cancel: cancel, destructive: true, defaultButton: .cancel, reach: .onlyHere)
+    }
+
     /// The size of a file in words.
     package static func size(_ file: DamagedUIFile) -> String {
         file.byteCount.formatted(.byteCount(style: .file))
@@ -183,6 +189,8 @@ struct StoragePane: View {
     let keepAll: (AccountKey, Bool) -> Void
     /// Measures an account's store again (Try Again under a report that could not be read).
     let remeasure: (AccountKey) -> Void
+    /// Presents the C68 question above this pane.
+    var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
 
@@ -226,25 +234,35 @@ struct StoragePane: View {
             PrefsStatusLine(StorageCopy.recovering)
         case .removing:
             PrefsStatusLine(StorageCopy.removing)
-        case .confirmingRemoval(let file):
-            PrefsStatusLine(StorageCopy.removalWarning(file))
-            PrefsButtonRow([PrefsButton(StorageCopy.cancel) { model.cancelRemoval() }, PrefsButton(StorageCopy.confirmRemove) { model.confirmRemoval() }])
-                .padding(.top, 8)
-        case .idle:
-            PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
-                if let file = model.state.files.first(where: { $0.name == name }) {
-                    HStack(spacing: 8) {
-                        PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
-                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        Spacer(minLength: 8)
-                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
-                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
-                    }
-                }
-            }
+        case .confirmingRemoval, .idle:
+            damagedFiles.disabled(model.state.activity != .idle)
         }
         if let notice = model.state.notice {
             PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
+        }
+    }
+
+    /// The same damaged-file list remains behind the removal sheet.
+    private var damagedFiles: some View {
+        PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
+            if let file = model.state.files.first(where: { $0.name == name }) {
+                HStack(spacing: 8) {
+                    PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
+                    PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    Spacer(minLength: 8)
+                    Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
+                    Button(StorageCopy.remove) { askToRemove(file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
+                }
+            }
+        }
+    }
+
+    /// Opens the question for the file the model is prepared to remove.
+    private func askToRemove(_ file: DamagedUIFile) {
+        model.requestRemoval(of: file)
+        guard model.state.activity == .confirmingRemoval(file) else { return }
+        confirm(StorageCopy.removalQuestion(file)) { confirmed in
+            if confirmed { model.confirmRemoval() } else { model.cancelRemoval() }
         }
     }
 }

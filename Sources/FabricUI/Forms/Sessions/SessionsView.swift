@@ -21,7 +21,7 @@ nonisolated package enum SessionsCopy {
     /// Declines the offer of the old sessions of this Mac.
     package static let notNow = "Not Now"
     /// The confirmation's button.
-    package static let confirmSignOut = "Sign Out Session"
+    package static let confirmSignOut = "Sign Out"
     /// The cancel button.
     package static let cancel = "Cancel"
     /// The retry button.
@@ -74,6 +74,12 @@ nonisolated package enum SessionsCopy {
         return "“\(name)” (\(device.rawValue)) will be signed out and its keys will no longer reach new messages."
     }
 
+    /// The default-safe confirmation for the selected legacy session.
+    static func signOutQuestion(_ devices: [DeviceId], in sessions: [DeviceSession]) -> PromptQuestion {
+        PromptQuestion(title: "Sign out this device?", detail: signOutWarning(devices, in: sessions),
+                       confirm: confirmSignOut, cancel: cancel, destructive: true, defaultButton: .cancel)
+    }
+
     /// What an action ended with.
     package static func notice(_ notice: SessionsNotice) -> String {
         switch notice {
@@ -106,6 +112,8 @@ struct SessionsView: View {
     let model: SessionsModel
     /// Opens the server's account page.
     let open: (URL) -> Void
+    /// Presents the C68 question above this pane.
+    var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
     /// The chosen device.
     @State private var chosen: DeviceId?
     /// The name being typed.
@@ -150,10 +158,9 @@ struct SessionsView: View {
             PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
             PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
-        case (.confirmingSignOut(let devices), .listed(let sessions)):
-            PrefsStatusLine(SessionsCopy.signOutWarning(devices, in: sessions))
-            PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut, reach: .others) { model.confirmSignOut() }])
-                .padding(.top, 8)
+        case (.confirmingSignOut, .listed(let sessions)):
+            card(sessions).disabled(true)
+            buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap).disabled(true)
         case (.signingOut, .listed(let sessions)) where model.state.notice == .signOutStillWaiting:
             card(sessions).disabled(true)
             PrefsStatusLine(SessionsCopy.signOutStillWaiting, button: PrefsButton(SessionsCopy.stopSignOut) { model.stopSignOut() }).padding(.top, 8)
@@ -227,7 +234,7 @@ struct SessionsView: View {
     @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
         switch model.signOutRoute(for: session.id) {
         case .native:
-            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SessionsCopy.signOut)
+            Button(SessionsCopy.signOut) { askToSignOut(session.id) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SessionsCopy.signOut)
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .accountPage(let link):
             Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.pageLink(link.action))
@@ -236,6 +243,15 @@ struct SessionsView: View {
             Button(SessionsCopy.signOut) {}.buttonStyle(PrefsButtonStyle()).fixedSize().disabled(true).accessibilityLabel(SessionsCopy.signOut)
         case .unavailable:
             EmptyView()
+        }
+    }
+
+    /// Opens the confirmation only when the model accepted this device's sign-out request.
+    private func askToSignOut(_ device: DeviceId) {
+        model.requestSignOut(of: [device])
+        guard case .confirmingSignOut(let devices) = model.state.activity, case .listed(let sessions) = model.state.listing else { return }
+        confirm(SessionsCopy.signOutQuestion(devices, in: sessions)) { confirmed in
+            if confirmed { model.confirmSignOut() } else { model.cancelSignOut() }
         }
     }
 
