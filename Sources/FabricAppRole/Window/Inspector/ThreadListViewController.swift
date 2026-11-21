@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -32,16 +33,16 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// How many of a thread's newest replies its card shows.
     package static let cardReplies = 1
     /// The height of a card's top and bottom rows, which hold its rounded edges.
-    package static let edgeHeight: CGFloat = 12
+    package static let edgeHeight = ActivityCardGeometry.threadEdgeHeight
     /// The height of the field between two cards.
-    package static let gapHeight: CGFloat = 16
+    package static let gapHeight = ActivityCardGeometry.threadGapHeight
     /// The height of a card's head on the field above it: the conversation's name and the thread's people (C54, Slack's
     /// Threads view, `threads/028`).
-    package static let headHeight: CGFloat = 52
+    package static let headHeight = ActivityCardGeometry.threadHeadHeight
     /// The height of the "Show N more replies" row.
-    package static let moreHeight: CGFloat = 28
+    package static let moreHeight = ActivityCardGeometry.threadMoreHeight
     /// The margin of the field around the cards.
-    package static let fieldMargin: CGFloat = 16
+    package static let fieldMargin = ActivityCardGeometry.threadFieldMargin
     /// The font of the rows and the empty line: Lato at the body's 15 pt, never the system font.
     @MainActor
     static var textFont: NSFont {
@@ -73,8 +74,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     package private(set) var displayed: [ThreadListItem] = []
     /// The rows the table shows: every card flattened.
     package private(set) var rows: [ThreadsTabRow] = []
-    /// The heights of the rows, by key, at `heightsWidth`.
-    var heights: [ThreadsTabRowKey: CGFloat] = [:]
+    /// The rows' table heights and reaction layouts at `heightsWidth`.
+    var rowMeasurements: [ThreadsTabRowKey: TimelineRowMeasurement] = [:]
     /// The width the heights were measured at.
     private var heightsWidth: LayoutWidth?
     /// The text layout's style the rows were laid out in: a change of appearance or text size lays them out again.
@@ -199,7 +200,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.cardMenu = { [weak self] row in
             self?.cardMenu(atRow: row)
         }
-        let container = ThreadsTabField()
+        let container = ActivityCardField(fill: FabricColor.color(.tabField))
         container.addSubview(scrollView)
         view = container
         installCardBar(in: container)
@@ -245,7 +246,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         showLoading(false)
         displayed = []
         rows = []
-        heights = [:]
+        rowMeasurements = [:]
         table.reloadData()
         requestFrame()
     }
@@ -344,7 +345,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 return TimelineTextLayout.pillUsers(of: message).contains(where: renamed.contains)
             })
             for index in mentioning {
-                heights[rows[index].id] = height(of: rows[index], width: width)
+                rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
             }
             table.noteHeightOfRows(withIndexesChanged: mentioning)
             reconfigure(mentioning)
@@ -384,8 +385,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             rows = target
             services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
             if let width = layoutWidth {
-                for row in target where heights[row.id] == nil || plan.updates.contains(where: { target.indices.contains($0) && target[$0].id == row.id }) {
-                    heights[row.id] = height(of: row, width: width)
+                for row in target where rowMeasurements[row.id] == nil || plan.updates.contains(where: { target.indices.contains($0) && target[$0].id == row.id }) {
+                    rowMeasurements[row.id] = measure(of: row, width: width)
                 }
             }
             if wasEmpty {
@@ -422,29 +423,33 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
-    /// The height of `row` at `width`.
-    func height(of row: ThreadsTabRow, width: LayoutWidth) -> CGFloat {
+    /// Measures `row` at the text column's width, including the reaction frames a message shows.
+    func measure(of row: ThreadsTabRow, width: LayoutWidth) -> TimelineRowMeasurement {
+        let textWidth = CGFloat(width.points)
+        let height: CGFloat
         switch row.part {
-        case .top, .bottom: return Self.edgeHeight
-        case .head: return Self.headHeight
-        case .reply: return replyHeight(of: row.id.root)
-        case .gap: return Self.gapHeight
-        case .more: return Self.moreHeight
+        case .top, .bottom: height = Self.edgeHeight
+        case .head: height = Self.headHeight
+        case .reply: height = replyHeight(of: row.id.root)
+        case .gap: height = Self.gapHeight
+        case .more: height = Self.moreHeight
         case .row(let item):
             let layout = services.textLayout
             let key = timeline(of: row.id.root)
             let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
-            // Whole points: every row's top is then an exact sum, so a row kept in place by `keepingReadingPlace` lands on
-            // the very point it left, not a rounding error away.
-            return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: locale).rounded(.up)
+            // Whole points keep the restored top of the reader's row exact.
+            var measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: textWidth, locale: locale)
+            measurement.height.round(.up)
+            return measurement
         }
+        return TimelineRowMeasurement(height: height, textWidth: textWidth)
     }
 
     /// Measures every row at `width`.
     private func measureAll(at width: LayoutWidth) {
         heightsWidth = width
         for row in rows {
-            heights[row.id] = height(of: row, width: width)
+            rowMeasurements[row.id] = measure(of: row, width: width)
         }
     }
 
@@ -482,11 +487,12 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 // Typeset words may stand taller or shorter than measured (another style, another width).
                 var changed = IndexSet()
                 for index in self.rows.indices where self.rows[index].item != nil {
-                    let height = self.height(of: self.rows[index], width: width)
-                    if self.heights[self.rows[index].id] != height {
-                        self.heights[self.rows[index].id] = height
+                    let row = self.rows[index]
+                    let measured = self.measure(of: row, width: width)
+                    if self.rowMeasurements[row.id]?.height != measured.height {
                         changed.insert(index)
                     }
+                    self.rowMeasurements[row.id] = measured
                 }
                 if !changed.isEmpty {
                     self.table.noteHeightOfRows(withIndexesChanged: changed)
@@ -553,14 +559,16 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             return
         }
         let row = rows[index]
-        if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let width = layoutWidth {
+        if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let proposed = layoutWidth {
+            let measurement = rowMeasurements[row.id]
+            let width = measurement.flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? proposed
             let key = timeline(of: row.id.root)
             rowView.configure(
                 TimelineRowConfiguration(
                     item: item, prepared: services.textLayout.preparedText(of: item, in: key, width: width),
                     textHeight: services.textLayout.textHeight(of: item, in: key, width: width) ?? 0, image: nil,
                     context: TimelineRowContext(backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, thread: .thread(root: row.id.root)),
-                    handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points)))
+                    handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points), measurement: measurement))
             statistics.rowConfigurations += 1
             configured[row.id, default: 0] += 1
         } else if let chrome = view as? ThreadsTabChromeRow {
@@ -730,15 +738,15 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         guard rows.indices.contains(row) else {
             return 1
         }
-        if let known = heights[rows[row].id] {
-            return known
+        if let known = rowMeasurements[rows[row].id] {
+            return known.height
         }
         guard let width = layoutWidth else {
             return 1
         }
-        let measured = height(of: rows[row], width: width)
-        heights[rows[row].id] = measured
-        return measured
+        let measured = measure(of: rows[row], width: width)
+        rowMeasurements[rows[row].id] = measured
+        return measured.height
     }
 
     /// A reused row view of the row's kind: the conversation's own row for a message, the card's chrome otherwise.
@@ -976,8 +984,6 @@ package final class ThreadsTabTable: NSTableView {
     var cardSpans: () -> [ClosedRange<Int>] = { [] }
     /// The row ranges each card tints as unread, under its New line.
     var unreadSpans: () -> [ClosedRange<Int>] = { [] }
-    /// The cards' corner radius.
-    static let cardRadius: CGFloat = 8
     /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
     var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
     /// The card menu of a row (`ThreadListViewController.cardMenu(atRow:)`); nil for a message row and outside a card.
@@ -1060,37 +1066,21 @@ package final class ThreadsTabTable: NSTableView {
 
     /// Draws the cards that cross `clipRect`; the rest stays the card the tab lies on.
     package override func drawBackground(inClipRect clipRect: NSRect) {
+        let palette = ActivityCard.Palette.fabric()
+        let unread = unreadSpans()
         for span in cardSpans() where span.upperBound < numberOfRows {
-            let frame = rect(ofRow: span.lowerBound).union(rect(ofRow: span.upperBound)).insetBy(dx: 0.5, dy: 0.5)
+            let frame = rect(ofRow: span.lowerBound).union(rect(ofRow: span.upperBound))
             guard frame.intersects(clipRect) else {
                 continue
             }
-            let shape = NSBezierPath(roundedRect: frame, xRadius: Self.cardRadius, yRadius: Self.cardRadius)
-            FabricColor.color(.resultCard).setFill()
-            shape.fill()
-            // The unread replies' pale blue, full width inside the card's edge, under its New line.
-            FabricColor.color(.threadsUnreadTint).setFill()
-            for unread in unreadSpans() where span.contains(unread.lowerBound) && span.contains(unread.upperBound) {
-                rect(ofRow: unread.lowerBound).union(rect(ofRow: unread.upperBound)).intersection(frame.insetBy(dx: 1, dy: 0)).fill()
+            let unreadBands = unread.compactMap { band -> CGRect? in
+                guard span.contains(band.lowerBound), span.contains(band.upperBound) else {
+                    return nil
+                }
+                return rect(ofRow: band.lowerBound).union(rect(ofRow: band.upperBound))
             }
-            FabricColor.color(.resultCardEdge).setStroke()
-            shape.lineWidth = 1
-            shape.stroke()
+            ActivityCard.draw(in: frame, state: .rest, palette: palette, unreadBands: unreadBands)
         }
-    }
-}
-
-/// The Threads tab's field: Slack's Threads view grey (`tabField`), which the white cards lie on.
-final class ThreadsTabField: NSView {
-    /// Fills the field.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.tabField).setFill()
-        dirtyRect.fill()
-    }
-
-    /// The field is opaque: nothing behind it shows through.
-    override var isOpaque: Bool {
-        true
     }
 }
 
@@ -1219,27 +1209,10 @@ final class ThreadsTabChromeRow: NSTableRowView {
             height: max(bounds.height - replyInset, 0))
         replyRest.frame = box
         hostedReply?.frame = box
-        // The head's two lines sit at the card's inner edge, the name on top, close above the card as Slack's do.
-        let inset = Self.headInset
-        let width = max(bounds.width - 2 * inset, 0)
-        // From the bottom: the space above the card, then the people, then the name (in the row's own coordinates).
-        let peopleBottom = Self.headBelow
-        let titleBottom = peopleBottom + Self.headPeopleHeight
-        let peopleY = isFlipped ? bounds.height - peopleBottom - Self.headPeopleHeight : peopleBottom
-        let titleY = isFlipped ? bounds.height - titleBottom - Self.headTitleHeight : titleBottom
-        title.frame = NSRect(x: inset, y: titleY, width: width, height: Self.headTitleHeight)
-        people.frame = NSRect(x: inset, y: peopleY, width: width, height: Self.headPeopleHeight)
+        let heading = ActivityCardGeometry.threadHeading(in: bounds, flipped: isFlipped)
+        title.frame = heading.title
+        people.frame = heading.people
     }
-
-    /// The head's lines' distance from the card's edge.
-    static let headInset: CGFloat = 8
-    /// The space between the head's people and the card under it.
-    static let headBelow: CGFloat = 8
-    /// The name's line.
-    static let headTitleHeight: CGFloat = 22
-    /// The people's line.
-    static let headPeopleHeight: CGFloat = 18
-
 
     /// Draws nothing: the table draws the card behind the row.
     override func drawBackground(in dirtyRect: NSRect) {}

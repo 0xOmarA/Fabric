@@ -15,6 +15,9 @@ package import FabricTextLayout
 extension TimelineViewController {
     /// The viewport moved or the rows changed under it.
     func viewportChanged() {
+        if !applyingUpdate, followsLiveEdge {
+            model?.followLiveEndAfterOpening()
+        }
         placeUnreadBar()
         updateAbovePills()
         reportVisibility()
@@ -220,7 +223,9 @@ extension TimelineViewController {
             guard let row = view as? TimelineRowView, row.textView.text == nil, displayed.indices.contains(index) else {
                 return
             }
-            row.showPrepared(environment.textLayout.preparedText(of: displayed[index], in: model.key, width: width))
+            let item = displayed[index]
+            let measured = measuredWidth(of: item.id, fallback: width)
+            row.showPrepared(environment.textLayout.preparedText(of: item, in: model.key, width: measured))
         }
     }
 

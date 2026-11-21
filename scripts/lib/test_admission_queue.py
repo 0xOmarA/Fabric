@@ -1,0 +1,838 @@
+"""Integration tests for the admission queue using the lead scripts and an isolated origin."""
+
+import argparse
+import fcntl
+from datetime import datetime, timedelta
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+import shadow_selector as selector
+
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+QUEUE = SCRIPTS / "admission-queue.py"
+LEAD = Path(os.environ.get("FABRIC_ADMISSION_TEST_TOOLS", SCRIPTS.parent / ".build"))
+PYTHON = "/usr/bin/python3"
+
+LIMITER = r"""import json, os, subprocess, sys, time
+from pathlib import Path
+
+root = Path(__file__).parent / 'state'
+jobs, logs = root / 'jobs', root / 'logs'
+jobs.mkdir(parents=True, exist_ok=True)
+logs.mkdir(exist_ok=True)
+verb, *args = sys.argv[1:]
+if verb == 'submit':
+    boundary = args.index('--')
+    opts = dict(zip(args[:boundary:2], args[1:boundary:2]))
+    if opts.get('--label', '').endswith(': source'):
+        with (root / 'quiet-trace').open('a') as out:
+            print(json.dumps(['preflight-source', time.time()]), file=out)
+    id = f'1120-170000-{len(list(jobs.glob("*.json"))):04x}'
+    cwd = opts['--cwd']
+    call = args[boundary + 1:]
+    if opts.get('--label', '').endswith(': manifest'):
+        call = [sys.executable, '-c',
+                "import shutil,sys; shutil.copyfile('Package.swift', sys.argv[1])", call[-1]]
+    start = time.time()
+    if opts.get('--label', '').endswith(': source'):
+        deadline = time.monotonic() + 30
+        while (root / 'pause-source').exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+    with (logs / (id + '.log')).open('wb') as log:
+        child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
+                                 env={**os.environ, 'TOY_LIMITER_LABEL': opts.get('--label', '')})
+        status = child.wait()
+    fields = dict(child_pid=child.pid, cwd=cwd, started=start, ended=time.time(),
+                  status='done', exit=status, cmd=call)
+    (jobs / (id + '.json')).write_text(json.dumps(fields))
+    print(id)
+elif verb in ('wait', 'status', 'log'):
+    id = args[-1] if verb == 'wait' else args[0]
+    record = json.loads((jobs / (id + '.json')).read_text())
+    if verb == 'log':
+        print((logs / (id + '.log')).read_text(), end='')
+    else:
+        print(f'{id} done exit={record["exit"]} took=0s [test]')
+        if verb == 'wait':
+            sys.exit(bool(record['exit']))
+elif verb == 'quiet':
+    state = root / 'quiet'
+    action = args[0]
+    with (root / 'quiet-events').open('a') as out:
+        print(action, file=out)
+    with (root / 'quiet-trace').open('a') as out:
+        traced = 'probe' if action == 'wait' and args[-1] == '0' else action
+        print(json.dumps([traced, time.time()]), file=out)
+    if action == 'on':
+        state.write_text(args[args.index('--by') + 1])
+    if action == 'off':
+        if state.exists() and state.read_text() != args[args.index('--by') + 1]:
+            sys.exit('quiet owner differs')
+        state.unlink(missing_ok=True)
+    elif action == 'wait':
+        if traced == 'probe' and (root / 'draining-helper').exists():
+            print('quiet: still running: helper')
+        else:
+            print('quiet: waited 0s; no job below priority 11 runs')
+    elif action in ('show', 'on'):
+        print(f'quiet: ON since 17:00:00 by {state.read_text()}, until 18:00' if state.exists() else 'quiet: off')
+else:
+    sys.exit('unknown limiter command')
+"""
+
+SUITE = r"""#!/usr/bin/python3
+import json, os, subprocess, sys
+from pathlib import Path
+
+suite = sys.argv[1]
+if '--filter' in sys.argv:
+    for name in sys.argv[sys.argv.index('--filter') + 1].split('|'):
+        print(f'Suite {name} passed')
+    sys.exit(0)
+# Like the runner's Swift tooling fixtures, a nested run reads its own default
+# output directory. A queue-provided override would leak into that run.
+if 'FABRIC_TEST_REPORT_DIR' in os.environ:
+    sys.exit('outer report directory leaked into the suite')
+identity = 'Toy.Contract/twoPlusTwoIsFour()'
+stream = suite + '-toy'
+problems = []
+try:
+    mode = Path('Sources/math.txt').read_text().strip()
+    if suite == 'unit':
+        actual = 4 if mode == 'missing-report' else int(mode) if mode != 'quiet' else (
+            4 if Path('.tools/testq/state/quiet').exists() else 5)
+        assert actual == 4, 'two plus two must equal four'
+except AssertionError:
+    problems = [f'{stream}: swift test exited 1', f'FAILED {identity} ({stream}): 1 issue(s)']
+
+outcome = 'failed' if problems else 'passed'
+run = Path('.tools/run') / f'run-{os.getpid()}'
+run.mkdir(parents=True)
+if suite != 'unit' or mode != 'missing-report':
+    run.joinpath('test-report.json').write_text(json.dumps(dict(
+        passed=not problems, failures=problems, tests=[dict(id=identity, suite=stream, outcome=outcome)])))
+reports = Path(os.environ.get('FABRIC_TEST_REPORT_DIR', 'build'))
+reports.mkdir(parents=True, exist_ok=True)
+result = '**FAILED**' if problems else 'passed'
+counts = '1 failed' if problems else '1 passed'
+(reports / 'test-report.md').write_text(f'Result: {result}\nTests: {counts}\n')
+for problem in problems:
+    print('test-report:', problem)
+print(f'test-report: 1 tests, {int(not problems)} passed; {result}')
+sys.exit(bool(problems))
+"""
+
+SELECTOR_SUITE = r"""#!/usr/bin/python3
+import json, os, re, subprocess, sys
+from pathlib import Path
+
+suite = sys.argv[1]
+reports = Path(os.environ.get('FABRIC_TEST_REPORT_DIR', 'build'))
+label = os.environ.get('TOY_LIMITER_LABEL', '')
+narrow = ': selected-' in label
+repeat = label.startswith('admission ') and label.endswith(': ' + suite)
+patterns = [sys.argv[i + 1] for i, word in enumerate(sys.argv[:-1]) if word == '--filter']
+if patterns and not narrow:
+    for pattern in patterns:
+        for name in pattern.split('|'):
+            print(f'Suite {name} passed')
+    sys.exit(0)
+if 'FABRIC_TEST_REPORT_DIR' in os.environ:
+    sys.exit('outer report directory leaked into the suite')
+
+def git(*arguments):
+    return subprocess.check_output(['git', *arguments]).decode().strip()
+
+root = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')).parent
+candidate = git('rev-parse', 'HEAD')
+plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-queue/run-*/selection.json')]
+stage = f'selected-{suite}' if narrow else f'retry-report-{suite}' if repeat else reports.name
+trace = dict(suite=suite, stage=stage, main=git('rev-parse', 'develop'),
+             origin=git('ls-remote', 'origin', 'refs/heads/develop').split()[0], candidate=candidate,
+             planned=any(plan['candidate'] == candidate for plan in plans))
+with Path('.tools/testq/state/selector-trace').open('a') as trace_file:
+    print(json.dumps(trace), file=trace_file)
+
+target, test, location = {
+    'unit': ('MathTests', 'four', 'Four.swift'),
+    'integration': ('OtherTests', 'unrelated', 'Other.swift'),
+}.get(suite, (suite.title() + 'FixtureTests', suite, 'Gate.swift'))
+identity = f'{target}.Contract/{test}()'
+full_id = f'{identity}/{location}:3:5'
+mode = Path('Sources/Math/Answer.swift').read_text().strip()
+chosen = not narrow or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
+stream = suite + '-fixture'
+quiet = Path('.tools/testq/state/quiet').exists()
+failures = {
+    '// permanent failure': suite == 'integration',
+    '// first run only': suite == 'integration' and not quiet,
+    '// outside several': suite in ('integration', 'system') and not repeat,
+    '// outside stays red': suite == 'integration',
+    '// mixed reach': suite in ('unit', 'integration'),
+    '// sibling tests': suite == 'unit',
+    '// watchdog stopped': suite == 'integration',
+}
+failed = not narrow and failures.get(mode, False)
+identities = [identity]
+if (mode in ('// outside several', '// outside stays red', '// mixed reach', '// sibling tests')
+        and suite in ('unit', 'integration', 'system')):
+    identities.append(f'{target}.Contract/{test}Again()')
+problems = ([f'{stream}: swift test exited 1'] +
+            [f'FAILED {name} ({stream}): 1 issue(s)' for name in identities]) if failed else []
+if failed and mode == '// watchdog stopped':
+    problems = [f'{stream}: HANG: no test ended']
+tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=stream,
+              outcome=('unfinished' if mode == '// watchdog stopped' else 'failed') if failed else 'passed')
+         for name in identities] if chosen else []
+run = Path('.tools/run') / f'run-{os.getpid()}'
+run.mkdir(parents=True)
+run.joinpath('test-report.json').write_text(json.dumps(dict(
+    passed=not problems, failures=problems, tests=tests, streams=[dict(label=stream, seconds=16)])))
+reports.mkdir(parents=True, exist_ok=True)
+result = '**FAILED**' if problems else 'passed'
+(reports / 'test-report.md').write_text(f'Result: {result}\nTests: {len(tests)} passed\n')
+for problem in problems:
+    print('test-report:', problem)
+print(f'test-report: {len(tests)} tests; {result}')
+sys.exit(bool(problems))
+"""
+
+
+class AdmissionQueueTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="admission-toy-",
+                                          dir=os.environ.get("FABRIC_ADMISSION_TEST_ROOT"))
+        self.addCleanup(tmp.cleanup)
+        folder = Path(tmp.name).resolve()
+        self.repo, self.origin, self.scratch = (folder / name for name in ("repo", "origin.git", "scratch"))
+        self.repo.mkdir()
+        self.signers = folder / "signers"
+        key = folder / "signing-key"
+        self.run_checked("/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key))
+        self.signers.write_text("test-signer " + key.with_suffix(".pub").read_text())
+        self.git("init", "-q", "-b", "develop")
+        self.git("init", "-q", "--bare", "-b", "develop", self.origin)
+        for setting, value in {
+            "user.name": "Toy maintainer", "user.email": "toy@example.invalid", "gpg.format": "ssh",
+            "gpg.ssh.program": "/usr/bin/ssh-keygen", "user.signingkey": str(key),
+            "commit.gpgsign": "true", "gpg.ssh.allowedSignersFile": str(self.signers),
+            "core.hooksPath": str(folder / "empty-hooks"),
+        }.items():
+            self.git("config", setting, value)
+        self.git("remote", "add", "origin", self.origin)
+        self.write(".gitignore", ".build/\n.tools\nbuild/\n")
+        self.write("Sources/math.txt", "4\n")
+        self.write("scripts/acceptance/rowcheck.py", 'print("Toy rows are clean")\n')
+        self.write("scripts/acceptance/test_smoke.py",
+                   "import unittest\nclass Smoke(unittest.TestCase):\n def test_acceptance(self): self.assertEqual(2+2,4)\n")
+        self.write("scripts/gen-strings.rb", "#!/usr/bin/ruby\nexit(0)\n", executable=True)
+        self.write("scripts/lint.sh", "#!/bin/sh\nexit 0\n", executable=True)
+        self.write("scripts/prebuild.sh", "#!/bin/sh\nexit 0\n", executable=True)
+        self.write("scripts/test-target.sh", """#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = --filter ]; then shift; echo "Suite $1 passed"; fi
+    shift
+done
+""", executable=True)
+        self.write("scripts/test.sh", SUITE, executable=True)
+        self.copy(SCRIPTS / "check-source.sh", "scripts/check-source.sh")
+        self.copy(SCRIPTS / "lib/test-read-guard.py", "scripts/lib/test-read-guard.py")
+        self.write("scripts/lib/test-read-guard.ceiling", "0\n")
+        self.write(".tools/testq/q", LIMITER)
+        for tool in ("checked-merge.sh", "merge-check-at.sh"):
+            self.copy(LEAD / tool, f".build/{tool}")
+        self.ready = self.repo / ".build/hand-ins/READY.txt"
+        self.ready.parent.mkdir()
+        self.ready.write_text("")
+        self.state = self.repo / ".build/admission-queue"
+        self.base = self.commit("Set up the fixture")
+        self.git("push", "-q", "origin", "develop")
+        self.git("worktree", "add", "-q", "--detach", self.scratch, "develop")
+        (self.scratch / ".tools").symlink_to(self.repo / ".tools", target_is_directory=True)
+
+    def run_checked(self, *args, check=True):
+        result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if check:
+            self.assertEqual(result.returncode, 0, result.stdout)
+        return result
+
+    def git(self, *args):
+        return self.run_checked("git", "-C", self.repo, *args).stdout.strip()
+
+    def write(self, name, text, executable=False):
+        dest = self.repo / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text)
+        if executable:
+            dest.chmod(0o755)
+
+    def copy(self, source, name):
+        target = self.repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+    def commit(self, message, *args):
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", message, *args)
+        return self.git("rev-parse", "HEAD")
+
+    def submit(self, name, path, content, message="Write the change", *args, base="develop",
+               tag="speed-1120", ready_branch=None):
+        self.git("switch", "-q", "-c", name, base)
+        self.write(path, content)
+        commit = self.commit(message, *args)
+        self.git("switch", "-q", "develop")
+        self.append_ready(ready_branch or name, commit[:10], tag, message)
+        return commit
+
+    def append_ready(self, name, head, tag, title="Release the change"):
+        description = f" | {title}" if title else ""
+        with self.ready.open("a") as file:
+            file.write(f"17:00 | {name} | {head} | released | fixture proof{description} | {tag}\n")
+
+    def queue(self, *options, check=True):
+        return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
+                                "--once", *options, check=check)
+
+    def gate_logs(self):
+        logs = sorted(self.state.glob("run-*/check.log"))
+        return "\n".join(log.read_text() for log in logs)
+
+    def rehearsal_verdict(self):
+        (path,) = (self.repo / ".build/admission-rehearsals").glob("run-*/verdict.json")
+        return json.loads(path.read_text())
+
+    def test_check_only_uses_the_current_develop_object_and_ignores_intake_state(self):
+        self.state.mkdir()
+        journal = self.state / "publication.json"
+        journal.write_text("a rehearsal must not read this file\n")
+        refs = self.git("for-each-ref", "--format=%(refname) %(objectname)")
+        remote = self.git("ls-remote", "origin")
+        self.queue("--check-only", "develop")
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["result"], "PASSED", verdict)
+        self.assertEqual(verdict["head"], self.base)
+        self.assertEqual(verdict["candidate"], self.base)
+        self.assertIn("unit", verdict["jobs"])
+        self.assertIn("source", verdict["jobs"])
+        self.assertEqual(self.git("ls-remote", "origin"), remote)
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+        self.assertEqual(journal.read_text(), "a rehearsal must not read this file\n")
+
+    def test_check_only_dry_merges_a_red_head_and_leaves_every_ref_alone(self):
+        head = self.submit("red-preview", "Sources/math.txt", "5\n")
+        refs = self.git("for-each-ref", "--format=%(refname) %(objectname)")
+        remote = self.git("ls-remote", "origin")
+        result = self.queue("--check-only", head, check=False)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["result"], "FAILED", verdict)
+        self.assertEqual(verdict["head"], head)
+        self.assertEqual(self.git("rev-parse", verdict["candidate"] + "^2"), head)
+        self.assertEqual(self.git("rev-parse", verdict["candidate"] + "^1"), self.base)
+        self.assertIn("design", verdict["jobs"])
+        self.assertEqual(self.git("ls-remote", "origin"), remote)
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+        self.assertFalse(self.state.exists())
+
+    def test_check_only_rejects_green_markdown_without_the_units_own_report(self):
+        head = self.submit("preview", "Sources/math.txt", "missing-report\n")
+        result = self.queue("--check-only", head, check=False)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["reason"], "full check had missing job evidence")
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+
+    def selector_setup(self):
+        self.write("Package.swift", json.dumps({"targets": [
+            {"name": "Math", "type": "regular"},
+            {"name": "MathTests", "type": "test", "dependencies": [{"target": ["Math", None]}]},
+            {"name": "OtherTests", "type": "test"},
+            {"name": "SystemFixtureTests", "type": "test"},
+        ]}))
+        self.write("Sources/Math/Answer.swift", "// four\n")
+        self.write("Tests/MathTests/Four.swift", "@Test func four() {}\n")
+        self.write("Tests/OtherTests/Other.swift", "@Test func unrelated() {}\n")
+        self.write("scripts/test.sh", SELECTOR_SUITE + '\n"""\nRUNTIME_EXECUTABLES=(\n)\n"""\n', executable=True)
+        self.write("scripts/test-classes.txt", "MathTests unit\nOtherTests integration\nSystemFixtureTests system\n")
+        self.base = self.commit("Add the package graph fixture")
+        self.git("push", "-q", "origin", "develop")
+
+    def shadow_rows(self):
+        return [json.loads(line) for line in (self.state / "shadow.jsonl").read_text().splitlines()]
+
+    def selector_trace(self):
+        trace = self.repo / ".tools/testq/state/selector-trace"
+        return [json.loads(line) for line in trace.read_text().splitlines()]
+
+    def test_shadow_freezes_plan_and_records_first_run_miss_after_a_green_retry(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// first run only\n")
+        self.queue()
+        landing = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("merge-base", head, landing), head, self.gate_logs())
+        traces = self.selector_trace()
+        self.assertTrue(all(trace["planned"] and trace["origin"] == self.base for trace in traces))
+        self.assertFalse(any(trace["stage"].startswith("selected-") for trace in traces))
+        row, = self.shadow_rows()
+        self.assertEqual(row["candidate"], landing)
+        self.assertEqual(row["targets"], ["MathTests"])
+        self.assertEqual((row["selected"], row["total"]), (1, 7))
+        self.assertEqual(row["disposition"], "quiet-retry-green")
+        self.assertEqual(row["verdict"], "MISS")
+        self.assertEqual(row["misses"][0]["test"], "OtherTests.Contract/unrelated()")
+        self.assertEqual(len([step for step in row["job_steps"] if step[0] == "integration"]), 2)
+        self.assertIn("MISS", (self.state / "events.log").read_text())
+
+    def test_all_outside_failures_retry_each_red_suite_once_and_record_every_test(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// outside several\n")
+        self.queue()
+        landing = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("merge-base", head, landing), head, self.gate_logs())
+        report = [json.loads(line) for line in (self.state / "findings.jsonl").read_text().splitlines()]
+        self.assertEqual(len(report), 4)
+        self.assertEqual({row["suite"] for row in report}, {"integration", "system"})
+        self.assertEqual(len({row["retry_job"] for row in report}), 2)
+        self.assertTrue(all(row["candidate"] == landing and row["failed_job"] != row["retry_job"]
+                            for row in report))
+
+    def test_outside_retry_red_stays_waiting_and_status_survives_idle(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// outside stays red\n")
+        self.queue()
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        status = (self.state / "status.txt").read_text()
+        self.assertIn("Waiting heads: 1", status)
+        self.assertIn("landed today: 0, refused: 0, blocked: 1", status)
+        self.assertIn("blocked by failures outside the head's reach: OtherTests.Contract/unrelated()", status)
+        self.assertIn("OtherTests.Contract/unrelatedAgain()", status)
+        self.assertEqual(len(list(self.state.glob("run-*/retry.log"))), 1)
+        self.assertFalse((self.state / "findings.jsonl").exists())
+
+    def test_any_inside_failure_keeps_the_single_test_retry_limit(self):
+        self.selector_setup()
+        head = self.submit("mixed", "Sources/Math/Answer.swift", "// mixed reach\n")
+        self.queue()
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused")
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+
+    def test_an_unfinished_suite_cannot_be_retried_as_an_outside_assertion(self):
+        self.selector_setup()
+        head = self.submit("watchdog", "Sources/Math/Answer.swift", "// watchdog stopped\n")
+        self.queue()
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertIn("blocked by incomplete integration evidence", (self.state / "status.txt").read_text())
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+
+    def test_sibling_test_failures_are_in_reach_of_a_test_file_edit(self):
+        self.selector_setup()
+        self.write("Sources/Math/Answer.swift", "// sibling tests\n")
+        self.base = self.commit("Set up independent sibling failures")
+        self.git("push", "-q", "origin", "develop")
+        path = "Tests/MathTests/New.swift"
+        head = self.submit("same-target", path, "@Test func edited() {}\n")
+        self.queue()
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused")
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+
+    def test_external_quiet_can_back_a_retry_without_transferring_ownership(self):
+        self.selector_setup()
+        self.submit("borrow-quiet", "Sources/Math/Answer.swift", "// outside several\n")
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir(parents=True, exist_ok=True)
+        (limiter / "quiet").write_text("the lead")
+        self.queue("--quiet-seconds", "60")
+        quiet = (limiter / "quiet-events").read_text().splitlines()
+        self.assertIn("wait", quiet)
+        self.assertNotIn("on", quiet)
+        self.assertNotIn("off", quiet)
+        self.assertEqual((limiter / "quiet").read_text(), "the lead")
+        self.assertEqual(self.shadow_rows()[0]["disposition"], "quiet-retry-green")
+
+    def test_owned_quiet_covers_the_check_and_pauses_between_checks_for_helpers(self):
+        self.submit("first", "Sources/math.txt", "quiet\n")
+        self.submit("second", "Sources/another.txt", "another\n")
+        limiter = self.repo / ".tools/testq/state"
+        (limiter / "jobs").mkdir(parents=True)
+        (limiter / "jobs/helper.json").write_text(json.dumps({"status": "waiting", "cwd": "/helpers"}))
+        self.queue("--quiet-seconds", "60", "--helper-break-seconds", "1", "--poll", "0.1", "--max-batch", "1")
+        trace = [json.loads(line) for line in (limiter / "quiet-trace").read_text().splitlines()]
+        boundaries = [(action, stamp) for action, stamp in trace if action in ("on", "off")]
+        self.assertEqual([action for action, _ in boundaries], ["on", "off", "on", "off"])
+        self.assertGreaterEqual(boundaries[2][1] - boundaries[1][1], 0.98)
+        self.assertFalse(list(self.state.glob("run-*/retry.log")))
+        self.assertIn("landed today: 2, refused: 0, blocked: 0", (self.state / "status.txt").read_text())
+
+    def test_daily_status_recovers_event_counts_and_ready_latency_after_restart(self):
+        head = self.submit("ready", "Sources/math.txt", "04\n")
+        at = (datetime.now().astimezone() - timedelta(minutes=5)).strftime("%H:%M:%S")
+        self.ready.write_text(re.sub(r"^17:00", at, self.ready.read_text()))
+        self.state.mkdir()
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        (self.state / "events.log").write_text(f"{now} | refused | ready {head}: previous refusal\n")
+        (self.state / "state.json").write_text(json.dumps({"resolved": {head: "refused"}, "last": {}}))
+        self.queue("--requeue-refused", head)
+        self.queue("--requeue-refused", head)
+        status = (self.state / "status.txt").read_text()
+        self.assertRegex(status, r"landed today: 1, refused: 1, blocked: 0, median minutes from READY to landed: 5\.\d")
+        self.assertEqual((self.state / "events.log").read_text().count("| requeued |"), 1)
+
+    def test_fast_green_checks_the_exact_published_tree_after_selected_tests(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+        self.queue("--fast-selector")
+        traces = self.selector_trace()
+        selected, *audit = traces
+        landing = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("merge-base", head, landing), head)
+        self.assertEqual(selected["stage"], "selected-unit")
+        self.assertEqual(selected["origin"], self.base)
+        self.assertTrue(audit and all(trace["origin"] == trace["candidate"] == landing for trace in audit),
+                        self.gate_logs())
+        row, = self.shadow_rows()
+        self.assertEqual(row["files"], {"MathTests": ["Four.swift"]})
+        self.assertEqual(row["disposition"], "audit-green")
+        self.assertTrue(row["published_before_full_check"])
+
+    def test_fast_red_reverts_only_its_landing_and_restart_resumes_rejected_revert_push(self):
+        self.selector_setup()
+        marker = self.origin / "refuse-revert"
+        marker.touch()
+        hook = self.origin / "hooks/pre-receive"
+        hook.write_text("""#!/bin/sh
+while read -r old new ref; do
+    if test -f refuse-revert && git log -1 --format=%s "$new" | grep -q '^Revert landing '; then
+        exit 1
+    fi
+done
+""")
+        hook.chmod(0o755)
+        self.git("config", "--unset", "core.hooksPath")
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// permanent failure\n")
+        self.assertNotEqual(self.queue("--fast-selector", check=False).returncode, 0)
+        receipt = json.loads((self.state / "publication.json").read_text())
+        landing, revert = receipt["candidate"], receipt["revert"]
+        self.assertEqual(self.git("rev-parse", "develop"), revert)
+        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], landing)
+        marker.unlink()
+        self.queue()
+        self.assertEqual(self.git("show", "-s", "--format=%P", revert), landing)
+        self.assertEqual(self.git("rev-parse", f"{revert}^{{tree}}"), self.git("rev-parse", f"{self.base}^{{tree}}"))
+        self.assertEqual(self.git("rev-parse", "refs/heads/narrow"), head)
+        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], revert)
+        self.git("verify-commit", revert)
+        self.assertFalse((self.state / "publication.json").exists())
+        row, = self.shadow_rows()
+        self.assertEqual(row["verdict"], "MISS", self.gate_logs())
+        self.assertEqual(row["disposition"], "audit-red")
+        self.assertIn(revert, (self.state / "status.txt").read_text())
+
+    def test_fast_filter_with_no_test_evidence_falls_back_before_publishing(self):
+        self.selector_setup()
+        self.submit("narrow", "Sources/Math/Answer.swift", "// empty filter\n")
+        self.queue("--fast-selector")
+        self.assertTrue(all(trace["origin"] == self.base for trace in self.selector_trace()))
+        row, = self.shadow_rows()
+        self.assertEqual(row["disposition"], "full-green", self.gate_logs())
+        self.assertFalse(row["published_before_full_check"])
+
+    def test_console_only_failure_is_located_in_the_exact_candidate(self):
+        self.selector_setup()
+        path = "Tests/MathTests/Other.swift"
+        self.write(path, "struct Other { @Test func missing() {} }\n")
+        candidate = self.commit("Add another test file")
+        plan = {"scope": "affected", "targets": [], "files": {"MathTests": ["Four.swift"]},
+                "file_roots": {"MathTests": "Tests/MathTests"}, "suites": ["unit"]}
+        identity = "MathTests.Other/missing()"
+        run = {"suite": "unit", "job": "toy", "failures": {identity: {"id": identity, "outcome": "failed"}}}
+        selector.recover_failure_sources(self.repo, self.base, plan, [run])
+        self.assertIsNone(selector.includes(plan, run["failures"][identity]))
+        selector.recover_failure_sources(self.repo, candidate, plan, [run])
+        row = selector.measure(plan, [run])
+        self.assertEqual(row["verdict"], "MISS")
+        self.assertEqual(row["misses"][0]["file"], "Other.swift")
+
+    def test_red_group_splits_and_only_the_green_head_lands(self):
+        green = self.submit("green", "Sources/guide.txt", "Update guide\n")
+        red = self.submit("red", "Sources/math.txt", "5\n")
+        known = self.repo / ".build/known-intermittent.txt"
+        before = "twoPlusTwoIsFour()  Toy contract\n"
+        known.write_text(before)
+        result = self.queue().stdout
+        self.assertIn("splitting:", result)
+        self.assertIn(f"refused: red {red}", result)
+        self.assertIn("twoPlusTwoIsFour", result, self.gate_logs())
+        self.assertIn("retrying:", result)
+        tip = self.git("rev-parse", "develop")
+        self.assertEqual(self.git("rev-parse", f"{tip}^2"), green)
+        self.assertIn(tip, self.git("ls-remote", "origin", "refs/heads/develop"))
+        self.assertEqual(self.git("rev-parse", "red"), red)
+        self.assertEqual(self.git("rev-parse", "green"), green)
+        self.assertEqual(self.run_checked("git", "-C", self.scratch, "status", "--porcelain").stdout, "")
+        quiet = (self.repo / ".tools/testq/state/quiet-events").read_text()
+        self.assertEqual(quiet.count("on\n"), 2)
+        self.assertEqual(quiet.count("off\n"), 2)
+        self.assertFalse((self.state / "findings.jsonl").exists())
+        self.assertEqual(known.read_text(), before)
+        self.assertNotIn("checking:", self.queue().stdout)
+
+    def test_batch_accepts_disjoint_edits_in_one_file_and_defers_the_conflicting_head(self):
+        # Arrange
+        path = "Sources/shared.txt"
+        original = "first\n" + "".join(f"line {i}\n" for i in range(20)) + "last\n"
+        self.write(path, original)
+        self.base = self.commit("Add the shared file")
+        self.git("push", "-q", "origin", "develop")
+        first = self.submit("first-edit", path, original.replace("first", "left"))
+        second = self.submit("second-edit", path, original.replace("last", "right"))
+        conflict = self.submit("conflicting-edit", path, original.replace("first", "different"))
+
+        # Act
+        self.queue()
+
+        # Assert
+        row, = self.shadow_rows()
+        self.assertEqual(row["heads"], [first, second])
+        self.assertEqual(self.git("show", f"develop:{path}"), original.replace("first", "left")
+                         .replace("last", "right").strip())
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][conflict], "refused")
+        events = (self.state / "events.log").read_text()
+        self.assertLess(events.index("| landed |"), events.index("| refused | conflicting-edit "))
+
+    def test_red_six_head_batch_checks_halves_and_only_refuses_the_red_single(self):
+        # Arrange
+        red = self.submit("red-first", "Sources/math.txt", "5\n")
+        green = [self.submit(f"green-{i}", f"Sources/green-{i}.txt", str(i)) for i in range(5)]
+
+        # Act
+        self.queue("--max-batch", "6")
+
+        # Assert
+        rows = self.shadow_rows()
+        self.assertEqual([row["heads"] for row in rows],
+                         [[red, *green], [red, *green[:2]], [red], green[:2], green[2:]])
+        history = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(history["resolved"], {red: "refused", **{head: "landed" for head in green}})
+        tip = self.git("rev-parse", "develop")
+        self.assertEqual(rows[-1]["base"], rows[-2]["candidate"])
+        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/develop").split()[0], tip)
+        self.assertEqual(self.git("merge-base", "develop", red), self.base)
+
+    def test_stale_split_leaf_does_not_take_quiet_or_reset_the_helper_break(self):
+        # Arrange
+        stale = self.submit("stale", "Sources/obsolete.txt", "old\n")
+        self.ready.write_text("")
+        self.state.mkdir()
+        pause = self.state / "helper-pause.json"
+        previous = json.dumps({"released": time.time(), "helpers_waiting": True})
+        pause.write_text(previous)
+        module = runpy.run_path(str(QUEUE))
+        args = argparse.Namespace(repo=self.repo, scratch=self.scratch, state=self.state, ready=self.ready,
+                                  allowed_signers=self.signers, from_now=False, hold_tag=[],
+                                  quiet_seconds=60, helper_break_seconds=300, poll=0.05)
+
+        # Act
+        with (self.state / "fixture.lock").open("w") as lock:
+            worker = module["Queue"](args, lock.fileno())
+            worker.attempt([module["Request"]("stale", stale, "", "speed-1120", time.time())])
+
+        # Assert
+        self.assertEqual(pause.read_text(), previous)
+        self.assertFalse((self.repo / ".tools/testq/state/quiet-events").exists())
+        self.assertFalse((self.state / "shadow.jsonl").exists())
+
+    def test_preflight_starts_before_the_full_quiet_drain(self):
+        # Arrange
+        self.submit("ready", "Sources/ready.txt", "ready\n")
+        trace = self.repo / ".tools/testq/state/quiet-trace"
+        trace.parent.mkdir(parents=True)
+        (trace.parent / "draining-helper").touch()
+
+        # Act
+        self.queue("--quiet-seconds", "60")
+
+        # Assert
+        actions = [json.loads(line)[0] for line in trace.read_text().splitlines()]
+        self.assertLess(actions.index("on"), actions.index("probe"))
+        self.assertLess(actions.index("probe"), actions.index("preflight-source"))
+        self.assertLess(actions.index("preflight-source"), actions.index("wait"))
+        self.assertEqual(self.shadow_rows()[0]["disposition"], "full-green")
+
+    def test_quiet_retry_records_the_two_jobs_and_exact_candidate(self):
+        head = self.submit("needs-quiet", "Sources/math.txt", "quiet\n")
+        self.queue()
+        findings = self.state / "findings.jsonl"
+        self.assertTrue(findings.exists(), self.gate_logs())
+        finding, = map(json.loads, findings.read_text().splitlines())
+        self.assertEqual(finding["test"], "Toy.Contract/twoPlusTwoIsFour()")
+        self.assertNotEqual(finding["failed_job"], finding["retry_job"])
+        self.assertEqual(self.git("rev-parse", "develop"), finding["candidate"])
+        self.assertEqual(self.git("rev-parse", "develop^2"), head)
+        self.assertFalse((self.repo / ".build/known-intermittent.txt").exists())
+        self.assertNotIn("checking:", self.queue().stdout)
+
+    def test_refusals_precede_suite_jobs(self):
+        unsigned = self.submit("unsigned", "Sources/unsigned.txt", "x", "Unsigned test input", "--no-gpg-sign")
+        wip = self.submit("unfinished", "Sources/unfinished.txt", "x", "wip: first pass")
+        forbidden = self.submit("forbidden", "Sources/forbidden.txt", "x", "Plain title",
+                                "-m", "Co-authored-by: Person <person@example.invalid>")
+        first = self.submit("first", "Sources/math.txt", "04\n")
+        self.queue()
+        conflict = self.submit("conflict", "Sources/math.txt", "6\n", base=self.base)
+        log = self.queue().stdout
+        self.assertIn("merge-tree conflict", log)
+        verdicts = json.loads((self.state / "state.json").read_text())["resolved"]
+        for head in (unsigned, wip, forbidden, conflict):
+            self.assertEqual(verdicts[head], "refused")
+        self.assertEqual(verdicts[first], "landed")
+
+    def test_a_source_count_stops_before_the_merge_check(self):
+        head = self.submit("count", "Tests/Toy.swift", "let value = rows[0]\n")
+        log = self.queue().stdout
+        self.assertIn(f"refused: count {head}", log)
+        self.assertIn("1 reads by a bare name (ceiling 0)", log)
+        self.assertNotIn("checking:", log)
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+
+    def test_push_failure_leaves_receipt_and_restart_only_publishes(self):
+        self.submit("green", "Sources/guide.txt", "Update guide\n")
+        hook = self.origin / "hooks/pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        result = self.queue(check=False)
+        self.assertEqual(result.returncode, 1, result.stdout + self.gate_logs())
+        tip = self.git("rev-parse", "develop")
+        self.assertIn(self.base, self.git("ls-remote", "origin", "refs/heads/develop"))
+        self.assertTrue((self.state / "publication.json").exists())
+        hook.unlink()
+        result = self.queue().stdout
+        self.assertIn(f"landed: {tip}", result)
+        self.assertNotIn("checking:", result)
+        self.assertIn(tip, self.git("ls-remote", "origin", "refs/heads/develop"))
+        self.assertFalse((self.state / "publication.json").exists())
+
+    def test_a_second_daemon_refuses_to_enter(self):
+        self.state.mkdir()
+        with (self.repo / ".build/admission-queue.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.queue(check=False)
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn("already running", result.stdout)
+
+    def test_held_tags_persist_and_a_later_line_releases_only_its_head(self):
+        options = ("--hold-tag", "test-audit-1120", "--hold-tag", "components-1120")
+        audit = self.submit("audit", "Sources/audit.txt", "Audit\n", tag="test-audit-1120")
+        other = self.submit("component", "Sources/component.txt", "Component\n", tag="components-1120")
+        for args in (options, ()):
+            self.assertNotIn("checking:", self.queue(*args).stdout)
+        status = (self.state / "status.txt").read_text()
+        self.assertIn(f"  audit | {audit} | test-audit-1120", status)
+        self.assertIn(f"  component | {other} | components-1120", status)
+        self.assertIn("Waiting heads: 0", status)
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+        events = self.state / "events.log"
+        self.assertEqual(events.read_text().count("held for the lead"), 2)
+        self.append_ready("audit", audit, "released-by-lead", title=None)
+        self.queue(*options)
+        self.assertEqual(self.git("rev-parse", "develop^2"), audit)
+        status = (self.state / "status.txt").read_text()
+        self.assertNotIn(f"  audit | {audit}", status)
+        self.assertIn(f"  component | {other}", status)
+        self.assertEqual(events.read_text().count("held for the lead"), 2)
+
+    def test_a_newer_held_head_supersedes_an_older_unheld_head(self):
+        old = self.submit("first", "Sources/old.txt", "Old\n", ready_branch="change")
+        new = self.submit("second", "Sources/new.txt", "New\n", ready_branch="change", tag="test-audit-1120")
+        options = ("--hold-tag", "test-audit-1120")
+        self.append_ready("change", old, "released-by-lead")
+        self.assertNotIn("checking:", self.queue(*options).stdout)
+        self.assertIn(f"superseded | change {old} by {new}", (self.state / "events.log").read_text())
+        self.assertIn(f"  change | {new} | test-audit-1120", (self.state / "status.txt").read_text())
+        self.append_ready("change", new, "released-by-lead")
+        self.queue(*options)
+        self.assertEqual(self.git("rev-parse", "develop^2"), new)
+        self.assertEqual(self.git("ls-tree", "develop", "Sources/old.txt"), "")
+
+    def test_status_updates_while_a_candidate_is_superseded_in_preflight(self):
+        old = self.submit("first", "Sources/old.txt", "Old\n", ready_branch="change")
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir()
+        pause = limiter / "pause-source"
+        pause.touch()
+        status = self.state / "status.txt"
+        command = (PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch, "--poll", "0.05", "--once")
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as worker:
+            try:
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    if status.exists() and "Current stage: preflight" in status.read_text():
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(status.exists())
+                self.assertIn("Current stage: preflight", status.read_text())
+                self.assertIn("Waiting heads: 0", status.read_text())
+                new = self.submit("second", "Sources/new.txt", "New\n", ready_branch="change")
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    snapshot = status.read_text()
+                    if "Waiting heads: 1" in snapshot and "Current stage: preflight for 0s" not in snapshot:
+                        break
+                    time.sleep(0.05)
+                self.assertRegex(snapshot, r"Current stage: preflight for [1-9]\d*s")
+                self.assertIn("Waiting heads: 1", snapshot)
+            finally:
+                pause.unlink()
+                output, _ = worker.communicate(timeout=60)
+        self.assertEqual(worker.returncode, 0, output + self.gate_logs())
+        self.assertIn(f"superseded: change {old} by {new}", output)
+        self.assertEqual(output.count("checking:"), 1)
+        self.assertEqual(self.git("rev-parse", "develop^2"), new)
+        self.assertEqual(self.git("ls-tree", "develop", "Sources/old.txt"), "")
+
+    def test_watcher_picks_up_a_hand_in_appended_while_idle(self):
+        old = self.submit("legacy", "Sources/other.txt", "Before queue commissioning\n")
+        with subprocess.Popen((PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
+                               "--poll", "0.05", "--from-now"),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True) as worker:
+            try:
+                deadline = time.monotonic() + 45
+                status = self.state / "status.txt"
+                while not status.exists() and worker.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(status.exists(), "watcher did not start")
+                head = self.submit("late", "Sources/guide.txt", "Arrived while the worker was idle\n")
+                while worker.poll() is None and time.monotonic() < deadline:
+                    if any(line.startswith("Last landed: ") and line.endswith(" late")
+                           for line in status.read_text().splitlines()):
+                        break
+                    time.sleep(0.05)
+            finally:
+                if worker.poll() is None:
+                    worker.terminate()
+                output, _ = worker.communicate(timeout=60)
+        self.assertIn("landed:", output, self.gate_logs())
+        self.assertIn("stopped:", output)
+        self.assertEqual(self.git("rev-parse", "develop^2"), head)
+        self.assertEqual(self.git("rev-parse", "legacy"), old)
+        self.assertNotIn(" legacy", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

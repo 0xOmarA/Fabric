@@ -633,40 +633,6 @@ struct SideListsTests {
         await store.release()
     }
 
-    /// Searching the account shows the newest query's hits, newest message first, labelled with their room's
-    /// coverage; opening a hit navigates to its event.
-    @Test func searchResultsShowNewestHitsWithCoverageAndOpenTheEvent() async throws {
-        // Arrange
-        let store = try await ListsStore.make()
-        let room = try RoomId("!find:example.org")
-        try await store.join(room, name: "Find", members: [ListsStore.alice])
-        try await store.syncLimited(
-            [
-                ListsMessage("$old", in: room, body: "budget plan", at: 1_700_000_100_000),
-                ListsMessage("$new", in: room, body: "budget review", at: 1_700_000_200_000),
-            ], prevBatch: "earlier")
-        let frames = HandFrameSource()
-        let scheduler = FrameScheduler(source: frames)
-        var opened: [Destination] = []
-        let results = SearchResultsViewController(account: ListsStore.account, scheduler: scheduler, open: { opened.append($0) })
-        let window = Self.window(for: results)
-        let search = SearchModel(session: SearchSession(readers: store.readers, damage: ListsIgnoredDamage()), server: .localOnly)
-        results.show(search)
-
-        // Act
-        search.query("budget", scope: .account)
-        await frames.run { results.displayed.count == 2 && scheduler.state == .paused }
-        results.choose(try EventId("$new"))
-
-        // Assert
-        #expect(results.displayed.map(\.hit.event) == [try EventId("$new"), try EventId("$old")])
-        #expect(results.displayed.allSatisfy { $0.coverage == .partialHistory })
-        #expect(results.statusText == nil)
-        #expect(opened == [.event(ListsStore.account, room, try EventId("$new"), .main)])
-        window.close()
-        await store.release()
-    }
-
     /// The room list's rows pass the audit: each reads its name, its unread count and its preview through the button
     /// inside the row (the row view, which AppKit serves as the row's cell, reads nothing itself), and the list offers
     /// the "Update list" action.
@@ -697,12 +663,6 @@ struct SideListsTests {
     static func withoutIsolation(_ text: String) -> String {
         text.replacing("\u{2068}", with: "").replacing("\u{2069}", with: "")
     }
-}
-
-/// Search damage reports, ignored.
-struct ListsIgnoredDamage: SearchDamageSink {
-    /// Ignored.
-    func damaged(_ target: SearchRebuildTarget) async {}
 }
 
 /// A member list's whole-list requests, ignored: these tests read what the store holds.

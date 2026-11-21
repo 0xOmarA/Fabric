@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// A button a content state, banner or notice offers: its title and what it does.
@@ -47,17 +48,23 @@ final class ClosureButtonTarget: NSObject {
 @MainActor
 func stateLabel(_ text: String, role: TextRole, colour: PaintRole, appearance: DesignAppearance, lines: Int = 0, alignment: NSTextAlignment = .center) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: text)
-    var attributes = FabricFont.attributes(role)
-    attributes[.foregroundColor] = FabricColor.color(colour, contrast: ContrastSetting(appearance))
-    let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
-    paragraph.alignment = alignment
-    attributes[.paragraphStyle] = paragraph
-    label.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+    label.attributedStringValue = stateText(text, role: role, colour: colour, appearance: appearance, alignment: alignment)
     label.alignment = alignment
     label.maximumNumberOfLines = lines
     label.isSelectable = false
     label.lineBreakMode = .byWordWrapping
     return label
+}
+
+/// The host's fonts, colours and paragraph attributes for a state sentence.
+@MainActor
+func stateText(_ text: String, role: TextRole, colour: PaintRole, appearance: DesignAppearance, alignment: NSTextAlignment) -> NSAttributedString {
+    var attributes = FabricFont.attributes(role)
+    attributes[.foregroundColor] = FabricColor.color(colour, contrast: ContrastSetting(appearance))
+    let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+    paragraph.alignment = alignment
+    attributes[.paragraphStyle] = paragraph
+    return NSAttributedString(string: text, attributes: attributes)
 }
 
 /// A system push button for a state (C38: never glass).
@@ -79,7 +86,7 @@ func statePushButton(_ action: StateAction, size: NSControl.ControlSize, appeara
 /// The card text state of C38 ("No Conversation Selected", search's "No Results"): centred in the space it
 /// replaces, the title in 17 pt Bold `metaText`, 8 pt, the body in 13/18 pt `metaText` (two lines, 360 pt wide at
 /// most), 16 pt, at most two small push buttons side by side. Text only: no symbol, no illustration.
-package final class TextStateView: NSView {
+package final class TextStateView: ContentStateView {
     /// The title, when the state has one.
     package let titleLabel: NSTextField?
     /// The body.
@@ -89,7 +96,7 @@ package final class TextStateView: NSView {
     /// Where the stack sits in the space: centred, or with its middle 26% of the way down, as Slack's empty Pins tab
     /// places its words (`states/071`).
     package var placement = Placement.centred {
-        didSet { needsLayout = true }
+        didSet { statePlacement = placement == .centred ? .card : .upperCard }
     }
     /// Where a text state's stack sits.
     package enum Placement: Sendable, Equatable {
@@ -109,13 +116,9 @@ package final class TextStateView: NSView {
         var targets: [ClosureButtonTarget] = []
         buttons = actions.prefix(2).map { statePushButton($0, size: .small, appearance: appearance, targets: &targets) }
         self.targets = targets
-        super.init(frame: CGRect(x: 0, y: 0, width: 480, height: 200))
-        for view in [titleLabel, bodyLabel].compactMap({ $0 }) + buttons {
-            addSubview(view)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel([title, body].compactMap { $0 }.joined(separator: ", "))
+        super.init(
+            placement: .card, spokenText: [title, body].compactMap { $0 }.joined(separator: ", "),
+            heading: titleLabel, details: [bodyLabel].compactMap { $0 }, actions: buttons)
     }
 
     /// States are never decoded from archives.
@@ -123,53 +126,14 @@ package final class TextStateView: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The body's widest measure.
-    package static let maximumWidth: CGFloat = 360
-
-    /// Centres the stack in the bounds.
-    override package func layout() {
-        super.layout()
-        let width = min(Self.maximumWidth, bounds.width - 32)
-        var parts: [(view: NSView, size: CGSize, gap: CGFloat)] = []
-        if let titleLabel {
-            parts.append((titleLabel, titleLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)), 0))
-        }
-        if let bodyLabel {
-            parts.append((bodyLabel, bodyLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)), titleLabel == nil ? 0 : 8))
-        }
-        let buttonsWidth = buttons.map(\.frame.width).reduce(0, +) + CGFloat(max(0, buttons.count - 1)) * 8
-        let buttonsHeight = buttons.map(\.frame.height).max() ?? 0
-        let total = parts.map { $0.size.height + $0.gap }.reduce(0, +) + (buttons.isEmpty ? 0 : 16 + buttonsHeight)
-        var y: CGFloat =
-            switch placement {
-            case .centred: ((bounds.height - total) / 2).rounded()
-            case .highOnTheField: max((bounds.height * 0.26 - total / 2).rounded(), 16)
-            }
-        for part in parts {
-            y += part.gap
-            part.view.frame = CGRect(x: ((bounds.width - width) / 2).rounded(), y: y, width: width, height: part.size.height.rounded(.up))
-            y += part.size.height.rounded(.up)
-        }
-        if !buttons.isEmpty {
-            y += 16
-            var x = ((bounds.width - buttonsWidth) / 2).rounded()
-            for button in buttons {
-                button.frame.origin = CGPoint(x: x, y: y)
-                x += button.frame.width + 8
-            }
-        }
-    }
+    /// The body measure used on this placement.
+    package static let maximumWidth = ContentStateView.cardMeasure
 }
 
 /// The card state of C38 that follows a Slack reference with an emoji (the Threads tab's empty state, `threads/040`):
 /// centred in the space it replaces, one emoji at 28 pt, 12 pt, one line in 17 pt Bold `metaText` (two lines, 360 pt
 /// wide at most). No button. The emoji is decoration: VoiceOver reads the line alone.
-package final class EmojiStateView: NSView {
+package final class EmojiStateView: ContentStateView {
     /// The emoji, hidden from accessibility.
     package let emojiLabel: NSTextField
     /// The line.
@@ -183,12 +147,7 @@ package final class EmojiStateView: NSView {
         emojiField.hideFromVoiceOver(because: .readByItsCard)
         emojiLabel = emojiField
         lineLabel = stateLabel(line, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 2)
-        super.init(frame: CGRect(x: 0, y: 0, width: 480, height: 200))
-        addSubview(emojiLabel)
-        addSubview(lineLabel)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(line)
+        super.init(placement: .emojiCard, spokenText: line, illustration: emojiLabel, heading: lineLabel)
     }
 
     /// States are never decoded from archives.
@@ -196,128 +155,58 @@ package final class EmojiStateView: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
     /// The emoji's size.
     package static let emojiSize: CGFloat = 28
     /// The space between the emoji and the line.
-    package static let gap: CGFloat = 12
-
-    /// Centres the emoji and the line in the bounds.
-    override package func layout() {
-        super.layout()
-        let width = min(TextStateView.maximumWidth, bounds.width - 32)
-        let fits = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let emoji = emojiLabel.sizeThatFits(fits)
-        let line = lineLabel.sizeThatFits(fits)
-        let total = emoji.height.rounded(.up) + Self.gap + line.height.rounded(.up)
-        let x = ((bounds.width - width) / 2).rounded()
-        var y = ((bounds.height - total) / 2).rounded()
-        emojiLabel.frame = CGRect(x: x, y: y, width: width, height: emoji.height.rounded(.up))
-        y += emoji.height.rounded(.up) + Self.gap
-        lineLabel.frame = CGRect(x: x, y: y, width: width, height: line.height.rounded(.up))
-    }
+    package static let gap = ContentStateView.emojiGap
 }
 
 /// The list state of C38, on the pane: the short form is one 13 pt `listMeta` line; the full form a 28 pt symbol in
 /// `listMeta`, 10 pt, the title in 15 pt Bold `listTextUnread`, 6 pt, the body in 12.5/17 pt `listMeta`, 12 pt, then
 /// small push buttons one per line in C32's tone appearance (`PaneTone`: Dark Aqua on the dark pane, in light as well).
 /// Top-aligned 24 pt under the list header, 24 pt from each side. No padlock.
-package final class ListStateView: NSView {
-    /// The full form's symbol, nil for the short form: 2.8's encryption rule reads it (no state shows `lock`).
+package final class ListStateView: ContentStateView {
+    /// The full form's symbol, nil for the short form.
     package let symbol: SymbolName?
-    /// The views from top to bottom.
-    private let stack: [(view: NSView, gap: CGFloat)]
-    /// Keeps the buttons' targets alive.
-    private var targets: [ClosureButtonTarget] = []
+    /// The offered sidebar actions, from top to bottom.
+    package let buttons: [NSButton]
+    /// Keeps the controls' targets alive.
+    private let targets: [ClosureButtonTarget]
 
     /// The short form: one line.
     package init(line: String, appearance: DesignAppearance) {
         symbol = nil
-        stack = [(stateLabel(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, lines: 1), 0)]
-        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: 120))
-        configure(label: line)
+        buttons = []
+        targets = []
+        let label = stateLabel(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, lines: 1)
+        super.init(placement: .sidebar, spokenText: line, heading: label)
     }
 
-    /// The full form.
+    /// The full form with an illustration and available actions.
     package init(symbol: SymbolName, title: String, body: String, actions: [StateAction] = [], appearance: DesignAppearance) {
         self.symbol = symbol
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage())
         image.contentTintColor = FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance))
         image.hideFromVoiceOver()
+        let titleLabel = stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1)
+        let bodyLabel = stateLabel(body, role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance)
         var targets: [ClosureButtonTarget] = []
-        var parts: [(view: NSView, gap: CGFloat)] = [
-            (image, 0), (stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1), 10),
-            (stateLabel(body, role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance), 6),
-        ]
         let tone = PaneTone.listPane(in: appearance)
-        for (index, action) in actions.enumerated() {
+        buttons = actions.map { action in
             let button = statePushButton(action, size: .small, appearance: tone.controlDesignAppearance(contrast: appearance), targets: &targets)
             button.appearance = tone.controlAppearance(contrast: appearance)
-            parts.append((button, index == 0 ? 12 : 8))
+            return button
         }
-        stack = parts
         self.targets = targets
-        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: 260))
-        configure(label: title + ", " + body)
+        super.init(placement: .sidebar, spokenText: title + ", " + body, illustration: image, heading: titleLabel, details: [bodyLabel], actions: buttons)
     }
 
-    /// States are never decoded from archives.
+    /// The list state starts at the kit's sidebar inset.
+    package static let inset = ContentStateView.sidebarInset
+
+    /// States require resolved data.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// Adds the views and the group's label.
-    private func configure(label: String) {
-        for part in stack {
-            addSubview(part.view)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(label)
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The state's insets: 24 pt under the header and from each side.
-    package static let inset: CGFloat = 24
-
-    /// The state's buttons, top to bottom.
-    package var buttons: [NSButton] {
-        stack.compactMap { $0.view as? NSButton }
-    }
-
-    /// Lays the stack out from the top, centred.
-    override package func layout() {
-        super.layout()
-        let width = bounds.width - 2 * Self.inset
-        var y = Self.inset
-        for part in stack {
-            y += part.gap
-            let size = part.view is NSTextField
-                ? part.view.fittingSize(width: width) : part.view.fittingSize
-            part.view.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height)
-            y += size.height
-        }
-    }
-}
-
-/// Sizing for the states' wrapping labels.
-extension NSView {
-    /// A wrapping label's size within `width`.
-    @MainActor
-    fileprivate func fittingSize(width: CGFloat) -> CGSize {
-        guard let field = self as? NSTextField else {
-            return fittingSize
-        }
-        let size = field.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: min(width, size.width.rounded(.up)), height: size.height.rounded(.up))
     }
 }
 
@@ -336,7 +225,7 @@ extension NSView {
 /// let page = FullPageStateView.lockedAccount(server: "example.org", userID: "@you:example.org", reason: nil,
 ///     contactSupport: nil, appearance: .light)
 /// ```
-package final class FullPageStateView: NSView {
+package final class FullPageStateView: ContentStateView {
     /// What the page is for (`fullPageOnlyForLockedAndStoreFailure`).
     package let kind: FullPageKind
     /// The tinted primary button, when the page has an action.
@@ -347,8 +236,6 @@ package final class FullPageStateView: NSView {
     package let headlineLabel: NSTextField
     /// The sentence and, on a locked page whose error carries one, the server's reason under it.
     package let sentenceLabels: [NSTextField]
-    /// The symbol, headline and sentences.
-    private let parts: [(view: NSView, gap: CGFloat)]
     /// The symbol.
     private let symbol: NSImageView
     /// The destructive untinted button's title, which takes `destructive` (none for any other).
@@ -420,18 +307,10 @@ package final class FullPageStateView: NSView {
         }
         headlineLabel = stateLabel(headline, role: .fullPageHeadline, colour: .fixed(.bodyText), appearance: appearance, lines: 2)
         sentenceLabels = sentences.map { stateLabel($0, role: .fullPageBody, colour: .fixed(.metaText), appearance: appearance, lines: 3) }
-        parts = [(image, 0), (headlineLabel, 16)] + sentenceLabels.map { ($0, 8) }
         self.targets = targets
-        super.init(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
-        for part in parts {
-            addSubview(part.view)
-        }
-        for button in [secondary, primary].compactMap({ $0 }) {
-            addSubview(button)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(([headline] + sentences).joined(separator: ", "))
+        super.init(
+            placement: .blockingPage, spokenText: ([headline] + sentences).joined(separator: ", "), illustration: image,
+            heading: headlineLabel, details: sentenceLabels, actions: [secondary, primary].compactMap { $0 })
     }
 
     /// States are never decoded from archives.
@@ -439,13 +318,8 @@ package final class FullPageStateView: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
     /// The sentence's widest measure.
-    package static let maximumWidth: CGFloat = 420
+    package static let maximumWidth = ContentStateView.blockingMeasure
 
     /// The buttons from leading to trailing: the untinted one, then the tinted one.
     package var buttons: [NSButton] {
@@ -471,7 +345,7 @@ package final class FullPageStateView: NSView {
             secondary.attributedTitle = NSAttributedString(
                 string: destructiveTitle, attributes: [.foregroundColor: FabricColor.color(.fixed(.destructive), contrast: contrast)])
         }
-        for view in [self as NSView] + parts.map(\.view) + buttons {
+        for view in [self as NSView] + subviews {
             view.needsDisplay = true
         }
     }
@@ -481,29 +355,6 @@ package final class FullPageStateView: NSView {
         let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
         text.addAttribute(.foregroundColor, value: FabricColor.color(role, contrast: contrast), range: NSRange(location: 0, length: text.length))
         label.attributedStringValue = text
-    }
-
-    /// Centres the page.
-    override package func layout() {
-        super.layout()
-        let width = min(Self.maximumWidth, bounds.width - 48)
-        let sizes = parts.map { $0.view.fittingSize(width: width) }
-        let buttons = buttons
-        let buttonsHeight = buttons.map(\.frame.height).max() ?? 0
-        let total = zip(parts, sizes).map { $0.gap + $1.height }.reduce(0, +) + (buttons.isEmpty ? 0 : 20 + buttonsHeight)
-        var y = ((bounds.height - total) / 2).rounded()
-        for (part, size) in zip(parts, sizes) {
-            y += part.gap
-            part.view.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height)
-            y += size.height
-        }
-        y += 20
-        let buttonsWidth = buttons.map(\.frame.width).reduce(0, +) + CGFloat(max(0, buttons.count - 1)) * 8
-        var x = ((bounds.width - buttonsWidth) / 2).rounded()
-        for button in buttons {
-            button.frame.origin = CGPoint(x: x, y: y)
-            x += button.frame.width + 8
-        }
     }
 }
 
@@ -584,47 +435,37 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
     }
 }
 
-/// How a skeleton's shapes fade down the area it fills (3.31.2).
+/// The fade requested by the loading surface.
 nonisolated package enum SkeletonFade: Sendable, Hashable, CaseIterable {
-    /// Every shape at the role's full value: the list rows, the space tiles and the cards of search and the details
-    /// sheet.
+    /// Keep every shape at the surface role's full opacity.
     case none
-    /// The transcript's rows fade toward the bottom (`states/077`): a shape's opacity falls in a straight line from 1
-    /// at the top of the area to `towardBottomFloor` at its bottom, by the shape's top edge.
+    /// Fade a transcript or thread placeholder toward its bottom.
     case towardBottom
 
-    /// The opacity at the bottom of a fading area.
-    package static let towardBottomFloor: Float = 0.25
+    /// The kit's measured floor for the transcript fade.
+    package static let towardBottomFloor = SkeletonPlaceholderFade.towardBottomFloor
 
-    /// The opacity of a shape whose top is `top` points down an area `height` tall.
-    package func opacity(top: CGFloat, height: CGFloat) -> Float {
+    /// Supplies the corresponding measured fade to the kit.
+    fileprivate var drawing: SkeletonPlaceholderFade {
         switch self {
-        case .none:
-            return 1
-        case .towardBottom:
-            guard height > 0 else {
-                return 1
-            }
-            let fraction = Float(min(max(top / height, 0), 1))
-            return 1 - (1 - Self.towardBottomFloor) * fraction
+        case .none: .none
+        case .towardBottom: .towardBottom
         }
     }
 }
 
-/// A skeleton (C38): blocks and bars from a shape list, static (no shimmer, no pulse, no animation of any kind), one
-/// accessibility element labelled "Loading" with nothing inside it exposed. Surfaces give the shapes.
-package final class SkeletonView: NSView {
-    /// The shapes, in top-left coordinates.
+/// Resolves the surface's skeleton ink and the shape tokens for the existing AppKit callers.
+package final class SkeletonView: SkeletonPlaceholderView {
+    /// The supplied layout shapes.
     package let shapes: [SkeletonShape]
-    /// The surface.
+    /// The surface under the placeholder.
     package let surface: SkeletonSurface
-    /// How the shapes fade down the view.
+    /// The optional transcript fade.
     package let fade: SkeletonFade
-    /// The display options' contrast: the surface's role takes its increased-contrast value under Increase Contrast
-    /// (`skeleton` 10 percent, `listSkeleton` 12, `railSkeleton` 24 and 16; 2.9.9).
+    /// The display options' contrast.
     package let contrast: ContrastSetting
 
-    /// A skeleton of `shapes` on `surface`.
+    /// Supplies the existing shape roles and appearance to the kit's skeleton.
     package init(
         shapes: [SkeletonShape], surface: SkeletonSurface, fade: SkeletonFade = .none, contrast: ContrastSetting = .standard, label: String = L10n.designLoading(),
         frame: CGRect
@@ -633,51 +474,18 @@ package final class SkeletonView: NSView {
         self.surface = surface
         self.fade = fade
         self.contrast = contrast
-        super.init(frame: frame)
-        wantsLayer = true
-        for shape in shapes {
-            let layer = CALayer()
-            layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "opacity": NSNull(), "backgroundColor": NSNull()]
-            self.layer?.addSublayer(layer)
-            layer.frame = shape.frame
-            layer.cornerRadius = shape.radius
-            layer.cornerCurve = .continuous
-            layer.opacity = fade.opacity(top: shape.frame.minY, height: frame.height)
+        super.init(shapes: shapes.map { SkeletonPlaceholderShape(frame: $0.frame, radius: $0.radius) }, fade: fade.drawing, label: label, frame: frame) { native in
+            FabricColor.resolved(surface.role, in: DesignAppearance(native, contrast: contrast)).color
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(label)
-        applyColours()
     }
 
-    /// Skeletons are never decoded from archives.
+    /// Skeletons are built from presentation data.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The shape layers, in order.
-    package var shapeLayers: [CALayer] {
-        layer?.sublayers ?? []
-    }
-
-    /// Fills every shape with the surface's role in the current appearance and contrast.
-    private func applyColours() {
-        let colour = FabricColor.resolved(surface.role, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
-        for layer in shapeLayers {
-            layer.backgroundColor = colour
-        }
-    }
+    /// The drawn shape layers, in the same order as the supplied layout.
+    package var shapeLayers: [CALayer] { placeholderLayers }
 
     /// The list pane's skeleton (3.31.2, C34's skeleton row): `count` compact rows (eight while the first sync runs) on
     /// the row pitch of `size`, each a block of the person avatar's side (20 pt at the default size, radius 5) centred

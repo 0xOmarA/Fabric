@@ -16,8 +16,13 @@ nonisolated package enum SearchPageWords {
         }
     }
 
-    /// A kind's count in the kind chooser's menu: "248", "1,000+", "…" until known.
-    package static func menuCount(_ count: SearchCount?, locale: Locale) -> String {
+    /// The visible name and count of a category, preserving the locale's ordering.
+    package static func category(_ kind: SearchResultKind, count: SearchCount?, locale: Locale) -> String {
+        L10n.searchPageKindCount(kind: Self.kind(kind), count: categoryCount(count, locale: locale))
+    }
+
+    /// The digits in a category: "248", "1,000+", "…" until known.
+    package static func categoryCount(_ count: SearchCount?, locale: Locale) -> String {
         switch count {
         case .none: "…"
         case .exact(let number): grouped(number, locale: locale)

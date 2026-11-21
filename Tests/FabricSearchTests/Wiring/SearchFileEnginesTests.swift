@@ -13,6 +13,38 @@ import Testing
 /// file, and that a cursor of another file or none is told apart from a failure.
 @Suite(.scratchDirectory)
 struct SearchFileEnginesTests {
+    /// The shipped seam reads its account's sealed spelling vocabulary and suppresses it for a conversation grant.
+    @Test func spellingUsesTheSealedFilesWrittenWords() async throws {
+        // Arrange
+        let file = try await OpenedSearchFile.make()
+        let room = TestIDs.room("observing")
+        try await file.store.setRoom(room, own: .joined)
+        try await file.store.store([TestEvent.text("word", "the observatory opens tonight", at: 1_000)], in: room)
+        let connection = try file.handle.writerConnection()
+        let live = SearchFileWriterParts().liveIndex(
+            readers: file.store.readers, file: connection, ownUser: SearchStore.alice, plaintext: file.store.plaintext,
+            analyzer: SearchAnalyzer(forms: SystemWordForms()), clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
+        _ = try await live.recover()
+        let move = SearchMove(
+            readers: file.store.readers,
+            writer: SearchFileMoveWriter(live: live, readers: file.handle.file.readers, salt: file.salt, store: SearchStoreState(file.store)),
+            me: SearchStore.alice)
+        try #require(try await move.step(first: [room]) == .begun(conversations: 1))
+        _ = try await move.step(first: [room])
+        try #require(try await move.step(first: [room]) == .finished)
+        let search = MessageSearchEngines(choice: .shipped, searchFile: SearchFileEngines(now: { 1_735_689_600_000 })).account(file.parts)
+
+        // Act
+        let found = try await search.corrections(of: UserText("obsevatory"), visible: .everything)
+        let restricted = try await search.corrections(of: UserText("obsevatory"), visible: .only([room]))
+        await connection.close()
+        await file.close()
+
+        // Assert
+        #expect(found == [SearchSuggestedWord(word: UserText("observatory"), messages: 1, distance: 1)])
+        #expect(restricted.isEmpty)
+    }
+
     /// The gate covers nothing before the move's first transaction, a conversation only once its row is done, and the
     /// whole account only once every row is done; with no file in this process it covers nothing.
     @Test func theGateFollowsTheFilesMoveRows() async throws {

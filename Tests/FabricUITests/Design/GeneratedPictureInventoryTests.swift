@@ -5,7 +5,7 @@ import Testing
 /// `AvatarContent.image(side:locale:)` and the avatar view in `Avatar.swift`, keyed by the user ID or the room ID alone
 /// (DESIGN.md C28). A view or menu that called the palettes or the renderers itself could key a person by something else
 /// (a room ID, a name, a label) and draw them in another colour than everywhere else, as the sidebar did (the owner's
-/// report of 2026-11-17). Any file under `Sources` but the four below that names one of them fails here.
+/// report of 2026-11-17). A direct drawing call outside the component and its room adapter fails here.
 struct GeneratedPictureInventoryTests {
     /// The calls that choose or draw a generated picture.
     static let drawingCalls = [
@@ -15,8 +15,9 @@ struct GeneratedPictureInventoryTests {
 
     /// The files that may: the one function and the definitions it uses.
     static let allowed: Set<String> = [
-        "Sources/FabricUI/Design/Components/Avatar.swift", "Sources/FabricUI/Design/Components/DefaultAvatar.swift",
-        "Sources/FabricUI/Design/Tokens/DefaultAvatarPalette.swift", "Sources/FabricUI/Design/Tokens/MonogramPalette.swift",
+        "Sources/FabricUI/Design/Components/Avatar.swift", "Sources/FabricUI/Design/Tokens/MonogramPalette.swift",
+        "Sources/FabricComponents/Pictures/DefaultAvatar.swift", "Sources/FabricComponents/Pictures/DefaultAvatarPalette.swift",
+        "Sources/FabricComponents/Pictures/PersonPictureView.swift",
     ]
 
     /// The repository's root, from this file's place in it.
@@ -81,8 +82,8 @@ struct GeneratedPictureInventoryTests {
         #expect(found.isEmpty, "decide a conversation's face with ConversationFaces.face, never by a rule of your own: \(found)")
     }
 
-    /// The search panels' files: today's suggestions panel and the panel behind the switch.
-    static let searchPanels = ["Sources/FabricUI/Search/SearchSuggestionsView.swift", "Sources/FabricUI/Search/SearchPanelView.swift"]
+    /// The toolbar's suggestions panel.
+    static let searchPanels = ["Sources/FabricUI/Search/SearchPanelView.swift"]
 
     /// Every line of the search panels that draws a person's default avatar without asking for their photo.
     static func panelAvatarsWithoutPhoto() throws -> [String] {
@@ -108,7 +109,7 @@ struct GeneratedPictureInventoryTests {
         let found = try Self.panelAvatarsWithoutPhoto()
 
         // Assert
-        #expect(panels.count == 2)
+        #expect(panels.count == 1)
         #expect(found.isEmpty, "show a person with show(_:photo:from:), never their default avatar alone: \(found)")
     }
 
@@ -132,11 +133,12 @@ struct GeneratedPictureInventoryTests {
     /// Avatar call counts in photoSinks order. This includes the shared renderers, room-only tiles and design fixtures,
     /// so a new view has to be accounted for even if it uses a different name for its avatar.
     static let photoInventory: [String: [Int]] = [
-        "FabricAppRole/Dock/DockMenuBuilder.swift": [0, 0, 1, 1, 0],
+        "FabricAppRole/Dock/DockMenuBuilder.swift": [0, 0, 0, 1, 0],
         "FabricAppRole/Window/MainWindowController+Details.swift": [0, 0, 2, 0, 0],
         "FabricAppRole/Window/MainWindowController+PersonProfile.swift": [0, 0, 1, 0, 0],
         "FabricAppRole/Window/MainWindowController+Shell.swift": [0, 0, 2, 2, 0],
         "FabricAppRole/Window/MentionsListViewController.swift": [1, 0, 1, 0, 0],
+        "FabricComponents/Pictures/PersonPictureView.swift": [0, 0, 0, 1, 0],
         "FabricPresentation/Threads/ThreadRepliers.swift": [0, 0, 0, 0, 1],
         "FabricPresentation/Timeline/PollVoters.swift": [0, 0, 0, 0, 1],
         "FabricPresentation/Timeline/TimelineSource.swift": [0, 0, 0, 0, 3],
@@ -149,7 +151,7 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Compose/PeopleTokenField.swift": [2, 0, 2, 0, 0],
         "FabricUI/Composer/Autocomplete/AutocompletePopup.swift": [1, 0, 0, 1, 0],
         "FabricUI/Composer/Stickers/ManagePacksSheet.swift": [1, 0, 0, 0, 0],
-        "FabricUI/Design/Components/Avatar.swift": [3, 0, 5, 0, 0],
+        "FabricUI/Design/Components/Avatar.swift": [3, 0, 7, 1, 0],
         "FabricUI/Design/Components/AvatarView+SuitePicture.swift": [0, 0, 1, 0, 0],
         "FabricUI/Design/Components/DeleteMessageModal.swift": [1, 0, 0, 1, 0],
         "FabricUI/Design/Components/PopoverList.swift": [1, 0, 1, 0, 0],
@@ -159,15 +161,12 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Details/DetailsMembersView.swift": [1, 0, 0, 0, 0],
         "FabricUI/Details/DetailsSheetHeaderView.swift": [1, 0, 0, 0, 0],
         "FabricUI/Details/ProfileCard.swift": [1, 0, 0, 0, 0],
-        "FabricUI/Details/ProfileViews.swift": [0, 0, 1, 0, 0],
+        "FabricUI/Details/ProfileViews.swift": [0, 0, 2, 0, 0],
         "FabricUI/Forms/Rooms/DirectoryPage.swift": [1, 0, 0, 0, 0],
         "FabricUI/Forms/Rooms/InviteSheet.swift": [1, 0, 0, 1, 0],
         "FabricUI/Forms/Rooms/JoinSheet.swift": [1, 0, 0, 0, 0],
         "FabricUI/Forms/Rooms/RoomPreviewPage.swift": [1, 0, 0, 0, 0],
         "FabricUI/Forms/Rooms/RoomSettingsTab.swift": [2, 0, 0, 1, 0],
-        "FabricUI/Forms/Settings/LocalPanes.swift": [0, 0, 1, 0, 0],
-        "FabricUI/Forms/Settings/PrivacyPane.swift": [1, 0, 0, 1, 0],
-        "FabricUI/Forms/Settings/ProfilePhotoButton.swift": [0, 0, 1, 0, 0],
         "FabricUI/Forms/Settings/SettingsPaneList.swift": [1, 0, 1, 0, 0],
         "FabricUI/Media/Viewer/MediaViewerView.swift": [1, 0, 0, 1, 0],
         "FabricUI/RoomList/GroupGlyphView.swift": [1, 0, 0, 0, 0],
@@ -176,13 +175,11 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Search/Page/SearchFilterChip.swift": [1, 0, 1, 0, 0],
         "FabricUI/Search/Page/SearchPageCardView.swift": [2, 0, 0, 2, 0],
         "FabricUI/Search/SearchConversationQuery.swift": [0, 0, 1, 0, 0],
-        "FabricUI/Search/SearchPanelView.swift": [1, 0, 4, 0, 0],
-        "FabricUI/Search/SearchResultRows.swift": [3, 0, 1, 2, 0],
-        "FabricUI/Search/SearchSuggestionsView.swift": [2, 0, 3, 0, 0],
+        "FabricUI/Search/SearchPanelView.swift": [1, 0, 0, 4, 0],
         "FabricUI/Shell/ConversationHeaderView.swift": [2, 0, 1, 0, 0],
         "FabricUI/Shell/RailView.swift": [1, 0, 1, 0, 0],
         "FabricUI/Timeline/Interactions/MessageMenuReceipts.swift": [0, 1, 0, 0, 0],
-        "FabricUI/Timeline/Interactions/ReactionsList.swift": [1, 0, 1, 0, 0],
+        "FabricUI/Timeline/Interactions/ReactionsList.swift": [1, 0, 0, 1, 0],
         "FabricUI/Timeline/Interactions/ReplyViews.swift": [1, 1, 0, 0, 0],
         "FabricUI/Timeline/Interactions/SeenBySheet.swift": [1, 1, 0, 0, 0],
         "FabricUI/Timeline/TimelinePeoplePhotos.swift": [0, 0, 1, 0, 0],
@@ -191,15 +188,16 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Timeline/TimelineRowView.swift": [2, 1, 0, 0, 0],
     ]
 
-    /// The non-comment source of each Swift file, with whitespace removed so a line break cannot hide a call.
-    static func pictureSources() throws -> [String: String] {
+    /// Source lines outside full-line comments. Component patterns can keep whitespace for Swift token boundaries.
+    static func pictureSources(preservingWhitespace: Bool = false) throws -> [String: String] {
         let sources = root.appendingPathComponent("Sources")
         let walk = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var texts: [String: String] = [:]
         for case let url as URL in walk where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
             let code = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            texts[String(url.path.dropFirst(sources.path.count + 1))] = code.joined().filter { !$0.isWhitespace }
+            texts[String(url.path.dropFirst(sources.path.count + 1))] = preservingWhitespace
+                ? code.joined(separator: "\n") : code.joined().filter { !$0.isWhitespace }
         }
         return texts
     }

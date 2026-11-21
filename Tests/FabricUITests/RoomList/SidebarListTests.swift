@@ -1,4 +1,5 @@
 import AppKit
+import enum FabricComponents.StandardRowGeometry
 import FabricCore
 import FabricPresentation
 import FabricProtocol
@@ -821,7 +822,7 @@ struct SidebarListTests {
         for width in widths.dropFirst() {
             counts = PreviewLineCounts(measuring: rows, density: .standard, width: width, earlier: counts)
             typesetAfter.append(counts.typeset)
-            agree.append(zip(items, texts).allSatisfy { item, text in counts.lines(of: item.id) == StandardRowGeometry.previewLines(text, font: font, width: width) })
+            agree.append(zip(items, texts).allSatisfy { item, text in counts.lines(of: item.id) == PreviewLines.count(text, font: font, width: width) })
         }
         let compact = PreviewLineCounts(measuring: rows, density: .compact, width: 200, earlier: counts)
         let back = PreviewLineCounts(measuring: rows, density: .standard, width: 244, earlier: compact)

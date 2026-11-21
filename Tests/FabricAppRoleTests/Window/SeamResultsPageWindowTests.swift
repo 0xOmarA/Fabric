@@ -20,24 +20,68 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SeamResultsPageWindowTests {
+    /// The live file supplies the window's spelling correction and the link runs the original query once chosen.
+    @Test func aSpellingCorrectionFromTheFileCanBeUndoneInTheWindow() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let event = try EventId("$observing:example.org")
+        let time = ManualTimeSource()
+        let engines = try Self.launchEngines(time: time.timeSource)
+        let open = try await OpenWindow.launch(
+            rooms: 1, extra: [.text(event.rawValue, in: room, body: "the observatory opens tonight", at: 1_700_000_100_000)], time: time,
+            search: engines)
+        await open.waitUntilOwned()
+        let messages = open.session.surface.messageSearch
+        for _ in 0..<120 {
+            if await messages.answering == .searchFile { break }
+            await time.advance(by: .seconds(1))
+            await open.scene.settled {}
+        }
+        let answering = await messages.answering
+        let search = try #require(open.window.search)
+        let page = search.page
+
+        // Act
+        await open.scene.settled { search.search(for: "obsevatory") }
+        await open.scene.settle { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        let cards = page.cards.map(\.result.record.event)
+        let explanation = page.correction.accessibilityLabel()
+        let action = page.correctionAction.accessibilityLabel()
+        let actionRole = page.correctionAction.accessibilityRole()
+        await open.scene.settled { page.correctionAction.performClick(nil) }
+        await open.scene.settle { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        let asTyped = page.model.text.text
+        let empty = page.cards.isEmpty
+        let linkWent = page.correctionAction.isHidden
+        await open.close()
+
+        // Assert
+        #expect(answering == .searchFile)
+        #expect(cards == [event])
+        #expect(explanation?.contains("Showing results for") == true && explanation?.contains("observatory") == true)
+        #expect(action?.contains("obsevatory") == true && actionRole == .link)
+        #expect(asTyped == "obsevatory")
+        #expect(empty && linkWent)
+    }
+
     /// With the suite variable set to the earlier engine, the rows are the newest 30 of the 80 messages the store holds that
     /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
     /// since today's engine neither ranks nor reads back. Only the conversation scope is offered.
-    /// Mistake: the page left on today's results card, a page of another source, or an order offered that the engine
-    /// cannot honour.
+    /// Mistake: reading an unscoped fixture, offering an unsupported order, or reporting the first page as the total.
     @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
         // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: "blind-index", time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
-            scene.parts.searchResultsPage = true
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
         let controller = open.window
 
         // Act
         let page = try await Self.search("message", in: open)
         let events = page.cards.map(\.result.record.event)
         let sent = page.cards.map(\.result.record.sent)
+        let count = page.countLine.stringValue
         let sorts = page.model.sorts
         let answering = await open.session.surface.messageSearch.answering
         let filters = await controller.seamResultsSource(of: open.session).filters()
@@ -48,6 +92,7 @@ struct SeamResultsPageWindowTests {
         #expect(answering == .blindIndex)
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
+        #expect(count == "\u{2068}30\u{2069}+ results")
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
         #expect(sent == sent.sorted(by: >))
         #expect(sorts == [.newest])
@@ -64,8 +109,6 @@ struct SeamResultsPageWindowTests {
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: engine == .blindIndex ? "blind-index" : nil, time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
-            scene.parts.searchResultsPage = true
-            scene.parts.searchPanel = .ordered
             try await Self.seedPrivateConversations(room, other: other, in: scene, account: account.key)
         }
         await open.waitUntilOwned()
@@ -129,8 +172,6 @@ struct SeamResultsPageWindowTests {
         let knownQuery = "lantern in:\(direct.rawValue)"
         let oldQuery = "budget in:\(unknown.rawValue)"
         let open = try await OpenWindow.launch(rooms: 0, time: ManualTimeSource()) { scene, account in
-            scene.parts.searchResultsPage = true
-            scene.parts.searchPanel = .ordered
             try await scene.join([SceneRoom(room: direct, name: "")], in: account.key)
             try await scene.name(AppScene.alice, "Alice Liddell", in: direct, of: account.key)
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(direct.rawValue)"]}"#, in: account.key)
@@ -170,7 +211,6 @@ struct SeamResultsPageWindowTests {
         let older = SceneMessage.text("$older-name:example.org", in: room, body: body, at: start)
         let inside = SceneMessage.text("$inside-name:example.org", in: room, body: body, at: start + 20)
         let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
-            scene.parts.searchResultsPage = true
             try await scene.join([SceneRoom(room: room, name: "Mentions")], in: account.key)
             try await scene.name(account.userId, "Jordan", in: room, of: account.key)
             try await scene.sync([older, inside], in: account.key)
@@ -224,16 +264,13 @@ struct SeamResultsPageWindowTests {
         try await scene.sync(messages, in: account)
     }
 
-    /// Going somewhere leaves the new page as it leaves today's results (`SearchGivesWayCompositionTests`): a conversation
-    /// chosen in the list takes the page out of the window and empties the field, and Back shows the same page again with
-    /// its text and scroll.
+    /// A conversation chosen in the list takes the page out of the window and empties the field. Back shows the same
+    /// page again with its text and scroll.
     /// Mistake: the page left in the window after navigating, the field keeping the query, or Back building a new page
     /// (text or scroll lost).
     @Test func choosingAConversationLeavesThePageAndBackReturnsIt() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource()) { scene, _ in
-            scene.parts.searchResultsPage = true
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -275,9 +312,7 @@ struct SeamResultsPageWindowTests {
         let room = try RoomId("!room0:fabric.test")
         let notes = SearchNavigationTests.photoNotes()
         let words = SceneMessage.text("$words:fabric.test", in: room, body: "photo notes later", at: 1_700_000_095_000)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, extra: [notes, words], time: ManualTimeSource()) { scene, _ in
-            scene.parts.searchResultsPage = true
-        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, extra: [notes, words], time: ManualTimeSource())
         let source = open.window.seamResultsSource(of: open.session)
 
         // Act
@@ -306,10 +341,7 @@ struct SeamResultsPageWindowTests {
         // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
-            scene.parts.searchResultsPage = true
-            scene.parts.searchPanel = .ordered
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
         var seconds = 0
@@ -350,23 +382,6 @@ struct SeamResultsPageWindowTests {
         #expect(filters == SearchHonouredFilters(toggles: [.mentionsMe, .hasLink, .inThread, .lastSevenDays], facets: [.people, .conversations]))
     }
 
-    /// The app's window shows the results page through the seam; a test composition keeps today's results unless it
-    /// turns the page on.
-    /// Mistake: the app left on today's results card, or every test window moved to the page at once.
-    @Test func theAppsWindowShowsThePageAndATestCompositionDoesNot() throws {
-        // Arrange
-        let time = ManualTimeSource().timeSource
-        let paths = FabricPaths(root: try TestScratch.newFolder(named: "results-page"))
-
-        // Act
-        let app = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
-        let test = try AppScene().parts
-
-        // Assert
-        #expect(app.searchResultsPage)
-        #expect(!test.searchResultsPage)
-    }
-
     /// Uses the app's production engine wiring with the suite's isolated root and a quiet presenter.
     static func launchEngines(override: String? = nil, time: TimeSource) throws -> MessageSearchEngines {
         let library = try AppLaunchRefusalTests.Library.make()
@@ -388,8 +403,8 @@ struct SeamResultsPageWindowTests {
             _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
         }
         let search = try #require(controller.search)
-        await open.scene.settle { search.page?.cards.count == 30 && search.page?.model.sorts.isEmpty == false }
-        return try #require(search.page)
+        await open.scene.settle { search.page.cards.count == 30 && search.page.model.sorts.isEmpty == false }
+        return search.page
     }
 }
 

@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricNotify
@@ -149,8 +150,8 @@ struct MentionsEndLineTests {
         let words = list.words(of: row)
 
         // Assert
-        #expect(words.body == UndecryptableText.line(of: .sentBeforeThisDevice))
-        #expect(words.body == "Unable to decrypt · Sent before this Mac")
+        #expect(words.excerpt == UndecryptableText.line(of: .sentBeforeThisDevice))
+        #expect(words.excerpt == "Unable to decrypt · Sent before this Mac")
         #expect(words.sender == "Bob")
     }
 

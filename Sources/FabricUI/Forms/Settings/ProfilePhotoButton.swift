@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 
 /// The 64 pt profile photo of Account Information (DESIGN 3.24.2, [C28]): the account's photo on a rounded square, or
@@ -17,7 +18,7 @@ package import FabricCore
 /// ```
 package final class ProfilePhotoButton: NSView {
     /// The photo's side.
-    package static let side: CGFloat = 64
+    package static let side = PersonPictureTokens.profileEditorSide
     /// The band's share of the photo's height.
     package static let bandShare: CGFloat = 1.0 / 3.0
 
@@ -29,7 +30,7 @@ package final class ProfilePhotoButton: NSView {
     /// What the photo shows now.
     package private(set) var look = ProfilePhotoLook(user: nil, picture: nil, editable: false, hasPhoto: false, uploading: false)
     /// The picture or monogram.
-    private let picture = NSImageView()
+    private let picture = PersonPictureView(size: .avatar(ProfilePhotoButton.side))
     /// The dark band with "Edit".
     package let band = NSView()
     /// The band's word.
@@ -50,10 +51,8 @@ package final class ProfilePhotoButton: NSView {
         layer?.cornerRadius = FabricMetric.avatarRadius(side: Self.side)
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
-        picture.imageScaling = .scaleProportionallyUpOrDown
         picture.frame = bounds
         picture.autoresizingMask = [.width, .height]
-        picture.hideFromVoiceOver()
         addSubview(picture)
         band.wantsLayer = true
         band.layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
@@ -92,7 +91,11 @@ package final class ProfilePhotoButton: NSView {
         guard changed else {
             return
         }
-        picture.image = look.picture.map { NSImage(cgImage: $0, size: NSSize(width: Self.side, height: Self.side)) } ?? monogram(of: look.user)
+        if let image = look.picture {
+            picture.show(.photo(look.user, image))
+        } else {
+            picture.show(look.user.map { .generated($0) } ?? .unknown)
+        }
         picture.alphaValue = look.uploading ? 0.5 : 1
         if look.uploading {
             spinner.startAnimation(nil)
@@ -265,11 +268,6 @@ package final class ProfilePhotoButton: NSView {
     /// Shows the band while the menu is offered and the pointer is over the photo or the photo has focus.
     private func refreshBand() {
         band.isHidden = !(look.offersMenu && (hovering || focused))
-    }
-
-    /// The monogram of `user`, or an empty square before the account is known.
-    private func monogram(of user: UserId?) -> NSImage? {
-        user.map { AvatarContent.defaultAvatar(userID: $0).image(side: Self.side) }
     }
 
     /// Choose Photo… was chosen in the menu.

@@ -108,7 +108,7 @@ extension TimelineViewController {
         else {
             return
         }
-        heights[inlineEdit.item] = height
+        rowMeasurements[inlineEdit.item]?.height = height
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
         if pinned {
             scrollToLiveEdge()
@@ -199,7 +199,7 @@ extension TimelineViewController {
         guard let model, let width = layoutWidth, let index = displayed.firstIndex(where: { $0.id == item }) else {
             return
         }
-        heights[item] = height(of: displayed[index], width: width, key: model.key)
+        rowMeasurements[item] = measure(of: displayed[index], width: width, key: model.key)
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
     }
 }

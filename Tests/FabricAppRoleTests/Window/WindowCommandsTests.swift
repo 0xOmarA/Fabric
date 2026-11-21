@@ -475,16 +475,16 @@ struct WindowCommandsTests {
 
         // Act
         await open.scene.settled { pane.search(for: "message") }
-        await open.scene.settle { !pane.results.displayed.isEmpty }
+        await open.scene.settle { !pane.page.cards.isEmpty }
         let rest = await open.scene.rest()
-        let hits = pane.results.displayed.map(\.hit.event)
+        let hits = pane.page.cards.map(\.result.record.event)
         let items = open.window.split.splitViewItems.map(\.viewController)
         await open.close()
 
         // Assert
         #expect(items.count == 4)
-        #expect(items[1] === pane.presenter.host)
-        #expect(items[2] === open.window.split.conversationItem.viewController)
+        #expect(items.dropFirst().first === pane.presenter.host)
+        #expect(items.dropFirst(2).first === open.window.split.conversationItem.viewController)
         #expect(rest == .resting)
         #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
@@ -669,8 +669,8 @@ struct WindowCommandsTests {
 
         // Act
         pane?.search(for: "message")
-        await open.scene.settle { pane?.results.displayed.isEmpty == false }
-        let hits = pane?.results.displayed.map(\.hit.event) ?? []
+        await open.scene.settle { pane?.page.cards.isEmpty == false }
+        let hits = pane?.page.cards.map(\.result.record.event) ?? []
         await open.close()
 
         // Assert

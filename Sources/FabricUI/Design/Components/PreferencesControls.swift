@@ -1,85 +1,22 @@
 package import AppKit
+package import FabricComponents
 internal import FabricCore
 package import SwiftUI
 
-/// Slack's Preferences choice marks (C69, `preferences/003`, `004`, `040`, `059`): a 13 pt checkbox of radius 2 and a
-/// 13 pt radio. Checked, the box fills with `prefsChoiceFill` under a `prefsChoiceMark` check; chosen, the radio draws a
-/// 1 pt `prefsChoiceFill` ring around `prefsChoiceMark` and an 8 pt dot of the fill (`preferences/040` and the 2026
-/// capture `059` both measure a 16 px dot in a 26 px radio at 2x) (Slack's own blue, white marks in light and
-/// its pale blue with dark marks in dark, `preferences/005`, `search/055`). Off, both draw a 1 pt `prefsChoiceEdge` edge around
-/// `prefsChoiceWell`. They are Fabric's drawing on system buttons: VoiceOver, the keyboard and the disabled look stay
-/// AppKit's.
-nonisolated package enum PrefsChoiceKind: Sendable, Hashable {
-    /// A checkbox.
-    case checkbox
-    /// A radio.
-    case radio
-}
-
-/// The marks' measures and drawing.
+/// The placement of a choice's label in Preferences (C69).
 package enum PrefsChoiceMark {
-    /// The mark's side (Slack's box and radio measure 26 px at 2x).
-    package static let side: CGFloat = 13
-    /// The gap between the mark and its title (Slack's title starts 26.5 pt from the box's leading edge).
+    /// The mark's side (26 px at 2x).
+    package static let side: CGFloat = ChoiceMarkVariant.preferences(.checkbox).side
+    /// The gap between the mark and its title.
     package static let gap: CGFloat = 13
     /// The title's indent from the mark's leading edge: help lines indent to it.
     package static var titleIndent: CGFloat { side + gap }
-    /// The box's corner radius.
-    package static let boxRadius: CGFloat = 2
-    /// The chosen radio's dot (16 px at 2x in `preferences/040` and `059`).
-    package static let dot: CGFloat = 8
-    /// Where the mark's top sits under its row's top: centred on the title's cap height, which sits 2 pt (half the
-    /// 22 pt line's leading) plus Lato's 4 pt over its cap below the line's top.
+    /// Where the mark's top sits under its row's top, centred on the title's cap height.
     package static let top: CGFloat = 5
 
-    /// The mark of `kind`, on or off, drawn in the appearance it is drawn in.
+    /// The common choice mark as an image for an AppKit form radio.
     package static func image(_ kind: PrefsChoiceKind, on: Bool, contrast: ContrastSetting) -> NSImage {
-        let fill = FabricColor.color(.fixed(.prefsChoiceFill), contrast: contrast)
-        let edge = FabricColor.color(.fixed(.prefsChoiceEdge), contrast: contrast)
-        let well = FabricColor.color(.fixed(.prefsChoiceWell), contrast: contrast)
-        let mark = FabricColor.color(.fixed(.prefsChoiceMark), contrast: contrast)
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
-            let inset = rect.insetBy(dx: 0.5, dy: 0.5)
-            switch (kind, on) {
-            case (.checkbox, true):
-                fill.setFill()
-                NSBezierPath(roundedRect: rect, xRadius: boxRadius, yRadius: boxRadius).fill()
-                let tick = NSBezierPath()
-                tick.move(to: NSPoint(x: 3.1, y: 6.7))
-                tick.line(to: NSPoint(x: 5.5, y: 9.1))
-                tick.line(to: NSPoint(x: 10, y: 4))
-                tick.lineWidth = 1.6
-                tick.lineCapStyle = .round
-                tick.lineJoinStyle = .round
-                mark.setStroke()
-                tick.stroke()
-            case (.checkbox, false):
-                let box = NSBezierPath(roundedRect: inset, xRadius: boxRadius, yRadius: boxRadius)
-                well.setFill()
-                box.fill()
-                edge.setStroke()
-                box.lineWidth = 1
-                box.stroke()
-            case (.radio, true):
-                let ring = NSBezierPath(ovalIn: inset)
-                mark.setFill()
-                ring.fill()
-                fill.setStroke()
-                ring.lineWidth = 1
-                ring.stroke()
-                fill.setFill()
-                NSBezierPath(ovalIn: rect.insetBy(dx: (side - dot) / 2, dy: (side - dot) / 2)).fill()
-            case (.radio, false):
-                let ring = NSBezierPath(ovalIn: inset)
-                well.setFill()
-                ring.fill()
-                edge.setStroke()
-                ring.lineWidth = 1
-                ring.stroke()
-            }
-            return true
-        }
-        return image
+        FabricChoiceMark.image(for: kind.variant, isOn: on, contrast: contrast)
     }
 }
 
@@ -99,21 +36,16 @@ struct PrefsChoiceButton: NSViewRepresentable {
 
     /// The button.
     func makeNSView(context: Context) -> PrefsChoiceMarkButton {
-        let button = PrefsChoiceMarkButton(kind: kind)
+        let button = PrefsChoiceMarkButton(kind: kind, isOn: isOn, label: title)
         button.target = context.coordinator
         button.action = #selector(Coordinator.pressed(_:))
         return button
     }
 
-    /// Updates the title, the marks in the environment's contrast and the state. Setting a radio's image makes AppKit's
-    /// cell report a checkbox, so the role is named after the images.
+    /// Updates the native button from the current binding and environment.
     func updateNSView(_ button: PrefsChoiceMarkButton, context: Context) {
-        let contrast = context.environment.fabricContrast
-        button.setVoiceOverLabel(title)
-        button.image = PrefsChoiceMark.image(kind, on: false, contrast: contrast)
-        button.alternateImage = PrefsChoiceMark.image(kind, on: true, contrast: contrast)
-        button.setVoiceOverRole(kind == .checkbox ? .checkBox : .radioButton)
-        button.state = isOn ? .on : .off
+        button.show(isOn: isOn, label: title, contrast: context.environment.fabricContrast)
+        button.isEnabled = context.environment.isEnabled
         context.coordinator.press = press
     }
 
@@ -145,224 +77,68 @@ struct PrefsChoiceButton: NSViewRepresentable {
     }
 }
 
-/// The mark of a Settings checkbox or radio: a borderless image button that shows the pointing hand where a click on it
-/// acts (`PointerHand`) and, while it has keyboard focus, the system's focus ring round the mark's shape (a 2 pt-radius
-/// square or a circle), since the system's ring round a borderless image button would follow nothing (C69: the keyboard
-/// stays the system's; DESIGN 3.0: every control in the key-view loop shows where focus is).
-final class PrefsChoiceMarkButton: NSButton {
-    /// Checkbox or radio.
-    let kind: PrefsChoiceKind
-    /// The pointing hand.
-    let pointerHand = PointerHand()
+/// The shared native choice button hosted by a Preferences row.
+typealias PrefsChoiceMarkButton = FabricChoiceMark
 
-    /// A mark of `kind`.
-    init(kind: PrefsChoiceKind) {
-        self.kind = kind
-        super.init(frame: NSRect(x: 0, y: 0, width: PrefsChoiceMark.side, height: PrefsChoiceMark.side))
-        title = ""
-        setButtonType(kind == .checkbox ? .switch : .radio)
-        imagePosition = .imageOnly
-        isBordered = false
-        focusRingType = .exterior
-        pointerHand.install(on: self)
-    }
-
-    /// Marks are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A first click from another app only brings the window forward: some of these switches change at once what other
-    /// people see (Show when I'm online, Share my time zone, Allow invitations, an address others can find me by), and
-    /// one mark serves every switch (the lead's rule of 2026-11-13 21:44: a first click never does what others see).
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// The ring's shape: the whole mark.
-    override var focusRingMaskBounds: NSRect {
-        bounds
-    }
-
-    /// The mark's shape, which the system draws its focus ring round.
-    override func drawFocusRingMask() {
-        Self.markShape(kind, in: bounds).fill()
-    }
-
-    /// The outline of a mark of `kind` filling `rect`: the checkbox's rounded square or the radio's circle.
-    static func markShape(_ kind: PrefsChoiceKind, in rect: NSRect) -> NSBezierPath {
-        switch kind {
-        case .checkbox: NSBezierPath(roundedRect: rect, xRadius: PrefsChoiceMark.boxRadius, yRadius: PrefsChoiceMark.boxRadius)
-        case .radio: NSBezierPath(ovalIn: rect)
-        }
-    }
-}
-
-/// One choice line (C69): Slack's mark, its title in `prefsBody` 13 pt after it, and an optional help line under the
-/// title in 15/22 `metaText`, as Slack's "Includes external people…" is (`preferences/057`: 15 pt, the label's cap
-/// height, in Slack's secondary ink, which measures #515151 at its darkest). Each text line
-/// is 22 pt tall; clicking the title presses the mark, so the pointing hand shows over the title as over the mark.
-struct PrefsChoiceLine: View {
-    /// Checkbox or radio.
-    let kind: PrefsChoiceKind
-    /// The title.
-    let title: String
-    /// The help line.
-    let help: String?
-    /// Whether the mark is on.
-    let isOn: Bool
-    /// The title's colour.
-    let titleColour: PaintRole
-    /// The help line's colour.
-    let helpColour: PaintRole
-    /// The press.
-    let press: () -> Void
-    /// Whether the row can be changed.
-    @Environment(\.isEnabled) private var isEnabled
-
-    /// The line.
-    var body: some View {
-        HStack(alignment: .top, spacing: PrefsChoiceMark.gap) {
-            PrefsChoiceButton(kind: kind, title: title, isOn: isOn, press: press)
-                .frame(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side).padding(.top, PrefsChoiceMark.top)
-            VStack(alignment: .leading, spacing: 0) {
-                PrefsText(title, role: .prefsBody, colour: titleColour).padding(.vertical, PrefsChoiceLine.halfLeading)
-                    .contentShape(Rectangle()).onTapGesture { if isEnabled { press() } }.prefsPointer().accessibilityHidden(true)
-                if let help {
-                    PrefsText(help, role: .prefsDescription, colour: helpColour).padding(.vertical, PrefsChoiceLine.halfLeading)
-                }
-            }
-        }
-    }
-
-    /// Half the 4 pt between Lato's 18 pt line and the 22 pt line Slack sets it on, above and below each line.
-    static let halfLeading: CGFloat = 2
-}
-
-/// Slack's select (C69, `preferences/003`'s "Everything"): 36 pt tall, radius 8, a 1 pt `controlEdge` on
-/// `cardBackground`, the chosen item in 15 pt `prefsBody` 12 pt in, a `chevron.down` 12 pt from the trailing edge;
-/// focused, Slack's focus look (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo). An `NSPopUpButton` underneath, so the
-/// menu, the keyboard and VoiceOver are AppKit's. The pointing hand shows over it (`PointerHand`).
-package final class PrefsSelectButton: NSPopUpButton {
+/// Binds the Settings select to its typography, contrast and cursor.
+package final class PrefsSelectButton: MenuPickerView {
     /// The pointing hand while the pointer is over the enabled select.
     package let pointerHand = PointerHand()
-    /// The select's height.
-    package static let height: CGFloat = 36
+    /// The measured C69 select height.
+    package static let height = SelectMetrics.height
     /// The select's least width.
     package static let minimumWidth: CGFloat = 240
-    /// The title's leading inset and the chevron's trailing inset.
-    package static let inset: CGFloat = 12
-    /// The radius.
-    package static let radius: CGFloat = 8
-    /// The chevron.
-    package static let chevron = SymbolUse(.chevronDown, 11, .semibold)
+    /// The trailing glyph.
+    private static let chevron = SymbolUse(.chevronDown, 11, .semibold)
     /// The display options' contrast.
     var contrast: ContrastSetting = .standard {
-        didSet { needsDisplay = true }
+        didSet {
+            setColours(attributes: Self.attributes(in: contrast), colours: Self.colours(in: contrast))
+        }
     }
 
-    /// A select.
+    /// Whether the native picker draws its focused face.
+    package var isFocused: Bool { showsFocus }
+
+    /// Requests the native focused face in the gallery or a host test.
+    package func showFocusLook(_ focused: Bool) {
+        setFocusDecoration(focused)
+    }
+
+    /// A native picker with the measured preferences face.
     package init() {
-        super.init(frame: .zero, pullsDown: false)
-        isBordered = false
-        focusRingType = .none
-        font = FabricFont.font(.prefsBody)
+        super.init(
+            glyph: FabricSymbol.image(Self.chevron), font: FabricFont.font(.prefsBody),
+            attributes: Self.attributes(in: .standard), colours: Self.colours(in: .standard))
         pointerHand.install(on: self)
     }
 
-    /// Not used.
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    /// Selects are never decoded from archives.
+    package required init?(coder: NSCoder) {
         nil
     }
 
-    /// The box is the select's alignment rectangle; the frame reaches `SlackFocus.halo` past it on every side for the
-    /// focus halo, which is drawn inside the bounds, where every capture of the view draws it.
-    override package var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets(top: SlackFocus.halo, left: SlackFocus.halo, bottom: SlackFocus.halo, right: SlackFocus.halo)
-    }
-
-    /// The widest item's title, the insets and the chevron.
-    override package var intrinsicContentSize: NSSize {
-        /// The title's attributes.
-        let attributes = Self.attributes(contrast: contrast)
-        /// The widest item's title.
-        let widest = itemTitles.map { NSAttributedString(string: $0, attributes: attributes).size().width }.max() ?? 0
-        return NSSize(width: (widest + 3 * Self.inset + Self.chevron.pointSize).rounded(.up), height: Self.height)
-    }
-
-    /// Whether the select draws the focus look: it has keyboard focus, or a render shows the look.
-    package private(set) var isFocused = false
-
-    /// Takes focus and draws the focus look.
-    override package func becomeFirstResponder() -> Bool {
-        let took = super.becomeFirstResponder()
-        isFocused = took
-        needsDisplay = true
-        return took
-    }
-
-    /// Gives focus up and drops the focus look.
-    override package func resignFirstResponder() -> Bool {
-        let gave = super.resignFirstResponder()
-        if gave {
-            isFocused = false
-        }
-        needsDisplay = true
-        return gave
-    }
-
-    /// Draws the select as focused without taking focus, so a render shows the look a person sees while it has focus.
-    package func showFocusLook(_ focused: Bool) {
-        isFocused = focused
-        needsDisplay = true
-    }
-
-
-
-    /// The box, the chosen title and the chevron, in place of the system's pop-up.
-    override package func draw(_ dirtyRect: NSRect) {
-        let focused = isFocused
-        let halo = SlackFocus.halo
-        let frame = bounds.insetBy(dx: halo, dy: halo)
-        if focused {
-            let ring = NSBezierPath(roundedRect: bounds, xRadius: Self.radius + halo, yRadius: Self.radius + halo)
-            ring.append(NSBezierPath(roundedRect: frame, xRadius: Self.radius, yRadius: Self.radius))
-            ring.windingRule = .evenOdd
-            FabricColor.color(.fixed(.link), contrast: contrast).withAlphaComponent(SlackFocus.haloOpacity).setFill()
-            ring.fill()
-        }
-        let box = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
-        FabricColor.color(.fixed(.cardBackground), contrast: contrast).setFill()
-        box.fill()
-        FabricColor.color(.fixed(focused ? .link : .controlEdge), contrast: contrast).setStroke()
-        box.lineWidth = 1
-        box.stroke()
-        let title = NSAttributedString(string: titleOfSelectedItem ?? "", attributes: Self.attributes(contrast: contrast, enabled: isEnabled))
-        let size = title.size()
-        let chevronSide = Self.chevron.pointSize
-        let room = frame.width - 3 * Self.inset - chevronSide
-        title.draw(
-            with: NSRect(x: frame.minX + Self.inset, y: frame.minY + (frame.height - size.height) / 2, width: max(0, room), height: size.height),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        if let glyph = FabricSymbol.image(Self.chevron) {
-            let tinted = NSImage(size: glyph.size, flipped: false) { rect in
-                glyph.draw(in: rect)
-                FabricColor.color(.fixed(.bodyText), contrast: self.contrast).set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            let origin = NSPoint(x: frame.maxX - Self.inset - glyph.size.width, y: frame.minY + (frame.height - glyph.size.height) / 2)
-            tinted.draw(in: NSRect(origin: origin, size: glyph.size), from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.5, respectFlipped: true, hints: nil)
+    /// The C69 title's type, with a disabled role for an unavailable select.
+    private static func attributes(in contrast: ContrastSetting) -> (NSAppearance, Bool) -> [NSAttributedString.Key: Any] {
+        { native, enabled in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            var attributes = FabricFont.attributes(.prefsBody)
+            attributes[.paragraphStyle] = nil
+            attributes[.foregroundColor] = FabricColor.resolved(enabled ? .bodyText : .disabledGlyph, in: appearance).color
+            return attributes
         }
     }
 
-    /// The title's attributes: `prefsBody` in `bodyText`, one line.
-    static func attributes(contrast: ContrastSetting, enabled: Bool = true) -> [NSAttributedString.Key: Any] {
-        var attributes = FabricFont.attributes(.prefsBody)
-        attributes[.paragraphStyle] = nil
-        attributes[.foregroundColor] = FabricColor.color(.fixed(enabled ? .bodyText : .disabledGlyph), contrast: contrast)
-        return attributes
+    /// Resolves the settings fill, edge, glyph and halo at their current focus.
+    private static func colours(in contrast: ContrastSetting) -> (NSAppearance, Bool) -> SelectColours {
+        { native, focused in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            let link = FabricColor.resolved(.link, in: appearance).color
+            return SelectColours(
+                fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                edge: focused ? link : FabricColor.resolved(.controlEdge, in: appearance).color,
+                ink: FabricColor.resolved(.bodyText, in: appearance).color, halo: link.withAlphaComponent(SlackFocus.haloOpacity))
+        }
     }
 }
 
@@ -376,25 +152,22 @@ package struct PrefsFieldChrome: ViewModifier {
     @Environment(\.fabricContrast) private var contrast
 
     /// The field's height.
-    package static let height: CGFloat = 36
+    package static let height = TextFieldChromeVariant.lineHeight
     /// The text's inset.
-    package static let inset: CGFloat = 12
+    package static let inset = TextFieldChromeVariant.inset
     /// The radius.
-    package static let radius: CGFloat = 8
+    package static let radius = TextFieldChromeVariant.radius
     /// The focus halo's width.
     package static var halo: CGFloat { SlackFocus.halo }
 
     /// The chrome around `content`.
     package func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
         content.textFieldStyle(.plain).focusEffectDisabled().font(Font(FabricFont.font(.prefsBody)))
             .foregroundStyle(colour(.bodyText))
-            .padding(.horizontal, Self.inset).frame(height: Self.height)
-            .background(shape.fill(colour(.cardBackground)))
-            .overlay(shape.strokeBorder(colour(focused ? .link : .controlEdge), lineWidth: 1))
-            .background(
-                RoundedRectangle(cornerRadius: Self.radius + Self.halo, style: .circular).fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0))
-                    .padding(-Self.halo))
+            .modifier(
+                TextFieldChrome(
+                    variant: .line, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
+                    focus: colour(.link), haloWidth: Self.halo, haloOpacity: SlackFocus.haloOpacity))
     }
 
     /// `role` in the display options' contrast.
@@ -408,52 +181,6 @@ extension View {
     /// Slack's input chrome around a text or secure field, focused or not (C69).
     package func prefsField(focused: Bool) -> some View {
         modifier(PrefsFieldChrome(focused: focused))
-    }
-}
-
-/// A checkbox in Slack's look for a sheet or card that is not a Preferences row: the mark and its title.
-package struct PrefsCheckbox: View {
-    /// The title.
-    let title: String
-    /// The value.
-    @Binding var isOn: Bool
-    /// Whether an enclosing view disabled it.
-    @Environment(\.isEnabled) private var isEnabled
-
-    /// A checkbox titled `title`.
-    package init(_ title: String, isOn: Binding<Bool>) {
-        self.title = title
-        _isOn = isOn
-    }
-
-    /// The checkbox.
-    package var body: some View {
-        PrefsChoiceLine(
-            kind: .checkbox, title: title, help: nil, isOn: isOn, titleColour: PrefsCheckboxRow.titleColour(enabled: isEnabled),
-            helpColour: PrefsCheckboxRow.helpColour(enabled: isEnabled)
-        ) { isOn.toggle() }
-    }
-}
-
-/// A `Toggle` drawn as Slack's checkbox (C69) when its title is a view rather than a string (a link, say): Slack's
-/// 13 pt mark, then the label 13 pt after it, the mark centred on the label's first line. The mark is the same
-/// `PrefsChoiceButton` as every other checkbox, so VoiceOver reads a checkbox named `accessibilityTitle`.
-package struct PrefsCheckboxToggleStyle: ToggleStyle {
-    /// What VoiceOver reads for the mark.
-    let accessibilityTitle: String
-
-    /// The style for a toggle VoiceOver names `accessibilityTitle`.
-    package init(accessibilityTitle: String) {
-        self.accessibilityTitle = accessibilityTitle
-    }
-
-    /// The mark and the label.
-    package func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .top, spacing: PrefsChoiceMark.gap) {
-            PrefsChoiceButton(kind: .checkbox, title: accessibilityTitle, isOn: configuration.isOn) { configuration.isOn.toggle() }
-                .frame(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side).padding(.top, PrefsChoiceMark.top)
-            configuration.label.padding(.vertical, PrefsChoiceLine.halfLeading)
-        }
     }
 }
 
@@ -540,21 +267,17 @@ package struct PrefsTextArea: View {
     }
 
     /// The text's inset at the sides.
-    package static let sideInset: CGFloat = 12
+    package static let sideInset = TextFieldChromeVariant.inset
     /// The text's inset at the top and bottom: Lato's 18 pt line at 15 pt in a 44 pt area.
-    package static let verticalInset: CGFloat = 13
+    package static let verticalInset = TextFieldChromeVariant.areaInset
 
     /// The area.
     package var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PrefsFieldChrome.radius, style: .circular)
         PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused, lines: lines...maxLines, submit: commit)
-            .padding(.horizontal, Self.sideInset).padding(.vertical, Self.verticalInset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(colour(.cardBackground)))
-            .overlay(shape.strokeBorder(colour(focused ? .link : .controlEdge), lineWidth: 1))
-            .background(
-                RoundedRectangle(cornerRadius: PrefsFieldChrome.radius + SlackFocus.halo, style: .circular)
-                    .fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0)).padding(-SlackFocus.halo))
+            .modifier(
+                TextFieldChrome(
+                    variant: .area, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
+                    focus: colour(.link), haloWidth: SlackFocus.halo, haloOpacity: SlackFocus.haloOpacity))
             .onChange(of: focused) { _, isFocused in
                 if !isFocused {
                     commit()
@@ -640,58 +363,31 @@ struct PrefsSecureField: NSViewRepresentable {
         field.textColor = FabricColor.color(.bodyText)
         field.contentType = content
         field.cell?.isScrollable = true
-        field.setVoiceOverLabel(label)
-        field.delegate = context.coordinator
-        field.stringValue = text
+        context.coordinator.install(on: field, label: label, value: text, sendsCommands: false)
         return field
     }
 
-    /// Follows `text` when the sheet changes it (a cleared field after a failure).
+    /// Follows the form's value and availability while keeping the secure editor itself.
     func updateNSView(_ field: NSTextField, context: Context) {
-        context.coordinator.parent = self
-        if field.stringValue != text {
-            field.stringValue = text
-        }
+        context.coordinator.callbacks = callbacks
+        context.coordinator.show(text, in: field, enabled: context.environment.isEnabled, label: label)
     }
 
-    /// The field's delegate, which hands its edits to `text`.
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+    /// The native text and secure field edit binding.
+    func makeCoordinator() -> TextFieldEditor {
+        TextFieldEditor(callbacks)
     }
 
-    /// Hands the field's edits and editing state to the SwiftUI side.
-    @MainActor
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        /// The representable, kept current by `updateNSView`.
-        var parent: PrefsSecureField
-
-        /// A delegate for `parent`.
-        init(_ parent: PrefsSecureField) {
-            self.parent = parent
-        }
-
-        /// A typed or Accessibility-set change.
-        func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else {
-                return
-            }
-            parent.text = field.stringValue
-            if field.stringValue.isEmpty {
+    /// Hands native changes and focus to the current SwiftUI form.
+    private var callbacks: TextFieldCallbacks {
+        TextFieldCallbacks(changed: { value in
+            text = value
+            if value.isEmpty {
                 Log.ui.debug("secure field: the form heard a change, now empty")
             } else {
                 Log.ui.debug("secure field: the form heard a change, not empty")
             }
-        }
-
-        /// The edit began.
-        func controlTextDidBeginEditing(_ notification: Notification) {
-            parent.focused.wrappedValue = true
-        }
-
-        /// The edit ended.
-        func controlTextDidEndEditing(_ notification: Notification) {
-            parent.focused.wrappedValue = false
-        }
+        }, focusChanged: { focused.wrappedValue = $0 })
     }
 }
 
@@ -745,7 +441,6 @@ package struct PrefsTextField: NSViewRepresentable {
         } else {
             field = lines == nil ? SetupTextInput() : AccessibleTextField()
         }
-        field.stringValue = text
         field.isEditable = true
         field.isSelectable = true
         field.isBordered = false
@@ -769,95 +464,29 @@ package struct PrefsTextField: NSViewRepresentable {
         }
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.setVoiceOverLabel(label)
-        field.delegate = context.coordinator
-        // The field's action is its Return: an assistive tool that confirms the field, or anything that sends the action
-        // while it is edited, saves as Return does. Ending the edit sends nothing: leaving the field keeps the draft.
-        field.target = context.coordinator
-        field.action = #selector(Coordinator.confirmed(_:))
-        field.cell?.sendsActionOnEndEditing = false
+        context.coordinator.install(on: field, label: label, value: text, sendsCommands: true)
         return field
     }
 
-    /// Follows `text` when the form changes it (a revert, a cleared field) and the environment's enabled state.
+    /// Follows a form revert, a cleared field or a change in availability.
     package func updateNSView(_ field: AccessibleTextField, context: Context) {
-        context.coordinator.parent = self
-        if field.stringValue != text {
-            field.stringValue = text
-        }
-        field.isEnabled = context.environment.isEnabled
+        context.coordinator.callbacks = callbacks
+        context.coordinator.show(text, in: field, enabled: context.environment.isEnabled, label: label)
     }
 
-    /// A wrapping field's height: its text's lines within `lines`; one line's for a single-line field.
+    /// Measures the native line height and the word wrapping of the field.
     package func sizeThatFits(_ proposal: ProposedViewSize, nsView field: AccessibleTextField, context: Context) -> CGSize? {
-        let width = proposal.width ?? field.intrinsicContentSize.width
-        let line = NSLayoutManager().defaultLineHeight(for: Self.font).rounded(.up)
-        guard let lines, let cell = field.cell else {
-            return CGSize(width: width, height: line)
-        }
-        let needed = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: max(width, 1), height: .greatestFiniteMagnitude)).height
-        let shown = min(max((needed / line).rounded(.up), CGFloat(lines.lowerBound)), CGFloat(lines.upperBound))
-        return CGSize(width: width, height: shown * line)
+        TextFieldEditor.fittingSize(for: field, width: proposal.width, font: Self.font, lines: lines)
     }
 
-    /// The field's delegate, which hands its edits, editing state, Return and Escape to the SwiftUI side.
-    package func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+    /// The native editor's delegate and command receiver.
+    package func makeCoordinator() -> TextFieldEditor {
+        TextFieldEditor(callbacks)
     }
 
-    /// Hands the field's edits and editing state to the SwiftUI side.
-    @MainActor
-    package final class Coordinator: NSObject, NSTextFieldDelegate {
-        /// The representable, kept current by `updateNSView`.
-        var parent: PrefsTextField
-
-        /// A delegate for `parent`.
-        init(_ parent: PrefsTextField) {
-            self.parent = parent
-        }
-
-        /// A typed change, or text an assistive application set or inserted.
-        package func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else {
-                return
-            }
-            parent.text = field.stringValue
-        }
-
-        /// The edit began.
-        package func controlTextDidBeginEditing(_ notification: Notification) {
-            parent.focused?.wrappedValue = true
-        }
-
-        /// The edit ended.
-        package func controlTextDidEndEditing(_ notification: Notification) {
-            parent.focused?.wrappedValue = false
-        }
-
-        /// The field's action (an Accessibility confirm, a sent action): what Return does.
-        @objc package func confirmed(_ sender: Any?) {
-            parent.submit?()
-        }
-
-        /// Return runs `submit` and Escape `exit`, where the field has them; anything else is the field's.
-        package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            switch selector {
-            case #selector(NSResponder.insertNewline(_:)):
-                guard let submit = parent.submit else {
-                    return false
-                }
-                submit()
-                return true
-            case #selector(NSResponder.cancelOperation(_:)):
-                guard let exit = parent.exit else {
-                    return false
-                }
-                exit()
-                return true
-            default:
-                return false
-            }
-        }
+    /// Hands current values and commands to the reusable native editor.
+    private var callbacks: TextFieldCallbacks {
+        TextFieldCallbacks(changed: { text = $0 }, focusChanged: { focused?.wrappedValue = $0 }, submit: submit, cancel: exit)
     }
 }
 
@@ -868,102 +497,6 @@ private final class InitiallyFocusedPrefsField: SetupTextInput {
         super.viewDidMoveToWindow()
         FormKit.window(of: self)?.makeFirstResponder(self)
     }
-}
-
-/// A Settings sheet in Slack's dialog idiom (`channel-management/005`, `010`, `033`): Slack's opaque dialog surface
-/// (`cardBackground`, #1A1D21 in dark), 520 pt wide, 28 pt in at the sides and 24 pt at the top and bottom, the title in
-/// 22/28 Black with the close × at the top trailing corner (`xmark` 15 pt Medium in `metaText` on a 28 pt target, its
-/// trailing edge 22 pt in, centred on the title; a `PrefsPlainButtonStyle` plate on hover, as Slack's chip in
-/// `preferences/025`), 20 pt to the body, and the footer's buttons trailing, 12 pt apart,
-/// 24 pt under the body: Slack's 36 pt bordered button, then its green primary. It ignores the safe area, so the title
-/// sits 24 pt under the sheet's top in a window with a titlebar as in a sheet.
-package struct PrefsSheet<Body: View, Footer: View>: View {
-    /// The title.
-    let title: String
-    /// The close ×'s action: the sheet's cancel.
-    let close: () -> Void
-    /// The body.
-    let content: Body
-    /// The footer's buttons.
-    let footer: Footer
-    /// A button at the footer's leading edge (Resend Code), when the sheet has one.
-    let leading: AnyView?
-    /// The sheet's width.
-    let width: CGFloat
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
-    /// A sheet titled `title`, `width` wide, whose close × runs `close`, with `leading` at the footer's leading edge.
-    package init(
-        _ title: String, width: CGFloat = PrefsSheetWidth.dialog, leading: AnyView? = nil, close: @escaping () -> Void, @ViewBuilder content: () -> Body,
-        @ViewBuilder footer: () -> Footer
-    ) {
-        self.title = title
-        self.width = width
-        self.leading = leading
-        self.close = close
-        self.content = content()
-        self.footer = footer()
-    }
-
-    /// The sheet's default width (Slack's dialog).
-    package static var width: CGFloat { PrefsSheetWidth.dialog }
-    /// The close ×.
-    package static var closeSymbol: SymbolUse { SymbolUse(.xmark, 15, .medium) }
-    /// The close ×'s target side.
-    package static var closeTarget: CGFloat { 28 }
-    /// The close ×'s trailing inset.
-    package static var closeInset: CGFloat { 22 }
-    /// The sheet's leading and trailing padding, as every other sheet's (`FormSheet`).
-    package static var sides: CGFloat { 24 }
-
-    /// The sheet.
-    package var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Button(action: close) {
-                    Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
-                        .foregroundStyle(colour(.metaText)).frame(width: Self.closeTarget, height: Self.closeTarget).contentShape(Rectangle())
-                }
-                .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(PrefsSheetCopy.close).help(PrefsSheetCopy.close)
-                .padding(.trailing, Self.closeInset - Self.sides)
-            }
-            VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 20)
-            HStack(spacing: 12) {
-                if let leading {
-                    leading
-                }
-                Spacer(minLength: 0)
-                footer
-            }
-            .padding(.top, 24)
-        }
-        .padding(.horizontal, Self.sides).padding(.vertical, 24).frame(width: width)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(colour(.cardBackground))
-        .ignoresSafeArea()
-        // SwiftUI hosts the sheet in a window AppKit leaves unnamed: the title names it for VoiceOver.
-        .sheetName(title)
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
-    }
-}
-
-/// The widths of `PrefsSheet`.
-nonisolated package enum PrefsSheetWidth {
-    /// Slack's dialog.
-    package static let dialog: CGFloat = 520
-}
-
-/// The words of `PrefsSheet`.
-nonisolated package enum PrefsSheetCopy {
-    /// The close ×'s label and tooltip.
-    package static let close = "Close"
 }
 
 /// A Settings control's hover and pointing hand follow the events delivered to its tracking area. The event carries
@@ -1175,7 +708,7 @@ struct PrefsStatefulButton<Content: View>: View {
 extension ContentButtonState {
     /// The state a Settings button draws: pressed over hovered over rest.
     static func of(pressed: Bool, hovered: Bool) -> ContentButtonState {
-        pressed ? .pressed : hovered ? .hovered : .rest
+        ContentButtonState(ButtonFaceState(interaction: InteractionState(isHovered: hovered, isPressed: pressed)))
     }
 }
 

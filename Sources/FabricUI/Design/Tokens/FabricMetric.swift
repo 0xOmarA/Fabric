@@ -1,3 +1,4 @@
+internal import FabricComponents
 package import QuartzCore
 
 /// What a metric token follows (2.3's "× s" column).
@@ -59,7 +60,7 @@ nonisolated package enum FabricMetric {
     /// The avatar radius for a side (C28's table, 2.4 `avatarRadius`): the table's value at a listed size, else the
     /// value between the neighbours, interpolated and rounded to 0.5 pt, held at the ends.
     package static func avatarRadius(side: CGFloat) -> CGFloat {
-        interpolatedTable(MetricToken.avatarRadius.numbers.dropLast(), at: side)
+        PersonPictureTokens.radius(side: side)
     }
 
     /// The presence dot's diameter for an avatar side (C28's table, 2.5 `presenceDot`); avatars under 18 pt carry

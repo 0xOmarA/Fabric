@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -41,7 +42,14 @@ package final class DetailsMembersView: NSView {
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
-    package var avatars: (any RoomAvatarImages)?
+    package var avatars: (any RoomAvatarImages)? {
+        didSet {
+            if oldValue !== avatars {
+                releasePhotos()
+                photos.removeAll()
+            }
+        }
+    }
     /// Whether more members follow the rows shown.
     private var more = false
     /// Whether the next page was asked for since the rows last changed.
@@ -49,7 +57,7 @@ package final class DetailsMembersView: NSView {
     /// The photos delivered so far, by URI, so a row made again shows its photo at once.
     private var photos: [MxcUri: CGImage] = [:]
     /// The photo subscriptions of the rows the table holds, each released when its row leaves the table or the tab ends.
-    private var photoTokens: [ObjectIdentifier: MediaInterestToken] = [:]
+    private var pictureObservations: [ObjectIdentifier: PersonPicture] = [:]
     /// The pointer's tracking area.
     private var tracking: NSTrackingArea?
     /// Where the pointer was last seen over the tab, in the tab's coordinates, while it is over it.
@@ -277,8 +285,7 @@ package final class DetailsMembersView: NSView {
         }
         hoveredRow = row
         for index in [old, row].compactMap({ $0 }) where rows.indices.contains(index) {
-            (table.rowView(atRow: index, makeIfNecessary: false) as? DetailsMemberRowView)?.isHovered = index == row
-            (table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DetailsMemberCell)?.isHovered = index == row
+            (table.rowView(atRow: index, makeIfNecessary: false) as? MemberRowView)?.isHovered = index == row
         }
     }
 
@@ -426,7 +433,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
 
     /// The row view: the hover fill.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let view = DetailsMemberRowView()
+        let view = MemberRowView(.details)
         view.isHovered = row == hoveredRow
         return view
     }
@@ -481,25 +488,22 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
 
     /// A row left the table: its photo subscription ends.
     package func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
-        guard let cell = rowView.view(atColumn: 0) as? DetailsMemberCell, let token = photoTokens.removeValue(forKey: ObjectIdentifier(cell)) else {
-            return
-        }
-        avatars?.release(token)
+        guard let cell = rowView.view(atColumn: 0) as? DetailsMemberCell else { return }
+        pictureObservations.removeValue(forKey: ObjectIdentifier(cell))?.cancel()
     }
 
     /// The photo subscriptions the tab holds (tests and diagnostics).
     package var photoSubscriptions: Int {
-        photoTokens.count
+        pictureObservations.count
     }
 
     /// The tab ends (the sheet closes): every photo subscription its rows hold is released, which the table does not do
     /// for the rows it holds when it goes away.
     package func releasePhotos() {
-        let tokens = photoTokens.values
-        photoTokens = [:]
-        for token in tokens {
-            avatars?.release(token)
+        for picture in pictureObservations.values {
+            picture.cancel()
         }
+        pictureObservations.removeAll()
     }
 
     /// Typing a name selects the first match (AppKit type-select): a member's name, nothing for other rows.
@@ -514,6 +518,8 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
 extension DetailsMembersView {
     /// Shows `member`'s photo in `cell`: at once when it was delivered before, else when it arrives.
     private func showPhoto(of member: DetailsMember, in cell: DetailsMemberCell) {
+        let cellID = ObjectIdentifier(cell)
+        pictureObservations.removeValue(forKey: cellID)?.cancel()
         guard let uri = member.photo else {
             return
         }
@@ -526,57 +532,16 @@ extension DetailsMembersView {
         }
         let side = DetailsMetrics.memberAvatar
         let pixels = Int(max(convertToBacking(CGSize(width: side, height: side)).width, side * 2).rounded(.up))
-        if let earlier = photoTokens.removeValue(forKey: ObjectIdentifier(cell)) {
-            avatars.release(earlier)
+        let picture = PersonPicture()
+        pictureObservations[cellID] = picture
+        picture.changed = { [weak self, weak cell] state in
+            if let image = state.pixels {
+                self?.photos[uri] = image
+                cell?.showPhoto(image)
+            }
         }
-        photoTokens[ObjectIdentifier(cell)] = avatars.subscribe(uri, pixels: pixels) { [weak self, weak cell] image in
-            self?.photos[uri] = image
-            cell?.showPhoto(image)
-        }
+        picture.observe(uri, pixels: pixels, from: avatars)
     }
-}
-
-/// A member row's background: the `rowHover` fill while hovered, and while the keyboard selected the row in the focused
-/// list (3.13.18: arrows move through the rows), inset 12 pt with radius 8; a keyboard-selected member shows its ⋯.
-final class DetailsMemberRowView: NSTableRowView {
-    /// Whether the row is hovered.
-    var isHovered = false {
-        didSet { needsDisplay = true }
-    }
-
-    /// Whether the keyboard's selection is on the row: selected in the list while the list has focus.
-    var isFocused: Bool {
-        isSelected && isEmphasized
-    }
-
-    /// The selection moved onto or off the row: its fill and its ⋯ follow.
-    override var isSelected: Bool {
-        didSet { focusChanged() }
-    }
-
-    /// The list took or lost focus: the selected row's fill and ⋯ follow.
-    override var isEmphasized: Bool {
-        didSet { focusChanged() }
-    }
-
-    /// Draws the fill again and shows or hides the member's ⋯.
-    private func focusChanged() {
-        needsDisplay = true
-        (numberOfColumns > 0 ? view(atColumn: 0) as? DetailsMemberCell : nil)?.isFocused = isFocused
-    }
-
-    /// The hover fill.
-    override func drawBackground(in dirtyRect: NSRect) {
-        guard isHovered || isFocused else {
-            return
-        }
-        let appearance = DesignAppearance(effectiveAppearance)
-        FabricColor.resolved(.rowHover, in: appearance).color.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 12, dy: 2), xRadius: 8, yRadius: 8).fill()
-    }
-
-    /// No selection drawing: focus shows through the ring.
-    override func drawSelection(in dirtyRect: NSRect) {}
 }
 
 /// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius

@@ -18,7 +18,7 @@ struct ShortTermMatchesReportTests {
     @Test func whatAShortTermMatchesOutsideItsWords() async throws {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
-        let analyzer = ReaderEngine.analyzer
+        let analyzer = SearchAnalyzer(forms: SystemWordForms())
         let documents = corpus.messages.filter { !$0.text.isEmpty && $0.availability == .onThisMac }.map { message in
             let text = UserText(message.text)
             return (message.text, analyzer.document(text), analyzer.wordRanges(of: text), Set(ReferenceText.foldedWords(of: message.text)))

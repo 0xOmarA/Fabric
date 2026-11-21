@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricStore
@@ -78,7 +79,8 @@ struct RowInteractionKindsTests {
             id: .item(.event(Self.subject)),
             content: .location(LocationItem(header: try Self.header(Self.subject), body: UserText("The cafe"), geoUri: "geo:51.5,-0.1", reply: .none)))
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
-        let lines = RowInteractionsLayout.quoteHeight(of: reply) + RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
+        let reactions = RowInteractionsLayout.reactions(header.reactions, textWidth: textWidth)
+        let lines = RowInteractionsLayout.quoteHeight(of: reply) + RowInteractionsLayout.footerHeight(of: header, reactions: reactions)
         let headerAndLine = TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody
             + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.runBottom
         let headerAndCard = TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody
