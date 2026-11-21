@@ -102,6 +102,13 @@ package struct SetupRow {
         self.views = views
         self.place = place
     }
+
+    /// Keeps the measured slot in the column while its content appears, clears or grows.
+    package func reservingSpace(for content: SetupRow?) -> SetupRow {
+        SetupRow(kind: kind, height: max(height, content?.height ?? 0), views: content?.views ?? []) { frame in
+            content?.place(frame)
+        }
+    }
 }
 
 

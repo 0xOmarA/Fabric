@@ -2,6 +2,7 @@ package import AppKit
 package import FabricRichText
 package import FabricProtocol
 internal import FabricCore
+internal import FabricComponents
 
 /// The composer's own edits of its storage: each goes through `shouldChangeText`, `replaceCharacters` and
 /// `didChangeText`, so the text system registers its undo, and each is its own undo group (ES 1.8.6 rule 3). An edit
@@ -38,9 +39,7 @@ extension ComposerTextView {
     package func insertEmote(_ image: ImagePackImage, replacing range: NSRange) {
         let block = paragraph(at: range.location)
         let alt = image.body.flatMap { $0.isEmpty ? nil : $0 } ?? image.shortcode
-        let emote = NSMutableAttributedString(attributedString: NSAttributedString(attachment: EmoteAttachment(source: image.url, alt: alt, title: image.shortcode)))
-        emote.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: emote.length))
-        emote.append(NSAttributedString(string: " ", attributes: typography.attributes(for: .plain, in: block)))
+        let emote = typography.attachmentText(EmoteAttachment(source: image.url, alt: alt, title: image.shortcode), in: block, followedBySpace: true)
         asUserEdit {
             replace(range, with: emote)
             setSelectedRange(NSRange(location: range.location + emote.length, length: 0))
@@ -117,7 +116,7 @@ extension ComposerTextView {
     /// Empties the composer without an undo step: a sent message is gone from the composer, not undoable into it.
     package func clear() {
         editingAsComposer {
-            storage?.setAttributedString(NSAttributedString())
+            storage?.setAttributedString(ComposerNativeEditor.emptyText())
             undoManager?.removeAllActions()
             trailingParagraph = nil
             typingAttributes = typography.plainAttributes
@@ -140,9 +139,7 @@ extension ComposerTextView {
     /// the controller hears of.
     package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange) {
         let block = paragraph(at: range.location)
-        let pill = NSMutableAttributedString(attributedString: NSAttributedString(attachment: PillAttachment(target: target, displayText: displayText)))
-        pill.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: pill.length))
-        pill.append(NSAttributedString(string: " ", attributes: typography.attributes(for: .plain, in: block)))
+        let pill = typography.attachmentText(PillAttachment(target: target, displayText: displayText), in: block, followedBySpace: true)
         asUserEdit {
             replace(range, with: pill)
             setSelectedRange(NSRange(location: range.location + pill.length, length: 0))
@@ -152,7 +149,7 @@ extension ComposerTextView {
     /// Replaces `range` with plain `text` in the paragraph's block, as one undoable edit the controller hears of
     /// (pasted text, an accepted emoji or command).
     package func replace(_ range: NSRange, withPlain text: String) {
-        let inserted = NSAttributedString(string: text, attributes: typography.attributes(for: .plain, in: paragraph(at: range.location)))
+        let inserted = typography.text(text, in: paragraph(at: range.location))
         asUserEdit {
             replace(range, with: inserted)
             setSelectedRange(NSRange(location: range.location + inserted.length, length: 0))
@@ -467,7 +464,7 @@ extension ComposerTextView {
             case .bulletedItem, .numberedItem, .quote, .codeBlock: paragraph
             }
         asUserEdit {
-            let newline = NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: paragraph))
+            let newline = typography.text("\n", in: paragraph)
             replace(caret, with: newline)
             setSelectedRange(NSRange(location: caret.location + 1, length: 0))
             let location = caret.location + 1
@@ -501,7 +498,7 @@ extension ComposerTextView {
         let end = (string as NSString).length
         let paragraph = paragraph(at: end)
         asUserEdit {
-            replace(NSRange(location: end, length: 0), with: NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: paragraph)))
+            replace(NSRange(location: end, length: 0), with: typography.text("\n", in: paragraph))
             setSelectedRange(NSRange(location: end + 1, length: 0))
             setTrailingParagraph(nil)
             typingAttributes = typography.plainAttributes
@@ -554,7 +551,7 @@ extension ComposerTextView {
         let range = paragraphRange(at: selectedRange().location)
         let code = ComposerParagraph(.codeBlock(language))
         asUserEdit {
-            replace(range, with: NSAttributedString(string: "", attributes: typography.attributes(for: .plain, in: code)))
+            replace(range, with: typography.text("", in: code))
             setSelectedRange(NSRange(location: range.location, length: 0))
             setBlock(code, ofParagraphAt: range.location)
         }
@@ -565,7 +562,7 @@ extension ComposerTextView {
     func closeCodeBlock() {
         let range = paragraphRange(at: selectedRange().location)
         asUserEdit {
-            replace(range, with: NSAttributedString(string: "", attributes: typography.plainAttributes))
+            replace(range, with: typography.text(""))
             setSelectedRange(NSRange(location: range.location, length: 0))
             setBlock(nil, ofParagraphAt: range.location)
         }

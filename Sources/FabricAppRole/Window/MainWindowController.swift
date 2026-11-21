@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
@@ -241,7 +242,15 @@ package final class MainWindowController: NSWindowController {
     /// The shell's own responder of the menu bar.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
-    package private(set) var session: AccountSession?
+    package private(set) var session: AccountSession? {
+        didSet {
+            if session !== oldValue {
+                accountPresentationRevision &+= 1
+            }
+        }
+    }
+    /// The revision of the account presentation, including switches away and back to the same session.
+    package private(set) var accountPresentationRevision: UInt64 = 0
     /// The Export Logs sheet while it is presented.
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
@@ -636,6 +645,10 @@ package final class MainWindowController: NSWindowController {
             }
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
         }
+        for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
+            composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
+            composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
+        }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
@@ -907,6 +920,9 @@ package final class MainWindowController: NSWindowController {
     private func leaveShownAccount(for next: AccountSession?) {
         guard let leaving = session, leaving !== next else {
             return
+        }
+        if case .addAccount? = form?.kind {
+            closeForm(presentingHeld: false)
         }
         leaving.composing.releaseAll()
         shownFacts = nil
@@ -1414,6 +1430,9 @@ extension MainWindowController: DestinationNavigating {
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     func startNavigation() -> Int {
         searchGivesWay()
+        if threadCard.awaitsRoot {
+            closeThread()
+        }
         navigationTicket += 1
         return navigationTicket
     }

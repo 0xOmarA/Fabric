@@ -130,7 +130,7 @@ extension ComposerTextView {
             } else {
                 var linked = start
                 linked.link = url
-                replace(range, with: NSAttributedString(string: shown, attributes: typography.attributes(for: linked, in: block)))
+                replace(range, with: typography.text(shown, format: linked, in: block))
             }
             setSelectedRange(NSRange(location: range.location + (shown as NSString).length, length: 0))
         }

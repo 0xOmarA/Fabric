@@ -427,7 +427,7 @@ final class GroupHeaderView: SpaceGroupDisclosure, RoomRowsHoverable {
 /// "People in these rooms will see you join.", the rooms' names in a list that scrolls past eight, the rooms that take a
 /// request named apart ("Not joined: these take a request to join"), and Cancel and Join. Slack's confirm dialog: a
 /// `menuCardFill` card with 8 pt corners, the title in Lato Black 22, the body in Lato 15, and the footer buttons.
-package final class JoinAllQuestionCard: NSView {
+package final class JoinAllQuestionCard: FormSurfaceView {
     /// What the card shows.
     package enum Stage: Equatable {
         /// The space's remaining pages load; nothing is joined.
@@ -461,9 +461,7 @@ package final class JoinAllQuestionCard: NSView {
     /// A card of `stage` for the space named `spaceName`.
     init(stage: Stage, spaceName: String) {
         self.stage = stage
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        let surface = FormSurfaceView(fill: .menuCardFill, edge: nil, radius: SpaceJoinAllLayout.radius)
+        super.init(fill: .menuCardFill, edge: nil, radius: SpaceJoinAllLayout.radius)
         var parts: [NSView] = []
         let title: String
         switch stage {
@@ -496,7 +494,7 @@ package final class JoinAllQuestionCard: NSView {
             joinButton = join
             buttons.append(join)
         }
-        SpaceJoinAllLayout.install(in: self, surface: surface, content: parts, actions: buttons, title: title)
+        SpaceJoinAllLayout.install(in: self, content: parts, actions: buttons, title: title)
     }
 
     /// Views are built in code only.

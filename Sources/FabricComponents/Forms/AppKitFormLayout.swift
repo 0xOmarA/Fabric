@@ -32,6 +32,69 @@ package enum AppKitFormLayout {
         ])
     }
 
+    /// The standard room sheet input's height.
+    package static let sheetFieldHeight: CGFloat = 45.5
+    /// Gap after the field's optional leading symbol.
+    private static let fieldIconGap: CGFloat = 8
+
+    /// Sets up the native editor, naming its control and cell, and fits the field or text area in its plate.
+    package static func installField(
+        in surface: AppKitFormSurface, field: NSTextField, placeholder: String, font: NSFont,
+        textColour: NSColor, placeholderColour: NSColor, icon: NSImageView?, lines: Int, height: CGFloat
+    ) {
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = font
+        field.textColor = textColour
+        field.placeholderAttributedString = NSAttributedString(
+            string: placeholder, attributes: [.font: font, .foregroundColor: placeholderColour])
+        field.setAccessibilityLabel(placeholder)
+        field.cell?.setAccessibilityLabel(placeholder)
+        field.cell?.sendsActionOnEndEditing = false
+        field.translatesAutoresizingMaskIntoConstraints = false
+        field.cell?.wraps = lines > 1
+        field.cell?.isScrollable = lines <= 1
+        if lines > 1 {
+            field.maximumNumberOfLines = 0
+        } else {
+            field.cell?.usesSingleLineMode = true
+        }
+        surface.reserveHaloRoom()
+        surface.addSubview(field)
+        let inset = TextFieldChromeVariant.inset
+        var leadingAnchor = surface.leadingAnchor
+        var leadingInset = inset
+        if let icon {
+            surface.addSubview(icon)
+            NSLayoutConstraint.activate([
+                icon.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: inset),
+                icon.centerYAnchor.constraint(equalTo: surface.topAnchor, constant: lines > 1 ? multilineInset + multilinePitch / 2 : height / 2),
+            ])
+            leadingAnchor = icon.trailingAnchor
+            leadingInset = fieldIconGap
+        }
+        NSLayoutConstraint.activate([
+            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: leadingInset),
+            field.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset),
+        ])
+        if lines > 1 {
+            installMultilineHeight(in: surface, field: field, lines: lines)
+        } else {
+            NSLayoutConstraint.activate([
+                surface.heightAnchor.constraint(equalToConstant: height),
+                field.centerYAnchor.constraint(equalTo: surface.centerYAnchor),
+            ])
+        }
+    }
+
+    /// Makes the flipped sheet root that routes Escape to the current cancellation action.
+    package static func sheetContainer(cancel: @escaping () -> Void) -> NSView {
+        SheetContainerView(cancel: cancel)
+    }
+
     /// A vertical stack whose children align at the leading edge.
     package static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
         let stack = NSStackView(views: views)
@@ -115,5 +178,31 @@ package enum AppKitFormLayout {
         if size != controller.preferredContentSize {
             controller.preferredContentSize = size
         }
+    }
+}
+
+/// The sheet controller's root view, which answers Escape with the controller's cancel.
+private final class SheetContainerView: NSView {
+    /// What Escape does.
+    let cancel: () -> Void
+
+    /// Supplies the owning controller's cancellation action.
+    init(cancel: @escaping () -> Void) {
+        self.cancel = cancel
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    /// The sheet host is built in code.
+    required init?(coder: NSCoder) { nil }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Escape cancels the sheet.
+    override func cancelOperation(_ sender: Any?) {
+        cancel()
     }
 }

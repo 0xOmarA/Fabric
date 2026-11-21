@@ -81,6 +81,8 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var listWidthBeforeSearch: CGFloat = 0
     /// Called after the layout changed, so the shell places its cards and corners again.
     package var layoutChanged: () -> Void = {}
+    /// Lets the shell present a right-card change over the committed native split.
+    package var rightCardPresentation: (_ opening: Bool, _ animated: Bool, _ apply: () -> Void) -> Void = { _, _, apply in apply() }
     /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
     package var windowWidth: CGFloat = 0
     /// The field the trailing card leaves before the window's trailing edge, which the shell gives the split at each
@@ -104,6 +106,8 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var listView = ListPaneWidthKind.home
     /// The width each view of the list was last given, by dragging or by default.
     private var listWidths: [ListPaneWidthKind: CGFloat] = [.home: MainSplitViewController.listWidth, .directMessages: MainSplitViewController.directMessagesListWidth]
+    /// Lets the shell present Home and DM width changes around the same native divider update.
+    package var listWidthPresentation: (_ apply: () -> Void) -> Void = { apply in apply() }
     /// The card width last chosen by the person, before any limit imposed by today's window width.
     package var preferredRightCardWidth = MainSplitViewController.rightCardWidth
     /// Saves a newly chosen card width in the window's preferences.
@@ -353,7 +357,13 @@ package final class MainSplitViewController: NSSplitViewController {
     /// only when that collapse was the shell's. Either way the split is laid out at once, so the conversation takes its
     /// new width while the caller still knows which message it opened or closed a thread for (the conversation keeps
     /// that message where it was, the owner's report of 2026-11-17).
-    package func showRightCard(_ shown: Bool) {
+    package func showRightCard(_ shown: Bool, animated: Bool = false) {
+        if animated, shown == isRightCardShown { return }
+        rightCardPresentation(shown, animated) { self.setRightCardShown(shown) }
+    }
+
+    /// Commits the native divider while the caller still holds the anchor it opened or closed the card from.
+    private func setRightCardShown(_ shown: Bool) {
         guard shown != isRightCardShown else {
             return
         }
@@ -385,9 +395,11 @@ package final class MainSplitViewController: NSSplitViewController {
     }
 
     /// Shows the list pane at the width of `view` (the Home list's or the DMs view's), keeping the width the view it
-    /// leaves had, so each view returns at the width it was last dragged to; a collapsed pane only takes note.
-    package func showListView(_ view: ListPaneWidthKind) {
+    /// leaves had, so each view returns at the width it was last dragged to. Installs the content in the same update,
+    /// including while a collapsed pane records which width comes back when it is shown.
+    package func showListView(_ view: ListPaneWidthKind, animated: Bool = false, updating: () -> Void = {}) {
         guard view != listView else {
+            updating()
             return
         }
         if !listItem.isCollapsed {
@@ -398,11 +410,17 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         listView = view
         guard !listItem.isCollapsed, listItem.viewController.view.frame.width > 0, let width = listWidths[view] else {
+            updating()
             return
         }
-        splitView.layoutSubtreeIfNeeded()
-        splitView.setPosition(min(max(width, Self.listMinimum), Self.listMaximum), ofDividerAt: 0)
-        layoutChanged()
+        let present = animated ? listWidthPresentation : { apply in apply() }
+        present {
+            updating()
+            self.splitView.layoutSubtreeIfNeeded()
+            self.splitView.setPosition(Self.constrainedListWidth(width), ofDividerAt: 0)
+            self.splitView.layoutSubtreeIfNeeded()
+            self.layoutChanged()
+        }
     }
 
     /// Whether the right card is open.

@@ -191,17 +191,7 @@ package enum SpaceJoinAllLayout {
     }
 
     /// Fits the current question or progress message and its available actions.
-    package static func install(in container: NSView, surface: NSView? = nil, content: [NSView], actions: [NSView], title: String) {
-        let plate = surface ?? container
-        if let surface {
-            container.addSubview(surface)
-            NSLayoutConstraint.activate([
-                surface.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                surface.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                surface.topAnchor.constraint(equalTo: container.topAnchor),
-                surface.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
-        }
+    package static func install(in surface: NSView, content: [NSView], actions: [NSView], title: String) {
         let spacer = NSView()
         spacer.translatesAutoresizingMaskIntoConstraints = false
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -211,20 +201,20 @@ package enum SpaceJoinAllLayout {
         footer.translatesAutoresizingMaskIntoConstraints = false
         let parts = content + [footer]
         let column = AppKitFormLayout.column(parts, spacing: spacing)
-        plate.addSubview(column)
+        surface.addSubview(column)
         NSLayoutConstraint.activate([
-            column.leadingAnchor.constraint(equalTo: plate.leadingAnchor, constant: inset),
-            column.trailingAnchor.constraint(equalTo: plate.trailingAnchor, constant: -inset),
-            column.topAnchor.constraint(equalTo: plate.topAnchor, constant: SheetShellMetrics.padding),
-            column.bottomAnchor.constraint(equalTo: plate.bottomAnchor, constant: -SheetShellMetrics.padding),
+            column.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: inset),
+            column.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset),
+            column.topAnchor.constraint(equalTo: surface.topAnchor, constant: SheetShellMetrics.padding),
+            column.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -SheetShellMetrics.padding),
         ])
         for part in parts {
             part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
-        container.setAccessibilityElement(true)
-        container.setAccessibilityRole(.group)
-        container.setAccessibilitySubrole(.dialog)
-        container.setAccessibilityLabel(title)
+        surface.setAccessibilityElement(true)
+        surface.setAccessibilityRole(.group)
+        surface.setAccessibilitySubrole(.dialog)
+        surface.setAccessibilityLabel(title)
     }
 
     /// A bordered, accessible room list that scrolls when it exceeds eight rows.

@@ -40,6 +40,7 @@ open class VideoPlayMarkView: DecorativeImageView {
         self.image = image
         imageScaling = .scaleNone
         wantsLayer = true
+        refreshTint()
         updateLayer()
     }
 
@@ -60,12 +61,10 @@ open class VideoPlayMarkView: DecorativeImageView {
         layer?.cornerRadius = side / 2
     }
 
-    /// Refreshes both roles when the appearance changes.
+    /// Refreshes the circle without invalidating the image while AppKit draws it.
     override public func updateLayer() {
         super.updateLayer()
-        let colours = palette(effectiveAppearance)
-        layer?.backgroundColor = colours.fill.cgColor
-        contentTintColor = colours.ink
+        layer?.backgroundColor = palette(effectiveAppearance).fill.cgColor
     }
 
     /// The backing circle is drawn by its layer.
@@ -74,7 +73,13 @@ open class VideoPlayMarkView: DecorativeImageView {
     /// Updates palette roles in the new effective appearance.
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        refreshTint()
         updateLayer()
+    }
+
+    /// Sets the symbol tint outside layer drawing so it cannot schedule that drawing again.
+    private func refreshTint() {
+        contentTintColor = palette(effectiveAppearance).ink
     }
 }
 

@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct ChoiceMarkTests {
     /// The measured checkbox and radio sizes.
-    nonisolated static let variants: [ChoiceMarkVariant] = [.preferences(.checkbox), .preferences(.radio), .details]
+    nonisolated static let variants: [ChoiceMarkVariant] = [.preferences(.checkbox), .preferences(.radio), .details, .setup]
 
     /// A missing check, swapped colour, wrong size or square radio changes a measured pixel.
     @Test(arguments: ChoiceMarkTests.variants, ComponentGalleryAppearance.allCases)
@@ -19,9 +19,15 @@ struct ChoiceMarkTests {
         let measuredSide = variant == .details ? 14 : 13
 
         // Act
-        let off = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button }))
+        let offImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let off = try MarkPixels(offImage)
         button.show(isOn: true, label: "Allow replies", palette: palette)
-        let on = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button }))
+        let onImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let on = try MarkPixels(onImage)
+        if variant == .setup {
+            try SetupGalleryPNG.write(offImage, name: "choice-off-\(appearance)")
+            try SetupGalleryPNG.write(onImage, name: "choice-on-\(appearance)")
+        }
         let midpoint = measuredSide
         let checkY = variant == .details ? 19 : 18
         let checkX = variant == .details ? 12 : 11
@@ -39,6 +45,40 @@ struct ChoiceMarkTests {
             #expect(Self.matches(on.colour(x: checkX, y: checkY), palette.ink))
             #expect(cornerAlpha > 0.75)
         }
+    }
+
+    /// A checked Preferences mark keeps its check and exact bounds during the native hold.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func preferencesCheckboxShadesItsCommittedValueWhileHeld(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let palette = appearance.choicePalette
+        let target = ChoicePresses()
+        let button = ChoiceMarkView(variant: .preferences(.checkbox), isOn: true, label: "Correct spelling automatically", palette: palette)
+        button.target = target
+        button.action = #selector(ChoicePresses.pressed(_:))
+        let cell = try #require(button.cell)
+        let checked = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+
+        // Act
+        cell.highlight(true, withFrame: button.bounds, in: button)
+        let held = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+        let heldValue = button.accessibilityValue() as? Int
+        let sentWhileHeld = !target.values.isEmpty
+        cell.highlight(false, withFrame: button.bounds, in: button)
+        let cancelled = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+        button.performClick(nil)
+        let released = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+
+        // Assert
+        let shadedFill = try #require(palette.on.blended(withFraction: 0.1, of: .black))
+        #expect(Self.matches(held.colour(x: 13, y: 4), shadedFill))
+        #expect(!Self.matches(held.colour(x: 13, y: 4), checked.colour(x: 13, y: 4)))
+        #expect(Self.matches(held.colour(x: 11, y: 18), palette.ink))
+        #expect(held.colour(x: 3, y: 3).alphaComponent == checked.colour(x: 3, y: 3).alphaComponent)
+        #expect(Self.matches(cancelled.colour(x: 13, y: 4), palette.on))
+        #expect(Self.matches(released.colour(x: 13, y: 13), palette.off))
+        #expect(heldValue == 1 && !sentWhileHeld && target.values == [false])
+        #expect(held.width == 26 && held.height == 26 && button.focusRingMaskBounds == button.bounds)
     }
 
     /// Reuse changes the name and current value. Disabled presses and inactive first clicks cannot dispatch an action.

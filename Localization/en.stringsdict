@@ -14,6 +14,22 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>quitDraftsNotSavedQuestion</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>A draft couldn't be saved on your Mac</string>
+			<key>other</key>
+			<string>%1$d drafts couldn't be saved on your Mac</string>
+		</dict>
+	</dict>
 	<key>invitationsDeclineAllQuestion</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

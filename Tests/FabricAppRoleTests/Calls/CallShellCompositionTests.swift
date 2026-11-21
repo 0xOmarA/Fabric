@@ -1,6 +1,7 @@
 import AppKit
 import FabricAccount
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricProtocol
@@ -51,8 +52,8 @@ struct CallShellCompositionTests {
     }
 
     /// A share in the call window that fails says so (3.25.5, 3.25.6): with the picker unable to show, and with the
-    /// chosen window's capture failing, the window's title reads "Couldn't share your screen" for 3 s on the scene's
-    /// clock, then "Call with …" again; VoiceOver hears each failure once through the window's poster; no alert is asked
+    /// chosen window's capture failing, the audio status line reads "Couldn't share your screen" for 3 s on the scene's
+    /// clock, then its call duration again; VoiceOver hears each failure once through the window's poster; no alert is asked
     /// for, and the control is enabled again. The failure text comes as the share ends and the control's availability
     /// follows the call's negotiation, which reports apart from it, so the wait after the second share covers both.
     @Test func failedShareSaysCouldntShareYourScreen() async throws {
@@ -71,16 +72,16 @@ struct CallShellCompositionTests {
         // Act
         control.performClick(nil)
         await open.scene.settle { controller.failureText != nil }
-        let unavailable = controller.nameCapsuleText
+        let unavailable = controller.statusText
         let firstSpoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         picker.unavailable = false
         await open.scene.time.advance(by: .seconds(3))
         await open.scene.settle { controller.failureText == nil }
-        let afterThree = controller.nameCapsuleText
+        let afterThree = controller.statusText
         control.performClick(nil)
         let enabledAgain = { controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled }
         await open.scene.settle { controller.failureText != nil && enabledAgain() }
-        let captureFailed = (text: controller.nameCapsuleText, enabled: enabledAgain())
+        let captureFailed = (text: controller.statusText, enabled: enabledAgain())
         let spoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         await calls.registry.hangUp(in: room)
         await open.close()
@@ -88,7 +89,7 @@ struct CallShellCompositionTests {
         // Assert
         #expect(unavailable == "Couldn't share your screen")
         #expect(firstSpoken == 1 && spoken == 2)
-        #expect(afterThree.hasPrefix("Call with"))
+        #expect(afterThree != unavailable && afterThree.contains(":"))
         #expect(captureFailed.text == "Couldn't share your screen")
         #expect(captureFailed.enabled)
         #expect(alerts.screenAccessRefusals == 0)

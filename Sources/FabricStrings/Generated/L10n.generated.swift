@@ -2197,6 +2197,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words).
     case threadsTabEmptyLine
 
+    /// Threads tab: inline weather line when the stored thread list cannot be read.
+    case threadsTabReadFailed
+
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
     case threadsTabPeopleYou
 
@@ -2436,6 +2439,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
     case composerDraftNotSaved
+
+    /// Composer notice after the user asks to read a saved draft again.
+    case composerDraftReading
+
+    /// Composer notice with Try Again while a saved draft cannot be read.
+    case composerDraftReadUnavailable
+
+    /// Composer notice while Fabric checks the previous send before restoring a draft.
+    case composerDraftCheckingSend
+
+    /// Composer notice with Try Again when the previous send cannot be confirmed.
+    case composerDraftSendUnresolved
 
     /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
     case composerReplyNotSent
@@ -5322,8 +5337,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Members tab's search field placeholder, which narrows the member list to the people it finds.
     case detailsFindMembers
 
+    /// Members tab: a completed Find members query found no members.
+    case detailsNoMatchingMembers
+
+    /// Members tab: clears the words typed into Find members.
+    case detailsClearMemberSearch
+
     /// The Members tab's line while the member list is partial.
     case detailsLoadingAllMembers
+
+    /// Members tab: inline weather line when the member list cannot be read.
+    case detailsMembersReadFailed
 
     /// The Members tab's group of people who asked to join.
     case detailsGroupAskedToJoin
@@ -5481,8 +5505,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Caption of Shared Conversations when the server did not answer.
     case detailsSharedServerFailed
 
+    /// Person profile: secondary identity line when the person's server did not answer.
+    case detailsProfileServerUnavailable
+
+    /// Person profile: static row where the verification action is unavailable after a profile read failure.
+    case detailsProfileVerifyUnavailable
+
     /// Shared Conversations with nothing shared.
     case detailsSharedNone
+
+    /// A shared conversation whose room summary did not provide its name.
+    case detailsSharedRoomUnavailable
 
     /// The action that asks the server for more of a list.
     case detailsShowMore
@@ -6015,6 +6048,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's Add menu: sends the account's current location to the conversation.
     case composerAddLocation
 
+    /// The Add button's local status while the Mac is looking up a position to share.
+    case composerLocationReading
+
     /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
     case locationRefusedTitle
 
@@ -6186,6 +6222,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading.
     case stickerPickerLoadingPacks
 
+    /// The sticker picker could not read its local pack catalogue.
+    case stickerPickerCatalogueFailed
+
     /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
     case stickerPickerUseEverywhere
 
@@ -6204,6 +6243,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Shown in the packs sheet when no pack is used in all conversations.
     case managePacksEmpty
 
+    /// The packs sheet could not read the stored list of packs used in all conversations.
+    case managePacksReadFailed
+
+    /// The packs sheet is retrying its local read.
+    case managePacksReading
+
+    /// The packs sheet could not record that the pack should stop being used in all conversations.
+    case managePacksRemoveFailed
+
+    /// The row keeps this action disabled while recording a pack removal.
+    case managePacksRemoving
+
     /// The button of a row of the packs sheet that stops using the pack in all conversations.
     case managePacksRemove
 
@@ -6213,11 +6264,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that closes the packs sheet.
     case managePacksDone
 
-    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
-    case quitDraftNotSavedQuestion
-
     /// Detail of the question asked at Quit when a draft could not be saved.
     case quitDraftNotSavedDetail
+
+    /// Title of the Quit question with the number of drafts that could not be saved.
+    case quitDraftsNotSavedQuestion
+
+    /// Detail of the Quit question when several drafts could not be saved.
+    case quitDraftsNotSavedDetail
+
+    /// The room containing an unsaved thread reply.
+    case quitDraftNotSavedThread
+
+    /// Detail of the Quit question when Fabric knows some or all conversations affected.
+    case quitDraftNotSavedPlaces
 
     /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
     case quitDraftNotSavedConfirm
@@ -8732,7 +8792,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Cancel "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s invitation to this conversation?"),
+                .literal("'s invitation to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationCancelInvitationDetail:
             return L10nTemplate(segments: [
@@ -8746,7 +8808,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" from this conversation?"),
+                .literal(" from "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationRemoveDetail:
             return L10nTemplate(segments: [
@@ -8760,7 +8824,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Ban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" from this conversation?"),
+                .literal(" from "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationBanDetail:
             return L10nTemplate(segments: [
@@ -9661,6 +9727,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Replies in threads you follow appear here."),
             ])
+        case .threadsTabReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read this conversation’s threads."),
+            ])
         case .threadsTabPeopleYou:
             return L10nTemplate(segments: [
                 .literal("you"),
@@ -10005,6 +10075,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerDraftNotSaved:
             return L10nTemplate(segments: [
                 .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying."),
+            ])
+        case .composerDraftReading:
+            return L10nTemplate(segments: [
+                .literal("Reading your saved draft…"),
+            ])
+        case .composerDraftReadUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read your saved draft on this Mac."),
+            ])
+        case .composerDraftCheckingSend:
+            return L10nTemplate(segments: [
+                .literal("Checking whether the previous draft was sent…"),
+            ])
+        case .composerDraftSendUnresolved:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't confirm whether the previous draft was sent. Your draft is still saved."),
             ])
         case .composerReplyNotSent:
             return L10nTemplate(segments: [
@@ -14309,9 +14395,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Find members"),
             ])
+        case .detailsNoMatchingMembers:
+            return L10nTemplate(segments: [
+                .literal("No members match your search."),
+            ])
+        case .detailsClearMemberSearch:
+            return L10nTemplate(segments: [
+                .literal("Clear search"),
+            ])
         case .detailsLoadingAllMembers:
             return L10nTemplate(segments: [
                 .literal("Loading all members…"),
+            ])
+        case .detailsMembersReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read this conversation’s members."),
             ])
         case .detailsGroupAskedToJoin:
             return L10nTemplate(segments: [
@@ -14549,9 +14647,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Your server didn't list shared conversations; showing the ones on this Mac."),
             ])
+        case .detailsProfileServerUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Their server isn’t responding."),
+            ])
+        case .detailsProfileVerifyUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Verification is unavailable."),
+            ])
         case .detailsSharedNone:
             return L10nTemplate(segments: [
                 .literal("You aren't in any conversation with this person."),
+            ])
+        case .detailsSharedRoomUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Conversation unavailable"),
             ])
         case .detailsShowMore:
             return L10nTemplate(segments: [
@@ -15352,6 +15462,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Location"),
             ])
+        case .composerLocationReading:
+            return L10nTemplate(segments: [
+                .literal("Finding your location…"),
+            ])
         case .locationRefusedTitle:
             return L10nTemplate(segments: [
                 .literal("Fabric can't use your location"),
@@ -15609,6 +15723,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Loading packs…"),
             ])
+        case .stickerPickerCatalogueFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read the sticker packs on this Mac."),
+            ])
         case .stickerPickerUseEverywhere:
             return L10nTemplate(segments: [
                 .literal("Use in All Conversations"),
@@ -15633,6 +15751,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You don't use any packs in all conversations."),
             ])
+        case .managePacksReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read your saved packs on this Mac."),
+            ])
+        case .managePacksReading:
+            return L10nTemplate(segments: [
+                .literal("Reading saved packs…"),
+            ])
+        case .managePacksRemoveFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't save this pack removal on this Mac."),
+            ])
+        case .managePacksRemoving:
+            return L10nTemplate(segments: [
+                .literal("Removing…"),
+            ])
         case .managePacksRemove:
             return L10nTemplate(segments: [
                 .literal("Remove"),
@@ -15647,13 +15781,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Done"),
             ])
-        case .quitDraftNotSavedQuestion:
-            return L10nTemplate(segments: [
-                .literal("A draft couldn't be saved on your Mac"),
-            ])
         case .quitDraftNotSavedDetail:
             return L10nTemplate(segments: [
                 .literal("If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box."),
+            ])
+        case .quitDraftsNotSavedQuestion:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" drafts couldn't be saved on your Mac"),
+            ])
+        case .quitDraftsNotSavedDetail:
+            return L10nTemplate(segments: [
+                .literal("If you quit now, the text in those drafts will be lost. Cancel to keep Fabric open with the drafts."),
+            ])
+        case .quitDraftNotSavedThread:
+            return L10nTemplate(segments: [
+                .literal("Thread in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .quitDraftNotSavedPlaces:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" Affected conversations include "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .quitDraftNotSavedConfirm:
             return L10nTemplate(segments: [
@@ -16597,6 +16748,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" sticker"),
+                    ]))
+        case .quitDraftsNotSavedQuestion:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("A draft couldn't be saved on your Mac"),
                     ]))
         case .pollVoteCount:
             L10nPluralForms(
@@ -20869,9 +21028,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationCancelInvitationQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name)])
+    package static func moderationCancelInvitationQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What withdrawing an invitation does.
@@ -20894,9 +21054,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationRemoveQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationRemoveQuestion, arguments: [.user(name)])
+    package static func moderationRemoveQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRemoveQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What removing a person does.
@@ -20919,9 +21080,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationBanQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationBanQuestion, arguments: [.user(name)])
+    package static func moderationBanQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationBanQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What banning a person does.
@@ -22630,6 +22792,14 @@ package enum L10n {
         resolver.render(.threadsTabEmptyLine, arguments: [])
     }
 
+    /// Threads tab: inline weather line when the stored thread list cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabReadFailed, arguments: [])
+    }
+
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
     ///
     /// - Parameters:
@@ -23287,6 +23457,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerDraftNotSaved(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerDraftNotSaved, arguments: [])
+    }
+
+    /// Composer notice after the user asks to read a saved draft again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftReading, arguments: [])
+    }
+
+    /// Composer notice with Try Again while a saved draft cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftReadUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftReadUnavailable, arguments: [])
+    }
+
+    /// Composer notice while Fabric checks the previous send before restoring a draft.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftCheckingSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftCheckingSend, arguments: [])
+    }
+
+    /// Composer notice with Try Again when the previous send cannot be confirmed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftSendUnresolved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftSendUnresolved, arguments: [])
     }
 
     /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
@@ -31326,12 +31528,36 @@ package enum L10n {
         resolver.render(.detailsFindMembers, arguments: [])
     }
 
+    /// Members tab: a completed Find members query found no members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsNoMatchingMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsNoMatchingMembers, arguments: [])
+    }
+
+    /// Members tab: clears the words typed into Find members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsClearMemberSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsClearMemberSearch, arguments: [])
+    }
+
     /// The Members tab's line while the member list is partial.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsLoadingAllMembers(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsLoadingAllMembers, arguments: [])
+    }
+
+    /// Members tab: inline weather line when the member list cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMembersReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMembersReadFailed, arguments: [])
     }
 
     /// The Members tab's group of people who asked to join.
@@ -31769,12 +31995,36 @@ package enum L10n {
         resolver.render(.detailsSharedServerFailed, arguments: [])
     }
 
+    /// Person profile: secondary identity line when the person's server did not answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileServerUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileServerUnavailable, arguments: [])
+    }
+
+    /// Person profile: static row where the verification action is unavailable after a profile read failure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileVerifyUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileVerifyUnavailable, arguments: [])
+    }
+
     /// Shared Conversations with nothing shared.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsSharedNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsSharedNone, arguments: [])
+    }
+
+    /// A shared conversation whose room summary did not provide its name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedRoomUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedRoomUnavailable, arguments: [])
     }
 
     /// The action that asks the server for more of a list.
@@ -33252,6 +33502,14 @@ package enum L10n {
         resolver.render(.composerAddLocation, arguments: [])
     }
 
+    /// The Add button's local status while the Mac is looking up a position to share.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLocationReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLocationReading, arguments: [])
+    }
+
     /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
     ///
     /// - Parameters:
@@ -33726,6 +33984,14 @@ package enum L10n {
         resolver.render(.stickerPickerLoadingPacks, arguments: [])
     }
 
+    /// The sticker picker could not read its local pack catalogue.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerCatalogueFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerCatalogueFailed, arguments: [])
+    }
+
     /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
     ///
     /// - Parameters:
@@ -33774,6 +34040,38 @@ package enum L10n {
         resolver.render(.managePacksEmpty, arguments: [])
     }
 
+    /// The packs sheet could not read the stored list of packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksReadFailed, arguments: [])
+    }
+
+    /// The packs sheet is retrying its local read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksReading, arguments: [])
+    }
+
+    /// The packs sheet could not record that the pack should stop being used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemoveFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemoveFailed, arguments: [])
+    }
+
+    /// The row keeps this action disabled while recording a pack removal.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemoving(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemoving, arguments: [])
+    }
+
     /// The button of a row of the packs sheet that stops using the pack in all conversations.
     ///
     /// - Parameters:
@@ -33799,20 +34097,48 @@ package enum L10n {
         resolver.render(.managePacksDone, arguments: [])
     }
 
-    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func quitDraftNotSavedQuestion(resolver: L10nResolver = .main) -> String {
-        resolver.render(.quitDraftNotSavedQuestion, arguments: [])
-    }
-
     /// Detail of the question asked at Quit when a draft could not be saved.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func quitDraftNotSavedDetail(resolver: L10nResolver = .main) -> String {
         resolver.render(.quitDraftNotSavedDetail, arguments: [])
+    }
+
+    /// Title of the Quit question with the number of drafts that could not be saved.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftsNotSavedQuestion(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftsNotSavedQuestion, arguments: [.integer(count)])
+    }
+
+    /// Detail of the Quit question when several drafts could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftsNotSavedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftsNotSavedDetail, arguments: [])
+    }
+
+    /// The room containing an unsaved thread reply.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedThread(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedThread, arguments: [.user(room)])
+    }
+
+    /// Detail of the Quit question when Fabric knows some or all conversations affected.
+    ///
+    /// - Parameters:
+    ///   - consequence: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - places: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedPlaces(consequence: String, places: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedPlaces, arguments: [.plain(consequence), .user(places)])
     }
 
     /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.

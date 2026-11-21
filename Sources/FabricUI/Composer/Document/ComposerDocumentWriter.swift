@@ -18,7 +18,7 @@ struct ComposerDocumentWriter {
                 output.append(attributed(piece, in: paragraph))
             }
             if index < lines.count - 1 {
-                output.append(NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: paragraph)))
+                output.append(typography.text("\n", in: paragraph))
             }
         }
         return output
@@ -113,18 +113,14 @@ struct ComposerDocumentWriter {
     private func attributed(_ piece: WrittenPiece, in block: ComposerParagraph?) -> NSAttributedString {
         switch piece {
         case .text(let text, let format):
-            return NSAttributedString(string: text, attributes: typography.attributes(for: format, in: block))
+            return typography.text(text, format: format, in: block)
         case .pill(let target, let display):
-            let pill = NSMutableAttributedString(attributedString: NSAttributedString(attachment: PillAttachment(target: target, displayText: display)))
-            pill.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: pill.length))
-            return pill
+            return typography.attachmentText(PillAttachment(target: target, displayText: display), in: block)
         case .emote(let emote):
             let attachment = EmoteAttachment(source: emote.source, alt: emote.alt, title: emote.title)
-            let written = NSMutableAttributedString(attributedString: NSAttributedString(attachment: attachment))
-            written.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: written.length))
-            return written
+            return typography.attachmentText(attachment, in: block)
         case .lineBreak:
-            return NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: block))
+            return typography.text("\n", in: block)
         }
     }
 }
