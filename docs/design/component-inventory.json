@@ -2515,5 +2515,29 @@
     ],
     "call": "\\b(?:ReferenceTextView|ReferenceWindow\\.make)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+ReferenceTextView\\s*[:{]"
+  },
+  {
+    "name": "AvatarFace",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarFace.swift"
+    ],
+    "call": "\\bAvatar(?:Face|View)\\s*\\(",
+    "bypass": "\\bclass\\s+AvatarView\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "PortraitPileView",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarGroupViews.swift"
+    ],
+    "call": "\\b(?:PortraitPileView|MemberStackView|FacepileView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:MemberStackView|FacepileView)\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "AvatarCountTile",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarGroupViews.swift"
+    ],
+    "call": "\\b(?:AvatarCountTile|CountTileView)\\s*\\(",
+    "bypass": "\\bclass\\s+CountTileView\\s*:\\s*NSView\\b"
   }
 ]

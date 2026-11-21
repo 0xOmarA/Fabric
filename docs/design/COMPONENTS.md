@@ -130,7 +130,7 @@ Device selection, keyboard navigation and server capability checks stay with the
 | Virtualized callers | Transcript, thread, Mentions, search badges, headers and details can retain one observation per visible address and pixel size. They project the prepared pixels into the same picture tile. Identity, binding, generation checks and cancellation use the kit. |
 | Callers | The inventory test looks for at least one construction or binding call outside the owner files using the entry-point pattern in `component-inventory.json`. `GeneratedPictureInventoryTests` also checks room/person face selection and direct uses of the fallback renderer. |
 
-Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
+Room monograms and person photos share `AvatarFace`. The app's `AvatarView` supplies the account's picture source and resolves the presence or badge for the current surface. `PortraitPileView` owns the spacing and cut-outs for member stacks and header facepiles. `AvatarCountTile` draws the compact sidebar count with its measured type and palette. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
 
 ## SwiftUI sheet
 
@@ -528,13 +528,9 @@ The full output gives the qualified name, family, category, matched evidence and
 - `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
 - `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
 - `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
-- `FabricUI.AvatarView` · by itself · `Sources/FabricUI/Design/Components/Avatar.swift:262`
-- `FabricUI.CountTileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:606`
 - `FabricUI.ExampleMessageRow` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:801`
-- `FabricUI.FacepileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:682`
 - `FabricUI.GalleryCellBackground` · by itself · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:511`
 - `FabricUI.GallerySheetView` · tokens only · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:477`
-- `FabricUI.MemberStackView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:543`
 - `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 - `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
