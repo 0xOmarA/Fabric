@@ -262,7 +262,7 @@ struct FirstClickInventoryTests {
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
         "FormFeedbackLine.swift": (1, 0, "Try Again reads preferences on this Mac"),
         "FormTitleBar.swift": (1, 0, "Closes the Settings window or uses the sheet caller’s dismissal reach"),
-        "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
+        "IdentityServerSection.swift": (6, 3, "Use, Accept Terms and the leave confirmation affect the address others can find. Retry reads the current addresses, and the two Cancels close."),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
         "LocalPanes.swift": (3, 0, "Clear Media Cache, Open Privacy Settings and the next-launch search choice act on this Mac only"),
         "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
@@ -278,9 +278,8 @@ struct FirstClickInventoryTests {
         "ServerSupportSheet.swift": (5, 0, "Message opens a conversation or draft, Send Email and Open Support Page open their destination, and Done closes"),
         "SessionsView.swift": (9, 2, "a session's Sign Out and its native confirmation refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses"),
         "SignInCodeSheet.swift": (4, 0, "Get Sign-In Code and Get New Code authenticate this account only; Copy and Done act on this Mac"),
-        "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
         "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
-        "ThemePane.swift": (9, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme…, Export… and Save Schema… ask for a file first; Copy Schema writes this Mac's clipboard; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
+        "ThemePane.swift": (11, 0, "Theme buttons act on this Mac's theme catalogue and files. Both retries repeat a local read or write."),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {
