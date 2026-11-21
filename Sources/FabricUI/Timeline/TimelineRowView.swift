@@ -47,7 +47,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The gap row's button.
     private let gapButton = KeyStopButton()
     /// The gap row's progress.
-    private let spinner = GapSpinner()
+    private let spinner = WaitingSpinner()
     /// The failure line's inline fix (DESIGN 3.12.1); not an element of its own: VoiceOver reaches it through Options and
     /// the row's actions.
     private let fixButton = RowFixButton()
@@ -90,7 +90,12 @@ package final class TimelineRowView: NSTableRowView {
     package let senderNameTarget = SenderTargetView()
     /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`); VoiceOver hears its sentence in the row's
     /// description, so the view is not an element of its own.
-    private let notEncryptedTip = RowToolTipView()
+    private let notEncryptedTip: PassThroughView = {
+        let view = PassThroughView()
+        view.setAccessibilityElement(false)
+        view.isHidden = true
+        return view
+    }()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -901,11 +906,8 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             openTarget.isHidden = true
         }
-        if case .gap(let gap) = item.content {
-            let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
-            gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
-        } else if case .windowEdge(let edge) = item.content {
-            gapButton.frame = TimelineRowLines.edgePill(edge, width: width, height: bounds.height).button
+        if let action = drawing.historyAction {
+            gapButton.frame = action
         }
         if let frame = drawing.spinner {
             spinner.frame = frame
@@ -1623,7 +1625,8 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         let context = configuration.context
-        if TimelineRowLines.gapIsLoading(gap, context: context) {
+        let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        if state == .loading {
             spinner.startAnimation(nil)
         } else {
             spinner.stopAnimation(nil)
@@ -1632,7 +1635,7 @@ package final class TimelineRowView: NSTableRowView {
             gapButton.isHidden = true
             return
         }
-        let title = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        let title = state == .failed ? L10n.timelineJumpTryAgain() : state.words
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         gapButton.attributedTitle = NSAttributedString(
@@ -1998,50 +2001,10 @@ private final class TimelineMenuAction: NSObject {
     }
 }
 
-/// The gap row's spinner, which says whether it spins (an `NSProgressIndicator` does not), so the four gap states are
-/// checked without reading pixels.
-private final class GapSpinner: NSProgressIndicator {
-    /// Whether it spins.
-    private(set) var isSpinning = false
-
-    /// Starts spinning.
-    override func startAnimation(_ sender: Any?) {
-        super.startAnimation(sender)
-        isSpinning = true
-    }
-
-    /// Stops spinning.
-    override func stopAnimation(_ sender: Any?) {
-        super.stopAnimation(sender)
-        isSpinning = false
-    }
-}
-
 /// Whether a picture message's picture is drawn yet.
 private enum DrawnPicture: Equatable {
     /// The placeholder shows: the picture has not arrived.
     case placeholder
     /// The picture of this message is drawn.
     case drawn(MediaItem)
-}
-
-/// A view that only carries a tooltip over part of a row's drawing: no element of its own for VoiceOver, never a target of
-/// a click (the row's own handling sees it).
-private final class RowToolTipView: NSView {
-    /// A tip view.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-        isHidden = true
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Clicks pass to the row beneath.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
 }

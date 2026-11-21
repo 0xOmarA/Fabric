@@ -74,6 +74,42 @@ struct SetupPageGalleryTests {
         #expect(spinner.frame.minY - title.frame.maxY == 16)
     }
 
+    /// The notice slot stays in place when empty, and expands for a refusal that needs another line.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func reservedNoticeKeepsItsRowAndFitsLongerContent(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let view = SetupPageLayoutView(frame: .zero, arrangement: .step)
+        let title = NSTextField(labelWithString: "Enter your recovery key")
+        title.font = .boldSystemFont(ofSize: 26)
+        let actions = NSButton(title: "Continue", target: nil, action: nil)
+        let warning = NSTextField(wrappingLabelWithString: "That key could not verify this Mac. Check the key and try again.")
+        let dark = appearance == .dark || appearance == .increasedDark
+        view.applySurface(background: dark ? NSColor(white: 0.12, alpha: 1) : .white, fills: [])
+        title.textColor = dark ? .white : .black
+        warning.textColor = dark ? .lightGray : .darkGray
+        let titleRow = row(.title, height: 52, view: title)
+        let actionsRow = row(.buttons, height: 44, view: actions)
+        let measure = row(.notice, height: 22, view: NSView())
+        let empty = measure.reservingSpace(for: nil)
+        let refusal = measure.reservingSpace(for: row(.fieldLine, height: 36, view: warning))
+        let size = CGSize(width: 760, height: 480)
+
+        // Act
+        view.install([titleRow, empty, actionsRow])
+        let ready = try #require(render(view, size: size, appearance: appearance))
+        let initialY = actions.frame.minY
+        view.install([titleRow, refusal, actionsRow])
+        let failed = try #require(render(view, size: size, appearance: appearance))
+        try SetupGalleryPNG.write(ready, name: "notice-reserved-\(appearance)")
+        try SetupGalleryPNG.write(failed, name: "notice-expanded-\(appearance)")
+
+        // Assert
+        #expect(empty.views.isEmpty && empty.height == 22)
+        #expect(refusal.kind == .notice)
+        #expect(warning.frame.height == 36)
+        #expect(actions.frame.minY == initialY + 14)
+    }
+
     /// A fixed-height row that fills the space given to it by the page.
     private func row(_ kind: SetupRowKind, height: CGFloat, view: NSView) -> SetupRow {
         SetupRow(kind: kind, height: height, views: [view]) { view.frame = $0 }

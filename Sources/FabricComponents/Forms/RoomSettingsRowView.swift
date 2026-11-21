@@ -202,8 +202,6 @@ package final class RoomSettingsRowView: NSView {
 
 /// The arrangement of the Room Settings cards, including their separators and read-only note.
 package enum RoomSettingsCardLayout {
-    /// The measured filled lock beside a private room's value.
-    package static let valueLockSize: CGFloat = 12
     /// The marker offset before a room's value.
     package static let valueMarkGap: CGFloat = 5
     /// The leading mark beside a full-width action.

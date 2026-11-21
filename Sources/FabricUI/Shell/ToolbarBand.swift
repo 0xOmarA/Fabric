@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// The band's controls as Slack's title bar draws them (DESIGN.md 3.3.2): plain Back and Forward arrows (14 pt of ink,

@@ -2179,6 +2179,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotosBody
 
+    /// Body of the Files tab's empty Photos filter.
+    case filesTabOnlyPhotosBody
+
+    /// Title of the Files tab's empty Videos filter.
+    case filesTabNoVideos
+
+    /// Body of the Files tab's empty Videos filter.
+    case filesTabNoVideosBody
+
     /// Title of the Files tab's empty Documents segment.
     case filesTabNoDocuments
 
@@ -2196,6 +2205,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words).
     case threadsTabEmptyLine
+
+    /// Threads tab: inline weather line when the stored thread list cannot be read.
+    case threadsTabReadFailed
 
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
     case threadsTabPeopleYou
@@ -2271,6 +2283,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Tooltip of the conversation header's title button, which opens the conversation's details.
     case headerDetailsTooltip
+
+    /// Conversation header title description for a room anyone can join.
+    case headerPublicRoom
+
+    /// Conversation header title description for a room that requires an invitation.
+    case headerPrivateRoom
 
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     case headerAlerts
@@ -3664,6 +3682,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Gap row after loading its history failed; pressing it tries again.
     case timelineGapFailed
+
+    /// The muted reason before the history gap's separate retry button.
+    case timelineGapFailureReason
 
     /// Gap row button that loads the missing history.
     case timelineGapLoad
@@ -5334,8 +5355,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Members tab's search field placeholder, which narrows the member list to the people it finds.
     case detailsFindMembers
 
+    /// Members tab: a completed Find members query found no members.
+    case detailsNoMatchingMembers
+
+    /// Members tab: clears the words typed into Find members.
+    case detailsClearMemberSearch
+
     /// The Members tab's line while the member list is partial.
     case detailsLoadingAllMembers
+
+    /// Members tab: inline weather line when the member list cannot be read.
+    case detailsMembersReadFailed
 
     /// The Members tab's group of people who asked to join.
     case detailsGroupAskedToJoin
@@ -5493,8 +5523,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Caption of Shared Conversations when the server did not answer.
     case detailsSharedServerFailed
 
+    /// Person profile: secondary identity line when the person's server did not answer.
+    case detailsProfileServerUnavailable
+
+    /// Person profile: static row where the verification action is unavailable after a profile read failure.
+    case detailsProfileVerifyUnavailable
+
     /// Shared Conversations with nothing shared.
     case detailsSharedNone
+
+    /// A shared conversation whose room summary did not provide its name.
+    case detailsSharedRoomUnavailable
 
     /// The action that asks the server for more of a list.
     case detailsShowMore
@@ -8771,7 +8810,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Cancel "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s invitation to this conversation?"),
+                .literal("'s invitation to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationCancelInvitationDetail:
             return L10nTemplate(segments: [
@@ -8785,7 +8826,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" from this conversation?"),
+                .literal(" from "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationRemoveDetail:
             return L10nTemplate(segments: [
@@ -8799,7 +8842,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Ban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" from this conversation?"),
+                .literal(" from "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("?"),
             ])
         case .moderationBanDetail:
             return L10nTemplate(segments: [
@@ -9676,6 +9721,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Photos and videos shared here appear here."),
             ])
+        case .filesTabOnlyPhotosBody:
+            return L10nTemplate(segments: [
+                .literal("Photos shared here appear here."),
+            ])
+        case .filesTabNoVideos:
+            return L10nTemplate(segments: [
+                .literal("No Videos"),
+            ])
+        case .filesTabNoVideosBody:
+            return L10nTemplate(segments: [
+                .literal("Videos shared here appear here."),
+            ])
         case .filesTabNoDocuments:
             return L10nTemplate(segments: [
                 .literal("No Documents"),
@@ -9699,6 +9756,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .threadsTabEmptyLine:
             return L10nTemplate(segments: [
                 .literal("Replies in threads you follow appear here."),
+            ])
+        case .threadsTabReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read this conversation’s threads."),
             ])
         case .threadsTabPeopleYou:
             return L10nTemplate(segments: [
@@ -9802,6 +9863,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerDetailsTooltip:
             return L10nTemplate(segments: [
                 .literal("Conversation Details ⌥⌘I"),
+            ])
+        case .headerPublicRoom:
+            return L10nTemplate(segments: [
+                .literal("Public room"),
+            ])
+        case .headerPrivateRoom:
+            return L10nTemplate(segments: [
+                .literal("Private room"),
             ])
         case .headerAlerts:
             return L10nTemplate(segments: [
@@ -11874,6 +11943,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't load messages. Try again"),
+            ])
+        case .timelineGapFailureReason:
+            return L10nTemplate(segments: [
+                .literal("Couldn't load messages."),
             ])
         case .timelineGapLoad:
             return L10nTemplate(segments: [
@@ -14364,9 +14437,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Find members"),
             ])
+        case .detailsNoMatchingMembers:
+            return L10nTemplate(segments: [
+                .literal("No members match your search."),
+            ])
+        case .detailsClearMemberSearch:
+            return L10nTemplate(segments: [
+                .literal("Clear search"),
+            ])
         case .detailsLoadingAllMembers:
             return L10nTemplate(segments: [
                 .literal("Loading all members…"),
+            ])
+        case .detailsMembersReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read this conversation’s members."),
             ])
         case .detailsGroupAskedToJoin:
             return L10nTemplate(segments: [
@@ -14604,9 +14689,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Your server didn't list shared conversations; showing the ones on this Mac."),
             ])
+        case .detailsProfileServerUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Their server isn’t responding."),
+            ])
+        case .detailsProfileVerifyUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Verification is unavailable."),
+            ])
         case .detailsSharedNone:
             return L10nTemplate(segments: [
                 .literal("You aren't in any conversation with this person."),
+            ])
+        case .detailsSharedRoomUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Conversation unavailable"),
             ])
         case .detailsShowMore:
             return L10nTemplate(segments: [
@@ -20973,9 +21070,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationCancelInvitationQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name)])
+    package static func moderationCancelInvitationQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What withdrawing an invitation does.
@@ -20998,9 +21096,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationRemoveQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationRemoveQuestion, arguments: [.user(name)])
+    package static func moderationRemoveQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRemoveQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What removing a person does.
@@ -21023,9 +21122,10 @@ package enum L10n {
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func moderationBanQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.moderationBanQuestion, arguments: [.user(name)])
+    package static func moderationBanQuestion(name: UserText, room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationBanQuestion, arguments: [.user(name), .user(room)])
     }
 
     /// What banning a person does.
@@ -22686,6 +22786,30 @@ package enum L10n {
         resolver.render(.filesTabNoPhotosBody, arguments: [])
     }
 
+    /// Body of the Files tab's empty Photos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOnlyPhotosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOnlyPhotosBody, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideos, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideosBody, arguments: [])
+    }
+
     /// Title of the Files tab's empty Documents segment.
     ///
     /// - Parameters:
@@ -22732,6 +22856,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadsTabEmptyLine(resolver: L10nResolver = .main) -> String {
         resolver.render(.threadsTabEmptyLine, arguments: [])
+    }
+
+    /// Threads tab: inline weather line when the stored thread list cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabReadFailed, arguments: [])
     }
 
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
@@ -22935,6 +23067,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerDetailsTooltip(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerDetailsTooltip, arguments: [])
+    }
+
+    /// Conversation header title description for a room anyone can join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerPublicRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerPublicRoom, arguments: [])
+    }
+
+    /// Conversation header title description for a room that requires an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerPrivateRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerPrivateRoom, arguments: [])
     }
 
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
@@ -26798,6 +26946,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapFailed, arguments: [])
+    }
+
+    /// The muted reason before the history gap's separate retry button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapFailureReason(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapFailureReason, arguments: [])
     }
 
     /// Gap row button that loads the missing history.
@@ -31462,12 +31618,36 @@ package enum L10n {
         resolver.render(.detailsFindMembers, arguments: [])
     }
 
+    /// Members tab: a completed Find members query found no members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsNoMatchingMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsNoMatchingMembers, arguments: [])
+    }
+
+    /// Members tab: clears the words typed into Find members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsClearMemberSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsClearMemberSearch, arguments: [])
+    }
+
     /// The Members tab's line while the member list is partial.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsLoadingAllMembers(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsLoadingAllMembers, arguments: [])
+    }
+
+    /// Members tab: inline weather line when the member list cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMembersReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMembersReadFailed, arguments: [])
     }
 
     /// The Members tab's group of people who asked to join.
@@ -31905,12 +32085,36 @@ package enum L10n {
         resolver.render(.detailsSharedServerFailed, arguments: [])
     }
 
+    /// Person profile: secondary identity line when the person's server did not answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileServerUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileServerUnavailable, arguments: [])
+    }
+
+    /// Person profile: static row where the verification action is unavailable after a profile read failure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileVerifyUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileVerifyUnavailable, arguments: [])
+    }
+
     /// Shared Conversations with nothing shared.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsSharedNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsSharedNone, arguments: [])
+    }
+
+    /// A shared conversation whose room summary did not provide its name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedRoomUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedRoomUnavailable, arguments: [])
     }
 
     /// The action that asks the server for more of a list.

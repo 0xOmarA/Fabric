@@ -138,19 +138,19 @@ package struct DeviceListCard: View {
     }
 
     /// A row's height (3.14.13).
-    package static let rowHeight = SettingsRowPlate.Variant.securityHeight
+    package static let rowHeight = DeviceListMetrics.rowHeight
     /// The tile's side.
-    package static let tileSide: CGFloat = 32
+    package static let tileSide = DeviceListMetrics.tileSide
     /// The hairlines' leading inset: the text's leading edge.
-    package static let separatorInset: CGFloat = 56
+    package static let separatorInset = DeviceListMetrics.separatorInset
 
     /// The card, then its buttons.
     package var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DeviceListMetrics.actionGap) {
             card
             buttons
             if offersSignInCode {
-                Button(DeviceListCopy.getSignInCode) { perform(.getSignInCode) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.getSignInCode).padding(.top, 4)
+                Button(DeviceListCopy.getSignInCode) { perform(.getSignInCode) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.getSignInCode).padding(.top, DeviceListMetrics.utilityInset)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
@@ -158,27 +158,26 @@ package struct DeviceListCard: View {
 
     /// The bordered list.
     private var card: some View {
-        VStack(spacing: 0) {
+        DeviceListFrame(fill: colour(.cardBackground), border: colour(.hairline)) {
             switch state {
             case .loading:
                 skeleton
                 separator
                 skeleton
             case .failed:
-                PrefsText(DeviceListCopy.readFailed, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).frame(maxWidth: .infinity, minHeight: 64)
+                DeviceListFrame<EmptyView>.refusal {
+                    PrefsText(DeviceListCopy.readFailed, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                }
             case .listed(let rows):
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     rowView(row)
                     if index < rows.count - 1 {
-                        separator.opacity(selection == row.id || selection == rows[index + 1].id ? 0 : 1)
+                        DeviceListFrame<EmptyView>.separator(
+                            colour(.hairline), bySelection: selection == row.id || selection == rows[index + 1].id)
                     }
                 }
             }
         }
-        .frame(maxWidth: PreferencesRows.measure)
-        .background(colour(.cardBackground))
-        .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
         .focusable(!listedRows.isEmpty, interactions: .edit)
         .focused($focused)
         .onMoveCommand { direction in
@@ -208,36 +207,21 @@ package struct DeviceListCard: View {
         return rows[min(max(index + step, 0), rows.count - 1)].id
     }
 
-    /// A hairline inset to the rows' text.
-    private var separator: some View {
-        Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, Self.separatorInset)
+    /// The loading skeleton and rule share the device row's geometry.
+    private var skeleton: some View {
+        DeviceListFrame<EmptyView>.skeleton(colour(.skeleton))
     }
 
-    /// A loading row ([C38]): the tile and two bars in `skeleton`.
-    private var skeleton: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(colour(.skeleton)).frame(width: Self.tileSide, height: Self.tileSide)
-            VStack(alignment: .leading, spacing: 6) {
-                Capsule().fill(colour(.skeleton)).frame(width: 140, height: 10)
-                Capsule().fill(colour(.skeleton)).frame(width: 90, height: 8)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 12).frame(height: Self.rowHeight)
-        .accessibilityHidden(true)
+    /// The hairline between the loading rows.
+    private var separator: some View {
+        DeviceListFrame<EmptyView>.separator(colour(.hairline))
     }
 
     /// One device.
     private func rowView(_ row: DeviceRowContent) -> some View {
         let selected = selection == row.id
         return DeviceRowLabel(row, onSelection: selected)
-        .padding(.horizontal, 12)
-        .frame(height: Self.rowHeight)
-        .background(
-            SettingsRowPlateHost(
-                variant: .securityDevice, state: .pick(chosen: selected, hovered: false),
-                palette: .init(hover: .clear, selected: NSColor(colour(.prefsNavSelected)))))
-        .contentShape(Rectangle())
+        .prefsCardRow(chosen: selected, variant: .securityDevice)
         .onTapGesture {
             selection = row.id
             focused = true
@@ -253,13 +237,13 @@ package struct DeviceListCard: View {
     /// The selection's corner radius.
     package static let selectionRadius = SettingsRowPlate.Variant.securityDevice.radius
     /// The device glyph's size (3.14.13).
-    package static let glyphSize: CGFloat = 17
+    package static let glyphSize = DeviceListMetrics.glyphSize
     /// The seal's size (3.14.5).
-    package static let sealSize: CGFloat = 13
+    package static let sealSize = DeviceListMetrics.sealSize
     /// The name's size.
-    package static let nameSize: CGFloat = 14
+    package static let nameSize = DeviceListMetrics.nameSize
     /// The detail's size.
-    package static let detailSize: CGFloat = 13
+    package static let detailSize = DeviceListMetrics.detailSize
 
     /// Rename… and Sign Out… for the selection, or Try Again after a failed read.
     @ViewBuilder private var buttons: some View {
@@ -270,7 +254,7 @@ package struct DeviceListCard: View {
             EmptyView()
         case .listed(let rows):
             if let selected = rows.first(where: { $0.id == selection }) {
-                HStack(spacing: 8) {
+                HStack(spacing: DeviceListMetrics.actionGap) {
                     Button(DeviceListCopy.rename) { perform(.rename(selected.id)) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.rename)
                     if offersSignOut, !selected.isCurrent {
                         Button(DeviceListCopy.signOut) { perform(.signOut(selected.id)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(DeviceListCopy.signOut)
@@ -306,32 +290,20 @@ struct DeviceRowLabel: View {
 
     /// The tile, the two lines and the seal, 12 pt apart.
     var body: some View {
-        let text = onSelection ? colour(.prefsNavSelectedText) : colour(.bodyText)
-        let detail = onSelection ? colour(.prefsNavSelectedText).opacity(0.85) : colour(.metaText)
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(onSelection ? colour(.prefsNavSelectedText).opacity(0.18) : colour(.glyphTileFill))
-                .frame(width: DeviceListCard.tileSide, height: DeviceListCard.tileSide)
-                .overlay(glyph)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.name).font(Font(FabricFont.font(size: DeviceListCard.nameSize, weight: .semibold, design: .standard))).foregroundStyle(text)
-                    .lineLimit(1).truncationMode(.middle)
-                Text(row.detail).font(Font(FabricFont.font(size: DeviceListCard.detailSize, weight: .regular, design: .standard))).foregroundStyle(detail)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if row.isVerified {
-                Image(nsImage: FabricSymbol.image(SymbolUse(.checkmarkSealFill, DeviceListCard.sealSize)) ?? NSImage()).renderingMode(.template)
-                    .foregroundStyle(onSelection ? text : colour(.securityMark)).accessibilityHidden(true).help(DeviceListCopy.verifiedHelp)
-            }
-        }
-    }
-
-    /// The device's glyph at 17 pt, hierarchical, in `bodyText` (`prefsNavSelectedText` on the selection).
-    private var glyph: some View {
-        let ink = FabricColor.color(.fixed(onSelection ? .prefsNavSelectedText : .bodyText), contrast: contrast)
+        let nameColour: ColourRole = onSelection ? .prefsNavSelectedText : .bodyText
+        let text = colour(nameColour)
         let use = SymbolUse(row.glyph.symbolName, DeviceListCard.glyphSize, rendering: .hierarchical)
-        return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
+        let glyph = FabricSymbol.image(use, hierarchicalColour: FabricColor.color(.fixed(nameColour), contrast: contrast))
+        let seal = row.isVerified ? FabricSymbol.image(SymbolUse(.checkmarkSealFill, DeviceListCard.sealSize)) : nil
+        return SecurityDeviceLabel(
+            name: row.name, detail: row.detail, glyph: glyph, seal: seal, verifiedHelp: DeviceListCopy.verifiedHelp,
+            nameFont: Font(FabricFont.font(size: DeviceListCard.nameSize, weight: .semibold, design: .standard)),
+            detailFont: Font(FabricFont.font(size: DeviceListCard.detailSize, weight: .regular, design: .standard)),
+            ink: .init(
+                name: text,
+                detail: onSelection ? SecurityDeviceLabel.selectedDetail(text) : colour(.metaText),
+                tile: onSelection ? SecurityDeviceLabel.selectedTile(text) : colour(.glyphTileFill),
+                seal: onSelection ? text : colour(.securityMark)))
     }
 
     /// `role` in the display options' contrast.

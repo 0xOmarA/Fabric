@@ -83,21 +83,6 @@ extension SettingsPaneRowView {
     }
 }
 
-extension DetailsPillButton {
-    /// The pill's symbol and title are the pill's, not targets of their own: the title is a text field, which would take
-    /// the first click whatever the pill answers, and the symbol an image view, which would refuse it.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
-    }
-
-    /// A profile's Call segment starts a call the other person sees ring, and a request's Approve and Decline answer
-    /// the person who asked: their first click only brings the window forward. The sheet's other pills (Favourite,
-    /// Notifications, the profile's Message and ⋮, Revoke, a member's ⋮) take it, as AppKit's buttons do.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        !FirstClick.lies(self, inside: { $0 is DetailsCallSplitButton || $0 is DetailsRequestButtons })
-    }
-}
-
 extension FormButton {
     /// The titles of the form buttons that join a room, ask to, send or save a room's setting (the room preview's and the
     /// join sheet's footer button, the space browser's Join All and its rows', the directory's rows', the request popover's
@@ -190,18 +175,6 @@ extension SlackModalButton {
     /// Cancel changes nothing and takes it.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         style == .outlined
-    }
-}
-
-extension HoverCellButton {
-    /// A quick reaction on the bar over a message sends the reaction, which everyone in the room sees: its first click
-    /// only brings the window forward, as a reaction pill's does. The bar's other cells only open something (the emoji
-    /// picker, the reply, the thread, Forward's chooser, the message menu) and take it.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        if case .emoji = barCell {
-            return false
-        }
-        return true
     }
 }
 

@@ -286,10 +286,10 @@ nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
 
 // MARK: Recent searches (O6, V4)
 
-/// The account's recent searches: up to five, newest first, sealed in the store as message text is. The store step that
+/// The account's recent searches: up to ten, newest first, sealed in the store as message text is. The store step that
 /// keeps them is the lead's to give; `InMemoryRecentSearches` stands in until then.
 nonisolated package protocol RecentSearchKeeping: Sendable {
-    /// The recent searches, newest first, at most five.
+    /// The recent searches, newest first, up to the panel's limit.
     func recent() async -> [String]
     /// `query` was run: it becomes the newest (moved up if kept), the oldest beyond five goes.
     func remember(_ query: String) async
@@ -305,7 +305,7 @@ nonisolated package final class InMemoryRecentSearches: RecentSearchKeeping {
     /// The searches, newest first.
     private let kept: Mutex<[String]>
 
-    /// `kept` kept, at most five.
+    /// The newest searches, up to the panel's limit.
     package init(_ kept: [String] = []) {
         self.kept = Mutex(Array(kept.prefix(SearchPanelRules.recentSearchLimit)))
     }

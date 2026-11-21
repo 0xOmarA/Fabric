@@ -103,6 +103,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
+    /// Lets the shell present a change between the Home list and DMs with the destination's rows ready.
+    package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
     /// A space scope's own children and subspace sections (3.5.4).
     package private(set) var space = SidebarSpace.none
     /// The space menu of a space (3.5.2), which the list header's name and chevron open in its scope; the window sets it.
@@ -345,9 +347,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func frameList() {
         let bounds = view.bounds
         let stripTop = bounds.height - header.height - headerRuleHeight
-        heldStrip.frame = NSRect(x: 0, y: stripTop - heldStrip.height, width: bounds.width, height: heldStrip.height)
-        let top = stripTop - heldStrip.height
         let reserve = footerHeight > 0 ? SidebarFooterEdge.reserve : 0
+        // Keep a section heading and at least one conversation in view below the held items.
+        let liveHeight = 2 * rowDensity.rowHeight(environment.listSize)
+        let heldHeight = SidebarHeldRows.visibleHeight(
+            requested: heldStrip.height, available: stripTop - footerHeight - reserve, liveList: liveHeight)
+        heldStrip.frame = NSRect(x: 0, y: stripTop - heldHeight, width: bounds.width, height: heldHeight)
+        let top = stripTop - heldHeight
         let height = max(top - footerHeight - reserve, 0)
         let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: height) : nil
         let visibleHeight = SidebarFooterEdge.initialHeight(height, section: pair)
@@ -403,21 +409,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         defer { updateEmptyList() }
         let (target, scope, sections) = observedItems(of: model)
-        if scope != self.scope {
-            let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
-            self.scope = scope
-            model.setUnreadRows(needsUnreadRows)
-            header.show(headerContent)
-            view.needsLayout = true
-            if viewChanged {
-                rows = []
-                table.reloadData()
-                reloadRows()
+        let nextSpace = SidebarSpace(sections, locale: environment.locale)
+        if (scope == .directMessages) != (self.scope == .directMessages) {
+            presentScope(scope) {
+                self.takeScope(scope, of: model)
+                self.space = nextSpace
+                self.rows = []
+                self.table.reloadData()
+                self.apply(target)
+                self.pending = .none
             }
+            return
         }
-        let space = SidebarSpace(sections, locale: environment.locale)
-        if space != self.space {
-            self.space = space
+        if scope != self.scope {
+            takeScope(scope, of: model)
+        }
+        if nextSpace != space {
+            space = nextSpace
             if target == displayed {
                 reloadRows()
             }
@@ -457,6 +465,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
             apply(frozen)
             pending = .frozen(since: since)
         }
+    }
+
+    /// Presents the title and row configuration for the scope that delivered this page.
+    private func takeScope(_ scope: ListScopeTitle, of model: RoomListModel) {
+        self.scope = scope
+        model.setUnreadRows(needsUnreadRows)
+        header.show(headerContent)
+        view.needsLayout = true
     }
 
     /// The pointer entered the list.

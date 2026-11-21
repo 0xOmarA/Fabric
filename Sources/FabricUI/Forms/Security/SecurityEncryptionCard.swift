@@ -90,17 +90,16 @@ package struct SecurityEncryptionCard: View {
     }
 
     /// The space between two groups of the section (3.24.6), as between Slack's groups of one section.
-    package static let groupGap: CGFloat = 20
+    package static let groupGap = FormSectionBodyStyle.settingsGroupGap
 
     /// The groups.
     package var body: some View {
-        VStack(alignment: .leading, spacing: Self.groupGap) {
+        FormSectionBody(.settingsGroups) {
             ForEach(presentRows, id: \.self) { slot in
                 row(slot)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
-        .padding(.bottom, 10)
         .disabled(locked)
         .accessibilityElement(children: .contain)
     }
@@ -118,7 +117,7 @@ package struct SecurityEncryptionCard: View {
     /// One row in 3.24.6's anatomy.
     @ViewBuilder private func row(_ slot: SecuritySlot) -> some View {
         let busy = running == slot
-        VStack(alignment: .leading, spacing: 4) {
+        FormSectionBody(.settingsGroupBody) {
             switch slot {
             case .thisMac:
                 PrefsText(SecurityRowCopy.thisMacTitle, role: .prefsLabel, colour: .fixed(.bodyText))

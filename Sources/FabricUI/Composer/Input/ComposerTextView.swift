@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricRichText
 internal import FabricCore
 
@@ -23,7 +23,7 @@ internal import FabricCore
 /// let view = ComposerTextView(typography: .standard)
 /// view.actions = controller
 /// ```
-package final class ComposerTextView: NSTextView {
+package final class ComposerTextView: ComposerNativeEditorView {
     /// The controller.
     package weak var actions: (any ComposerTextViewActions)?
     /// The conversation card around the box, which takes drags of files dropped on it (`ComposerTextView+Drop`); the
@@ -104,6 +104,7 @@ package final class ComposerTextView: NSTextView {
         super.init(frame: system.frame, textContainer: system.container)
         contentStorage.delegate = inlineCodeLayout
         configureTextSystem()
+        documentDecoration = { [weak self] in self?.composerDecoration() }
     }
 
     /// Composers are built in code only.
@@ -311,16 +312,17 @@ package final class ComposerTextView: NSTextView {
         isAutomaticTextReplacementEnabled = choices.correctsAutomatically
     }
 
-    /// Draws the blocks' marks (bullets and numbers, quote bars, code boxes, inline code chips) behind the text, then
-    /// the text.
-    override package func draw(_ dirtyRect: NSRect) {
+    /// Gives the shared editor the current document marks and colour roles.
+    private func composerDecoration() -> ComposerDocumentDecoration? {
         if !marksValid || marksWidth != bounds.width {
-            drawnMarks = ComposerMarkPainter.marks(of: self, blocks: blockMarks())
-            marksValid = true
-            marksWidth = bounds.width
+            _ = currentMarks()
         }
-        ComposerMarkPainter.draw(drawnMarks.filter { $0.rect.intersects(dirtyRect) }, typography: typography)
-        super.draw(dirtyRect)
+        guard !drawnMarks.isEmpty else { return nil }
+        return ComposerDocumentDecoration(
+            marks: drawnMarks,
+            block: (FabricColor.color(.codeBlockFill), FabricColor.color(.codeBlockEdge)),
+            inline: (FabricColor.color(.inlineCodeFill), FabricColor.color(.inlineCodeEdge)),
+            quote: FabricColor.color(.quoteBar), marker: (typography.font(for: .plain, in: nil), FabricColor.color(.composerText)))
     }
 }
 

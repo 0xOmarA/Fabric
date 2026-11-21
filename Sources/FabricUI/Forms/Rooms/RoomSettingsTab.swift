@@ -201,7 +201,7 @@ package final class SettingsCardView: FormSurfaceView {
                 case .number:
                     mark = FormKit.label("#", font: DetailsType.row, ink: .bodyText)
                 case .lock:
-                    mark = RoomSettingsCardLayout.image(DetailsGlyphs.filledLock(height: RoomSettingsCardLayout.valueLockSize), ink: FabricColor.color(.bodyText))
+                    mark = RoomSettingsCardLayout.image(DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock), ink: FabricColor.color(.bodyText))
                 }
                 valueLine = FormKit.row([mark, shown], spacing: RoomSettingsCardLayout.valueMarkGap)
             }
