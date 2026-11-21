@@ -37,8 +37,7 @@ AUDIT_INTERVAL = 30 * 60
 AUDIT_MAX_HEADS = 8
 AUDIT_MAX_AGE = 45 * 60
 SUITES = selector.TEST_SUITES
-STEPS = (*SUITES, "lint", "build", "inventory-before-build", "inventory-after-build",
-         "inventory-after-build-design", "lint-graphs")
+STEPS = (*SUITES, "lint", "build", "lint-graphs")
 JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
 STEP = re.compile(fr"^([\w-]+): ({JOB_ID}) done exit=(\d+) took=\d+s", re.MULTILINE)
 HEAD = re.compile(r"[0-9a-f]{7,64}", re.ASCII)
