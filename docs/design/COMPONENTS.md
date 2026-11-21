@@ -215,6 +215,68 @@ read. The opener owns temporary plaintext, selection checks and retry eligibilit
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
 
+## Composer field and context
+
+`ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
+takes a 1 pt inside outline. Pointer editing changes the outline role. Keyboard focus also draws a 4 pt outside halo.
+The placeholder passes clicks through and hides for text, marked text, a paragraph block or a replacement bar. Inline
+edit shares the inside outline. The host owns the editor and its text system. `ComposerSendAction` keeps the 32 × 28 pt
+native target and takes its ready state from the editor.
+
+`ComposerReplyContent` fits a loaded 28 pt thumbnail and its media-kind label inside the 48 pt reply band. The room and
+thread hosts project pixels from their existing timeline tile. `ComposerPollChoiceList` clips the choices to the space
+left below the fixed menu and Cancel. Choices retain their 32 pt height and 6 pt gap while the viewport scrolls.
+The question and Send stay below it. A full-height choice centres its native line with an 8 pt inset.
+`AttachmentRemoveControl` preserves the full 20 pt native hit target when the pointer moves into either 6 pt overhang.
+
+`ComposerIconAction` paints the group of native tools and selected format buttons, including the underline on Format.
+`ComposerActionStrip` arranges their measured frames and rules in either direction. It fits the available commands and
+puts the rest in the native overflow menus. The 32 pt poll choice uses a 1 pt C69 outline while the native field editor
+has focus. The Add action can show the shared progress arc while its originating composer reads a location.
+
+`ComposerNoticeBand` fits warnings and trust text beside their glyph and optional actions. Wrapped warnings keep
+their first line aligned with the glyph and expose the complete explanation when it is truncated. A failed draft read
+uses this same band and its local Try Again action.
+`ComposerUploadProgress` holds the percentage and finishing state in one measured column. The shared
+`RoomStatusStrip` sizes the caption and native actions when the room replaces the composer.
+
+`ComposerAttachmentChip` draws the attachment face, media, filename, duration and warning state.
+`ComposerAttachmentBand` wraps the native targets in a two-row viewport and leaves room for the Remove overhang.
+`ConversationDropSurface` supplies the target highlight and the optional group-drop confirmation.
+
+`ComposerCompletionPlate` and `ComposerEmojiCell` keep pointer hover separate from keyboard selection.
+Mention, emoji and recipient rows show their held face until release. Releasing outside preserves the query or draft.
+`ComposerPackImageView` presents emoji, sticker and pack art. `ComposerPackTabs` reveals the selected pack inside
+its scrolling rail. `ComposerStickerPlacement` keeps the sticker grid and disclosure inside the invoking pane.
+After keyboard scrolling, the sticker footer names the Return target until the pointer moves.
+
+`NewMessageHeader` places the title, To label, recipient entry and notice. `NewMessageOverlayView` routes hits to
+the heading and entry while letting the conversation receive its own clicks. `PeopleTokenLayout` wraps the recipient
+tokens and leaves a full native input line after them.
+
+`ComposerDocumentMark` draws quote bars, code blocks, inline code and list marks using TextKit's existing frames.
+`ComposerMentionGlyph` supplies the mention attachment's image and baseline without touching selection or coding.
+
+`RecipientTokenView` and `RecipientSuggestionsSurface` provide the recipient chip and attached list across New Message
+and the room forms. A finished empty lookup explains how to enter a full address. New Message shows its
+recovery hint when an unmatched recipient is committed and clears it when the last unmatched chip is removed.
+The list uses `CompactListRowView` for people. The same row's completion variant measures command,
+mention and emoji results, and `ComposerCompletionFooter` wraps the encryption explanation beneath them.
+
+`ComposerPickerCard`, `ComposerPickerText`, `ComposerStickerFrames` and `ComposerEmojiFrames` supply the measured
+picker parts. `ComposerPickerPopover` puts the emoji chooser in the native popover, and `ComposerPackManagement`
+places saved or unavailable packs beside their Remove actions in a bounded list. The 420 pt Manage Packs modal uses
+the shared C67 title, close control and primary Done action.
+
+`ComposerNativeEditor` installs the TextKit 2 storage and native controls for both editor placements.
+Each host supplies its typing font and spelling policy.
+`ComposerAccessoryText` fits the placeholder and Return hint, `ComposerInlineNotice` places edit failures beneath
+the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above the scrolling fields.
+
+A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
+
+Pin each critic finding in the gallery and include its ID in the signed commit title.
+
 ## How far the kit reaches
 
 On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.

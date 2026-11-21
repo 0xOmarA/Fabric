@@ -139,6 +139,45 @@ struct FormsRenders {
         }
     }
 
+    /// A successful empty Add People lookup explains how to continue without enabling Add for a partial name.
+    @Test func addPeopleRendersAnEmptyDirectoryResult() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "forms")
+        let query = "unmatched"
+
+        // Act
+        var outputs: [RenderOutput] = []
+        for set in [RenderSet.a, .c] {
+            for appearance in set.appearances {
+                let model = InviteModel(
+                    room: FormsRenderFixtures.room("!design:example.org"), inviter: FormsRenderFixtures.Inviter(), people: FormsRenderFixtures.People(),
+                    time: ManualTimeSource().timeSource)
+                let sheet = InviteSheetController(model: model, title: nil, server: "example.org") {}
+                let window = FormsRenderFixtures.sheetWindow(sheet)
+                sheet.prefill([], typing: query)
+                model.suggestions.search(query)
+                await model.suggestions.settled()
+                let key = try RenderKey(surface: "s17", state: "add-people-empty-search", appearance: appearance, contrast: set.contrast)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key, set: set), into: folder)
+                outputs.append(output)
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == 4)
+        for output in outputs {
+            let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains("No one found.", in: lines))
+            #expect(RenderedText.contains("@name:example.org", in: lines))
+            let hint = try #require(output.sidecar.views.first { $0.textRuns.contains { $0.text.hasPrefix("No one found.") } })
+            #expect(hint.frame.height <= 19 && hint.textRuns.first?.size == 13)
+            let add = try #require(output.sidecar.views.first { view in
+                view.control != .notAControl && (view.accessibility?.label == FormsCopy.add || view.textRuns.contains { $0.text == FormsCopy.add })
+            })
+            #expect(add.control == .disabled)
+        }
+    }
+
     /// Browse Public Rooms as a page in the conversation card of the main window (3.16.1): the listing with every kind
     /// of row, a search with no results, and a guest's page without the search field, light and dark; each render
     /// reads the page's title, chip and band and what its state shows.

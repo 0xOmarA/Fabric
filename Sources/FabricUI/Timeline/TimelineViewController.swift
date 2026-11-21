@@ -203,6 +203,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
     package var displayedChanged: @MainActor () -> Void = {}
+    /// Hears that a media tile changed so mounted reply previews can read the delivered pixels.
+    package var mediaTileChanged: @MainActor (TimelineRowID) -> Void = { _ in }
     /// Hears that the shown rows were measured again at a new width, which changes the height they take while the rows
     /// stay the same (the thread card sizes its list to its rows).
     package var rowHeightsChanged: @MainActor () -> Void = {}
@@ -1363,6 +1365,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Hands a decoded image to its row's view, when loaded.
     private func tileArrived(_ tile: MediaTileState, for row: TimelineRowID) {
+        mediaTileChanged(row)
         guard let index = index(of: row), let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else {
             return
         }

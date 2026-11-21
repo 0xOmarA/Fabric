@@ -1,0 +1,90 @@
+package import AppKit
+
+/// Lays out the New Message title, recipients and optional feedback above the conversation (DESIGN 3.17.1).
+package enum NewMessageHeader {
+    /// The fixed title band.
+    nonisolated package static let titleHeight: CGFloat = 44
+    /// A one-line recipient field has this pitch before it grows.
+    nonisolated package static let recipientHeight: CGFloat = 34
+    /// The full suggestion panel width including its overhang.
+    nonisolated package static let suggestionsWidth: CGFloat = 360
+    /// The title and text align with the conversation.
+    private static let inset: CGFloat = 20
+    /// The gap after the recipient field's caption.
+    private static let recipientGap: CGFloat = 8
+    /// The notice's space above and below.
+    private static let feedbackInset: CGFloat = 10
+
+    /// Installs the header and leaves the caller the constraint that collapses a hidden notice.
+    package static func attach(
+        header: NSView, to overlay: NSView, title: NSView, recipientLabel: NSView, recipients: NSView, divider: NSView, notice: NSView,
+        suggestions: NSView, suggestionsGap: CGFloat, suggestionsOverhang: CGFloat
+    ) -> NSLayoutConstraint {
+        overlay.addSubview(header)
+        for view in [title, recipientLabel, recipients, divider, notice] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            header.addSubview(view)
+        }
+        suggestions.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(suggestions)
+        let noticeBottom = notice.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -feedbackInset)
+        noticeBottom.priority = .defaultHigh
+        let line = ComposerFieldMetrics.edge
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: overlay.topAnchor),
+            header.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+            title.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -inset),
+            title.centerYAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight / 2),
+            recipientLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
+            recipientLabel.centerYAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + recipientHeight / 2),
+            recipients.leadingAnchor.constraint(equalTo: recipientLabel.trailingAnchor, constant: recipientGap),
+            recipients.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
+            recipients.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + line),
+            divider.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: line),
+            divider.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            divider.heightAnchor.constraint(equalToConstant: line),
+            divider.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
+            notice.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: feedbackInset),
+            notice.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
+            notice.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
+            noticeBottom,
+            suggestions.leadingAnchor.constraint(equalTo: recipients.leadingAnchor),
+            suggestions.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: suggestionsGap),
+            suggestions.widthAnchor.constraint(equalToConstant: suggestionsWidth - 2 * suggestionsOverhang),
+        ])
+        return header.bottomAnchor.constraint(equalTo: divider.bottomAnchor)
+    }
+}
+
+/// A New Message overlay lets the underlying conversation receive clicks outside its visible content.
+package final class NewMessageOverlayView: NSView {
+    /// Handles Escape from any descendant field.
+    package var onCancel: (() -> Bool)?
+    /// The host supplies the active header and suggestion bounds.
+    package var passesThrough: ((CGPoint) -> Bool)?
+    /// The host hears when the header's fitting height changes.
+    package var onLayout: (() -> Void)?
+
+    /// Layout and hit regions are measured from the top leading edge.
+    override package var isFlipped: Bool { true }
+
+    /// Offers only the header and suggestions to AppKit's hit test.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        return passesThrough?(local) == true ? nil : super.hitTest(point)
+    }
+
+    /// Reports the mounted header's geometry.
+    override package func layout() {
+        super.layout()
+        onLayout?()
+    }
+
+    /// Escape routes to the pane before AppKit tries the underlying conversation.
+    override package func cancelOperation(_ sender: Any?) {
+        if onCancel?() != true { super.cancelOperation(sender) }
+    }
+}

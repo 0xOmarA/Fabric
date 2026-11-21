@@ -380,6 +380,7 @@ func unitTestDependencies(of library: String) -> [String] {
 /// Test support a library's unit tests take beyond what its reach calls for: the search writer's tests drive the
 /// generated corpus of the search yardstick (`FabricTestSearchQuality`).
 let unitTestExtras: [String: [String]] = [
+    "FabricAppRole": ["FabricComponents"],
     "FabricCallMedia": ["FabricTestHarness"],
     "FabricUI": ["FabricComponents"],
     "FabricSearch": ["FabricTestSearchQuality", "FabricAccount", "FabricCrypto", "FabricNotify", "FabricE2EE"],
