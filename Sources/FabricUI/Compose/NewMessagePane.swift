@@ -136,11 +136,12 @@ package final class NewMessagePaneController: NSViewController {
         FormKit.window(of: view)?.makeFirstResponder(field.input)
     }
 
-    /// The chips changed: the notice goes, and the window hears who is chosen.
+    /// Updates the recipient notice and conversation as soon as the field commits or removes a chip.
     private func peopleChanged() {
-        say("")
         let tokens = field.tokens
-        onRequest?(.people(tokens.compactMap(\.user), unknown: tokens.contains { $0.user == nil }))
+        let hasUnknown = tokens.contains { $0.user == nil }
+        say(hasUnknown ? L10n.newMessageUnknownChosen() : "")
+        onRequest?(.people(tokens.compactMap(\.user), unknown: hasUnknown))
     }
 
     /// Return in the emptied To field: on to the composer when everyone chosen was found; otherwise the notice says why

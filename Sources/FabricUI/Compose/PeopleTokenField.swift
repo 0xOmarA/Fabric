@@ -563,6 +563,9 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     private var photoTokens: [SuggestionPhotoToken] = []
     /// The row height.
     package static let rowHeight = CompactListRowVariant.recipient.height
+    /// Notices wrap at the same measure as the results in this host.
+    package var noticeWrapWidth = RecipientSuggestionsSurface.noticeWidth
+
     /// An empty panel using the card's roles and current shadow.
     package init() {
         super.init(palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
@@ -656,7 +659,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         if let notice {
             let line = FormKit.label(notice, font: FormKit.metaFont, ink: .metaText, lines: 2)
             // A wrapping label needs the width it wraps at, or each layout pass changes its height and asks for another.
-            line.preferredMaxLayoutWidth = Self.noticeWidth
+            line.preferredMaxLayoutWidth = noticeWrapWidth
             var parts: [NSView] = [line]
             if retry != nil {
                 let button = ContentLinkButton(title: L10n.designTryAgain(), font: FormKit.metaFont)

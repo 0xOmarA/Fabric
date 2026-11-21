@@ -42,6 +42,12 @@ package final class HoverTracker<Element: Hashable> {
     /// real pointer. Nil reads the window.
     package var pointerSource: (() -> CGPoint?)?
 
+    /// Reports changes in the pointer's window coordinates, including moves within the same element.
+    package var pointerMoved: ((Element?) -> Void)?
+
+    /// The last sampled pointer position, independent of changes to the layout underneath.
+    private var lastPoint: CGPoint?
+
     /// The container.
     private weak var view: NSView?
     /// The element under a point (window coordinates, inside the container's visible bounds); the container sets it.
@@ -87,6 +93,11 @@ package final class HoverTracker<Element: Hashable> {
     package func recompute(_ cause: HoverCause = .layout) {
         let point = cause == .exit ? nil : pointerLocation()
         let next = point.flatMap { point in inside(point) ? element(point) : nil }
+        let didMove = cause == .move && point != nil && point != lastPoint
+        if let point { lastPoint = point }
+        defer {
+            if didMove { pointerMoved?(next) }
+        }
         guard next != current else {
             return
         }
@@ -99,6 +110,7 @@ package final class HoverTracker<Element: Hashable> {
     /// Forgets the answer without telling the container, for a container that drops every look itself (a reload).
     package func forget() {
         current = nil
+        lastPoint = nil
     }
 
     /// Where the pointer is, in window coordinates: the test's source, else the window's own pointer while the window

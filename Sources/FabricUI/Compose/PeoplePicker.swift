@@ -16,8 +16,8 @@ internal import FabricSearch
 /// ```
 ///
 /// In New Message's style (`PeoplePickerStyle.newMessage`) every row shows the user ID, a full Matrix ID that nobody
-/// found is offered as typed, and a search that found no one, or whose directory could not be read, says so with the
-/// way out: typing the person's full Matrix ID.
+/// found is offered as typed. In every host, an empty or unavailable directory result explains how to continue by
+/// typing the person's full Matrix ID.
 @MainActor
 package final class PeoplePicker {
     /// The token field.
@@ -88,6 +88,10 @@ package final class PeoplePicker {
         _ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: Bool = false, notice: String? = nil, allowsRetry: Bool = false
     ) {
         let retry: (() -> Void)? = allowsRetry && people != nil ? { [weak self] in self?.retryDirectory() } : nil
+        if !style.offersTypedID && notice != nil {
+            let width = field.bounds.width - 2 * (PeopleSuggestionsView.rowInset - PeopleSuggestionsView.overhang)
+            panel.noticeWrapWidth = width > 0 ? width : PeopleSuggestionsView.noticeWidth
+        }
         panel.show(suggestions, highlighted: highlighted, searching: searching ? server : nil, notice: notice, retry: retry)
         panel.isHidden = suggestions.isEmpty && !searching && notice == nil
     }
@@ -112,16 +116,14 @@ package final class PeoplePicker {
         case .unavailable, .timedOut:
             show(asTyped(typed, besides: [], chosen: chosen), notice: L10n.peopleSearchDirectoryFailed(server: server), allowsRetry: true)
         case .searching:
-            show(style.explainsSearches ? asTyped(typed, besides: [], chosen: chosen) : [], searching: true)
+            show(style.offersTypedID ? asTyped(typed, besides: [], chosen: chosen) : [], searching: true)
         case .found(let people, let failure):
             let found = people.filter { !chosen.contains($0.user) }
             var list = PersonSuggestion.list(found.map { ($0.user, $0.displayName?.revealForDisplay(), $0.photo) }, showsEveryID: style.showsEveryID)
             let failed = if case .failed? = failure { true } else { false }
-            guard style.explainsSearches || failed else {
-                show(list)
-                return
+            if list.isEmpty || style.offersTypedID || failed {
+                list += asTyped(typed, besides: found.map(\.user), chosen: chosen)
             }
-            list += asTyped(typed, besides: found.map(\.user), chosen: chosen)
             let notice: String? =
                 if failed {
                     L10n.peopleSearchDirectoryFailed(server: server)
@@ -199,12 +201,11 @@ package final class PeoplePicker {
 nonisolated package struct PeoplePickerStyle: Sendable, Equatable {
     /// Whether every row shows the user ID, not only one whose name another row shares.
     package let showsEveryID: Bool
-    /// Whether a typed full Matrix ID nobody found is offered as a row, and an empty or failed search says so.
-    package let explainsSearches: Bool
+    /// Whether the typed Matrix ID is also offered alongside other matches or while the directory is searched.
+    package let offersTypedID: Bool
 
-    /// The forms' style (3.17.2 step 3, Add People): user IDs only where names collide, nothing said about empty
-    /// searches.
-    package static let forms = PeoplePickerStyle(showsEveryID: false, explainsSearches: false)
-    /// New Message's: every user ID, the typed ID offered, empty and failed searches explained.
-    package static let newMessage = PeoplePickerStyle(showsEveryID: true, explainsSearches: true)
+    /// The forms' style (3.17.2 step 3, Add People) shows user IDs where names collide.
+    package static let forms = PeoplePickerStyle(showsEveryID: false, offersTypedID: false)
+    /// New Message shows each user ID and offers a complete ID as typed.
+    package static let newMessage = PeoplePickerStyle(showsEveryID: true, offersTypedID: true)
 }

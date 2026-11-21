@@ -165,6 +165,48 @@ struct StickerPickerTests {
         #expect(!cell.acceptsFirstMouse(for: nil))
     }
 
+    /// Stationary hover scrolls to the right face without stealing the keyboard's preview.
+    @Test func keyboardScrollKeepsStickerPreviewUntilPointerMoves() throws {
+        // Arrange
+        let pack = ImagePackID(room: Self.design, stateKey: "sticker-grid")
+        let stickers = try (0..<40).map { index in
+            StickerChoice(pack: pack, image: ImagePackImage(shortcode: "sticker-\(index)", url: try MxcUri("mxc://example.org/sticker-\(index)")))
+        }
+        let (picker, _) = Self.picker(recents: stickers)
+        picker.show(from: NSView())
+        let view = picker.pickerView
+        let grid = view.grid
+        let scroll = try #require(grid.enclosingScrollView)
+        let clip = scroll.contentView
+        view.layoutSubtreeIfNeeded()
+        let first = try #require(grid.cells.first)
+        var point = first.convert(CGPoint(x: first.bounds.midX, y: first.bounds.midY), to: nil)
+        grid.hover.pointerSource = { point }
+        grid.updateTrackingAreas()
+
+        // Act
+        grid.hover.recompute(.move)
+        grid.moveSelection(by: 0)
+        grid.moveSelection(by: 20)
+        let previous = grid.hover.current
+        let origin = clip.bounds.origin
+        let row = StickerGridView.cell
+        let nextY = origin.y >= row ? origin.y - row : origin.y + row
+        clip.setBoundsOrigin(CGPoint(x: origin.x, y: nextY))
+        grid.viewportDidScroll()
+        let keyboard = try #require(grid.selectedSticker)
+        let footerWhileStill = view.footerBody.stringValue
+        let index = try #require(grid.hover.current)
+        let underPointer = try #require(stickers.indices.contains(index) ? stickers[index] : nil)
+        point.x += 1
+        grid.hover.recompute(.move)
+
+        // Assert
+        #expect(grid.cells.count(where: \.isSelected) == 1)
+        #expect(index != previous && underPointer != keyboard && footerWhileStill == keyboard.label)
+        #expect(grid.selectedSticker == keyboard && view.footerBody.stringValue == underPointer.label)
+    }
+
     /// The keyboard: arrows move the selection and send nothing; Return chooses the selected sticker; Escape closes and
     /// chooses nothing.
     @Test func arrowsSelectAndReturnChooses() throws {

@@ -175,16 +175,24 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.people([Self.ava], unknown: false), .people([], unknown: false)])
     }
 
-    /// A grey chip that finds no one tells the window, which then shows no composer.
+    /// Committing and removing an unmatched recipient immediately show and clear its recovery hint.
     @Test func chipThatFindsNoOneIsTold() async throws {
         // Arrange
-        let scene = try await Self.typed("")
+        let scene = try await Self.typed("unmatched")
 
         // Act
-        scene.pane.field.add(PersonToken(unknown: "zz top"))
+        let committed = scene.pane.picker.commitTyped()
+        let chip = try #require(scene.pane.field.chips.first)
+        let message = scene.pane.notice.stringValue
+        let visible = !scene.pane.notice.isHidden
+        let help = chip.accessibilityHelp()
+        let removed = chip.removeButton.accessibilityPerformPress()
 
         // Assert
-        #expect(scene.requests == [.people([], unknown: true)])
+        #expect(committed && visible && message == L10n.newMessageUnknownChosen())
+        #expect(help?.isEmpty == false && removed)
+        #expect(scene.pane.notice.isHidden && scene.pane.field.tokens.isEmpty)
+        #expect(scene.requests == [.people([], unknown: true), .people([], unknown: false)])
     }
 
     /// Return in the emptied To field moves the cursor on to the composer under the pane.

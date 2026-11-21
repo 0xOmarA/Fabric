@@ -191,6 +191,7 @@ uses this same band and its local Try Again action.
 Mention, emoji and recipient rows show their held face until release. Releasing outside preserves the query or draft.
 `ComposerPackImageView` presents emoji, sticker and pack art. `ComposerPackTabs` reveals the selected pack inside
 its scrolling rail. `ComposerStickerPlacement` keeps the sticker grid and disclosure inside the invoking pane.
+After keyboard scrolling, the sticker footer names the Return target until the pointer moves.
 
 `NewMessageHeader` places the title, To label, recipient entry and notice. `NewMessageOverlayView` routes hits to
 the heading and entry while letting the conversation receive its own clicks. `PeopleTokenLayout` wraps the recipient
@@ -200,7 +201,9 @@ tokens and leaves a full native input line after them.
 `ComposerMentionGlyph` supplies the mention attachment's image and baseline without touching selection or coding.
 
 `RecipientTokenView` and `RecipientSuggestionsSurface` provide the recipient chip and attached list across New Message
-and the room forms. The list uses `CompactListRowView` for people. The same row's completion variant measures command,
+and the room forms. A finished empty lookup explains how to enter a full address. New Message shows its
+recovery hint when an unmatched recipient is committed and clears it when the last unmatched chip is removed.
+The list uses `CompactListRowView` for people. The same row's completion variant measures command,
 mention and emoji results, and `ComposerCompletionFooter` wraps the encryption explanation beneath them.
 
 `ComposerPickerCard`, `ComposerPickerText`, `ComposerStickerFrames` and `ComposerEmojiFrames` supply the measured

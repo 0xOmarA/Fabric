@@ -244,8 +244,8 @@ struct ComposerRenders {
                 ("new-message-empty", { _ in }),
                 ("new-message-selected", { $0.field.add(PersonToken(user: recipient, name: "Ava Chen")) }),
                 ("new-message-invalid", {
-                    $0.field.add(PersonToken(unknown: "Unmatched recipient"))
-                    $0.returnInEmptyField()
+                    $0.field.text = "Unmatched recipient"
+                    _ = $0.picker.commitTyped()
                 }),
                 ("new-message-suspended", { $0.restriction = suspended }),
             ]

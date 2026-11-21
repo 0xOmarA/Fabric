@@ -773,6 +773,9 @@ package final class StickerGridView: ComposerFlippedView {
     /// Tracks hover across the visible grid, including scrolls under a stationary pointer.
     package let hover = HoverTracker<Int>(container: .stickerPicker, clock: TimeSourceInstantClock(.system))
 
+    /// Keyboard navigation keeps the preview until the pointer actually moves again.
+    private var previewFollowsPointer = true
+
     /// The image source.
     private let images: any InlineImageSource
 
@@ -785,6 +788,11 @@ package final class StickerGridView: ComposerFlippedView {
         hover.element = { [weak self] point in self?.stickerIndex(at: point) }
         hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] previous, next in self?.showHover(previous: previous, current: next) }
+        hover.pointerMoved = { [weak self] current in
+            guard let self, !previewFollowsPointer else { return }
+            previewFollowsPointer = true
+            previewHover(current)
+        }
     }
 
     /// Views are built in code only.
@@ -802,6 +810,7 @@ package final class StickerGridView: ComposerFlippedView {
         cells.forEach { $0.release(); $0.removeFromSuperview() }
         hover.forget()
         self.stickers = stickers
+        previewFollowsPointer = true
         selected = nil
         setAccessibilityLabel(label)
         cells = stickers.enumerated().map { index, sticker in
@@ -862,7 +871,12 @@ package final class StickerGridView: ComposerFlippedView {
     private func showHover(previous: Int?, current: Int?) {
         if let previous, cells.indices.contains(previous) { cells[previous].showHover(false) }
         if let current, cells.indices.contains(current) { cells[current].showHover(true) }
-        onPreview(selectedSticker ?? current.flatMap { stickers.indices.contains($0) ? stickers[$0] : nil })
+        if previewFollowsPointer { previewHover(current) }
+    }
+
+    /// Preview follows the hovered sticker until the keyboard moves to another choice.
+    private func previewHover(_ index: Int?) {
+        onPreview(index.flatMap { stickers.indices.contains($0) ? stickers[$0] : nil } ?? selectedSticker)
     }
 
     /// A cell was clicked: its sticker is chosen.
@@ -879,6 +893,7 @@ package final class StickerGridView: ComposerFlippedView {
             return
         }
         let next = selected.map { min(max($0 + offset, 0), stickers.count - 1) } ?? 0
+        previewFollowsPointer = false
         selected = next
         for (index, cell) in cells.enumerated() {
             cell.isSelected = index == next
