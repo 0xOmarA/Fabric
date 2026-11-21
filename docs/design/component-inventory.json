@@ -29,6 +29,14 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+(?:SettingsBadgeView|CallCornerBadge)\\s*[:{]"
   },
   {
+    "name": "CallButtonFace",
+    "owners": [
+      "Sources/FabricComponents/Controls/ContentButton.swift"
+    ],
+    "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
+    "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
     "name": "ActionButton",
     "owners": [
       "Sources/FabricComponents/Controls/ActionButton.swift",

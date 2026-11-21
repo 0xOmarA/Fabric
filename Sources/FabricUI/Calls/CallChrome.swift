@@ -462,9 +462,6 @@ package final class CallFlatButton: CallControlButton {
         glyphName = glyph
         fixedWords = words
         super.init(state: state, onPress: onPress)
-        isBordered = false
-        wantsLayer = true
-        imageHugsTitle = true
         onPressedChange = { [weak self] in
             self?.paintFill()
         }
@@ -488,75 +485,48 @@ package final class CallFlatButton: CallControlButton {
         if let fixedWords {
             setVoiceOverLabel(fixedWords)
         }
-        paint(state)
+        paint()
     }
 
     /// Draws `symbol` before the words from now on.
     func show(glyph symbol: SymbolName?) {
         glyphName = symbol
-        paint(nil)
+        paint()
     }
 
     /// The width the words, the glyph and the padding take.
     package var fittingWidth: CGFloat {
-        let wordsWidth = ceil((words as NSString).size(withAttributes: [.font: font as Any]).width)
-        let glyphWidth = image.map { $0.size.width + CallButtonMetrics.glyphGap } ?? 0
-        return ContentButtonMetrics.fittedTitleWidth(title: wordsWidth, leadingItem: glyphWidth, padding: CallButtonMetrics.padding)
+        CallButtonFace.fittingWidth(of: self)
     }
 
     /// Resolves the colours in the new appearance.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        paint(nil)
+        paint()
     }
 
     /// The fill, the glyph and the words.
-    private func paint(_ state: CallControlState?) {
+    private func paint() {
         let words = fixedWords ?? accessibilityLabel() ?? ""
-        let ink = FabricColor.color(look.ink)
         let font = FabricFont.font(size: look.size, weight: look.weight, design: .standard)
-        self.font = font
-        image = glyphName.flatMap { name in
+        let glyph: NSImage? = glyphName.flatMap { name in
             // Slack's buttons draw its outlined headphones (the ring mirror's Join), never SF's filled cups.
             name == .headphones ? SlackGlyph.headphones.image(width: look.size + 1, label: "") : FabricSymbol.image(SymbolUse(name, look.size, .semibold))
         }
-        imagePosition = image == nil ? .noImage : .imageLeading
-        contentTintColor = ink
-        let prefix = image == nil ? "" : " "
-        attributedTitle = NSAttributedString(string: prefix + words, attributes: [.font: font, .foregroundColor: ink])
-        paintFill()
-        alphaValue = isEnabled ? 1 : 0.5
+        CallButtonFace.show(
+            on: self, title: words, glyph: glyph, font: font, ink: FabricColor.color(look.ink),
+            fill: FabricColor.color(look.fill), radius: look.radius, pressed: isPressed)
     }
 
     /// The fill: the look's, 24 percent darker while AppKit holds the button pressed. Slack's hovered Leave keeps its red
     /// (`huddles/029`), so there is no hover step.
     private func paintFill() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let fill = FabricColor.color(look.fill)
-            InteractionTreatmentLayer.placeFace(
-                on: layer, geometry: InteractionGeometry(radius: look.radius, continuous: true),
-                fill: isPressed ? CallPressed.darkened(fill) : fill)
-        }
+        CallButtonFace.placeFill(on: self, colour: FabricColor.color(look.fill), radius: look.radius, pressed: isPressed)
     }
 }
 
-/// The call window's pressed step (DESIGN.md 3.25.4): a control 24 percent darker while AppKit holds it pressed, the
-/// filled button's pressed step (the lead's decisions of 2026-11-13): `callControlPressed`, black at `shade`, over a
-/// square of the control row, whose fill lets the stage through, and a flat button's opaque fill darkened by as much, as
-/// its words are drawn in its own layer. Slack's huddle toolbar draws no hover look (`huddles/024`), so there is no hover step.
-package enum CallPressed {
-    /// The pressed step: the black of `callControlPressed`, laid over a pressed square.
-    package static let shade: CGFloat = 0.24
-
-    /// `colour` 24 percent darker, its alpha kept: black at `shade` laid over it, in sRGB.
-    package static func darkened(_ colour: NSColor) -> NSColor {
-        guard let srgb = colour.usingColorSpace(.sRGB) else {
-            return colour
-        }
-        let keep = 1 - shade
-        return NSColor(srgbRed: srgb.redComponent * keep, green: srgb.greenComponent * keep, blue: srgb.blueComponent * keep, alpha: srgb.alphaComponent)
-    }
-}
+/// The call window's measured pressed step.
+package typealias CallPressed = FabricComponents.CallPressed
 
 /// The call window's title: Slack's centred outlined headphones and "Huddle with …" line (`huddles/013`, `huddles/031`),
 /// here "Call with Ava Chen" in Bold white, the headphones 13 pt wide before 15 pt words in the large window and 11 pt

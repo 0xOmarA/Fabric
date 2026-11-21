@@ -79,6 +79,58 @@ nonisolated package enum CallButtonMetrics {
     package static let padding: CGFloat = 16
 }
 
+/// The native call action's title, optional glyph, measured reach and held fill (DESIGN 3.25.4).
+package enum CallButtonFace {
+    /// Installs the face with the palette and glyph supplied by the call placement.
+    package static func show(
+        on button: NSButton, title: String, glyph: NSImage?, font: NSFont, ink: NSColor, fill: NSColor, radius: CGFloat, pressed: Bool
+    ) {
+        button.isBordered = false
+        button.wantsLayer = true
+        button.imageHugsTitle = true
+        button.font = font
+        button.image = glyph
+        button.imagePosition = glyph == nil ? .noImage : .imageLeading
+        button.contentTintColor = ink
+        let prefix = glyph == nil ? "" : " "
+        button.attributedTitle = NSAttributedString(string: prefix + title, attributes: [.font: font, .foregroundColor: ink])
+        button.alphaValue = button.isEnabled ? 1 : 0.5
+        placeFill(on: button, colour: fill, radius: radius, pressed: pressed)
+    }
+
+    /// Adds one measured held step. Ordinary hover keeps the resting plate.
+    package static func placeFill(on button: NSButton, colour: NSColor, radius: CGFloat, pressed: Bool) {
+        button.effectiveAppearance.performAsCurrentDrawingAppearance {
+            InteractionTreatmentLayer.placeFace(
+                on: button.layer, geometry: InteractionGeometry(radius: radius, continuous: true),
+                fill: pressed && button.isEnabled ? CallPressed.darkened(colour) : colour)
+        }
+    }
+
+    /// Fits the visible title, the optional leading glyph and both padding insets.
+    package static func fittingWidth(of button: NSButton) -> CGFloat {
+        let title = button.attributedTitle.string.trimmingCharacters(in: .whitespaces)
+        let titleWidth = ceil((title as NSString).size(withAttributes: [.font: button.font as Any]).width)
+        let glyphWidth = button.image.map { $0.size.width + CallButtonMetrics.glyphGap } ?? 0
+        return ContentButtonMetrics.fittedTitleWidth(title: titleWidth, leadingItem: glyphWidth, padding: CallButtonMetrics.padding)
+    }
+}
+
+/// The call action's held step keeps the original colour's alpha (DESIGN 3.25.4).
+package enum CallPressed {
+    /// The fraction of black added to a pressed face.
+    package static let shade: CGFloat = 0.24
+
+    /// Returns `colour` darkened in sRGB, with the same alpha.
+    package static func darkened(_ colour: NSColor) -> NSColor {
+        guard let srgb = colour.usingColorSpace(.sRGB) else {
+            return colour
+        }
+        let keep = 1 - shade
+        return NSColor(srgbRed: srgb.redComponent * keep, green: srgb.greenComponent * keep, blue: srgb.blueComponent * keep, alpha: srgb.alphaComponent)
+    }
+}
+
 /// The palette and press feedback of a measured C67 button.
 package struct ContentButtonColours {
     /// The backing plate, absent on a resting plain icon.
