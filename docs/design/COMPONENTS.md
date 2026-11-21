@@ -28,7 +28,7 @@ An implementation edit should compile one family and link one test bundle in the
 - Add a rule in `scripts/lint/rules/L<n>.pm` and document it in section 1.7 of `docs/architecture/00-backbone.md`. Add `bad-*` and `good-*` roots under `Tests/FabricToolingTests/Fixtures/lint/L<n>/`. The fixture runner discovers both by folder name. Set the rule's `bases` to the source folders it can inspect so lint's zero-files guard also works on smaller fixture repositories.
 - For a component migration, record the owner files, entry-point pattern, and bypass pattern in `docs/design/component-inventory.json`. The test finds callers in the current source tree, so moving a file or adding a call needs no inventory edit. Remove migrated literals from `scripts/debt/component-style.tsv`.
 
-Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory tests check the merged counts against the source.
+Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory test finds live callers in the merged source.
 
 ## AppKit form layout
 
@@ -124,3 +124,27 @@ The native mark retains the keyboard stop and spoken state.
 - L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
+
+
+## How far the kit reaches
+
+On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file.
+
+| Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
+| --- | ---: | ---: | ---: | ---: |
+| Sheets, forms and Settings | 82 | 74 | 69 | 143 |
+| Message anatomy and transcript overlays | 32 | 55 | 49 | 104 |
+| Search and shell | 25 | 46 | 34 | 80 |
+| Controls and marks | 14 | 8 | 17 | 25 |
+| Rows and lists | 7 | 13 | 10 | 23 |
+| Feedback | 17 | 2 | 2 | 4 |
+| **Total** | 177 | 198 | 181 | 379 |
+
+The catalogue column records at least one component entry point in a type's code, an extension, or an inherited implementation. An owner declaration also counts when its type is a registered entry point. The tokens-only column records shared design-token evidence in the absence of a catalogue hit. By itself covers types with neither kind of evidence, including views using native defaults. Mixed views can still have local drawing after adopting a catalogued part. The ranking uses the sum of the two columns outside the catalogue. Start with sheets, forms and Settings, then message anatomy and transcript overlays.
+
+```sh
+/usr/bin/python3 scripts/component-coverage.py
+/usr/bin/python3 scripts/component-coverage.py --summary
+```
+
+The full output has one row per declaration, with a qualified name, classification, matched component or token, and source location. Use it to find the types in each family that still have local presentation code. The script reads Swift source, follows local inheritance and type aliases, and keeps nested types separate. Its evidence is lexical. Check indirect composition and raw drawing in a mixed view when choosing the next migration. Update the module and native base lists when adding a UI module or a new kind of framework view.
