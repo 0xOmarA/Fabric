@@ -1701,7 +1701,7 @@ class DevelopAudit:
         self.q.checkout(revert)
         try:
             self.q.verify(tip, Request("restoration", revert, "", "", time.time()))
-            self.q.preflight(revert, proof, "restoration")
+            self.q.preflight(revert, proof, "restoration", base=tip)
         except Refused as error:
             self.halt(f"develop is red; restoration proof failed: {error} ({proof})")
         if self.focused(revert, tests, proof):
