@@ -30,6 +30,8 @@ open class RoomStatusStrip: NSView {
         static let wrapped: CGFloat = 64
         /// An ordinary two-line caption is capped at this height.
         static let ordinaryCaption: CGFloat = 40
+        /// Three lines of invitation wording at the minimum window width.
+        static let invitationThreeLines: CGFloat = 54
         /// The height after which the caption needs its next line.
         static let lineThreshold: CGFloat = 20
         /// The initial width before the composer places the strip.
@@ -120,10 +122,10 @@ open class RoomStatusStrip: NSView {
         needsLayout = true
     }
 
-    /// A standard caption fits 44 or 64 pt. An invitation with notes grows to contain them.
+    /// A standard caption fits 44 or 64 pt. An invitation grows to keep its sender and consequence visible.
     package func barHeight(forWidth width: CGFloat) -> CGFloat {
-        let height = captionHeight(width: captionWidth(in: width))
-        if expandsForNotes {
+        let height = fittedCaptionHeight(width: captionWidth(in: width))
+        if expandsForNotes || height > Metrics.ordinaryCaption {
             return max(Metrics.wrapped, (height + 2 * Metrics.inset).rounded(.up))
         }
         return height > Metrics.lineThreshold ? Metrics.wrapped : Metrics.singleLine
@@ -133,8 +135,7 @@ open class RoomStatusStrip: NSView {
     override public func layout() {
         super.layout()
         let width = captionWidth(in: bounds.width)
-        let measured = captionHeight(width: width)
-        let height = expandsForNotes ? measured : min(measured, Metrics.ordinaryCaption)
+        let height = fittedCaptionHeight(width: width)
         let markWidth = pendingMark.isHidden ? 0 : Metrics.pendingSide + Metrics.gap
         let leading = Metrics.inset + markWidth
         pendingMark.frame = CGRect(x: Metrics.inset, y: (bounds.height - Metrics.pendingSide) / 2, width: Metrics.pendingSide, height: Metrics.pendingSide)
@@ -162,10 +163,17 @@ open class RoomStatusStrip: NSView {
         return max(width - 2 * Metrics.inset - buttonWidth - gaps - markWidth, 1)
     }
 
-    /// Uses the underlying font and word-wrapped paragraph measurement for both height and layout.
-    private func captionHeight(width: CGFloat) -> CGFloat {
-        let measured = styledCaption ?? NSAttributedString(string: caption.stringValue, attributes: [.font: caption.font ?? captionFont])
-        return measured.boundingRect(
+    /// Reserves the full invitation text after measuring its available column.
+    private func fittedCaptionHeight(width: CGFloat) -> CGFloat {
+        let text = styledCaption ?? NSAttributedString(string: caption.stringValue, attributes: [.font: caption.font ?? captionFont])
+        let measured = text.boundingRect(
             with: CGSize(width: width, height: Metrics.measureLimit), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
+        if expandsForNotes {
+            return measured
+        }
+        if styledCaption != nil, measured > Metrics.ordinaryCaption {
+            return max(measured, Metrics.invitationThreeLines)
+        }
+        return min(measured, Metrics.ordinaryCaption)
     }
 }

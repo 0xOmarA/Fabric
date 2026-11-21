@@ -486,8 +486,8 @@
     "owners": [
       "Sources/FabricComponents/Controls/SettingsControlRows.swift"
     ],
-    "call": "\\b(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*(?:\\(|\\{)",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*[<{:]"
+    "call": "\\b(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*[<{:]"
   },
   {
     "name": "DecorativeGlyph",
@@ -515,5 +515,117 @@
     ],
     "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "ServerTile",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/ServerTileView.swift"
+    ],
+    "call": "\\b(?:ServerTileView|SetupTileView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ServerTileView\\s*[:{]"
+  },
+  {
+    "name": "SetupLabel",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupLabel.swift"
+    ],
+    "call": "\\b(?:SetupLabel|SetupFormLabel)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFormLabel\\s*[:{]"
+  },
+  {
+    "name": "QRCodeDisplay",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/QRCodeDisplay.swift"
+    ],
+    "call": "\\b(?:QRCodeImage|DeviceGrantCodeView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*QRCodeImage|\\w*DeviceGrantCodeView)\\s*[:{]"
+  },
+  {
+    "name": "MediaViewer",
+    "owners": [
+      "Sources/FabricComponents/Media/MediaViewerPane.swift",
+      "Sources/FabricComponents/Media/MediaViewerContent.swift",
+      "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
+    ],
+    "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
+  },
+  {
+    "name": "RingInvitation",
+    "owners": [
+      "Sources/FabricComponents/Calls/RingInvitationCard.swift"
+    ],
+    "call": "\\b(?:class\\s+RingMirrorView:\\s*RingInvitationCard|RingMirrorView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
+  },
+  {
+    "name": "NativeMediaPreview",
+    "owners": [
+      "Sources/FabricComponents/Media/NativeMediaPreviewWindow.swift",
+      "Sources/FabricComponents/Media/DocumentPreviewPane.swift"
+    ],
+    "call": "\\b(?:NativeMediaPreviewWindow|DocumentPreviewPane)\\s*\\(",
+    "bypass": "\\bclass\\s+QuickLookSeriesWindow\\s*:"
+  },
+  {
+    "name": "SetupPageHost",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupWindowChrome.swift"
+    ],
+    "call": "\\b(?:SetupWindowChrome\\.window|SetupPageHost\\.(?:install|container|fill|sheetSize))\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:SetupPageHost|SetupWindowChrome)\\s*[:{]"
+  },
+  {
+    "name": "SetupPageTransition",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
+    ],
+    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
+  },
+  {
+    "name": "AppKitChoiceRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitChoiceRows.swift",
+      "Sources/FabricUI/Forms/Rooms/FormKit.swift"
+    ],
+    "call": "\\b(?:FormChoiceRow|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch))\\s*\\(",
+    "bypass": "\\bclass\\s+(?:FormRadioMark|\\w+FormChoiceRow|\\w+FormSwitchRow)\\s*:"
+  },
+  {
+    "name": "InlineNotice",
+    "owners": [
+      "Sources/FabricComponents/Feedback/InlineNoticeView.swift",
+      "Sources/FabricComponents/Feedback/InlineNoticeField.swift",
+      "Sources/FabricComponents/Feedback/RefusalTriangle.swift"
+    ],
+    "call": "\\b(?:InlineNoticeView|InlineNoticeField)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*InlineNoticeView|\\w*InlineNoticeField|InlineErrorLineView)\\s*[:{<]|\\bRefusalTriangle\\.image\\s*\\("
+  },
+  {
+    "name": "SidebarRowPlate",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
+    ],
+    "call": "\\bSidebarRowPlate\\s*\\(",
+    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
+  },
+  {
+    "name": "SupportDirectory",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SupportDirectoryContent.swift"
+    ],
+    "call": "\\b(?:SupportDirectoryContent|SupportDirectoryCard|SupportDirectoryField)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SupportDirectory(?:Content|Card|Field|Skeleton)\\s*[:{<]"
+  },
+  {
+    "name": "LocalNoticeBand",
+    "owners": [
+      "Sources/FabricComponents/Feedback/LocalNoticeBand.swift",
+      "Sources/FabricUI/Design/Components/Notices.swift"
+    ],
+    "call": "\\b(?:LocalNoticeBand|LocalNoticeBandView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
   }
 ]

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The setup window's text fields (DESIGN 3.22.2), whose resting text sits on the line the field editor draws it on.
 ///
@@ -58,7 +59,7 @@ package final class SetupLineLabel: NSTextField {
 
     /// How far the text starts in from the label's leading edge: the cell's inset and the line fragment padding.
     package var textInset: CGFloat {
-        (cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + SetupFieldLine.padding
+        (cell?.drawingRect(forBounds: SetupTextMetrics.probeRect).minX ?? 0) + SetupFieldLine.padding
     }
 
     /// The width the label takes on one line.
@@ -100,7 +101,7 @@ final class SetupSecureInputCell: AccessibleSecureFieldCell {
 /// rectangle, after the field editor's 2 pt line fragment padding, clipped to the rectangle.
 enum SetupFieldLine {
     /// The field editor's line fragment padding.
-    static let padding: CGFloat = 2
+    static let padding = SetupTextMetrics.lineFragmentPadding
     /// How much of its colour a disabled field's text keeps.
     static let disabledAlpha: CGFloat = 0.5
     /// The layout manager line heights are read from.

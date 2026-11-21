@@ -149,6 +149,9 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
 
     /// Holds the list action after a removal and adds at most one permitted way back.
     private static func departureButtons(_ departure: DepartureLine, reentry: HeldRoomReentry, canForget: Bool) -> Set<StandingBarButton> {
+        guard !departure.withdrewRequest else {
+            return []
+        }
         var buttons: Set<StandingBarButton> = []
         if canForget {
             buttons.insert(.forget)

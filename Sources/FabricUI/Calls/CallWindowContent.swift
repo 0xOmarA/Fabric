@@ -433,7 +433,7 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
         self.account = account
         controls = [CallControl.decline, .answer].compactMap { control in
             switch response.button(for: control) {
-            case .absent: nil
+            case .absent, .pending: nil
             case .enabled: CallControlState(control: control, availability: .available, reading: .notAToggle)
             case .disabled(let reason): CallControlState(control: control, availability: .unavailable(reason), reading: .notAToggle)
             }
