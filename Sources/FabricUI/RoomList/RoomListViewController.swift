@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 package import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStrings
@@ -1178,7 +1179,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
 
     /// Applies a horizontal wheel phase at a row, using the same path for the live event and in-window input fixtures.
     package func trackSwipe(horizontal: CGFloat, vertical: CGFloat, phase: NSEvent.Phase, at index: Int) -> Bool {
-        guard FormKit.window(of: table)?.isKeyWindow == true else { return false }
+        guard letsSwipe else { return false }
         return swipe.track(horizontal: horizontal, vertical: vertical, phase: phase, in: table, at: index,
                            actions: { swipeActions(forRow: $0, edge: $1) }, perform: { [weak self] kind, view in
             guard let self else { return }
@@ -1187,11 +1188,17 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         })
     }
 
+    /// The native window must be key. A guarded test-copy input can prove the same path in its own background window.
+    private var letsSwipe: Bool {
+        guard let window = FormKit.window(of: table) else { return false }
+        return window.isKeyWindow || SuiteDriverCommands.isDeliveringRowInput
+    }
+
     /// The swipe actions of row `row` on `edge`: none unless the list's window is the key window, so a swipe over
     /// Fabric while another app is active neither reveals nor does anything (no receipt or leave from a gesture over a
     /// window the person has not brought forward).
     package func swipeActions(forRow row: Int, edge: NSTableView.RowActionEdge) -> [RowSwipe] {
-        guard rows.indices.contains(row), FormKit.window(of: table)?.isKeyWindow == true else {
+        guard rows.indices.contains(row), letsSwipe else {
             return []
         }
         return rowSwipes(rows[row]).filter { $0.kind.edge == edge }

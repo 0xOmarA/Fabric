@@ -26,6 +26,7 @@ struct SidebarSwipeCompositionTests {
         let index = try #require(list.row(of: room))
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
         let originalName = row.partFrames.name
+        let isKey = window.isKeyWindow
 
         // Act
         let buttons = try Self.reveal(row, in: window)
@@ -51,6 +52,7 @@ struct SidebarSwipeCompositionTests {
         await open.close()
 
         // Assert
+        #expect(!isKey)
         #expect(moved && !overlap)
         #expect(before == 0)
         #expect(alertsClick && renamed && leaveClick)
@@ -124,11 +126,8 @@ struct SidebarSwipeCompositionTests {
         return SuiteDriverCommands.clickRowButton(at: point, in: window)
     }
 
-    /// A real AppKit window that reports key for input under test without ordering or activating itself.
+    /// An AppKit window that stays unpresented while its input is driven in-process.
     private final class SwipeWindow: NSWindow {
-        /// The synthetic gesture is permitted without taking the user's keyboard.
-        override var isKeyWindow: Bool { true }
-
         /// Mounts the production list and its table in an unpresented window.
         init(list: RoomListViewController) {
             super.init(contentRect: CGRect(x: 120, y: 80, width: 280, height: 480), styleMask: [.titled], backing: .buffered, defer: false)

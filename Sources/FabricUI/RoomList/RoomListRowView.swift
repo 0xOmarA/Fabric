@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+package import FabricPlatform
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
@@ -1126,6 +1127,15 @@ package struct RowPartFrames: Equatable {
     package let trailing: [NSRect]
     /// The selection and hover pill.
     package let selection: NSRect
+}
+
+/// Reports actual mounted view frames to the background-window driver.
+extension RoomListRowView: SuiteSwipeRow {
+    /// The title after the same slide that all visible row content follows.
+    package var suiteSwipeTitleFrame: CGRect { partFrames.name }
+
+    /// The current action targets in the row's native view hierarchy.
+    package var suiteSwipeButtons: [NSButton] { swipeActionsView?.buttons ?? [] }
 }
 
 /// A one-line label of a row: not editable, not an accessibility element (the row speaks for itself), truncating.
