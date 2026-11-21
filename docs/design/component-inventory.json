@@ -2302,5 +2302,13 @@
     ],
     "call": "\\bSearchResultLinkContent\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultLinkContent\\w*\\s*[:{]"
+  },
+  {
+    "name": "ConversationTransitionCover",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationTransitionCover.swift"
+    ],
+    "call": "\\b(?:ConversationTransitionCover|PaneCurtainView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:ConversationTransitionCover\\w*|PaneCurtainView\\s*:\\s*NSImageView)\\b"
   }
 ]
