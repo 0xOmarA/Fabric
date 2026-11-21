@@ -230,7 +230,7 @@ struct SessionsView: View {
             devicesFrame {
                 DeviceListFrame<EmptyView>.refusal {
                     PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
-                        .padding(.horizontal, FormListCardMetrics.rowInset)
+                        .padding(.horizontal, SettingsListCardMetrics.rowInset)
                 }
             }
         case (.confirmingSignOut, .listed(let sessions)):

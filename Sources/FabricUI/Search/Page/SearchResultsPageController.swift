@@ -116,6 +116,8 @@ package final class SearchResultsPageController: NSViewController {
     package private(set) var chosen: EventId?
     /// The From or In popover, while open.
     package private(set) var popover: SearchFacetPopover?
+    /// The live control that opened the facet and receives focus after Escape.
+    private weak var facetOpener: NSView?
     /// Whether the skeletons are due: 150 ms after loading began.
     private var skeletonsDue = false
     /// The loading whose skeleton timer runs.
@@ -1050,9 +1052,11 @@ package final class SearchResultsPageController: NSViewController {
         shown.checked = { [weak self] value, on in
             self?.model.check(modifier, value, on: on)
         }
+        shown.cancelled = { [weak self] in _ = self?.dismissFacetByEscape() }
         shown.frame.origin = CGPoint(x: chip.frame.minX, y: chip.frame.maxY + 4)
         document.addSubview(shown)
         popover = shown
+        facetOpener = chip
         model.offer(facet, typed: "") { [weak shown, weak self] values in
             shown?.show(values, chosen: Set(self?.model.text.values(of: modifier) ?? []))
         }
@@ -1062,6 +1066,25 @@ package final class SearchResultsPageController: NSViewController {
     package func closePopover() {
         popover?.removeFromSuperview()
         popover = nil
+        facetOpener = nil
+    }
+
+    /// Escape returns only from the picker, keeping the result document and its current query mounted.
+    @discardableResult
+    package func dismissFacetByEscape() -> Bool {
+        guard let popover else { return false }
+        let place = scrollOffset
+        if let window = FormKit.window(of: popover) {
+            let restored = if let chip = facetOpener as? SearchFilterChip {
+                chip.restorePopoverFocus(in: window)
+            } else if let facetOpener {
+                window.makeFirstResponder(facetOpener)
+            } else { false }
+            if !restored { window.makeFirstResponder(document) }
+        }
+        closePopover()
+        if scrollOffset != place { scrollOffset = place }
+        return true
     }
 
     /// A sort was chosen.
@@ -1222,11 +1245,8 @@ package final class SearchPageDocumentView: NSView {
 
     /// Escape closes an open popover, else the results.
     override package func cancelOperation(_ sender: Any?) {
-        if page?.popover != nil {
-            page?.closePopover()
-        } else {
-            page?.escaped()
-        }
+        guard let page, !page.dismissFacetByEscape() else { return }
+        page.escaped()
     }
 
     /// A click on the page outside an open popover closes it.

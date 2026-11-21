@@ -14,6 +14,10 @@ nonisolated package enum SetupButtonMetrics {
     package static let methodEdge: CGFloat = 2
     /// The edge clearance for a method title and image.
     package static let methodInset: CGFloat = 12
+    /// The compact recovery file actions use the outlined Settings action height.
+    package static let recoveryActionHeight = SettingsButtonGeometry.textHeight
+    /// Their title is the small native action's bold text.
+    package static let recoveryActionTitle: CGFloat = 14
     /// The additional height above and below a wrapped method title.
     package static let wrappedPadding: CGFloat = 11
     /// The gap around a titled onboarding secondary action.

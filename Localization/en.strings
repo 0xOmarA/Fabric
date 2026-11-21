@@ -2296,6 +2296,15 @@
 /* Body of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
 
+/* Body of the Files tab's empty Photos filter. */
+"filesTabOnlyPhotosBody" = "Photos shared here appear here.";
+
+/* Title of the Files tab's empty Videos filter. */
+"filesTabNoVideos" = "No Videos";
+
+/* Body of the Files tab's empty Videos filter. */
+"filesTabNoVideosBody" = "Videos shared here appear here.";
+
 /* Title of the Files tab's empty Documents segment. */
 "filesTabNoDocuments" = "No Documents";
 
@@ -5576,6 +5585,9 @@
 /* The toast after Forward… to another conversation, naming the destination (DESIGN.md C70). */
 /* @args destination:text */
 "designToastForwarded" = "Forwarded to %1$@";
+
+/* Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70). */
+"designToastJoinRequestWithdrawn" = "Join request withdrawn";
 
 /* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
 "designLockedHeadline" = "Your Account Is Locked";

@@ -332,7 +332,7 @@ package final class MainWindowController: NSWindowController {
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
-    private var navigationTicket = 0
+    private(set) var navigationTicket = 0
     /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
     var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
@@ -648,12 +648,12 @@ package final class MainWindowController: NSWindowController {
         for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
             composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
             composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
+            composerSurface.chooseSticker = { [weak self] composer, anchor in
+                self?.chooseSticker(for: composer, from: anchor)
+            }
         }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
-        }
-        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
-            self?.chooseSticker(for: composer, from: anchor)
         }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)

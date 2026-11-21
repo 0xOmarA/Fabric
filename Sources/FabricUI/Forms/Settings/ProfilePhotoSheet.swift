@@ -55,7 +55,7 @@ package struct ProfilePhotoPicture: Equatable {
 /// beyond the picture. `crop` is the square behind the circle, which Save uploads.
 package struct ProfilePhotoFrame: Equatable {
     /// The circle's diameter.
-    package static let circle: CGFloat = 200
+    package static let circle = ProfilePhotoCropEditor.viewportSide
     /// The zoom slider's range: filling the circle, to four times that.
     package static let zooms: ClosedRange<CGFloat> = 1...4
 
@@ -120,8 +120,6 @@ package struct ProfilePhotoSheet: View {
     let perform: (AccountFormAction) -> Void
     /// How the picture is framed.
     @State private var frame: ProfilePhotoFrame
-    /// The drag under way, applied as it moves.
-    @State private var dragged = CGSize.zero
 
     /// The sheet of `draft`, whose buttons go to `perform`.
     package init(draft: ProfilePhotoDraft, perform: @escaping (AccountFormAction) -> Void) {
@@ -130,69 +128,22 @@ package struct ProfilePhotoSheet: View {
         _frame = State(initialValue: ProfilePhotoFrame(pixels: CGSize(width: draft.image.width, height: draft.image.height)))
     }
 
-    /// The step the arrow keys move the picture by.
-    private static let keyStep: CGFloat = 8
-
-    /// The sheet.
+    /// The application provides the draft image, its crop model and the upload or cancel actions.
     package var body: some View {
         FormSheet(AccountFormCopy.photoSheetTitle, size: .compact, close: { perform(.closePhotoSheet) }) {
-            VStack(spacing: 16) {
-                picture
-                Slider(value: Binding(get: { frame.zoom }, set: { frame.zoom(to: $0) }), in: ProfilePhotoFrame.zooms)
-                    .frame(width: ProfilePhotoFrame.circle)
-                    .accessibilityLabel(AccountFormCopy.zoom)
+            ProfilePhotoCropEditor(
+                image: draft.image, size: frame.shownSize, offset: frame.offset,
+                zoom: Binding(get: { frame.zoom }, set: { frame.zoom(to: $0) }), zooms: ProfilePhotoFrame.zooms,
+                copy: ProfilePhotoCropCopy(position: AccountFormCopy.photoPosition, zoom: AccountFormCopy.zoom, up: AccountFormCopy.photoMoveUp,
+                                           down: AccountFormCopy.photoMoveDown, left: AccountFormCopy.photoMoveLeft, right: AccountFormCopy.photoMoveRight)
+            ) { delta in
+                frame.move(by: delta)
             }
-            .frame(maxWidth: .infinity)
         } footer: {
             Button(AccountFormCopy.cancel) { perform(.closePhotoSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
             Button(AccountFormCopy.save) { perform(.savePhoto(frame.crop)) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.save)
         }
-    }
-
-    /// The picture in its circle, moved by a drag and by the arrow keys.
-    private var picture: some View {
-        let size = frame.shownSize
-        return Image(nsImage: NSImage(cgImage: draft.image, size: size))
-            .resizable()
-            .frame(width: size.width, height: size.height)
-            .offset(x: frame.offset.width, y: frame.offset.height)
-            .frame(width: ProfilePhotoFrame.circle, height: ProfilePhotoFrame.circle)
-            .clipShape(Circle())
-            .contentShape(Circle())
-            .gesture(
-                DragGesture()
-                    .onChanged { drag in
-                        frame.move(by: CGSize(width: drag.translation.width - dragged.width, height: drag.translation.height - dragged.height))
-                        dragged = drag.translation
-                    }
-                    .onEnded { _ in dragged = .zero }
-            )
-            .accessibilityElement()
-            .accessibilityLabel(AccountFormCopy.photoPosition)
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: frame.zoom(to: frame.zoom + 0.25)
-                case .decrement: frame.zoom(to: frame.zoom - 0.25)
-                @unknown default: break
-                }
-            }
-            // VoiceOver's adjust zooms; these move the picture as the arrow keys do, so a VoiceOver user can save a crop
-            // other than the centred one without relying on keyboard focus following the VoiceOver cursor.
-            .accessibilityAction(named: AccountFormCopy.photoMoveUp) { frame.move(by: CGSize(width: 0, height: -Self.keyStep)) }
-            .accessibilityAction(named: AccountFormCopy.photoMoveDown) { frame.move(by: CGSize(width: 0, height: Self.keyStep)) }
-            .accessibilityAction(named: AccountFormCopy.photoMoveLeft) { frame.move(by: CGSize(width: -Self.keyStep, height: 0)) }
-            .accessibilityAction(named: AccountFormCopy.photoMoveRight) { frame.move(by: CGSize(width: Self.keyStep, height: 0)) }
-            .focusable()
-            .onMoveCommand { direction in
-                switch direction {
-                case .left: frame.move(by: CGSize(width: -Self.keyStep, height: 0))
-                case .right: frame.move(by: CGSize(width: Self.keyStep, height: 0))
-                case .up: frame.move(by: CGSize(width: 0, height: -Self.keyStep))
-                case .down: frame.move(by: CGSize(width: 0, height: Self.keyStep))
-                @unknown default: break
-                }
-            }
     }
 }

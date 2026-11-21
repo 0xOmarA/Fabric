@@ -480,8 +480,8 @@
     "owners": [
       "Sources/FabricComponents/Forms/FormTitleBar.swift"
     ],
-    "call": "\\bFormTitleBar\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*FormTitleBar\\s*[<:{]"
+    "call": "\\b(?:FormTitleBar|FormTitleCloseButton)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*(?:FormTitleBar|FormTitleCloseButton)\\s*[<:{]"
   },
   {
     "name": "SettingsWindowLayout",
@@ -601,7 +601,7 @@
       "Sources/FabricComponents/Controls/WindowFieldSurface.swift",
       "Sources/FabricUI/Design/Components/FieldView.swift"
     ],
-    "call": "\\b(?:WindowFieldSurface|FieldView|ListWashView)\\s*\\(",
+    "call": "\\b(?:WindowFieldSurface(?:\\.windowRoot)?|FieldView|ListWashView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
   },
   {
@@ -685,8 +685,8 @@
     "owners": [
       "Sources/FabricComponents/Forms/FormActivityTable.swift"
     ],
-    "call": "\\b(?:FormActivityCells|FormActivityTable)\\s*\\(",
-    "bypass": "(?:class|struct)\\s+\\w+ActivityTable\\s*[:{]"
+    "call": "\\bFormActivityTable\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormActivityTable\\b"
   },
   {
     "name": "LabeledFormGroup",
@@ -703,14 +703,6 @@
     ],
     "call": "\\bSheetReviewRows\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*SheetReviewRows\\b"
-  },
-  {
-    "name": "ConsentNoticeInset",
-    "owners": [
-      "Sources/FabricComponents/Forms/ConsentNoticeInset.swift"
-    ],
-    "call": "\\bConsentNoticeInset\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*ConsentNoticeInset\\b"
   },
   {
     "name": "RoomRoleMemberPicker",
@@ -775,15 +767,6 @@
     ],
     "call": "\\bSecretCodeCard\\s*\\(",
     "bypass": "struct\\s+\\w+(?:SecretCodeCard|SignInCodeCard)\\s*[:{]"
-  },
-  {
-    "name": "FormListCard",
-    "owners": [
-      "Sources/FabricComponents/Forms/FormListCard.swift",
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
-    ],
-    "call": "\\b(?:PrefsListCard|FormListCard|FormListCardRow)\\s*\\(",
-    "bypass": "\\bstruct\\s+(?:\\w*FormListCard|PrefsListCard)\\s*[<:{]"
   },
   {
     "name": "ConversationDetailsHeader",
@@ -2143,5 +2126,195 @@
     ],
     "call": "\\bHistoryGapWeather\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+HistoryGapWeather\\s*[:{]"
+  },
+  {
+    "name": "FormReadingText",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormReadingText.swift"
+    ],
+    "call": "\\b(?:FormReadingText|PrefsText)\\s*\\(",
+    "bypass": "\\bstruct\\s+FormReadingText\\b"
+  },
+  {
+    "name": "FormShortcutKey",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormReadingText.swift"
+    ],
+    "call": "\\bFormShortcutKey\\s*\\(",
+    "bypass": "\\bstruct\\s+FormShortcutKey\\b"
+  },
+  {
+    "name": "SettingsListCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsListCard.swift"
+    ],
+    "call": "\\bSettingsListCard\\s*\\(",
+    "bypass": "\\bstruct\\s+SettingsListCard\\b"
+  },
+  {
+    "name": "SettingsListRemoveMark",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsListCard.swift"
+    ],
+    "call": "\\bSettingsListRemoveMark\\s*\\(",
+    "bypass": "\\bstruct\\s+SettingsListRemoveMark\\b"
+  },
+  {
+    "name": "SettingsEmptyList",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsListCard.swift"
+    ],
+    "call": "\\bSettingsEmptyList\\s*\\(",
+    "bypass": "\\bstruct\\s+SettingsEmptyList\\b"
+  },
+  {
+    "name": "ChoiceRowTitle",
+    "owners": [
+      "Sources/FabricComponents/Forms/ChoiceRowLayout.swift"
+    ],
+    "call": "\\bChoiceRowTitle\\s*\\(",
+    "bypass": "\\bstruct\\s+ChoiceRowTitle\\b"
+  },
+  {
+    "name": "FormActionMenu",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActionMenu.swift"
+    ],
+    "call": "\\bFormActionMenu\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormActionMenu\\b"
+  },
+  {
+    "name": "FilesTabSurface",
+    "owners": [
+      "Sources/FabricComponents/Media/FilesTabSurface.swift",
+      "Sources/FabricComponents/Media/FilesCollectionControls.swift"
+    ],
+    "call": "\\b(?:FilesTabSurface|FilesCollectionView|FilesSegmentedControl|FileEntryAccessibilityGroup)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:FilesTabView|FilesGridArea)\\s*:"
+  },
+  {
+    "name": "MessageHoverCard",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageHoverCardView.swift"
+    ],
+    "call": "\\bMessageHoverCardView\\s*\\(",
+    "bypass": "(?:struct|class)\\s+\\w*HoverCardView\\b"
+  },
+  {
+    "name": "MessageReactionStripView",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageReactionStripView.swift"
+    ],
+    "call": "\\bMessageReactionStripView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageReactionStripView\\s*[:<{]"
+  },
+  {
+    "name": "ReactionsPopoverView",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionsPopoverView.swift"
+    ],
+    "call": "\\bReactionsPopoverView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ReactionsPopoverView|ReactionsListDocument)\\s*[:{]"
+  },
+  {
+    "name": "RailColumn",
+    "owners": [
+      "Sources/FabricComponents/Shell/WindowFieldRail.swift",
+      "Sources/FabricUI/Shell/RailView.swift",
+      "Sources/FabricUI/Shell/SpacesRailViewController.swift"
+    ],
+    "call": "\\b(?:RailColumn|RailViewport|RailScrollView|RailView|SpacesRailViewController)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:RailColumn|RailViewport|RailSpaceRegion|RailSpaceScrollView|RailSpaceClipView|RailSpaceDocument|RailEdgeFade)\\s*[:{]"
+  },
+  {
+    "name": "RailTileDecoration",
+    "owners": [
+      "Sources/FabricComponents/Controls/RailTileDecoration.swift",
+      "Sources/FabricUI/Shell/RailView.swift"
+    ],
+    "call": "\\b(?:RailTileDecoration|RailTileButton)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:RailTileDecoration|RailTileButton)\\s*[:{]"
+  },
+  {
+    "name": "ThreadCardsTable",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadCardsTable.swift"
+    ],
+    "call": "\\b(?:ThreadCardsTable\\s*\\(|class\\s+\\w+\\s*:\\s*ThreadCardsTable\\b)",
+    "bypass": "\\bclass\\s+ThreadCardsTable\\s*:"
+  },
+  {
+    "name": "ThreadCardRowFace",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadCardRowFace.swift"
+    ],
+    "call": "\\b(?:ThreadCardRowFace\\s*\\(|class\\s+\\w+\\s*:\\s*ThreadCardRowFace\\b)",
+    "bypass": "\\bclass\\s+ThreadCardRowFace\\s*:"
+  },
+  {
+    "name": "ThreadReplyRestButton",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadCardRowFace.swift"
+    ],
+    "call": "\\bThreadReplyRestButton\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*(?:ThreadReplyRestButton|ThreadsTabReplyRest)\\s*:"
+  },
+  {
+    "name": "TabStrip",
+    "owners": [
+      "Sources/FabricComponents/Controls/SelectionStrip.swift"
+    ],
+    "call": "\\b(?:TabStripView|SegmentedControlView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*(?:TabStripView|SegmentedControlView)\\b"
+  },
+  {
+    "name": "ProfilePictureEditor",
+    "owners": [
+      "Sources/FabricComponents/Pictures/ProfilePictureEditorView.swift",
+      "Sources/FabricComponents/Pictures/ProfilePhotoCropEditor.swift"
+    ],
+    "call": "\\b(?:(?:ProfilePictureEditorView|ProfilePhotoButton|ProfilePhotoCropEditor)\\s*\\(|class\\s+\\w+\\s*:\\s*ProfilePictureEditorView\\b)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ProfilePictureEditorView|ProfilePhotoCropEditor)\\b"
+  },
+  {
+    "name": "SetupNotice",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupNoticeLayout.swift"
+    ],
+    "call": "\\bSetupNoticeLayout\\.(?:status|warning|callout)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupCalloutPlate\\s*[:{]"
+  },
+  {
+    "name": "RecoveryKeyCard",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/RecoveryKeyCard.swift",
+      "Sources/FabricComponents/Onboarding/RecoveryKeyCardView.swift"
+    ],
+    "call": "\\b(?:RecoveryKeyCardView|RecoveryKeyCard)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+RecoveryKeyCardView\\s*[:{]"
+  },
+  {
+    "name": "SetupDecorativeRows",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupDecorativeRows.swift"
+    ],
+    "call": "\\bSetupDecorativeRows\\.(?:headingImage|header|divider|actions)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupDecorativeRows\\s*[:{]"
+  },
+  {
+    "name": "SetupInlineRows",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupInlineRows.swift"
+    ],
+    "call": "\\bSetupInlineRows\\.(?:aligned|registration|agreement)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupInlineRows\\s*[:{]"
+  },
+  {
+    "name": "SetupTextLayout",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupTextLayout.swift"
+    ],
+    "call": "\\bSetupTextLayout\\.(?:fittedTitle|inlineGlyph)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupTextLayout\\s*[:{]"
   }
 ]

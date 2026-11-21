@@ -11,7 +11,7 @@ nonisolated package enum FormSectionMetrics {
     /// Space before and after a divider, or between undivided groups.
     package static let breakGap: CGFloat = 24
     /// The divider's stroke height.
-    fileprivate static let ruleHeight: CGFloat = 1
+    static let ruleHeight: CGFloat = 1
 }
 
 /// A form section places its description and rows below its heading. A section without rows takes no space and
@@ -152,9 +152,4 @@ package struct FormSectionBody<Content: View>: View {
 
     /// The inset after a field confirmation's actions.
     package static var confirmationBottom: CGFloat { 10 }
-
-    /// Keeps every character in a shown recovery key equally wide.
-    package static func recoveryKey(_ displayed: String) -> some View {
-        Text(displayed).font(.system(.body, design: .monospaced))
-    }
 }

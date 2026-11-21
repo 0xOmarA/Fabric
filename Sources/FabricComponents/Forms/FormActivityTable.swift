@@ -1,83 +1,109 @@
 package import SwiftUI
 
-/// The measured activity table, with its headings and current page above the supplied pagination action.
-package struct FormActivityTable<Entry: Identifiable, Header: View, Row: View, Footer: View>: View {
-    /// The page, newest first.
-    let entries: [Entry]
-    /// The separator colour for the current appearance.
-    let rule: Color
-    /// Whether the visible page has older entries.
-    let showsFooter: Bool
-    /// The supplied text for the six column headings.
-    let header: Header
-    /// The text and spoken label for an entry.
-    let row: (Entry) -> Row
-    /// The next page's action and its status.
-    let footer: Footer
+/// The table in the agent activity sheet keeps its headings visible and scrolls only its activity rows.
+package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, More: View>: View {
+    /// The six display names of the columns.
+    private let headings: [String]
+    /// The current result page.
+    private let rows: [Row]
+    /// The hairline below the header and each row.
+    private let rule: Color
+    /// The visible column values, absent for a reset row.
+    private let values: (Row) -> [String]?
+    /// A single spoken description of an activity row.
+    private let accessibleRow: (Row) -> String
+    /// Typesets each table cell, with the role chosen by the caller.
+    private let cell: (String, Bool) -> Cell
+    /// The copy of the history reset note.
+    private let reset: Reset
+    /// Whether there is another page to show.
+    private let hasMore: Bool
+    /// Shows the action after the current page if another page is available.
+    private let more: More
 
-    /// Arranges the visible entries and the current page's footer.
+    /// A fixed column layout with a scrolling body and caller-supplied data and actions.
     package init(
-        entries: [Entry], rule: Color, showsFooter: Bool, @ViewBuilder header: () -> Header, @ViewBuilder row: @escaping (Entry) -> Row,
-        @ViewBuilder footer: () -> Footer
+        headings: [String], rows: [Row], rule: Color, hasMore: Bool, values: @escaping (Row) -> [String]?, accessibleRow: @escaping (Row) -> String,
+        @ViewBuilder cell: @escaping (String, Bool) -> Cell, @ViewBuilder reset: () -> Reset, @ViewBuilder more: () -> More
     ) {
-        self.entries = entries
+        self.headings = headings
+        self.rows = rows
         self.rule = rule
-        self.showsFooter = showsFooter
-        self.header = header()
-        self.row = row
-        self.footer = footer()
+        self.hasMore = hasMore
+        self.values = values
+        self.accessibleRow = accessibleRow
+        self.cell = cell
+        self.reset = reset()
+        self.more = more()
     }
 
-    /// Keeps the headings above the scrolling rows and exposes each loaded row to accessibility.
+    /// Keeps every row accessible even when the current page exceeds the viewport.
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.bottom, 6)
-            separator
+            cells(headings, heading: true)
+                .padding(.bottom, Metrics.rowInset)
+                .accessibilityHidden(true)
+            divider
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(entries) { entry in
-                        row(entry).padding(.vertical, 6)
-                        separator
+                    ForEach(rows) { row in
+                        entry(row)
+                        divider
                     }
-                    if showsFooter {
-                        VStack(alignment: .leading, spacing: 8) { footer }.padding(.vertical, 10)
+                    if hasMore {
+                        more.padding(.vertical, Metrics.moreInset)
                     }
                 }
             }
-            .frame(maxHeight: 340)
+            .frame(maxHeight: Metrics.bodyHeight)
         }
     }
 
-    /// A hairline between table rows.
-    private var separator: some View {
-        Rectangle().fill(rule).frame(height: 1)
-    }
-}
-
-/// One line of the activity table, with the same track widths for headers and entries.
-package struct FormActivityCells<Cell: View>: View {
-    /// Time, App, Account, Action and Conversation; Result takes the remaining width.
-    private let widths: [CGFloat] = [100, 88, 128, 104, 92]
-    /// The text values in reading order.
-    let texts: [String]
-    /// Applies the caller's text component and style.
-    let cell: (String) -> Cell
-
-    /// Fits the supplied cells to the table's six columns.
-    package init(texts: [String], @ViewBuilder cell: @escaping (String) -> Cell) {
-        self.texts = texts
-        self.cell = cell
-    }
-
-    /// Binds the text width to the column width and wraps at most two lines.
-    package var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            ForEach(Array(texts.enumerated()), id: \.offset) { index, text in
-                let fixedWidth = widths.indices.contains(index) ? widths[index] : nil
-                cell(text).lineLimit(2)
-                    .frame(width: fixedWidth, alignment: .leading)
-                    .frame(maxWidth: fixedWidth == nil ? .infinity : nil, alignment: .leading)
+    /// The row is read as one element so each value can be announced with its heading.
+    private func entry(_ row: Row) -> some View {
+        Group {
+            if let texts = values(row) {
+                cells(texts, heading: false)
+            } else {
+                reset.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .padding(.vertical, Metrics.rowInset)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibleRow(row))
+    }
+
+    /// Fixed columns hold a maximum of two visual lines. Result uses the remainder.
+    private func cells(_ texts: [String], heading: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.columnGap) {
+            ForEach(texts.indices, id: \.self) { index in
+                let width = Metrics.columns.indices.contains(index) ? Metrics.columns[index] : nil
+                cell(texts[index], heading)
+                    .lineLimit(2)
+                    .frame(width: width, alignment: .leading)
+                    .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+            }
+        }
+    }
+
+    /// A thin visual rule between rows.
+    private var divider: some View {
+        Rectangle().fill(rule).frame(height: Metrics.ruleWidth).accessibilityHidden(true)
+    }
+
+    /// The table placement in DESIGN 3.24.13.
+    private enum Metrics {
+        /// The first five columns, with the result in the remaining width.
+        static var columns: [CGFloat] { [100, 88, 128, 104, 92] }
+        /// The bounded scroll height before the sheet extends.
+        static var bodyHeight: CGFloat { 340 }
+        /// The space above and below body text.
+        static var rowInset: CGFloat { 6 }
+        /// The space between two columns.
+        static var columnGap: CGFloat { 8 }
+        /// The thickness of a row's separator.
+        static var ruleWidth: CGFloat { 1 }
+        /// The space between the last row and the pagination button.
+        static var moreInset: CGFloat { 10 }
     }
 }

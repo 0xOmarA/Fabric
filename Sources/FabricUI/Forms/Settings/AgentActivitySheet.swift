@@ -314,11 +314,16 @@ package struct AgentActivitySheet: View {
             if entries.isEmpty {
                 PrefsEmptyWell(AgentActivityCopy.empty)
             } else {
-                FormActivityTable(entries: entries, rule: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)), showsFooter: more) {
-                    header
-                } row: { entry in
-                    row(entry)
-                } footer: {
+                FormActivityTable(
+                    headings: [AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action,
+                               AgentActivityCopy.conversation, AgentActivityCopy.result],
+                    rows: entries, rule: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)), hasMore: more,
+                    values: values, accessibleRow: { AgentActivityCopy.spoken($0, locale: locale) }
+                ) { text, heading in
+                    PrefsText(text, role: heading ? .prefsLabel : .prefsDescription, colour: .fixed(heading ? .bodyText : .prefsDescriptionText))
+                } reset: {
+                    PrefsText(AgentActivityCopy.historyReset, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                } more: {
                     Button(AgentActivityCopy.showMore) { model.perform(.moreActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                         .accessibilityLabel(AgentActivityCopy.showMore).disabled(facts.loadingMore)
                     if facts.loadingMore {
@@ -331,32 +336,11 @@ package struct AgentActivitySheet: View {
         }
     }
 
-    /// The column headings; VoiceOver reads them in each row instead.
-    private var header: some View {
-        cells([AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action, AgentActivityCopy.conversation, AgentActivityCopy.result], role: .prefsLabel, colour: .bodyText)
-            .accessibilityHidden(true)
-    }
-
-    /// One row: the reset line across the table, or one cell per column.
-    @ViewBuilder private func row(_ entry: AgentActivityEntry) -> some View {
-        Group {
-            if entry.isReset {
-                PrefsText(AgentActivityCopy.historyReset, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                cells(
-                    [entry.at.map { AgentsCopy.time($0, locale: locale) } ?? AgentActivityCopy.noTime, entry.app, entry.account, entry.action, entry.conversation, entry.result],
-                    role: .prefsDescription, colour: .prefsDescriptionText)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AgentActivityCopy.spoken(entry, locale: locale))
-    }
-
-    /// One line of cells at the columns' widths, Result taking the rest.
-    private func cells(_ texts: [String], role: TextRole, colour: ColourRole) -> some View {
-        FormActivityCells(texts: texts) { text in
-            PrefsText(text, role: role, colour: .fixed(colour))
-        }
+    /// Ordinary entries have six cells. Reset rows use the table's one-line note.
+    private func values(_ entry: AgentActivityEntry) -> [String]? {
+        guard !entry.isReset else { return nil }
+        return [entry.at.map { AgentsCopy.time($0, locale: locale) } ?? AgentActivityCopy.noTime,
+                entry.app, entry.account, entry.action, entry.conversation, entry.result]
     }
 }
 

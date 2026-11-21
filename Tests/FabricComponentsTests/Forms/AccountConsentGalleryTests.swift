@@ -10,10 +10,12 @@ struct AccountConsentGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func shortConsentWarningKeepsItsWarningInset(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let inset = ConsentNoticeInset(fill: .orange) {
+        let inset = FormFeedbackLine(.warningCard, fill: .orange) {
             Color.black.frame(width: 16, height: 16)
-        } sentence: {
+        } words: {
             Color.gray.frame(width: 90, height: 20)
+        } action: {
+            EmptyView()
         }
         let host = NSHostingController(rootView: inset)
         let proposed = CGSize(width: 290, height: 200)

@@ -122,7 +122,7 @@ struct ReactionsListTests {
         let presented = PresentedReactions()
         scene.window.timeline.presentReactions = presented.record
         let row = try RowPointerTests.rowView("$message", in: scene.window)
-        let pill = try #require(row.pills.subviews.compactMap { $0 as? ReactionPill }.first)
+        let pill = try #require(row.pills.pills.first)
         let action = try #require(pill.accessibilityCustomActions()?.first)
 
         // Act

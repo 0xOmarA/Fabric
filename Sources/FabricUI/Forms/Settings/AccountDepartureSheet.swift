@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import AppKit
 internal import FabricComponents
 internal import FabricCore
@@ -176,12 +177,19 @@ private struct DepartureWarningCard: View {
 
     /// The card.
     var body: some View {
-        ConsentNoticeInset(fill: Color(nsColor: FabricColor.color(.fixed(.bannerWarningFill), contrast: contrast))) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 16)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bannerWarningGlyph), contrast: contrast)))
-        } sentence: {
-            PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
+        FormFeedbackLine(.warningCard, fill: colour(.bannerWarningFill)) {
+            FormFeedbackLine<EmptyView, EmptyView, EmptyView>.warningGlyph(
+                FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, FormFeedbackStyle.warningGlyph)), tint: colour(.bannerWarningGlyph))
+        } words: {
+            PrefsText(sentence, role: .bannerBody, colour: .fixed(.bodyText)).fixedSize(horizontal: false, vertical: true)
+        } action: {
+            EmptyView()
         }
+    }
+
+    /// Resolves the warning roles in the chosen contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

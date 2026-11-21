@@ -135,7 +135,7 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
                 self?.requestFrame()
             }
         }
-        apply(content)
+        applyReadState(content)
     }
 
     /// Asks for one frame unless one is asked for.
@@ -147,8 +147,8 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         scheduler.requestFrame(for: self)
     }
 
-    /// Shows `content`: the list, or the state in its place.
-    private func apply(_ content: PinnedListContent) {
+    /// Applies the current model read to the cards and their feedback.
+    package func applyReadState(_ content: PinnedListContent) {
         switch content {
         case .loading:
             show(pins: [], mayEdit: false)
@@ -156,9 +156,12 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         case .failed:
             show(pins: [], mayEdit: false)
             showState(.failed)
-        case .loaded(let output), .failedKeeping(let output, _):
+        case .loaded(let output):
             show(pins: output.pins, mayEdit: output.mayEditPins)
             showState(output.pins.isEmpty ? .empty(mayPin: output.mayEditPins) : .list)
+        case .failedKeeping(let output, _):
+            show(pins: output.pins, mayEdit: output.mayEditPins)
+            showState(.failedRefresh)
         }
         view.needsLayout = true
     }
@@ -347,6 +350,8 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         case empty(mayPin: Bool)
         /// The first read failed.
         case failed
+        /// A refresh failed. Cached cards, including an empty cache, remain beneath the notice.
+        case failedRefresh
     }
 
     /// The state shown now (tests compare it).
@@ -361,14 +366,16 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
 
     /// Shows `state` in place of the list.
     private func showState(_ state: TabState) {
-        if state == shownState, (stateView != nil) == (state != .list) {
+        let coversList = state != .list && state != .failedRefresh
+        if state == shownState, (stateView != nil) == coversList {
             return
         }
         shownState = state
         let appearance = DesignAppearance(view.effectiveAppearance)
+        let retry = StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model.refresh() }
         let shown: NSView?
         switch state {
-        case .list:
+        case .list, .failedRefresh:
             shown = nil
         case .waiting:
             shown = NSView()
@@ -382,10 +389,13 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             empty.placement = .highOnTheField
             shown = empty
         case .failed:
-            let retry = StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model.refresh() }
             shown = TextStateView(title: L10n.pinsTabReadFailed(), body: L10n.pinsTabReadFailedBody(), actions: [retry], appearance: appearance)
         }
+        let refreshNotice = state == .failedRefresh
+            ? makeInlineRetryNotice(sentence: L10n.pinsTabReadFailedBody(), retry: retry, appearance: appearance)
+            : nil
         pane.showState(shown)
+        pane.showRefreshNotice(refreshNotice)
         stateView = shown
         mayShowSomething?()
     }
@@ -411,7 +421,7 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
                 return
             }
             self.loadingShown = true
-            self.apply(self.model.content)
+            self.applyReadState(self.model.content)
             self.reconfigureCards()
         }
     }

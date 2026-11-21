@@ -151,10 +151,8 @@ struct SearchSurfaceTests {
     }
 
     /// The owner's report of 2026-11-18 ("the app seems to be full of these flickers"): typing letter by letter never
-    /// shows the panel empty, between a letter and its answer the rows already listed stay (each keeps its view and its
-    /// place), and when the answer comes a row whose content did not change is not configured again while the rows that
-    /// go are removed. Fails if a letter drops the matches until its answer (the panel collapsed to its query row and
-    /// grew again), if the panel makes its rows anew, or if it draws a row again that shows the same.
+    /// shows the panel empty. Rows still matching keep their view while obsolete matches leave immediately. The new
+    /// answer does not reconfigure a row that already shows the same content.
     @Test func typingLetterByLetterKeepsTheRowsThatStay() async {
         // Arrange
         let (controller, window) = Self.field()
@@ -196,11 +194,12 @@ struct SearchSurfaceTests {
         for (name, frame) in frames {
             #expect(!frame.hidden && !frame.rows.isEmpty, "the panel showed nothing at \(name)")
         }
-        #expect(waitingGL.rows == answeredG.rows, "the rows listed went while gl's answer was on its way: \(waitingGL.rows)")
-        for key in answeredG.rows {
-            #expect(waitingGL.views[key] == answeredG.views[key] && waitingGL.tops[key] == answeredG.tops[key], "\(key) was made again or moved while gl's answer was on its way")
-        }
         let expectedRows: [SearchPanelRowView.Key] = [.query, glassKey]
+        #expect(waitingGL.rows == expectedRows)
+        for key in expectedRows {
+            #expect(waitingGL.views[key] == answeredG.views[key], "\(key) was made again while gl's answer was on its way")
+            #expect(waitingGL.tops[key] == answeredGL.tops[key], "\(key) moved when the answer arrived")
+        }
         #expect(answeredGL.rows == expectedRows)
         #expect(answeredGL.views[glassKey] == answeredG.views[glassKey], "glass, which stayed, got another view")
         #expect(answeredGL.configured[glassKey] == waitingGL.configured[glassKey], "glass, showing the same, was configured again when gl's answer came")

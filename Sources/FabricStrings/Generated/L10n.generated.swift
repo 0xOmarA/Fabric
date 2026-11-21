@@ -2179,6 +2179,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotosBody
 
+    /// Body of the Files tab's empty Photos filter.
+    case filesTabOnlyPhotosBody
+
+    /// Title of the Files tab's empty Videos filter.
+    case filesTabNoVideos
+
+    /// Body of the Files tab's empty Videos filter.
+    case filesTabNoVideosBody
+
     /// Title of the Files tab's empty Documents segment.
     case filesTabNoDocuments
 
@@ -5177,6 +5186,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
     case designToastForwarded
+
+    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
+    case designToastJoinRequestWithdrawn
 
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     case designLockedHeadline
@@ -9712,6 +9724,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Photos and videos shared here appear here."),
             ])
+        case .filesTabOnlyPhotosBody:
+            return L10nTemplate(segments: [
+                .literal("Photos shared here appear here."),
+            ])
+        case .filesTabNoVideos:
+            return L10nTemplate(segments: [
+                .literal("No Videos"),
+            ])
+        case .filesTabNoVideosBody:
+            return L10nTemplate(segments: [
+                .literal("Videos shared here appear here."),
+            ])
         case .filesTabNoDocuments:
             return L10nTemplate(segments: [
                 .literal("No Documents"),
@@ -14181,6 +14205,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Forwarded to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .designToastJoinRequestWithdrawn:
+            return L10nTemplate(segments: [
+                .literal("Join request withdrawn"),
             ])
         case .designLockedHeadline:
             return L10nTemplate(segments: [
@@ -22765,6 +22793,30 @@ package enum L10n {
         resolver.render(.filesTabNoPhotosBody, arguments: [])
     }
 
+    /// Body of the Files tab's empty Photos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOnlyPhotosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOnlyPhotosBody, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideos, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideosBody, arguments: [])
+    }
+
     /// Title of the Files tab's empty Documents segment.
     ///
     /// - Parameters:
@@ -31117,6 +31169,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designToastForwarded(destination: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.designToastForwarded, arguments: [.plain(destination)])
+    }
+
+    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastJoinRequestWithdrawn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastJoinRequestWithdrawn, arguments: [])
     }
 
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).

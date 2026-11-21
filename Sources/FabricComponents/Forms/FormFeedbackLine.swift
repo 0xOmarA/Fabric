@@ -1,5 +1,4 @@
 package import AppKit
-package import AppKit
 package import SwiftUI
 
 /// The compact mark and text in a form's refusal or pending state.
@@ -8,6 +7,15 @@ nonisolated package enum FormFeedbackStyle: Equatable, Sendable {
     case refusal
     /// A compact shared progress sign beside the pending sentence.
     case progress
+    /// An inset warning inside the confirmation body.
+    case warningCard
+
+    /// The warning glyph's size in a confirmation.
+    package static let warningGlyph: CGFloat = 16
+    /// The tint wraps the warning copy and glyph.
+    fileprivate static let warningInset: CGFloat = 12
+    /// The continuous corner of an inset warning.
+    fileprivate static let warningRadius: CGFloat = 8
 
     /// The size of the progress sign used by a form's adjacent status copy.
     package static let progressSide: CGFloat = 14
@@ -49,10 +57,15 @@ package struct FormFeedbackLine<Mark: View, Words: View, Action: View>: View {
     private let words: Words
     /// The remedy, when available.
     private let action: Action
+    /// An optional resolved tint for the warning card.
+    private let fill: Color?
 
     /// Supplies a styled mark, explanation and the available action.
-    package init(_ style: FormFeedbackStyle, @ViewBuilder mark: () -> Mark, @ViewBuilder words: () -> Words, @ViewBuilder action: () -> Action) {
+    package init(
+        _ style: FormFeedbackStyle, fill: Color? = nil, @ViewBuilder mark: () -> Mark, @ViewBuilder words: () -> Words, @ViewBuilder action: () -> Action
+    ) {
         self.style = style
+        self.fill = fill
         self.mark = mark()
         self.words = words()
         self.action = action()
@@ -70,14 +83,28 @@ package struct FormFeedbackLine<Mark: View, Words: View, Action: View>: View {
                 action
             }
         }
-        .accessibilityElement(children: .contain)
+        .padding(style == .warningCard ? FormFeedbackStyle.warningInset : 0)
+        .frame(maxWidth: style == .warningCard ? .infinity : nil, alignment: .leading)
+        .background {
+            if let fill {
+                RoundedRectangle(cornerRadius: FormFeedbackStyle.warningRadius, style: .continuous).fill(fill)
+            }
+        }
+        .accessibilityElement(children: style == .warningCard ? .combine : .contain)
     }
 
     /// Keeps the mark decorative and the text visible against the line's full width.
     private var line: some View {
-        HStack(alignment: style == .refusal ? .firstTextBaseline : .top, spacing: style.markGap) {
+        HStack(alignment: style == .progress ? .top : .firstTextBaseline, spacing: style.markGap) {
             mark.accessibilityHidden(true)
             words
+        }
+    }
+
+    /// A decorative, tinted native glyph for an inset warning.
+    @ViewBuilder package static func warningGlyph(_ image: NSImage?, tint: Color) -> some View {
+        if let image {
+            Image(nsImage: image).renderingMode(.template).foregroundStyle(tint)
         }
     }
 }

@@ -1049,7 +1049,9 @@ private struct EncryptionStatusStrip: View {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    FormSectionBody<EmptyView>.recoveryKey(key)
+                    RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel) { appearance, increased in
+                        RecoveryKeyPalette.palette(in: appearance, contrast: increased ? .increased : .standard)
+                    }
                     PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
