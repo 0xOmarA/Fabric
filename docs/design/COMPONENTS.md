@@ -223,6 +223,8 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`MemberPressTable` holds the Members row and its More slot until release. The shared row plate
+shows its pressed fill while held. Moving the pointer out cancels the press.
 `DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
 members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
 `MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions

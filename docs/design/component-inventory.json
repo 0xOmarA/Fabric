@@ -1604,5 +1604,13 @@
     ],
     "call": "\\bMemberRequestActions\\s*\\(",
     "bypass": "\\bclass\\s+MemberRequestActions\\s*:"
+  },
+  {
+    "name": "MemberPressTable",
+    "owners": [
+      "Sources/FabricComponents/Details/MemberPressTable.swift"
+    ],
+    "call": "\\bMemberPressTable\\s*\\(",
+    "bypass": "\\bclass\\s+MemberPressTable\\s*:"
   }
 ]

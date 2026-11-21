@@ -49,7 +49,16 @@ final class MemberRowView: NSTableRowView {
                 return
             }
             needsDisplay = true
-            memberCell?.isHovered = isHovered
+            memberCell?.isHovered = isHovered || isPressed
+        }
+    }
+
+    /// The table owns the active member press. Its plate has precedence over hover.
+    var isPressed = false {
+        didSet {
+            guard isPressed != oldValue else { return }
+            needsDisplay = true
+            memberCell?.isHovered = isHovered || isPressed
         }
     }
 
@@ -130,11 +139,11 @@ final class MemberRowView: NSTableRowView {
             super.drawBackground(in: dirtyRect)
             return
         }
-        guard isHovered || isFocused else {
+        guard isPressed || isHovered || isFocused else {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        FabricColor.resolved(.rowHover, in: appearance).color.setFill()
+        FabricColor.resolved(isPressed ? .rowPressed : .rowHover, in: appearance).color.setFill()
         let plate = bounds.insetBy(dx: MemberRowMetrics.detailsInset, dy: MemberRowMetrics.detailsVerticalInset)
         let radius = MemberRowMetrics.detailsRadius
         NSBezierPath(roundedRect: plate, xRadius: radius, yRadius: radius).fill()
@@ -180,6 +189,7 @@ final class MemberRowView: NSTableRowView {
         super.prepareForReuse()
         summary = nil
         isHovered = false
+        isPressed = false
         needsLayout = true
     }
 }
