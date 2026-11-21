@@ -374,5 +374,21 @@
     ],
     "call": "\\blayoutHeader\\s*\\(titleInkEnd:",
     "bypass": "\\bclass\\s+ThreadPanelHeader\\s*:"
+  },
+  {
+    "name": "ProfilePaneHeading",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfilePaneHeading.swift"
+    ],
+    "call": "\\bshowTitle\\s*\\([^\\n]*canGoBack:",
+    "bypass": "\\bclass\\s+ProfilePaneHeading\\s*:"
+  },
+  {
+    "name": "ThreadPanelState",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadPanelState.swift"
+    ],
+    "call": "\\bThreadPanelState\\s*\\(",
+    "bypass": "\\bclass\\s+ThreadPanelState\\s*:"
   }
 ]

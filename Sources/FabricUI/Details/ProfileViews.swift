@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricPlatform
 internal import FabricCore
 internal import FabricStrings
@@ -160,7 +160,7 @@ package final class ProfileBodyView: NSView {
         var y = DetailsMetrics.photoTop
         if apply {
             photo.pictureSize = pictureSize
-            photo.frame = CGRect(x: ((width - side) / 2).rounded(), y: y, width: side, height: side)
+            photo.frame = CGRect(x: inset, y: y, width: side, height: side)
         }
         y += side + 16
         name.attributedStringValue = nameString(in: DesignAppearance(effectiveAppearance))
@@ -330,123 +330,105 @@ package final class ProfileBodyView: NSView {
     }
 }
 
-/// The profile panel's header (DESIGN.md 3.13.3), Slack's profile pane's title row: "Profile" in 18 pt Black (or a
-/// page's title) and the close button in its 28 pt glass circle, 44 pt tall with no edge under it. It fills the right
-/// card's header slot, which takes its height.
-package final class ProfilePanelHeaderView: NSView {
-    /// The title.
-    package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
-    /// The back button, while a page is pushed: a stop of the window's key-view loop and of F6 while Keyboard Navigation
-    /// is on, as the thread card's header buttons are (3.32.5); C67's plain button, `rowHover` while hovered and a step
-    /// darker while pressed.
-    package let back = DetailsHeaderIconButton(radius: 6)
-    /// The close button inside its glass circle, a key-view stop like `back`, its round plate shown the same way.
-    package let close = DetailsHeaderIconButton(radius: DetailsMetrics.closeSide / 2)
-    /// The 28 pt glass circle the close button sits in (2.9).
-    private let closeGlass = NSGlassEffectView()
-    /// The context row's symbol.
-    private let contextGlyph = NSImageView()
-    /// The context row's words.
-    package let contextLabel = detailsLabel("", font: DetailsType.meta)
-    /// The hard edge.
-    private let edge = CALayer()
-    /// What close does.
+/// Binds the profile pane's navigation to its window and translated title.
+package final class ProfilePanelHeaderView: ProfilePaneHeading {
+    /// The native title exposed to the pane's controller.
+    package let titleLabel: NSTextField
+    /// Back is available while a page is pushed.
+    package let back: DetailsHeaderIconButton
+    /// Close dismisses the panel.
+    package let close: DetailsHeaderIconButton
+    /// The conversation link, when a composer is available.
+    package let conversationLink: ContentLinkButton
+    /// The room name when the conversation has no composer.
+    private let conversationLabel: NSTextField
+    /// The conversation kind.
+    private let conversationKind: NSImageView
+    /// What Close does.
     var onClose: (@MainActor () -> Void)?
-    /// What back does.
+    /// What Back does.
     var onBack: (@MainActor () -> Void)?
+    /// Where the conversation link sends focus.
+    var onConversation: (@MainActor () -> Void)?
 
-    /// An empty header.
+    /// Installs the native actions in the measured pane heading.
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: DetailsMetrics.panelHeader))
-        wantsLayer = true
-        titleLabel.setVoiceOverHeading()
+        let title = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
+        let back = DetailsHeaderIconButton(radius: DetailsHeaderTokens.profileBackRadius)
+        let close = DetailsHeaderIconButton(radius: DetailsMetrics.closeSide / 2)
+        let link = ContentLinkButton(title: "", font: DetailsType.panelContext, ink: .fixed(.metaText))
+        let label = detailsLabel("", font: DetailsType.panelContext)
+        let kind = NSImageView()
+        titleLabel = title
+        self.back = back
+        self.close = close
+        conversationLink = link
+        conversationLabel = label
+        conversationKind = kind
+        super.init(heading: title, back: back, close: close, contextLink: link, contextLabel: label, contextKind: kind)
+        title.setVoiceOverHeading()
+        link.cell?.lineBreakMode = .byTruncatingTail
+        label.lineBreakMode = .byTruncatingTail
+        kind.hideFromVoiceOver()
+        link.target = self
+        link.action = #selector(conversationClicked(_:))
         close.isBordered = false
-        close.image = FabricSymbol.image(SymbolUse(.xmark, 12.5, .semibold))
+        close.image = FabricSymbol.image(SymbolUse(.xmark, DetailsHeaderTokens.profileCloseGlyph, .semibold))
         close.imagePosition = .imageOnly
         close.title = ""
         close.toolTip = L10n.detailsClose()
         close.setVoiceOverLabel(L10n.detailsClose())
         close.target = self
         close.action = #selector(closeClicked(_:))
-        closeGlass.cornerRadius = DetailsMetrics.closeSide / 2
-        let closeContent = NSView()
-        closeContent.addSubview(close)
-        closeGlass.contentView = closeContent
         back.isBordered = false
-        back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13, .semibold))
+        back.image = FabricSymbol.image(SymbolUse(.chevronLeft, DetailsHeaderTokens.backGlyph, .semibold))
         back.imagePosition = .imageOnly
         back.title = ""
         back.toolTip = L10n.detailsBack()
         back.setVoiceOverLabel(L10n.detailsBack())
         back.target = self
         back.action = #selector(backClicked(_:))
-        back.isHidden = true
-        for view in [back, titleLabel, closeGlass, contextGlyph, contextLabel] {
-            addSubview(view)
-        }
-        layer?.addSublayer(edge)
+        showPage(nil)
     }
 
     /// Headers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
+    required init?(coder: NSCoder) { nil }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Shows the context of `content`.
-    func show(_ context: ProfileContext?) {
-        switch context {
-        case .person(let name):
-            contextGlyph.image = FabricSymbol.image(SymbolUse(.bubbleLeft, 12))
-            contextLabel.stringValue = name
-        case .room(let name, let isPublic):
-            contextGlyph.image = FabricSymbol.image(SymbolUse(isPublic ? .number : .lock, 12))
-            contextLabel.stringValue = name
-        case nil:
-            contextGlyph.image = nil
-            contextLabel.stringValue = ""
-        }
-        needsLayout = true
-    }
-
-    /// Titles the header for a page titled `title` with its back button, or for the profile with none.
+    /// Titles a pushed page and makes its Back action reachable.
     func showPage(_ title: String?) {
-        titleLabel.stringValue = title ?? L10n.detailsProfile()
-        back.isHidden = title == nil
-        needsLayout = true
+        showTitle(title ?? L10n.detailsProfile(), canGoBack: title != nil)
     }
 
-    /// Lays the title row out and colours it, as Slack's profile pane: "Profile" at the pane's inset, the close at the
-    /// trailing end, no context row and no edge under it.
+    /// Names the conversation independently of the person whose profile is open.
+    func showConversation(_ context: ProfileContext?) {
+        let name: String
+        let symbol: SymbolName
+        switch context {
+        case .person(let person):
+            name = person
+            symbol = .bubbleLeft
+        case .room(let room, let isPublic):
+            name = room
+            symbol = isPublic ? .number : .lock
+        case nil:
+            showContext(nil, kind: nil, canLink: false)
+            return
+        }
+        conversationLink.toolTip = name
+        let image = FabricSymbol.image(SymbolUse(symbol, ProfilePaneHeadingMetrics.contextGlyph))
+        showContext(name, kind: image, canLink: onConversation != nil)
+    }
+
+    /// The title, context and rule use the current pane appearance.
     override package func layout() {
         super.layout()
-        let width = bounds.width
-        let titleCentre = DetailsMetrics.panelTitleRow / 2
-        let titleLeading: CGFloat = back.isHidden ? DetailsMetrics.panelInset : 8 + DetailsMetrics.closeSide + 4
-        back.frame = CGRect(x: 12, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        titleLabel.sizeToFit()
-        titleLabel.frame = CGRect(
-            x: titleLeading, y: titleCentre - titleLabel.frame.height / 2, width: width - titleLeading - 56, height: titleLabel.frame.height)
-        closeGlass.frame = CGRect(
-            x: width - 12 - DetailsMetrics.closeSide, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        close.frame = CGRect(x: 0, y: 0, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        // Slack's pane names no conversation under its title: the panel's conversation is the one beside it.
-        contextGlyph.isHidden = true
-        contextLabel.isHidden = true
         let appearance = DesignAppearance(effectiveAppearance)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        edge.isHidden = true
-        CATransaction.commit()
         titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
-        contextGlyph.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
-        contextLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
         close.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
-        back.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        back.contentTintColor = close.contentTintColor
+        conversationLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
+        conversationKind.contentTintColor = conversationLabel.textColor
+        contextRule.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
     }
 
     /// Colours follow the appearance.
@@ -455,43 +437,24 @@ package final class ProfilePanelHeaderView: NSView {
         needsLayout = true
     }
 
-    /// Close.
+    /// Close was pressed.
     @objc private func closeClicked(_ sender: Any?) {
         onClose?()
     }
 
-    /// Back.
+    /// Back was pressed.
     @objc private func backClicked(_ sender: Any?) {
         onBack?()
     }
-}
 
-/// The profile panel's header as a controller, for the right card's header slot.
-package final class ProfilePanelHeaderController: NSViewController {
-    /// The header.
-    private let header: ProfilePanelHeaderView
-
-    /// A slot controller of `header`, asking the slot for Slack's pane title row rather than the conversation header's
-    /// height.
-    init(header: ProfilePanelHeaderView) {
-        self.header = header
-        super.init(nibName: nil, bundle: nil)
-        preferredContentSize = CGSize(width: 0, height: DetailsMetrics.panelHeader)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header is the view.
-    override package func loadView() {
-        view = header
+    /// Focuses the conversation's composer without closing the profile.
+    @objc private func conversationClicked(_ sender: Any?) {
+        onConversation?()
     }
 }
 
 /// The profile panel (DESIGN.md 3.13.3, C30): the card in the right slot that the thread card uses, 400 pt wide, with
-/// its 78 pt header (`ProfilePanelHeaderView`) over the scrolling profile body. In the window the header fills the right
+/// its title and optional conversation context over the scrolling profile body. In the window the header fills the right
 /// card's header slot (`headerController`) and the panel is the body; alone (`embedsHeader`) the panel draws both.
 ///
 /// ```swift
@@ -505,7 +468,13 @@ package final class ProfilePanelController: NSViewController {
     /// The header.
     package let header = ProfilePanelHeaderView()
     /// The header as a controller for the right card's header slot.
-    package private(set) lazy var headerController = ProfilePanelHeaderController(header: header)
+    package private(set) lazy var headerController: NSViewController = {
+        /// Attaches the existing profile header to the right card's header slot.
+        let controller = NSViewController()
+        controller.view = header
+        controller.preferredContentSize.height = header.height
+        return controller
+    }()
     /// Whether the panel draws its header itself rather than in the right card's header slot.
     package let embedsHeader: Bool
     /// The scroll view of the body, which keeps the body as wide as its clip view through every change of width, the
@@ -518,8 +487,15 @@ package final class ProfilePanelController: NSViewController {
     /// What the panel's controls ask.
     private let command: @MainActor (DetailsCommand) -> Void
 
+    /// The source conversation of a person page with no conversation rows of its own.
+    private let origin: ProfileContext?
+
     /// A panel of `content`, drawing its header when `embedsHeader`, whose controls send `command`.
-    package init(content: ProfileContent, embedsHeader: Bool = true, command: @escaping @MainActor (DetailsCommand) -> Void) {
+    package init(
+        content: ProfileContent, embedsHeader: Bool = true, origin: ProfileContext? = nil,
+        focusConversation: (@MainActor () -> Void)? = nil, command: @escaping @MainActor (DetailsCommand) -> Void
+    ) {
+        self.origin = origin
         self.content = content
         self.embedsHeader = embedsHeader
         self.command = command
@@ -527,7 +503,8 @@ package final class ProfilePanelController: NSViewController {
         scrollView = DetailsPageScrollView(body: body)
         super.init(nibName: nil, bundle: nil)
         header.onClose = { command(.close) }
-        header.show(content.context)
+        header.onConversation = focusConversation
+        header.showConversation(content.context ?? origin)
         header.onBack = { [weak self] in self?.pop() }
     }
 
@@ -580,16 +557,19 @@ package final class ProfilePanelController: NSViewController {
     package func show(_ content: ProfileContent) {
         self.content = content
         body.show(content)
-        header.show(content.context)
+        header.showConversation(content.context ?? origin)
+        if !embedsHeader, headerController.preferredContentSize.height != header.height {
+            headerController.preferredContentSize.height = header.height
+        }
         viewIfLoaded?.needsLayout = true
     }
 
     /// Lays the header and the body out.
     private func layoutParts() {
         let bounds = view.bounds
-        let top = embedsHeader ? DetailsMetrics.panelHeader : 0
+        let top = embedsHeader ? header.height : 0
         if embedsHeader {
-            header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: DetailsMetrics.panelHeader)
+            header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top)
         }
         scrollView.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
         scrollView.tile()

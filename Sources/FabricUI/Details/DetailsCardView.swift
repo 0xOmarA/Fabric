@@ -29,7 +29,7 @@ nonisolated package enum DetailsMetrics {
     /// The sheet's side insets.
     package static let sideInset: CGFloat = 28
     /// The close and back buttons' side.
-    package static let closeSide: CGFloat = 28
+    package static let closeSide = ProfilePaneHeadingMetrics.controlSide
     /// The close button's centre from the sheet's trailing edge.
     package static let closeCentreInset: CGFloat = 37
     /// The pills' height.
@@ -80,18 +80,14 @@ nonisolated package enum DetailsMetrics {
     package static let conversationAvatar: CGFloat = 20
     /// The member row's hover ⋯ button.
     package static let memberMore: CGFloat = 26
-    /// The profile panel's header: Slack's pane title row, with no edge under it.
-    package static let panelHeader: CGFloat = 44
-    /// The profile panel's title row.
-    package static let panelTitleRow: CGFloat = 44
     /// The profile body's side insets.
-    package static let panelInset: CGFloat = 14
-    /// The profile photo's largest side, measured in SM61.
+    package static let panelInset = PersonPictureTokens.profileInset
+    /// The profile photo's largest side in DESIGN §3.13.3.
     package static let photoMaximum = PersonPictureTokens.profileMaximum
     /// What the photo leaves of the panel's width.
     package static let photoMargin = PersonPictureTokens.profileMargin
     /// The space above the photo, under the title row.
-    package static let photoTop: CGFloat = 10
+    package static let photoTop = PersonPictureTokens.profileTop
     /// The profile photo's corner radius (DESIGN 3.13.3).
     package static let photoRadius = PersonPictureTokens.profileRadius
     /// The gap between the profile's identity lines, each on a 22 pt line.
@@ -148,8 +144,6 @@ enum DetailsType {
     static var addPeople: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
     /// A group header: 13 pt Bold.
     static var groupHeader: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
-    /// The profile panel's title: 18 pt Black, as Slack's pane titles.
-    static var panelTitle: NSFont { FabricFont.font(size: 18, weight: .black, design: .standard) }
     /// The profile's identity lines: 15 pt.
     static var identity: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
 }
