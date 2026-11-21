@@ -13098,6 +13098,10 @@ window for New message, two rows with chips, the reply row and the notice row; `
 
 These are the default composer keys. The [shortcut table](SHORTCUTS.md) lists the other defaults. While an input method has marked text, it takes the keys (ES C103).
 
+Assignment keeps macOS text entry, deletion, movement and selection commands available in the composer and its sheets. The input-source keys and the Character Viewer belong to macOS throughout the app. Slack's Create Snippet chord stays unassigned in every scope until Fabric can create shareable snippets.
+
+Assigned Send and Insert New Line shortcuts perform those actions with either Return preference. The native default Return chords keep the chosen preference.
+
 | Key | Does |
 |-----|------|
 | Return | sends (default setting) |

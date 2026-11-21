@@ -1,5 +1,6 @@
 import AppKit
 import FabricRichText
+import FabricStrings
 import FabricUI
 import Testing
 
@@ -137,6 +138,29 @@ struct ComposerCommandKeysTests {
         #expect(keyboard.actions.sends == ["draft\n"])
     }
 
+    /// Assigned keys invoke the names in Settings even when native Return inserts a line.
+    @Test func assignedSendAndNewLineKeepTheirActionsWithAnAlternateReturnSetting() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(returnSetting: .returnInsertsNewline, bindings: bindings)
+        defer { keyboard.close() }
+        let sendKey = MenuKeyEquivalent("d", [.control, .option, .command])
+        let newLineKey = MenuKeyEquivalent("l", [.control, .option, .command])
+        keyboard.type("draft")
+
+        // Act
+        let sendAssignment = bindings.set([sendKey], for: ComposerShortcuts.send)
+        let newLineAssignment = bindings.set([newLineKey], for: ComposerShortcuts.newLine)
+        let tookNewLine = keyboard.shortcut("l", keyCode: 37, newLineKey.modifiers.mask)
+        let sentBeforeSend = keyboard.actions.sends
+        let tookSend = keyboard.shortcut("d", keyCode: 2, sendKey.modifiers.mask)
+
+        // Assert
+        #expect(sendAssignment == .available && newLineAssignment == .available)
+        #expect(tookNewLine && sentBeforeSend.isEmpty)
+        #expect(tookSend && keyboard.actions.sends == ["draft\n"])
+    }
+
     /// Composer assignments leave typing and native editing strokes to AppKit.
     @Test func bindingRejectsTypingAndNativeEditingKeys() {
         // Arrange
@@ -152,6 +176,50 @@ struct ComposerCommandKeysTests {
         #expect(bareKey == .modifierRequired)
         #expect(accentedLetter == .reserved)
         #expect(extendSelection == .reserved)
+    }
+
+    /// Settings rejects shortcuts AppKit uses for deletion, cursor movement, and key-view navigation.
+    @Test(arguments: [
+        MenuKeyEquivalent("\u{7f}", [.option]),
+        MenuKeyEquivalent("\u{7f}", [.command]),
+        MenuKeyEquivalent("\u{f728}", [.option]),
+        MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.control]),
+        MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift]),
+        MenuKeyEquivalent("\r", [.control]),
+        MenuKeyEquivalent("\t", [.control, .shift]),
+        MenuKeyEquivalent("a", [.control, .shift]),
+        MenuKeyEquivalent(" ", [.control]),
+        MenuKeyEquivalent(" ", [.control, .option]),
+    ])
+    func nativeEditingKeysAreReservedInTheComposerAndItsSheets(_ key: MenuKeyEquivalent) {
+        // Arrange
+        let bindings = ShortcutBindings()
+
+        // Act
+        let composer = bindings.check([key], for: ComposerShortcuts.applyMarkdown)
+        let sheet = bindings.check([key], for: ComposerShortcuts.applyLink)
+
+        // Assert
+        #expect(composer == .reserved)
+        #expect(sheet == .reserved)
+    }
+
+    /// The unavailable Slack snippet chord stays free even outside the composer.
+    @Test func snippetShortcutCannotBeAssignedInAnotherScope() {
+        // Arrange
+        let sheet = ComposerShortcuts.applyLink
+        let message = ShortcutCommand("test.message", title: .menuTapback, keys: [], scope: .message)
+        let bindings = ShortcutBindings(commands: [sheet, message])
+        let key = ComposerShortcuts.unsupportedSnippetKey
+
+        // Act
+        let sheetResult = bindings.set([key], for: sheet)
+        let messageResult = bindings.set([key], for: message)
+
+        // Assert
+        #expect(sheetResult == .reserved)
+        #expect(messageResult == .reserved)
+        #expect(bindings.keys(for: sheet).isEmpty && bindings.keys(for: message).isEmpty)
     }
 
     /// A rejected single-letter binding leaves that letter available for ordinary typing.
