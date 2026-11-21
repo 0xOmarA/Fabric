@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 internal import FabricStrings
 
 /// Shortcut commands dispatched by the focused composer.
@@ -7,16 +7,16 @@ nonisolated package enum ComposerShortcuts {
     package static let unsupportedSnippetKey = MenuKeyEquivalent("\r", [.command, .shift])
 
     /// Commands for composing, including the Format menu.
-    package static let commands = ComposerFormat.allCases.map(command) + [
+    package static let commands: [ShortcutCommand] = ComposerFormat.allCases.map(command) + [
         upload, selectUp, selectDown, newLine, send, sendWithCommand, editLast, applyMarkdown,
         cancelEdit, cancelReply, indent, outdent, previousSuggestion, nextSuggestion, acceptSuggestion, dismissSuggestions,
     ] + ComposerControlCommand.allCases.map(\.shortcut) + pickerCommands + sheetCommands + [WindowShortcuts.pasteAsMarkdown]
 
     /// Parameterized category and tone commands share implementation with picker buttons.
-    package static let pickerCommands = ComposerPickerCommand.allCases.map(\.shortcut) + EmojiSection.allCases.map(\.shortcut) + EmojiSkinTone.allCases.map(\.shortcut)
+    package static let pickerCommands: [ShortcutCommand] = ComposerPickerCommand.allCases.map(\.shortcut) + EmojiSection.allCases.map(\.shortcut) + EmojiSkinTone.allCases.map(\.shortcut)
 
     /// Composer commands available only while their sheet is open.
-    package static let sheetCommands = [applyLink, sendUnknownCommand, sendLongPaste, cancelPrompt, removeManagedPack, finishManagePacks]
+    package static let sheetCommands: [ShortcutCommand] = [applyLink, sendUnknownCommand, sendLongPaste, cancelPrompt, removeManagedPack, finishManagePacks]
 
     /// Apply the link sheet's address.
     package static let applyLink = sheetCommand("applyLink", .composerLinkApply)
@@ -89,7 +89,7 @@ nonisolated package enum ComposerShortcuts {
     package static let dismissSuggestions = editingCommand("dismissSuggestions", .composerDismissSuggestions)
 
     /// Actions owned by the focused text view. Formatting uses its normal Format menu selectors.
-    package static let editingCommands = [
+    package static let editingCommands: [ShortcutCommand] = [
         selectUp, selectDown, newLine, send, sendWithCommand, editLast, applyMarkdown, cancelEdit, cancelReply, indent, outdent,
         previousSuggestion, nextSuggestion, acceptSuggestion, dismissSuggestions,
     ]
