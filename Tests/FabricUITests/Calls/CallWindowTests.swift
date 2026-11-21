@@ -165,6 +165,46 @@ struct CallWindowTests {
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
     }
 
+    /// Reassigned call controls use their real window action and each produces its own call request.
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        SearchCallFileShortcuts.toggleCamera.id, SearchCallFileShortcuts.toggleScreenShare.id,
+        SearchCallFileShortcuts.endCall.id, SearchCallFileShortcuts.toggleCall.id,
+    ])
+    func customCallControlUsesItsWindowAction(_ id: String) async throws {
+        // Arrange
+        let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
+        let fixture = makeWindow(facts)
+        let host = CallWindowController(room: facts.room, callViewController: fixture.controller) { _ in }
+        let window = try #require(host.window)
+        let command = try #require(ShortcutRegistry.commands.first { $0.id == id })
+        let bindings = ShortcutBindings.shared
+        let saved = bindings.keys(for: command)
+        defer { bindings.set(saved, for: command) }
+        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let newEvent = try Self.shortcutEvent(changed, in: window)
+        let oldEvents = try command.defaultKeys.map { try Self.shortcutEvent($0, in: window) }
+        let expected: RecordedAction = switch id {
+        case SearchCallFileShortcuts.toggleCamera.id: .setMute(.camera, .muted, facts.room)
+        case SearchCallFileShortcuts.toggleScreenShare.id: .setSharing(true, facts.room)
+        default: .hangUp(facts.room)
+        }
+
+        // Act
+        let assigned = bindings.set([changed], for: command)
+        let stale = oldEvents.contains { window.performKeyEquivalent(with: $0) }
+        let taken = window.performKeyEquivalent(with: newEvent)
+        let requests = taken ? await fixture.actions.next(1) : []
+        bindings.set([], for: command)
+        let afterClear = window.performKeyEquivalent(with: newEvent)
+        bindings.set(command.defaultKeys, for: command)
+        let afterReset = window.performKeyEquivalent(with: newEvent)
+
+        // Assert
+        #expect(assigned == .available && taken && !stale, id)
+        #expect(requests == [expected], id)
+        #expect(!afterClear && !afterReset && !bindings.hasOverride(for: command), id)
+    }
+
     /// Creates a key event inside the test's call panel.
     private static func shortcutEvent(_ key: MenuKeyEquivalent, in window: NSWindow) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
