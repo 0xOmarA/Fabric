@@ -29,11 +29,16 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
     /// Whether an event carries this shortcut on the current keyboard layout.
     package func matches(_ event: NSEvent) -> Bool {
         guard MenuModifiers(event.modifierFlags) == modifiers else { return false }
-        let typed = event.characters(byApplyingModifiers: [])?.lowercased()
+        if key == "\t", event.keyCode == 48 { return true }
         let ignoring = event.charactersIgnoringModifiers?.lowercased()
+        if ignoring == key { return true }
+        guard modifiers.contains(.shift), let ignoring else { return false }
         // Shift can turn a number into punctuation. These are the Mac number-row positions.
         let digits: [UInt16: String] = [29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"]
-        return typed == key || ignoring == key || digits[event.keyCode] == key
+        if digits[event.keyCode] == key { return true }
+        // The recorder stores the base character. Use the key code only when it accounts for the character AppKit delivered.
+        guard event.characters(byApplyingModifiers: [.shift])?.lowercased() == ignoring else { return false }
+        return event.characters(byApplyingModifiers: [])?.lowercased() == key
     }
 
     /// The shortcut as menus print it, for test failures.
@@ -48,12 +53,16 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         switch key {
         case "\t": keyLabel = "Tab"
         case "\r": keyLabel = "Return"
+        case "\u{3}": keyLabel = "Enter"
         case "\u{1b}": keyLabel = "Esc"
         case "\u{7f}": keyLabel = "Delete"
         case " ": keyLabel = "Space"
         case Self.upArrow: keyLabel = "↑"
         case Self.downArrow: keyLabel = "↓"
         case Self.pageUp: keyLabel = "Page Up"
+        case Self.leftArrow: keyLabel = "←"
+        case Self.rightArrow: keyLabel = "→"
+        case Self.pageDown: keyLabel = "Page Down"
         default:
             if let raw = key.unicodeScalars.first?.value, (UInt32(NSF1FunctionKey)...UInt32(NSF35FunctionKey)).contains(raw) {
                 keyLabel = "F\(raw - UInt32(NSF1FunctionKey) + 1)"
@@ -84,6 +93,12 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
     package static let upArrow = String(UnicodeScalar(UInt32(NSUpArrowFunctionKey)).map(Character.init) ?? " ")
     /// The down arrow's key character.
     package static let downArrow = String(UnicodeScalar(UInt32(NSDownArrowFunctionKey)).map(Character.init) ?? " ")
+    /// The left arrow's key character.
+    package static let leftArrow = String(UnicodeScalar(UInt32(NSLeftArrowFunctionKey)).map(Character.init) ?? " ")
+    /// The right arrow's key character.
+    package static let rightArrow = String(UnicodeScalar(UInt32(NSRightArrowFunctionKey)).map(Character.init) ?? " ")
+    /// The Page Down key character.
+    package static let pageDown = String(UnicodeScalar(UInt32(NSPageDownFunctionKey)).map(Character.init) ?? " ")
     /// The Page Up key character.
     package static let pageUp = String(UnicodeScalar(UInt32(NSPageUpFunctionKey)).map(Character.init) ?? " ")
 }

@@ -6579,6 +6579,96 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Configurable shortcut to open the focused Files tab item.
     case shortcutOpenSelectedFile
 
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutConversationSwitcher
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutBrowsePeople
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutCloseRightCard
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutAllUnreads
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutNextSection
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutPreviousSection
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutToggleSpaces
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutPreviousSpace
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutNextSpace
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutPreviousTab
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutNextTab
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutMessagesTab
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutPinsTab
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutFilesTab
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutAllSidebarSections
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutAccountSettings
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutAccountMenu
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutCreateMenu
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutProfileMenu
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutLastHome
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutSidebarFilter
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutOpenSidebarRow
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutSidebarPreviousRow
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutSidebarNextRow
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutExpandSidebarSection
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutCollapseSidebarSection
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutSidebarDecline
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutUnreadMention
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    case shortcutSidebarContextMenu
+
+    /// Keyboard command that opens the conversation header’s actions menu.
+    case shortcutConversationActions
+
     /// Keyboard shortcut settings and help.
     case shortcutsTitle
 
@@ -7295,6 +7385,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Keyboard shortcut settings: Create Account after Guest Upgrade.
     case shortcutSettingsCreateAccountAfterUpgrade
+
+    /// The click part of a pointer shortcut after its modifier glyphs.
+    case shortcutPointerClick
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutSidebarDivider
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutNarrowSidebar
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutWidenSidebar
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -16897,6 +16999,126 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Open Selected File"),
             ])
+        case .shortcutConversationSwitcher:
+            return L10nTemplate(segments: [
+                .literal("Jump to Conversation…"),
+            ])
+        case .shortcutBrowsePeople:
+            return L10nTemplate(segments: [
+                .literal("Browse People…"),
+            ])
+        case .shortcutCloseRightCard:
+            return L10nTemplate(segments: [
+                .literal("Close Right Panel"),
+            ])
+        case .shortcutAllUnreads:
+            return L10nTemplate(segments: [
+                .literal("All Unreads"),
+            ])
+        case .shortcutNextSection:
+            return L10nTemplate(segments: [
+                .literal("Next Section"),
+            ])
+        case .shortcutPreviousSection:
+            return L10nTemplate(segments: [
+                .literal("Previous Section"),
+            ])
+        case .shortcutToggleSpaces:
+            return L10nTemplate(segments: [
+                .literal("Show or Hide Spaces"),
+            ])
+        case .shortcutPreviousSpace:
+            return L10nTemplate(segments: [
+                .literal("Previous Space"),
+            ])
+        case .shortcutNextSpace:
+            return L10nTemplate(segments: [
+                .literal("Next Space"),
+            ])
+        case .shortcutPreviousTab:
+            return L10nTemplate(segments: [
+                .literal("Previous Conversation Tab"),
+            ])
+        case .shortcutNextTab:
+            return L10nTemplate(segments: [
+                .literal("Next Conversation Tab"),
+            ])
+        case .shortcutMessagesTab:
+            return L10nTemplate(segments: [
+                .literal("Messages Tab"),
+            ])
+        case .shortcutPinsTab:
+            return L10nTemplate(segments: [
+                .literal("Pins Tab"),
+            ])
+        case .shortcutFilesTab:
+            return L10nTemplate(segments: [
+                .literal("Files Tab"),
+            ])
+        case .shortcutAllSidebarSections:
+            return L10nTemplate(segments: [
+                .literal("Expand or Collapse All Sidebar Sections"),
+            ])
+        case .shortcutAccountSettings:
+            return L10nTemplate(segments: [
+                .literal("Account Settings…"),
+            ])
+        case .shortcutAccountMenu:
+            return L10nTemplate(segments: [
+                .literal("Open Account Menu"),
+            ])
+        case .shortcutCreateMenu:
+            return L10nTemplate(segments: [
+                .literal("Open Create Menu"),
+            ])
+        case .shortcutProfileMenu:
+            return L10nTemplate(segments: [
+                .literal("Open Profile Menu"),
+            ])
+        case .shortcutLastHome:
+            return L10nTemplate(segments: [
+                .literal("Return to Last Home View"),
+            ])
+        case .shortcutSidebarFilter:
+            return L10nTemplate(segments: [
+                .literal("Open Sidebar Filter"),
+            ])
+        case .shortcutOpenSidebarRow:
+            return L10nTemplate(segments: [
+                .literal("Open Selected Sidebar Row"),
+            ])
+        case .shortcutSidebarPreviousRow:
+            return L10nTemplate(segments: [
+                .literal("Previous Sidebar Row"),
+            ])
+        case .shortcutSidebarNextRow:
+            return L10nTemplate(segments: [
+                .literal("Next Sidebar Row"),
+            ])
+        case .shortcutExpandSidebarSection:
+            return L10nTemplate(segments: [
+                .literal("Expand Sidebar Section"),
+            ])
+        case .shortcutCollapseSidebarSection:
+            return L10nTemplate(segments: [
+                .literal("Collapse Sidebar Section"),
+            ])
+        case .shortcutSidebarDecline:
+            return L10nTemplate(segments: [
+                .literal("Decline Invitation…"),
+            ])
+        case .shortcutUnreadMention:
+            return L10nTemplate(segments: [
+                .literal("Scroll to Unread Mention"),
+            ])
+        case .shortcutSidebarContextMenu:
+            return L10nTemplate(segments: [
+                .literal("Open Sidebar Context Menu"),
+            ])
+        case .shortcutConversationActions:
+            return L10nTemplate(segments: [
+                .literal("Open Conversation Actions"),
+            ])
         case .shortcutsTitle:
             return L10nTemplate(segments: [
                 .literal("Keyboard Shortcuts"),
@@ -17856,6 +18078,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutSettingsCreateAccountAfterUpgrade:
             return L10nTemplate(segments: [
                 .literal("Create Account after Guest Upgrade"),
+            ])
+        case .shortcutPointerClick:
+            return L10nTemplate(segments: [
+                .literal("Click"),
+            ])
+        case .shortcutSidebarDivider:
+            return L10nTemplate(segments: [
+                .literal("Sidebar Divider"),
+            ])
+        case .shortcutNarrowSidebar:
+            return L10nTemplate(segments: [
+                .literal("Narrow Sidebar"),
+            ])
+        case .shortcutWidenSidebar:
+            return L10nTemplate(segments: [
+                .literal("Widen Sidebar"),
             ])
         }
     }
@@ -36505,6 +36743,246 @@ package enum L10n {
         resolver.render(.shortcutOpenSelectedFile, arguments: [])
     }
 
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutConversationSwitcher(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutConversationSwitcher, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutBrowsePeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutBrowsePeople, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCloseRightCard(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCloseRightCard, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAllUnreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAllUnreads, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNextSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNextSection, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPreviousSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPreviousSection, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleSpaces(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleSpaces, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPreviousSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPreviousSpace, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNextSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNextSpace, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPreviousTab(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPreviousTab, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNextTab(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNextTab, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessagesTab(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessagesTab, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPinsTab(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPinsTab, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutFilesTab(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutFilesTab, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAllSidebarSections(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAllSidebarSections, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountSettings, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountMenu, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCreateMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCreateMenu, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutProfileMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutProfileMenu, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutLastHome(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutLastHome, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarFilter, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSidebarRow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSidebarRow, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarPreviousRow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarPreviousRow, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarNextRow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarNextRow, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutExpandSidebarSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutExpandSidebarSection, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCollapseSidebarSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCollapseSidebarSection, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarDecline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarDecline, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutUnreadMention(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutUnreadMention, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarContextMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarContextMenu, arguments: [])
+    }
+
+    /// Keyboard command that opens the conversation header’s actions menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutConversationActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutConversationActions, arguments: [])
+    }
+
     /// Keyboard shortcut settings and help.
     ///
     /// - Parameters:
@@ -38418,5 +38896,37 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutSettingsCreateAccountAfterUpgrade(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutSettingsCreateAccountAfterUpgrade, arguments: [])
+    }
+
+    /// The click part of a pointer shortcut after its modifier glyphs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPointerClick(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPointerClick, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarDivider(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarDivider, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNarrowSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNarrowSidebar, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutWidenSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutWidenSidebar, arguments: [])
     }
 }

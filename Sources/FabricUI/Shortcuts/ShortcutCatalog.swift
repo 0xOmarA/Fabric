@@ -27,14 +27,16 @@ package enum ShortcutCatalog {
             let keys = matching.flatMap { bindings.keys(for: $0) }
             let original = source.keys.replacingOccurrences(of: "&#96;", with: "`")
                 .replacingOccurrences(of: "&#92;", with: "\\")
-            let shown = matching.isEmpty ? original : keyLabels(keys)
+            let pointer = matching.compactMap { bindings.pointerGesture(for: $0) }.first
+            let shown = matching.isEmpty ? original : keyLabels(keys, pointer: pointer)
             let name = matching.first.map(title) ?? source.title
             return Row(id: "slack.\(source.id)", section: source.section, title: name, keys: shown, available: !matching.isEmpty)
         }
         let further = commands.filter { $0.slackRows.isEmpty }.compactMap { command -> Row? in
             let keys = bindings.keys(for: command)
-            guard !keys.isEmpty else { return nil }
-            return Row(id: command.id, section: L10n.shortcutsFurther(), title: title(command), keys: keyLabels(keys), available: true)
+            let pointer = bindings.pointerGesture(for: command)
+            guard !keys.isEmpty || pointer != nil else { return nil }
+            return Row(id: command.id, section: L10n.shortcutsFurther(), title: title(command), keys: keyLabels(keys, pointer: pointer), available: true)
         }
         return published + further
     }
@@ -58,8 +60,12 @@ package enum ShortcutCatalog {
     }
 
     /// The current assignments as visible keys.
-    package static func keyLabels(_ keys: [MenuKeyEquivalent]) -> String {
-        keys.isEmpty ? L10n.shortcutsUnbound() : keys.map(\.display).joined(separator: ", ")
+    package static func keyLabels(_ keys: [MenuKeyEquivalent], pointer: ShortcutPointerGesture? = nil) -> String {
+        var labels = keys.map(\.display)
+        if let pointer {
+            labels.append(MenuKeyEquivalent("", pointer.modifiers).description + L10n.shortcutPointerClick())
+        }
+        return labels.isEmpty ? L10n.shortcutsUnbound() : labels.joined(separator: ", ")
     }
 }
 
@@ -68,8 +74,8 @@ extension ShortcutScope {
     /// A localized section title.
     package var title: String {
         switch self {
-        case .window, .windowOutsideComposer, .windowOutsideSearchResults: L10n.shortcutsScopeWindow()
-        case .sidebar: L10n.shortcutsScopeSidebar()
+        case .window, .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs: L10n.shortcutsScopeWindow()
+        case .sidebar, .sidebarDivider: L10n.shortcutsScopeSidebar()
         case .message: L10n.shortcutsScopeMessage()
         case .composer: L10n.shortcutsScopeComposer()
         case .thread: L10n.shortcutsScopeThread()

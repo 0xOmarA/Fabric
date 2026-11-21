@@ -63,7 +63,13 @@ struct ShortcutRegistryTests {
         let stale = defaults.filter { window.performKeyEquivalent(with: $0) }
         let cleared = settings.set([], for: command)
         let afterClear = window.performKeyEquivalent(with: newEvent)
-        let reset = settings.set(command.defaultKeys, for: command)
+        let reset: ShortcutBindingCheck
+        if command.pointerDefault != nil {
+            settings.resetPointerGesture(for: command)
+            reset = .available
+        } else {
+            reset = settings.set(command.defaultKeys, for: command)
+        }
         let restored = defaults.filter { window.performKeyEquivalent(with: $0) }
         // Assert
         #expect(assigned == .available, "\(id)")
@@ -72,6 +78,56 @@ struct ShortcutRegistryTests {
         #expect(cleared == .available && !afterClear, "\(id)")
         #expect(reset == .available && !settings.hasOverride(for: command), "\(id)")
         #expect(restored.count == defaults.count && calls == 1 + defaults.count, "\(id)")
+    }
+
+    /// A pointer default can be cleared, replaced with a keyboard key, and restored.
+    @Test func pointerDefaultCanBeClearedReboundAndRestored() {
+        // Arrange
+        let command = NavigationShortcuts.allSections
+        let settings = ShortcutBindings(commands: [command])
+        let key = MenuKeyEquivalent("s", [.option, .control])
+
+        // Act
+        let initial = settings.pointerGesture(for: command)
+        let initialPanel = ShortcutCatalog.panelRows(bindings: settings, commands: [command]).first { $0.id == "slack.38" }?.keys
+        settings.set([], for: command)
+        let cleared = settings.pointerGesture(for: command)
+        settings.set([key], for: command)
+        let rebound = settings.keys(for: command)
+        let gestureAfterRebind = settings.pointerGesture(for: command)
+        let reboundPanel = ShortcutCatalog.panelRows(bindings: settings, commands: [command]).first { $0.id == "slack.38" }?.keys
+        settings.resetPointerGesture(for: command)
+        let reset = settings.pointerGesture(for: command)
+
+        // Assert
+        #expect(initial == .click(.option))
+        #expect(initialPanel == "⌥Click")
+        #expect(reboundPanel == key.display)
+        #expect(cleared == nil && gestureAfterRebind == nil)
+        #expect(rebound == [key])
+        #expect(reset == initial && !settings.hasOverride(for: command))
+    }
+
+    /// A shifted key matches its recorded base character only when its key code explains the delivered character.
+    @Test func shiftedKeyCodeMustExplainTheDeliveredCharacter() throws {
+        // Arrange
+        let window = window(dispatching: ShortcutDispatcher(commands: []))
+        let modifiers: MenuModifiers = [.command, .shift]
+        let code: UInt16 = 41
+        let sample = try event(MenuKeyEquivalent(":", modifiers), in: window, keyCode: code)
+        let base = try #require(sample.characters(byApplyingModifiers: []))
+        let shifted = try #require(sample.characters(byApplyingModifiers: [.shift]))
+        let key = MenuKeyEquivalent(base.lowercased(), modifiers)
+        let layoutEvent = try event(MenuKeyEquivalent(shifted.lowercased(), modifiers), in: window, keyCode: code)
+        let unrelatedEvent = try event(MenuKeyEquivalent("ꟻ", modifiers), in: window, keyCode: code)
+
+        // Act
+        let samePhysicalKey = key.matches(layoutEvent)
+        let unrelatedCharacter = key.matches(unrelatedEvent)
+
+        // Assert
+        #expect(samePhysicalKey)
+        #expect(!unrelatedCharacter)
     }
 
     /// A message key leaves ordinary text entry and an active input method alone.
@@ -243,10 +299,10 @@ struct ShortcutRegistryTests {
     }
 
     /// A key event made in the test process.
-    private func event(_ key: MenuKeyEquivalent, in window: NSWindow) throws -> NSEvent {
+    private func event(_ key: MenuKeyEquivalent, in window: NSWindow, keyCode: UInt16 = 0) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
-            isARepeat: false, keyCode: 0))
+            isARepeat: false, keyCode: keyCode))
     }
 }

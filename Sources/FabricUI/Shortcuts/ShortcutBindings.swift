@@ -63,6 +63,18 @@ package final class ShortcutBindings {
         commands.first { $0.id == id }.map { keys(for: $0) } ?? []
     }
 
+    /// The default pointer gesture applies only while this command has no override.
+    package func pointerGesture(for command: ShortcutCommand) -> ShortcutPointerGesture? {
+        hasOverride(for: command) ? nil : command.pointerDefault
+    }
+
+    /// Restores a pointer default specifically, since an empty keyboard assignment also clears it.
+    package func resetPointerGesture(for command: ShortcutCommand) {
+        guard command.pointerDefault != nil else { return }
+        overrides[command.id] = nil
+        changed()
+    }
+
     /// Whether a command is customized or cleared.
     package func hasOverride(for command: ShortcutCommand) -> Bool {
         overrides[command.id] != nil
@@ -126,7 +138,7 @@ package final class ShortcutBindings {
             for id in ids { overrides[id] = [] }
         case .conflict, .reserved, .modifierRequired: return result
         }
-        overrides[command.id] = keys == command.defaultKeys ? nil : keys
+        overrides[command.id] = keys == command.defaultKeys && command.pointerDefault == nil ? nil : keys
         changed()
         return result
     }

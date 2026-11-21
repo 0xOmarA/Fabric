@@ -532,9 +532,7 @@ package final class MainWindowController: NSWindowController {
             }
             return self.answerHiddenKey(event)
         }
-        window.regionKeys = { [weak self] direction in
-            self?.cycleRegions(direction) ?? .notHandled
-        }
+        installNavigationShortcuts(on: window)
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []
         }

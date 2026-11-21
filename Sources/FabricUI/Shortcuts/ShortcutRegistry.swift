@@ -6,8 +6,14 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
     case window
     /// Anywhere in the main window except an active composer.
     case windowOutsideComposer
+    /// The conversation header tab strip.
+    case conversationTabs
+    /// The main window except for the conversation header tab strip.
+    case windowOutsideConversationTabs
     /// The conversation sidebar.
     case sidebar
+    /// The focusable sidebar divider.
+    case sidebarDivider
     /// The focused message in the transcript.
     case message
     /// A main or thread composer.
@@ -46,11 +52,27 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
             return self != .searchResults && other != .searchResults
         }
         if self == .searchResults || other == .searchResults { return true }
+        if self == .windowOutsideConversationTabs || other == .windowOutsideConversationTabs {
+            return self != .conversationTabs && other != .conversationTabs
+        }
         if self == .windowOutsideComposer || other == .windowOutsideComposer {
             return self != .composer && other != .composer
         }
         return (self == .thread && [.message, .composer].contains(other))
             || (other == .thread && [.message, .composer].contains(self))
+    }
+}
+
+/// A pointer shortcut represented in the registry alongside keyboard defaults.
+nonisolated package enum ShortcutPointerGesture: Sendable, Hashable {
+    /// A primary click with the given modifiers.
+    case click(MenuModifiers)
+
+    /// The modifiers the mouse event must carry.
+    package var modifiers: MenuModifiers {
+        switch self {
+        case .click(let modifiers): modifiers
+        }
     }
 }
 
@@ -62,6 +84,8 @@ nonisolated package struct ShortcutCommand: Sendable {
     package let scope: ShortcutScope
     /// Primary key first, followed by any aliases.
     package let defaultKeys: [MenuKeyEquivalent]
+    /// The default pointer gesture, when the command has one.
+    package let pointerDefault: ShortcutPointerGesture?
     /// The row numbers from the Slack Mac census.
     package let slackRows: [Int]
     /// The menu action or scoped registration that implements this command.
@@ -76,19 +100,21 @@ nonisolated package struct ShortcutCommand: Sendable {
     /// A command with a registered handler in its owning window.
     package init(
         _ id: String, title: L10nKey, keys: [MenuKeyEquivalent], scope: ShortcutScope,
-        slackRows: [Int] = [], menu: MenuRole? = nil
+        slackRows: [Int] = [], menu: MenuRole? = nil, pointerDefault: ShortcutPointerGesture? = nil
     ) {
-        self.init(id, title: .key(title), keys: keys, scope: scope, slackRows: slackRows, action: .shortcut(id), menu: menu)
+        self.init(id, title: .key(title), keys: keys, scope: scope, slackRows: slackRows, action: .shortcut(id), menu: menu, pointerDefault: pointerDefault)
     }
 
     /// A command that uses an existing action and menu item.
     package init(
         _ id: String, title: MenuTitle, keys: [MenuKeyEquivalent], scope: ShortcutScope = .window,
-        slackRows: [Int] = [], action: MenuItemAction, trace: MenuTrace = .platform, menu: MenuRole? = nil
+        slackRows: [Int] = [], action: MenuItemAction, trace: MenuTrace = .platform, menu: MenuRole? = nil,
+        pointerDefault: ShortcutPointerGesture? = nil
     ) {
         self.id = id
         self.title = title
         self.defaultKeys = keys
+        self.pointerDefault = pointerDefault
         self.scope = scope
         self.slackRows = slackRows
         self.action = action
@@ -100,7 +126,7 @@ nonisolated package struct ShortcutCommand: Sendable {
     package var resolvedMenu: MenuRole {
         if let menu { return menu }
         switch scope {
-        case .window, .windowOutsideComposer, .windowOutsideSearchResults, .sidebar, .viewer, .files, .settings: return .view
+        case .window, .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs, .sidebar, .sidebarDivider, .viewer, .files, .settings: return .view
         case .message, .thread: return .conversation
         case .composer: return .format
         case .search, .searchResults: return .find

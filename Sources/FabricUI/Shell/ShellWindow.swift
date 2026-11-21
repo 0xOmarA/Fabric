@@ -6,9 +6,8 @@ internal import FabricStrings
 /// toolbar's 20 pt corners.
 ///
 /// Key equivalents first go to `keyEquivalents`, so a key whose item is hidden still gets its answer (⌥⌘M for a guest,
-/// 3.29). F6 and ⇧F6 go to `regionKeys` before any view sees them, since no menu owns them and the focused text view
-/// would otherwise take them (3.0, 3.29.8), except while an input method has marked text there: then they are the
-/// input method's (C103). The key-view loop is Fabric's own (`KeyViewLoop`): the toolbar, then the regions
+/// 3.29). The shortcut registry routes focus commands, while an input method keeps the keys during marked text.
+/// The key-view loop is Fabric's own (`KeyViewLoop`): the toolbar, then the regions
 /// `keyViewRegions` names in 3.32.5's order (the rail, the list pane, the cards), each in reading order, then whatever
 /// else the window draws. The window links it after every layout and again before every Tab and ⇧Tab, so the
 /// `nextKeyView` chain Full Keyboard Access and the key-view audits read is the one Tab walks, and a Tab no view used
@@ -17,7 +16,6 @@ internal import FabricStrings
 /// ```swift
 /// let window = ShellWindow(size: NSSize(width: 1_280, height: 800))
 /// window.keyEquivalents = { event in controller.answerHiddenKey(event) }
-/// window.regionKeys = { direction in controller.cycleRegions(direction) }
 /// window.keyViewRegions = { [[rail], [listPane], [card, composer.textView, composerBox]] }
 /// ```
 package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
@@ -30,8 +28,6 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// nothing at all): the shown conversation's composer takes the keyboard and the character, as in Slack, so no letter
     /// picks a conversation by name or is lost. `.handled` when the composer took it.
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
-    /// Moves focus to the next or previous region (F6, ⇧F6).
-    package var regionKeys: (FocusDirection) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// The regions of the key-view loop after the toolbar, in 3.32.5's order, each as its parts (`KeyViewLoop.stops`).
     package var keyViewRegions: () -> [[NSView]] = { [] }
     /// The stops the loop linked last, so a view that stops being one leaves the loop.
@@ -198,13 +194,9 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         }
     }
 
-    /// Hands F6 and ⇧F6 to `regionKeys` unless an input method is composing; every other event goes on as AppKit sends
-    /// it.
+    /// Offers each event to registered commands before AppKit sends it to the focused view.
     override package func sendEvent(_ event: NSEvent) {
         if handleRegisteredShortcut(event) == .handled { return }
-        if let direction = Self.regionDirection(of: event), !isComposing, regionKeys(direction) == .handled {
-            return
-        }
         if takesTypingForTheComposer(event), typing(event) == .handled {
             return
         }
@@ -228,20 +220,6 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// text is marked (3.29.8, C103).
     package var isComposing: Bool {
         (firstResponder as? any NSTextInputClient)?.hasMarkedText() ?? false
-    }
-
-    /// The direction F6 (forward) or ⇧F6 (backward) moves in, for a key-down of F6 with no other modifier; nil for any
-    /// other event.
-    package static func regionDirection(of event: NSEvent) -> FocusDirection? {
-        guard event.type == .keyDown, event.specialKey == .f6 else {
-            return nil
-        }
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        switch modifiers {
-        case []: return .forward
-        case [.shift]: return .backward
-        default: return nil
-        }
     }
 
     /// Offers the event to commands owned by this window's current focus.

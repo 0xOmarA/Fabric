@@ -638,9 +638,8 @@ struct WindowHeaderTests {
         #expect(prepared == 1)
     }
 
-    /// A key whose item is hidden beeps or explains (3.29.5): ⌥⌘M for a guest with a conversation shown explains that
-    /// guest accounts can't change alerts and sends nothing; ⌥⌘M with none shown beeps, as ⇧⌘T does over a held
-    /// conversation, where Jump to Date… is hidden.
+    /// A custom key for a hidden command beeps or explains. The Alerts key explains the guest limit in a
+    /// conversation and beeps with none shown. Jump to Date also beeps over a held conversation.
     @Test func keyOfAHiddenItemBeepsOrExplains() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, access: .guest) { scene, account in
@@ -648,8 +647,8 @@ struct WindowHeaderTests {
         }
         try await open.show(open.rooms[0])
         let window = try #require(open.window.window)
-        let alerts = try #require(ConversationMenuTests.key("m", [.command, .option], in: window))
-        let jump = try #require(ConversationMenuTests.key("t", [.command, .shift], in: window))
+        let alerts = try MenuRulesCompositionTests.customMenuKey(.toggleAlerts, key: "m", in: open, window: window)
+        let jump = try MenuRulesCompositionTests.customMenuKey(.jumpToDate, key: "j", in: open, window: window)
 
         // Act
         let explained = open.window.answerHiddenKey(alerts)
