@@ -368,6 +368,14 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
   },
   {
+    "name": "AppKitNumberStepper",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitNumberStepper.swift"
+    ],
+    "call": "\\bAppKitNumberStepper\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitNumberStepper\\b"
+  },
+  {
     "name": "AppKitPromptPicker",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitPromptPicker.swift"

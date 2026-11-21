@@ -28,6 +28,16 @@ package enum AppKitFormLayout {
         return stack
     }
 
+    /// A field and the accessory that adjusts its value, sharing one input row.
+    package static func inputRow(field: NSView, accessory: NSView) -> NSStackView {
+        let row = NSStackView(views: [field, accessory])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        row.translatesAutoresizingMaskIntoConstraints = false
+        return row
+    }
+
     /// Arranges the title, close, body, notice and footer on a sheet surface of the requested width.
     package static func installSheet(
         in surface: NSView, width: CGFloat, inset: CGFloat, title: NSView, subtitle: NSView?, close: NSView,

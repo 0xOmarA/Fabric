@@ -30,6 +30,8 @@ package final class AppKitPromptPicker: NSStackView {
 
     /// The native menu and its current selection.
     package let menu: NSPopUpButton
+    /// A change made through the native menu, including keyboard and accessibility selection.
+    package var onSelection: ((Int) -> Void)?
     /// The full text of the selected identity, when it distinguishes the choices.
     private let caption: NSTextField?
     /// Options in the application's order.
@@ -81,5 +83,6 @@ package final class AppKitPromptPicker: NSStackView {
         caption?.stringValue = identity ?? ""
         caption?.isHidden = identity == nil
         menu.toolTip = identity
+        onSelection?(index)
     }
 }

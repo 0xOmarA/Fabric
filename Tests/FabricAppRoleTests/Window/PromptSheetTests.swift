@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricRuntime
@@ -107,6 +108,77 @@ struct PromptSheetTests {
         #expect(afterInvalid.error == L10n.composerLinkInvalid())
         #expect(afterInvalid.links.isEmpty)
         #expect(links == [.link(try LinkURL("https://example.org/notes"), text: "notes")])
+        #expect(sheets.sheets.isEmpty)
+    }
+
+    /// A saved custom level is visible, and leaving it alone cannot save.
+    @Test func permissionsPickerRequiresChangingTheSavedLevel() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let options = [L10n.roomAdminCustomLevel(level: 75), "Everyone", "Moderators", FormsCopy.customLevelOption]
+        let question = Confirmation(message: "Send Messages", detail: "Who may send messages", confirmTitle: FormsCopy.saveChanges,
+                                    optionBehavior: .edit(alternate: options.count - 1))
+        var answers: [OptionAnswer] = []
+        _ = prompts.chooseOption(question, options: options, selected: options.startIndex, on: window) { answers.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let picker = try #require(sheet.control as? AppKitPromptPicker)
+        let confirm = try #require(sheet.confirmButton)
+        let action = try #require(picker.menu.action)
+
+        // Act
+        let current = picker.menu.selectedItem?.title
+        let before = confirm.isEnabled
+        confirm.performClick(nil)
+        let first = answers
+        picker.menu.selectItem(withTitle: "Moderators")
+        NSApplication.shared.sendAction(action, to: picker.menu.target, from: picker.menu)
+        let changed = confirm.isEnabled
+        picker.menu.selectItem(withTitle: FormsCopy.customLevelOption)
+        NSApplication.shared.sendAction(action, to: picker.menu.target, from: picker.menu)
+
+        // Assert
+        #expect(current == L10n.roomAdminCustomLevel(level: 75))
+        #expect(!before && first.isEmpty)
+        #expect(changed && answers == [.chosen(options.count - 1)])
+        #expect(sheets.sheets.isEmpty)
+    }
+
+    /// The native upper bound and the field's validation agree before and after an explicit adjustment.
+    @Test func numericPromptRefusesTheSavedValueAndOutOfRangeTyping() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let range: ClosedRange<Int64> = -100...80
+        let question = Confirmation(message: FormsCopy.customLevelTitle, detail: FormsCopy.customLevelBounds(range),
+                                    confirmTitle: FormsCopy.saveChanges, stepperRange: range)
+        var answers: [ReasonAnswer] = []
+        _ = prompts.askForText(question, placeholder: "", initial: "75", on: window, validating: { text in
+            guard let level = Int64(text), range.contains(level) else { return FormsCopy.customLevelBounds(range) }
+            return level == 75 ? FormsCopy.customLevelUnchanged : nil
+        }) { answers.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let field = try #require(sheet.field)
+        let confirm = try #require(sheet.confirmButton)
+        let stepper = try #require(field.superview?.subviews.compactMap { $0 as? NSStepper }.first)
+        let step = try #require(stepper.action)
+
+        // Act
+        let currentMaySave = confirm.isEnabled
+        field.text = "81"
+        field.onChange?(field.text)
+        confirm.performClick(nil)
+        let held = sheets.sheets.count
+        stepper.doubleValue = 80
+        NSApplication.shared.sendAction(step, to: stepper.target, from: stepper)
+        confirm.performClick(nil)
+
+        // Assert
+        #expect(!currentMaySave && held == 1)
+        #expect(stepper.minValue == -100 && stepper.maxValue == 80 && !stepper.valueWraps)
+        #expect(field.text == "80" && answers == [.confirmed(reason: "80")])
         #expect(sheets.sheets.isEmpty)
     }
 

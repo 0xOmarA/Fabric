@@ -250,6 +250,14 @@ nonisolated package struct ConfirmationOption: Sendable, Equatable {
     }
 }
 
+/// How a question with a menu treats its original option.
+nonisolated package enum OptionPromptBehavior: Sendable, Equatable {
+    /// The initial choice already has meaning and can be confirmed.
+    case choose
+    /// The initial choice is the saved value. One option opens an additional prompt directly.
+    case edit(alternate: Int)
+}
+
 /// A question that confirms or cancels one command.
 nonisolated package struct Confirmation: Sendable, Equatable {
     /// The question.
@@ -265,11 +273,15 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let defaultButton: PromptDefaultButton
     /// The line under the question's field, when it asks with one; empty for none.
     package let fieldLine: String
+    /// Whether the original selection can be confirmed.
+    package let optionBehavior: OptionPromptBehavior
+    /// The bounds of a native stepper beside a numeric field, when the question has one.
+    package let stepperRange: ClosedRange<Int64>?
 
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
-        fieldLine: String = ""
+        fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil
     ) {
         self.message = message
         self.detail = detail
@@ -277,6 +289,8 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         self.destructive = destructive
         self.defaultButton = defaultButton
         self.fieldLine = fieldLine
+        self.optionBehavior = optionBehavior
+        self.stepperRange = stepperRange
     }
 }
 

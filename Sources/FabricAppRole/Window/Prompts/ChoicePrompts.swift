@@ -17,6 +17,16 @@ extension SheetPrompts {
             options.map { AppKitPromptChoice(title: $0) }, selected: selected, label: question.message, font: FormKit.bodyFont)
         let sheet = PromptSheet(question: Self.words(of: question), control: picker)
         _ = sheet.view
+        if case .edit(let alternate) = question.optionBehavior {
+            sheet.confirmButton?.isEnabled = picker.selectedIndex != selected
+            picker.onSelection = { [weak sheet] index in
+                if index == alternate {
+                    sheet?.onEnd(.alertFirstButtonReturn)
+                } else {
+                    sheet?.confirmButton?.isEnabled = index != selected
+                }
+            }
+        }
         return begin(sheet, on: window) { response in
             let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, options.indices.contains(index) else {
@@ -57,8 +67,22 @@ extension SheetPrompts {
         let field = FormTextBox(placeholder: placeholder)
         field.text = initial
         field.field.setAccessibilityLabel(question.message)
-        let sheet = PromptSheet(question: Self.words(of: question), field: field, validation: validation)
+        let stepper = question.stepperRange.map { range in
+            AppKitNumberStepper(label: question.message, range: range, value: field.text) { [weak field] value in
+                field?.text = value
+                field?.field.currentEditor()?.string = value
+                field?.onChange?(value)
+            }
+        }
+        let sheet = PromptSheet(question: Self.words(of: question), field: field, accessory: stepper, validation: validation)
         _ = sheet.view
+        if let stepper {
+            let refresh = field.onChange
+            field.onChange = { [weak stepper] value in
+                stepper?.update(from: value)
+                refresh?(value)
+            }
+        }
         field.onReturn = { [weak sheet] in
             sheet?.confirmButton?.performClick(nil)
         }

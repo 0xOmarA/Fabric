@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// One of the main window's questions or messages (the app role's `SheetPrompts`) drawn as Slack draws its own confirm
 /// dialogs, never the
@@ -38,6 +39,8 @@ package final class PromptSheet: FormSheetController {
     package private(set) var field: FormTextBox?
     /// The line under the field, when the question has one (Remove's and Ban's "The reason is not encrypted.").
     package private(set) var fieldLine: NSTextField?
+    /// A control beside a single-value field, such as a stepper.
+    private var fieldAccessory: NSView?
     /// The question's own control under its detail (Jump to Date…'s calendar).
     package private(set) var control: NSView?
     /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
@@ -67,11 +70,12 @@ package final class PromptSheet: FormSheetController {
     }
 
     /// A sheet asking `question` with `control` under its detail (New Message's field, Forward…'s menu).
-    package init(question: PromptQuestion, field: FormTextBox, validation: (@MainActor (String) -> String?)? = nil) {
+    package init(question: PromptQuestion, field: FormTextBox, accessory: NSView? = nil, validation: (@MainActor (String) -> String?)? = nil) {
         kind = .field(question)
         inputRule = validation
         super.init()
         self.field = field
+        fieldAccessory = accessory
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
@@ -151,7 +155,10 @@ package final class PromptSheet: FormSheetController {
         case .field(let question):
             title = question.title
             closeLabel = FormsCopy.close
-            body = detail(question.detail) + [field].compactMap { $0 }
+            body = detail(question.detail)
+            if let field {
+                body.append(fieldAccessory.map { AppKitFormLayout.inputRow(field: field, accessory: $0) } ?? field)
+            }
             if !question.fieldLine.isEmpty {
                 let line = FormKit.label(question.fieldLine, font: FormKit.helpFont, ink: .metaText, lines: 0)
                 fieldLine = line
