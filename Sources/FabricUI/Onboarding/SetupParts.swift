@@ -807,7 +807,7 @@ final class SetupSelectCell: NSPopUpButtonCell {
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
         let ink = FabricColor.resolved(.nameText, in: DesignAppearance(controlView.effectiveAppearance)).color
             .withAlphaComponent(isEnabled ? 1 : SetupEditorMetrics.disabledAlpha)
-        super.drawTitle(SetupEditorLine.selectTitle(title, ink: ink), withFrame: frame, in: controlView)
+        return super.drawTitle(SetupEditorLine.selectTitle(title, ink: ink), withFrame: frame, in: controlView)
     }
 }
 
