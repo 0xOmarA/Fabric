@@ -6,6 +6,7 @@ import FabricCore
 import FabricNotify
 import FabricPlatform
 import FabricPresentation
+import FabricStore
 import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
@@ -125,6 +126,36 @@ struct SidebarSwipeCompositionTests {
         // Assert
         #expect(!first.isEmpty && !second.isEmpty && !third.isEmpty)
         #expect(closedOnScroll && closedOnResign && closedOnSelection)
+    }
+
+    /// A DM uses the same menu candidates. A server-notice room can't be left through a swipe.
+    @Test func directMessagesUseMenuCommandsAndOmitUnsupportedLeave() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let list = open.session.list
+        let id = try #require(open.rooms.first)
+        let dm = Self.directRow(id, section: .rooms)
+        let notice = Self.directRow(id, section: .serverNotices)
+
+        // Act
+        let dmTitles = list.rowSwipes(dm).map(\.kind.menuTitle)
+        let menuTitles = list.rowMenu(dm)?.items.map(\.title) ?? []
+        let noticeTitles = list.rowSwipes(notice).map(\.kind.menuTitle)
+        await open.close()
+
+        // Assert
+        #expect(dmTitles.contains(L10n.menuLeaveConversation()))
+        #expect(dmTitles.allSatisfy { menuTitles.contains($0) })
+        #expect(noticeTitles.contains(L10n.menuHideAlerts()))
+        #expect(!noticeTitles.contains(L10n.menuLeaveConversation()))
+    }
+
+    /// Supplies a joined direct row with the list model's ordinary or server-notice fact.
+    private static func directRow(_ id: RoomId, section: ListSection) -> SidebarRow {
+        let item = RoomListItem(
+            id: id, section: section, title: .plain(UserText("Direct conversation")), avatar: .none, preview: .none,
+            badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy)
+        return .room(item, in: .directMessages)
     }
 
     /// Uses the same room-notification wire fixture as the Details surface.

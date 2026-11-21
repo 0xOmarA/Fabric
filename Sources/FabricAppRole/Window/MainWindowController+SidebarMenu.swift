@@ -388,7 +388,9 @@ extension MainWindowController {
         guard let session, lockedSlots.state == .active, case .room(let item, let section) = row, case .member = item.standing, section != .invitations else {
             return []
         }
-        return sidebarCommands(of: item, session: session)
+        let commands = sidebarCommands(of: item, session: session)
+        // Server-notice rooms refuse Leave. The existing menu can explain that refusal, but the swipe must not offer it.
+        return item.section == .serverNotices ? commands.filter { $0.kind != .leave } : commands
     }
 
     /// The context menu and swipe strip share capability checks and dispatch, including the Leave confirmation.
