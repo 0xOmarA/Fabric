@@ -1106,13 +1106,18 @@ package final class MainWindowController: NSWindowController {
     /// which is brought forward first, placed on the display the run asks for (`bringForward()`). Both Help items stay
     /// enabled after Close Window, and a sheet begun on a window that is not on screen runs as a window of its own,
     /// which AppKit shows on the main display: on the window brought forward, it shows where the window shows.
-    package func presentExportLogs() {
+    package func presentExportLogs(purpose: LogExportPurpose = .export) {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(
-            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
-        ) { [weak self] sheet in
+        let model = LogExportModel(
+            exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader
+        ) { [weak self] model, file in
+            guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
+            dismissExportLogs(sheet)
+            parts.links.revealInFinder(file)
+        }
+        let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet

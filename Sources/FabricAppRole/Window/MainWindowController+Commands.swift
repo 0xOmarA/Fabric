@@ -115,7 +115,8 @@ extension MainWindowController: MenuCommandHandling {
         }
         switch command {
         case .settings: openSettings(settingsModel.pane)
-        case .exportLogs, .reportProblem: presentExportLogs()
+        case .exportLogs: presentExportLogs()
+        case .reportProblem: presentExportLogs(purpose: .report)
         case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
         case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
