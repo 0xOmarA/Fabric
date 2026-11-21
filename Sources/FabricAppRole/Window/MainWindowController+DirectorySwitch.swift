@@ -10,17 +10,11 @@ internal import FabricUI
 internal import Foundation
 internal import os
 
-/// Room Settings' "Visible in the Room Directory" switch (DESIGN 3.18.4, 3.18.11, 3.18.12; `GET` and `PUT
-/// /directory/list/room/{roomId}`). The switch shows the server's answer: the listing is read from the server when the
-/// Settings tab first draws its cards, and read again once a change ended, so it never shows a guess. It is absent for a
-/// guest (the directory routes are not on `guest_access.md`'s list) and while the server has not answered the read
-/// (a failed read is tried again the next time the cards are drawn, at the pace of the room's own changes); without
-/// power for `m.room.canonical_alias` it shows the server's answer read-only, with the card's read-only line. The other
-/// cards never wait for the read (`readDirectoryListing`). The switch retains the server's last answer while the
-/// requested change is in flight. Its neutral progress caption names the requested change. A refusal or failure says
-/// why under the card and offers Try Again. While the change is in flight, the switch cannot submit another write. The
-/// switch and Try Again refuse a click that only brings Fabric forward (`FirstClick.swift`). Its handlers hold the
-/// window and the tab weakly, as every card's do.
+/// The Room Directory card (DESIGN 3.18.4, 3.18.11, 3.18.12). Its switch presents a confirmed answer; an unreadable
+/// answer presents an in-card Retry. Guests have no directory route, and members without canonical-alias power
+/// see a confirmed answer read-only. While one edit is in flight the switch holds its last confirmed value and
+/// the progress line names the requested change. The switch and write Retry decline a click that only brings
+/// Fabric forward. The read Retry asks only for the current value and redraws only this card.
 extension MainWindowController {
     /// Reads the directory listing when Settings first needs it or when that card's Retry is pressed.
     func readDirectoryListing(of room: RoomId, into tab: RoomSettingsTabController, session: AccountSession, retry: Bool = false) {
