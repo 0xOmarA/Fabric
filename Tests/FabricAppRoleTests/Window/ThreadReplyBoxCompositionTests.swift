@@ -1,8 +1,10 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -57,6 +59,14 @@ struct ThreadReplyBoxCompositionTests {
         let rootFirst = card.timeline.displayed.map(\.id) == [.item(.event(ThreadCardCompositionTests.root))]
         let hiddenWhileMeasuring = card.composerSurface.isHidden
         let noEarlyFocus = window.window?.firstResponder !== card.composer?.textView
+        let visiblePlaceholder = {
+            card.view.subviews.compactMap { $0 as? ThreadPanelState }.first { !$0.isHidden }
+        }
+        await open.scene.time.advance(by: .milliseconds(149))
+        let showedEarly = visiblePlaceholder() != nil
+        await open.scene.time.advance(by: .milliseconds(1))
+        let heldRows = card.timeline.displayed.count == 1 && card.composerSurface.isHidden
+        let waited = visiblePlaceholder() != nil
         var firstVisibleEditor: CGRect?
         await open.scene.settle {
             card.view.layoutSubtreeIfNeeded()
@@ -73,6 +83,7 @@ struct ThreadReplyBoxCompositionTests {
         // Assert
         #expect(rootFirst)
         #expect(hiddenWhileMeasuring && noEarlyFocus)
+        #expect(!showedEarly && heldRows && waited)
         let first = try #require(firstVisibleEditor)
         #expect(abs(first.minY - finalEditor.minY) <= 1)
         #expect(replyGap == 10)
