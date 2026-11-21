@@ -34,7 +34,7 @@ import Testing
 struct SettingsCompositionTests {
     /// No pane of an account's Settings says that one must sign in: every pane draws its rows for the shown account (the
     /// notification pane once the account's facts were read, as `notificationsRead(_:)` waits for them), and the pane
-    /// list holds the account's row, Add Account…, the hairline and the nine panes in their fixed order.
+    /// list holds the account's row, Add Account…, the hairline and the eight panes in their fixed order.
     @Test func everySettingsPaneShowsItsFormForTheShownAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
