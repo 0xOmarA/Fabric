@@ -8,8 +8,7 @@
       "Sources/FabricComponents/Pictures/PersonPictureView.swift"
     ],
     "call": "\\b(?:PersonPicture|PersonPictureView|PersonPictureHost|AvatarView)\\s*\\(|\\.show\\s*\\(\\s*person\\s*:",
-    "bypass": "\\b(?:DefaultAvatarPalette\\s*\\.\\s*pair|DefaultAvatarRenderer\\s*\\.\\s*(?:image|draw))\\s*\\(|(?:class|struct)\\s*(?:\\w*PersonPicture\\w*|\\w*PersonPortrait\\w*)\\s*[:{]|\\b(?:photo|portrait|avatar|personPhoto|profilePhoto)\\s*\\.\\s*layer\\s*\\?\\s*\\.\\s*contents\\s*=",
-    "callers": {}
+    "bypass": "\\b(?:DefaultAvatarPalette\\s*\\.\\s*pair|DefaultAvatarRenderer\\s*\\.\\s*(?:image|draw))\\s*\\(|(?:class|struct)\\s*(?:\\w*PersonPicture\\w*|\\w*PersonPortrait\\w*)\\s*[:{]|\\b(?:photo|portrait|avatar|personPhoto|profilePhoto)\\s*\\.\\s*layer\\s*\\?\\s*\\.\\s*contents\\s*="
   },
   {
     "name": "CountBadge",
@@ -26,10 +25,7 @@
       "Sources/FabricComponents/Search/SearchCategoryPicker.swift"
     ],
     "call": "\\bSearchCategoryPicker\\s*\\(",
-    "bypass": "\\bcase\\s+kind\\s*\\(SearchResultKind\\)|(?:class|struct)\\s*\\w*SearchCategoryPicker\\w*\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Search/Page/SearchResultsPageController.swift": 1
-    }
+    "bypass": "\\bcase\\s+kind\\s*\\(SearchResultKind\\)|(?:class|struct)\\s*\\w*SearchCategoryPicker\\w*\\s*[:{]"
   },
   {
     "name": "AccountReminder",
