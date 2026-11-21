@@ -23,8 +23,8 @@ struct ShortcutRegistryTests {
         var enabled = false
         var calls = 0
         dispatcher.register(command, isInScope: { inScope }, isEnabled: { enabled }) { calls += 1 }
-        let oldEvent = try event(old)
-        let newEvent = try event(new)
+        let oldEvent = try event(old, in: window)
+        let newEvent = try event(new, in: window)
         // Act
         let result = settings.set([new], for: command)
         let wrong = window.performKeyEquivalent(with: newEvent)
@@ -55,8 +55,8 @@ struct ShortcutRegistryTests {
         let new = MenuKeyEquivalent("ꟻ", [.control, .option, .command])
         var calls = 0
         dispatcher.register(command, isEnabled: { true }) { calls += 1 }
-        let newEvent = try event(new)
-        let defaults = try command.defaultKeys.map(event)
+        let newEvent = try event(new, in: window)
+        let defaults = try command.defaultKeys.map { try event($0, in: window) }
         // Act
         let assigned = settings.set([new], for: command)
         let rebound = window.performKeyEquivalent(with: newEvent)
@@ -88,7 +88,7 @@ struct ShortcutRegistryTests {
         try #require(window.makeFirstResponder(editor))
         var calls = 0
         dispatcher.register(command, isEnabled: { true }) { calls += 1 }
-        let keyEvent = try event(key)
+        let keyEvent = try event(key, in: window)
         // Act
         window.sendEvent(keyEvent)
         editor.isMarking = true
@@ -147,6 +147,29 @@ struct ShortcutRegistryTests {
         #expect(reopened.hasOverride(for: b) && reopened.keys(for: b).isEmpty)
         #expect(reopened.changedCount == 2)
         #expect(!restoredAppVersion.hasOverride(for: c))
+    }
+
+    /// A newer version may introduce a default that an existing override already uses.
+    @Test(.scratchDirectory)
+    func aNewDefaultKeepsAnExistingUserAssignment() throws {
+        // Arrange
+        let suite = try TestScratch.newDefaultsDomain(named: "shortcut-update")
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let old = WindowShortcuts.copy
+        let key = MenuKeyEquivalent("k", [.option, .control])
+        let new = ShortcutCommand("test.added", title: .menuPaste, keys: [key], scope: .window)
+        let previous = ShortcutBindings(defaults: defaults, commands: [old])
+        // Act
+        previous.set([key], for: old)
+        let updated = ShortcutBindings(defaults: defaults, commands: [old, new])
+        let afterUpdate = updated.keys(for: old)
+        let conflictingDefault = updated.keys(for: new)
+        updated.restoreDefaults()
+        // Assert
+        #expect(afterUpdate == [key])
+        #expect(conflictingDefault.isEmpty)
+        #expect(updated.keys(for: old) == old.defaultKeys)
+        #expect(updated.keys(for: new) == [key])
     }
 
     /// Restore Defaults discards every assignment in a mixed set of edits and clears.
@@ -223,10 +246,10 @@ struct ShortcutRegistryTests {
     }
 
     /// A key event made in the test process.
-    private func event(_ key: MenuKeyEquivalent) throws -> NSEvent {
+    private func event(_ key: MenuKeyEquivalent, in window: NSWindow) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0,
-            windowNumber: 0, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
+            windowNumber: window.windowNumber, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
             isARepeat: false, keyCode: 0))
     }
 }
