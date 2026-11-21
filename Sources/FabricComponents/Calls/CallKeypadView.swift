@@ -25,14 +25,19 @@ package final class CallKeypadView: NSView {
     private var buttons: [Character: NSButton] = [:]
     /// The opaque menu colour keeps the native key caps independent of the call beneath.
     private let background: (NSAppearance) -> NSColor
+    /// Dismisses the transient keypad through the host's native Cancel action.
+    private let cancel: () -> Void
+    /// The popover's window, supplied by AppKit when it attaches the keypad.
+    private weak var containingWindow: NSWindow?
 
     /// Creates a keypad from the authorized tone actions supplied by the call.
     package init(
         keys: [CallKeypadKey], title: String, font: NSFont,
-        background: @escaping (NSAppearance) -> NSColor, makeButton: () -> NSButton
+        background: @escaping (NSAppearance) -> NSColor, cancel: @escaping () -> Void = {}, makeButton: () -> NSButton
     ) {
         self.keys = keys
         self.background = background
+        self.cancel = cancel
         super.init(frame: .zero)
         wantsLayer = true
         paint()
@@ -43,6 +48,8 @@ package final class CallKeypadView: NSView {
             button.action = #selector(pressed(_:))
             button.bezelStyle = .flexiblePush
             button.font = font
+            button.focusRingType = .exterior
+            (button as? ActionButtonView)?.keyboardNavigation = { true }
             button.translatesAutoresizingMaskIntoConstraints = false
             button.widthAnchor.constraint(equalToConstant: CallKeypadMetrics.keySide).isActive = true
             button.heightAnchor.constraint(equalToConstant: CallKeypadMetrics.keySide).isActive = true
@@ -94,6 +101,12 @@ package final class CallKeypadView: NSView {
         buttons[character]
     }
 
+    /// Retains the popover's focus route while AppKit keeps the view attached.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        containingWindow = newWindow
+    }
+
     /// Gives typed digits to the keypad while it has focus.
     override package var acceptsFirstResponder: Bool { true }
 
@@ -103,10 +116,34 @@ package final class CallKeypadView: NSView {
             keys.first { $0.character == character }
         }
         if matches.isEmpty {
-            super.keyDown(with: event)
+            interpretKeyEvents([event])
         } else {
             matches.forEach { $0.perform() }
         }
+    }
+
+    /// The first Tab enters the keys and the native window traverses their loop.
+    override package func insertTab(_ sender: Any?) {
+        moveFocus(by: 1)
+    }
+
+    /// Shift-Tab reaches the preceding key, wrapping with the other stops.
+    override package func insertBacktab(_ sender: Any?) {
+        moveFocus(by: -1)
+    }
+
+    /// AppKit's Cancel command reaches the same close action from the keypad and its keys.
+    override package func cancelOperation(_ sender: Any?) {
+        cancel()
+    }
+
+    /// Advances through the active keys when AppKit sends an insertion command to the keypad itself.
+    private func moveFocus(by direction: Int) {
+        let ordered = keys.compactMap { buttons[$0.character] }
+        guard let window = containingWindow, !ordered.isEmpty else { return }
+        let previous = ordered.firstIndex { $0 === window.firstResponder }
+        let target = previous.map { ($0 + direction + ordered.count) % ordered.count } ?? (direction > 0 ? 0 : ordered.count - 1)
+        window.makeFirstResponder(ordered[target])
     }
 
     /// Passes a native press to the button's regular action.
