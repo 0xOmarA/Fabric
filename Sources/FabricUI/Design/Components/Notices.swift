@@ -163,147 +163,50 @@ func recolour(_ label: NSTextField, _ role: PaintRole, in appearance: DesignAppe
 /// 11 pt `eye`, or 3.14.7's "Verification request · 9:41 AM" with no eye), the sentence in 14 pt Bold, an optional
 /// detail, and small outlined buttons 8 pt below, the forward action last. No button has a key equivalent: an inline
 /// notice never takes Return from the composer.
-package final class LocalNoticeBandView: NSView {
-    /// The notice's kind.
+package final class LocalNoticeBandView: LocalNoticeBand {
+    /// The application's notice kind.
     package let kind: LocalNoticeKind
-    /// The tile in the avatar column.
-    package let tile = NSView()
-    /// The tile's symbol.
-    package let symbol = NSImageView()
-    /// The label line: "Only visible to you", or the request's "Verification request · 9:41 AM".
-    package let visibility: NSTextField
-    /// The `eye` before "Only visible to you"; absent on a verification request, which the other person also sees.
-    package let eye: NSImageView?
-    /// The sentence.
-    package let sentence: NSTextField
-    /// The detail.
-    package let detail: NSTextField?
-    /// The buttons.
-    package let buttons: [ContentButton]
-    /// The display options' contrast.
-    package let contrast: ContrastSetting
-    /// Keeps the buttons' targets alive.
+    /// Keeps the native targets alive while the notice is shown.
     private var targets: [ClosureButtonTarget] = []
 
-    /// A band showing `notice`.
+    /// Resolves the notice's wording, imagery and available actions for the kit.
     package init(notice: LocalNotice, sentence text: String, detail detailText: String?, actions: [StateAction], contrast: ContrastSetting = .standard, appearance: DesignAppearance) {
         kind = notice.kind
-        self.contrast = contrast
         let visibilityLabel = notice.label
-        visibility = stateLabel(visibilityLabel, role: .localNoticeLabel, colour: .fixed(.metaText), appearance: appearance, lines: 1, alignment: .natural)
+        let visibility = stateLabel(visibilityLabel, role: .localNoticeLabel, colour: .fixed(.metaText), appearance: appearance, lines: 1, alignment: .natural)
         if case .verificationRequest = notice {
-            visibility.font = FabricFont.font(size: FabricFont.font(.localNoticeLabel).pointSize, weight: .regular, design: .monospacedDigits)
-            let tabular = NSMutableAttributedString(attributedString: visibility.attributedStringValue)
-            tabular.addAttribute(.font, value: visibility.font ?? FabricFont.font(.localNoticeLabel), range: NSRange(location: 0, length: tabular.length))
-            visibility.attributedStringValue = tabular
+            let font = FabricFont.font(size: FabricFont.font(.localNoticeLabel).pointSize, weight: .regular, design: .monospacedDigits)
+            LocalNoticeBand.applyTabularFont(font, to: visibility)
         }
-        eye = notice.showsEye ? NSImageView() : nil
-        sentence = stateLabel(text, role: .localNoticeTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
-        detail = detailText.map { stateLabel($0, role: .localNoticeDetail, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
+        let sentence = stateLabel(text, role: .localNoticeTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
+        let detail = detailText.map { stateLabel($0, role: .localNoticeDetail, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
         var targets: [ClosureButtonTarget] = []
-        buttons = actions.map { action in
+        let buttons = actions.map { action in
             let button = ContentButton(title: action.title, style: .smallOutlined)
             button.contrast = contrast
             let target = ClosureButtonTarget(action.perform)
             targets.append(target)
             button.target = target
             button.action = #selector(ClosureButtonTarget.run(_:))
-            button.keyEquivalent = ""
             return button
         }
         self.targets = targets
-        super.init(frame: CGRect(x: 0, y: 0, width: 700, height: 100))
-        wantsLayer = true
-        tile.wantsLayer = true
-        symbol.image = FabricSymbol.image(SymbolUse(kind.symbol, 17))
-        eye?.image = FabricSymbol.image(SymbolUse(.eye, 11))
-        let leading: [NSView] = [tile, symbol] + [eye].compactMap { $0 }
-        let lines: [NSView] = [visibility, sentence] + [detail].compactMap { $0 }
-        for view in leading + lines + buttons {
-            addSubview(view)
-        }
-        symbol.hideFromVoiceOver()
-        eye?.hideFromVoiceOver()
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(visibilityLabel + ", " + text)
-        applyColours()
+        super.init(
+            visibility: visibility, sentence: sentence, detail: detail, buttons: buttons,
+            symbol: FabricSymbol.image(SymbolUse(kind.symbol, LocalNoticeBand.symbolSize)),
+            eye: notice.showsEye ? FabricSymbol.image(SymbolUse(.eye, LocalNoticeBand.eyeSize)) : nil,
+            margin: FabricMetric[.messageMargin], avatarGap: FabricMetric[.avatarToText], look: { native in
+                let appearance = DesignAppearance(native, contrast: contrast)
+                let card = FabricColor.resolved(.cardBackground, in: appearance)
+                return LocalNoticeBand.Look(
+                    fill: FabricColor.resolved(.localNoticeFill, in: appearance).over(card).color, tile: card.color,
+                    glyph: FabricColor.resolved(.metaText, in: appearance).color,
+                    edge: appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color : nil)
+            })
     }
 
-    /// Bands are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Lays the band out on C40's columns: the tile at the message margin, the text column at 68.
-    override package func layout() {
-        super.layout()
-        let margin = FabricMetric[.messageMargin], side = FabricMetric[.localNoticeTile]
-        let textX = margin + side + FabricMetric[.avatarToText]
-        let width = max(40, bounds.width - textX - margin)
-        tile.frame = CGRect(x: margin, y: 8, width: side, height: side)
-        symbol.frame = CGRect(x: margin + (side - 20) / 2, y: 8 + (side - 20) / 2, width: 20, height: 20)
-        eye?.frame = CGRect(x: textX, y: 10, width: 14, height: 12)
-        visibility.sizeToFit()
-        visibility.frame.origin = CGPoint(x: eye == nil ? textX : textX + 16, y: 8)
-        var y = 8 + visibility.frame.height + 2
-        for label in [sentence] + [detail].compactMap({ $0 }) {
-            let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            label.frame = CGRect(x: textX, y: y, width: width, height: size.height.rounded(.up))
-            y += size.height.rounded(.up) + 2
-        }
-        y += 6
-        var x = textX
-        for button in buttons {
-            button.frame.origin = CGPoint(x: x, y: y)
-            x += button.frame.width + 8
-        }
-        applyColours()
-    }
-
-    /// The band's height for its width.
-    package var contentHeight: CGFloat {
-        (buttons.last?.frame.maxY ?? detail?.frame.maxY ?? sentence.frame.maxY) + 8
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The fill, the tile and the Increase Contrast hairlines above and below.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let card = FabricColor.resolved(.cardBackground, in: appearance)
-        layer?.backgroundColor = FabricColor.resolved(.localNoticeFill, in: appearance).over(card).color.cgColor
-        tile.layer?.backgroundColor = card.color.cgColor
-        tile.layer?.cornerRadius = FabricMetric[.localNoticeTileRadius]
-        tile.layer?.cornerCurve = .continuous
-        symbol.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
-        eye?.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
-        let edge = appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color.cgColor : nil
-        layer?.borderWidth = 0
-        edges.forEach { $0.removeFromSuperlayer() }
-        edges = []
-        if let edge {
-            for y in [0, bounds.height - 1] {
-                let line = CALayer()
-                line.frame = CGRect(x: 0, y: y, width: bounds.width, height: 1)
-                line.backgroundColor = edge
-                layer?.addSublayer(line)
-                edges.append(line)
-            }
-        }
-    }
-
-    /// The Increase Contrast hairlines.
-    private var edges: [CALayer] = []
+    /// Bands need the resolved notice and current palette.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// What a C47 band notices, with what its label line needs.

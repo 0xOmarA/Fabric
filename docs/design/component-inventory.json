@@ -70,6 +70,12 @@
     }
   },
   {
+    "name": "LocalNoticeBand",
+    "owners": ["Sources/FabricComponents/Feedback/LocalNoticeBand.swift", "Sources/FabricUI/Design/Components/Notices.swift"],
+    "call": "\\b(?:LocalNoticeBand|LocalNoticeBandView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
+  },
+  {
     "name": "NoticeCard",
     "owners": [
       "Sources/FabricComponents/Feedback/NoticeCardView.swift",
