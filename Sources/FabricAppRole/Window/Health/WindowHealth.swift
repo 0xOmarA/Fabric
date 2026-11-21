@@ -168,6 +168,11 @@ package final class WindowHealth {
 
     /// Draws the card, the footer and the locked state from the shown session's facts.
     package func refresh() {
+        let supportAccount = (session?.surface.key).flatMap { key in
+            window?.restrictionAlerts.offersSupport(for: key) == true ? key : nil
+        }
+        window?.timeline.accountWithServerSupport = supportAccount
+        window?.threadCard.timeline.accountWithServerSupport = supportAccount
         guard let session else {
             relay.target = nil
             card.show(nil)

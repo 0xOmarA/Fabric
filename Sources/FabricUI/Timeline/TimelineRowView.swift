@@ -434,7 +434,9 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// More actions menu's last section, the delivery row with where it stands ("Not delivered · Limit reached") and the
     /// full reason; nil on every other row.
     package var fixMenu: NSMenu? {
-        guard let configuration, let fixes = SendingFixes.of(configuration.item) else {
+        guard let configuration,
+            let fixes = SendingFixes.of(configuration.item, serverSupportAvailable: configuration.context.serverSupportAvailable)
+        else {
             return nil
         }
         let menu = NSMenu()

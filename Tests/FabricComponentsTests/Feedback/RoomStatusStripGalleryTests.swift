@@ -78,7 +78,8 @@ struct RoomStatusStripGalleryTests {
         strip.showCaption(state.text, styled: styled, expands: state == .notes, actions: offered, pendingGlyph: mark, actionsEnabled: state != .joining)
         let height = strip.barHeight(forWidth: state.width)
         let area = CGSize(width: state.width, height: height)
-        let pixels = try #require(ComponentGallery.bitmap(size: area, appearance: appearance) { _ in strip })
+        let pixels = try #require(ComponentGallery.bitmap(size: area, appearance: appearance) { Self.backed(strip, appearance: $0) })
+        try FrameGalleryPicture.write(pixels, named: "standing-\(state)-\(appearance)")
 
         // Assert
         #expect(pixels.pixelsWide == Int(state.width * 2))
@@ -127,7 +128,8 @@ struct RoomStatusStripGalleryTests {
         let narrow = strip.barHeight(forWidth: 416)
         let image = try #require(ComponentGallery.bitmap(
             size: CGSize(width: 416, height: narrow), appearance: appearance
-        ) { _ in strip })
+        ) { Self.backed(strip, appearance: $0) })
+        try FrameGalleryPicture.write(image, named: "standing-invitation-narrow-\(appearance)")
         let frame = strip.caption.frame
 
         // Assert
@@ -137,5 +139,75 @@ struct RoomStatusStripGalleryTests {
         #expect(strip.accessibilityLabel() == copy)
         #expect(buttons.map(\.frame.minX) == [148, 236, 324])
         #expect(buttons.allSatisfy { $0.frame.height == 28 && $0.frame.midY == 39 })
+    }
+
+    /// A real invitation keeps the name emphasized and the warning and first-contact notes readable.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func invitationCaptionKeepsItsNameAndNotes(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let name = "Rowan Example"
+        let identifier = "@rowan:example.org"
+        let title = "\(name) (\(identifier)) invited you"
+        let warning = "Check this user's account before accepting."
+        let firstContact = "You share no conversations with them."
+        let regular = NSFont.systemFont(ofSize: RoomStatusStrip.captionFontSize)
+        let emphasized = NSFont.systemFont(ofSize: RoomStatusStrip.captionFontSize, weight: .semibold)
+        let note = NSFont.systemFont(ofSize: RoomStatusStrip.invitationNoteFontSize)
+        let mark = try #require(NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: RoomStatusStrip.invitationWarningSize, weight: .regular)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [.systemOrange]))))
+        let strip = RoomStatusStrip(font: regular, ink: .labelColor)
+
+        // Act
+        let rendered = RoomStatusStrip.invitationCaption(
+            title, name: name, identifier: identifier, warning: warning, firstContact: firstContact,
+            fonts: (regular, emphasized, note), inks: (.labelColor, .secondaryLabelColor), warningGlyph: mark)
+        strip.showCaption([title, warning, firstContact].joined(separator: "\n"), styled: rendered, expands: true, actions: [])
+        let height = strip.barHeight(forWidth: 330)
+        let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: 330, height: height), appearance: appearance) {
+            Self.backed(strip, appearance: $0)
+        })
+        try FrameGalleryPicture.write(picture, named: "standing-invitation-notes-\(appearance)")
+        let attributed = try AttributedString(strip.caption.attributedStringValue, including: \.appKit)
+        let nameFont = Self.run(containing: name, in: attributed)?.appKit.font
+        let warningFont = Self.run(containing: warning, in: attributed)?.appKit.font
+        let firstContactInk = Self.run(containing: firstContact, in: attributed)?.appKit.foregroundColor
+        let idInk = Self.run(containing: identifier, in: attributed)?.appKit.foregroundColor
+        let attachment = attributed.runs.compactMap { $0.appKit.attachment }.first
+        let visibleLines = try Self.textBands(in: picture)
+
+        // Assert
+        #expect(nameFont == emphasized && nameFont?.pointSize == 14)
+        #expect(warningFont == note && warningFont?.pointSize == 13)
+        #expect(idInk == .secondaryLabelColor && firstContactInk == .secondaryLabelColor)
+        #expect(attachment?.image == mark && String(attributed.characters).hasPrefix(title + "\n\u{FFFC} "))
+        #expect(visibleLines == 4)
+        #expect(strip.caption.frame.height == height - 24 && height >= 64)
+    }
+
+    /// Finds the style run that contains the fixture's fragment.
+    private static func run(containing text: String, in attributed: AttributedString) -> AttributedString.Runs.Run? {
+        attributed.runs.first { String(attributed[$0.range].characters).contains(text) }
+    }
+
+    /// Counts the separated bands of visible glyphs against the strip's solid gallery backing.
+    private static func textBands(in picture: NSBitmapImageRep) throws -> Int {
+        let background = try #require(picture.colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB))
+        let hasInk = (0..<picture.pixelsHigh).map { y in
+            stride(from: 22, to: picture.pixelsWide - 22, by: 3).contains { x in
+                guard let pixel = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+                return abs(pixel.redComponent - background.redComponent) > 0.30
+            }
+        }
+        return zip([false] + hasInk, hasInk).reduce(0) { $0 + (!$1.0 && $1.1 ? 1 : 0) }
+    }
+
+    /// The strip draws over the card background in the conversation.
+    private static func backed(_ strip: RoomStatusStrip, appearance: ComponentGalleryAppearance) -> RoomStatusStrip {
+        NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
+            strip.wantsLayer = true
+            strip.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        }
+        return strip
     }
 }

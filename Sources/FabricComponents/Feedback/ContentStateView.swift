@@ -2,6 +2,37 @@ public import AppKit
 
 /// C38's empty, failed and blocked content on the measured card, sidebar and whole-page placements.
 open class ContentStateView: NSView {
+    /// A blocking state occupies the card and removes the covered content from drawing and keyboard navigation.
+    @MainActor
+    package struct BlockingSlot {
+        /// The card containing the replaceable content.
+        private let view: NSView
+        /// The normal content of the card.
+        private let body: NSView
+
+        /// The slot covers a view inside the card and places the blocking state over the card itself.
+        package init(view: NSView, body: NSView) {
+            self.view = view
+            self.body = body
+        }
+
+        /// Hides the normal content immediately, even if the blocking state is still being prepared.
+        package func show(_ page: NSView?) {
+            body.isHidden = true
+            guard let page else { return }
+            page.frame = view.bounds
+            page.autoresizingMask = [.width, .height]
+            page.isHidden = false
+            view.addSubview(page)
+        }
+
+        /// Restores the normal content when the blocking state clears.
+        package func dismiss(_ page: NSView?) {
+            page?.removeFromSuperview()
+            body.isHidden = false
+        }
+    }
+
     /// The placement determines fit, spacing and action alignment. The host supplies the visible facts.
     nonisolated package enum Placement: Sendable {
         /// An ordinary empty, failed or explanatory card.

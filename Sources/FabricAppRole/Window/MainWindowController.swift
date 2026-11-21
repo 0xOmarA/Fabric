@@ -153,6 +153,8 @@ package final class MainWindowController: NSWindowController {
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
     package private(set) var storePage: FullPageStateView?
+    /// Replaces the conversation body while a store error takes over the card.
+    private lazy var storePageSlot = ContentStateView.BlockingSlot(view: pane.view, body: pane.body)
     /// The account the store page stands for, while it is up for a known account: the account tile shows it and the
     /// account menu checks it (3.3.5, 3.19).
     package private(set) var storePageAccount: AccountKey?
@@ -673,11 +675,23 @@ package final class MainWindowController: NSWindowController {
             }
             return self.threadCard.composerTimeline
         }
+        for transcript in [timeline, threadCard.timeline] {
+            transcript.requestServerSupport = { [weak self] key in
+                guard let self, let session = self.session, session.surface.key == key.account else { return }
+                restrictionAlerts.readSupportForResourceLimit(in: session)
+            }
+        }
+        pane.contactServerSupport = { [weak self] key in
+            guard let self, let session = self.session, session.surface.key == key.account, restrictionAlerts.offersSupport(for: key.account) else { return }
+            let restriction: AccountRestriction? =
+                if case .restricted(let kind, _) = session.health.restriction { kind } else { nil }
+            restrictionAlerts.showSupport(for: session, restriction: restriction)
+        }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
         }
-        pane.reviewDevices = { [weak self] transaction, timeline in
-            self?.reviewHeldDevices(of: transaction, in: timeline)
+        pane.reviewDevices = { [weak self] transaction, people, timeline in
+            self?.reviewHeldDevices(of: transaction, holding: people, in: timeline)
         }
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
@@ -1101,9 +1115,7 @@ package final class MainWindowController: NSWindowController {
         // gives the page its high-contrast colours.
         let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
         let page = FullPageStateView.storeCannotOpen(sentence: text, actions: actions, appearance: appearance)
-        page.frame = pane.view.bounds
-        page.autoresizingMask = [.width, .height]
-        pane.view.addSubview(page)
+        storePageSlot.show(page)
         storePage = page
         storePageOptions?.cancel()
         storePageOptions = shell.options.observe { [weak page] options in
@@ -1116,7 +1128,7 @@ package final class MainWindowController: NSWindowController {
         guard let page = storePage else {
             return
         }
-        page.removeFromSuperview()
+        storePageSlot.dismiss(page)
         storePage = nil
         storePageOptions?.cancel()
         storePageOptions = nil
