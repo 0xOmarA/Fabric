@@ -372,5 +372,13 @@
     ],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "ListWidthTransition",
+    "owners": [
+      "Sources/FabricComponents/Shell/ListWidthTransition.swift"
+    ],
+    "call": "\\bListWidthTransition\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ListWidthTransition\\s*[:{]"
   }
 ]
