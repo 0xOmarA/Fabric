@@ -99,13 +99,14 @@ struct ChoiceMarkTests {
             NSColor.red.withAlphaComponent(0.35)
         }
         let choice = ChoiceMarkView(variant: .details, isOn: checked, label: "Allow replies", palette: palette)
+        let cell = try #require(choice.cell)
         let size = choice.bounds.size
 
         // Act
         let rest = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
-        choice.highlight(true)
+        cell.highlight(true, withFrame: choice.bounds, in: choice)
         let held = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
-        choice.highlight(false)
+        cell.highlight(false, withFrame: choice.bounds, in: choice)
         let cancelled = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
 
         // Assert
