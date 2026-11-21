@@ -275,6 +275,14 @@
     }
   },
   {
+    "name": "AppKitConfirmationLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\bAppKitConfirmationLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AppKitConfirmationLayout\\s*[:{]"
+  },
+  {
     "name": "AppKitFormSheet",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift",

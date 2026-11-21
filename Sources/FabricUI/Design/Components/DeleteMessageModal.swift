@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 internal import FabricStrings
 
@@ -163,9 +164,7 @@ package final class ModalScrimView: NSView {
 @MainActor
 package final class DeleteMessageCardView: NSView {
     /// The card's width.
-    package static let width: CGFloat = 520
-    /// The side padding.
-    static let inset: CGFloat = 28
+    package static let width = AppKitConfirmationLayout.width
 
     /// The preview shown.
     package let preview: MessagePreview
@@ -176,7 +175,7 @@ package final class DeleteMessageCardView: NSView {
     /// ✕.
     package let closeButton = ModalCloseButton()
     /// The sender's avatar in the preview.
-    private let avatar = AvatarView(side: 20, surface: .card)
+    private let avatar = AvatarView(side: AppKitConfirmationLayout.portraitSide, surface: .card)
     /// Hears the answer.
     var onAnswer: (Bool) -> Void = { _ in }
     /// The question, as VoiceOver reads it.
@@ -251,43 +250,21 @@ package final class DeleteMessageCardView: NSView {
     /// The preview's time font.
     static var timeFont: NSFont { FabricFont.font(size: 12, weight: .regular, design: .standard) }
 
-    /// The parts' frames, from the card's top.
-    package struct Layout: Equatable {
-        /// The title's frame.
-        package let title: NSRect
-        /// The sentence's frame.
-        package let sentence: NSRect
-        /// The preview card's frame.
-        package let preview: NSRect
-        /// Cancel's frame.
-        package let cancel: NSRect
-        /// Delete's frame.
-        package let delete: NSRect
-        /// The card's height.
-        package let height: CGFloat
+    /// The measured geometry used by drawing, controls and VoiceOver.
+    package var parts: AppKitConfirmationLayout {
+        AppKitConfirmationLayout(
+            titleInkHeight: ceil(Self.titleFont.ascender - Self.titleFont.descender),
+            questionHeight: Self.textHeight(L10n.deleteModalSentence(), width: AppKitConfirmationLayout.contentWidth),
+            messageHeight: Self.textHeight(preview.text, width: AppKitConfirmationLayout.messageWidth),
+            cancellation: cancelButton.intrinsicContentSize, confirmation: deleteButton.intrinsicContentSize
+        )
     }
 
-    /// The layout: the title 20 pt down, the sentence 12 pt under it, the preview 16 pt under that, the buttons 24 pt
-    /// under the preview and 24 pt above the card's bottom.
-    package var parts: Layout {
-        let width = Self.width - 2 * Self.inset
-        let titleHeight = ceil(Self.titleFont.ascender - Self.titleFont.descender) + 2
-        let title = NSRect(x: Self.inset, y: 20, width: width - 36, height: titleHeight)
-        let sentenceHeight = ceil(
-            (L10n.deleteModalSentence() as NSString).boundingRect(
-                with: NSSize(width: width, height: 1000), options: [.usesLineFragmentOrigin], attributes: [.font: Self.bodyFont]
-            ).height)
-        let sentence = NSRect(x: Self.inset, y: title.maxY + 12, width: width, height: sentenceHeight)
-        let textHeight = min(
-            ceil((preview.text as NSString).boundingRect(with: NSSize(width: width - 60, height: 1000), options: [.usesLineFragmentOrigin], attributes: [.font: Self.bodyFont]).height),
-            66)
-        let previewFrame = NSRect(x: Self.inset, y: sentence.maxY + 16, width: width, height: 12 + 22 + textHeight + 12)
-        let buttonTop = previewFrame.maxY + 24
-        let deleteWidth = deleteButton.intrinsicContentSize.width
-        let cancelWidth = cancelButton.intrinsicContentSize.width
-        let delete = NSRect(x: Self.width - Self.inset - deleteWidth, y: buttonTop, width: deleteWidth, height: 36)
-        let cancel = NSRect(x: delete.minX - 12 - cancelWidth, y: buttonTop, width: cancelWidth, height: 36)
-        return Layout(title: title, sentence: sentence, preview: previewFrame, cancel: cancel, delete: delete, height: delete.maxY + 24)
+    /// Measures text in the body type at the width it will be drawn.
+    private static func textHeight(_ text: String, width: CGFloat) -> CGFloat {
+        ceil((text as NSString).boundingRect(
+            with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin], attributes: [.font: bodyFont]
+        ).height)
     }
 
     /// The card's size.
@@ -301,34 +278,34 @@ package final class DeleteMessageCardView: NSView {
         let parts = self.parts
         deleteButton.frame = parts.delete
         cancelButton.frame = parts.cancel
-        closeButton.frame = NSRect(x: Self.width - Self.inset - 28, y: parts.title.midY - 14, width: 28, height: 28)
-        avatar.frame = NSRect(x: parts.preview.minX + 16, y: parts.preview.minY + 13, width: 20, height: 20)
+        closeButton.frame = parts.close
+        avatar.frame = parts.portrait
     }
 
     /// Draws the card, the title, the sentence and the preview.
     package override func draw(_ dirtyRect: NSRect) {
         let parts = self.parts
-        let card = NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8)
+        let radius = AppKitConfirmationLayout.radius
+        let card = NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
         FabricColor.color(.menuCardFill).setFill()
         card.fill()
         let body = FabricColor.color(.bodyText)
         NSAttributedString(string: L10n.deleteModalTitle(), attributes: [.font: Self.titleFont, .foregroundColor: body]).draw(in: parts.title)
         NSAttributedString(string: L10n.deleteModalSentence(), attributes: [.font: Self.bodyFont, .foregroundColor: body]).draw(
             with: parts.sentence, options: [.usesLineFragmentOrigin])
-        let box = NSBezierPath(roundedRect: parts.preview.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        let box = NSBezierPath(roundedRect: parts.preview.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
         FabricColor.color(.hairline).setStroke()
         box.lineWidth = 1
         box.stroke()
-        let textX = parts.preview.minX + 44
         let name = NSAttributedString(string: preview.sender, attributes: [.font: Self.nameFont, .foregroundColor: body])
         let nameSize = name.size()
-        name.draw(at: NSPoint(x: textX, y: parts.preview.minY + 12))
+        name.draw(at: parts.byline)
         let time = NSAttributedString(string: preview.time, attributes: [.font: Self.timeFont, .foregroundColor: FabricColor.color(.metaText)])
-        time.draw(at: NSPoint(x: textX + nameSize.width + 8, y: parts.preview.minY + 12 + (nameSize.height - time.size().height) - 2))
+        time.draw(at: parts.timeOrigin(nameSize: nameSize, timeHeight: time.size().height))
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         NSAttributedString(string: preview.text, attributes: [.font: Self.bodyFont, .foregroundColor: body, .paragraphStyle: paragraph]).draw(
-            with: NSRect(x: textX, y: parts.preview.minY + 34, width: parts.preview.maxX - 16 - textX, height: parts.preview.height - 46),
+            with: parts.message,
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 

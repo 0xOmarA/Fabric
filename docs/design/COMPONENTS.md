@@ -38,6 +38,10 @@ the 24 pt edges, the 28 pt close, 10 pt between actions and 24 pt from the final
 The step stays at the leading edge and the actions go at the trailing edge. A body or refusal change
 publishes a new preferred size on the existing controller. The app supplies control policy and styled text.
 
+`AppKitConfirmationLayout` fits the C68 Delete Message confirmation from its measured question, preview and
+actions. It shares the C67 close size and distance above the actions, while keeping its 520 pt measure, 12 pt
+action gap and capped preview. Drawing, control placement and VoiceOver all read the same preview frames.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
