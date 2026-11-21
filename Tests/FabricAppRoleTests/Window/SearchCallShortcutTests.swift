@@ -199,6 +199,41 @@ struct SearchCallShortcutTests {
         #expect(!takenAfterReset && afterReset == initial, command.id)
     }
 
+    /// An assigned account tab key selects the correct tab while keeping the same account.
+    @Test(arguments: SearchCallFileShortcuts.accountSettingsTabs.map(\.1))
+    func accountTabUsesItsAssignmentInSettings(_ tab: AccountSettingsTab) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let initial: SettingsPane = .account(open.account.key, tab: tab == .devices ? .accountInformation : .devices)
+        open.window.openSettings(initial)
+        let settings = try #require(open.window.settings)
+        let window = try #require(settings.window)
+        let command = try #require(SearchCallFileShortcuts.accountSettingsTabs.first { $0.1 == tab }?.0)
+        let bindings = ShortcutBindings.shared
+        let original = bindings.keys(for: command)
+        defer { bindings.set(original, for: command) }
+        let key = MenuKeyEquivalent("j", [.command, .control, .option])
+        let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
+
+        // Act
+        let assigned = bindings.set([key], for: command)
+        let taken = window.performKeyEquivalent(with: event)
+        let shown = settings.model.pane
+        bindings.set([], for: command)
+        settings.model.select(initial)
+        let cleared = window.performKeyEquivalent(with: event)
+        let afterClear = settings.model.pane
+        bindings.set(command.defaultKeys, for: command)
+        let reset = window.performKeyEquivalent(with: event)
+        await open.close()
+
+        // Assert
+        #expect(original.isEmpty && assigned == .available, command.id)
+        #expect(taken && shown == .account(open.account.key, tab: tab), command.id)
+        #expect(!cleared && afterClear == initial, command.id)
+        #expect(!reset && !bindings.hasOverride(for: command), command.id)
+    }
+
     /// Builds a call chord for the dispatcher's in-process key path.
     static func callEvent(_ key: MenuKeyEquivalent, repeatPress: Bool) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
