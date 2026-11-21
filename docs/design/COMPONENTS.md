@@ -177,6 +177,13 @@ tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification 
 exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
 device-grant placements. The latter fits a narrower form and includes a spoken code description.
 
+## Setup fields and region menu
+
+`SetupFieldBoxView` and `SetupSelectBoxView` share the 46 pt editor face, 4 pt exterior halo and 12 pt text inset.
+The face uses 12 pt corners in sign-in and 8 pt in first run. Focus and refusal use their own edge and halo colours.
+The field's suffix stays on the same line and gives up space at half the available width. Native fields keep editing
+and input limits. The region menu keeps the system picker and aligns its title and chevron with the editor face.
+
 ## Media viewer
 
 `MediaViewerPane` owns C71's picture viewport, glass controls, progress and failure layout. Its host supplies the sender
@@ -268,7 +275,7 @@ the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above 
 
 A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
 
-A critic finding changes the visual result on purpose. Pin the corrected state in the gallery and put its finding id in the hand-in. Keep the id in the signed merge body so the keeper can verify it from develop.
+Pin each critic finding in the gallery and include its ID in the signed commit title.
 
 ## How far the kit reaches
 
@@ -314,3 +321,15 @@ The full output gives the qualified name, family, category, matched evidence and
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 - `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
 - `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
+
+## Detached and docked calls
+
+The call stage takes the current participants, camera or share surfaces, waiting, held and ended state, and the
+available actions. Its separate title and control bands, participant and share tiles, captions and split controls
+own the drawing. The native window frame keeps the dark appearance and honors Increase Contrast. The docked bar
+uses the supplied title, Show Call Window and Leave actions. The account continues to own capabilities and the
+call's media and window placement.
+
+The mini audio stage keeps its 78 pt portraits above 24 pt identity lines in the 14 pt name role. The compact
+control row reserves the camera's measure while the call reads its capabilities, so the surrounding controls
+keep their positions as the camera becomes available.

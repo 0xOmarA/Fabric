@@ -241,7 +241,15 @@ package final class MainWindowController: NSWindowController {
     /// The shell's own responder of the menu bar.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
-    package private(set) var session: AccountSession?
+    package private(set) var session: AccountSession? {
+        didSet {
+            if session !== oldValue {
+                accountPresentationRevision &+= 1
+            }
+        }
+    }
+    /// The revision of the account presentation, including switches away and back to the same session.
+    package private(set) var accountPresentationRevision: UInt64 = 0
     /// The Export Logs sheet while it is presented.
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
@@ -911,6 +919,9 @@ package final class MainWindowController: NSWindowController {
     private func leaveShownAccount(for next: AccountSession?) {
         guard let leaving = session, leaving !== next else {
             return
+        }
+        if case .addAccount? = form?.kind {
+            closeForm(presentingHeld: false)
         }
         leaving.composing.releaseAll()
         shownFacts = nil
