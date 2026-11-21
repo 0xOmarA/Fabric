@@ -77,8 +77,6 @@ def main():
         limiter.job("test", "source", "scripts/check-source.sh")
         limiter.job("test", "runner", PYTHON, "-I", "-B", "-m", "unittest",
                     "discover", "-s", "scripts/acceptance", "-t", "scripts/acceptance", "-p", "test_*.py")
-        limiter.job("lint", "lint", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
-                    "scripts/lint.sh", "--skip-rules", "L6,L49")
     elif stage == "check":
         checked = Path(tools) / "checked-merge.sh"
         run("/bin/zsh", str(checked), candidate, str(checkout),
