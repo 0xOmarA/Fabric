@@ -131,9 +131,9 @@ struct SetupWindowRenders {
             let title = background ? "Allow Background Activity" : "Turn On Notifications"
             let other = background ? "Turn On Notifications" : "Allow Background Activity"
             let action: SetupAction = background ? .allowBackgroundItem : .turnOnNotifications
-            #expect(!RenderedText.frames(of: title, in: render.output.sidecar).isEmpty, render.state)
-            #expect(RenderedText.frames(of: other, in: render.output.sidecar).isEmpty, render.state)
-            #expect(!RenderedText.frames(of: "Not Now", in: render.output.sidecar).isEmpty, render.state)
+            #expect(!RenderedText.frames(of: title, in: render.output.sidecar).isEmpty, "\(render.state)")
+            #expect(RenderedText.frames(of: other, in: render.output.sidecar).isEmpty, "\(render.state)")
+            #expect(!RenderedText.frames(of: "Not Now", in: render.output.sidecar).isEmpty, "\(render.state)")
             #expect(render.page.kicker == "Step 2 of 2")
             #expect(render.page.footer.trailing?.action == action)
         }
