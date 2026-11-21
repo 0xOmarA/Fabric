@@ -20,7 +20,7 @@ nonisolated package struct ProfileCardContent: Sendable, Hashable {
     package let status: String?
     /// The Local Time line's time ("4:12 PM"), nil where Fabric holds no time zone.
     package let localTime: String?
-    /// Whether Message is offered: never on the user's own card, nor where the account cannot start a direct chat.
+    /// Whether the card can open an existing direct chat or start one with this person.
     package let offersMessage: Bool
     /// Whether the card is the user's own: "(you)" follows the name, as on Slack's own card (`people/022`, `people/024`).
     package let isYou: Bool
