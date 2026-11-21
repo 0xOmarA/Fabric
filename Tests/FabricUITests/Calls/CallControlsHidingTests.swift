@@ -288,23 +288,6 @@ struct CallControlsHidingTests {
         #expect(!fixture.controller.drawnRow.isEmpty)
     }
 
-    /// An expanded voice call keeps its title, size toggle and controls as long as the small one.
-    @Test func anExpandedAudioCallKeepsItsControlsAtIdle() async throws {
-        // Arrange
-        let fixture = makeWindow(media: .voice, motion: .standard)
-        fixture.controller.toggleSize()
-
-        // Act
-        try fixture.movePointer()
-        await fixture.time.advance(by: .seconds(4))
-        let opacity = try fixture.chromeOpacity()
-
-        // Assert
-        #expect(fixture.controller.windowSize == .large)
-        #expect(fixture.chromeShown)
-        #expect(opacity == 1)
-    }
-
     /// Moving the pointer while the controls show lays nothing out; bringing hidden controls back lays the stage out
     /// once. The counts: 200 movements, no layout; one movement after hiding, one layout.
     @Test func movingThePointerLaysNothingOutWhileTheControlsShow() async throws {

@@ -64,6 +64,8 @@ struct CallStageGalleryTests {
     func callCaptionReplacesItsWordsWithoutMoving(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let caption = CallOverlayView()
+        let layer = CallCaptionRecordingLayer()
+        caption.layer = layer
         caption.wantsLayer = true
         let label = NSTextField(labelWithString: "Call with Aster")
         let size = CGSize(width: 240, height: 30)
@@ -75,9 +77,10 @@ struct CallStageGalleryTests {
         // Act
         caption.crossfadeCaption(duration: 0.15)
         label.stringValue = "Couldn't put the call on hold"
-        let animation = try #require(caption.layer?.animation(forKey: CallOverlayView.captionFadeKey) as? CATransition)
+        let animation = try #require(layer.transition)
 
         // Assert
+        #expect(layer.animationKey == CallOverlayView.captionFadeKey)
         #expect(animation.type == .fade && animation.duration == 0.15)
         #expect(caption.frame.size == size)
         #expect(label.frame == original)
@@ -106,5 +109,20 @@ struct CallStageGalleryTests {
         #expect(abs(caption.frame.midX - size.width / 2) <= 0.5)
         #expect(sample.redComponent < 0.46)
         #expect(caption.stringValue == "Sharing Screen")
+    }
+}
+
+
+/// Captures the transition submitted to a layer that the gallery never puts on screen.
+private final class CallCaptionRecordingLayer: CALayer {
+    /// The scheduled transition.
+    private(set) var transition: CATransition?
+    /// The key used to schedule the transition.
+    private(set) var animationKey: String?
+
+    /// Records the Core Animation request at the point the view submits it.
+    override func add(_ anim: CAAnimation, forKey key: String?) {
+        transition = anim as? CATransition
+        animationKey = key
     }
 }
