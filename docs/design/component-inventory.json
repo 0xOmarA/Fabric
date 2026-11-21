@@ -372,5 +372,13 @@
     ],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "ReactionPickerPlacement",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerPlacement.swift"
+    ],
+    "call": "\\bReactionPickerPlacement\\s*\\.frame\\s*\\(",
+    "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionPickerPlacement\\b"
   }
 ]
