@@ -431,6 +431,14 @@ struct DetailsActionsCompositionTests {
         let panel = try #require(window.details.panel)
         let rows = { Self.conversations(in: panel.pages.last?.cards?.cards ?? []) }
 
+        await open.scene.settle {
+            panel.body.cardViews.flatMap(\.rowViews).contains { $0.rowCommand == .sharedConversations && $0.detail?.stringValue == "1" }
+        }
+        let sharing = try #require(panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations })
+        sharing.layoutSubtreeIfNeeded()
+        let mark = sharing.subviews.compactMap { $0 as? DetailsDisclosureMark }.first
+        let count = sharing.detail
+
         // Act
         let menu = try #require(panel.body.overflowMenu?())
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
@@ -454,6 +462,8 @@ struct DetailsActionsCompositionTests {
         #expect(copied == Self.carol.rawValue)
         #expect(asked == [L10n.detailsBlockQuestion(name: UserText("Carol Chen"))])
         #expect(kinds.contains("sync.sharedDocumentEdit"))
+        #expect(mark?.image != nil && mark?.frame.size == CGSize(width: 15, height: 15))
+        #expect(count?.isHidden == false && count?.stringValue == "1")
         #expect(pageTitle == L10n.detailsSharedConversations())
         #expect(shared == [.openConversation(Self.direct)])
         #expect(afterBack.pages == 0)

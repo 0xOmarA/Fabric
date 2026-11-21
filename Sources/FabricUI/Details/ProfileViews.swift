@@ -29,7 +29,7 @@ package final class ProfileBodyView: NSView {
     /// The clock of the Local Time line.
     private let clock = NSImageView()
     /// The Local Time line.
-    package let localTime = detailsLabel("", font: DetailsType.identity)
+    package let localTime = detailsLabel("", font: DetailsType.meta)
     /// The buttons, in the content's order; the call split button's entry is its call segment.
     package private(set) var buttons: [DetailsPillButton] = []
     /// The call split button, where the content has one.
@@ -53,7 +53,8 @@ package final class ProfileBodyView: NSView {
         wantsLayer = true
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
-        clock.image = DetailsGlyphs.clock()
+        clock.image = DetailsGlyphs.clock(side: ProfileIdentityLines.clockSide)
+        clock.hideFromVoiceOver()
         for view in [photo, name, userID, presence, status, clock, localTime] {
             addSubview(view)
         }
@@ -134,6 +135,12 @@ package final class ProfileBodyView: NSView {
         needsLayout = true
     }
 
+    /// Shows the new sharing count in the mounted native row.
+    package func showSharedConversationsCount(_ count: String?) {
+        content = content.with(sharedConversationsCount: count)
+        cardViews.lazy.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations }?.showSharedConversationsCount(count)
+    }
+
     /// The long form of a presence (3.13.12).
     private static func longText(_ presence: DetailsPresence) -> String {
         presence.shortText
@@ -156,7 +163,6 @@ package final class ProfileBodyView: NSView {
         let textWidth = max(width - 2 * inset, 0)
         let pictureSize = PersonPictureSize.profile(availableWidth: width)
         let side = pictureSize.side
-        let line = DetailsMetrics.rowLine
         var y = DetailsMetrics.photoTop
         if apply {
             photo.pictureSize = pictureSize
@@ -169,48 +175,45 @@ package final class ProfileBodyView: NSView {
             name.frame = CGRect(x: inset, y: y, width: textWidth, height: nameHeight)
         }
         y += nameHeight
-        /// Places `label` on the next 22 pt line, `lead` points in for its glyph, and returns the line's top.
-        func place(_ label: NSTextField, lead: CGFloat = 0) -> CGFloat {
-            y += DetailsMetrics.identityGap
-            label.sizeToFit()
-            let height = label.frame.height
+        /// Places the visible label after its predecessor and returns its optional mark's frame.
+        func place(_ label: NSTextField, glyphSide: CGFloat = 0, wraps: Bool = false) -> CGRect {
+            let textHeight = wraps
+                ? label.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+                : label.fittingSize.height
+            let line = ProfileIdentityLines.line(after: y, inset: inset, width: textWidth, textHeight: textHeight, glyphSide: glyphSide)
             if apply {
-                label.frame = CGRect(x: inset + lead, y: (y + (line - height) / 2).rounded(), width: textWidth - lead, height: height)
+                label.frame = line.text
             }
-            let top = y
-            y += line
-            return top
+            y = line.bottom
+            return line.glyph
         }
         _ = place(userID)
         presence.isHidden = presence.stringValue.isEmpty
         presenceMark.isHidden = presence.isHidden || content.presence?.mark == AvatarMark.none
         if !presence.isHidden {
-            let markWidth: CGFloat = presenceMark.isHidden ? 0 : 20
-            let top = place(presence, lead: markWidth)
-            if apply {
+            let pathInset = ProfileIdentityLines.presencePathInset
+            let side = presenceMark.isHidden ? 0 : ProfileIdentityLines.presenceSide + 2 * pathInset
+            let glyph = place(presence, glyphSide: side)
+            if apply, !presenceMark.isHidden {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                presenceMark.frame = CGRect(x: inset + 3, y: top + (line - 10) / 2, width: 10, height: 10)
-                presenceMark.path = Shapes.ellipse(CGRect(x: 1, y: 1, width: 8, height: 8))
+                presenceMark.frame = glyph
+                let path = CGMutablePath()
+                path.addEllipse(in: CGRect(origin: .zero, size: glyph.size).insetBy(dx: pathInset, dy: pathInset))
+                presenceMark.path = path
                 CATransaction.commit()
             }
         }
         status.isHidden = status.stringValue.isEmpty
         if !status.isHidden {
-            y += DetailsMetrics.identityGap
-            let height = status.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-            if apply {
-                status.frame = CGRect(x: inset, y: y + max((line - height) / 2, 0).rounded(), width: textWidth, height: height)
-            }
-            y += max(height, line)
+            _ = place(status, wraps: true)
         }
         localTime.isHidden = localTime.stringValue.isEmpty
         clock.isHidden = localTime.isHidden
         if !localTime.isHidden {
-            // Slack's pane: its 18 pt clock at the inset, the words 27 pt in (`people/024`).
-            let top = place(localTime, lead: 27)
+            let glyph = place(localTime, glyphSide: ProfileIdentityLines.clockSide)
             if apply {
-                clock.frame = CGRect(x: inset, y: top + (line - 18) / 2, width: 18, height: 18)
+                clock.frame = glyph
             }
         }
         if !buttons.isEmpty {
@@ -275,8 +278,8 @@ package final class ProfileBodyView: NSView {
         userID.textColor = ink(.metaText)
         presence.textColor = ink(.bodyText)
         status.textColor = ink(.bodyText)
-        localTime.textColor = ink(.bodyText)
-        clock.contentTintColor = ink(.bodyText)
+        localTime.textColor = ink(.metaText)
+        clock.contentTintColor = ink(.metaText)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         switch content.presence {
@@ -286,7 +289,7 @@ package final class ProfileBodyView: NSView {
         case .away:
             presenceMark.fillColor = nil
             presenceMark.strokeColor = ink(.metaText).cgColor
-            presenceMark.lineWidth = 1.6
+            presenceMark.lineWidth = ProfileIdentityLines.awayStroke
         case .lastActive, .offline, nil:
             presenceMark.fillColor = nil
             presenceMark.strokeColor = nil
@@ -562,6 +565,12 @@ package final class ProfilePanelController: NSViewController {
             headerController.preferredContentSize.height = header.height
         }
         viewIfLoaded?.needsLayout = true
+    }
+
+    /// Follows the disclosure's count without refreshing the rest of the pane.
+    package func showSharedConversationsCount(_ count: String?) {
+        body.showSharedConversationsCount(count)
+        content = body.content
     }
 
     /// Lays the header and the body out.

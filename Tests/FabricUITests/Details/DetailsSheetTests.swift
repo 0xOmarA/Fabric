@@ -266,6 +266,32 @@ struct DetailsSheetTests {
         #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 12)
     }
 
+    /// The panel and member page use the same clock and align it with the presence text (A6).
+    @Test(arguments: [14.0, 20.0], ComponentGalleryAppearance.allCases)
+    func profilePresenceAndLocalTimeAlign(inset: Double, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let profile = ProfileBodyView(
+            content: ProfileContent(
+                context: nil, photo: .person("@mara:example.org"), name: "Mara", userID: "@mara:example.org",
+                isVerified: false, presence: .online, status: nil, localTime: ProfileLocalTime(time: "4:25 PM"), buttons: [], cards: []),
+            inset: CGFloat(inset)) { _ in }
+        let size = CGSize(width: 370, height: profile.height(forWidth: 370))
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
+        let clock = profile.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden }
+
+        // Assert
+        #expect(bitmap.pixelsWide == 740)
+        #expect(!profile.presence.isHidden && !profile.localTime.isHidden)
+        let expectedX = CGFloat(inset) + 20
+        #expect(profile.presence.frame.minX == expectedX)
+        #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
+        #expect(abs(profile.localTime.frame.midY - profile.presence.frame.midY - 26) <= 0.5)
+        #expect(clock?.frame.size == CGSize(width: 12, height: 12))
+        #expect(profile.localTime.font?.pointSize == 13)
+    }
+
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the
     /// panel laying out again, a change of scroller style or a narrower scroll view, so its cards keep equal side insets
     /// and its photo keeps the same leading alignment as the cards.

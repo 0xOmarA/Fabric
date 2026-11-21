@@ -90,8 +90,6 @@ nonisolated package enum DetailsMetrics {
     package static let photoTop = PersonPictureTokens.profileTop
     /// The profile photo's corner radius (DESIGN 3.13.3).
     package static let photoRadius = PersonPictureTokens.profileRadius
-    /// The gap between the profile's identity lines, each on a 22 pt line.
-    package static let identityGap: CGFloat = 8
     /// The profile's overflow button's side: square, as tall as the profile's buttons.
     package static let overflowSide: CGFloat = profileButtonHeight
     /// The profile's buttons' height: Slack's profile pane buttons, about 29.5 pt in `people/027` at 2x and 32 pt in the
@@ -588,9 +586,18 @@ package final class DetailsRowView: NSView {
         case .disclosure(let disclosure):
             // Slack's action rows: Bold words after a leading glyph, no chevron.
             title = detailsLabel(disclosure.title, font: DetailsType.label)
-            detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
+            if disclosure.command == .sharedConversations {
+                let count = detailsLabel(disclosure.value ?? "", font: DetailsType.row)
+                count.isHidden = disclosure.value == nil
+                detail = count
+                symbol = disclosure.symbol.map {
+                    DetailsDisclosureMark(image: FabricSymbol.image(SymbolUse($0, DetailsDisclosureMark.side)))
+                }
+            } else {
+                detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
+                symbol = disclosure.symbol.map { Self.glyph($0) }
+            }
             subtitle = disclosure.subtitle.map { detailsLabel($0, font: DetailsType.meta) }
-            symbol = disclosure.symbol.map { Self.glyph($0) }
         case .notificationLevel(let text, let level, let menu):
             title = detailsLabel(text, font: DetailsType.label)
             let choices = DetailsNotificationMenuBuilder.menu(menu, current: level, title: level.title)
@@ -677,6 +684,17 @@ package final class DetailsRowView: NSView {
         let title = detailsLabel("", font: DetailsType.row)
         title.isHidden = true
         return title
+    }
+
+    /// Updates the count without replacing the disclosure or its keyboard target.
+    func showSharedConversationsCount(_ count: String?) {
+        guard case .disclosure(let disclosure) = row, disclosure.command == .sharedConversations, let detail else {
+            return
+        }
+        detail.stringValue = count ?? ""
+        detail.isHidden = count == nil
+        setAccessibilityLabel([disclosure.title, count, disclosure.subtitle].compactMap { $0 }.joined(separator: ", "))
+        needsLayout = true
     }
 
     /// A 17 pt leading symbol, as Slack's action rows lead with theirs.
@@ -872,13 +890,14 @@ package final class DetailsRowView: NSView {
             title.frame = CGRect(x: leading, y: ((height - title.frame.height) / 2).rounded(), width: max(trailing - leading, 0), height: title.frame.height)
         default:
             var right = trailing
-            if let detail {
+            if let detail, !detail.isHidden {
                 detail.sizeToFit()
                 let detailWidth = min(detail.frame.width, max(right - leading - 80, 40))
                 detail.frame = CGRect(x: right - detailWidth, y: ((height - detail.frame.height) / 2).rounded(), width: detailWidth, height: detail.frame.height)
                 right = detail.frame.minX - 12
             }
-            if let symbol, let size = symbol.image?.size {
+            if let symbol, let image = symbol.image {
+                let size = (symbol as? DetailsDisclosureMark)?.intrinsicContentSize ?? image.size
                 symbol.frame = CGRect(
                     x: (inset + 10.5 - size.width / 2).rounded(), y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
             }

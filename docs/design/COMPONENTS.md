@@ -227,3 +227,10 @@ the root. The editor first appears with the measured 10 pt gap.
 title when the profile belongs to a conversation. The name links to its composer when
 available. The portrait fits up to 240 pt and starts at the same 20 pt inset as the identity
 and controls in the panel.
+
+`ProfileIdentityLines` spaces the visible identity lines 4 pt apart and centers the 8 pt
+presence mark and 12 pt clock in the same column. The profile panel and the person page
+use the same frames.
+
+`DetailsDisclosureMark` fits a 15 pt navigation symbol beside the Sharing disclosure.
+The row keeps its trailing count and accessible action when the count updates.

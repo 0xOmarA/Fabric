@@ -307,6 +307,19 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
 }
 
 extension ProfileContent {
+    /// Keeps all of the profile's data while the shared list supplies the trailing count.
+    package func with(sharedConversationsCount count: String?) -> ProfileContent {
+        let updated = cards.map { card in
+            DetailsCard(caption: card.caption, rows: card.rows.map { row in
+                guard case .disclosure(let item) = row, item.command == .sharedConversations else { return row }
+                return .disclosure(DetailsDisclosureRow(symbol: item.symbol, title: item.title, value: count, subtitle: item.subtitle, command: item.command))
+            })
+        }
+        return ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: buttons, cards: updated)
+    }
+
     /// The call split button's state, `.hidden` where the profile has none.
     package var call: CallToolbarItem {
         for button in buttons {

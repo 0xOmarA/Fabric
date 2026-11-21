@@ -84,7 +84,7 @@ extension MainWindowController {
             details.sheet?.select(.settings)
         case .sharedConversations:
             if let peer {
-                pushSharedConversations(with: peer, of: room, in: session)
+                pushSharedConversations(with: peer, in: session)
             }
         case .showUnverifiedPeople:
             showMembers(withUnverifiedDevices: (timeline.model?.trust?.state.unverifiedPeople ?? []).map(\.user))
@@ -92,9 +92,9 @@ extension MainWindowController {
             closeDetails()
             session.open(other, origin: .keyboard)
         case .showMore:
-            details.shared?.model?.loadMore()
+            details.shared?.model.loadMore()
         case .tryAgain:
-            details.shared?.model?.load()
+            details.shared?.model.load()
         case .browseConversations:
             closeDetails()
             presentSpaceExplorer(of: room)
@@ -280,9 +280,11 @@ extension MainWindowController {
         let photo = member?.photo.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
         let name = member?.name ?? user.rawValue
         let presence = Self.profilePresence(of: user, in: session)
+        prepareSharedConversations(with: user, in: session)
         let profile = DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
             status: presence.status, localTime: localTime(of: user), trust: trust(of: user))
+            .with(sharedConversationsCount: sharedConversationsCount(for: user))
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)
@@ -499,17 +501,54 @@ extension MainWindowController {
         }
     }
 
-    /// Shared Conversations of `person` (3.13.11): the page lists the store's conversations at once and the server's
-    /// pages as they arrive (`MutualRoomsModel`); a row opens its conversation.
-    private func pushSharedConversations(with person: UserId, of room: RoomId, in session: AccountSession) {
-        let page = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: [], inset: pageInset) { [weak self] command in
-            self?.handleDetails(command, room: room, person: person)
+    /// Starts the list that gives a profile's disclosure its count.
+    func prepareSharedConversations(with person: UserId, in session: AccountSession) {
+        guard person != session.surface.account.userId, session.capabilities.current.availability(of: .mutualRooms) != .needsFullAccount else {
+            details.shared = nil
+            return
+        }
+        if details.shared?.model.user == person { return }
+        details.shared = SharedConversationsFeed(
+            model: session.makeMutualRooms(with: person), readers: session.surface.readers, locale: parts.locale
+        ) { [weak self, weak session] in
+            guard let self, let session, self.details.owner === session, self.details.shared?.model.user == person else { return }
+            let count = self.sharedConversationsCount(for: person)
+            if let page = self.details.personPage, page.content.userID == person.rawValue {
+                page.showSharedConversationsCount(count)
+            } else if let panel = self.details.panel, panel.content.userID == person.rawValue {
+                panel.showSharedConversationsCount(count)
+            }
+        }
+    }
+
+    /// Formats the count from the same list this disclosure opens.
+    func sharedConversationsCount(for person: UserId) -> String? {
+        guard let shared = details.shared, shared.model.user == person, let count = shared.count else { return nil }
+        return count.formatted(.number.locale(parts.locale))
+    }
+
+    /// Pushes the running list of rooms shared with this person. Each result can open its conversation.
+    func pushSharedConversations(with person: UserId, in session: AccountSession) {
+        prepareSharedConversations(with: person, in: session)
+        guard let shared = details.shared else { return }
+        let page = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: [], inset: pageInset) { [weak self, weak session, weak shared] command in
+            guard let self, let session, let shared, self.session === session, self.details.shared === shared else { return }
+            switch command {
+            case .openConversation(let room):
+                self.closeDetails()
+                session.open(room, origin: .keyboard)
+            case .showMore:
+                shared.model.loadMore()
+            case .tryAgain:
+                shared.model.load()
+            default:
+                break
+            }
         }
         guard let cards = page.cards else {
             return
         }
-        let model = session.surface.makeMutualRooms(with: person, capabilities: session.capabilities.current)
-        details.shared = SharedConversationsFeed(model: model, page: cards, readers: session.surface.readers, locale: parts.locale)
+        shared.attach(cards)
         push(page)
     }
 
@@ -595,6 +634,10 @@ extension MainWindowController {
 final class SharedConversationsFeed {
     /// Follows the list.
     private var follower: MutualRoomsFollower?
+    /// The one list the disclosure and its page share.
+    let model: MutualRoomsModel
+    /// Repaints the disclosure when the count changes.
+    private let countChanged: @MainActor () -> Void
     /// The page, while pushed.
     private weak var page: DetailsCardsPageView?
     /// The account's store, which names the rows.
@@ -608,25 +651,32 @@ final class SharedConversationsFeed {
     /// The list last handed on.
     private var list: MutualRoomsList?
 
-    /// Shows `model`'s list in `page`, naming it from `readers`; asks for the first page now.
-    init(model: MutualRoomsModel, page: DetailsCardsPageView, readers: ReaderPool, locale: Locale) {
-        self.page = page
+    /// Starts the first read while the person is shown.
+    init(model: MutualRoomsModel, readers: ReaderPool, locale: Locale, countChanged: @escaping @MainActor () -> Void) {
+        self.model = model
         self.readers = readers
         self.locale = locale
+        self.countChanged = countChanged
         follower = MutualRoomsFollower(model: model) { [weak self] list in
             self?.changed(list)
         }
         model.load()
     }
 
-    /// The list.
-    var model: MutualRoomsModel? {
-        follower?.model
+    /// The displayed count after the first local read, with the server total when available.
+    var count: Int64? { list?.count }
+
+    /// Adds the pushed page to the read already in progress.
+    func attach(_ page: DetailsCardsPageView) {
+        self.page = page
+        if let list { changed(list) }
     }
 
     /// The list changed: rows the store has not named yet are named first.
     private func changed(_ list: MutualRoomsList) {
+        let previous = count
         self.list = list
+        if count != previous { countChanged() }
         let unnamed = list.rooms.map(\.room).filter { names[$0] == nil }
         guard unnamed.isEmpty else {
             name(unnamed)

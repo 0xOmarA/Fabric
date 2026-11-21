@@ -117,6 +117,7 @@ extension MainWindowController {
             details.images[DetailsPhotoKey(uri: photo, size: .full)] = image
         }
         peopleTrust?.follow(user)
+        prepareSharedConversations(with: user, in: session)
         let panel = ProfilePanelController(
             content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false,
             origin: conversation.flatMap { profileContext(in: $0) },
@@ -273,6 +274,8 @@ extension MainWindowController {
             openDirectMessage(with: user, in: session)
         case .verify:
             verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
+        case .sharedConversations:
+            pushSharedConversations(with: user, in: session)
         default:
             if let room = details.room {
                 handleDetails(command, room: room, person: user)
@@ -291,6 +294,7 @@ extension MainWindowController {
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
             offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status,
             localTime: localTime(of: user), trust: trust(of: user))
+            .with(sharedConversationsCount: sharedConversationsCount(for: user))
     }
 
     /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or

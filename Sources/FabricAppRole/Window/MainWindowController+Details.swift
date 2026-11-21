@@ -80,7 +80,7 @@ package final class WindowDetails {
     weak var personPage: ProfileBodyView?
     /// The Encryption page, which follows the facts while it is pushed.
     package internal(set) weak var encryptionPage: DetailsCardsPageView?
-    /// The Shared Conversations page's list, while the page is pushed.
+    /// The open profile's shared conversation list and the count shown on its disclosure.
     var shared: SharedConversationsFeed?
     /// Membership reads for the open details' moderation menus.
     var memberships: [DetailsModerationSubject: Membership] = [:]
@@ -532,6 +532,7 @@ extension MainWindowController {
         details.owner = session
         details.facts = facts
         details.presentation = presentation
+        prepareSharedConversations(with: peer, in: session)
         let panel = ProfilePanelController(
             content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false,
             focusConversation: profileConversationFocus(in: room, session: session)
@@ -596,7 +597,7 @@ extension MainWindowController {
             of: peer, name: facts.peer?.name ?? peer.rawValue, conversation: detailsName(of: room, facts: facts, in: session), facts: facts,
             account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session),
             call: profileCall(of: room, in: session), presence: presence.line, status: presence.status, localTime: localTime(of: peer),
-            trust: trust(of: peer))
+            trust: trust(of: peer)).with(sharedConversationsCount: sharedConversationsCount(for: peer))
     }
 
     /// The trust of `person` as the window last read it from EI (3.14.5): unverified until read.
@@ -1584,7 +1585,7 @@ package enum DetailsPlan {
             rows.append(.staticValue(symbol: .exclamationmarkShield, title: words, value: nil))
         }
         if account.availability(of: .mutualRooms) != .needsFullAccount {
-            rows.append(.disclosure(DetailsDisclosureRow(title: L10n.detailsSharedConversations(), command: .sharedConversations)))
+            rows.append(.disclosure(DetailsDisclosureRow(symbol: .bubbleLeftAndBubbleRight, title: L10n.detailsSharedConversations(), command: .sharedConversations)))
         }
         return rows.isEmpty ? [] : [DetailsCard(rows: rows)]
     }

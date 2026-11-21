@@ -477,5 +477,21 @@
     ],
     "call": "\\bshowTitle\\s*\\([^\\n]*canGoBack:",
     "bypass": "\\bclass\\s+ProfilePaneHeading\\s*:"
+  },
+  {
+    "name": "ProfileIdentityLines",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfileIdentityLines.swift"
+    ],
+    "call": "\\bProfileIdentityLines\\.line\\s*\\(",
+    "bypass": "\\benum\\s+ProfileIdentityLines\\s*\\{"
+  },
+  {
+    "name": "DetailsDisclosureMark",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsDisclosureMark.swift"
+    ],
+    "call": "\\bDetailsDisclosureMark\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsDisclosureMark\\s*:"
   }
 ]
