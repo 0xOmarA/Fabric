@@ -19,7 +19,7 @@ package enum SetupPageTransition {
     package static let positionKey = "setupPagePosition"
 
     /// Captures the outgoing page through Core Animation, leaving all native controls in the host's view tree.
-    package static func begin(
+    package static func crossfade(
         on view: NSView, moving content: NSView? = nil, direction: SetupPageDirection, duration: CFTimeInterval, includeSlide: Bool
     ) {
         guard let layer = view.layer else {

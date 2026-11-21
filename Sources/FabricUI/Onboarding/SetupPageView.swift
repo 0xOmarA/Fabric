@@ -201,7 +201,7 @@ package final class SetupPageView: SetupPageLayoutView {
     private func animatePageChange(_ direction: SetupPageDirection) {
         let standard = motion == .standard
         let token = standard ? MotionToken.standard : .quick
-        SetupPageTransition.begin(on: self, moving: contentColumn, direction: direction, duration: token.seconds, includeSlide: standard)
+        SetupPageTransition.crossfade(on: self, moving: contentColumn, direction: direction, duration: token.seconds, includeSlide: standard)
     }
 
     /// Tells VoiceOver what changed from `shown` to the page now (DESIGN.md 3.22.14, 3.23): a page with another title is

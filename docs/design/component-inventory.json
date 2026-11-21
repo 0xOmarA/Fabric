@@ -12,7 +12,7 @@
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
     ],
-    "call": "\\bSetupPageTransition\\.(?:begin|slide)\\s*\\(",
+    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
   },
   {

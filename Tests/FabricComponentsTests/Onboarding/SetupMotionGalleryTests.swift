@@ -15,7 +15,7 @@ struct SetupMotionGalleryTests {
         page.wantsLayer = true
 
         // Act
-        SetupPageTransition.begin(on: page, direction: forward ? .forward : .backward, duration: 0.25, includeSlide: true)
+        SetupPageTransition.crossfade(on: page, direction: forward ? .forward : .backward, duration: 0.25, includeSlide: true)
         let fade = try #require(page.transitions.animations[SetupPageTransition.opacityKey] as? CATransition)
         let slide = try #require(page.transitions.animations[SetupPageTransition.positionKey] as? CABasicAnimation)
 
@@ -32,10 +32,10 @@ struct SetupMotionGalleryTests {
         let page = ProbePage()
         page.appearance = NSAppearance(named: appearance.appearance)
         page.wantsLayer = true
-        SetupPageTransition.begin(on: page, direction: .forward, duration: 0.25, includeSlide: true)
+        SetupPageTransition.crossfade(on: page, direction: .forward, duration: 0.25, includeSlide: true)
 
         // Act
-        SetupPageTransition.begin(on: page, direction: .backward, duration: 0.15, includeSlide: false)
+        SetupPageTransition.crossfade(on: page, direction: .backward, duration: 0.15, includeSlide: false)
         let fade = try #require(page.transitions.animations[SetupPageTransition.opacityKey] as? CATransition)
 
         // Assert

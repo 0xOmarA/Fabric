@@ -181,7 +181,7 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
         }
         let token = motion == .standard ? MotionToken.standard : .quick
         if let direction {
-            SetupPageTransition.begin(on: view, direction: direction, duration: token.seconds, includeSlide: false)
+            SetupPageTransition.crossfade(on: view, direction: direction, duration: token.seconds, includeSlide: false)
         }
         form?.view.removeFromSuperview()
         form?.removeFromParent()
