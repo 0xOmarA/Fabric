@@ -29,9 +29,9 @@ package final class LinkButtonPresentation {
         self.trailingImage = trailingImage
     }
 
-    /// Sets up a native button as a window-local accessible link.
-    package func install(on button: ActionButtonView, title: String) {
-        button.reach = .local
+    /// Sets up an accessible native link with the action's current first-click policy.
+    package func install(on button: ActionButtonView, title: String, reach: ActionButtonReach = .local) {
+        button.reach = reach
         button.isBordered = false
         button.bezelStyle = .regularSquare
         button.setButtonType(.momentaryChange)

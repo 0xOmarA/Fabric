@@ -23,7 +23,7 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
     /// A link titled `title` in its measured `font` and `ink` role.
     package init(
         title: String, font: NSFont = ContentLinkButton.standardFont, ink: PaintRole = .fixed(.link), underline: LinkUnderline = .onHover,
-        trailingSymbol: SymbolUse? = nil
+        trailingSymbol: SymbolUse? = nil, takesFirstClick: Bool = true
     ) {
         self.ink = ink
         self.underline = underline
@@ -33,7 +33,7 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
                 trailingSymbol.flatMap { FabricSymbol.image($0, hierarchicalColour: colour) }
             })
         super.init(frame: .zero)
-        presentation.install(on: self, title: title)
+        presentation.install(on: self, title: title, reach: takesFirstClick ? .local : .shared)
         pointerHover.install(on: self)
     }
 

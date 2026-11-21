@@ -36,10 +36,11 @@ struct LinkButtonTests {
     }
 
     /// Releasing outside the link or disabling while it is pressed cancels the native target action.
-    @Test func pointerReleaseFiresOnlyInsideAnAvailableLink() throws {
+    @Test(arguments: [true, false])
+    func pointerReleaseFiresOnlyInsideAnAvailableLink(takesFirstClick: Bool) throws {
         // Arrange
         let counter = LinkTarget()
-        let link = GalleryLinkButton(title: "Open preferences", font: .systemFont(ofSize: 13))
+        let link = GalleryLinkButton(title: "Open preferences", font: .systemFont(ofSize: 13), reach: takesFirstClick ? .local : .shared)
         link.target = counter
         link.action = #selector(LinkTarget.open(_:))
         let press = try Self.event(.leftMouseDown, at: CGPoint(x: 3, y: 3))
@@ -62,7 +63,7 @@ struct LinkButtonTests {
         link.mouseUp(with: inside)
 
         // Assert
-        #expect(local && underlineWhilePressed)
+        #expect(local == takesFirstClick && underlineWhilePressed)
         #expect(cancelled == 0 && disabled == 0 && counter.opens == 1)
         #expect(!link.presentation.isPressed && !link.presentation.isUnderlined)
     }
@@ -112,10 +113,10 @@ private final class GalleryLinkButton: ActionButtonView {
     let presentation: LinkButtonPresentation
 
     /// Supplies a deterministic link palette and glyph to native AppKit.
-    init(title: String, font: NSFont, symbol: NSImage? = nil) {
+    init(title: String, font: NSFont, symbol: NSImage? = nil, reach: ActionButtonReach = .local) {
         presentation = LinkButtonPresentation(font: font, showsUnderlineAtRest: false, ink: { .blue }, trailingImage: { _ in symbol })
         super.init(frame: .zero)
-        presentation.install(on: self, title: title)
+        presentation.install(on: self, title: title, reach: reach)
     }
 
     /// Gallery links are built in code only.
