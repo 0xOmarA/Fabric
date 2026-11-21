@@ -43,10 +43,23 @@ def open_preferences(t: Row, app: kit.App) -> None:
     press_keys(app, SEARCH, "cmd+a", "text:Fabric Help")
 
 
+def select_room(t: Row, app: kit.App, name: str) -> None:
+    """Select the fixture conversation even if the relaunched window restores another view."""
+    app.wait_for("the shortcut fixture room", 60, role="AXCell", label=name)
+    app.select(f"role=AXCell;label={name}")
+    steps.wait_open(t, app, name, 30)
+
+
 @row("K19", "A custom shortcut takes effect in the menu and the running window, and Restore Defaults brings back the original key")
 def k19(t: Row) -> None:
     """Use the live recorder, menu equivalent and shortcut panel without posting keys."""
-    app, _, _, _ = composer.open_room(t)
+    server = t.server()
+    reader = server.register("shortcut_reader")
+    name = "Shortcut fixture"
+    reader.create_room(name)
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, reader)
+    select_room(t, app, name)
     open_preferences(t, app)
     recorder = f"role=AXButton;exact={DEFAULT}"
     app.wait_for("the default shortcut recorder", 20, role="AXButton", exact=DEFAULT)
@@ -59,7 +72,11 @@ def k19(t: Row) -> None:
     t.check("Help › Fabric Help" in new_key, "the menu assigns the new combination to Fabric Help")
     close_help(t, app)
 
+    app.quit()
+    app = t.launch(agent=False)
+    select_room(t, app, name)
     open_preferences(t, app)
+    app.wait_for("the recorded binding after relaunch", 20, role="AXButton", exact="Fabric Help ⌥⌘Y")
     app.press("role=AXButton;exact=Restore Defaults…")
     app.wait_for("the Restore Defaults confirmation", 20, role="AXButton", exact="Restore Defaults")
     app.press("role=AXButton;exact=Restore Defaults")
