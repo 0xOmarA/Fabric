@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import QuartzCore
 
 /// Glass views inside a glass container are drawn by the container whatever their `isHidden` says, so the call
@@ -32,9 +33,9 @@ nonisolated enum CallType {
     /// A key of the call's keypad: 22 pt Regular with digits of one width.
     static var keypadKey: NSFont { FabricFont.font(size: 22, weight: .regular, design: .monospacedDigits) }
     /// The ring mirror's sentence: 15 pt, the caller's name in Bold.
-    static var mirrorSentence: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
+    static var mirrorSentence: NSFont { FabricFont.font(size: RingInvitationMetrics.typeSize, weight: .regular, design: .standard) }
     /// The ring mirror's caller: 15 pt Bold.
-    static var mirrorName: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
+    static var mirrorName: NSFont { FabricFont.font(size: RingInvitationMetrics.typeSize, weight: .bold, design: .standard) }
     /// The docked bar's title: 17 pt Bold.
     static var dockTitle: NSFont { FabricFont.font(size: 17, weight: .bold, design: .standard) }
     /// The "Sharing Screen" capsule: 12 pt Semibold.

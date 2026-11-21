@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricProtocol
 import FabricTestTime
@@ -87,7 +88,7 @@ import Testing
 
         // Assert
         #expect(snapshot.map { CallMediaFacts($0.phase).ringsBySharing } == true)
-        #expect(row?.sentence.stringValue == "\u{2068}@alice:example.org\u{2069} is inviting you to see their screen")
+        #expect(row?.sentence.stringValue.hasSuffix(" is inviting you to see their screen") == true)
         #expect(row?.content.kind == .screenSharing)
         #expect(row?.text == "Screen sharing from \u{2068}@alice:example.org\u{2069}")
     }

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// What first run asks of the app that shows it: the account's security actions, the notification permission and the
@@ -117,8 +118,7 @@ package final class FirstRunController: NSViewController {
 
     /// The page view is the controller's view.
     override package func loadView() {
-        view = pageView
-        preferredContentSize = SetupPageView.contentSize
+        SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
     }
 
     /// The page shown now.
@@ -366,7 +366,7 @@ package final class FirstRunController: NSViewController {
                 layout: .step, header: .none, kicker: base.kicker, title: L10n.firstRunRecoveryTitle(), body: .plain(L10n.firstRunRecoveryBody()),
                 parts: parts,
                 footer: SetupFooter(
-                    leading: SetupFooterButton(L10n.firstRunBack(), action: .back),
+                    leading: SetupFooterButton(L10n.firstRunBack(), action: .back, isEnabled: stage != .checkingKey),
                     trailing: SetupFooterButton(
                         SetupCopy.continueButton, action: .submitRecoveryKey, isEnabled: !typed.isEmpty && stage != .checkingKey, isRunning: stage == .checkingKey)),
                 isBusy: stage == .checkingKey)
