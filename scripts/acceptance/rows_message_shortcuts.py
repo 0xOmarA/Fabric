@@ -58,8 +58,16 @@ def b60(t: Row) -> None:
     t.wait("the selected message in its thread card", lambda: threads.card_shows(app, words), 15)
     t.check(steps.conversation(app).is_of(t.room_name), "T opened the selected message's thread in the same conversation")
 
-    card = t.wait("the open thread", lambda: threads.thread_card(app), 15)
-    keys(app, f"role=AXTable;within={card['path']}", "escape")
+    def thread_transcript() -> str | None:
+        tree = app.tree()
+        card = threads.thread_card_in(tree)
+        if card is None:
+            return None
+        return next((node["path"] for node in tree if node["role"] == "AXTable"
+                     and node["path"].startswith(card["path"] + "/")), None)
+
+    thread_table = t.wait("the thread's message list", thread_transcript, 15)
+    keys(app, f"path={thread_table}", "escape")
     t.wait("Escape to close the thread", lambda: threads.thread_card(app) is None, 15)
 
     keys(app, transcript(), "end", "backspace")
