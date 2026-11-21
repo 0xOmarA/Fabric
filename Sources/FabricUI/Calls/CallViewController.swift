@@ -594,6 +594,12 @@ package final class CallViewController: NSViewController {
         for (command, control) in Self.shortcutControls {
             registerShortcut(command, control: control, in: shortcuts)
         }
+        for (command, control) in SearchCallFileShortcuts.callDeviceChoices {
+            shortcuts.register(command, isEnabled: { [weak self] in
+                guard let chevron = self?.circles[control]?.chevron else { return false }
+                return chevron.isEnabled && !chevron.isHiddenOrHasHiddenAncestor
+            }, repetition: .singlePress, perform: { [weak self] in self?.showDevices(for: control) })
+        }
         registerShortcut(SearchCallFileShortcuts.toggleCall, control: .hangUp, in: shortcuts)
         shortcuts.register(
             SearchCallFileShortcuts.callKeypad, isEnabled: { [weak self] in self?.offersKeypad == true },

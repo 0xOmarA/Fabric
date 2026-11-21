@@ -464,15 +464,27 @@ package final class SetupPageView: NSView {
 
     /// Makes `button` pop `menu` up under itself.
     func bindMenu(_ button: NSButton, menu: NSMenu) {
-        let target = ClosureButtonTarget { [weak button] in
+        shortcutControls["setup.otherOptions", default: []].append(button)
+        let target = ClosureButtonTarget { [weak self, weak button] in
             guard let button else {
                 return
             }
+            self?.showOptionKeys(in: menu)
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
         }
         targets.append(target)
         button.target = target
         button.action = #selector(ClosureButtonTarget.run(_:))
+    }
+
+    /// Shows the keyboard assignments for the current sign-in options.
+    private func showOptionKeys(in menu: NSMenu) {
+        let visible = Set(menu.items.map(ObjectIdentifier.init))
+        for command in SearchCallFileShortcuts.setupCommands {
+            for item in shortcutMenuItems[command.id] ?? [] where visible.contains(ObjectIdentifier(item)) {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
+        }
     }
 
     /// Makes `item` perform `action`.

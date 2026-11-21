@@ -7586,3 +7586,75 @@
 
 /* Configurable command to show more filters on the results page. */
 "shortcutMoreResultFilters" = "More Search Result Filters";
+
+/* Keyboard command for the agent access checkbox in Settings. */
+"shortcutToggleAgentAccess" = "Toggle Agent Access";
+
+/* Keyboard command for the retry button in Agents settings. */
+"shortcutRetryAgentAccess" = "Retry Reading Agent Access";
+
+/* Keyboard command for copying instructions for the selected setup target. */
+"shortcutCopyAgentSetup" = "Copy Agent Setup";
+
+/* Keyboard command for reviewing a selected app's existing access request. */
+"shortcutReviewAgent" = "Review Selected Access Request";
+
+/* Keyboard command for retrying the selected account's storage measurement. */
+"shortcutRemeasureStorage" = "Retry Measuring Account Storage";
+
+/* Keyboard command for the selected account's encrypted history setting. */
+"shortcutKeepEncryptedHistory" = "Toggle Keeping Encrypted History";
+
+/* Keyboard command for the existing drafts recovery action. */
+"shortcutRecoverKeptDrafts" = "Recover Drafts from Damaged File";
+
+/* Keyboard command that opens the damaged file removal confirmation. */
+"shortcutRemoveDamagedFile" = "Remove Damaged File…";
+
+/* Keyboard command for cancelling the open removal confirmation. */
+"shortcutCancelDamagedRemoval" = "Cancel Damaged File Removal";
+
+/* Keyboard command for the destructive button in the open removal confirmation. */
+"shortcutConfirmDamagedRemoval" = "Confirm Damaged File Removal";
+
+/* Keyboard command to request another page of current search results. */
+"shortcutLoadMoreSearchResults" = "Load More Search Results";
+
+/* Keyboard command to show the whole selected search result. */
+"shortcutExpandSearchResult" = "Expand Selected Search Result";
+
+/* Keyboard command to remove the selected results filter. */
+"shortcutRemoveFocusedFilter" = "Remove Focused Search Filter";
+
+/* Keyboard command to close the open search filter chooser. */
+"shortcutCloseSearchFacet" = "Close Search Filter Chooser";
+
+/* Configurable command to select the previous device in Settings. */
+"shortcutPreviousSession" = "Select Previous Device";
+
+/* Configurable command to select the next device in Settings. */
+"shortcutNextSession" = "Select Next Device";
+
+/* Configurable command to open Rename for the selected device. */
+"shortcutRenameSelectedSession" = "Rename Selected Device…";
+
+/* Configurable command to open the selected device's sign-out route. */
+"shortcutSignOutSelectedSession" = "Sign Out Selected Device…";
+
+/* Configurable command to dismiss the old session offer. */
+"shortcutSkipOldSession" = "Dismiss Old Device Offer";
+
+/* Configurable command to retry loading devices. */
+"shortcutRetrySessions" = "Retry Loading Devices";
+
+/* Configurable command to stop a waiting device sign-out. */
+"shortcutStopSessionSignOut" = "Stop Device Sign-Out";
+
+/* Configurable command to cancel an open device sign-out confirmation. */
+"shortcutCancelSessionSignOut" = "Cancel Device Sign-Out";
+
+/* Configurable command for the visible device sign-out confirmation button. */
+"shortcutConfirmSessionSignOut" = "Confirm Device Sign-Out";
+
+/* Configurable command to open the other sign-in options menu. */
+"shortcutOpenOtherSignInOptions" = "Show Other Sign-In Options";

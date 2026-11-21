@@ -7089,6 +7089,78 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Configurable command to show more filters on the results page.
     case shortcutMoreResultFilters
 
+    /// Keyboard command for the agent access checkbox in Settings.
+    case shortcutToggleAgentAccess
+
+    /// Keyboard command for the retry button in Agents settings.
+    case shortcutRetryAgentAccess
+
+    /// Keyboard command for copying instructions for the selected setup target.
+    case shortcutCopyAgentSetup
+
+    /// Keyboard command for reviewing a selected app's existing access request.
+    case shortcutReviewAgent
+
+    /// Keyboard command for retrying the selected account's storage measurement.
+    case shortcutRemeasureStorage
+
+    /// Keyboard command for the selected account's encrypted history setting.
+    case shortcutKeepEncryptedHistory
+
+    /// Keyboard command for the existing drafts recovery action.
+    case shortcutRecoverKeptDrafts
+
+    /// Keyboard command that opens the damaged file removal confirmation.
+    case shortcutRemoveDamagedFile
+
+    /// Keyboard command for cancelling the open removal confirmation.
+    case shortcutCancelDamagedRemoval
+
+    /// Keyboard command for the destructive button in the open removal confirmation.
+    case shortcutConfirmDamagedRemoval
+
+    /// Keyboard command to request another page of current search results.
+    case shortcutLoadMoreSearchResults
+
+    /// Keyboard command to show the whole selected search result.
+    case shortcutExpandSearchResult
+
+    /// Keyboard command to remove the selected results filter.
+    case shortcutRemoveFocusedFilter
+
+    /// Keyboard command to close the open search filter chooser.
+    case shortcutCloseSearchFacet
+
+    /// Configurable command to select the previous device in Settings.
+    case shortcutPreviousSession
+
+    /// Configurable command to select the next device in Settings.
+    case shortcutNextSession
+
+    /// Configurable command to open Rename for the selected device.
+    case shortcutRenameSelectedSession
+
+    /// Configurable command to open the selected device's sign-out route.
+    case shortcutSignOutSelectedSession
+
+    /// Configurable command to dismiss the old session offer.
+    case shortcutSkipOldSession
+
+    /// Configurable command to retry loading devices.
+    case shortcutRetrySessions
+
+    /// Configurable command to stop a waiting device sign-out.
+    case shortcutStopSessionSignOut
+
+    /// Configurable command to cancel an open device sign-out confirmation.
+    case shortcutCancelSessionSignOut
+
+    /// Configurable command for the visible device sign-out confirmation button.
+    case shortcutConfirmSessionSignOut
+
+    /// Configurable command to open the other sign-in options menu.
+    case shortcutOpenOtherSignInOptions
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -17373,6 +17445,102 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutMoreResultFilters:
             return L10nTemplate(segments: [
                 .literal("More Search Result Filters"),
+            ])
+        case .shortcutToggleAgentAccess:
+            return L10nTemplate(segments: [
+                .literal("Toggle Agent Access"),
+            ])
+        case .shortcutRetryAgentAccess:
+            return L10nTemplate(segments: [
+                .literal("Retry Reading Agent Access"),
+            ])
+        case .shortcutCopyAgentSetup:
+            return L10nTemplate(segments: [
+                .literal("Copy Agent Setup"),
+            ])
+        case .shortcutReviewAgent:
+            return L10nTemplate(segments: [
+                .literal("Review Selected Access Request"),
+            ])
+        case .shortcutRemeasureStorage:
+            return L10nTemplate(segments: [
+                .literal("Retry Measuring Account Storage"),
+            ])
+        case .shortcutKeepEncryptedHistory:
+            return L10nTemplate(segments: [
+                .literal("Toggle Keeping Encrypted History"),
+            ])
+        case .shortcutRecoverKeptDrafts:
+            return L10nTemplate(segments: [
+                .literal("Recover Drafts from Damaged File"),
+            ])
+        case .shortcutRemoveDamagedFile:
+            return L10nTemplate(segments: [
+                .literal("Remove Damaged File…"),
+            ])
+        case .shortcutCancelDamagedRemoval:
+            return L10nTemplate(segments: [
+                .literal("Cancel Damaged File Removal"),
+            ])
+        case .shortcutConfirmDamagedRemoval:
+            return L10nTemplate(segments: [
+                .literal("Confirm Damaged File Removal"),
+            ])
+        case .shortcutLoadMoreSearchResults:
+            return L10nTemplate(segments: [
+                .literal("Load More Search Results"),
+            ])
+        case .shortcutExpandSearchResult:
+            return L10nTemplate(segments: [
+                .literal("Expand Selected Search Result"),
+            ])
+        case .shortcutRemoveFocusedFilter:
+            return L10nTemplate(segments: [
+                .literal("Remove Focused Search Filter"),
+            ])
+        case .shortcutCloseSearchFacet:
+            return L10nTemplate(segments: [
+                .literal("Close Search Filter Chooser"),
+            ])
+        case .shortcutPreviousSession:
+            return L10nTemplate(segments: [
+                .literal("Select Previous Device"),
+            ])
+        case .shortcutNextSession:
+            return L10nTemplate(segments: [
+                .literal("Select Next Device"),
+            ])
+        case .shortcutRenameSelectedSession:
+            return L10nTemplate(segments: [
+                .literal("Rename Selected Device…"),
+            ])
+        case .shortcutSignOutSelectedSession:
+            return L10nTemplate(segments: [
+                .literal("Sign Out Selected Device…"),
+            ])
+        case .shortcutSkipOldSession:
+            return L10nTemplate(segments: [
+                .literal("Dismiss Old Device Offer"),
+            ])
+        case .shortcutRetrySessions:
+            return L10nTemplate(segments: [
+                .literal("Retry Loading Devices"),
+            ])
+        case .shortcutStopSessionSignOut:
+            return L10nTemplate(segments: [
+                .literal("Stop Device Sign-Out"),
+            ])
+        case .shortcutCancelSessionSignOut:
+            return L10nTemplate(segments: [
+                .literal("Cancel Device Sign-Out"),
+            ])
+        case .shortcutConfirmSessionSignOut:
+            return L10nTemplate(segments: [
+                .literal("Confirm Device Sign-Out"),
+            ])
+        case .shortcutOpenOtherSignInOptions:
+            return L10nTemplate(segments: [
+                .literal("Show Other Sign-In Options"),
             ])
         }
     }
@@ -37383,5 +37551,197 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutMoreResultFilters(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutMoreResultFilters, arguments: [])
+    }
+
+    /// Keyboard command for the agent access checkbox in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleAgentAccess(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleAgentAccess, arguments: [])
+    }
+
+    /// Keyboard command for the retry button in Agents settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRetryAgentAccess(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRetryAgentAccess, arguments: [])
+    }
+
+    /// Keyboard command for copying instructions for the selected setup target.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCopyAgentSetup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCopyAgentSetup, arguments: [])
+    }
+
+    /// Keyboard command for reviewing a selected app's existing access request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutReviewAgent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutReviewAgent, arguments: [])
+    }
+
+    /// Keyboard command for retrying the selected account's storage measurement.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemeasureStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemeasureStorage, arguments: [])
+    }
+
+    /// Keyboard command for the selected account's encrypted history setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutKeepEncryptedHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutKeepEncryptedHistory, arguments: [])
+    }
+
+    /// Keyboard command for the existing drafts recovery action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRecoverKeptDrafts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRecoverKeptDrafts, arguments: [])
+    }
+
+    /// Keyboard command that opens the damaged file removal confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemoveDamagedFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemoveDamagedFile, arguments: [])
+    }
+
+    /// Keyboard command for cancelling the open removal confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCancelDamagedRemoval(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCancelDamagedRemoval, arguments: [])
+    }
+
+    /// Keyboard command for the destructive button in the open removal confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutConfirmDamagedRemoval(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutConfirmDamagedRemoval, arguments: [])
+    }
+
+    /// Keyboard command to request another page of current search results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutLoadMoreSearchResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutLoadMoreSearchResults, arguments: [])
+    }
+
+    /// Keyboard command to show the whole selected search result.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutExpandSearchResult(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutExpandSearchResult, arguments: [])
+    }
+
+    /// Keyboard command to remove the selected results filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemoveFocusedFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemoveFocusedFilter, arguments: [])
+    }
+
+    /// Keyboard command to close the open search filter chooser.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCloseSearchFacet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCloseSearchFacet, arguments: [])
+    }
+
+    /// Configurable command to select the previous device in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPreviousSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPreviousSession, arguments: [])
+    }
+
+    /// Configurable command to select the next device in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNextSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNextSession, arguments: [])
+    }
+
+    /// Configurable command to open Rename for the selected device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRenameSelectedSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRenameSelectedSession, arguments: [])
+    }
+
+    /// Configurable command to open the selected device's sign-out route.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSignOutSelectedSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSignOutSelectedSession, arguments: [])
+    }
+
+    /// Configurable command to dismiss the old session offer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSkipOldSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSkipOldSession, arguments: [])
+    }
+
+    /// Configurable command to retry loading devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRetrySessions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRetrySessions, arguments: [])
+    }
+
+    /// Configurable command to stop a waiting device sign-out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutStopSessionSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutStopSessionSignOut, arguments: [])
+    }
+
+    /// Configurable command to cancel an open device sign-out confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCancelSessionSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCancelSessionSignOut, arguments: [])
+    }
+
+    /// Configurable command for the visible device sign-out confirmation button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutConfirmSessionSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutConfirmSessionSignOut, arguments: [])
+    }
+
+    /// Configurable command to open the other sign-in options menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenOtherSignInOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenOtherSignInOptions, arguments: [])
     }
 }

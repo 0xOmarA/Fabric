@@ -136,6 +136,43 @@ struct CallWindowTests {
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
     }
 
+    /// The call panel forwards the new microphone chord to its visible control.
+    @Test func reassignedMicrophoneChordUsesTheCallPanelsControl() async throws {
+        // Arrange
+        let facts = CallFacts.test(.connected(.good), microphone: .muted)
+        let fixture = makeWindow(facts)
+        let host = CallWindowController(room: facts.room, callViewController: fixture.controller) { _ in }
+        let window = try #require(host.window)
+        let command = SearchCallFileShortcuts.toggleMicrophone
+        let bindings = ShortcutBindings.shared
+        let original = bindings.keys(for: command)
+        let old = try #require(original.first)
+        let new = MenuKeyEquivalent("k", [.control, .option, .shift])
+        let oldEvent = try Self.shortcutEvent(old, in: window)
+        let newEvent = try Self.shortcutEvent(new, in: window)
+        defer { bindings.set(original, for: command) }
+
+        // Act
+        let assigned = bindings.set([new], for: command)
+        let oldTaken = window.performKeyEquivalent(with: oldEvent)
+        let newTaken = window.performKeyEquivalent(with: newEvent)
+        let label = fixture.controller.button(for: .microphone)?.accessibilityLabel()
+        let requests = newTaken && label == "Mute" ? await fixture.actions.next(1) : []
+
+        // Assert
+        #expect(assigned == .available && !oldTaken && newTaken)
+        #expect(label == "Mute")
+        #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
+    }
+
+    /// Creates a key event inside the test's call panel.
+    private static func shortcutEvent(_ key: MenuKeyEquivalent, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
+            isARepeat: false, keyCode: 0))
+    }
+
     /// A quick second press of the microphone or the camera, before the call's next snapshot reached the window (held
     /// here: the window gets no new content at all), reverses the first instead of repeating it: muted, the presses ask
     /// to unmute and then to mute again, and the control reads what the press before it asked for. The camera is the

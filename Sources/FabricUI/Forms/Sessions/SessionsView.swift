@@ -3,7 +3,7 @@ internal import FabricComponents
 package import FabricAccount
 internal import FabricAPI
 package import FabricCore
-internal import Foundation
+package import Foundation
 internal import SwiftUI
 
 /// The sentences of Settings → Accounts → Sessions.
@@ -106,8 +106,6 @@ struct SessionsView: View {
     let model: SessionsModel
     /// Opens the server's account page.
     let open: (URL) -> Void
-    /// The chosen device.
-    @State private var chosen: DeviceId?
     /// The name being typed.
     @State private var newName = ""
     /// Whether the rename sheet's Save was pressed and its answer is awaited.
@@ -130,6 +128,11 @@ struct SessionsView: View {
                 save: { if let device = model.renameSheetDevice.value { sendRename(device) } }, close: { closeRename() })
         }
         .onDisappear { closeRename() }
+        .onChange(of: model.renameSheetDevice.value) { _, device in
+            guard let device, case .listed(let sessions) = model.state.listing else { return }
+            newName = sessions.first { $0.id == device }?.name?.revealForDisplay() ?? ""
+            renameFailure = nil
+        }
         .onChange(of: model.state.activity) { _, activity in
             guard renameSent, activity == .idle else {
                 return
@@ -170,7 +173,7 @@ struct SessionsView: View {
     /// device's sign-out as the pointer does.
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
-        let current = DeviceChoice.current(chosen, in: ids)
+        let current = DeviceChoice.current(model.chosenDevice.value, in: ids)
         return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceListCard.separatorInset) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
@@ -179,8 +182,8 @@ struct SessionsView: View {
         .focusable()
         .onMoveCommand { direction in
             switch direction {
-            case .up: chosen = DeviceChoice.moved(from: current, in: ids, by: -1)
-            case .down: chosen = DeviceChoice.moved(from: current, in: ids, by: 1)
+            case .up: model.chosenDevice.value = DeviceChoice.moved(from: current, in: ids, by: -1)
+            case .down: model.chosenDevice.value = DeviceChoice.moved(from: current, in: ids, by: 1)
             default: break
             }
         }
@@ -196,20 +199,18 @@ struct SessionsView: View {
         return DeviceRowLabel(content)
             .frame(minHeight: DeviceListCard.rowHeight)
             .prefsCardRow(chosen: isChosen)
-            .onTapGesture { chosen = session.id }
+            .onTapGesture { model.chosenDevice.value = session.id }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
             .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
-            .accessibilityAction { chosen = session.id }
+            .accessibilityAction { model.chosenDevice.value = session.id }
     }
 
     /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
     @ViewBuilder private func buttons(_ sessions: [DeviceSession]) -> some View {
-        if let session = sessions.first(where: { $0.id == DeviceChoice.current(chosen, in: sessions.map(\.id)) }) {
+        if let session = sessions.first(where: { $0.id == DeviceChoice.current(model.chosenDevice.value, in: sessions.map(\.id)) }) {
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SessionsCopy.rename) {
-                    newName = session.name?.revealForDisplay() ?? ""
-                    renameFailure = nil
                     model.renameSheetDevice.value = session.id
                 }
                 .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
@@ -255,6 +256,53 @@ struct SessionsView: View {
         model.renameSheetDevice.value = nil
         renameSent = false
         renameFailure = nil
+    }
+}
+
+/// Adapts the selected Devices row to the Settings shortcut dispatcher.
+extension SessionsModel {
+    /// The enabled Devices control, using the same selected row and confirmation as the pane.
+    package func shortcutAction(_ shortcut: SessionSettingsShortcut, open: @escaping (URL) -> Void) -> (() -> Void)? {
+        switch (shortcut, state.activity, state.listing) {
+        case (.retry, _, .failed): return { [weak self] in self?.load() }
+        case (.confirmSignOut, .confirmingSignOut, .listed): return { [weak self] in self?.confirmSignOut() }
+        case (.cancelSignOut, .confirmingSignOut, .listed): return { [weak self] in self?.cancelSignOut() }
+        case (.stopSignOut, .signingOut, .listed) where state.notice == .signOutStillWaiting:
+            return { [weak self] in self?.stopSignOut() }
+        case (_, .idle, .listed(let sessions)):
+            return selectedDeviceShortcut(shortcut, in: sessions, open: open)
+        default:
+            return nil
+        }
+    }
+
+    /// Resolves a control that acts on the selected row of an idle Devices card.
+    private func selectedDeviceShortcut(
+        _ shortcut: SessionSettingsShortcut, in sessions: [DeviceSession], open: @escaping (URL) -> Void
+    ) -> (() -> Void)? {
+        let ids = sessions.map(\.id)
+        let current = DeviceChoice.current(chosenDevice.value, in: ids)
+        guard let session = sessions.first(where: { $0.id == current }) else { return nil }
+        switch shortcut {
+        case .previous, .next:
+            let step = if case .previous = shortcut { -1 } else { 1 }
+            return { [weak self] in self?.chosenDevice.value = DeviceChoice.moved(from: current, in: ids, by: step) }
+        case .rename:
+            guard renameSheetDevice.value == nil else { return nil }
+            return { [weak self] in self?.renameSheetDevice.value = session.id }
+        case .signOut:
+            guard !session.isCurrent, availability(of: .removeOtherDevices) == .offered else { return nil }
+            switch signOutRoute(for: session.id) {
+            case .native: return { [weak self] in self?.requestSignOut(of: [session.id]) }
+            case .accountPage(let link): return { open(link.url) }
+            case .unknown, .unavailable: return nil
+            }
+        case .skipOld:
+            guard case .oldSessionOfThisMac = session.origin else { return nil }
+            return { [weak self] in self?.declineOldSessions() }
+        default:
+            return nil
+        }
     }
 }
 

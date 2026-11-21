@@ -73,6 +73,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                 return false
             }, isEnabled: { true }, perform: { [weak model] in model?.selectTab(tab) })
         }
+        for (command, action) in SearchCallFileShortcuts.sessionSettings {
+            window.shortcuts.register(command, isInScope: { [weak model] in
+                if case .account(_, .devices)? = model?.pane { return true }
+                return false
+            }, isEnabled: { [weak panes] in panes?.deviceShortcut(action) != nil }, repetition: .singlePress,
+            perform: { [weak panes] in panes?.deviceShortcut(action)?() })
+        }
         for (command, action) in SearchCallFileShortcuts.accountSettingsActions {
             window.shortcuts.register(command, isInScope: { [weak model] in
                 if case .account(_, .accountInformation)? = model?.pane { return true }
@@ -94,6 +101,11 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == .privacyAndSecurity },
                                       isEnabled: { [weak panes] in panes?.privacyShortcut(action) != nil },
                                       repetition: .singlePress, perform: { [weak panes] in panes?.privacyShortcut(action)?() })
+        }
+        for (command, pane, action) in SearchCallFileShortcuts.settingsUtilities {
+            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane.row == .pane(pane) },
+                                      isEnabled: { [weak panes] in panes?.utilityShortcut(action, in: pane) != nil },
+                                      repetition: .singlePress, perform: { [weak panes] in panes?.utilityShortcut(action, in: pane)?() })
         }
         // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
         let list = columns.list
@@ -606,9 +618,55 @@ package final class SettingsPanes {
         return form.shortcutAction(shortcut, on: host)
     }
 
+    /// Looks up the selected control on the open account's Devices tab.
+    func deviceShortcut(_ shortcut: SessionSettingsShortcut) -> (() -> Void)? {
+        guard case .account(let key, .devices) = settings.pane, let models = accounts[key] else { return nil }
+        return models.session.settings.sessions.shortcutAction(shortcut, open: window.openURL)
+    }
+
     /// The action of the visible local preference control.
     func localShortcut(_ action: LocalSettingsShortcut) -> (() -> Void)? {
         builtLocal?.shortcutAction(action, themes: window.themes)
+    }
+
+    /// Resolves the controls on the Settings pane that is already open.
+    func utilityShortcut(_ action: SettingsUtilityShortcut, in pane: SettingsPaneKind) -> (() -> Void)? {
+        if pane == .agents, let agents = builtAgents, let control = agents.shortcutAction(action) {
+            return { agents.perform(control) }
+        }
+        if pane == .storage {
+            return storageShortcut(action)
+        }
+        return nil
+    }
+
+    /// Resolves Storage's actions for the current account and an unambiguous file choice.
+    private func storageShortcut(_ action: SettingsUtilityShortcut) -> (() -> Void)? {
+        switch action {
+        case .remeasureStorage:
+            guard let key = settings.chosenAccount?.key, retention[key]?.value.reading == .unmeasured else { return nil }
+            return { [weak self] in self?.remeasure(key) }
+        case .keepEncryptedHistory:
+            guard let key = settings.chosenAccount?.key, case .measured(let facts)? = retention[key]?.value.reading else { return nil }
+            return { [weak self] in self?.keepAllEncryptedHistory(!facts.keepsAll, for: key) }
+        case .recoverKeptDrafts, .removeDamagedFile:
+            guard let storageModel, storageModel.state.activity == .idle else { return nil }
+            let files = storageModel.state.files
+            let focus = storageModel.focusedFile.value
+            guard let file = files.first(where: { $0.name == focus }) ?? (files.count == 1 ? files.first : nil) else { return nil }
+            switch action {
+            case .recoverKeptDrafts: return { storageModel.recoverDrafts(from: file) }
+            default: return { storageModel.requestRemoval(of: file) }
+            }
+        case .cancelRemoval, .confirmRemoval:
+            guard let storageModel, case .confirmingRemoval = storageModel.state.activity else { return nil }
+            switch action {
+            case .cancelRemoval: return storageModel.cancelRemoval
+            default: return storageModel.confirmRemoval
+            }
+        default:
+            return nil
+        }
     }
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and
