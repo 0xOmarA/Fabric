@@ -62,6 +62,23 @@ nonisolated package struct HeldSendNames: Sendable {
         }.value
     }
 
+    /// Resolves the first named holder only while this exact transaction and every shown identity still match.
+    @concurrent package func reviewTarget(for transaction: TransactionId, shown: [HeldPerson]) async throws(StoreFailure) -> UserId? {
+        guard let first = shown.first else { return nil }
+        let room = room
+        let account = account
+        return try await reader.read { snapshot throws(StoreFailure) -> UserId? in
+            guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot),
+                record.room == room, record.phase == .blocked(.trustPolicy)
+            else { return nil }
+            let current = try Self.people(holding: room, account: account, in: snapshot)
+            guard current.count == shown.count, shown.allSatisfy({ person in
+                current.contains { $0.user == person.user && $0.master == person.master }
+            }) else { return nil }
+            return first.user
+        }.value
+    }
+
     /// The recipients of `room` other than `account` whose verified identity changed, in the room's member order.
     /// The list is empty until the room's recipients are known.
     private static func people(holding room: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)

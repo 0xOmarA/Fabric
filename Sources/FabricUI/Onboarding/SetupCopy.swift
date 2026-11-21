@@ -229,6 +229,8 @@ nonisolated package enum SetupCopy {
     package static let deviceGrantTitle = "Sign in with another device"
     /// The device grant page's body.
     package static let deviceGrantBody = "Scan with a device where you're signed in"
+    /// Visible only while a short device sign-in needs scrolling.
+    static let deviceGrantScrollHint = "Scroll to see the code and its entry address"
     /// The device grant's status line.
     package static let waiting = "Waiting…"
     /// The QR code's VoiceOver label.
@@ -439,6 +441,10 @@ nonisolated package enum SetupCopy {
     package static let recoveryKeyLabel = "Recovery key"
     /// Keep Your Messages Safe's leading footer button.
     package static let later = "Later"
+    /// First-run overview read failed; the independent steps remain available.
+    package static let firstRunSecurityReadFailed = "Couldn’t check this account’s security setup."
+    /// The retried security overview is being read.
+    package static let firstRunSecurityReading = "Checking this account’s security setup…"
     /// Get Notified's title.
     package static let notifyTitle = "Get notified"
     /// Get Notified's body.

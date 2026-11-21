@@ -143,9 +143,14 @@ extension MainWindowController {
     /// `/unban` take: the one place every Remove, Ban and Unban of the window goes, the member menu's after its question
     /// and Room Settings' Banned People's Unban at once (3.18.8: an unban asks nothing). The rules are read from the
     /// store again first; a refusal, a failure to record it and the server's refusal once it answers are said, and a
-    /// change the server refused is then taken off the room's lane (`FailedIntentDismissal`).
-    func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) {
+    /// change the server refused is then taken off the room's lane (`FailedIntentDismissal`). A Settings row can hear
+    /// whether the server took the change or the attempt ended without applying it.
+    func moderate(
+        _ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId,
+        started: (@MainActor () -> Void)? = nil, completed: (@MainActor (Bool) -> Void)? = nil
+    ) {
         guard let session else {
+            completed?(false)
             return
         }
         let surface = session.surface
@@ -155,12 +160,17 @@ extension MainWindowController {
         let landed = MemberMembershipLanded(moderation, of: user, in: room, account: surface.account.userId)
         let slash = RoomSlashCommands(user: surface.account.userId, commands: surface.commands, readers: surface.readers, settings: surface.forms.settings)
         let subject = DetailsModerationSubject(account: surface.key, room: room, user: user)
-        guard details.pendingModerations.insert(subject).inserted else { return }
+        guard details.pendingModerations.insert(subject).inserted else {
+            completed?(false)
+            return
+        }
+        started?()
         moderations.run { [weak self, weak session] in
             do throws(ModerationFailure) {
                 let receipt = try await slash.moderate(user, moderation, reason: reason, in: room)
                 guard ui.isLive else {
                     self?.details.pendingModerations.remove(subject)
+                    completed?(false)
                     return
                 }
                 ui.spawn { [weak self, weak session] ui in
@@ -175,6 +185,7 @@ extension MainWindowController {
                         // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
                         await dismissal.dismiss(intent)
                     }
+                    completed?(result == .accepted)
                 }
             } catch {
                 self?.details.pendingModerations.remove(subject)
@@ -185,6 +196,7 @@ extension MainWindowController {
                     Log.ui.error("a moderation could not be recorded: \(cases: failure)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.detailsQuestionWindow)
                 }
+                completed?(false)
             }
         }
     }

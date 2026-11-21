@@ -89,6 +89,14 @@ package final class MentionsListModel: Observable {
         query.shownVersion
     }
 
+    /// Retries a failed read of the local store without requesting older records from the server.
+    package func retryLocalRead() {
+        switch storedRows {
+        case .failed, .failedKeeping: query.refresh()
+        case .loading, .loaded: break
+        }
+    }
+
     /// The list's end is on screen: grows the page while the store holds more rows, and otherwise asks the server for its
     /// older mentions unless a request is running or the server has none.
     package func loadMore() {

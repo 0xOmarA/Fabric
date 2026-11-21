@@ -285,12 +285,16 @@ package final class SearchPageModel: Observable {
         }
     }
 
-    /// Reads the values `facet`'s popover offers for `typed` under the shown query and hands them to `answer`.
-    package func offer(_ facet: SearchFilterFacet, typed: String, answer: @escaping ([SearchFacetValue]) -> Void) {
+    /// Reads the values offered under the shown query, distinguishing a failed lookup from a valid empty answer.
+    package func offer(_ facet: SearchFilterFacet, typed: String, answer: @escaping (Result<[SearchFacetValue], SearchPageFailure>) -> Void) {
         let source = source
         let request = SearchPageRequest(text: storedText.text, kind: storedKind, sort: storedSort)
         tasks.spawn {
-            answer(await source.values(of: facet, typed: typed, for: request))
+            do throws(SearchPageFailure) {
+                answer(.success(try await source.values(of: facet, typed: typed, for: request)))
+            } catch {
+                answer(.failure(error))
+            }
         }
     }
 
@@ -322,7 +326,7 @@ package final class SearchPageModel: Observable {
             } catch {
                 result = .failure(error)
             }
-            self?.appended(result, sequence: sequence)
+            await self?.appended(result, sequence: sequence)
         }
     }
 
@@ -423,7 +427,7 @@ package final class SearchPageModel: Observable {
         let mayTurnToPeople = !kindChosen && request.kind == .messages && !text.hasFilters
         tasks.spawn { [weak self] in
             let answer = await Self.answer(request, text: text, asTypedByChoice: asTyped, source: source)
-            self?.finished(request, answer, sequence: sequence)
+            await self?.finished(request, answer, sequence: sequence)
             // A search that finds no message but finds people lists People (the owner's report of 2026-11-18: Return on a
             // name he never wrote to said "Nothing turned up" while the panel offered the person); never once the person
             // chose a kind, and never for a filtered search, which People does not answer. The empty page shows at once:
@@ -433,7 +437,7 @@ package final class SearchPageModel: Observable {
             }
             let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
             if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
-                self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
+                await self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
             }
         }
     }
@@ -494,9 +498,13 @@ package final class SearchPageModel: Observable {
     }
 
     /// Takes a first page: applied only when its search is still the newest.
-    private func finished(_ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64, turnedToPeople turned: Bool = false) {
-        guard sequence == newest else {
-            return
+    private func finished(
+        _ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64, turnedToPeople turned: Bool = false
+    ) async {
+        guard sequence == newest else { return }
+        if case .success(let shown) = answer {
+            await readItems(of: shown.items, sequence: sequence)
+            guard sequence == newest else { return }
         }
         if turned {
             turnedToPeople = true
@@ -510,14 +518,12 @@ package final class SearchPageModel: Observable {
             }
             mutate(\.state) { storedState = .shown(shown) }
             readNames(for: request)
-            readItems(of: shown.items, sequence: sequence)
         case .failure: mutate(\.state) { storedState = .failed(request) }
         }
     }
 
-    /// Reads the messages of `results`' hits not read yet, as their conversations show them; kept while their search is
-    /// the newest.
-    private func readItems(of results: [SearchResultItem], sequence: UInt64) {
+    /// Reads each locally available message before its result can show. Remote-only hits still use their excerpts.
+    private func readItems(of results: [SearchResultItem], sequence: UInt64) async {
         guard let itemReader else {
             return
         }
@@ -527,13 +533,9 @@ package final class SearchPageModel: Observable {
         guard !records.isEmpty else {
             return
         }
-        tasks.spawn { [weak self] in
-            let read = await itemReader.items(of: records)
-            guard let self, sequence == self.newest, !read.isEmpty else {
-                return
-            }
-            self.mutate(\.items) { self.storedItems.merge(read) { _, new in new } }
-        }
+        let read = await itemReader.items(of: records)
+        guard sequence == newest, !read.isEmpty else { return }
+        mutate(\.items) { storedItems.merge(read) { _, new in new } }
     }
 
     /// Reads the names of every person and conversation the popovers offer, once.
@@ -544,9 +546,10 @@ package final class SearchPageModel: Observable {
         namesAsked = true
         let source = source
         tasks.spawn { [weak self] in
-            let values = await source.values(of: .people, typed: "", for: request) + source.values(of: .conversations, typed: "", for: request)
+            let people = (try? await source.values(of: .people, typed: "", for: request)) ?? []
+            let conversations = (try? await source.values(of: .conversations, typed: "", for: request)) ?? []
             var found: [String: String] = [:]
-            for value in values {
+            for value in people + conversations {
                 found[value.value] = value.name
             }
             self?.mutate(\.names) { self?.storedNames = found }
@@ -554,14 +557,15 @@ package final class SearchPageModel: Observable {
     }
 
     /// Takes a later page: appended only while its search is still the one shown.
-    private func appended(_ result: Result<SearchResultsPage, SearchPageFailure>, sequence: UInt64) {
+    private func appended(_ result: Result<SearchResultsPage, SearchPageFailure>, sequence: UInt64) async {
         guard sequence == newest, case .shown(let shown) = storedState else {
             return
         }
         switch result {
         case .success(let page):
+            await readItems(of: page.items, sequence: sequence)
+            guard sequence == newest else { return }
             mutate(\.state) { storedState = .shown(shown.appending(page)) }
-            readItems(of: page.items, sequence: sequence)
         case .failure(.cursorExpired): run()
         case .failure: mutate(\.state) { storedState = .shown(shown.loading(more: false)) }
         }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -160,7 +161,7 @@ struct SheetPointerTests {
             ], target: nil, readOnly: false)
         card.frame = CGRect(x: 0, y: 0, width: 480, height: 200)
         let window = Self.window(holding: card)
-        let rows = Self.descendants(of: card).compactMap { $0 as? SettingsRowView }
+        let rows = Self.descendants(of: card).compactMap { $0 as? RoomSettingsRowView }
         let links = Self.descendants(of: card).compactMap { $0 as? LinkButton }
         let pointer = PointerPath(window: window, order: order)
         let appearance = DesignAppearance(card.effectiveAppearance)
@@ -396,7 +397,7 @@ struct SheetPointerTests {
     static func look(of button: FormButton) -> ContentButtonState? {
         let drawn =
             button.drawsFocusRing
-            ? button.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { !$0.isHidden && $0.fillColor != nil && !($0 is InsideEdgeLayer) && !($0 is FocusHaloLayer) }?.fillColor
+            ? button.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { !$0.isHidden && $0.fillColor != nil && !($0 is ComponentInsideEdgeLayer) && !($0 is ComponentFocusHaloLayer) }?.fillColor
             : button.layer?.backgroundColor
         let appearance = DesignAppearance(button.effectiveAppearance)
         return ContentButtonState.allCases.first { ContentButtonLook.fill(of: button.style, in: $0, appearance: appearance)?.cgColor == drawn }

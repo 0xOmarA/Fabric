@@ -140,15 +140,31 @@ extension MainWindowController {
         }
     }
 
-    /// Review Devices… on a message the trust policy holds back (DESIGN 3.12.2, C69): the profile of the first person
-    /// whose changed identity holds it, in the order its failure line names them, opens in the inspector with its Verify
-    /// (EI 1.24); verifying them releases the message, and the row then names whoever still holds it. A store that
-    /// cannot be read now is said; with no one holding it any more, nothing opens.
-    func reviewHeldDevices(of transaction: TransactionId, in timeline: TimelineKey) {
-        reviewChangedIdentities(in: timeline)
+    /// Opens a current holder of the selected message in the order the row named its people.
+    func reviewHeldDevices(of transaction: TransactionId, holding shown: [HeldPerson], in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else { return }
+        let holding = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
+        session.ui.spawn { [weak self, weak session] ui in
+            do throws(StoreFailure) {
+                let first = try await holding.reviewTarget(for: transaction, shown: shown)
+                guard ui.isLive, let self, let session, self.session === session,
+                    [self.timeline, self.threadCard.timeline].contains(where: { $0.model?.key == timeline })
+                else { return }
+                guard let first else {
+                    ui.inform(L10n.timelineReviewDevicesChanged(), on: window)
+                    return
+                }
+                statistics.heldDeviceReviews += 1
+                showProfile(first, of: timeline.account)
+            } catch {
+                guard ui.isLive else { return }
+                Log.ui.error("the selected message's holders could not be read: \(cases: error)")
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+            }
+        }
     }
 
-    /// Review Devices… on the composer's trust row or on a held message (DESIGN 3.11.8, 3.12.2, 3.14.6): the profile of
+    /// Review Devices… on the composer's trust row (DESIGN 3.11.8, 3.12.2, 3.14.6): the profile of
     /// the first person of the conversation whose identity changed opens, where the user can verify them.
     func reviewChangedIdentities(in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
@@ -236,16 +252,20 @@ extension MainWindowController {
         guard let session, session.surface.key == timeline.account else {
             return
         }
+        let controller = SourceWindowController(event: event.rawValue, account: timeline.account)
         let actions = session.actions
         let read = sourceRead
-        session.ui.spawn { [weak self] ui in
-            let text: String
-            switch await read(actions, event) {
-            case .source(let json): text = json
-            case .notStored, .unreadable: text = AppCopy.sourceUnavailable
+        controller.retry = { [weak session, weak controller] in
+            guard let session, let controller, !controller.ended else { return }
+            controller.beginReading()
+            session.ui.spawn { [weak controller] ui in
+                let answer = await read(actions, event)
+                guard ui.isLive else { return }
+                controller?.show(answer)
             }
-            self?.presentSource(SourceWindowController(event: event.rawValue, text: text, account: timeline.account), in: ui)
         }
+        controller.retry?()
+        presentSource(controller, in: session.ui)
     }
 
     /// Opens the room or event `link` names (ES 1.8.2, RoomLinks), asking no server anything before the person agreed
@@ -806,18 +826,35 @@ extension MainWindowController {
     /// leaves, whichever comes first: a closed window is let go at once, with the event's text; once the account left
     /// nothing opens.
     private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
-        let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
+        let positioned = positionSource(controller)
+        let shown = ui.open(controller, as: .sourceWindow, usesDefaultPlacement: !positioned) { [weak self, weak controller] in
             self?.sources.removeAll { $0 === controller }
         }
         guard let shown else {
             return
         }
         controller.closed = { [weak self, weak controller, weak shown] in
+            if let self, let source = controller?.window, let display = source.screen?.visibleFrame {
+                self.lastSourcePosition = (display, source.frame.origin)
+            }
             shown?.end()
             self?.sources.removeAll { $0 === controller }
         }
         sources.append(controller)
         statistics.sourcesShown += 1
+    }
+
+    /// Positions the source on the invoking conversation's display before it orders forward.
+    private func positionSource(_ controller: SourceWindowController) -> Bool {
+        guard let window, let source = controller.window, let display = window.screen?.visibleFrame ?? parts.screen.targetVisibleFrame else {
+            return false
+        }
+        let openOnDisplay = sources.reversed().compactMap(\.window).first { $0.screen?.visibleFrame == display }
+        let previous = openOnDisplay?.frame.origin ?? lastSourcePosition.flatMap { $0.display == display ? $0.origin : nil }
+        let frame = SourceWindowPlacement.frame(size: source.frame.size, near: window.frame, display: display, previous: previous)
+        source.setFrame(frame, display: false)
+        lastSourcePosition = (display, frame.origin)
+        return true
     }
 }
 

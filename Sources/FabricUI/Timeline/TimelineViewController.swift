@@ -120,6 +120,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// The account whose server publishes a usable support contact for resource-limited sends.
+    package var accountWithServerSupport: AccountKey? {
+        didSet {
+            if accountWithServerSupport != oldValue, isViewLoaded {
+                requestFrame()
+            }
+        }
+    }
+    /// Checks for published support when a shown message has a resource limit without an administrator link.
+    package var requestServerSupport: (TimelineKey) -> Void = { _ in }
     /// The presence of the one-to-one conversation's person, which the intro marks after their name (C29); the window
     /// sets it from the header's presence as each report arrives.
     package var introPresence: PresenceMark? {
@@ -134,6 +144,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
+    /// Pending removal after the pointer leaves the row and action strip.
+    var hoverExit: ModelTask?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
@@ -328,7 +340,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether rows with a repeated identity were reported for the timeline shown.
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
-    package let jumpStatus = TimelineJumpStatusView()
+    package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -356,7 +368,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
         // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
-        scrollView.contentView = TimelineClipView()
+        let clip = TimelineClipView()
+        clip.rowsHeight = { [weak table] in
+            guard let table, table.numberOfRows > 0 else { return nil }
+            return table.rowsHeight
+        }
+        scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
@@ -409,7 +426,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
-        let container = TimelineContainerView()
+        let container = TimelineResizeHost()
         container.onEndLiveResize = { [weak self] in
             self?.requestFrame()
         }
@@ -685,13 +702,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 requestFrame()
             }
         }
+        let serverSupportAvailable = accountWithServerSupport == model.key.account
+        if !serverSupportAvailable, displayed != target, target.contains(where: { item in
+            guard case .outgoing(let echo) = item.content else { return false }
+            return SendingFixes.canUseServerSupport(echo)
+        }) {
+            requestServerSupport(model.key)
+        }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
-            linkedRoom: model.key.room)
+            linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable)
         guard let width = layoutWidth else {
             return
         }
@@ -737,7 +761,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // An unreadable row's sentence follows the account's remedies, and its height with it.
             let remediesChanged = context.remedies != rowContext.remedies
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled {
+            if measurementsNeedWidth(width) || isRestyled {
                 refreshHeights(width: width, model: model)
             } else if introChanged || remediesChanged {
                 // Only the rows that show the intro or a remedy take their new heights and drawing: every other row stays
@@ -1016,7 +1040,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
+            scale: previewScale)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1028,25 +1053,31 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return LinkPreviewCardLayout.height(of: cards, column: textWidth, scale: previewScale)
     }
 
-    /// The text size of the cards: the step nearest the transcript's body size.
+    /// The sender and preview cards use the step nearest the transcript's body size.
     var previewScale: TranscriptScale {
         let points = environment.textLayout.style.textSize.points
         return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard
     }
 
-    /// The link previews of `row` arrived, or one was hidden: the row takes its new height in one anchored update, so the
-    /// row the reader reads keeps its place (a card arriving above the viewport moves nothing in view) and a list pinned
-    /// to the newest message stays pinned.
+    /// The link preview of one row arrived, or one card was hidden.
     func previewsChanged(for row: TimelineRowID) {
-        guard let model, let width = layoutWidth, let index = index(of: row) else {
-            return
-        }
+        guard let index = index(of: row) else { return }
+        previewsChanged(in: IndexSet(integer: index))
+    }
+
+    /// Installs changed preview measurements together, keeping the reader's row or the pinned live end.
+    func previewsChanged(in indices: IndexSet) {
+        guard let model, let width = layoutWidth, !indices.isEmpty else { return }
         keepingReadingPlace(of: model) {
-            rowMeasurements[row] = measure(of: displayed[index], width: width, key: model.key)
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-            reconfigure(rows: IndexSet(integer: index))
+            for index in indices {
+                let item = displayed[index]
+                rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
+            }
+            table.noteHeightOfRows(withIndexesChanged: indices)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: indices)
         }
-        statistics.previewUpdates += 1
+        statistics.previewUpdates += indices.count
         rowHeightsChanged()
     }
 
@@ -1063,7 +1094,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
             previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
-            tile: mediaTile(of: item), measurement: measurement)
+            tile: mediaTile(of: item), measurement: measurement, motion: environment.options.options.motion)
     }
 
     /// The column whose height and child frames were installed for `row`.
@@ -1176,7 +1207,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 in: view.bounds, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
         }
         // The pills sit under the bar while it shows.
-        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + 8
+        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap
         let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
         let sizes = shown.map(\.intrinsicContentSize)
         let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
@@ -1736,28 +1767,6 @@ nonisolated enum OriginalSeek: Sendable, Equatable {
     case byTheUser
     /// An update looks again.
     case again
-}
-
-/// The timeline's root view: it re-measures every row at the final width when a live resize ends (ES 1.8.5).
-final class TimelineContainerView: NSView {
-    /// Called when a live resize ends.
-    var onEndLiveResize: () -> Void = {}
-    /// Whether a live resize reached the view: from `viewWillStartLiveResize` until `viewDidEndLiveResize`, which AppKit
-    /// sends every view of a window resized by its edge. `inLiveResize` also answers for a split view's divider drag.
-    private(set) var liveResizing = false
-
-    /// Notes that a live resize started.
-    override func viewWillStartLiveResize() {
-        super.viewWillStartLiveResize()
-        liveResizing = true
-    }
-
-    /// Notes the end of a live resize and hands it to the controller.
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        liveResizing = false
-        onEndLiveResize()
-    }
 }
 
 /// Counts of one timeline view, so tests check the update rules with numbers.

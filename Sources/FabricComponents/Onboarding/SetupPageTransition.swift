@@ -13,6 +13,13 @@ nonisolated package enum SetupPageDirection: Sendable, Equatable {
 package enum SetupPageTransition {
     /// The standard movement between sign-in and registration pages.
     private static let slideDistance: CGFloat = 8
+    /// The measured swing of a refused field.
+    private static let shakeDistance: CGFloat = 6
+    /// The time of a complete sequence of three swings.
+    private static let shakeDuration: CFTimeInterval = 0.3
+    /// The field-refusal animation key used by the setup host.
+    package static let shakeKey = "setupShake"
+
     /// The opacity-only transition key used in both layouts.
     package static let opacityKey = "setupPageOpacity"
     /// The additive, horizontal slide key used with standard motion.
@@ -31,6 +38,15 @@ package enum SetupPageTransition {
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         layer.add(fade, forKey: opacityKey)
         slide(content ?? view, direction: direction, duration: duration, enabled: includeSlide)
+    }
+
+    /// Draws the refused field's three swings around its resting position.
+    package static func shake(_ view: NSView) {
+        let motion = CAKeyframeAnimation(keyPath: "position")
+        motion.isAdditive = true
+        motion.values = [0, -1, 1, -1, 1, -1, 1, 0].map { NSValue(point: NSPoint(x: $0 * shakeDistance, y: 0)) }
+        motion.duration = shakeDuration
+        view.layer?.add(motion, forKey: shakeKey)
     }
 
     /// Moves the new native content toward the proper edge, through its unchanged resting frame.

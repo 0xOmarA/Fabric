@@ -24,6 +24,8 @@ nonisolated package struct SetupPage: Sendable, Equatable {
     package let body: SetupBody?
     /// The column's parts, top to bottom.
     package let parts: [SetupPart]
+    /// The text that measures a stable notice slot under the active fields.
+    package let reservedStatusLine: String?
     /// The footer's buttons.
     package let footer: SetupFooter
     /// Whether a request the page sent is running: inputs and method buttons are disabled (3.22.2's busy state).
@@ -35,7 +37,7 @@ nonisolated package struct SetupPage: Sendable, Equatable {
     /// A page of these parts.
     package init(
         layout: SetupLayout = .centred, header: SetupHeader, kicker: String? = nil, title: String, body: SetupBody? = nil, parts: [SetupPart] = [],
-        footer: SetupFooter, isBusy: Bool = false, refusalShakes: Bool = false
+        footer: SetupFooter, isBusy: Bool = false, refusalShakes: Bool = false, reservedStatusLine: String? = nil
     ) {
         self.layout = layout
         self.header = header
@@ -46,6 +48,7 @@ nonisolated package struct SetupPage: Sendable, Equatable {
         self.footer = footer
         self.isBusy = isBusy
         self.refusalShakes = refusalShakes
+        self.reservedStatusLine = reservedStatusLine
     }
 
     /// The page's notice, when it shows one.

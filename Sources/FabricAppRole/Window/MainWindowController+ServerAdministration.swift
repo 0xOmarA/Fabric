@@ -55,16 +55,19 @@ extension MainWindowController {
         guard let session else {
             return
         }
-        let kinds = details.administered
         let sheet = ServerAdministrationSheet(
             content: ServerAdministrationContent(
-                person: name, server: session.surface.account.userId.server.rawValue, suspend: kinds.contains(.suspend) ? .reading : .absent,
-                lock: kinds.contains(.lock) ? .reading : .absent, devices: nil, problem: nil))
+                person: name, server: session.surface.account.userId.server.rawValue, suspend: .absent,
+                lock: .absent, devices: nil, problem: nil))
         sheet.onSwitch = { [weak self, weak sheet] action, on in
             guard let self, let sheet else {
                 return
             }
             self.askToAdminister(action, on: on, user: user, name: name, sheet: sheet)
+        }
+        sheet.onRetry = { [weak self, weak sheet, weak session] in
+            guard let self, let sheet, let session else { return }
+            self.refreshAdministration(of: user, into: sheet, session: session)
         }
         // One of the account's sheets, over the details sheet: it ends when the account leaves (`AccountUIScope.attach`).
         let holder = Self.topmostSheet(of: details.sheetWindow ?? window)
@@ -86,7 +89,110 @@ extension MainWindowController {
             sheetWindow?.close()
         }
         details.administration = sheet
-        readAdministration(of: user, into: sheet, session: session)
+        refreshAdministration(of: user, into: sheet, session: session)
+    }
+
+    /// Check the live grant before making any administrator reads for the active sheet.
+    private func refreshAdministration(of user: UserId, into sheet: ServerAdministrationSheet, session: AccountSession) {
+        guard hasAdministration(sheet, in: session), !sheet.content.checkingAccess else { return }
+        var content = sheet.content
+        content.problem = nil
+        content.retryRead = false
+        content.checkingAccess = true
+        sheet.content = content
+        let moderation = session.settings.moderation
+        let clock = parts.echoClock
+        session.ui.spawn { [weak self, weak sheet, weak session] _ in
+            let grant = await moderation.refreshAvailability(for: user)
+            guard let self, let sheet, let session, self.hasAdministration(sheet, in: session) else { return }
+
+            switch grant {
+            case .read(.offered(let kinds)):
+                self.details.administered = kinds
+                let readings = await Self.administrationReadings(of: user, granted: kinds, moderation: moderation)
+                guard self.hasAdministration(sheet, in: session), let states = readings.state else { return }
+                var content = sheet.content
+                content.checkingAccess = false
+                switch states {
+                case .read(let statuses):
+                    content.lock = Self.shown(statuses.lock, was: content.lock)
+                    content.suspend = Self.shown(statuses.suspension, was: content.suspend)
+                    if case .read(let report)? = readings.sessions {
+                        content.devices = Self.devices(of: report, now: TimeFormatter.date(of: clock.now()))
+                    }
+                case .failed(let failure):
+                    if failure == .notAnAdministrator {
+                        self.details.administered = []
+                    }
+                    Self.recordReadFailure(failure, in: &content)
+                }
+                sheet.content = content
+            case .read(.notOffered):
+                self.details.administered = []
+                Self.endAccessRead(.notOffered, in: sheet)
+            case .failed(let failure):
+                if failure == .notAnAdministrator {
+                    self.details.administered = []
+                }
+                Self.endAccessRead(failure, in: sheet)
+            }
+        }
+    }
+
+    /// The two independent reads made after administration is granted.
+    private enum AdministrationReading: Sendable {
+        /// The lock and suspension states.
+        case state(AdminReading<ModerationState>)
+        /// The user's sessions.
+        case sessions(AdminReading<WhoIsReport>)
+    }
+
+    /// Reads moderation and sessions concurrently under the sheet's tracked activity.
+    nonisolated private static func administrationReadings(of user: UserId, granted kinds: Set<ModerationKind>, moderation: AdminModeration)
+        async -> (state: AdminReading<ModerationState>?, sessions: AdminReading<WhoIsReport>?)
+    {
+        await withTrackedTaskGroup(in: Activity.current, of: AdministrationReading.self) { group in
+            group.addTask("serverAdministration.state") { .state(await moderation.state(of: user, granted: kinds)) }
+            group.addTask("serverAdministration.sessions") { .sessions(await moderation.whois(of: user)) }
+            var state: AdminReading<ModerationState>?
+            var sessions: AdminReading<WhoIsReport>?
+            while let reading = await group.next() {
+                switch reading {
+                case .state(let value): state = value
+                case .sessions(let value): sessions = value
+                }
+            }
+            return (state, sessions)
+        }
+    }
+
+    /// The current session and active sheet both still own this result.
+    private func hasAdministration(_ sheet: ServerAdministrationSheet, in session: AccountSession) -> Bool {
+        self.session === session && details.administration === sheet
+    }
+
+    /// Ends the grant check with an explanation, and with Retry when the failure may clear.
+    private static func endAccessRead(_ failure: AdminFailure, in sheet: ServerAdministrationSheet) {
+        var content = sheet.content
+        content.checkingAccess = false
+        recordReadFailure(failure, in: &content)
+        sheet.content = content
+    }
+
+    /// Keeps known state for a failed refresh. Definitive access denials remove the old controls and details.
+    private static func recordReadFailure(_ failure: AdminFailure, in content: inout ServerAdministrationContent) {
+        content.problem = sentence(of: failure)
+        switch failure {
+        case .connection(.offline), .connection(.noAnswer), .connection(.serverUnavailable), .connection(.unreadableAnswer):
+            content.retryRead = true
+        case .notAnAdministrator, .notOffered, .inactiveSubject, .notSupportedByServer:
+            content.lock = .absent
+            content.suspend = .absent
+            content.devices = nil
+        default:
+            content.lock = .absent
+            content.suspend = .absent
+        }
     }
 
     /// Reads `user`'s suspension, lock and sessions into `sheet`.
@@ -118,7 +224,7 @@ extension MainWindowController {
     /// nothing, as lifting a ban or a block does not (DESIGN 3.13.16: turning a switch off sends at once). Cancelled, the
     /// switch goes back; otherwise the change runs (`administer`).
     private func askToAdminister(_ action: ServerAdministrationAction, on: Bool, user: UserId, name: String, sheet: ServerAdministrationSheet) {
-        guard let session else {
+        guard let session, hasAdministration(sheet, in: session), !sheet.content.checkingAccess, !sheet.content.retryRead else {
             return
         }
         guard on else {
@@ -196,6 +302,7 @@ extension MainWindowController {
         switch failure {
         case .notAnAdministrator: L10n.serverAdminRefused()
         case .notSupportedByServer, .notOffered: L10n.serverAdminNotOffered()
+        case .inactiveSubject: "This account is no longer active."
         case .connection(let notice): RoomAdminCopy.failure(.connection(notice))
         }
     }

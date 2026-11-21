@@ -69,7 +69,7 @@ package final class ServerSupportSheetModel {
     /// The selected server's public hostname.
     package let server: String
     /// The current account restriction modifies the available actions.
-    package let restriction: AccountRestriction
+    package let restriction: AccountRestriction?
     /// Guests have no Message action in this sheet.
     package let isGuest: Bool
     /// The current task generation, invalidated when the sheet closes or retries.
@@ -91,7 +91,7 @@ package final class ServerSupportSheetModel {
 
     /// Supplies the current account and routes without exposing them to the gallery component.
     package init(
-        server: String, restriction: AccountRestriction, isGuest: Bool, cached: ServerSupportListing?, time: TimeSource,
+        server: String, restriction: AccountRestriction?, isGuest: Bool, cached: ServerSupportListing?, time: TimeSource,
         read: @escaping @MainActor () async throws(NetworkFailure) -> ServerSupport,
         report: @escaping (ServerSupportDirectoryChange) -> Void, open: @escaping (URL) -> Void, message: @escaping (UserId) -> Void
     ) {

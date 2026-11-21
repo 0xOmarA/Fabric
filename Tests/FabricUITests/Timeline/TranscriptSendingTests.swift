@@ -77,6 +77,26 @@ struct TranscriptSendingTests {
         #expect(SendingFixes(try Self.echoItem("queued", phase: .queued), server: "example.org") == nil)
     }
 
+    /// A usable administrator link wins, otherwise the fix menu can open the published support contacts.
+    @Test func resourceLimitOffersPublishedSupportOnlyWithoutAnAdministratorLink() throws {
+        // Arrange
+        let fallback = ResourceLimit(adminContact: nil, message: nil)
+        let direct = ResourceLimit(adminContact: UserText("mailto:support@example.org"), message: nil)
+        let message = try Self.echoItem("usage-limit", phase: .failed(.resourceLimited(fallback)))
+        let withLink = try Self.echoItem("direct-support", phase: .failed(.resourceLimited(direct)))
+
+        // Act
+        let unknown = SendingFixes(message, server: "example.org")
+        let published = SendingFixes(message, server: "example.org", serverSupportAvailable: true)
+        let administrator = SendingFixes(withLink, server: "example.org", serverSupportAvailable: true)
+
+        // Assert
+        #expect(unknown?.actions == [.tryAgain, .deleteUnsent, .copy])
+        #expect(published?.actions == [.contactServerSupport, .tryAgain, .deleteUnsent, .copy])
+        #expect(published?.inline == .tryAgain)
+        #expect(administrator?.actions == [.contactAdministrator, .tryAgain, .deleteUnsent, .copy])
+    }
+
     /// A message the trust policy holds back offers what 3.12.2 lists for it: with the people holding it known, Review
     /// Devices… inline and first in the menu, then Send Anyway and Delete Message; while they are not known, no inline fix
     /// (Send Anyway accepts a changed identity, so it is never a one-click fix on the line) and Send Anyway and Delete
@@ -292,7 +312,7 @@ struct TranscriptSendingTests {
         #expect(shown[0].button == "Load missing messages" && shown[0].line == nil && !shown[0].spins)
         #expect(shown[1].button == nil && shown[1].line == "Loading messages…" && shown[1].spins)
         #expect(shown[2].button == nil && shown[2].line == "Offline" && !shown[2].spins)
-        #expect(shown[3].button == "Couldn't load messages. Try again" && shown[3].line == nil && !shown[3].spins)
+        #expect(shown[3].button == "Try Again" && shown[3].line == "Couldn't load messages." && !shown[3].spins)
     }
 
     /// While the New line is above the visible rows, the unread pill counts the messages after it, and it goes for good
@@ -386,6 +406,22 @@ struct TranscriptSendingTests {
         view.layoutSubtreeIfNeeded()
         view.layout()
         return view
+    }
+
+    /// Delete is unavailable for a suspended send whose request may already have reached the server.
+    @Test func suspendedSendUsesTheSameWithdrawalGateAsAnOfflineSend() throws {
+        // Arrange
+        var echo = try Self.echoItem("suspended", phase: .sending, queue: .parked(.accountRestricted))
+        echo.withdrawal = .tooLate
+
+        // Act
+        let uncertain = SendingFixes(echo, server: "example.org")
+        echo.withdrawal = .possible
+        let cancellable = SendingFixes(echo, server: "example.org")
+
+        // Assert
+        #expect(uncertain?.actions == [.copy])
+        #expect(cancellable?.actions == [.deleteUnsent, .copy])
     }
 
     /// An own echo row of transaction `id`, starting a run with the account named Noor, stamped at 9:00 AM.

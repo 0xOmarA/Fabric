@@ -190,7 +190,7 @@ extension MainWindowController {
             })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
-            formatter: formatter, clock: parts.clock, actions: actions)
+            formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
         pane.showTabContent(files)
     }
 

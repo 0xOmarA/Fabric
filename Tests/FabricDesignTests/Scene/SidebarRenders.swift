@@ -153,7 +153,7 @@ struct SidebarRenders {
                 }
                 sections.append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
                 capsule[state] = !list.mentionsCapsule.isHidden
-                headers.append(list.header.title)
+                headers.append(list.header.content.title)
                 ringed[state] = session.rail.tiles.contains { $0.plateBounds != nil && Self.visible($0, in: session.rail) }
             }
             _ = try DesignAudits.write(outputs, surface: "s4-home", context: .other, into: folder)
@@ -220,7 +220,11 @@ struct SidebarRenders {
                 $0.className == RenderedTranscript.listRowClass && RenderedTranscript.spoken($0, in: sidecar).hasPrefix(DesignCorpus.groupName)
             }
             let glyph = sidecar.views.first { $0.className == "FabricUI.GroupGlyphView" && $0.parent == row?.id }
-            let chip = glyph?.colours.first { $0.slot == .background }?.colour.hex
+            let body = sidecar.views.first { $0.className == "FabricComponents.GroupCountGlyph" && $0.parent == glyph?.id }
+            let chipView = sidecar.views.first { view in
+                view.parent == body?.id && view.frame.width == 13 && view.frame.height == 13
+            }
+            let chip = chipView?.colours.first { $0.slot == .background }?.colour.hex
             let appearance = sidecar.render.appearance
             let expected = FabricColor.resolved(ThemeColourRole.listSelected, in: appearance == .dark ? .dark : .light)
             #expect(row?.row == .selected, "\(appearance): \(String(describing: row))")

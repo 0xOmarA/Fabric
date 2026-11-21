@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -15,6 +16,29 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowShellTests {
+    /// Without a saved selection, the first Home visit opens the most recently active joined conversation across sections.
+    @Test func firstHomeOpensTheNewestConversationEvenAfterFavourites() async throws {
+        // Arrange
+        let favourite = try RoomId("!room0:fabric.test")
+        let newest = try RoomId("!room1:fabric.test")
+        let recent = SceneMessage.text("$recent-home:fabric.test", in: newest, body: "A newer conversation", at: 1_700_000_200_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [recent]) { scene, account in
+            try await scene.syncRoomAccountData(favourite, type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1}}}"#, in: account.key)
+        }
+
+        // Act
+        await open.scene.settle { open.session.listModel.content.items.count == 2 }
+        await open.commandsSettled()
+        let opened = open.session.shownRoom
+        let selected = open.session.keptSelection
+        let firstListed = open.session.listModel.content.items.first?.id
+        await open.close()
+
+        // Assert
+        #expect(firstListed == favourite)
+        #expect(opened == newest && selected == newest)
+    }
+
     /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
     /// unified toolbar with no separator, the 472 x 480 minimum (the rail, which holds the spaces, and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
@@ -345,6 +369,42 @@ struct WindowShellTests {
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
     }
 
+    /// A store error at the minimum size draws one heading, one reason and its prescribed action.
+    @Test(arguments: [false, true])
+    func storePageDrawsItsReasonOnce(newerVersion: Bool) throws {
+        // Arrange
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: newerVersion ? .aqua : .darkAqua)
+        controller.present()
+        window.setContentSize(NSSize(width: 760, height: 480))
+        var quits = 0
+
+        // Act
+        if newerVersion {
+            controller.showNewerVersionPage { quits += 1 }
+        } else {
+            controller.showStoreUnavailable(AppCopy.storeUnavailable)
+        }
+        window.layoutIfNeeded()
+        let page = try #require(controller.storePage)
+        let reason = newerVersion ? AppCopy.olderVersion : AppCopy.storeUnavailable
+        let labels = Self.views(in: controller.pane.view).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }
+        let visibleReason = labels.filter { $0.stringValue == reason }.count
+        let visibleHeading = labels.filter { $0.stringValue == page.headlineLabel.stringValue }.count
+        let outsidePage = labels.filter { !$0.isDescendant(of: page) }.count
+        let action = page.primary?.title
+        if newerVersion { page.primary?.performClick(nil) }
+        controller.showStatus(AppCopy.noRoomSelected)
+
+        // Assert
+        #expect(visibleReason == 1 && visibleHeading == 1 && outsidePage == 0)
+        #expect(action == (newerVersion ? AppCopy.quit : AppCopy.openStorageSettings))
+        #expect(quits == (newerVersion ? 1 : 0))
+        #expect(!controller.pane.body.isHiddenOrHasHiddenAncestor && controller.storePage == nil)
+    }
+
     /// The full page of a store that cannot open follows Increase Contrast ([S31], 2.6): in a dark window with the
     /// display options' contrast increased, its sentence takes `metaText`'s high-contrast dark value, not the standard
     /// dark one, as every other surface of the shell does.
@@ -528,7 +588,10 @@ struct WindowShellTests {
         #expect(splitFrame == CGRect(x: 0, y: 40, width: 1368, height: 856))
         #expect(abs(list.maxX - 1368) < 0.5 && abs(list.minX - 1108) < 0.5, "\(list)")
         #expect(abs(card.maxX - list.minX) < 0.5 && abs(card.minX - 4) < 0.5, "\(card)")
-        #expect(shell.listPane.clip.layer?.maskedCorners == [.layerMaxXMaxYCorner, .layerMaxXMinYCorner])
+        let clipOutline = (shell.listPane.clip.layer?.mask as? CAShapeLayer)?.path
+        let clipSize = shell.listPane.clip.bounds.size
+        #expect(clipOutline?.contains(CGPoint(x: 1, y: clipSize.height - 1)) == true)
+        #expect(clipOutline?.contains(CGPoint(x: clipSize.width - 1, y: clipSize.height - 1)) == false)
         #expect(shell.fieldState.direction == .rightToLeft)
         #expect(heard.leading == 332 && heard.width == 1440)
         #expect(abs(band.searchField.frame.maxX - card.maxX) < 0.5, "\(band.searchField.frame) \(card)")

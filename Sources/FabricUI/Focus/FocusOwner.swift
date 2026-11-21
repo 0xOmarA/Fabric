@@ -42,15 +42,3 @@ nonisolated package enum TransientSurface: Sendable, Hashable {
     /// A prompt of the composer (unknown command, send as file, link).
     case composerPrompt
 }
-
-/// How a room was opened, which decides where focus goes (ES 1.8.7).
-nonisolated package enum RoomOpening: Sendable, Equatable {
-    /// A pointer click in the room list: focus moves to the room's composer.
-    case pointerInList
-    /// Return or Space on a focused row of the list: focus stays in the list so the user can keep navigating.
-    case keyboardInList
-    /// A result of the sidebar's search: focus moves to the room's composer.
-    case search
-    /// A link or a notification: focus moves to the room's composer.
-    case link
-}

@@ -8,9 +8,8 @@ package import FabricSync
 package import FabricUI
 
 /// The shown account's trouble in the window (DESIGN.md 3.20): the one tier-3 card [C37] in the conversation card's
-/// status slot, the tier-1 and tier-2 footer lines [C36] in the list pane's bottom accessory, the notifications banner
-/// along the window's foot (Slack's permission banner, which stands for the "Notifications are off" line), and the
-/// locked account's two views (3.20.6) in the shell's `LockedAccountSlots`.
+/// status slot, the tier-1 and tier-2 footer lines [C36] in the list pane's bottom accessory, the band for immediate
+/// account reminders along the window's foot, and the locked account's two views (3.20.6) in `LockedAccountSlots`.
 ///
 /// The card is the highest of 3.20.4's ranking: the health cards in severity order, the suspension, the resource limit,
 /// then the active server notices (a pinned usage-limit notice stands for a resource limit, in its place). Every other
@@ -29,7 +28,7 @@ package final class WindowHealth {
     /// The footer in the list pane's bottom accessory.
     package let footer: HealthLinesView
     /// The status slot's controller.
-    private let cardController: HealthCardController
+    private let cardController: NoticeCardSlotController
     /// The list pane's bottom accessory.
     private let footerController: StatusLineAccessoryController
     /// Where the buttons of the card and the lines lead: the shown session's fixes.
@@ -55,7 +54,7 @@ package final class WindowHealth {
         poster = window.parts.poster
         card = HealthBannerView(actions: relay, poster: poster)
         footer = HealthLinesView(actions: relay, options: window.shell.options)
-        cardController = HealthCardController(host: card)
+        cardController = NoticeCardSlotController(host: card)
         footerController = StatusLineAccessoryController(footer: footer, initialWidth: MainSplitViewController.listWidth)
         card.dismissed = { [weak self] card in
             self?.dismiss(card)
@@ -153,11 +152,31 @@ package final class WindowHealth {
         footer.show(footer.lines, palette: sidebarPalette)
     }
 
+    /// The active storage problem of the shown account, also used at the head of Settings › Storage.
+    private let storageNotice = ObservedValue<HealthCard?>(nil)
+
+    /// The same card the window draws for an active storage problem, when it has one to show.
+    package var storageWarning: HealthCard? { storageNotice.value }
+
+    /// Publishes a changed storage card or clears one that no longer applies to this account.
+    private func showStorageWarning(_ card: HealthCard?) {
+        let storage: HealthCard? = if let card, case .health(.storage) = card.fact { card } else { nil }
+        if storage != storageNotice.value {
+            storageNotice.value = storage
+        }
+    }
+
     /// Draws the card, the footer and the locked state from the shown session's facts.
     package func refresh() {
+        let supportAccount = (session?.surface.key).flatMap { key in
+            window?.restrictionAlerts.offersSupport(for: key) == true ? key : nil
+        }
+        window?.timeline.accountWithServerSupport = supportAccount
+        window?.threadCard.timeline.accountWithServerSupport = supportAccount
         guard let session else {
             relay.target = nil
             card.show(nil)
+            showStorageWarning(nil)
             footer.show([])
             showBanner(nil)
             apply(.active)
@@ -165,11 +184,13 @@ package final class WindowHealth {
         }
         relay.target = session.health.actions
         window?.restrictionAlerts.observe(session.health.restriction, of: session)
+        window?.refreshSearchConnection(for: session)
         let drawn = Self.drawn(
             tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
             dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId),
             standing: session.listModel.standing, bootstrap: session.listModel.bootstrap, pathOffline: session.health.isOffline)
         card.show(drawn.card)
+        showStorageWarning(drawn.card)
         let lines = footer.lines
         footer.show(drawn.lines, palette: sidebarPalette)
         let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
@@ -181,16 +202,17 @@ package final class WindowHealth {
         }
         switch session.health.restriction {
         case .restricted(.locked, let reason):
-            apply(.locked(reason: reason, wording: HealthWording(user: session.surface.account.userId)))
+            apply(.locked(
+                reason: reason, wording: HealthWording(user: session.surface.account.userId),
+                support: window?.restrictionAlerts.offersSupport(for: session.surface.key) == true))
         case .restricted(.suspended, _), .unrestricted:
             apply(.active)
         }
     }
 
-    /// The card, the lines and the notifications banner of the facts (3.20.4's ranking and merge): a notifications
-    /// permission problem is the banner along the window's foot, never a footer line; the list's stream `standing` is a
-    /// tier-1 line as `RoomListText.freshnessLine` words it, unless a line already says it or the account is restricted,
-    /// whose card or line says why it is not current. The server out of reach (`serverUnreachable`, the network path
+    /// Ranks the account's card, footer lines and across-window reminder. Optional notification permission and
+    /// recovery setup use footer lines while the transcript is available. A locked account keeps its reachability
+    /// explanation and notification permission band. The server out of reach (`serverUnreachable`, the network path
     /// up) is "Can't reach example.org · Fabric will keep trying" at once, since the freshness board counted the failures
     /// first (ES 1.3.7), in place of the offline line; no path (`noPath`) adds nothing, the path's own offline line
     /// says it after its 3 s (C36). While the path is gone (`pathOffline`) the list's offline adds nothing either way,
@@ -200,18 +222,39 @@ package final class WindowHealth {
         tiers: HealthTiers, restriction: RestrictionFact, notices: [ActiveServerNotice], dismissedNotices: Set<EventId>, migration: MigrationProgress,
         wording: HealthWording, standing: StreamStanding = .answering(.live), bootstrap: SnapshotStanding = .fetching, pathOffline: Bool = false
     ) -> (card: HealthCard?, lines: [HealthLine], banner: DrawnBanner?) {
-        let banner = tiers.lines.lazy.compactMap { fact -> DrawnBanner? in
-            NotificationsBannerContent.of(fact).map { DrawnBanner(fact: fact, content: $0) }
-        }.first
+        let locked = if case .restricted(.locked, _) = restriction { true } else { false }
         let unrestricted = if case .unrestricted = restriction { true } else { false }
+        let banner = tiers.lines.lazy.compactMap { fact -> DrawnBanner? in
+            guard usesWindowBand(fact, locked: locked) else { return nil }
+            return NotificationsBannerContent.of(fact).map { DrawnBanner(fact: fact, content: $0) }
+        }.first
+        let showsStream = unrestricted || (locked && standing == .serverUnreachable)
+        let connected = showsStream && !(pathOffline && standing.freshness == .offline)
         let drawn = drawnCardAndLines(
             tiers: tiers, restriction: restriction, notices: notices, dismissedNotices: dismissedNotices, migration: migration, wording: wording,
-            except: banner?.fact, standing: unrestricted && !(pathOffline && standing.freshness == .offline) ? standing : .answering(.live))
+            except: banner?.fact, standing: connected ? standing : .answering(.live))
         var lines = drawn.lines
         if unrestricted, case .serverSlow = bootstrap {
             lines.append(HealthLine.snapshotsSlow(wording))
         }
         return (drawn.card, lines, banner)
+    }
+
+    /// The window band is reserved for an immediate account reminder or permission on the locked page.
+    private static func usesWindowBand(_ fact: HealthBanner, locked: Bool) -> Bool {
+        if locked { return allowsWhileLocked(fact) }
+        switch fact {
+        case .delivery(.notificationsNotAuthorized), .recoveryNotSetUp: return false
+        default: return true
+        }
+    }
+
+    /// A locked account can still change system notification permission. Its security setup actions wait until unlock.
+    private static func allowsWhileLocked(_ fact: HealthBanner) -> Bool {
+        if case .delivery = fact {
+            return true
+        }
+        return NotificationsBannerContent.of(fact) == nil
     }
 
     /// The card and the lines of the facts but `banner`'s.
@@ -229,9 +272,13 @@ package final class WindowHealth {
         if case .restricted(.locked, _) = restriction {
             // The board's lock is the account's restriction now: a restriction card the session's facts have not caught
             // up with yet (the suspension the lock replaced) draws no line.
-            let current = cards.filter { if case .session(.restricted) = $0 { false } else { true } }
+            let current = cards.filter { fact in
+                if case .session(.restricted) = fact { return false }
+                return allowsWhileLocked(fact)
+            }
+            let available = others.filter(allowsWhileLocked)
             return (nil, current.map { HealthLine.of($0, wording: wording, reason: reason) }
-                + Self.lines(others: others, tiers: tiers, migration: migration, wording: wording, reason: reason, standing: .answering(.live)))
+                + Self.lines(others: available, tiers: tiers, migration: migration, wording: wording, reason: reason, standing: standing))
         }
         if let notice = HealthCard.notices(notices, wording: wording, limit: limit, dismissed: dismissedNotices) {
             let usage = notice.kind == .warning
@@ -323,12 +370,17 @@ package final class WindowHealth {
         case .active:
             window.applyLock(.active)
             window.refreshShell()
-        case .locked(let reason, let wording):
+        case .locked(let reason, let wording, let support):
             let appearance = DesignAppearance(window.window?.effectiveAppearance ?? NSAppearance.currentDrawing())
             let list = ListStateView(
                 symbol: .personCropCircleBadgeExclamationmark, title: "Account Locked", body: "Ask your server's administrator to unlock it.",
                 appearance: appearance)
-            let page = HealthCard.lockedPage(wording: wording, reason: reason, appearance: appearance)
+            let contact: (() -> Void)? = support ? { [weak window, weak session = self.session] in
+                if let window, let session, case .restricted(.locked, _) = session.health.restriction {
+                    window.restrictionAlerts.showSupport(for: session, restriction: .locked)
+                }
+            } : nil
+            let page = HealthCard.lockedPage(wording: wording, reason: reason, contactSupport: contact, appearance: appearance)
             window.lockedSlots.register(LockedAccountViews(sidebar: list, pane: page))
             window.applyLock(.locked)
             window.closeRightCardForLock()
@@ -361,7 +413,7 @@ private enum LockedViewsState: Equatable {
     /// Not locked.
     case active
     /// Locked, with the server's reason.
-    case locked(reason: ServerMessage?, wording: HealthWording)
+    case locked(reason: ServerMessage?, wording: HealthWording, support: Bool)
 }
 
 /// Hands the card's and the lines' buttons to the shown session's fixes.

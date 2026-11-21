@@ -421,24 +421,21 @@ package final class AppComposition {
             presentSignIn(process, in: window)
             return
         }
-        guard let session = await show(shown, of: accounts, in: window, awaiting: .launchContent) else {
-            return
-        }
-        if case .room(let account, let room) = selection, account == shown {
-            session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
-        }
+        let selectedRoom: RoomId? = if case .room(let account, let room) = selection, account == shown { room } else { nil }
+        _ = await show(shown, of: accounts, in: window, awaiting: .launchContent, initialRoom: selectedRoom)
     }
 
     /// Shows the session of `account`, one of the signed-in `accounts`, in place of what the window shows, and returns
     /// it. Without one the window says why: the store page when its store cannot be read (or when it left meanwhile, which
     /// the departure's `accountsChanged` then follows), or that the accounts cannot be read, waiting to show `awaited`.
     private func show(
-        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent
+        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent,
+        initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
     ) async -> AccountSession? {
         switch await openingSession(for: account) {
         case .opened(let session):
             // The window refuses a session whose account left (its UI scope is dead); it shows as a departed account's.
-            if window.show(session: session) {
+            if window.show(session: session, initialRoom: initialRoom, keepingSignIn: inline) {
                 return session
             }
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
@@ -517,8 +514,13 @@ package final class AppComposition {
         guard let window, let process else {
             return
         }
-        if let flow = signIn, case .addAccount(let model)? = window.form?.kind, model === flow.model {
-            window.closeForm()
+        let inline = window.signInPage as? SignInContainer
+        if let flow = signIn {
+            if case .addAccount(let model)? = window.form?.kind, model === flow.model {
+                window.closeForm()
+            } else if inline === flow.controller {
+                flow.showCompletionProgress(for: account)
+            }
         }
         signIn = nil
         await signInFinished(account)
@@ -538,10 +540,10 @@ package final class AppComposition {
         // read left out is listed again. Showing the account lists the accounts again in Settings and names the search
         // field for them, as a change does (`MainWindowController.show(session:)`, and `showStatus(_:)` when it cannot).
         let rows = accountReads.apply(read) ? take(registered) : window.signedInAccounts
-        guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
+        guard let session = await show(account, of: rows, in: window, awaiting: .account(account), keepingSignIn: inline) else {
             return
         }
-        let firstRun = FirstRunCoordinator(window: window, session: session)
+        let firstRun = FirstRunCoordinator(window: window, session: session, inline: window.signInPage === inline ? inline : nil)
         window.firstRun = firstRun
         firstRun.start()
         parts.recording.record(.signedIn(account, session.surface.account.deviceId))
@@ -810,7 +812,7 @@ package final class AppComposition {
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
             start: start, started: started, capabilities: capabilities,
-            poster: services.poster)
+            poster: services.poster, captureAccess: parts.capture.access)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
         let session = AccountSession(

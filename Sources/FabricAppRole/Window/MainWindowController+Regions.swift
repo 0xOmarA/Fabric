@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 package import FabricUI
 
@@ -40,11 +41,11 @@ extension MainWindowController {
         }
         if details.panel != nil {
             let focusWasInCard = focusedRegion == .rightCard
-            closeDetails()
+            closeDetails(animated: true)
             releaseRightCardFocus(otherwise: focusWasInCard && timeline.model != nil ? timeline.table : nil)
             return
         }
-        split.showRightCard(false)
+        split.showRightCard(false, animated: true)
         releaseRightCardFocus(otherwise: nil)
     }
 
@@ -102,6 +103,8 @@ extension MainWindowController {
                 parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
             } else if item === split.rightCardItem {
                 parts += Self.composerParts(text: threadCard.composer?.textView, box: threadCard.composerSurface)
+            } else if let search, item === search.presenter.item, let picker = search.page.popover {
+                parts.insert(picker, at: 0)
             }
             regions.append(parts)
         }
@@ -131,7 +134,9 @@ extension MainWindowController {
         let stops = (window as? ShellWindow)?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled
         var targets: [FocusRegion: NSView] = [:]
         targets[.rail] = drawn(shell.rail.accountTile)
-        if let session, let rows = drawn(session.list.table) {
+        if let mentionsList {
+            targets[.list] = drawn(mentionsList.keyboardTarget)
+        } else if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
         }
         if timeline.model != nil, let transcript = drawn(timeline.table) {

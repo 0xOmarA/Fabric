@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 package import Foundation
@@ -172,6 +173,8 @@ nonisolated private struct ExcerptTypography {
 /// A message card [C64] of the results page (S17), drawn as `search/022` draws them: the sender's 32 pt avatar, the bold
 /// name, the context and the time; the body with its marks and Show More; the files; the replies line.
 package final class SearchPageCardView: NSView {
+    /// The surface shared with attachments and loading results.
+    private let plate = searchResultPlate()
     /// The hit.
     package let result: SearchMessageResult
     /// The sender's avatar.
@@ -185,15 +188,17 @@ package final class SearchPageCardView: NSView {
     /// The time.
     package let time = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The "On Server" chip.
-    private let serverChip = searchLabel(FabricFont.font(size: 10.5, weight: .semibold, design: .standard))
+    private let serverChip: NSTextField = searchResultBadge()
     /// The "Left" chip, for a conversation the person left.
-    package let leftChip = searchLabel(FabricFont.font(size: 10.5, weight: .semibold, design: .standard))
+    package let leftChip: NSTextField = searchResultBadge()
     /// The body.
     package let body = SearchLinkTextView()
     /// The file cards.
     private var fileCards: [SearchPageFileCard] = []
-    /// "+3 more".
-    private let moreFiles = searchLabel(FabricFont.font(size: 12.5, weight: .semibold, design: .standard))
+    /// The native action exposing additional file previews in this result.
+    private let moreFiles = SearchPageLink()
+    /// The same date and sender for every attachment in the fallback result.
+    private let fileSharedText: String
     /// The replies line's faces.
     package private(set) var faces: [AvatarView] = []
     /// "4 replies".
@@ -208,13 +213,13 @@ package final class SearchPageCardView: NSView {
     /// real window's check of 2026-11-19 saw no change on any card when ⌘G or Find Next chose one).
     package var chosen = false {
         didSet {
-            needsDisplay = true
+            updatePlateState()
             setAccessibilitySelected(chosen)
         }
     }
     /// Whether the pointer is over it.
     package var hovered = false {
-        didSet { needsDisplay = true }
+        didSet { updatePlateState() }
     }
     /// Told when Show More grew the card.
     package var grew: () -> Void = {}
@@ -235,7 +240,9 @@ package final class SearchPageCardView: NSView {
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
+        fileSharedText = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
         super.init(frame: .zero)
+        addSubview(plate)
         name.stringValue = result.senderName
         name.textColor = FabricColor.color(.nameText)
         contextGlyph.image = FabricSymbol.image(SymbolUse(SearchWords.contextSymbol(result.context), 11))
@@ -246,16 +253,10 @@ package final class SearchPageCardView: NSView {
         time.textColor = FabricColor.color(.metaText)
         time.alignment = .right
         serverChip.stringValue = L10n.searchOnServerChip()
-        serverChip.textColor = FabricColor.color(.metaText)
         serverChip.isHidden = result.found != .serverOnly
-        serverChip.wantsLayer = true
-        serverChip.layer?.cornerRadius = 8
         leftChip.stringValue = L10n.searchPageLeftChip()
-        leftChip.textColor = FabricColor.color(.metaText)
         leftChip.alignment = .center
         leftChip.isHidden = result.standing.conversation != .left
-        leftChip.wantsLayer = true
-        leftChip.layer?.cornerRadius = 8
         body.followed = { [weak self] link in
             if link == SearchCardExcerpt.showMoreLink {
                 self?.showWhole()
@@ -269,12 +270,13 @@ package final class SearchPageCardView: NSView {
         for view in [avatar, name, contextGlyph, context, serverChip, leftChip, time, body, row, rowShowMore] as [NSView] {
             addSubview(view)
         }
-        let shared = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
-        fileCards = result.files.prefix(2).map { SearchPageFileCard(file: $0, shared: shared) }
+        fileCards = result.files.prefix(2).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
         fileCards.forEach(addSubview)
-        if result.files.count > 2 {
-            moreFiles.stringValue = L10n.searchPageMoreFiles(count: result.files.count - 2)
-            moreFiles.textColor = FabricColor.color(.link)
+        moreFiles.isHidden = result.files.count <= fileCards.count
+        if !moreFiles.isHidden {
+            moreFiles.show(L10n.searchPageMoreFiles(count: result.files.count - fileCards.count), size: 12.5, chevron: false)
+            moreFiles.target = self
+            moreFiles.action = #selector(showMoreFiles(_:))
             addSubview(moreFiles)
         }
         if let thread = result.replies {
@@ -381,9 +383,10 @@ package final class SearchPageCardView: NSView {
         for part in [avatar, name, body] as [NSView] {
             part.isHidden = drawsRow
         }
-        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply, moreFiles] {
+        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply] {
             part.isHidden = drawsRow
         }
+        moreFiles.isHidden = drawsRow || result.files.count <= fileCards.count
         needsLayout = true
     }
 
@@ -400,6 +403,26 @@ package final class SearchPageCardView: NSView {
         showWhole()
     }
 
+    /// Reveals the remaining previews inside the same result without opening a conversation.
+    @objc private func showMoreFiles(_ sender: Any?) {
+        guard !moreFiles.isHidden else { return }
+        if let window = FormKit.window(of: moreFiles), window.firstResponder === moreFiles {
+            window.selectKeyView(following: moreFiles)
+        }
+        let added = result.files.dropFirst(fileCards.count).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
+        added.forEach(addSubview)
+        fileCards += added
+        moreFiles.isHidden = true
+        grew()
+    }
+
+    /// The height occupied by the currently visible fallback previews.
+    private var fileStackHeight: CGFloat {
+        let bands = (fileCards.count + 1) / 2
+        let gap = SearchPageMetrics.attachmentTop
+        return CGFloat(bands) * SearchPageMetrics.fileCard + CGFloat(max(bands - 1, 0)) * gap
+    }
+
     /// The text column's width in a card `width` wide.
     private static func textWidth(_ width: CGFloat) -> CGFloat {
         max(width - 2 * SearchPageMetrics.cardSide - SearchPageMetrics.avatar - SearchPageMetrics.avatarGap, 1)
@@ -413,27 +436,32 @@ package final class SearchPageCardView: NSView {
         }
         let excerpt = makeExcerpt(width: Self.textWidth(width))
         self.excerpt = excerpt
-        var height = SearchPageMetrics.cardPadding + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
-        if !result.files.isEmpty {
-            height += SearchPageMetrics.attachmentTop + SearchPageMetrics.fileCard
+        let bodyTop = SearchPageMetrics.cardPadding + Self.contextLine + 2
+        var height = bodyTop + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
+        if !fileCards.isEmpty {
+            height += SearchPageMetrics.attachmentTop + fileStackHeight
+            if !moreFiles.isHidden { height += SearchPageMetrics.attachmentTop + SearchPageMetrics.metaLine }
         }
         if result.replies != nil {
             height += SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight
         }
-        height = max(height, SearchPageMetrics.cardPadding + SearchPageMetrics.avatar)
+        height = max(height, bodyTop + SearchPageMetrics.avatar)
         return height + SearchPageMetrics.cardBottom
     }
 
     /// Places the parts.
     override package func layout() {
         super.layout()
+        plate.frame = bounds
         if drawsRow {
             layoutRow()
             return
         }
+        time.isHidden = false
         let width = bounds.width
         let side = SearchPageMetrics.cardSide
-        let top = SearchPageMetrics.cardPadding
+        let top = SearchPageMetrics.cardPadding + Self.contextLine + 2
+        layoutContext(endingAt: width - side)
         avatar.frame = CGRect(x: side, y: top, width: SearchPageMetrics.avatar, height: SearchPageMetrics.avatar)
         let textX = avatar.frame.maxX + SearchPageMetrics.avatarGap
         let textWidth = Self.textWidth(width)
@@ -443,18 +471,6 @@ package final class SearchPageCardView: NSView {
         let room = max(time.frame.minX - 12 - textX, 0)
         let nameWidth = min(ceil(name.fittingSize.width), room)
         name.frame = CGRect(x: textX, y: top - 1, width: nameWidth, height: SearchPageMetrics.nameLine)
-        var x = name.frame.maxX + 6
-        contextGlyph.frame = CGRect(x: x, y: top + 2, width: 13, height: 13)
-        x += 15
-        let contextWidth = min(ceil(context.fittingSize.width), max(time.frame.minX - 12 - x, 0))
-        context.frame = CGRect(x: x, y: top + 1, width: contextWidth, height: 16)
-        var chipX = context.frame.maxX + 6
-        for chip in [serverChip, leftChip] where !chip.isHidden {
-            let chipWidth = ceil(chip.fittingSize.width) + 12
-            chip.frame = CGRect(x: chipX, y: top + 1, width: chipWidth, height: 16)
-            chip.layer?.backgroundColor = cgColour(.tileFill)
-            chipX = chip.frame.maxX + 6
-        }
         let excerpt = excerpt ?? makeExcerpt(width: textWidth)
         let bodyY = name.frame.maxY + SearchPageMetrics.bodyTop
         body.frame = CGRect(x: textX, y: bodyY, width: textWidth, height: CGFloat(excerpt.lines) * excerpt.lineHeight)
@@ -462,15 +478,21 @@ package final class SearchPageCardView: NSView {
         var y = body.frame.maxY
         if !fileCards.isEmpty {
             y += SearchPageMetrics.attachmentTop
-            let cardWidth = min((textWidth - 8) / 2, 360)
+            let gap = SearchPageMetrics.attachmentTop
+            let column = fileCards.count == 1 ? textWidth : max(textWidth - gap, 0) / 2
+            let cardWidth = min(column, SearchPageMetrics.fileCardMaxWidth)
+            let band = SearchPageMetrics.fileCard + gap
             for (index, card) in fileCards.enumerated() {
-                card.frame = CGRect(x: textX + CGFloat(index) * (cardWidth + 8), y: y, width: cardWidth, height: SearchPageMetrics.fileCard)
+                let x = textX + CGFloat(index % 2) * (cardWidth + gap)
+                card.frame = CGRect(x: x, y: y + CGFloat(index / 2) * band, width: cardWidth, height: SearchPageMetrics.fileCard)
             }
-            if result.files.count > 2 {
-                moreFiles.sizeToFit()
-                moreFiles.frame.origin = CGPoint(x: textX + 2 * (cardWidth + 8), y: y + (SearchPageMetrics.fileCard - moreFiles.frame.height) / 2)
+            y += fileStackHeight
+            if !moreFiles.isHidden {
+                y += gap
+                let width = min(moreFiles.intrinsicContentSize.width, textWidth)
+                moreFiles.frame = CGRect(x: textX, y: y, width: width, height: SearchPageMetrics.metaLine)
+                y += SearchPageMetrics.metaLine
             }
-            y += SearchPageMetrics.fileCard
         }
         if result.replies != nil {
             y += SearchPageMetrics.attachmentTop
@@ -500,30 +522,37 @@ package final class SearchPageCardView: NSView {
         SearchCardExcerpt.make(text: result.record.text, matches: result.matches, edited: result.edited, width: width, whole: whole, style: result.bodyStyle)
     }
 
-    /// The row's layout: the context line (the conversation, the chips, the date and time at the trailing side), then the
-    /// message as its conversation draws it, then Show More while cut.
+    /// The context line, the shared message row, then Show More while cut. The context supplies a time only when the row has none.
     private func layoutRow() {
         let width = bounds.width
         let side = SearchPageMetrics.cardSide
         let top = SearchPageMetrics.cardPadding
+        row.frame = CGRect(x: 0, y: top + Self.contextLine + 2, width: width, height: rowHeight)
+        row.layoutSubtreeIfNeeded()
+        time.isHidden = !row.timeLink.isHidden
         time.sizeToFit()
         let timeWidth = ceil(time.frame.width)
         time.frame = CGRect(x: width - side - timeWidth, y: top, width: timeWidth, height: 16)
+        layoutContext(endingAt: time.isHidden ? width - side : time.frame.minX - 12)
+        if !rowShowMore.isHidden {
+            let more = rowShowMore.intrinsicContentSize
+            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
+        }
+    }
+
+    /// The same conversation context precedes a local message and a remote excerpt.
+    private func layoutContext(endingAt contextEnd: CGFloat) {
+        let side = SearchPageMetrics.cardSide
+        let top = SearchPageMetrics.cardPadding
         contextGlyph.frame = CGRect(x: side, y: top + 1, width: 13, height: 13)
         let x = side + 17
-        let contextWidth = min(ceil(context.fittingSize.width), max(time.frame.minX - 12 - x, 0))
+        let contextWidth = min(ceil(context.fittingSize.width), max(contextEnd - x, 0))
         context.frame = CGRect(x: x, y: top, width: contextWidth, height: 16)
         var chipX = context.frame.maxX + 6
         for chip in [serverChip, leftChip] where !chip.isHidden {
             let chipWidth = ceil(chip.fittingSize.width) + 12
             chip.frame = CGRect(x: chipX, y: top, width: chipWidth, height: 16)
-            chip.layer?.backgroundColor = cgColour(.tileFill)
             chipX = chip.frame.maxX + 6
-        }
-        row.frame = CGRect(x: 0, y: top + Self.contextLine + 2, width: width, height: rowHeight)
-        if !rowShowMore.isHidden {
-            let more = rowShowMore.intrinsicContentSize
-            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
         }
     }
 
@@ -547,39 +576,18 @@ package final class SearchPageCardView: NSView {
             }
             return self
         }
+        if !moreFiles.isHidden, moreFiles.frame.contains(local) {
+            return moreFiles
+        }
         if let hit = super.hitTest(point), hit is SearchLinkTextView {
             return hit
         }
         return self
     }
 
-    /// Draws the card: `resultCard` with a 1 pt `resultCardEdge`, `rowHover` under the pointer, the chosen tint and a
-    /// 1.5 pt `accent` edge when chosen.
-    override package func draw(_ dirtyRect: NSRect) {
-        let radius = SearchPageMetrics.cardRadius
-        let edgeWidth: CGFloat = chosen ? 1.5 : 1
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: edgeWidth / 2, dy: edgeWidth / 2), xRadius: radius, yRadius: radius)
-        FabricColor.color(.resultCard).setFill()
-        path.fill()
-        if chosen {
-            FabricColor.color(.selectedCardTint).setFill()
-            path.fill()
-        } else if hovered {
-            FabricColor.color(.rowHover).setFill()
-            path.fill()
-        }
-        FabricColor.color(chosen ? .accent : .resultCardEdge).setStroke()
-        path.lineWidth = edgeWidth
-        path.stroke()
-    }
-
-    /// The cgColor of `role` in the card's appearance.
-    private func cgColour(_ role: ColourRole) -> CGColor {
-        var colour = CGColor.clear
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            colour = FabricColor.color(role).cgColor
-        }
-        return colour
+    /// The selected outline takes precedence while the pointer is over the result.
+    private func updatePlateState() {
+        plate.state = chosen ? .selected : hovered ? .hovered : .resting
     }
 
     /// Colours follow the appearance.
@@ -619,6 +627,8 @@ package final class SearchPageCardView: NSView {
 /// A file under a card's text, as `search/022` draws it: a 36 pt glyph (a document's or a picture's), the name and
 /// "Shared by … on …".
 package final class SearchPageFileCard: NSView {
+    /// The attachment variant of the common result plate.
+    private let plate = searchResultPlate(attachment: true)
     /// The file.
     package let file: SearchAttachment
     /// The glyph.
@@ -632,6 +642,7 @@ package final class SearchPageFileCard: NSView {
     package init(file: SearchAttachment, shared sharedBy: String) {
         self.file = file
         super.init(frame: .zero)
+        addSubview(plate)
         glyph.image = FabricSymbol.image(SymbolUse(file.kind == .visual ? .photoFill : .docTextFill, 22))
         glyph.contentTintColor = FabricColor.color(.metaText)
         name.stringValue = file.name
@@ -654,162 +665,14 @@ package final class SearchPageFileCard: NSView {
     /// Places the glyph and the name.
     override package func layout() {
         super.layout()
+        plate.frame = bounds
         glyph.frame = CGRect(x: 10, y: (bounds.height - 36) / 2, width: 36, height: 36)
         name.frame = CGRect(x: 56, y: bounds.height / 2 - 18, width: max(bounds.width - 66, 0), height: 18)
         shared.frame = CGRect(x: 56, y: bounds.height / 2 + 1, width: max(bounds.width - 66, 0), height: 16)
     }
 
-    /// The tile and its edge.
-    override package func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-        FabricColor.color(.tileFill).setFill()
-        path.fill()
-        FabricColor.color(.resultCardEdge).setStroke()
-        path.stroke()
-    }
-
     /// Top-left coordinates.
     override package var isFlipped: Bool {
         true
-    }
-}
-
-/// A link of a `SearchLinkTextView`: its characters and what it follows.
-nonisolated package struct SearchTextLink: Sendable, Hashable {
-    /// Its characters.
-    package let range: NSRange
-    /// What it follows.
-    package let link: String
-
-    /// A link over `range` following `link`.
-    package init(range: NSRange, link: String) {
-        self.range = range
-        self.link = link
-    }
-}
-
-/// Text of the results page whose only interactive parts are its links (a card's Show More, the coverage note's Show
-/// Conversations and Try Again, a correction's links): a click elsewhere goes to the view under it. It owns its text
-/// system and draws it, background marks included.
-package final class SearchLinkTextView: NSView {
-    /// Told the link pressed.
-    package var followed: (String) -> Void = { _ in }
-    /// The text.
-    private let storage = NSTextStorage()
-    /// Its layout.
-    private let layoutManager = NSLayoutManager()
-    /// Its container.
-    private let container = NSTextContainer(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
-    /// The links and their ranges.
-    package private(set) var links: [SearchTextLink] = []
-
-    /// A text.
-    init() {
-        super.init(frame: .zero)
-        container.lineFragmentPadding = 0
-        layoutManager.addTextContainer(container)
-        storage.addLayoutManager(layoutManager)
-    }
-
-    /// Texts are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `text`, whose links are `links`.
-    package func show(_ text: NSAttributedString, links: [SearchTextLink]) {
-        if !storage.isEqual(to: text) {
-            storage.setAttributedString(text)
-        }
-        self.links = links
-        needsDisplay = true
-        discardCursorRects()
-    }
-
-    /// The text drawn.
-    package var shown: NSAttributedString {
-        NSAttributedString(attributedString: storage)
-    }
-
-    /// The height of the text laid out `width` wide.
-    package func height(forWidth width: CGFloat) -> CGFloat {
-        container.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        layoutManager.ensureLayout(for: container)
-        return ceil(layoutManager.usedRect(for: container).height)
-    }
-
-    /// Presses `link` as a click on it does (tests and VoiceOver's press).
-    package func follow(_ link: String) {
-        followed(link)
-    }
-
-    /// The link at `point` in the view, if any.
-    private func link(at point: CGPoint) -> String? {
-        links.first { link in rects(of: link.range).contains { $0.contains(point) } }?.link
-    }
-
-    /// The rectangles `range`'s characters are drawn in, one per line.
-    private func rects(of range: NSRange) -> [CGRect] {
-        guard range.length > 0, NSMaxRange(range) <= storage.length else {
-            return []
-        }
-        container.size = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
-        layoutManager.ensureLayout(for: container)
-        let first = layoutManager.glyphIndexForCharacter(at: range.location)
-        let last = layoutManager.glyphIndexForCharacter(at: NSMaxRange(range) - 1)
-        var rects: [CGRect] = []
-        var glyph = first
-        while glyph <= last {
-            let start = glyph
-            var end = glyph
-            let lineTop = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).minY
-            while end + 1 <= last, layoutManager.boundingRect(forGlyphRange: NSRange(location: end + 1, length: 1), in: container).minY == lineTop {
-                end += 1
-            }
-            rects.append(layoutManager.boundingRect(forGlyphRange: NSRange(location: start, length: end - start + 1), in: container))
-            glyph = end + 1
-        }
-        return rects
-    }
-
-    /// Draws the text with its background marks.
-    override package func draw(_ dirtyRect: NSRect) {
-        container.size = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
-        let glyphs = layoutManager.glyphRange(for: container)
-        layoutManager.drawBackground(forGlyphRange: glyphs, at: .zero)
-        layoutManager.drawGlyphs(forGlyphRange: glyphs, at: .zero)
-    }
-
-    /// Only a link takes a click; anywhere else the click reaches the view under the text. The point is in the
-    /// superview's coordinates, and every view of the page is flipped, so the frame's origin takes it to this view's.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        return link(at: local) == nil ? nil : self
-    }
-
-    /// A click on a link follows it.
-    override package func mouseDown(with event: NSEvent) {
-        if let link = link(at: convert(event.locationInWindow, from: nil)) {
-            followed(link)
-        }
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The pointing hand over the links.
-    override package func resetCursorRects() {
-        for link in links {
-            for rect in rects(of: link.range) {
-                addCursorRect(rect, cursor: .pointingHand)
-            }
-        }
-    }
-
-    /// The click that only brings Fabric forward does nothing.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
     }
 }

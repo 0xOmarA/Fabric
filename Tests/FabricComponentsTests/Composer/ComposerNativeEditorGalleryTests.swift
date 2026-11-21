@@ -10,7 +10,7 @@ struct ComposerNativeEditorGalleryTests {
     func nativeEditorKeepsTextKitInputSettings(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let system = ComposerNativeEditor.textSystem()
-        let editor = NSTextView(frame: system.frame, textContainer: system.container)
+        let editor = ComposerNativeEditorView(frame: system.frame, textContainer: system.container)
         let font = NSFont.systemFont(ofSize: 15)
         let size = CGSize(width: 320, height: 60)
         var appliedSpelling = false
@@ -40,11 +40,27 @@ struct ComposerNativeEditorGalleryTests {
         let font = NSFont.systemFont(ofSize: 13)
         let label = "Ava Chen"
         let size = CGSize(width: 120, height: 40)
-        let marks = ComposerDocumentMarkSample(frame: CGRect(origin: .zero, size: size))
+        let system = ComposerNativeEditor.textSystem()
+        let editor = ComposerNativeEditorView(frame: system.frame, textContainer: system.container)
+        editor.drawsBackground = false
+        editor.documentDecoration = {
+            ComposerDocumentDecoration(
+                marks: [
+                    ComposerDrawnMark(kind: .quoteBar, rect: CGRect(x: 5, y: 5, width: 3, height: 30)),
+                    ComposerDrawnMark(kind: .codeBox, rect: CGRect(x: 18, y: 5, width: 30, height: 30)),
+                    ComposerDrawnMark(kind: .inlineCode, rect: CGRect(x: 55, y: 10, width: 25, height: 20)),
+                    ComposerDrawnMark(kind: .marker("1."), rect: CGRect(x: 93, y: 5, width: 20, height: 30)),
+                ], block: (.gray, .black), inline: (.blue, .black), quote: .purple, marker: (font, .labelColor))
+        }
         let glyph = ComposerMentionGlyph.render(label, font: font, ink: .white, fill: .blue)
 
         // Act
-        let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in marks })
+        let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in editor })
+        if let output = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"] {
+            let png = try #require(image.representation(using: .png, properties: [:]))
+            let name = "native-marks-\(appearance.appearance.rawValue).png"
+            try png.write(to: URL(fileURLWithPath: output).appendingPathComponent(name))
+        }
         let quote = try #require(image.colorAt(x: 13, y: 40))
         let code = try #require(image.colorAt(x: 65, y: 40))
         let inline = try #require(image.colorAt(x: 135, y: 40))
@@ -58,17 +74,5 @@ struct ComposerNativeEditorGalleryTests {
         #expect(glyph.image.size == glyph.bounds.size)
         #expect(glyph.bounds.width == (label as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 10)
         #expect(glyph.bounds.minY == font.descender - 1)
-    }
-}
-
-/// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.
-@MainActor
-private final class ComposerDocumentMarkSample: NSView {
-    /// Uses the same marks as the TextKit host.
-    override func draw(_ dirtyRect: NSRect) {
-        ComposerDocumentMark.quote(in: CGRect(x: 5, y: 5, width: 3, height: 30), ink: .purple)
-        ComposerDocumentMark.codeBlock(in: CGRect(x: 18, y: 5, width: 30, height: 30), fill: .gray, edge: .black)
-        ComposerDocumentMark.inlineCode(in: CGRect(x: 55, y: 10, width: 25, height: 20), fill: .blue, edge: .black)
-        ComposerDocumentMark.marker("1.", in: CGRect(x: 93, y: 5, width: 20, height: 30), font: .systemFont(ofSize: 13), ink: .labelColor)
     }
 }

@@ -41,8 +41,9 @@ struct StatusFooterGalleryTests {
             look: { _ in style }, reducesMotion: { true })
         let disclosure = StatusPlateButton(hover: { _ in .unemphasizedSelectedContentBackgroundColor })
         disclosure.title = "3 more…"
+        let moreGlyph = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil) ?? NSImage()
         let overflow = StatusLineView(
-            text: "3 more…", placement: .overflow, glyph: .waiting, attributes: [.font: font], font: font,
+            text: "3 more…", placement: .overflow, glyph: .symbol(moreGlyph), attributes: [.font: font], font: font,
             button: disclosure, look: { _ in style }, reducesMotion: { true }, action: { opened += 1 })
         let weather = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage()
         let noPath = NSImage(systemSymbolName: "wifi.slash", accessibilityDescription: nil) ?? NSImage()
@@ -74,7 +75,8 @@ struct StatusFooterGalleryTests {
         let measured = footer.contentHeight
         let hidden = accessory.isHidden
         let lastBottom = rows.last?.frame.maxY
-        let gap = rows.count == 2 ? rows[1].frame.minY - rows[0].frame.maxY : 0
+        let gap: CGFloat =
+            if rows.count == 2, let first = rows.first, let last = rows.last { last.frame.minY - first.frame.maxY } else { 0 }
         if example == .overflow {
             disclosure.performClick(nil)
         }

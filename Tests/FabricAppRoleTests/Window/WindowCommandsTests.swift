@@ -56,6 +56,8 @@ struct WindowCommandsTests {
     @Test func nextAndPreviousRoomFollowTheListWithoutWrapping() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let listed = open.session.list.displayed.map(\.id)
 
         // Act
@@ -365,6 +367,8 @@ struct WindowCommandsTests {
     @Test func markAsReadIsOfferedOnlyWithARoomShownAndRecordsOneMarkOfThatRoom() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1)
+        await bench.open.commandsSettled()
+        bench.open.session.showNoRoom()
         let enabledWithoutRoom = bench.window.canPerform(.markAsRead)
         try await bench.open.show(bench.open.rooms[0])
         let enabledWithRoom = bench.window.canPerform(.markAsRead)
@@ -393,6 +397,8 @@ struct WindowCommandsTests {
     @Test func reactActsOnTheSelectedMessageOrTheLastOneAndRecordsOneAnnotationEach() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 2)
+        await bench.open.commandsSettled()
+        bench.open.session.showNoRoom()
         let enabledWithoutRoom = bench.window.canPerform(.react)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let enabledWithoutSelection = bench.window.canPerform(.react)
@@ -638,6 +644,48 @@ struct WindowCommandsTests {
         #expect(actual == 15)
         #expect(smallest == 9)
         #expect(smallerAtLimit == false)
+    }
+
+    /// A text size step never clears the mounted transcript or moves the first fully visible message.
+    @Test func aTextSizeStepKeepsTheReadingRowVisible() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 60)
+        try await open.showRoomWithRows(open.rooms[0])
+        let transcript = open.window.timeline
+        let table = transcript.table
+        let clip = transcript.scrollView.contentView
+        open.window.window?.layoutIfNeeded()
+        let index = try #require(transcript.displayed.indices.dropFirst(transcript.displayed.count / 3).first { index in
+            if case .message = transcript.displayed[index].content { return true }
+            return false
+        })
+        let anchor = transcript.displayed[index]
+        clip.scroll(to: CGPoint(x: 0, y: max(table.rect(ofRow: index).minY - 12, 0)))
+        transcript.scrollView.reflectScrolledClipView(clip)
+        let top = { () -> CGFloat? in
+            guard let row = transcript.displayed.firstIndex(where: { $0.id == anchor.id }) else { return nil }
+            let visible = clip.documentVisibleRect
+            let frame = table.rect(ofRow: row)
+            return visible.intersects(frame) ? frame.minY - visible.minY : nil
+        }
+        let before = try #require(top())
+
+        // Act
+        open.window.perform(.bigger)
+        var frames = [top()]
+        let rested = await open.scene.settleEnding {
+            frames.append(top())
+            return false
+        }
+        let prepared = if let width = transcript.layoutWidth, let key = transcript.model?.key {
+            open.window.textLayout.preparedText(of: anchor, in: key, width: width) != nil
+        } else { false }
+        let points = open.window.textLayout.style.textSize.points
+        await open.close()
+
+        // Assert
+        #expect(rested == .resting && points == 16 && prepared)
+        #expect(frames.allSatisfy { $0.map { abs($0 - before) <= 1 } ?? false }, "The reading offset began at \(before), then read \(frames)")
     }
 
     /// Go › Jump to First Unread shows the shown room's first event after the read position (no receipt: its first

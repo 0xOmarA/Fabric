@@ -1,5 +1,7 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings
@@ -245,6 +247,49 @@ struct FilesTabPointerTests {
         #expect(rest.count == 2 && rest.allSatisfy { $0.width > 0 })
         #expect(isHovered)
         #expect(hovered == rest && released == rest)
+    }
+
+    /// The original can be in use by the media viewer while the Files tab still draws that entry below it.
+    @Test func theFilesMenuExplainsWhatIsWaitingForTheOriginal() async throws {
+        // Arrange
+        let (open, tab) = try await Self.filesTab(of: [FilesTabCompositionTests.photo(1)], count: 1)
+        let entry = try #require(tab.shownEntries.first)
+        let endpoint = "/_matrix/client/v1/media/download/fabric.test/pic1"
+        let opener = open.session.mediaOpener
+        let position = try #require(tab.windowFrame(of: entry.id))
+        let pointer = Pointer(tab)
+
+        // Act
+        pointer.move(to: CGPoint(x: position.midX, y: position.midY))
+        let fetch = Task { @MainActor in
+            do throws(MediaOpenFailure) {
+                try await opener.open(entry).close()
+                return true
+            } catch {
+                return false
+            }
+        }
+        await open.scene.settle { tab.barButton(.save, on: entry.id)?.isEnabled == false }
+        let waiting = tab.mediaMenu(for: entry)
+        let waitingHelp = tab.barButton(.save, on: entry.id)?.toolTip
+        let promiseWhileWaiting = tab.dragPromise(at: 0)
+        open.scene.transport.answer(.get, pathPrefix: endpoint, status: 200, bytes: MediaViewerWindowTests.png)
+        let opened = await fetch.value
+        await open.scene.settle { tab.barButton(.save, on: entry.id)?.isEnabled == true }
+        let saveEnabled = tab.barButton(.save, on: entry.id)?.isEnabled
+        let ready = tab.mediaMenu(for: entry)
+        pointer.leave()
+        await open.close()
+
+        // Assert
+        #expect(promiseWhileWaiting != nil)
+        #expect(opened)
+        #expect(waitingHelp == L10n.mediaViewerAvailableAfterDownload() && saveEnabled == true)
+        let actions = [L10n.filesTabSave(), L10n.filesTabCopyImage(), "Share"]
+        #expect(actions.allSatisfy { waiting.item(withTitle: $0)?.isEnabled == false })
+        #expect(actions.allSatisfy { waiting.item(withTitle: $0)?.subtitle == L10n.mediaViewerAvailableAfterDownload() })
+        #expect(actions.allSatisfy { ready.item(withTitle: $0)?.isEnabled == true })
+        #expect(waiting.item(withTitle: L10n.filesTabShowInConversation())?.isEnabled == true)
     }
 
     /// ⋯'s menu, the item's own menu (a secondary click) and its VoiceOver actions hold the same items: for a photo

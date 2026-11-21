@@ -62,6 +62,19 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
         entries[index].threadPlace = places.thread.flatMap { $0.timeline.room == main.timeline.room ? $0 : nil }
     }
 
+    /// Discards visits to a withdrawn request and keeps the most recent place before it when it was current.
+    mutating func removeVisits(to room: RoomId) {
+        guard case .at(let index) = position else {
+            entries.removeAll { $0.room == room }
+            return
+        }
+        let discardedCurrent = entries[index].room == room
+        let earlier = entries.prefix(index).count { $0.room != room }
+        entries.removeAll { $0.room == room }
+        let remainingPosition = discardedCurrent ? earlier - 1 : earlier
+        position = entries.indices.contains(remainingPosition) ? .at(remainingPosition) : .empty
+    }
+
     /// Whether a step in `direction` exists.
     package func canStep(_ direction: HistoryDirection) -> Bool {
         target(of: direction) != nil

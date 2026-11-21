@@ -1,13 +1,12 @@
 import AppKit
 import FabricComponents
-import Foundation
 import Testing
 
 /// The production choice mark rendered at 2× offscreen.
 @MainActor
 struct ChoiceMarkTests {
     /// The measured checkbox and radio sizes.
-    nonisolated static let variants: [ChoiceMarkVariant] = [.preferences(.checkbox), .preferences(.radio), .details]
+    nonisolated static let variants: [ChoiceMarkVariant] = [.preferences(.checkbox), .preferences(.radio), .details, .setup]
 
     /// A missing check, swapped colour, wrong size or square radio changes a measured pixel.
     @Test(arguments: ChoiceMarkTests.variants, ComponentGalleryAppearance.allCases)
@@ -19,9 +18,15 @@ struct ChoiceMarkTests {
         let measuredSide = variant == .details ? 14 : 13
 
         // Act
-        let off = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button }))
+        let offImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let off = try GalleryPixels(offImage)
         button.show(isOn: true, label: "Allow replies", palette: palette)
-        let on = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button }))
+        let onImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let on = try GalleryPixels(onImage)
+        if variant == .setup {
+            try SetupGalleryPNG.write(offImage, name: "choice-off-\(appearance)")
+            try SetupGalleryPNG.write(onImage, name: "choice-on-\(appearance)")
+        }
         let midpoint = measuredSide
         let checkY = variant == .details ? 19 : 18
         let checkX = variant == .details ? 12 : 11
@@ -51,17 +56,17 @@ struct ChoiceMarkTests {
         button.target = target
         button.action = #selector(ChoicePresses.pressed(_:))
         let cell = try #require(button.cell)
-        let checked = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+        let checked = try GalleryPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
 
         // Act
         cell.highlight(true, withFrame: button.bounds, in: button)
-        let held = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+        let held = try GalleryPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
         let heldValue = button.accessibilityValue() as? Int
         let sentWhileHeld = !target.values.isEmpty
         cell.highlight(false, withFrame: button.bounds, in: button)
-        let cancelled = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+        let cancelled = try GalleryPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
         button.performClick(nil)
-        let released = try MarkPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
+        let released = try GalleryPixels(#require(ComponentGallery.bitmap(size: button.bounds.size, appearance: appearance) { _ in button }))
 
         // Assert
         let shadedFill = try #require(palette.on.blended(withFraction: 0.1, of: .black))
@@ -137,11 +142,11 @@ struct ChoiceMarkTests {
         let size = choice.bounds.size
 
         // Act
-        let rest = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+        let rest = try GalleryPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
         cell.highlight(true, withFrame: choice.bounds, in: choice)
-        let held = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+        let held = try GalleryPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
         cell.highlight(false, withFrame: choice.bounds, in: choice)
-        let cancelled = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+        let cancelled = try GalleryPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
 
         // Assert
         #expect(size == CGSize(width: 14, height: 14) && choice.isChecked == checked)
@@ -157,44 +162,6 @@ struct ChoiceMarkTests {
         return abs(pixel.redComponent - expected.redComponent) < 0.05
             && abs(pixel.greenComponent - expected.greenComponent) < 0.05
             && abs(pixel.blueComponent - expected.blueComponent) < 0.05
-    }
-}
-
-/// A copy of the render in sRGB RGBA with a known byte order.
-private struct MarkPixels {
-    /// Pixel columns.
-    let width: Int
-    /// Pixel rows, starting at the top.
-    let height: Int
-    /// The distance in bytes between consecutive rows.
-    private let stride: Int
-    /// The premultiplied channels, red first and alpha last.
-    private let bytes: Data
-
-    /// Reads RGBA from the bitmap produced by the offscreen gallery.
-    init(_ bitmap: NSBitmapImageRep) throws {
-        let image = try #require(bitmap.cgImage)
-        try #require(image.bitsPerPixel == 32 && image.bitsPerComponent == 8 && image.alphaInfo == .premultipliedLast)
-        width = image.width
-        height = image.height
-        stride = image.bytesPerRow
-        bytes = try #require(image.dataProvider?.data as Data?)
-        try #require(bytes.count >= stride * height)
-    }
-
-    /// A pixel at column x and top-down row y.
-    func colour(x: Int, y: Int) -> NSColor {
-        guard x >= 0, y >= 0, x < width, y < height else {
-            return NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)
-        }
-        let index = y * stride + x * 4
-        let alpha = CGFloat(bytes[index + 3])
-        guard alpha > 0 else {
-            return NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)
-        }
-        return NSColor(
-            srgbRed: CGFloat(bytes[index]) / alpha, green: CGFloat(bytes[index + 1]) / alpha,
-            blue: CGFloat(bytes[index + 2]) / alpha, alpha: alpha / 255)
     }
 }
 

@@ -126,9 +126,6 @@ private final class HeldMemberPlate: NSView {
 
     /// Uses the production rounded path in both states.
     override func draw(_ dirtyRect: NSRect) {
-        let plate = SidebarRowPlate(
-            .compactConversation, in: bounds.insetBy(dx: 0, dy: 2),
-            metrics: .init(compactInset: 12, compactRadius: 8, focusMargin: 0, focusWidth: 0))
-        plate.drawFill(isHeld ? pressed : hover)
+        MemberRowLayout.drawRosterPlate(in: bounds, inset: 12, verticalInset: 2, radius: 8, colour: isHeld ? pressed : hover)
     }
 }

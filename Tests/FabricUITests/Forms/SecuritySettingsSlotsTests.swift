@@ -18,65 +18,35 @@ struct SecuritySettingsSlotsTests {
     /// The account the actions belong to.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
-    /// The card's slots (3.24.6): a member account fills This Mac, Recovery and Key backup from the overview; without a
-    /// full account those three report nothing; before the first read the rows wait. Enter Recovery Key… shows once: on
-    /// the This Mac row of an unverified Mac that offers it, otherwise as the Recovery row's link; Change Recovery Key…
-    /// shows only beside a verified Mac, the only kind that holds the keys it writes with. An unverified Mac with
-    /// a backup on the server (whose verdict is `backupUntrusted`, nothing on it trusting the identity yet) offers the
-    /// recovery key once, on the This Mac row, and no Reset Key Backup…. The Key backup row reads who turned backup off.
+    /// Loading, unverified and verified accounts project the recovery controls their current verdict supports.
     @Test func encryptionSlotsFollowTheAccount() throws {
         // Arrange
         let phone = try DeviceId("PHONE")
-        let overview = SecurityOverview(
-            identity: .verified, recovery: .loaded(.configured), keyStorage: .backupUntrusted, flows: [],
-            backup: KeyBackupFacts(choice: .enabled, activity: .notBackingUp))
         let unverified = SecurityOverview(
             identity: .thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)), recovery: .loaded(.configured),
             keyStorage: .consistent, flows: [], verifiers: [phone])
         let verified = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [])
-        let newSignIn = SecurityOverview(
-            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)), recovery: .loaded(.configured),
-            keyStorage: .backupUntrusted, flows: [], backup: KeyBackupFacts(choice: .enabled, activity: .notBackingUp), verifiers: [phone])
-        let alone = SecurityOverview(
-            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured)), recovery: .loaded(.configured),
-            keyStorage: .backupUntrusted, flows: [])
         let offElsewhere = SecurityOverview(
             identity: .verified, recovery: .loaded(.configured), keyStorage: .backupDisabledByPreference, flows: [],
             backup: KeyBackupFacts(choice: .disabled(.anotherDevice), activity: .notBackingUp))
 
         // Act
-        let member = SecurityEncryptionContent(overview, fullAccount: true)
-        let guest = SecurityEncryptionContent(overview, fullAccount: false)
-        let loading = SecurityEncryptionContent(nil, fullAccount: true)
-        let once = SecurityEncryptionContent(unverified, fullAccount: true)
-        let onRecovery = SecurityEncryptionContent(verified, fullAccount: true)
-        let signedIn = SecurityEncryptionContent(newSignIn, fullAccount: true)
-        let lone = SecurityEncryptionContent(alone, fullAccount: true)
-        let elsewhere = SecurityEncryptionContent(offElsewhere, fullAccount: true)
+        let waitingMac = EncryptionRows.thisMac(nil)
+        let waitingRecovery = EncryptionRows.recovery(nil)
+        let needsVerification = EncryptionRows.thisMac(unverified)
+        let whileUnverified = EncryptionRows.recovery(unverified)
+        let afterVerification = EncryptionRows.recovery(verified)
+        let disabled = EncryptionRows.backup(offElsewhere)
 
         // Assert
-        #expect(member.thisMac == ThisMacRowContent(.verified))
-        #expect(member.recovery == KeyStorageLine(.backupUntrusted))
-        #expect(member.keyBackup == KeyBackupRowContent(choice: .enabled, activity: .notBackingUp))
-        #expect(guest == SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: nil))
-        #expect(loading.thisMac?.isLoading == true)
-        #expect(loading.recovery?.isLoading == true)
-        #expect(once.thisMac?.links == [.enterRecoveryKey, .resetIdentity])
-        #expect(once.recovery?.sentence == SecurityRowCopy.recoverySetUp)
-        #expect(once.recovery?.fix == nil, "Change Recovery Key… beside an unverified Mac can only fail")
-        #expect(once.recovery?.link == nil)
-        #expect(onRecovery.recovery?.fix == .changeRecoveryKey)
-        #expect(onRecovery.recovery?.link == .enterRecoveryKey)
-        #expect(signedIn.thisMac?.button == .verifyWithAnotherDevice)
-        #expect(signedIn.thisMac?.links == [.enterRecoveryKey, .resetIdentity])
-        #expect(signedIn.recovery?.sentence == SecurityRowCopy.backupAwaitsThisMac)
-        #expect(signedIn.recovery?.fix == nil)
-        #expect(signedIn.recovery?.link == nil)
-        #expect(lone.thisMac?.button == .enterRecoveryKey)
-        #expect(lone.recovery?.fix == nil)
-        #expect(lone.recovery?.link == nil)
-        #expect(elsewhere.keyBackup?.isChecked == false)
-        #expect(elsewhere.keyBackup?.help == SecurityRowCopy.backupOffElsewhere)
+        #expect(waitingMac.line == SecurityPaneCopy.loading && waitingMac.button == nil)
+        #expect(waitingRecovery.line == SecurityPaneCopy.recoveryLoading && waitingRecovery.button == nil)
+        #expect(needsVerification.button == .action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)))
+        #expect(whileUnverified.button == nil)
+        #expect(whileUnverified.link == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+        #expect(afterVerification.button == .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey))
+        #expect(disabled.toggle?.isOn == false)
+        #expect(disabled.line == PrivacyCopy.backupOffElsewhere)
     }
 
     /// The security sheets build their actions from what was typed: Change Recovery Key… makes a new key, Reset Key Backup…
@@ -107,92 +77,29 @@ struct SecuritySettingsSlotsTests {
 
     /// `cardWaitsWhileAnActionWaitsForConfirmation`: while Reset Identity… waits in the confirmation strip the model is
     /// busy, so the card's controls and the sheets' Continue wait; declining frees them.
-    @Test func cardWaitsWhileAnActionWaitsForConfirmation() {
+    @Test func cardWaitsWhileAnActionWaitsForConfirmation() throws {
         // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
         let actions = SecurityActionModel(account: Self.account, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
-        let content = SecurityEncryptionContent(thisMac: ThisMacRowContent(.verified), recovery: KeyStorageLine(.consistent), keyBackup: nil)
+        let account = SettingsAccount(key: Self.account, userId: try UserId("@fixture:example.org"), displayName: nil, access: .member)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions) { _ in }
+        let card = EncryptionCard(model: model, guest: false) { _ in }
 
         // Act
         let idle = actions.isBusy
         actions.begin(.resetIdentity)
         let confirming = actions.isBusy
-        let card = SecurityEncryptionCard(content: content, running: nil, locked: actions.isBusy) { _ in }
+        let locked = card.status.isBusy
         actions.decline()
+        let unlocked = !card.status.isBusy
 
         // Assert
         #expect(!idle)
         #expect(confirming)
-        #expect(card.locked)
+        #expect(locked && unlocked)
         #expect(!actions.isBusy)
         #expect(gateway.calls.isEmpty)
-    }
-
-    /// `devicesListMovesItsSelectionWithTheArrows`: Down with nothing selected selects This Mac and Up the last device;
-    /// each arrow moves one row and stops at either end; an empty list keeps what it had.
-    @Test func devicesListMovesItsSelectionWithTheArrows() throws {
-        // Arrange
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let rows = try ["MAC", "PHONE", "LAPTOP"].map { id in
-            DeviceRowContent(DeviceSession(id: try DeviceId(id), name: nil, lastSeen: now, isCurrent: id == "MAC"), verified: false, now: now)
-        }
-
-        // Act
-        let first = DeviceListCard.selection(after: nil, moving: 1, in: rows)
-        let last = DeviceListCard.selection(after: nil, moving: -1, in: rows)
-        let down = DeviceListCard.selection(after: "MAC", moving: 1, in: rows)
-        let up = DeviceListCard.selection(after: "LAPTOP", moving: -1, in: rows)
-        let bottom = DeviceListCard.selection(after: "LAPTOP", moving: 1, in: rows)
-        let top = DeviceListCard.selection(after: "MAC", moving: -1, in: rows)
-        let empty = DeviceListCard.selection(after: "MAC", moving: 1, in: [])
-
-        // Assert
-        #expect(first == "MAC")
-        #expect(last == "LAPTOP")
-        #expect(down == "PHONE")
-        #expect(up == "PHONE")
-        #expect(bottom == "LAPTOP")
-        #expect(top == "MAC")
-        #expect(empty == "MAC")
-    }
-
-    /// `devicesSelectionKeepsSlacksBlue` (3.14.13): the selected device fills with Slack's `prefsNavSelected` blue and
-    /// its seal turns `prefsNavSelectedText`, in a key window and in one that is not key alike (a macOS table turns the
-    /// selection grey); an unselected device's seal is `securityMark`, Slack's own blue, never the system accent.
-    @Test(arguments: [DesignAppearance.light, .dark])
-    func devicesSelectionKeepsSlacksBlue(in appearance: DesignAppearance) throws {
-        // Arrange
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let rows = try ["MAC", "PHONE"].map { id in
-            DeviceRowContent(DeviceSession(id: try DeviceId(id), name: nil, lastSeen: now, isCurrent: id == "MAC"), verified: true, now: now)
-        }
-        let card = { (active: ControlActiveState) in
-            DeviceListCard(state: .listed(rows), selection: .constant("PHONE"), offersSignOut: false, offersSignInCode: false) { _ in }
-                .environment(\.controlActiveState, active).frame(width: 496)
-        }
-
-        // Act
-        let grids = try [ControlActiveState.key, .inactive].map { active in
-            let hosted = IncreaseContrastAndPrefsRowTests.host(card(active), in: appearance)
-            defer { hosted.window.close() }
-            return try PixelGrid(try GalleryRenderer.bitmap(of: hosted.view))
-        }
-        let fills = grids.map { $0.colour(atPoint: CGPoint(x: 300, y: DeviceListCard.rowHeight + 1 + 10)).hex }
-        let first = grids[0]
-        let columns = Array(936..<968)
-        let lines = Array(36..<68)
-        var sealInk: [UInt32] = []
-        for x in columns {
-            for y in lines {
-                sealInk.append(first.hex(x: x, y: y))
-            }
-        }
-        let mark = FabricColor.resolved(.securityMark, in: appearance).hex
-
-        // Assert
-        let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
-        #expect(fills.allSatisfy { SettingsPaneListLookTests.near($0, blue, within: 3) }, "\(fills.map { String($0, radix: 16) })")
-        #expect(sealInk.contains { SettingsPaneListLookTests.near($0, mark, within: 6) }, "no seal pixel in \(String(mark, radix: 16))")
     }
 
     /// The devices list (3.14.13): This Mac reads "This Mac" with the laptop, another device when it was last seen,

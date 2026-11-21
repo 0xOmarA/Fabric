@@ -40,6 +40,13 @@ struct SetupWindowRenders {
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(state)")
             #expect(output.sidecar.render.size == Self.size, "\(state)")
             #expect(Self.drawsInputError(output.sidecar) == page.marksInputError, "\(state)")
+            if state == "reset-text-link" || state == "reset-offer-withdrawn" {
+                #expect(RenderedText.contains(page.title, in: output.sidecar))
+                #expect(RenderedText.buttons(titled: SetupCopy.backButton, in: output.sidecar).count == 1)
+                let buttons = RenderedText.buttons(titled: SetupCopy.continueButton, in: output.sidecar)
+                #expect(buttons.count == (state == "reset-text-link" ? 1 : 0))
+                #expect(page.fields.isEmpty)
+            }
         }
     }
 
@@ -87,6 +94,46 @@ struct SetupWindowRenders {
         for output in rendered.map(\.output) {
             #expect(output.sidecar.render.size == size)
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty)
+        }
+    }
+
+    /// A rejected legacy code restores the original native button title in the minimum-size window.
+    @Test func refusedLegacyCodeRestoresThePaintedContinueLabel() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let size = DesignSize(width: 760, height: 480)
+        let options = SetupRenderPages.legacy([LoginFlow(type: .token, getLoginToken: true)])
+        var context = SetupContext(serverName: "example.org", values: [.signInCode: "ABCD-EFGH"])
+        context.route = .signInCode
+        let entered = SetupPages.page(for: .choosing(options, nil), context: context)
+        let submitting = SetupPages.page(for: .working(options, .signInCode), context: context)
+        let refused = SetupPages.page(for: .choosing(options, .signInCodeRejected), context: context)
+
+        // Act
+        var outputs: [(ready: RenderOutput, retried: RenderOutput)] = []
+        for appearance in RenderSet.a.appearances {
+            let controller = SetupWindowController(page: entered, appIcon: nil, options: .fixed(.standard))
+            let window = try #require(controller.window)
+            defer { window.close() }
+            controller.pageView.apply(context.values)
+            let initialKey = try RenderKey(surface: "s22", state: "sign-in-code-ready-small", appearance: appearance, size: size)
+            let ready = try WindowRenderer.render(window, RenderRequest(key: initialKey), into: folder)
+            controller.pageView.show(submitting)
+            controller.pageView.layoutSubtreeIfNeeded()
+            controller.pageView.show(refused)
+            let key = try RenderKey(surface: "s22", state: "sign-in-code-retry-small", appearance: appearance, size: size)
+            outputs.append((ready, try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))
+        }
+
+        // Assert
+        #expect(outputs.count == 2)
+        for (ready, retried) in outputs {
+            let initial = try #require(RenderedText.buttons(titled: SetupCopy.continueButton, in: ready.sidecar).first)
+            let button = try #require(RenderedText.buttons(titled: SetupCopy.continueButton, in: retried.sidecar).first)
+            #expect(button == initial && button.width == 400 && button.height == 44)
+            let centre = DesignRect(x: button.x + 150, y: button.y + 8, width: 100, height: 28)
+            #expect(InkMeasure.colours(in: centre, of: retried.pixels) > 2)
+            #expect(Self.drawsInputError(retried.sidecar))
         }
     }
 
@@ -419,7 +466,7 @@ enum SetupRenderPages {
             ("create-account-weak", SetupPages.createAccountPage(server: server, problem: .passwordWeak(shortfall), busy: false, context: named)),
             ("device-grant", SetupPages.page(for: .showingDeviceGrant(both, grant), context: named)),
             ("setting-up", SetupPages.page(for: .working(both, .creatingAccount), context: named)),
-        ] + (try reset(named))
+        ] + (try reset(named)) + (try unofferedAndLinkReset())
     }
 
     /// The registration stages as the sign-in window's pages (3.22.12): the token, the token refused, the terms with one
@@ -462,6 +509,21 @@ enum SetupRenderPages {
             page("stage-browser", .completeInBrowser(fallback, .fallback(.sso))),
             page("stage-password", .collectPassword(.user("noor"))),
             page("stage-token-sending", .collectRegistrationToken, busy: true),
+        ]
+    }
+
+    /// The text-message link without an input and the terminal fallback after an offer was withdrawn.
+    static func unofferedAndLinkReset() throws -> [(String, SetupPage)] {
+        let server = SetupServer(name: "example.org")
+        let phone = try PhoneNumber(country: "GB", number: "07700900123")
+        let hosts = ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil)
+        let link = PasswordResetSession(
+            contact: .phone(phone), validation: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil), hosts: hosts, interactiveSession: nil)
+        var terminal = SetupContext(serverName: server.name)
+        terminal.withdrawnResetServer = server.name
+        return [
+            ("reset-text-link", SetupResetPages.page(.followingLink(link, nil), media: .phone, server: server, context: SetupContext(), mismatch: false)),
+            ("reset-offer-withdrawn", SetupResetPages.page(.askingContact(.notOffered), media: .email, server: server, context: terminal, mismatch: false)),
         ]
     }
 

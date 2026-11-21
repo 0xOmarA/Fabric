@@ -538,6 +538,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The camera button while the camera is off.
     case callCameraOn
 
+    /// Help for a call's camera control when local capture is unavailable.
+    case callCameraUnavailable
+
     /// The screen share control while no share runs; the wording of the Conversation menu's item.
     case callShareScreen
 
@@ -739,6 +742,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
+    /// A late call result kept for the conversation that already has a call.
+    case callExistingInConversation
+
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
     case callInviteUnreadable
 
@@ -762,6 +768,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
+
+    /// Start a screen-sharing call: the system picker could not open.
+    case callScreenPickerUnavailable
 
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
     case callCameraFailed
@@ -1392,6 +1401,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
     case mentionsOlderNone
+
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    case mentionsLocalReadFailed
 
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
     case mentionsOlderEncryptedUnread
@@ -2179,6 +2191,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotosBody
 
+    /// Body of the Files tab's empty Photos filter.
+    case filesTabOnlyPhotosBody
+
+    /// Title of the Files tab's empty Videos filter.
+    case filesTabNoVideos
+
+    /// Body of the Files tab's empty Videos filter.
+    case filesTabNoVideosBody
+
     /// Title of the Files tab's empty Documents segment.
     case filesTabNoDocuments
 
@@ -2274,6 +2295,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Tooltip of the conversation header's title button, which opens the conversation's details.
     case headerDetailsTooltip
+
+    /// Conversation header title description for a room anyone can join.
+    case headerPublicRoom
+
+    /// Conversation header title description for a room that requires an invitation.
+    case headerPrivateRoom
 
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     case headerAlerts
@@ -3397,6 +3424,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
     case timelineReasonIdentityChangedUnknown
 
+    /// Review Devices after the selected message's holders changed.
+    case timelineReviewDevicesChanged
+
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     case timelineSendAnywayVerifiedOne
 
@@ -3667,6 +3697,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Gap row after loading its history failed; pressing it tries again.
     case timelineGapFailed
+
+    /// The muted reason before the history gap's separate retry button.
+    case timelineGapFailureReason
 
     /// Gap row button that loads the missing history.
     case timelineGapLoad
@@ -5169,6 +5202,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
     case designToastForwarded
 
+    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
+    case designToastJoinRequestWithdrawn
+
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     case designLockedHeadline
 
@@ -6321,11 +6357,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
     case pollChooseUpTo
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     case pollVoteCount
 
-    /// The footer of an ended poll: how many people voted.
-    case pollEndedVoteCount
+    /// The closed status under a finished poll's question.
+    case pollEnded
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
     case pollResultsWhenEnded
@@ -6344,6 +6380,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The title of the popover listing a poll's voters.
     case pollDetailsTitle
+
+    /// The Poll Details popover's progress after the loading grace.
+    case pollDetailsLoading
+
+    /// The result when the store currently has no tally for the selected message.
+    case pollDetailsEmpty
+
+    /// A local read failed while opening the Poll Details popover.
+    case pollDetailsFailed
 
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.
     case pollDetailsNoVotes
@@ -7420,6 +7465,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Turn On Camera"),
             ])
+        case .callCameraUnavailable:
+            return L10nTemplate(segments: [
+                .literal("The camera is unavailable"),
+            ])
         case .callShareScreen:
             return L10nTemplate(segments: [
                 .literal("Share My Screen"),
@@ -7697,6 +7746,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You're in another call"),
             ])
+        case .callExistingInConversation:
+            return L10nTemplate(segments: [
+                .literal("A call is already in progress in this conversation"),
+            ])
         case .callInviteUnreadable:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices"),
@@ -7728,6 +7781,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callShareFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
+            ])
+        case .callScreenPickerUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Couldn't open the screen picker"),
             ])
         case .callCameraFailed:
             return L10nTemplate(segments: [
@@ -8585,6 +8642,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderNone:
             return L10nTemplate(segments: [
                 .literal("No older mentions."),
+            ])
+        case .mentionsLocalReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Mentions couldn't be read on this Mac."),
             ])
         case .mentionsOlderEncryptedUnread:
             return L10nTemplate(segments: [
@@ -9718,6 +9779,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Photos and videos shared here appear here."),
             ])
+        case .filesTabOnlyPhotosBody:
+            return L10nTemplate(segments: [
+                .literal("Photos shared here appear here."),
+            ])
+        case .filesTabNoVideos:
+            return L10nTemplate(segments: [
+                .literal("No Videos"),
+            ])
+        case .filesTabNoVideosBody:
+            return L10nTemplate(segments: [
+                .literal("Videos shared here appear here."),
+            ])
         case .filesTabNoDocuments:
             return L10nTemplate(segments: [
                 .literal("No Documents"),
@@ -9848,6 +9921,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerDetailsTooltip:
             return L10nTemplate(segments: [
                 .literal("Conversation Details ⌥⌘I"),
+            ])
+        case .headerPublicRoom:
+            return L10nTemplate(segments: [
+                .literal("Public room"),
+            ])
+        case .headerPrivateRoom:
+            return L10nTemplate(segments: [
+                .literal("Private room"),
             ])
         case .headerAlerts:
             return L10nTemplate(segments: [
@@ -11469,6 +11550,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
+        case .timelineReviewDevicesChanged:
+            return L10nTemplate(segments: [
+                .literal("The people this message is waiting for have changed. Check its current status before reviewing devices."),
+            ])
         case .timelineSendAnywayVerifiedOne:
             return L10nTemplate(segments: [
                 .literal("You verified "),
@@ -11920,6 +12005,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't load messages. Try again"),
+            ])
+        case .timelineGapFailureReason:
+            return L10nTemplate(segments: [
+                .literal("Couldn't load messages."),
             ])
         case .timelineGapLoad:
             return L10nTemplate(segments: [
@@ -14176,6 +14265,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Forwarded to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .designToastJoinRequestWithdrawn:
+            return L10nTemplate(segments: [
+                .literal("Join request withdrawn"),
+            ])
         case .designLockedHeadline:
             return L10nTemplate(segments: [
                 .literal("Your Account Is Locked"),
@@ -15896,11 +15989,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" votes"),
             ])
-        case .pollEndedVoteCount:
+        case .pollEnded:
             return L10nTemplate(segments: [
-                .literal("Poll ended · "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" votes"),
+                .literal("Poll ended"),
             ])
         case .pollResultsWhenEnded:
             return L10nTemplate(segments: [
@@ -15925,6 +16016,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pollDetailsTitle:
             return L10nTemplate(segments: [
                 .literal("Poll Details"),
+            ])
+        case .pollDetailsLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading votes…"),
+            ])
+        case .pollDetailsEmpty:
+            return L10nTemplate(segments: [
+                .literal("Vote details aren't available yet."),
+            ])
+        case .pollDetailsFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn't load vote details."),
             ])
         case .pollDetailsNoVotes:
             return L10nTemplate(segments: [
@@ -16803,16 +16906,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 zero: nil,
                 one:
                     L10nTemplate(segments: [
-                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" vote"),
-                    ]))
-        case .pollEndedVoteCount:
-            L10nPluralForms(
-                selector: .p1,
-                zero: nil,
-                one:
-                    L10nTemplate(segments: [
-                        .literal("Poll ended · "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" vote"),
                     ]))
@@ -18333,6 +18426,14 @@ package enum L10n {
         resolver.render(.callCameraOn, arguments: [])
     }
 
+    /// Help for a call's camera control when local capture is unavailable.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraUnavailable, arguments: [])
+    }
+
     /// The screen share control while no share runs; the wording of the Conversation menu's item.
     ///
     /// - Parameters:
@@ -18878,6 +18979,14 @@ package enum L10n {
         resolver.render(.callAnotherCallReason, arguments: [])
     }
 
+    /// A late call result kept for the conversation that already has a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callExistingInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callExistingInConversation, arguments: [])
+    }
+
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
     ///
     /// - Parameters:
@@ -18940,6 +19049,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callShareFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// Start a screen-sharing call: the system picker could not open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenPickerUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenPickerUnavailable, arguments: [])
     }
 
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
@@ -20634,6 +20751,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsLocalReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsLocalReadFailed, arguments: [])
     }
 
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
@@ -22784,6 +22909,30 @@ package enum L10n {
         resolver.render(.filesTabNoPhotosBody, arguments: [])
     }
 
+    /// Body of the Files tab's empty Photos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOnlyPhotosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOnlyPhotosBody, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideos, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideosBody, arguments: [])
+    }
+
     /// Title of the Files tab's empty Documents segment.
     ///
     /// - Parameters:
@@ -23041,6 +23190,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerDetailsTooltip(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerDetailsTooltip, arguments: [])
+    }
+
+    /// Conversation header title description for a room anyone can join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerPublicRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerPublicRoom, arguments: [])
+    }
+
+    /// Conversation header title description for a room that requires an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerPrivateRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerPrivateRoom, arguments: [])
     }
 
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
@@ -26120,6 +26285,14 @@ package enum L10n {
         resolver.render(.timelineReasonIdentityChangedUnknown, arguments: [])
     }
 
+    /// Review Devices after the selected message's holders changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReviewDevicesChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReviewDevicesChanged, arguments: [])
+    }
+
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     ///
     /// - Parameters:
@@ -26904,6 +27077,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapFailed, arguments: [])
+    }
+
+    /// The muted reason before the history gap's separate retry button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapFailureReason(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapFailureReason, arguments: [])
     }
 
     /// Gap row button that loads the missing history.
@@ -31114,6 +31295,14 @@ package enum L10n {
         resolver.render(.designToastForwarded, arguments: [.plain(destination)])
     }
 
+    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastJoinRequestWithdrawn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastJoinRequestWithdrawn, arguments: [])
+    }
+
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     ///
     /// - Parameters:
@@ -34302,7 +34491,7 @@ package enum L10n {
         resolver.render(.pollChooseUpTo, arguments: [.integer(count)])
     }
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
@@ -34311,13 +34500,12 @@ package enum L10n {
         resolver.render(.pollVoteCount, arguments: [.integer(count)])
     }
 
-    /// The footer of an ended poll: how many people voted.
+    /// The closed status under a finished poll's question.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func pollEndedVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.pollEndedVoteCount, arguments: [.integer(count)])
+    package static func pollEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEnded, arguments: [])
     }
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
@@ -34366,6 +34554,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pollDetailsTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.pollDetailsTitle, arguments: [])
+    }
+
+    /// The Poll Details popover's progress after the loading grace.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsLoading, arguments: [])
+    }
+
+    /// The result when the store currently has no tally for the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsEmpty, arguments: [])
+    }
+
+    /// A local read failed while opening the Poll Details popover.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsFailed, arguments: [])
     }
 
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.

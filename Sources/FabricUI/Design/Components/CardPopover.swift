@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricPresentation
 
 /// Slack's popover card (`people/023`, `people/024`; its filter popovers, `search/048`): a white card of its own, 8 pt

@@ -141,7 +141,7 @@ extension TimelineRowAction {
     /// Anyway, and any act added later, such as a held message's Send Now) sends something, and refuses it.
     package var takesFirstClick: Bool {
         switch self {
-        case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys,
+        case .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys,
             .setUpRecovery, .verifyThisMac:
             true
         default: false
@@ -175,18 +175,6 @@ extension SlackModalButton {
     /// Cancel changes nothing and takes it.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         style == .outlined
-    }
-}
-
-extension HoverCellButton {
-    /// A quick reaction on the bar over a message sends the reaction, which everyone in the room sees: its first click
-    /// only brings the window forward, as a reaction pill's does. The bar's other cells only open something (the emoji
-    /// picker, the reply, the thread, Forward's chooser, the message menu) and take it.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        if case .emoji = barCell {
-            return false
-        }
-        return true
     }
 }
 

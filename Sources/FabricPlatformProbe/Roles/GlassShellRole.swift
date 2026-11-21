@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricUI
 internal import QuartzCore
@@ -534,7 +535,7 @@ final class GlassShell: NSObject {
         values["band.help"] = frameText(band.help)
         values["band.back"] = frameText(band.back)
         values["band.forward"] = frameText(band.forward)
-        let leading = ToolbarBandView.searchLeading(contentLeading: band.contentLeading)
+        let leading = band.restingSearchLeading
         values["bandRules"] = [ToolbarBandView.helpTrailing, ToolbarBandView.forwardBeforeSearch, ToolbarBandView.arrowPitch].map { String(Double($0)) }
             .joined(separator: ",")
         values["searchExpected"] = "\(Double(leading)),\(Double(ToolbarBandView.searchWidth(leading: leading, windowWidth: window.frame.width)))"

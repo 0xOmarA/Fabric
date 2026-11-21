@@ -136,7 +136,7 @@ extension MainWindowController {
         releaseThreadForOtherContent()
         inspector.show(.profile(user), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
         followPanelPresence(of: user, in: session)
         readGuestMessageAvailability(for: [user], in: session)
         if let room {

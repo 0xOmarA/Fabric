@@ -8,6 +8,8 @@ internal import os
 /// Preview, C71): the system's opener in the shipping app, a recorder in a test copy.
 @MainActor
 package protocol ExternalLinkOpening: AnyObject {
+    /// Shows the saved file selected in Finder.
+    func selectInFinder(_ file: URL)
     /// Opens `url`.
     func open(_ url: URL)
     /// Opens the local `file` in the app whose bundle identifier is `application`, returning once the system answered.
@@ -50,6 +52,11 @@ package final class SystemLinkOpener: ExternalLinkOpening {
     /// The system's opener.
     package init() {}
 
+    /// Selects a saved diagnostic file in Finder.
+    package func selectInFinder(_ file: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+    }
+
     /// Opens `url` in the default browser.
     package func open(_ url: URL) {
         NSWorkspace.shared.open(url)
@@ -88,6 +95,11 @@ package final class RecordedLinkOpener: ExternalLinkOpening {
     /// A recorder appending to `file`.
     package init(file: URL) {
         self.file = file
+    }
+
+    /// Records the Finder selection without opening a window.
+    package func selectInFinder(_ file: URL) {
+        record("reveal " + file.absoluteString)
     }
 
     /// Appends `url` and a line break.

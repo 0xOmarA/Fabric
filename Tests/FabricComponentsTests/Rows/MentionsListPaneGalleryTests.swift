@@ -44,6 +44,115 @@ struct MentionsListPaneGalleryTests {
         #expect(state.accessibilityLabel() == title.string + ", " + body.string)
     }
 
+    /// A denied local read keeps Mentions visible with one retry and no older-history control.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func localReadFailureOffersOneRetryBelowTheHeading(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 200, height: 235)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let table = MentionsTable()
+        let pane = MentionsListPane(heading: "Mentions", font: .systemFont(ofSize: 18, weight: .black), ink: ink, fill: fill, table: table)
+        let sentence = NSTextField(wrappingLabelWithString: "Mentions couldn't be read on this Mac.")
+        sentence.font = .systemFont(ofSize: 13)
+        sentence.textColor = ink
+        let retry = NSButton(title: "Try Again", target: nil, action: nil)
+        retry.bezelStyle = .rounded
+        retry.sizeToFit()
+        var retries = 0
+        let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
+
+        // Act
+        pane.showInitialFailure(notice)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
+        try RowsGalleryArtifact.write(bitmap, named: "mentions-local-read-failed", appearance: appearance)
+        retry.performClick(nil)
+
+        // Assert
+        #expect(pane.heading.stringValue == "Mentions")
+        #expect(notice.frame.minX == pane.heading.frame.minX)
+        #expect(notice.convert(notice.bounds, to: pane).maxY < pane.heading.frame.minY)
+        #expect(retries == 1 && notice.actionControls.count == 1)
+        #expect(pane.scrollView.isHidden && table.numberOfRows == 0)
+    }
+
+    /// A failed refresh puts the same retry above its retained table and scroll document.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func localRefreshFailureRetainsTheSelectedCard(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 200, height: 235)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let table = MentionsTable()
+        table.tableColumns.first?.width = size.width
+        let picture = PersonPictureView(size: .avatar(28))
+        let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear,
+            selection: .systemIndigo.withAlphaComponent(0.22), focus: .systemIndigo, unread: .clear)
+        let style = ActivityMentionCard.Style(
+            contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
+            contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
+        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
+        card.show(.init(event: try EventId("$retained:example.org"), address: nil, context: "Reading circle · 09:00", sender: "Tern",
+                        excerpt: "I saved a note for you.", picture: .generated(try UserId("@tern:example.org")))) { true }
+        let fixture = RetainedMentionFixture(card: card)
+        defer { withExtendedLifetime(fixture) {} }
+        table.dataSource = fixture
+        table.delegate = fixture
+        table.reloadData()
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        let pane = MentionsListPane(heading: "Mentions", font: .systemFont(ofSize: 18, weight: .black), ink: ink, fill: fill, table: table)
+        pane.scrollView.scrollerStyle = .overlay
+        card.showSelection(true, emphasized: false)
+        let sentence = NSTextField(wrappingLabelWithString: "Mentions couldn't be read on this Mac.")
+        sentence.font = .systemFont(ofSize: 13)
+        sentence.textColor = ink
+        let retry = NSButton(title: "Try Again", target: nil, action: nil)
+        retry.bezelStyle = .rounded
+        retry.sizeToFit()
+        var retries = 0
+        let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
+
+        // Act
+        pane.frame = CGRect(origin: .zero, size: size)
+        pane.layoutSubtreeIfNeeded()
+        _ = table.view(atColumn: 0, row: 0, makeIfNecessary: true)
+        pane.showNotice(notice)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
+        try RowsGalleryArtifact.write(bitmap, named: "mentions-local-refresh-failed", appearance: appearance)
+        retry.performClick(nil)
+        let visible = !pane.scrollView.isHidden
+        let viewport = pane.scrollView.convert(pane.scrollView.bounds, to: pane)
+        let noticeFrame = notice.convert(notice.bounds, to: pane)
+        let retainedCard = table.view(atColumn: 0, row: 0, makeIfNecessary: false)
+        pane.showNotice(nil)
+
+        // Assert
+        #expect(retries == 1 && notice.actionControls.count == 1)
+        #expect(visible && pane.scrollView.documentView === table && table.selectedRow == 0)
+        #expect(retainedCard === card)
+        #expect(viewport.maxY < noticeFrame.minY && noticeFrame.maxY < pane.heading.frame.minY)
+        #expect(!pane.subviews.contains { $0 === notice })
+    }
+
+    /// Supplies the retained activity card to the pane's native table.
+    private final class RetainedMentionFixture: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        /// The previously loaded row faces the retry notice.
+        private let card: ActivityMentionCard
+
+        /// Keeps the same card in the table before and after the refresh fails.
+        init(card: ActivityMentionCard) { self.card = card }
+
+        /// One previously loaded mention.
+        func numberOfRows(in tableView: NSTableView) -> Int { 1 }
+
+        /// Retains the production card as the cell of the selected row.
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            card
+        }
+    }
+
     /// Refusal and encrypted-history text wrap at the same measured width the native footer uses.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func narrowFooterKeepsTheReasonAndItsOptionalRetry(appearance: ComponentGalleryAppearance, refused: Bool) throws {

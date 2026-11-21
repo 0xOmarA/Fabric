@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -16,9 +16,6 @@ internal import FabricTextLayout
 /// anywhere else the row under the pointer is hovered. The rows' and the bar's enter and exit events each report the
 /// pointer's place and the timeline applies it, so the answer never depends on the order AppKit sends them in.
 extension TimelineViewController {
-    /// The distance in points below the row or list top when the bar cannot rise above the row.
-    private static let hoverBarTopInset: CGFloat = 8
-
     /// Adds the bar above the scroll view, hidden.
     func installHoverBar(in container: NSView) {
         hoverBar.isHidden = true
@@ -211,7 +208,21 @@ extension TimelineViewController {
     /// Gives the hover to what the pointer is over: the bar's row or the row under it takes the hover look and the bar,
     /// and every other row loses its hover look; over nothing, every row loses it, and the bar goes with its row's. A
     /// keyboard-selected row's bar, which no pointer hover gave, stays.
-    private func applyPointer(_ place: PointerPlace) {
+    private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false) {
+        if place == .nothing, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
+            guard hoverExit == nil else { return }
+            let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+            hoverExit = tasks.spawnCancellable { [weak self] in
+                try? await clock.sleep(for: MotionToken.hoverBarLinger.duration)
+                guard !Task.isCancelled, let self else { return }
+                hoverExit = nil
+                guard hoveredItem == id, pointerOver == .nothing, menuItem == nil else { return }
+                applyPointer(.nothing, afterLinger: true)
+            }
+            return
+        }
+        hoverExit?.cancel()
+        hoverExit = nil
         let target: TimelineRowView?
         switch place {
         case .bar: target = hoverBar.isHidden ? nil : hoveredRow
@@ -362,7 +373,8 @@ extension TimelineViewController {
             let cells: [TimelineHoverBar.Cell] = placement.compact ? [.more] : wanted.cells
             hoverBar.show(cells, disabled: wanted.disabled.intersection(cells), selected: HoverBarCells.given(cells, on: item))
             hoverBar.frame = placement.frame
-            hoverBar.isHidden = false
+            let motion = DisplayOptionsSource.shared.options.motion
+            hoverBar.reveal(fade: motion == .reduced ? 0 : MotionToken.quick.seconds)
         } else {
             hoverBar.isHidden = true
         }
@@ -377,15 +389,13 @@ extension TimelineViewController {
 
     /// Places the bar's top below the viewport's top, measured downwards. The maximum offset keeps its bottom visible.
     static func hoverBarTopOffset(rowTopOffset: CGFloat, rise: CGFloat, maximumOffset: CGFloat) -> CGFloat {
-        /// The usual position above the row's top.
-        let raisedTop = rowTopOffset - rise
-        /// The usual position if it clears the list top, or the inset from the row or list top.
-        let top = raisedTop >= 0 ? raisedTop : max(rowTopOffset, 0) + hoverBarTopInset
-        return min(top, maximumOffset)
+        min(max(rowTopOffset - rise, 0), max(maximumOffset, 0))
     }
 
     /// Takes the bar away.
     func hideHoverBar() {
+        hoverExit?.cancel()
+        hoverExit = nil
         hoverBar.isHidden = true
         hoveredItem = nil
     }
@@ -547,6 +557,7 @@ extension TimelineViewController {
         if let showsSeenBy {
             showsSeenBy(sheet)
         } else {
+            sheet.fit(to: FormKit.window(of: view))
             presentSheet(sheet)
         }
     }
