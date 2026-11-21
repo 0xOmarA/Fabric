@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import Foundation
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
@@ -20,8 +21,8 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
         switch self {
-        case .trust(let lines): lines > 2 ? 68 : lines > 1 ? 52 : 36
-        case .notice(let lines): lines > 1 ? 52 : 36
+        case .trust(let lines): ComposerNoticeBand.height(lines: min(lines, 3))
+        case .notice(let lines): ComposerNoticeBand.height(lines: min(lines, 2))
         case .reply: 48
         case .formatting: ComposerLayout.formattingBarHeight
         case .poll(let fields):
