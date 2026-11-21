@@ -5,9 +5,9 @@ import Testing
 /// C64 result actions keep the text visible and appoint one native action target.
 @MainActor
 struct SearchResultActionGalleryTests {
-    /// The result link and the sort action fit their text in all four appearances.
+    /// A pointer hold can be cancelled, including when an updated result changes the link under it.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func theResultAndSortLinksShareTheirAppearance(appearance: ComponentGalleryAppearance) throws {
+    func aLinkOpensOnlyOnReleaseInsideTheOriginalText(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let text = SearchLinkTextView()
         let words = NSAttributedString(
@@ -16,8 +16,21 @@ struct SearchResultActionGalleryTests {
         text.show(words, links: [SearchTextLink(range: range, link: "example.org/one")])
         text.frame = CGRect(x: 12, y: 8, width: 180, height: 24)
         let run = try #require(text.rects(of: range).first)
+        let point = CGPoint(x: run.midX, y: run.midY)
+        var opened: [String] = []
+        text.followed = { opened.append($0) }
 
         // Act
+        text.beginPress(at: point)
+        let held = opened
+        text.endPress(at: CGPoint(x: run.maxX + 1, y: run.midY))
+        let cancelled = opened
+        text.beginPress(at: point)
+        text.show(words, links: [SearchTextLink(range: range, link: "example.org/two")])
+        text.endPress(at: point)
+        let updated = opened
+        text.beginPress(at: point)
+        text.endPress(at: point)
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 360, height: 62), appearance: appearance) { _ in
             let gallery = NSView()
             gallery.wantsLayer = true
@@ -41,6 +54,8 @@ struct SearchResultActionGalleryTests {
         try FrameGalleryPicture.write(bitmap, named: "search-result-link-actions-\(appearance)")
 
         // Assert
+        #expect(held.isEmpty && cancelled.isEmpty && updated.isEmpty)
+        #expect(opened == ["example.org/two"])
         #expect(run.width > 80)
         #expect(bitmap.pixelsWide == 720)
     }

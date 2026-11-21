@@ -28,6 +28,8 @@ package final class SearchLinkTextView: NSView {
     private let container = NSTextContainer(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
     /// The links and their ranges.
     package private(set) var links: [SearchTextLink] = []
+    /// The link whose text received the current pointer press.
+    private var pressedLink: SearchTextLink?
 
     /// A text.
     package init() {
@@ -46,6 +48,10 @@ package final class SearchLinkTextView: NSView {
     package func show(_ text: NSAttributedString, links: [SearchTextLink]) {
         if !storage.isEqual(to: text) {
             storage.setAttributedString(text)
+            pressedLink = nil
+        }
+        if self.links != links {
+            pressedLink = nil
         }
         self.links = links
         needsDisplay = true
@@ -70,8 +76,8 @@ package final class SearchLinkTextView: NSView {
     }
 
     /// The link at `point` in the view, if any.
-    private func link(at point: CGPoint) -> String? {
-        links.first { link in rects(of: link.range).contains { $0.contains(point) } }?.link
+    private func link(at point: CGPoint) -> SearchTextLink? {
+        links.first { link in rects(of: link.range).contains { $0.contains(point) } }
     }
 
     /// The rectangles `range`'s characters are drawn in, one per line.
@@ -113,10 +119,27 @@ package final class SearchLinkTextView: NSView {
         return link(at: local) == nil ? nil : self
     }
 
-    /// A click on a link follows it.
+    /// Remembers a press without opening the link.
     override package func mouseDown(with event: NSEvent) {
-        if let link = link(at: convert(event.locationInWindow, from: nil)) {
-            followed(link)
+        beginPress(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Opens the link only if the pointer releases on the same target.
+    override package func mouseUp(with event: NSEvent) {
+        endPress(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Finds the press target in the current laid-out text.
+    package func beginPress(at point: CGPoint) {
+        pressedLink = link(at: point)
+    }
+
+    /// Completes a click or cancels when the pointer has left the link.
+    package func endPress(at point: CGPoint) {
+        let pressed = pressedLink
+        pressedLink = nil
+        if let pressed, bounds.contains(point), link(at: point) == pressed {
+            followed(pressed.link)
         }
     }
 
