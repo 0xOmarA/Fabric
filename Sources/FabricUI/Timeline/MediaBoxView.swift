@@ -309,16 +309,16 @@ package final class MediaBoxView: NSView {
     private func layoutTile() {
         // The play circle sits 6 pt inside the bottom trailing corner; the view is not flipped, so the bottom is y = 6.
         let side = PicturePlayButton.side
-        let inset: CGFloat = 6
-        let needed = side + 2 * inset
+        let playInset: CGFloat = 6
+        let needed = side + 2 * playInset
         let edge: NSRect
         if let frame = pictureFrame, frame.width >= needed, frame.height >= needed {
             edge = frame
         } else {
             edge = bounds
         }
-        let x = userInterfaceLayoutDirection == .rightToLeft ? edge.minX + inset : edge.maxX - inset - side
-        playButton.frame = NSRect(x: min(max(0, x), max(bounds.maxX - side, 0)), y: edge.minY + inset, width: side, height: side)
+        let x = userInterfaceLayoutDirection == .rightToLeft ? edge.minX + playInset : edge.maxX - playInset - side
+        playButton.frame = NSRect(x: min(max(0, x), max(bounds.maxX - side, 0)), y: edge.minY + playInset, width: side, height: side)
         player?.refresh()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
