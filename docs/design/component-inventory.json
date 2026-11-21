@@ -441,6 +441,14 @@
     "bypass": "\\bclass\\s+\\w*MessageTargetPreviewView\\b"
   },
   {
+    "name": "AppKitConfirmationButton",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\b(?:AppKitConfirmationButton|SlackModalButton)\\s*\\(",
+    "bypass": "\\bclass\\s+AppKitConfirmationButton\\b"
+  },
+  {
     "name": "AppKitConfirmationLayout",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
