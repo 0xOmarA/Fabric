@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricAccount
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricProtocol
@@ -27,50 +28,128 @@ extension MainWindowController {
         Self.topmostSheet(of: details.sheetWindow ?? window)
     }
 
-    /// Reads the room's permissions and addresses and shows their cards under `tab`'s. Each load is numbered and only the
-    /// newest draws (the once-and-order audit's T-14): loads overlap (a change of the room's state, an edit's answer, Show
-    /// More), and one that ends after a newer one would show what the room held earlier.
+    /// Loads each administration section independently. A later load owns the results as soon as it starts.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         details.adminLoads &+= 1
         let load = details.adminLoads
         readDirectoryListing(of: room, into: tab, session: session)
+        let presentation = (tab.adminActions as? RoomAdminCardsPresentation) ?? RoomAdminCardsPresentation()
+        tab.adminActions = presentation
+        let directoryActions = RoomAdminActions()
+        let directory = directoryCard(actions: directoryActions, tab: tab, room: room, session: session)
+        presentation.show(.directory, cards: [directory].compactMap(\.self), actions: directoryActions)
+        tab.appendix = presentation.cards
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
         let readers = session.surface.readers
         let user = session.surface.account.userId
+        let capabilities = session.capabilities.current
         let bannedLimit = details.bannedLimit
+        let clock = OpenedClock.continuous(of: parts.time)
+        let grace = AppKitSettingsCardSection.loadingGrace
         session.ui.spawn { [weak self, weak tab, weak session] _ in
-            let permissions = await admin.permissions(of: room)
-            let addresses = await admin.addresses(of: room)
-            let moderation = await Self.moderationReading(of: room, admin: admin, capabilities: session?.capabilities.current)
-            let plan = await upgrader.plan(of: room)
-            let banned = await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)
-            await self?.details.adminCardsRead?(load)
-            guard let self, let tab, let session, self.session === session, self.details.room == room, self.details.adminLoads == load else {
-                return
+            await withTrackedTaskGroup(in: Activity.current, of: RoomAdminSectionResult.self) { group in
+                group.addTask("roomAdmin.addresses") { .addresses(await admin.addresses(of: room)) }
+                group.addTask("roomAdmin.permissions") { .permissions(await admin.permissions(of: room)) }
+                group.addTask("roomAdmin.bans") { .bans(await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)) }
+                group.addTask("roomAdmin.acl") { .acl(await admin.serverACL(of: room)) }
+                group.addTask("roomAdmin.policy") { .policy(await admin.policyServer(of: room, capabilities: capabilities)) }
+                group.addTask("roomAdmin.upgrade") { .upgrade(await upgrader.plan(of: room)) }
+                group.addTask("roomAdmin.loading") {
+                    try? await clock.sleep(for: grace)
+                    return .loading
+                }
+                defer { group.cancelAll() }
+                var waiting = Set(RoomAdminSection.allCases.filter { $0 != .directory })
+                var presented = false
+                while !waiting.isEmpty, let result = await group.next() {
+                    if !presented {
+                        await self?.details.adminCardsRead?(load)
+                        presented = true
+                    }
+                    guard let self, let tab, let session, !Task.isCancelled,
+                        self.session === session, self.details.room == room, self.details.adminLoads == load
+                    else {
+                        return
+                    }
+                    if let section = result.section {
+                        waiting.remove(section)
+                        let actions = RoomAdminActions()
+                        let cards = self.adminSectionCards(result, section: section, actions: actions, tab: tab, room: room, session: session)
+                        presentation.show(section, cards: cards, actions: actions)
+                    } else {
+                        var showPolicy = false
+                        if case .known(let versions) = capabilities.versions {
+                            showPolicy = versions.advertises(atLeast: MatrixVersion(major: 1, minor: 18))
+                        }
+                        for section in RoomAdminSection.allCases where waiting.contains(section) && (section != .policy || showPolicy) && !presentation.hasCards(section) {
+                            let actions = RoomAdminActions()
+                            let cards = self.adminSectionStatus(section, status: .loading, actions: actions) {}
+                            presentation.show(section, cards: cards, actions: actions)
+                        }
+                    }
+                    tab.appendix = presentation.cards
+                }
             }
-            let actions = RoomAdminActions()
-            // In DESIGN 3.18.1's order of groups: General (addresses), Access (the directory), Permissions, Moderation
-            // (Banned People, Blocked Servers, Policy Server), Advanced (upgrade).
-            var cards: [NSView] = []
-            if case .read(.known(let addresses)) = addresses {
-                cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
+        }
+    }
+
+    /// Renders the answer through the existing card builders. A supported card with an unreadable answer has its own retry.
+    private func adminSectionCards(
+        _ reading: RoomAdminSectionResult, section: RoomAdminSection, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> [NSView] {
+        switch reading {
+        case .addresses(.read(.known(let addresses))):
+            return [addressCard(addresses, actions: actions, tab: tab, room: room, session: session)]
+        case .permissions(.read(.known(let permissions))):
+            return permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
+        case .bans(.some(let banned)):
+            return [bannedCard(banned, actions: actions, tab: tab, room: room, session: session)]
+        case .acl(let acl):
+            if let card = aclCard(acl, actions: actions, tab: tab, room: room, session: session) {
+                return [card]
             }
-            if let directory = self.directoryCard(actions: actions, tab: tab, room: room, session: session) {
-                cards.append(directory)
+        case .policy(.notSupported):
+            return []
+        case .policy(let policy):
+            if let card = policyCard(policy, actions: actions, tab: tab, room: room, session: session) {
+                return [card]
             }
-            if case .read(.known(let permissions)) = permissions {
-                cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
+        case .upgrade(let plan):
+            if let card = upgradeCard(of: room, plan: plan, actions: actions, session: session) {
+                return [card]
             }
-            if let banned {
-                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room, session: session))
+        case .addresses(.read(.confirmedAbsent)), .permissions(.read(.confirmedAbsent)):
+            return adminSectionStatus(section, status: .empty, actions: actions) {}
+        case .addresses, .permissions, .bans, .loading:
+            break
+        }
+        return adminSectionStatus(section, status: .unavailable, actions: actions) { [weak self, weak session, weak tab] in
+            guard let self, let session, let tab, self.session === session, self.details.room == room else { return }
+            self.loadRoomAdmin(into: tab, room: room, session: session)
+        }
+    }
+
+    /// Makes a placeholder in the same measured slot as the relevant Settings card.
+    private func adminSectionStatus(
+        _ section: RoomAdminSection, status: RoomAdminSectionStatus, actions: RoomAdminActions, retry: @escaping @MainActor () -> Void
+    ) -> [NSView] {
+        section.titles.map { title in
+            let row: SettingsRow
+            switch status {
+            case .loading:
+                let words = FormKit.label(FormsCopy.adminReading(title), font: FormKit.metaFont, ink: .metaText)
+                row = .status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words))
+            case .empty:
+                row = .note(FormsCopy.adminSectionEmpty)
+            case .unavailable:
+                let line = FormWeatherLine(
+                    FormsCopy.adminSectionUnavailable, buttonTitle: FormsCopy.tryAgain, target: actions,
+                    action: #selector(RoomAdminActions.fire(_:)))
+                line.button?.tag = actions.add(retry)
+                row = .status(line)
             }
-            cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
-            if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
-                cards.append(upgrade)
-            }
-            tab.adminActions = actions
-            tab.appendix = cards
+            return adminCard(title, rows: [row], handlers: [], actions: actions)
         }
     }
 
@@ -525,15 +604,12 @@ extension MainWindowController {
     ) -> NSView {
         let card = SettingsCardView(rows: rows, target: actions, readOnly: readOnly)
         card.setAccessibilityLabel(title)
-        let heading = FormKit.label(title, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .bodyText)
+        let heading = FormKit.label(title, font: FabricFont.font(size: AppKitSettingsCardSection.titleSize, weight: .bold, design: .standard), ink: .bodyText)
         let buttons = Self.buttons(in: card).filter { $0.action == #selector(RoomAdminActions.fire(_:)) }
         for (button, handler) in zip(buttons, handlers) {
             button.tag = actions.add(handler)
         }
-        let column = FormKit.column([heading, card] + [footer].compactMap(\.self), spacing: 8)
-        FormKit.fillWidth(column)
-        card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-        return column
+        return AppKitSettingsCardSection.make(title: heading, card: card, footer: footer)
     }
 
     /// Every button under `view`, depth first in subview order: the order of the card's rows.
@@ -544,6 +620,96 @@ extension MainWindowController {
     /// The name the open details give `user`, else the ID.
     private func memberName(of user: UserId) -> String {
         details.feed?.shown?.groups.flatMap(\.members).first { $0.id == user }?.name ?? user.rawValue
+    }
+}
+
+/// The original top-to-bottom order of the administration groups.
+private enum RoomAdminSection: CaseIterable, Hashable {
+    /// Canonical and alternative room addresses.
+    case addresses
+    /// The room's directory visibility.
+    case directory
+    /// Permissions and Roles share one store read.
+    case permissions
+    /// Banned People.
+    case bans
+    /// The server access control list.
+    case acl
+    /// The optional policy server.
+    case policy
+    /// The room version and upgrade.
+    case upgrade
+
+    /// Visible names during the wait and on a read failure.
+    var titles: [String] {
+        switch self {
+        case .addresses: [L10n.roomAdminAddressesTitle()]
+        case .directory: [L10n.roomAdminDirectoryTitle()]
+        case .permissions: [L10n.roomAdminPermissionsTitle(), L10n.roomAdminRolesTitle()]
+        case .bans: [L10n.roomAdminBannedTitle()]
+        case .acl: [L10n.roomAdminBlockedServersTitle()]
+        case .policy: [L10n.roomAdminPolicyTitle()]
+        case .upgrade: [L10n.roomUpgradeTitle()]
+        }
+    }
+}
+
+/// One answer in the concurrent administration reads.
+nonisolated private enum RoomAdminSectionResult: Sendable {
+    /// The grace period expired before every read finished.
+    case loading
+    /// The room's addresses.
+    case addresses(AdminStoreReading<RoomAddresses>)
+    /// Permissions and Roles.
+    case permissions(AdminStoreReading<RoomPermissions>)
+    /// The bans shown, or a failed read.
+    case bans(BannedPeople?)
+    /// The server access control list.
+    case acl(AdminStoreReading<ServerACLDisplay>)
+    /// The policy server and whether the room supports it.
+    case policy(PolicyServerSetting)
+    /// The room's version and upgrade.
+    case upgrade(RoomUpgradePlanReading)
+
+    /// The group whose visible cards this reply can change.
+    @MainActor var section: RoomAdminSection? {
+        switch self {
+        case .addresses: .addresses
+        case .permissions: .permissions
+        case .bans: .bans
+        case .acl: .acl
+        case .policy: .policy
+        case .upgrade: .upgrade
+        case .loading: nil
+        }
+    }
+}
+
+/// What a named card can say before its ordinary content is available.
+private enum RoomAdminSectionStatus {
+    /// The display grace period has elapsed.
+    case loading
+    /// The store confirmed that the section has no items.
+    case empty
+    /// The read failed, so the card provides Try Again.
+    case unavailable
+}
+
+/// Retains the unchanged cards and their targets as other groups finish or the room rereads them.
+@MainActor
+private final class RoomAdminCardsPresentation {
+    /// The views and action target for each rendered group.
+    private var groups: [RoomAdminSection: (cards: [NSView], actions: RoomAdminActions)] = [:]
+
+    /// The currently rendered cards in the Settings tab's established order.
+    var cards: [NSView] { RoomAdminSection.allCases.flatMap { groups[$0]?.cards ?? [] } }
+
+    /// A displayed group stays readable while it refreshes.
+    func hasCards(_ section: RoomAdminSection) -> Bool { !(groups[section]?.cards.isEmpty ?? true) }
+
+    /// Replaces a single group and keeps its handlers alive with it.
+    func show(_ section: RoomAdminSection, cards: [NSView], actions: RoomAdminActions) {
+        groups[section] = (cards, actions)
     }
 }
 

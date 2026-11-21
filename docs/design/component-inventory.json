@@ -1,5 +1,13 @@
 [
   {
+    "name": "AppKitSettingsCardSection",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsCardSection.swift"
+    ],
+    "call": "\\bAppKitSettingsCardSection\\.make\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsCardSection\\b"
+  },
+  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",

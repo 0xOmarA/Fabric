@@ -38,6 +38,13 @@ the 24 pt edges, the 28 pt close, 10 pt between actions and 24 pt from the final
 The step stays at the leading edge and the actions go at the trailing edge. A body or refusal change
 publishes a new preferred size on the existing controller. The app supplies control policy and styled text.
 
+## Room administration cards
+
+`AppKitSettingsCardSection` aligns the heading, current card and optional footer. The card keeps its place in the
+tab while an independent fact arrives. A cold read shows progress after 150 ms. An unavailable section uses the
+same card with one retry, a confirmed empty section has a passive note, and an unsupported section takes no space.
+The app supplies account permissions, reads and button actions.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.

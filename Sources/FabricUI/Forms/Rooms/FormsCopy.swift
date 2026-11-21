@@ -11,6 +11,13 @@ nonisolated package enum FormsCopy {
     /// A sheet's Save Changes while another save of the room's settings still runs: the sheet keeps what was typed.
     package static let anotherSaveRuns = "Another change to this room is still being saved. Save again in a moment."
 
+    /// The slow read of one named administration section.
+    package static func adminReading(_ title: String) -> String { "Reading \(title.lowercased())…" }
+    /// A read that confirms the section has no content.
+    package static let adminSectionEmpty = "Nothing to show here."
+    /// A supported administration section that could not be read.
+    package static let adminSectionUnavailable = "Fabric couldn't read these settings."
+
     /// The close ×'s label.
     package static let close = "Close"
     /// Cancel.

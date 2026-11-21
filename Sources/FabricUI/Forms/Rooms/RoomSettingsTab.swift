@@ -26,6 +26,8 @@ package enum SettingsRow {
     case person(SettingsPersonRow)
     /// A line of text alone in 14 pt `metaText`, as a list that holds nothing says so ("No one is banned.").
     case note(String)
+    /// A pending or refused section's feedback and its available action.
+    case status(NSView)
 }
 
 /// One person row of a Settings card's list.
@@ -341,6 +343,18 @@ package final class SettingsCardView: FormSurfaceView {
                 label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
                 label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             ])
+        case .status(let status):
+            status.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(status)
+            NSLayoutConstraint.activate([
+                view.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.row),
+                status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                status.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
+                status.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                status.topAnchor.constraint(greaterThanOrEqualTo: view.topAnchor, constant: padding / 2),
+                status.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -padding / 2),
+            ])
+
         }
         return view
     }
@@ -501,7 +515,7 @@ package final class RoomSettingsTabController: NSViewController {
     package private(set) var editSheet: FormSheetController?
     /// Cards the window adds under the tab's own (Permissions, Roles, Addresses), drawn again with the tab.
     package var appendix: [NSView] = [] {
-        didSet { redraw(replacing: oldValue) }
+        didSet { replaceAppendix(oldValue) }
     }
     /// What the appendix's buttons act through, kept while the tab shows them.
     package var adminActions: AnyObject?
@@ -513,7 +527,10 @@ package final class RoomSettingsTabController: NSViewController {
             guard roomRules != oldValue else {
                 return
             }
-            redraw(replacing: [])
+            if let drawn {
+                drawnSettings = nil
+                draw(drawn)
+            }
         }
     }
     /// Runs each time the tab is shown (its view unhidden, as the details sheet does when the Settings tab is chosen):
@@ -620,15 +637,28 @@ package final class RoomSettingsTabController: NSViewController {
         return true
     }
 
-    /// Takes `old` cards out and draws the tab again with the new ones, in the state it shows (a question it asks is not
-    /// asked again).
-    private func redraw(replacing old: [NSView]) {
-        old.forEach { $0.removeFromSuperview() }
-        guard let state = drawn else {
-            return
+    /// Updates only the appendix, keeping the existing cards and their responders when another section finishes.
+    private func replaceAppendix(_ old: [NSView]) {
+        for card in old where !appendix.contains(where: { $0 === card }) {
+            card.removeFromSuperview()
         }
-        drawnSettings = nil
-        draw(state)
+        let first = column.arrangedSubviews.count - column.arrangedSubviews.filter { shown in
+            appendix.contains { $0 === shown }
+        }.count
+        for (offset, card) in appendix.enumerated() {
+            let index = first + offset
+            if column.arrangedSubviews.indices.contains(index), column.arrangedSubviews[index] === card {
+                continue
+            }
+            let mounted = card.superview === column
+            if mounted {
+                column.removeArrangedSubview(card)
+            }
+            column.insertArrangedSubview(card, at: index)
+            if !mounted {
+                card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            }
+        }
     }
 
     /// Whether the account may change the settings.
@@ -778,10 +808,7 @@ package final class RoomSettingsTabController: NSViewController {
                 line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
         }
-        for card in appendix {
-            column.addArrangedSubview(card)
-            card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-        }
+        replaceAppendix([])
     }
 
     /// Opens `sheet` stacked over the tab, the last save's result dismissed. The sheet is presented only over a window

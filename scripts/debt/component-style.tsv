@@ -43,8 +43,6 @@ Sources/FabricAppRole/Window/Inspector/UserProfileController.swift	1	y:536
 Sources/FabricAppRole/Window/Inspector/UserProfileController.swift	1	y:556
 Sources/FabricAppRole/Window/MainWindowController+PersonProfile.swift	1	height:2
 Sources/FabricAppRole/Window/MainWindowController+PersonProfile.swift	1	width:2
-Sources/FabricAppRole/Window/MainWindowController+RoomAdmin.swift	1	size:15
-Sources/FabricAppRole/Window/MainWindowController+RoomAdmin.swift	1	spacing:8
 Sources/FabricAppRole/Window/MainWindowController+RoomPreview.swift	1	height:560
 Sources/FabricAppRole/Window/MainWindowController+RoomPreview.swift	1	width:640
 Sources/FabricAppRole/Window/MainWindowController+Shell.swift	1	letside:CGFloat=36
