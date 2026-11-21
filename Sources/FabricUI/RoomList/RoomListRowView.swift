@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
-package import FabricPlatform
+internal import FabricPlatform
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
