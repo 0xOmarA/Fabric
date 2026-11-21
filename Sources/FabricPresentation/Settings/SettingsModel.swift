@@ -481,6 +481,7 @@ nonisolated package enum SettingsMemoryCode {
         case .notifications: "notifications"
         case .appearance: "appearance"
         case .messagesAndMedia: "messagesAndMedia"
+        case .shortcuts: "shortcuts"
         case .calls: "calls"
         case .privacyAndSecurity: "privacyAndSecurity"
         case .agents: "agents"

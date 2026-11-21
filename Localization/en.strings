@@ -7073,3 +7073,89 @@
 
 /* Configurable shortcut to open the focused Files tab item. */
 "shortcutOpenSelectedFile" = "Open Selected File";
+/* Keyboard shortcut settings and help. */
+"shortcutsTitle" = "Keyboard Shortcuts";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsSearch" = "Search commands or keys";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsReset" = "Reset";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRestoreDefaults" = "Restore Defaults…";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRestoreConfirm" = "Restore Defaults";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRestoreTitle" = "Restore default keyboard shortcuts?";
+
+/* Keyboard shortcut settings and help. */
+/* @args count:int */
+"shortcutsRestoreMessage" = "%1$d customized commands will return to their defaults.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsUnbound" = "Unassigned";
+
+/* Keyboard shortcut settings and help. */
+/* @args keys:text */
+"shortcutsDefault" = "Default: %1$@";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRecord" = "Press the new shortcut";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsClear" = "Clear";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsCancel" = "Cancel";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsMove" = "Move Shortcut";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsClashTitle" = "Shortcut already assigned";
+
+/* Keyboard shortcut settings and help. */
+/* @args commands:text */
+"shortcutsClashMessage" = "Currently used by %1$@. Moving it clears the other assignment.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsReserved" = "macOS reserves this key combination.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsModifierRequired" = "Add a modifier key for this command.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsInvalidTitle" = "Choose another shortcut";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeWindow" = "Window";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeSidebar" = "Sidebar";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeMessage" = "Messages";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeComposer" = "Composer";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeThread" = "Thread";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeSearch" = "Search";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeCall" = "Call";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeSheet" = "Sheet";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsFurther" = "Fabric commands";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsUnsupported" = "Unavailable";

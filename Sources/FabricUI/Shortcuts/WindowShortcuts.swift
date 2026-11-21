@@ -400,7 +400,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuFabricHelp command.
     package static let fabricHelp = ShortcutCommand(
-        "window.fabricHelp", title: .key(.menuFabricHelp), keys: [],
+        "window.fabricHelp", title: .key(.menuFabricHelp), keys: [MenuKeyEquivalent("/", [.command])], slackRows: [98],
         action: .fabric(.showFabricHelp, tag: 0), trace: .windowAndNavigation)
 
     /// menuExportLogs command.
