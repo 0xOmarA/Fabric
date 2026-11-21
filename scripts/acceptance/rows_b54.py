@@ -100,7 +100,7 @@ def choose_autoplay(t: kit.Row, app: kit.App, choice: str) -> None:
     name = kit.plist_value(t.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
     window = t.wait("the Settings window", lambda: settings_window(app), 25)
-    pane = app.wait_for("the Accessibility settings row", 20, label="Accessibility", within=window)
+    pane = app.wait_for("the Accessibility settings row", 20, role="AXCell", label="Accessibility", within=window)
     app.press(f"path={pane['path']}")
     menu = app.wait_for("the animation preference", 20, role="AXPopUpButton", label="Allow animated images and emoji")
     app.in_app_menu(f"path={menu['path']}", choice, "the animation preference")
