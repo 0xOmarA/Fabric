@@ -1,4 +1,4 @@
-"""B54 drives five default Slack navigation shortcuts inside a test copy's window."""
+"""B54N drives five default Slack navigation shortcuts inside a test copy's window."""
 
 import backends
 import kit
@@ -22,7 +22,7 @@ def message_box(room: str) -> str:
     return f"role=AXTextArea;label=Message {room}"
 
 
-@row("B54", "Slack navigation keys focus the switcher, travel through history, and open DMs and Mentions", unlocked=True)
+@row("B54N", "Slack navigation keys focus the switcher, travel through history, and open DMs and Mentions", unlocked=True)
 def navigation_shortcuts(t: kit.Row) -> None:
     """Checks the destination, the search field's input, and each chosen navigation view."""
     server = t.server()
