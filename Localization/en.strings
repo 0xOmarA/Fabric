@@ -7616,3 +7616,15 @@
 
 /* Keyboard command for the destructive button in the open removal confirmation. */
 "shortcutConfirmDamagedRemoval" = "Confirm Damaged File Removal";
+
+/* Keyboard command to request another page of current search results. */
+"shortcutLoadMoreSearchResults" = "Load More Search Results";
+
+/* Keyboard command to show the whole selected search result. */
+"shortcutExpandSearchResult" = "Expand Selected Search Result";
+
+/* Keyboard command to remove the selected results filter. */
+"shortcutRemoveFocusedFilter" = "Remove Focused Search Filter";
+
+/* Keyboard command to close the open search filter chooser. */
+"shortcutCloseSearchFacet" = "Close Search Filter Chooser";

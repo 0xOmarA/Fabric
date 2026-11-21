@@ -882,6 +882,34 @@ package final class SearchResultsPageController: NSViewController {
             if case .failed? = self?.model.state { return true }
             return false
         }, perform: { [weak self] in self?.model.retry() })
+        dispatcher.register(SearchCallFileShortcuts.loadMoreResults, isInScope: isCurrent, isEnabled: { [weak self] in
+            guard case .shown(let shown)? = self?.model.state else { return false }
+            return shown.page.next != nil && !shown.loadingMore
+        }, perform: { [weak self] in self?.model.loadMore() })
+        dispatcher.register(SearchCallFileShortcuts.expandSearchResult, isInScope: isCurrent,
+                            isEnabled: { [weak self] in self?.selectedExcerptButton != nil },
+                            perform: { [weak self] in self?.selectedExcerptButton?.performClick(nil) })
+        dispatcher.register(SearchCallFileShortcuts.removeFocusedFilter, isInScope: isCurrent,
+                            isEnabled: { [weak self] in self?.focusedRemovableFilter != nil }, perform: { [weak self] in
+            guard let self, let chip = focusedRemovableFilter else { return }
+            model.remove(chip)
+        })
+        dispatcher.register(SearchCallFileShortcuts.closeSearchFacet, isInScope: isCurrent,
+                            isEnabled: { [weak self] in self?.popover != nil }, perform: { [weak self] in self?.closePopover() })
+    }
+
+    /// The selected card's existing Show More button, if shown.
+    private var selectedExcerptButton: SearchPageLink? {
+        guard let chosen, let link = cards.first(where: { $0.result.record.event == chosen })?.rowShowMore,
+              !link.isHiddenOrHasHiddenAncestor, link.isEnabled else { return nil }
+        return link
+    }
+
+    /// The chosen filter chip the user has focused.
+    private var focusedRemovableFilter: SearchModifier? {
+        guard let chip = FormKit.window(of: view)?.firstResponder as? SearchFilterChip,
+              chips.contains(where: { $0 === chip }), chip.isEnabled, case .chosen(let modifier) = chip.role else { return nil }
+        return modifier
     }
 
     /// The visible results filter action, including Link when it is offered only in More.

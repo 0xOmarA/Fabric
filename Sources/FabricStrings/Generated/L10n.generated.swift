@@ -7119,6 +7119,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard command for the destructive button in the open removal confirmation.
     case shortcutConfirmDamagedRemoval
 
+    /// Keyboard command to request another page of current search results.
+    case shortcutLoadMoreSearchResults
+
+    /// Keyboard command to show the whole selected search result.
+    case shortcutExpandSearchResult
+
+    /// Keyboard command to remove the selected results filter.
+    case shortcutRemoveFocusedFilter
+
+    /// Keyboard command to close the open search filter chooser.
+    case shortcutCloseSearchFacet
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -17443,6 +17455,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutConfirmDamagedRemoval:
             return L10nTemplate(segments: [
                 .literal("Confirm Damaged File Removal"),
+            ])
+        case .shortcutLoadMoreSearchResults:
+            return L10nTemplate(segments: [
+                .literal("Load More Search Results"),
+            ])
+        case .shortcutExpandSearchResult:
+            return L10nTemplate(segments: [
+                .literal("Expand Selected Search Result"),
+            ])
+        case .shortcutRemoveFocusedFilter:
+            return L10nTemplate(segments: [
+                .literal("Remove Focused Search Filter"),
+            ])
+        case .shortcutCloseSearchFacet:
+            return L10nTemplate(segments: [
+                .literal("Close Search Filter Chooser"),
             ])
         }
     }
@@ -37533,5 +37561,37 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutConfirmDamagedRemoval(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutConfirmDamagedRemoval, arguments: [])
+    }
+
+    /// Keyboard command to request another page of current search results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutLoadMoreSearchResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutLoadMoreSearchResults, arguments: [])
+    }
+
+    /// Keyboard command to show the whole selected search result.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutExpandSearchResult(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutExpandSearchResult, arguments: [])
+    }
+
+    /// Keyboard command to remove the selected results filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemoveFocusedFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemoveFocusedFilter, arguments: [])
+    }
+
+    /// Keyboard command to close the open search filter chooser.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCloseSearchFacet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCloseSearchFacet, arguments: [])
     }
 }

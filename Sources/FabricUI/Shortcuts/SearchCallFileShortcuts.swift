@@ -415,6 +415,18 @@ nonisolated package enum SearchCallFileShortcuts {
     /// Retries a failed search page.
     static let retryResults = ShortcutCommand("search.retry", title: .shortcutRetrySearch, keys: [], scope: .searchResults, menu: .find)
 
+    /// Requests the next page of the current results.
+    static let loadMoreResults = ShortcutCommand("search.loadMore", title: .shortcutLoadMoreSearchResults, keys: [], scope: .searchResults, menu: .find)
+
+    /// Expands the selected result's excerpt.
+    static let expandSearchResult = ShortcutCommand("search.expandResult", title: .shortcutExpandSearchResult, keys: [], scope: .searchResults, menu: .find)
+
+    /// Removes the filter chip with keyboard focus.
+    static let removeFocusedFilter = ShortcutCommand("search.removeFocusedFilter", title: .shortcutRemoveFocusedFilter, keys: [], scope: .searchResults, menu: .find)
+
+    /// Closes the search filter chooser.
+    static let closeSearchFacet = ShortcutCommand("search.closeFacet", title: .shortcutCloseSearchFacet, keys: [], scope: .searchResults, menu: .find)
+
     /// The settings controls that act on this Mac.
     package static let localSettings: [(ShortcutCommand, SettingsPane, LocalSettingsShortcut)] = [
         (ShortcutCommand("settings.toggleLinkPreviews", title: .settingsShowLinkPreviews, keys: [], scope: .settings, menu: .view), .messagesAndMedia, .toggleLinkPreviews),
@@ -480,7 +492,8 @@ nonisolated package enum SearchCallFileShortcuts {
         toggleCall, toggleMicrophone, toggleCamera, toggleScreenShare, endCall, callMore, callKeypad, closeCall, callBack,
         openFilesTab, openFile, loadOlderFiles, fileFilterMenu, retryFiles, fileMoreActions, shareFile, addAccountFromSettings,
         showMediaInConversation, openMediaInApp, videoPlayPause, openSearchResult, closeSearchResults,
-        clearSearchFilters, searchSpelling, retryResults, toggleHold, closeKeypad, resizeCallWindow, showCallConversation,
+        clearSearchFilters, searchSpelling, retryResults, loadMoreResults, expandSearchResult, removeFocusedFilter, closeSearchFacet,
+        toggleHold, closeKeypad, resizeCallWindow, showCallConversation,
     ] + contextualCommands
 
     /// Dynamic groups which share their action path.
