@@ -541,7 +541,7 @@ struct SettingsPaneListLookTests {
         #expect(
             labels == [
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
-                "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
+                "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
             ])
         #expect(roles == [.cell, .cell, .button] + Array(repeating: .cell, count: SettingsPaneKind.allCases.count))
         #expect(selected == ["Agents, 1 request waiting"])

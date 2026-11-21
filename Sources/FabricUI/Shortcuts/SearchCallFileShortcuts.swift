@@ -167,7 +167,6 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.notifications", title: .settingsPaneNotifications, keys: [], scope: .settings, menu: .view), .notifications),
         (ShortcutCommand("settings.appearance", title: .settingsPaneAppearance, keys: [], scope: .settings, menu: .view), .appearance),
         (ShortcutCommand("settings.messagesAndMedia", title: .settingsPaneMessagesAndMedia, keys: [], scope: .settings, menu: .view), .messagesAndMedia),
-        (ShortcutCommand("settings.keyboardShortcuts", title: .shortcutsTitle, keys: [], scope: .settings, menu: .view), .shortcuts),
         (ShortcutCommand("settings.calls", title: .settingsPaneCalls, keys: [], scope: .settings, menu: .view), .calls),
         (ShortcutCommand("settings.privacyAndSecurity", title: .settingsPanePrivacyAndSecurity, keys: [], scope: .settings, menu: .view), .privacyAndSecurity),
         (ShortcutCommand("settings.agents", title: .settingsPaneAgents, keys: [], scope: .settings, menu: .view), .agents),

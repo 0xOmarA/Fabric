@@ -124,7 +124,7 @@ nonisolated package enum SettingsPaneRow: Sendable, Hashable {
     case pane(SettingsPaneKind)
 }
 
-/// The nine panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
+/// The panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
 /// follows Privacy & Security because approving apps is a privacy decision (owner decision 17, CR-W14-28).
 nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Notifications.
@@ -145,6 +145,11 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     case storage
     /// Advanced.
     case advanced
+
+    /// The panes available from the Settings list, in display order.
+    package static let allCases: [Self] = [
+        .notifications, .appearance, .messagesAndMedia, .calls, .privacyAndSecurity, .agents, .storage, .advanced,
+    ]
 
     /// The pane this row opens, with no request selected on Agents.
     package var pane: SettingsPane {

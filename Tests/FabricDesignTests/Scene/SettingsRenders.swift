@@ -105,7 +105,6 @@ struct SettingsRenders {
 
         // Assert
         #expect(run.value.count == 30)
-        #expect(run.value.count { $0.title == "Keyboard Shortcuts" } == RenderSet.a.appearances.count)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.width == 780, "\(render.output.sidecar.render)")

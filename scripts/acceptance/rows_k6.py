@@ -620,7 +620,7 @@ def leave_call(ctx: "Context") -> None:
     drive(ctx, "press", "role=AXButton;id=hangUp")
 
 
-PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
+PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
          "Advanced"]
 
 SURFACES: List[Surface] = [
