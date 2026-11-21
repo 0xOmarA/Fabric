@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricCore
 import Testing
 
 /// The panel and pushed profile share their picture and gated action rows.
@@ -10,13 +11,19 @@ struct ProfileDocumentGalleryTests {
     func profileDocumentFitsItsPictureAndActions(width: Double, appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let photo = PersonPictureView(size: .profile(availableWidth: 0))
+        photo.show(.generated(try UserId("@mara:example.org")))
         let name = NSTextField(labelWithString: "Mara")
         let email = NSTextField(labelWithString: "@mara:example.org")
-        let clock = NSImageView()
+        let presence = NSTextField(labelWithString: "Online")
+        let localTime = NSTextField(labelWithString: "4:26 PM local time")
         let profile = ProfileDocument(
-            inset: 20, photo: photo, name: name, userID: email, presence: NSTextField(labelWithString: ""),
-            status: NSTextField(labelWithString: ""), clock: clock, localTime: NSTextField(labelWithString: ""),
+            inset: 20, photo: photo, name: name, userID: email, presence: presence,
+            status: NSTextField(labelWithString: ""), localTime: localTime,
             serverStatus: NSTextField(labelWithString: ""))
+        let clock = profile.clock
+        clock.contentTintColor = .secondaryLabelColor
+        profile.serverStatus.isHidden = true
+        profile.showPresence(.online, online: .systemGreen, away: .secondaryLabelColor)
         let primary = NSButton(title: "Message", target: nil, action: nil)
         let more = NSButton()
         profile.addSubview(primary)
@@ -38,11 +45,17 @@ struct ProfileDocumentGalleryTests {
             return profile
         })
 
+        try DetailsGalleryPictures.write(bitmap, named: "profile-document-clock-\(Int(width))", appearance: appearance)
+
         // Assert
         #expect(bitmap.pixelsWide == Int(width * 2))
         #expect(photo.frame.size == CGSize(width: width == 260 ? 220 : 240, height: width == 260 ? 220 : 240))
         #expect(photo.frame.origin == CGPoint(x: 20, y: 16))
         #expect(name.frame.minY - photo.frame.maxY == 16)
+        #expect(clock.frame.size == CGSize(width: 12, height: 12))
+        #expect(clock.image?.size == clock.frame.size)
+        #expect(localTime.frame.minX == presence.frame.minX)
+        #expect(localTime.frame.minX - clock.frame.maxX == 8)
         #expect(name.frame.minX == primary.frame.minX && primary.frame.minX == 20 && primary.frame.height == 30)
         #expect(more.frame.minX - primary.frame.maxX == 8 && more.frame.width == 30)
         #expect(cards[0].frame.minY - more.frame.maxY == 20)

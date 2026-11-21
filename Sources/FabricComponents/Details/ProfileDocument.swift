@@ -63,7 +63,7 @@ open class ProfileDocument: NSView {
     /// The current read failure, where one was reported.
     package let serverStatus: NSTextField
     /// The clock is decorative; the time label is the accessible element.
-    package let clock: NSImageView
+    package let clock = DetailsGlyphs.clockView(side: ProfileIdentityLines.clockSide)
     /// The presence disc or ring, sharing the identity column with the clock.
     private let presenceMark = CAShapeLayer()
     /// The current visible mark.
@@ -76,7 +76,7 @@ open class ProfileDocument: NSView {
     /// Installs the person picture and native identity labels once.
     package init(
         inset: CGFloat, photo: PersonPictureView, name: NSTextField, userID: NSTextField, presence: NSTextField,
-        status: NSTextField, clock: NSImageView, localTime: NSTextField, serverStatus: NSTextField
+        status: NSTextField, localTime: NSTextField, serverStatus: NSTextField
     ) {
         self.inset = inset
         self.photo = photo
@@ -84,13 +84,10 @@ open class ProfileDocument: NSView {
         self.userID = userID
         self.presence = presence
         self.status = status
-        self.clock = clock
         self.localTime = localTime
         self.serverStatus = serverStatus
         super.init(frame: CGRect(origin: .zero, size: ProfileDocumentMetrics.initialSize))
         wantsLayer = true
-        clock.setAccessibilityElement(false)
-        clock.cell?.setAccessibilityElement(false)
         for view in [photo, name, userID, presence, status, clock, localTime, serverStatus] as [NSView] {
             addSubview(view)
         }
