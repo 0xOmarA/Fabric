@@ -196,6 +196,28 @@ struct ComposerFieldGalleryTests {
         #expect(idleEdge == 0 && edge == 1 && choice.layer?.borderWidth == 0)
     }
 
+    /// An empty and a filled poll choice have the same line centre as their Remove target.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func pollChoiceCentresTheNativeTextAndPlaceholder(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let choice = ComposerPollChoiceField(fill: .lightGray, focusInk: .blue)
+        choice.font = .systemFont(ofSize: 13)
+        choice.placeholderString = "Choice 1"
+        let size = CGSize(width: 160, height: 32)
+
+        // Act
+        let empty = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice })
+        let placeholder = choice.lineFrame
+        choice.stringValue = "Wednesday"
+        choice.showsFocus = true
+        let filled = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice })
+
+        // Assert
+        #expect(empty.pixelsHigh == 64 && filled.pixelsHigh == 64)
+        #expect(placeholder == choice.lineFrame)
+        #expect(placeholder.midY == 16 && (14...21).contains(placeholder.height))
+    }
+
 
     /// A waiting video keeps its fallback and drops its duration until a frame arrives.
     @Test(arguments: ComponentGalleryAppearance.allCases)

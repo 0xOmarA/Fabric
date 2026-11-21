@@ -67,6 +67,7 @@ package final class ComposerPollChoiceField: NSTextField {
     package init(fill: NSColor, focusInk: NSColor) {
         self.focusInk = focusInk
         super.init(frame: .zero)
+        cell = ComposerPollChoiceCell(textCell: "")
         isEditable = true
         isSelectable = true
         isBordered = false
@@ -80,6 +81,11 @@ package final class ComposerPollChoiceField: NSTextField {
 
     /// The choice list creates fields in code.
     package required init?(coder: NSCoder) { nil }
+
+    /// The choice and its Remove button share this measured text centre.
+    package var lineFrame: CGRect {
+        (cell as? ComposerPollChoiceCell)?.lineFrame(in: bounds) ?? bounds
+    }
 
     /// Resolves the focus colour without changing the native text drawing path.
     override package func viewDidChangeEffectiveAppearance() {
@@ -99,5 +105,30 @@ package final class ComposerPollChoiceField: NSTextField {
             layer?.borderColor = state.drawsFocus ? focusInk.cgColor : nil
             layer?.borderWidth = state.drawsFocus ? ComposerFieldMetrics.edge : 0
         }
+    }
+}
+
+/// The native choice editor, placeholder and text use the same one-line rectangle.
+private final class ComposerPollChoiceCell: NSTextFieldCell {
+    /// Centres the font's full line inside the field without moving its leading edge.
+    func lineFrame(in bounds: CGRect) -> CGRect {
+        guard let font else { return bounds }
+        let height = min((font.ascender - font.descender + font.leading).rounded(.up), bounds.height)
+        return CGRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
+    }
+
+    /// Draws the entered answer or its native placeholder on the shared line.
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: lineFrame(in: controlView.bounds), in: controlView)
+    }
+
+    /// A pointer click uses the same line for the field editor.
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: lineFrame(in: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+
+    /// Tab and programmatic focus select text in the same editor rectangle.
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        super.select(withFrame: lineFrame(in: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
     }
 }
