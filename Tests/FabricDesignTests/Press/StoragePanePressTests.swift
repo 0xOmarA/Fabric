@@ -64,6 +64,9 @@ struct StoragePanePressTests {
         let banners = Self.banners(in: root)
         let banner = try #require(banners.first)
         let button = try #require(banner.buttons.first)
+        let firstSection = try #require(DrawnTextReader.texts(of: window.window).first { $0.text == StorageCopy.onThisMac })
+        let top = root.convert(root.bounds, to: nil).maxY
+        let bannerBottom = top - banner.convert(banner.bounds, to: nil).minY
         button.performClick(nil)
 
         // Assert
@@ -74,7 +77,7 @@ struct StoragePanePressTests {
         #expect(banner.buttons.map(\.title) == ["Show Storage…"])
         #expect(banner.frame.width == 496)
         #expect(actions.presses == [.showSettings(.storage)])
-        #expect(window.shows(StorageCopy.onThisMac))
+        #expect(firstSection.frame.y > bannerBottom)
     }
 
     /// Traverses the mounted Settings column for the actual C37 adapter views.
