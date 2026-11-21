@@ -6738,6 +6738,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsUnsupported
 
+    /// The click part of a pointer shortcut after its modifier glyphs.
+    case shortcutPointerClick
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16554,6 +16557,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsUnsupported:
             return L10nTemplate(segments: [
                 .literal("Unavailable"),
+            ])
+        case .shortcutPointerClick:
+            return L10nTemplate(segments: [
+                .literal("Click"),
             ])
         }
     }
@@ -35628,5 +35635,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsUnsupported, arguments: [])
+    }
+
+    /// The click part of a pointer shortcut after its modifier glyphs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPointerClick(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPointerClick, arguments: [])
     }
 }

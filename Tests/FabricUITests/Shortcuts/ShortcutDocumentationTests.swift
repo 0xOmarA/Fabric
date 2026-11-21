@@ -62,7 +62,9 @@ struct ShortcutDocumentationTests {
                 previous = row.section
             }
             let matches = commands.filter { $0.slackRows.contains(row.id) }
-            let defaults = matches.flatMap(\.defaultKeys).map(\.display).map(Self.escape).joined(separator: ", ")
+            let keys = matches.flatMap(\.defaultKeys)
+            let pointer = matches.compactMap(\.pointerDefault).first
+            let defaults = keys.isEmpty && pointer == nil ? "" : ShortcutCatalog.keyLabels(keys, pointer: pointer)
             let values = [row.keys, row.title, row.answer.rawValue, row.detail, defaults.isEmpty ? "—" : defaults].map(Self.escape)
             lines.append("| " + values.joined(separator: " | ") + " |")
             if SlackShortcutCensus.rows.first(where: { $0.id == row.id + 1 })?.section != row.section { lines.append("") }

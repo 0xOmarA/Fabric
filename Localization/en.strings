@@ -7234,3 +7234,6 @@
 
 /* Keyboard shortcut settings and help. */
 "shortcutsUnsupported" = "Unavailable";
+
+/* The click part of a pointer shortcut after its modifier glyphs. */
+"shortcutPointerClick" = "Click";

@@ -60,7 +60,13 @@ struct ShortcutRegistryTests {
         let stale = defaults.map { deliver($0, to: dispatcher) }
         let cleared = settings.set([], for: command)
         let afterClear = deliver(newEvent, to: dispatcher)
-        let reset = settings.set(command.defaultKeys, for: command)
+        let reset: ShortcutBindingCheck
+        if command.pointerDefault != nil {
+            settings.resetPointerGesture(for: command)
+            reset = .available
+        } else {
+            reset = settings.set(command.defaultKeys, for: command)
+        }
         let restored = defaults.map { deliver($0, to: dispatcher) }
         // Assert
         #expect(assigned == .available, "\(id)")
@@ -69,6 +75,34 @@ struct ShortcutRegistryTests {
         #expect(cleared == .available && afterClear == .notHandled, "\(id)")
         #expect(reset == .available && !settings.hasOverride(for: command), "\(id)")
         #expect(restored.allSatisfy { $0 == .handled } && calls == 1 + defaults.count, "\(id)")
+    }
+
+    /// A pointer default can be cleared, replaced with a keyboard key, and restored.
+    @Test func pointerDefaultCanBeClearedReboundAndRestored() {
+        // Arrange
+        let command = NavigationShortcuts.allSections
+        let settings = ShortcutBindings(commands: [command])
+        let key = MenuKeyEquivalent("s", [.option, .control])
+
+        // Act
+        let initial = settings.pointerGesture(for: command)
+        let initialPanel = ShortcutCatalog.panelRows(bindings: settings, commands: [command]).first { $0.id == "slack.38" }?.keys
+        settings.set([], for: command)
+        let cleared = settings.pointerGesture(for: command)
+        settings.set([key], for: command)
+        let rebound = settings.keys(for: command)
+        let gestureAfterRebind = settings.pointerGesture(for: command)
+        let reboundPanel = ShortcutCatalog.panelRows(bindings: settings, commands: [command]).first { $0.id == "slack.38" }?.keys
+        settings.resetPointerGesture(for: command)
+        let reset = settings.pointerGesture(for: command)
+
+        // Assert
+        #expect(initial == .click(.option))
+        #expect(initialPanel == "⌥Click")
+        #expect(reboundPanel == key.display)
+        #expect(cleared == nil && gestureAfterRebind == nil)
+        #expect(rebound == [key])
+        #expect(reset == initial && !settings.hasOverride(for: command))
     }
 
     /// A message key leaves ordinary text entry and an active input method alone.

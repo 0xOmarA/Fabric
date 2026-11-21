@@ -65,10 +65,8 @@ nonisolated package enum NavigationShortcuts {
 
     /// Toggles all sidebar sections.
     package static let allSections = ShortcutCommand(
-        "navigation.allSections", title: .shortcutAllSidebarSections, keys: [], scope: .sidebar, slackRows: [38], menu: .view)
-
-    /// The default pointer modifier for expanding or collapsing all sidebar sections.
-    package static let allSectionsClickModifiers: MenuModifiers = .option
+        "navigation.allSections", title: .shortcutAllSidebarSections, keys: [], scope: .sidebar,
+        slackRows: [38], menu: .view, pointerDefault: .click(.option))
 
     /// Opens the conversation member list from the facepile.
     package static let members = command("members", .menuMembers, [])

@@ -1126,9 +1126,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Applies the current default pointer gesture on either the table or the row's first-click path.
     private func activateSidebarHeader(_ section: SidebarSectionID) {
         let event = NSApp.currentEvent
-        let modifiers = event.map { MenuModifiers($0.modifierFlags) }
-        if (event?.type == .leftMouseDown || event?.type == .leftMouseUp),
-            modifiers == NavigationShortcuts.allSectionsClickModifiers, !ShortcutBindings.shared.hasOverride(for: NavigationShortcuts.allSections)
+        let gesture = ShortcutBindings.shared.pointerGesture(for: NavigationShortcuts.allSections)
+        if let event, event.type == .leftMouseDown || event.type == .leftMouseUp,
+            .click(MenuModifiers(event.modifierFlags)) == gesture
         {
             toggleAllSidebarSections(from: section)
         } else {

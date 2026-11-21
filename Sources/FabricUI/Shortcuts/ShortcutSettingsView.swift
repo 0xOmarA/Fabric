@@ -56,6 +56,9 @@ package struct ShortcutSettingsView: View {
             return query.isEmpty || ShortcutCatalog.title(command).localizedCaseInsensitiveContains(query)
                 || bindings.keys(for: command).contains { $0.matchesSearch(query) }
                 || command.defaultKeys.contains { $0.matchesSearch(query) }
+                || command.pointerDefault.map {
+                    MenuKeyEquivalent(L10n.shortcutPointerClick().lowercased(), $0.modifiers).matchesSearch(query)
+                } == true
         }
     }
 
@@ -71,18 +74,25 @@ package struct ShortcutSettingsView: View {
     private func row(_ command: ShortcutCommand) -> some View {
         let keys = bindings.keys(for: command)
         let name = ShortcutCatalog.title(command)
+        let pointer = bindings.pointerGesture(for: command)
         return LabeledFormRow(
-            style: .value, label: Text(name), help: Text(L10n.shortcutsDefault(keys: ShortcutCatalog.keyLabels(command.defaultKeys)))
+            style: .value, label: Text(name), help: Text(L10n.shortcutsDefault(keys: ShortcutCatalog.keyLabels(command.defaultKeys, pointer: command.pointerDefault)))
         ) {
             HStack {
-                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys), commandName: name) { key in
+                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys, pointer: pointer), commandName: name) { key in
                     propose([key], for: command)
                 }
                 Spacer()
                 Button(L10n.shortcutsClear()) { bindings.set([], for: command) }
                     .accessibilityLabel(L10n.shortcutsClear() + " " + name)
-                    .disabled(keys.isEmpty)
-                Button(L10n.shortcutsReset()) { propose(command.defaultKeys, for: command) }
+                    .disabled(keys.isEmpty && pointer == nil)
+                Button(L10n.shortcutsReset()) {
+                    if command.pointerDefault != nil {
+                        bindings.resetPointerGesture(for: command)
+                    } else {
+                        propose(command.defaultKeys, for: command)
+                    }
+                }
                     .accessibilityLabel(L10n.shortcutsReset() + " " + name)
                     .disabled(!bindings.hasOverride(for: command))
             }
