@@ -50,7 +50,7 @@
       "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
       "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
       "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
-      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
+      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 1,
       "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
       "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
       "Sources/FabricUI/Shell/SideCardController.swift": 1,
@@ -398,5 +398,33 @@
     ],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "MediaViewer",
+    "owners": [
+      "Sources/FabricComponents/Media/MediaViewerPane.swift",
+      "Sources/FabricComponents/Media/MediaViewerContent.swift",
+      "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
+    ],
+    "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
+  },
+  {
+    "name": "RingInvitation",
+    "owners": [
+      "Sources/FabricComponents/Calls/RingInvitationCard.swift"
+    ],
+    "call": "\\b(?:class\\s+RingMirrorView:\\s*RingInvitationCard|RingMirrorView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
+  },
+  {
+    "name": "NativeMediaPreview",
+    "owners": [
+      "Sources/FabricComponents/Media/NativeMediaPreviewWindow.swift",
+      "Sources/FabricComponents/Media/DocumentPreviewPane.swift"
+    ],
+    "call": "\\b(?:NativeMediaPreviewWindow|DocumentPreviewPane)\\s*\\(",
+    "bypass": "\\bclass\\s+QuickLookSeriesWindow\\s*:"
   }
 ]

@@ -77,6 +77,36 @@ struct CallSurfaceTests {
         #expect(requests == [.decline(ringing.room), .answer(ringing.room)])
     }
 
+    /// Two simultaneous invitations keep separate frames and the preferred room can take the normal anchor.
+    @Test func simultaneousRingsShareOneOrderedStack() throws {
+        // Arrange
+        let fixture = makeCoordinator(app: .active)
+        let first = CallFacts.test(.incoming, room: "a", session: nil)
+        let second = CallFacts.test(.incoming, room: "b", session: nil)
+        let shell = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 480), styleMask: [.titled], backing: .buffered, defer: true)
+        shell.isReleasedWhenClosed = false
+        defer { shell.close() }
+        let origin = CGPoint(x: 80, y: 20)
+        fixture.coordinator.ringAnchor = { .window(shell, origin: origin) }
+
+        // Act
+        fixture.coordinator.apply(first)
+        fixture.coordinator.apply(second)
+        let firstPanel = try #require(fixture.coordinator.ringPanel(for: first.room)?.panel)
+        let secondPanel = try #require(fixture.coordinator.ringPanel(for: second.room)?.panel)
+        let normal = (firstPanel.frame, secondPanel.frame)
+        let slots = fixture.coordinator.placeRings(preferredRoom: second.room)
+        let prioritised = (firstPanel.frame, secondPanel.frame)
+        fixture.coordinator.shutDown()
+
+        // Assert
+        #expect(normal.0.origin == shell.convertPoint(toScreen: origin))
+        #expect(normal.1.minY - normal.0.maxY == 8)
+        #expect(!normal.0.intersects(normal.1))
+        #expect(prioritised.1 == normal.0 && prioritised.0 == normal.1)
+        #expect(slots == 2)
+    }
+
     /// A ring that is answered leaves no panel behind and the answered call gets its window; the end of a call
     /// that never had a window leaves no surface at all.
     @Test func ringPanelLeavesWhenTheCallIsAnsweredOrEnds() throws {

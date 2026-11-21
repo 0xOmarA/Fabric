@@ -133,6 +133,29 @@ tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification 
 exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
 device-grant placements. The latter fits a narrower form and includes a spoken code description.
 
+## Media viewer
+
+`MediaViewerPane` owns C71's picture viewport, glass controls, progress and failure layout. Its host supplies the sender
+picture, resolved design roles, the localized item and the available commands. It keeps the fitted image and preview
+on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
+Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
+account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+
+## Incoming call card
+
+`RingInvitationCard` arranges the caller picture, two-line invitation and authorized response buttons in the 244 × 124 pt
+card from §3.25.3. When long identities compete for space, it measures the localized sentence at its actual width and
+shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
+to answer gets a single response in the trailing position.
+
+## Native media preview
+
+Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player
+or Quick Look renderer, the filename, and its keyboard route. The document pane keeps its 720 × 540 pt starting size,
+shows the waiting indicator after the loading grace, and displays the system's unavailable preview after a failed
+read. The opener owns temporary plaintext, selection checks and retry eligibility.
+
 ## Gallery, lint and inventory
 
 - Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
