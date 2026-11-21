@@ -1553,14 +1553,6 @@
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerPickerPopover\\b"
   },
   {
-    "name": "ComposerTopDownView",
-    "owners": [
-      "Sources/FabricComponents/Composer/ComposerTopDownView.swift"
-    ],
-    "call": "\\b(?:ComposerTopDownView|ComposerFlippedView)\\s*\\(",
-    "bypass": "\\b(?:class|struct|enum)\\s+ComposerTopDownView\\b"
-  },
-  {
     "name": "ComposerCompletionPlacement",
     "owners": [
       "Sources/FabricComponents/Composer/ComposerCompletionPlacement.swift"
@@ -1884,7 +1876,7 @@
       "Sources/FabricComponents/Shell/FlippedContainerView.swift",
       "Sources/FabricUI/Shell/ShellRootController.swift"
     ],
-    "call": "\\b(?:FlippedContainerView|FlippedClearView)\\s*\\(",
+    "call": "\\b(?:FlippedContainerView|FlippedClearView|ComposerFlippedView)\\s*\\(",
     "bypass": "\\bclass\\s+(?:FlippedContainerView|FlippedClearView|CoverHolder)\\s*[:{]"
   },
   {
