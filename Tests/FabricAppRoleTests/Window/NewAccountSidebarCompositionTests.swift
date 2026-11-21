@@ -27,7 +27,9 @@ struct NewAccountSidebarCompositionTests {
         await scene.settle { list.emptyAccountView != nil && window.pane.tabContent?.view is TextStateView }
         let home = try #require(list.emptyAccountView)
         let card = try #require(window.pane.tabContent?.view as? TextStateView)
+        window.pane.view.layoutSubtreeIfNeeded()
         #expect(card.bodyLabel?.stringValue == "Start a conversation, or browse public rooms.")
+        #expect(card.frame == window.pane.body.bounds && card.frame.height > 0)
         #expect(home.buttons.map(\.title) == [L10n.menuNewMessage(), L10n.menuBrowsePublicRooms()])
         #expect(card.buttons.map(\.title) == home.buttons.map(\.title))
 
@@ -35,6 +37,7 @@ struct NewAccountSidebarCompositionTests {
         #expect(window.newMessage != nil)
         #expect(window.pane.tabContent?.view as? TextStateView == nil)
         window.closeNewMessage(restoring: true)
+        await scene.settle { window.pane.tabContent?.view is TextStateView }
         let restored = try #require(window.pane.tabContent?.view as? TextStateView)
         restored.buttons.last?.performClick(nil)
         if case .directory? = window.form?.kind {} else {
