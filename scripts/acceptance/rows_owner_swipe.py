@@ -1,4 +1,4 @@
-"""The owner swipe report in a background suite app, with its real title, button hit test and account rules."""
+"""B54 checks the sidebar swipe in a background suite app with native buttons and server notification rules."""
 
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ def overlap(a: list[float], b: list[float]) -> bool:
     return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
 
 
-@row("SWIPE1", "Swipe actions slide the sidebar title aside and change the room's alert rule", unlocked=True)
-def swipe1(t: Row) -> None:
+@row("B54", "Swipe actions slide the sidebar title aside and change the room's alert rule", unlocked=True)
+def sidebar_swipe(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
