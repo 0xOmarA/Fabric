@@ -648,12 +648,12 @@ package final class MainWindowController: NSWindowController {
         for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
             composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
             composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
+            composerSurface.chooseSticker = { [weak self] composer, anchor in
+                self?.chooseSticker(for: composer, from: anchor)
+            }
         }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
-        }
-        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
-            self?.chooseSticker(for: composer, from: anchor)
         }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)
