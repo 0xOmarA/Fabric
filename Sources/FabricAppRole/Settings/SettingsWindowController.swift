@@ -456,6 +456,10 @@ package final class SettingsPanes {
                         return
                     }
                     switch self.settings.pane {
+                    case .notifications:
+                        if let account = self.settings.chosenAccount, case .ready(let models) = self.paneState(of: account.key) {
+                            models.session.settings.retryNotifications()
+                        }
                     case .agents: self.readAgents()
                     case .storage: self.rereadStoreReports()
                     default: break
@@ -494,10 +498,16 @@ package final class SettingsPanes {
             guard case .ready(let models) = paneState(of: account.key) else {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
-            guard let notifications = models.notifications else {
-                return SettingsPaneViews.line(models.notificationsLine)
+            switch models.notificationState {
+            case .notStarted, .loading:
+                return SettingsPaneViews.notificationReadState(.loading, settings: settings)
+            case .unreadable(let failure):
+                let canRetry = failure == .transient || failure == .full
+                return SettingsPaneViews.notificationReadState(
+                    .unavailable, settings: settings, retry: canRetry ? { [weak models] in models?.session.settings.retryNotifications() } : nil)
+            case .ready(let notifications):
+                return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
             }
-            return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
         case .appearance:
             return SettingsPaneViews.appearance(local, themes: window.themes)
         case .messagesAndMedia:

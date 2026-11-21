@@ -55,6 +55,61 @@ struct NotificationsPanePressTests {
         #expect(!shownAfter)
     }
 
+    /// A held write marks exactly the changed row while System Settings can still be opened.
+    @Test func pendingWriteKeepsTheSystemActionReachable() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let release = Gate()
+        let controller = DelayedNotificationController(release: release)
+        let actions = RecordedNotificationActions()
+        let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: controller, time: ManualTimeSource().timeSource)
+        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
+            SettingsPaneViews.notifications(model, actions: actions, settings: settings)
+        }
+        window.window.setContentSize(NSSize(width: 780, height: 1280))
+        window.layout()
+        defer {
+            release.open()
+            window.close()
+        }
+
+        // Act
+        model.apply(.rule(.directChats(.off)))
+        window.layout()
+        let lines = DrawnTextReader.texts(of: window.window).filter { $0.text == NotificationCopy.saving }
+        let direct = Self.checkboxTop(NotificationCopy.directChats, in: window.window)
+        let calls = Self.checkboxTop(NotificationCopy.calls, in: window.window)
+        let previous = model.state.snapshot.directChats
+        let opened = window.press(NotificationCopy.openNotificationSettings)
+        release.open()
+        await model.settled()
+
+        // Assert
+        #expect(lines.count == 1)
+        let top = try #require(lines.first?.frame.y)
+        #expect(top > (try #require(direct)) && top < (try #require(calls)))
+        #expect(previous == .on)
+        #expect(opened && actions.presses == [.openNotificationPermissionSettings])
+    }
+
+    /// An unreadable first read offers one retry when it can recover.
+    @Test func unavailableNotificationsCanRetryTheRead() {
+        // Arrange
+        DrawnTextReader.enable()
+        var presses = 0
+        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
+            SettingsPaneViews.notificationReadState(.unavailable, settings: settings, retry: { presses += 1 })
+        }
+
+        // Act
+        let words = window.shows(NotificationCopy.unreadable)
+        let accepted = window.press(AccountFormCopy.tryAgain)
+        window.close()
+
+        // Assert
+        #expect(words && accepted && presses == 1)
+    }
+
     /// Hosts the pane at its usual width with room for the push-rule rows and their inline error.
     private static func window(for model: NotificationSettingsModel) -> SettingsPressWindow {
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
@@ -86,6 +141,28 @@ struct NotificationsPanePressTests {
     static let snapshot = NotificationSettingsSnapshot(
         effective: .on, deviceDelivery: .on, privacy: .full, receipts: .publicReceipt, background: .on, agent: .running,
         groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: [], everythingOff: false)
+}
+
+/// A preference write held while the gallery visits other controls.
+private struct DelayedNotificationController: NotificationSettingsControlling {
+    /// Completes the write when opened.
+    let release: Gate
+
+    /// Keeps the old value visible until the fixture opens the gate.
+    func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
+        await release.wait()
+        return .applied
+    }
+}
+
+/// Records the system notification link independently of the preference backend.
+@MainActor
+private final class RecordedNotificationActions: BannerActions {
+    /// The actions that reached the window.
+    private(set) var presses: [BannerButton] = []
+
+    /// Records the requested navigation.
+    func perform(_ button: BannerButton) { presses.append(button) }
 }
 
 /// A notification controller that gives its answers in order, the last one to every later change, and records the

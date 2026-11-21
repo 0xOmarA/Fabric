@@ -819,7 +819,6 @@ Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettextInset:CGFloat=32
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettextPadding:CGFloat=2
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettop:CGFloat=14
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letwidth:CGFloat=221
-Sources/FabricUI/Forms/Settings/SettingsPreferences.swift	1	letgap:CGFloat=8
 Sources/FabricUI/Forms/Settings/SettingsPreferences.swift	1	spacing:4
 Sources/FabricUI/Forms/Settings/SettingsPreferences.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/SettingsWindowContent.swift	1	size:13

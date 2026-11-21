@@ -439,10 +439,6 @@ nonisolated package enum AppCopy {
     }
     /// A Settings pane of an account while no account is signed in.
     package static let paneNeedsAccount = "Sign in to change these settings."
-    /// The notification pane while its settings are read.
-    package static let notificationsLoading = "Reading the notification settings…"
-    /// The notification pane when its settings cannot be read.
-    package static let notificationsUnreadable = "Fabric couldn't read this account's notification settings."
 
     /// Sign In Again found the account signed in already.
     package static let reauthenticationNotNeeded = "This account is signed in already."

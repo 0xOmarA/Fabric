@@ -24,10 +24,8 @@ package final class SettingsAccountModels {
     private let parts: SettingsWindowParts
     /// The background reads, counted in the account's census so a scene's rest waits for them.
     private let tasks: ModelTasks
-    /// The notification pane, once read.
-    private let storedNotifications = ObservedValue<NotificationSettingsModel?>(nil)
-    /// The notification pane's line while it is read or after it failed.
-    private let storedLine = ObservedValue(AppCopy.notificationsLoading)
+    /// The notification pane's current reading or result.
+    private let storedNotifications = ObservedValue<NotificationsPane>(.notStarted)
     /// The ignore list as last read, with the blocks and unblocks no read has shown yet.
     private var blocked = BlockedList()
     /// The last block or unblock that failed.
@@ -173,12 +171,13 @@ package final class SettingsAccountModels {
 
     /// The notification pane, once read.
     package var notifications: NotificationSettingsModel? {
-        storedNotifications.value
+        if case .ready(let model) = storedNotifications.value { return model }
+        return nil
     }
 
-    /// The notification pane's line while it is read or after it failed.
-    package var notificationsLine: String {
-        storedLine.value
+    /// The notification pane's current reading, including a store's typed failure.
+    package var notificationState: NotificationsPane {
+        storedNotifications.value
     }
 
     /// Settings opened again on the account: whether its server keeps presence is asked again, so a server that switched
@@ -323,16 +322,9 @@ package final class SettingsAccountModels {
         _ = access
     }
 
-    /// The notification pane's state now.
+    /// Records the same typed state seen by the account's existing reader.
     private func followNotifications() {
-        let (model, line): (NotificationSettingsModel?, String) =
-            switch session.settings.notifications {
-            case .notStarted, .loading: (nil, AppCopy.notificationsLoading)
-            case .unreadable: (nil, AppCopy.notificationsUnreadable)
-            case .ready(let model): (model, "")
-            }
-        storedNotifications.value = model
-        storedLine.value = line
+        storedNotifications.value = session.settings.notifications
     }
 
     /// Reads the ignore list again whenever the account's account data changes, so a block or unblock shows once sync
