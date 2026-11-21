@@ -203,7 +203,7 @@ struct PasswordResetModelTests {
             return
         }
         #expect(lines == ["An email sent earlier no longer works. Use the newest one."])
-        #expect(sends.count == 2)
+        try #require(sends.count == 2)
         #expect(sends[0].clientSecret != sends[1].clientSecret)
     }
 
@@ -258,7 +258,7 @@ struct PasswordResetModelTests {
 
         // Assert
         let sends = harness.backend.resetSends
-        #expect(sends.count == 2)
+        try #require(sends.count == 2)
         #expect(sends[0].clientSecret != sends[1].clientSecret)
         guard case .followingLink(_, .earlierNoLongerWorks?) = second.state else {
             Issue.record("the second sheet's page did not say the earlier email no longer works: \(second.state)")
