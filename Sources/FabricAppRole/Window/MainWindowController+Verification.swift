@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
 internal import FabricStrings
