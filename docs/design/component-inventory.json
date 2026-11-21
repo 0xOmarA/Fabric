@@ -461,5 +461,13 @@
     ],
     "call": "\\b(?:UnreadBannerClearance\\.(?:frame|markerOffset|coveredBand|coverFrame)|UnreadBannerCoverView)\\s*\\(",
     "bypass": "\\b(?:enum\\s+UnreadBannerClearance|class\\s+UnreadBannerCoverView)\\b"
+  },
+  {
+    "name": "MessageRowMark",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageRowMark.swift"
+    ],
+    "call": "\\bMessageRowMark\\s*\\(",
+    "bypass": "private\\s+let\\s+(?:threadBar|jumpBar)\\s*=\\s*NSView\\s*\\("
   }
 ]
