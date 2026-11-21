@@ -26,9 +26,9 @@ package enum FormHosting {
     /// with the window's display settings `options`, in a sheet on the main window (`dialogWindow`); its Cancel, while no
     /// attempt runs, calls `close`.
     package static func reauthentication(
-        _ model: ReauthenticationModel, options: DisplayOptionsSource, close: @escaping () -> Void
+        _ model: ReauthenticationModel, options: DisplayOptionsSource, account: String? = nil, close: @escaping () -> Void
     ) -> NSViewController {
-        SetupReauthenticationController(model: model, options: options, close: close)
+        SetupReauthenticationController(model: model, options: options, account: account, close: close)
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each
@@ -61,8 +61,15 @@ package enum FormHosting {
     }
 
     /// The verification sheet, scanning with `cameras`' camera.
-    package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close), title: VerificationCopy.title)
+    package static func verification(
+        _ model: VerificationSheetModel, cameras: any QRCodeCameras, avatars: (any RoomAvatarImages)? = nil,
+        resolve: (@MainActor @Sendable (VerificationPeer) async -> VerificationSubject)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
+        let controller = FormSheetHostingController(
+            rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
+            title: model.title, drawsTitleBar: true)
+        model.titleChanged = { [weak controller] name in controller?.nameSheet(name) }
+        return controller
     }
 
     /// Settings → Accounts → Sessions.

@@ -111,13 +111,13 @@ package final class SignInSurface: FrameClient {
             ) { [weak self] in
                 self?.leaveRegistration()
             }
-            controller.show(page, back: nil)
+            controller.show(page, back: nil, advances: true, motion: self.options.options.motion)
         case .askingServer, .discovering, .confirmingServer, .choosing, .working, .showingDeviceGrant, .signedIn:
             guard registration != nil else {
                 return
             }
             registration = nil
-            controller.show(FormHosting.signIn(model, options: options), back: nil)
+            controller.show(FormHosting.signIn(model, options: options), back: nil, advances: false, motion: options.options.motion)
         }
     }
 
@@ -162,24 +162,36 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
 
     /// Builds the container.
     package override func loadView() {
-        view = NSView(frame: NSRect(origin: .zero, size: SetupPageMetrics.containerSize))
+        view = SetupPageHost.container()
     }
 
     /// Frames the form over the whole container.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        form?.view.frame = view.bounds
+        SetupPageHost.fill(form?.view, in: view)
     }
 
     /// Shows `controller`; Conversation › Back calls `back` when it is given.
-    package func show(_ controller: NSViewController, back: (() -> Void)?) {
+    package func show(_ controller: NSViewController, back: (() -> Void)?, advances: Bool? = nil, motion: MotionSetting = .standard) {
         _ = view
+        let direction: SetupPageDirection? = if let advances, form != nil, FormKit.window(of: view)?.isVisible == true {
+            advances ? .forward : .backward
+        } else {
+            nil
+        }
+        let token = motion == .standard ? MotionToken.standard : .quick
+        if let direction {
+            SetupPageTransition.crossfade(on: view, direction: direction, duration: token.seconds, includeSlide: false)
+        }
         form?.view.removeFromSuperview()
         form?.removeFromParent()
         addChild(controller)
         view.addSubview(controller.view)
         form = controller
         self.back = back
+        if let direction, motion == .standard {
+            SetupPageTransition.slide(controller.view, direction: direction, duration: token.seconds, enabled: true)
+        }
         view.needsLayout = true
     }
 

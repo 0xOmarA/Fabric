@@ -8159,12 +8159,12 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   With nothing to show yet, a 32 pt spinning indicator in `viewerSecondaryText` at the area's centre. Zooming works on
   the preview and keeps its scale when the original arrives. A video shows its thumbnail with the indicator until it
   can play.
-- Failed. When the original cannot be had, the preview stays (dimmed by `mediaDim`) or, without one, the area is
-  empty, and at its centre: `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
+- Failed. When the original cannot be had, the preview stays under a 76% black veil that keeps the small text at
+  4.5:1 or higher over pure white. Without a preview, the area remains empty. The centered failure stack contains `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
-  damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
-  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again. The original
+  damaged, cannot be decrypted, the disk) wrapped at up to 420 pt, and a 28 pt glass capsule button "Try Again", 14 pt
+  below the last line when retry can help. A permanent failure takes no button space. The original
   is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
   down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
   "This picture is too large to show. Save it to open it in another app." (past the cap) or "The file could not be
@@ -8175,7 +8175,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   person starts it. Space plays and pauses; paging or closing stops it and releases the player and the file. Checks:
   `mediaViewerVideoStartsWithSoundAndStopsOnClose`, `mediaViewerVideoOpensPausedDuringACall`.
 - Close: Escape, the Close button, ⌘W (File > Close becomes Close Viewer while it shows), and a click on the
-  backdrop outside the picture and the controls. A click on the picture does nothing. Closing gives the keyboard back
+  backdrop outside the picture and the controls. The press and release both land on the backdrop. Closing gives the keyboard back
   to the view that had it (the transcript, the Files tab, the results), a row the arrows selected stays selected and a
   click selects none (C40), and VoiceOver's focus moves there.
 - Menus, while the viewer shows and only then: View's text-size items Bigger (⌘+), Smaller (⌘−) and Actual Size read

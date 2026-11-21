@@ -262,7 +262,7 @@ struct RoomFormBehaviourTests {
         let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
         _ = NSWindow(contentViewController: sheet)
-        let rows = { sheet.sheet?.body.arrangedSubviews.map { $0.accessibilityLabel() ?? "" } ?? [] }
+        let rows = { sheet.resultRows.map { $0.accessibilityLabel() ?? "" } }
 
         // Act
         sheet.prefill([PersonToken(user: Self.ava, name: "Ava"), PersonToken(user: Self.carol, name: "Carol"), PersonToken(user: Self.ava, name: "Ava")])
@@ -275,7 +275,7 @@ struct RoomFormBehaviourTests {
         Self.apply(sheet)
         let failed = rows()
         let failedWords = Self.words(in: sheet.view)
-        sheet.retryPressed()
+        model.retryFailed()
         await model.settled()
         Self.apply(sheet)
         let afterRetry = rows()
@@ -287,6 +287,43 @@ struct RoomFormBehaviourTests {
         #expect(afterRetry == ["Ava", "Carol"])
         #expect(gateways.asked == ["invite @ava:example.org", "invite @carol:example.org", "invite @carol:example.org"])
         #expect(model.state == .finished([InviteResult(user: Self.ava, outcome: .invited), InviteResult(user: Self.carol, outcome: .invited)]))
+    }
+
+    /// First focus keeps a wrapped saved topic visible and leaves room to type on the third line.
+    @Test func aSelectedTopicKeepsThreeLinesInsideItsFieldEditor() throws {
+        // Arrange
+        let saved = "Planning for creative sessions and next month’s activities and review."
+        let settings = RoomSettings(name: "Plans", topic: saved, joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let gateways = ScriptedRoomGateways()
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: gateways, time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .topic)
+        let window = SheetPointerTests.laidOut(SheetWindow(fitting: sheet))
+        defer { window.close() }
+        let box = try #require(Self.views(of: FormTextBox.self, in: sheet.view).first)
+
+        // Act
+        box.field.selectText(nil)
+        let editor = try #require(box.field.currentEditor() as? NSTextView)
+        let opening = (editor.string, editor.selectedRange(), editor.visibleRect.height)
+        let width = box.field.bounds.width - 8
+        let attributes = [NSAttributedString.Key.font: FormKit.inputFont]
+        let measure = { (text: String) in
+            NSAttributedString(string: text, attributes: attributes)
+                .boundingRect(with: CGSize(width: width, height: 500), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        }
+        editor.setSelectedRange(NSRange(location: saved.utf16.count, length: 0))
+        let addition = "\nBring sketches and draft notes."
+        editor.insertText(addition, replacementRange: editor.selectedRange())
+        window.layoutIfNeeded()
+        let result = editor.string
+
+        // Assert
+        #expect(box.alignmentRect(forFrame: box.frame).height == 92)
+        #expect(box.field.alignmentRect(forFrame: box.field.frame).height == 72)
+        #expect(opening.0 == saved && opening.1 == NSRange(location: 0, length: saved.utf16.count))
+        #expect(measure(saved) > 24 && measure(saved) <= 48 && opening.2 >= measure(saved))
+        #expect(result == saved + addition)
+        #expect(measure(result) > 48 && editor.visibleRect.height >= measure(result))
     }
 
     /// An edit sheet of the Settings tab (3.18.1, 3.18.2): Save Changes is disabled until something changed, saving sends

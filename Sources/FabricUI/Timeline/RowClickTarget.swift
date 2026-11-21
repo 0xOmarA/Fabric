@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The pointer and the click of a part a row draws that a click acts on (a reply's context and quote, the replies bar, a
 /// picture or a file): the pointing hand where a click would reach the part (`receivesClick(at:)`, so never under the
@@ -24,7 +25,9 @@ package final class RowClickTarget: NSResponder {
     /// The cursor tracking area installed.
     private var area: NSTrackingArea?
     /// Whether a press began on the part and has not been released.
-    private(set) var pressed = false
+    private var click = ClickRelease()
+    /// Whether the target is tracking a press.
+    var pressed: Bool { click.pressed }
 
     /// A target that tracks nothing yet.
     override package init() {
@@ -77,13 +80,13 @@ package final class RowClickTarget: NSResponder {
 
     /// A press on `view`: remembered, so its release acts.
     package func press(_ event: NSEvent, in view: NSView) {
-        pressed = acts()
+        click.press(inside: acts())
     }
 
     /// The release of a press on `view`: `perform` runs when the press began on it and the release is over it.
     package func release(_ event: NSEvent, in view: NSView, perform: () -> Void) {
-        defer { pressed = false }
-        guard pressed, acts(), view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else {
+        let inside = acts() && view.bounds.contains(view.convert(event.locationInWindow, from: nil))
+        guard click.release(inside: inside) else {
             return
         }
         perform()

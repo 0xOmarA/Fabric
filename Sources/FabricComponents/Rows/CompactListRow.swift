@@ -23,7 +23,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
     }
 
     /// The recipient name's measured font size.
-    package static let recipientTitleSize: CGFloat = 15
+    package static let recipientTitleSize: CGFloat = 14
 
     /// The shared picture size across these compact people and suggestion rows.
     package static let pictureSide: CGFloat = 20
@@ -123,10 +123,19 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
             detailMeasure = min(detailWidth ?? 0, width)
             titleMeasure = detailWidth == nil ? width : max(width - gap - detailMeasure, 0)
             detailX = leading + width - detailMeasure
-        case .recipient, .completion:
+        case .recipient:
             titleHeight = 20
             detailHeight = 17
-            gap = self == .recipient ? 6 : Self.completionGap
+            gap = 6
+            let inner = max(width - (detailWidth == nil ? 0 : gap), 0)
+            let addressShare = min(detailWidth ?? 0, (inner / 3).rounded(.down))
+            titleMeasure = min(titleWidth, inner - addressShare)
+            detailX = leading + titleMeasure + gap
+            detailMeasure = min(detailWidth ?? 0, inner - titleMeasure)
+        case .completion:
+            titleHeight = 20
+            detailHeight = 17
+            gap = Self.completionGap
             titleMeasure = min(titleWidth, width)
             detailX = leading + titleMeasure + gap
             detailMeasure = min(detailWidth ?? 0, max(width - titleMeasure - gap, 0))
@@ -164,6 +173,8 @@ package final class CompactListRowView: NSView {
     private let role: CompactListRowVariant.Role
     /// The optional decorative picture or glyph, supplied by the caller.
     private let leading: NSView?
+    /// The single-line text cell leaves two points on either side of its ink.
+    private static let labelPadding: CGFloat = 4
     /// The main line. Existing match highlighting can supply attributed text.
     package let title = NSTextField(labelWithString: "")
     /// Time, count, account address or secondary information.
@@ -233,10 +244,19 @@ package final class CompactListRowView: NSView {
     /// Measures the two labels with the current text's font, so the frames follow appearance updates and reuse.
     package override func layout() {
         super.layout()
-        let detailWidth = variant == .completion ? bounds.width : detail.intrinsicContentSize.width
+        let recipient = variant == .recipient
+        if recipient, let font = title.font, font.pointSize != CompactListRowVariant.recipientTitleSize {
+            title.font = NSFont(descriptor: font.fontDescriptor, size: CompactListRowVariant.recipientTitleSize) ?? font
+        }
+        let titleWidth = recipient ? recipientWidth(of: title) : variant.titleWidth(for: title)
+        let detailWidth = switch variant {
+        case .completion: bounds.width
+        case .recipient: recipientWidth(of: detail)
+        default: detail.intrinsicContentSize.width
+        }
         let sizes = variant.frames(
             in: bounds, role: role, hasLeading: leading != nil,
-            titleWidth: variant.titleWidth(for: title), detailWidth: detail.isHidden ? nil : detailWidth,
+            titleWidth: titleWidth, detailWidth: detail.isHidden ? nil : detailWidth,
             rtl: userInterfaceLayoutDirection == .rightToLeft)
         if let leading { leading.frame = variant.leadingFrame(sizes.leading, for: leading) }
         title.frame = sizes.title
@@ -251,5 +271,10 @@ package final class CompactListRowView: NSView {
         label.isHidden = value.isEmpty
         label.setAccessibilityElement(false)
         return label
+    }
+
+    /// Measures the untruncated text with its final attributes and reserves the cell's drawing insets.
+    private func recipientWidth(of label: NSTextField) -> CGFloat {
+        ceil(label.attributedStringValue.size().width) + Self.labelPadding
     }
 }

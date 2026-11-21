@@ -536,7 +536,7 @@ package final class PeopleFieldBox: RecipientFieldChrome {
 /// The suggestions panel under a people token field, as Slack's autocomplete (`channel-management/015`): attached to the
 /// field's bottom edge and 12 pt wider than it at each side, an opaque card with a 4 pt radius, a 1 pt `hairline` and a
 /// soft shadow, 12 pt above the first row and under the last; 32 pt rows as wide as the panel, square, a 20 pt avatar
-/// at the field's text inset, the name in 15 pt Bold and, only where two share a name, the user ID in 13 pt
+/// at the field's text inset, the name in 14 pt Bold and, only where two share a name, the user ID in 13 pt
 /// `metaText`; the highlighted row takes Slack's selection blue (`prefsNavSelected`) with `onPrimary` text, whatever
 /// the system accent. While the server's user directory is read, a 28 pt row ends the list: Slack's 16 pt arc spinner
 /// (`SlackSpinnerView`) and "Searching example.org…".
