@@ -151,6 +151,20 @@ def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
                 retry_suites(limiter, [suite])
             finally:
                 run(*command, "quiet", "off", "--by", owner)
+    elif stage == "audit-tests":
+        (plan,) = extra
+        limiter.job("build", "audit-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+        failed = False
+        for suite, identities in json.loads(plan).items():
+            alternatives = "|".join(re.escape(identity) for identity in identities)
+            pattern = rf"^(?:{alternatives})(?:/[^/]+:[0-9]+:[0-9]+)?$"
+            try:
+                limiter.job("test", f"audit-{suite}", "scripts/test.sh", suite, "--prebuilt-only",
+                            "--scratch-path", ".build/b", "--", "--filter", pattern)
+            except CheckFailed:
+                failed = True
+        if failed:
+            raise CheckFailed("one or more audit tests failed")
     else:
         raise ValueError(f"unknown stage {stage}")
 

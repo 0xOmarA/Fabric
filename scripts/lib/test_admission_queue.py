@@ -18,11 +18,11 @@ import shadow_selector as selector
 
 
 SCRIPTS = Path(__file__).resolve().parent.parent
-QUEUE = SCRIPTS / "admission-queue.py"
+QUEUE = Path(os.environ.get("FABRIC_ADMISSION_TEST_QUEUE", SCRIPTS / "admission-queue.py"))
 LEAD = Path(os.environ.get("FABRIC_ADMISSION_TEST_TOOLS", SCRIPTS.parent / ".build"))
 PYTHON = "/usr/bin/python3"
 
-LIMITER = r"""import json, os, subprocess, sys, time
+LIMITER = r"""import fcntl, json, os, subprocess, sys, time
 from pathlib import Path
 
 root = Path(__file__).parent / 'state'
@@ -36,7 +36,14 @@ if verb == 'submit':
     if opts.get('--label', '').endswith(': source'):
         with (root / 'quiet-trace').open('a') as out:
             print(json.dumps(['preflight-source', time.time()]), file=out)
-    id = f'1120-170000-{len(list(jobs.glob("*.json"))):04x}'
+    with (root / 'sequence').open('a+') as sequence:
+        fcntl.flock(sequence, fcntl.LOCK_EX)
+        sequence.seek(0)
+        number = int(sequence.read() or '0')
+        sequence.seek(0)
+        sequence.truncate()
+        sequence.write(str(number + 1))
+    id = f'1120-170000-{number:04x}'
     cwd = opts['--cwd']
     call = args[boundary + 1:]
     label = opts.get('--label', '')
@@ -46,6 +53,11 @@ if verb == 'submit':
         call = [sys.executable, '-c',
                 "import shutil,sys; shutil.copyfile('Package.swift', sys.argv[1])", call[-1]]
     start = time.time()
+    if Path(cwd).name == 'audit' and opts.get('--label', '').endswith(': unit'):
+        (root / 'audit-at-unit').touch()
+        deadline = time.monotonic() + 90
+        while (root / 'pause-audit').exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
     if opts.get('--label', '').endswith(': source'):
         deadline = time.monotonic() + 30
         while (root / 'pause-source').exists() and time.monotonic() < deadline:
@@ -143,9 +155,10 @@ suite = sys.argv[1]
 reports = Path(os.environ.get('FABRIC_TEST_REPORT_DIR', 'build'))
 label = os.environ.get('TOY_LIMITER_LABEL', '')
 narrow = ': selected-' in label
+focused = label.endswith(': audit-' + suite)
 repeat = label.startswith('admission ') and label.endswith(': ' + suite)
 patterns = [sys.argv[i + 1] for i, word in enumerate(sys.argv[:-1]) if word == '--filter']
-if patterns and not narrow:
+if patterns and not narrow and not focused:
     for pattern in patterns:
         for name in pattern.split('|'):
             print(f'Suite {name} passed')
@@ -159,9 +172,11 @@ def git(*arguments):
 root = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')).parent
 candidate = git('rev-parse', 'HEAD')
 plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-*/run-*/selection.json')]
-stage = f'selected-{suite}' if narrow else f'retry-report-{suite}' if repeat else reports.name
+stage = f'selected-{suite}' if narrow else f'audit-{suite}' if focused else (
+    f'retry-report-{suite}' if repeat else reports.name)
 trace = dict(suite=suite, stage=stage, main=git('rev-parse', 'develop'),
              origin=git('ls-remote', 'origin', 'refs/heads/develop').split()[0], candidate=candidate,
+             checkout=Path.cwd().name,
              planned=any(plan['candidate'] == candidate for plan in plans))
 with Path('.tools/testq/state/selector-trace').open('a') as trace_file:
     print(json.dumps(trace), file=trace_file)
@@ -173,7 +188,7 @@ target, test, location = {
 identity = f'{target}.Contract/{test}()'
 full_id = f'{identity}/{location}:3:5'
 mode = Path('Sources/Math/Answer.swift').read_text().strip()
-chosen = not narrow or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
+chosen = not (narrow or focused) or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
 stream = suite + '-fixture'
 quiet = Path('.tools/testq/state/quiet').exists()
 failures = {
@@ -184,6 +199,7 @@ failures = {
     '// mixed reach': suite in ('unit', 'integration'),
     '// sibling tests': suite == 'unit',
     '// watchdog stopped': suite == 'integration',
+    '// also fails on green': suite == 'integration' and Path.cwd().name == 'audit',
 }
 failed = not narrow and failures.get(mode, False)
 identities = [identity]
@@ -212,8 +228,9 @@ if failed and suite == 'integration' and mode == '// first run only' and replay.
     deadline = time.monotonic() + 20
     while not release.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
-run.joinpath('test-report.json').write_text(json.dumps(dict(
-    passed=not problems, failures=problems, tests=tests, streams=[dict(label=stream, seconds=16)])))
+if not (mode == '// missing audit report' and suite == 'unit' and Path.cwd().name == 'audit'):
+    run.joinpath('test-report.json').write_text(json.dumps(dict(
+        passed=not problems, failures=problems, tests=tests, streams=[dict(label=stream, seconds=16)])))
 reports.mkdir(parents=True, exist_ok=True)
 result = '**FAILED**' if problems else 'passed'
 (reports / 'test-report.md').write_text(f'Result: {result}\nTests: {len(tests)} passed\n')
@@ -390,6 +407,303 @@ done
     def selector_trace(self):
         trace = self.repo / ".tools/testq/state/selector-trace"
         return [json.loads(line) for line in trace.read_text().splitlines()]
+
+
+    def follower_setup(self, *, baseline_fault=False):
+        self.selector_setup()
+        if baseline_fault:
+            self.write("Sources/Math/Answer.swift", "// also fails on green\n")
+            self.base = self.commit("Set up the baseline failure")
+            self.git("push", "-q", "origin", "develop")
+        self.audit_scratch = self.repo.parent / "audit"
+        self.git("worktree", "add", "-q", "--detach", self.audit_scratch, "develop")
+        (self.audit_scratch / ".tools").symlink_to(self.repo / ".tools", target_is_directory=True)
+        self.git("branch", "green", self.base)
+        self.git("push", "-q", "origin", "green")
+        self.audit_journal = self.state / "develop-audit.json"
+        self.follow()
+
+    def follow_command(self):
+        return (PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch, "--once",
+                "--follow-develop", "--audit-scratch", self.audit_scratch, "--fast-selector",
+                "--poll", "0.05", "--max-batch", "1")
+
+    def follow(self, *, check=True):
+        return self.run_checked(*self.follow_command(), check=check)
+
+    def audit_state(self):
+        return json.loads(self.audit_journal.read_text())
+
+    def change_audit_state(self, **fields):
+        self.audit_journal.write_text(json.dumps({**self.audit_state(), **fields}))
+
+    def remote_ref(self, name):
+        return self.git("ls-remote", "origin", f"refs/heads/{name}").split()[0]
+
+    def advance_fixture_clock(self):
+        self.change_audit_state(last_start=0)
+
+    def stage_three_landings(self):
+        self.change_audit_state(last_start=time.time())
+        first = self.submit("first", "Sources/Math/First.swift", "first\n")
+        bad = self.submit("second", "Sources/Math/Answer.swift", "// permanent failure\n")
+        third = self.submit("third", "Sources/Math/Third.swift", "third\n")
+        self.follow()
+        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], [first, bad, third])
+        self.advance_fixture_clock()
+        return first, bad, third
+
+    def assert_three_landings_repaired(self, heads, old_tip):
+        revert = self.git("rev-parse", "develop")
+        self.assertNotEqual(revert, old_tip)
+        self.assertEqual(self.remote_ref("develop"), revert)
+        self.assertEqual(self.git("show", "-s", "--format=%P", revert), old_tip)
+        self.git("verify-commit", revert)
+        self.assertEqual(self.git("show", "develop:Sources/Math/Answer.swift"), "// four")
+        self.assertEqual(self.git("show", "develop:Sources/Math/First.swift"), "first")
+        self.assertEqual(self.git("show", "develop:Sources/Math/Third.swift"), "third")
+        for head in heads:
+            self.git("merge-base", "--is-ancestor", head, revert)
+        self.assertIn(f"second READY head {heads[1]}", (self.state / "events.log").read_text())
+        self.assertIn("develop is red", (self.state / "status.txt").read_text())
+        self.assertEqual(self.remote_ref("green"), self.base)
+        self.assertEqual(self.git("rev-parse", "green"), self.base)
+        return revert
+
+    def wait_for_fixture(self, condition, description):
+        deadline = time.monotonic() + 55
+        while time.monotonic() < deadline:
+            if condition():
+                return
+            time.sleep(0.05)
+        self.fail(description)
+
+    def land_while_audit_is_paused(self, a, b, first_ready, exit_code=0):
+        self.ready.write_text(first_ready)
+        limiter = self.repo / ".tools/testq/state"
+        pause = limiter / "pause-audit"
+        pause.touch()
+        with subprocess.Popen(self.follow_command(), text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT) as process:
+            try:
+                self.wait_for_fixture((limiter / "audit-at-unit").exists, "audit never reached its pause")
+                checked = self.audit_state()["active"]["candidate"]
+                self.assertEqual(self.git("rev-parse", "develop"), checked)
+                self.assertEqual(self.git("merge-base", checked, a), a)
+                self.append_ready("second", b[:10], "speed-1120")
+                self.wait_for_fixture(lambda: self.git("merge-base", self.remote_ref("develop"), b) == b,
+                                      "second publication waited for the whole check")
+                self.assertEqual(self.remote_ref("green"), self.base)
+                self.assertEqual(self.git("rev-parse", "green"), self.base)
+            finally:
+                pause.unlink()
+            output, _ = process.communicate(timeout=90)
+        self.assertEqual(process.returncode, exit_code, output)
+        return checked
+
+    def test_following_lands_a_hand_in_during_an_immutable_audit(self):
+        # Arrange
+        self.follower_setup()
+        a = self.submit("first", "Sources/Math/First.swift", "first\n")
+        first_ready = self.ready.read_text()
+        b = self.submit("second", "Sources/Math/Second.swift", "second\n")
+
+        # Act
+        checked = self.land_while_audit_is_paused(a, b, first_ready)
+
+        # Assert
+        self.assertEqual(self.git("rev-parse", "green"), checked)
+        self.assertEqual(self.remote_ref("green"), checked)
+        self.assertNotEqual(self.remote_ref("develop"), checked)
+        audit = [trace for trace in self.selector_trace() if trace["checkout"] == "audit"]
+        self.assertEqual({trace["candidate"] for trace in audit}, {checked})
+        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], [b])
+        self.follow()
+        self.assertEqual(len(list(self.state.glob("audit-*"))), 1, "started again inside 30 minutes")
+
+    def test_following_repairs_a_red_audit_that_overlapped_later_publication(self):
+        # Arrange
+        self.follower_setup()
+        a = self.submit("first", "Sources/Math/Answer.swift", "// permanent failure\n")
+        first_ready = self.ready.read_text()
+        b = self.submit("second", "Sources/Math/Second.swift", "second\n")
+
+        # Act
+        checked = self.land_while_audit_is_paused(a, b, first_ready)
+
+        # Assert
+        revert = self.remote_ref("develop")
+        self.git("verify-commit", revert)
+        self.assertEqual(self.git("rev-list", "--first-parent", "--count", f"{checked}..{revert}"), "2")
+        self.assertEqual(self.git("show", "develop:Sources/Math/Second.swift"), "second")
+        self.assertEqual(self.git("show", "develop:Sources/Math/Answer.swift"), "// four")
+        self.assertEqual(self.audit_state()["red"]["candidate"], checked)
+        self.assertEqual(self.remote_ref("green"), self.base)
+
+    def test_following_holds_when_the_failure_no_longer_reproduces_on_develop(self):
+        # Arrange
+        self.follower_setup()
+        a = self.submit("first", "Sources/Math/Answer.swift", "// permanent failure\n")
+        first_ready = self.ready.read_text()
+        b = self.submit("second", "Sources/Math/Answer.swift", "// four\n", base=a)
+
+        # Act
+        checked = self.land_while_audit_is_paused(a, b, first_ready, exit_code=1)
+
+        # Assert
+        self.assertIn("no single landing", self.audit_state()["hold"])
+        self.assertEqual(self.git("rev-list", "--first-parent", "--count", f"{checked}..develop"), "1")
+        self.assertEqual(self.remote_ref("green"), self.base)
+        self.assertNotIn(" | reverted | ", (self.state / "events.log").read_text())
+
+    def test_following_reverts_only_the_middle_landing_then_certifies_the_revert(self):
+        # Arrange
+        self.follower_setup()
+        heads = self.stage_three_landings()
+        old_tip = self.remote_ref("develop")
+
+        # Act
+        self.follow()
+
+        # Assert
+        revert = self.assert_three_landings_repaired(heads, old_tip)
+        self.advance_fixture_clock()
+        self.follow()
+        self.assertEqual(self.remote_ref("green"), revert)
+        self.assertEqual(self.git("rev-parse", "green"), revert)
+        self.assertFalse(self.audit_state()["landings"])
+        self.assertNotIn("develop is red", (self.state / "status.txt").read_text())
+
+    def test_following_restarts_the_same_signed_revert_after_the_local_step(self):
+        # Arrange
+        self.follower_setup()
+        heads = self.stage_three_landings()
+        old_tip = self.remote_ref("develop")
+        hook = self.origin / "hooks/update"
+        hook.write_text('#!/bin/sh\ncase "$(git show -s --format=%s "$3")" in "Revert landing "*) exit 1;; esac\n')
+        hook.chmod(0o755)
+
+        # Act
+        failed = self.follow(check=False)
+        repair = self.audit_state()["repair"]
+        self.assertEqual(failed.returncode, 1, failed.stdout)
+        self.assertEqual(self.git("rev-parse", "develop"), repair["commit"])
+        self.assertEqual(self.remote_ref("develop"), old_tip)
+        hook.unlink()
+        self.follow()
+
+        # Assert
+        self.assertEqual(self.assert_three_landings_repaired(heads, old_tip), repair["commit"])
+        self.assertEqual(self.git("rev-list", "--count", f"{old_tip}..develop"), "1")
+
+    def test_following_restarts_green_push_to_the_same_checked_commit(self):
+        # Arrange
+        self.follower_setup()
+        self.submit("first", "Sources/Math/First.swift", "first\n")
+        hook = self.origin / "hooks/update"
+        hook.write_text('#!/bin/sh\ntest "$1" != refs/heads/green\n')
+        hook.chmod(0o755)
+
+        # Act
+        failed = self.follow(check=False)
+        checked = self.audit_state()["advance"]["after"]
+        self.assertEqual(failed.returncode, 1, failed.stdout)
+        self.assertEqual(self.git("rev-parse", "green"), checked)
+        self.assertEqual(self.remote_ref("green"), self.base)
+        hook.unlink()
+        self.follow()
+
+        # Assert
+        self.assertEqual(self.remote_ref("green"), checked)
+        self.assertEqual(self.audit_state()["checkpoint"], checked)
+        self.assertEqual(len(list(self.state.glob("audit-*"))), 1)
+
+    def test_following_freezes_at_eight_uncertified_heads(self):
+        # Arrange
+        self.follower_setup()
+        self.change_audit_state(last_start=time.time())
+        heads = [self.submit(f"change-{n}", f"Sources/Math/Change{n}.swift", f"{n}\n") for n in range(9)]
+
+        # Act
+        self.follow()
+
+        # Assert
+        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], heads[:8])
+        self.assertNotEqual(self.git("merge-base", "develop", heads[-1]), heads[-1])
+        self.assertEqual(self.remote_ref("green"), self.base)
+        self.assertIn("Publication frozen", (self.state / "status.txt").read_text())
+
+    def test_following_freezes_at_45_minutes_and_keeps_the_age_across_restart(self):
+        # Arrange
+        self.follower_setup()
+        self.change_audit_state(last_start=time.time())
+        self.submit("first", "Sources/Math/First.swift", "first\n")
+        self.follow()
+        tip = self.remote_ref("develop")
+        rows = self.audit_state()["landings"]
+        rows[0]["at"] = time.time() - 45 * 60
+        self.change_audit_state(landings=rows)
+        self.submit("second", "Sources/Math/Second.swift", "second\n")
+
+        # Act
+        self.follow()
+
+        # Assert
+        self.assertEqual(self.remote_ref("develop"), tip)
+        self.assertEqual(self.audit_state()["landings"], rows)
+        self.assertIn("Publication frozen", (self.state / "status.txt").read_text())
+
+    def test_following_holds_on_a_missing_report_across_restart(self):
+        # Arrange
+        self.follower_setup()
+        self.submit("first", "Sources/Math/Answer.swift", "// missing audit report\n")
+
+        # Act
+        failed = self.follow(check=False)
+        tip = self.remote_ref("develop")
+        self.submit("second", "Sources/Math/Second.swift", "second\n")
+        restarted = self.follow(check=False)
+
+        # Assert
+        self.assertEqual(failed.returncode, 1, failed.stdout)
+        self.assertEqual(restarted.returncode, 1, restarted.stdout)
+        self.assertIn("missing full-check evidence", self.audit_state()["hold"])
+        self.assertEqual(self.remote_ref("develop"), tip)
+        self.assertEqual(self.remote_ref("green"), self.base)
+
+    def test_following_records_a_failure_already_on_green_without_reverting(self):
+        # Arrange
+        self.follower_setup(baseline_fault=True)
+        self.submit("later", "Sources/Math/later.txt", "later\n")
+
+        # Act
+        failed = self.follow(check=False)
+
+        # Assert
+        self.assertEqual(failed.returncode, 1, failed.stdout)
+        self.assertIn("also fails on green", self.audit_state()["hold"])
+        findings = (self.state / "findings.jsonl").read_text()
+        self.assertIn('"also_failed_on_green": true', findings)
+        self.assertEqual(self.git("rev-list", "--count", "--first-parent", "green..develop"), "1")
+        self.assertEqual(self.remote_ref("green"), self.base)
+
+    def test_following_stops_for_a_foreign_tip_and_persists_the_hold(self):
+        # Arrange
+        self.follower_setup()
+        self.write("Sources/Math/foreign.txt", "foreign\n")
+        foreign = self.commit("Publish outside the queue")
+        self.git("push", "-q", "origin", "develop")
+
+        # Act
+        failed = self.follow(check=False)
+        restarted = self.follow(check=False)
+
+        # Assert
+        self.assertEqual(failed.returncode, 1, failed.stdout)
+        self.assertEqual(restarted.returncode, 1, restarted.stdout)
+        self.assertIn("foreign tip", self.audit_state()["hold"])
+        self.assertEqual(self.remote_ref("develop"), foreign)
+        self.assertEqual(self.remote_ref("green"), self.base)
 
     def test_shadow_freezes_plan_and_records_first_run_miss_after_a_green_retry(self):
         self.selector_setup()
