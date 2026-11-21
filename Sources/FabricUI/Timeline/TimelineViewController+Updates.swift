@@ -111,15 +111,20 @@ extension TimelineViewController {
             plan.apply(to: table)
             table.endUpdates()
         }
-        // The row the line about history from before this Mac leaves or comes to takes its new height and lines, whether or
-        // not its own content changed.
-        let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
-        reconfigure(rows: IndexSet(plan.updates).union(moved))
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates).union(moved))
+        // History keys and the conversation intro can change the height of a row whose content stayed the same.
+        let introChanged = context.intro != previousContext.intro
+        let changed = IndexSet(displayed.indices.filter { index in
+            historyKeysMoved.contains(displayed[index].id) || (introChanged && Self.showsIntro(displayed[index]))
+        }).union(IndexSet(plan.updates))
+        if !changed.isEmpty {
+            table.noteHeightOfRows(withIndexesChanged: changed)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: changed)
+        }
         if !wasEmpty, !renamed.isEmpty {
             // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them read
             // anew, in place, where the reader left them (owner report R14).
-            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(IndexSet(plan.updates).union(moved))
+            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(changed)
             reconfigure(rows: mentioning)
             table.noteHeightOfRows(withIndexesChanged: mentioning)
         }
@@ -131,10 +136,10 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
             if actionsChanged {
-                followActions(from: previousContext, skipping: IndexSet(plan.updates))
+                followActions(from: previousContext, skipping: changed)
             }
             reconfigureGapRows()
-            reconfigureIntro()
+            if !introChanged { reconfigureIntro() }
             if dayChanged {
                 reconfigureDayDividers()
             }
