@@ -55,8 +55,8 @@ package struct ShortcutSettingsView: View {
             let group = command.scope == .windowOutsideComposer ? .window : command.scope
             guard group == scope else { return false }
             return query.isEmpty || ShortcutCatalog.title(command).localizedCaseInsensitiveContains(query)
-                || ShortcutCatalog.keyLabels(bindings.keys(for: command)).localizedCaseInsensitiveContains(query)
-                || ShortcutCatalog.keyLabels(command.defaultKeys).localizedCaseInsensitiveContains(query)
+                || bindings.keys(for: command).contains { $0.matchesSearch(query) }
+                || command.defaultKeys.contains { $0.matchesSearch(query) }
         }
     }
 

@@ -6,7 +6,7 @@ package import FabricPresentation
 internal import SwiftUI
 
 /// A row of the Settings pane list (DESIGN.md 3.24): the account rows, a notice for each account signed out of this Mac
-/// whose session the server still lists, Add Account… with the hairline drawn at its foot, then the eight panes. The
+/// whose session the server still lists, Add Account… with the hairline drawn at its foot, then the nine panes. The
 /// hairline is no row: AppKit lists every table row to an assistive application out of process as a row and a cell, so
 /// a hairline row read as an empty row and cell (row K6).
 nonisolated package enum SettingsListRow: Sendable, Hashable {
@@ -20,7 +20,7 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     case signOutNotice(SignOutNotice)
     /// The Add Account… command row, never selected, with the hairline between the accounts and the panes at its foot.
     case addAccount
-    /// One of the eight panes.
+    /// One of the nine panes.
     case pane(SettingsPaneKind)
 
     /// The list for `accounts`, in the registry's order (with the unreadable line under them while the list cannot be

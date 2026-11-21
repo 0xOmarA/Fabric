@@ -849,8 +849,11 @@ extension MainWindowController: MenuBarFacts {
     /// Settings > Accounts, where 3.24's departure flow starts.
     package func profileMenu() -> NSMenu {
         let menu = NSMenu()
+        let settingsKey = ShortcutBindings.shared.keys(for: WindowShortcuts.settings).first { !$0.modifiers.isEmpty }
         guard let session else {
-            menu.addItem(NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: ","))
+            let settings = NSMenuItem(title: L10n.menuSettings(), action: FabricMenuAction.openSettings.selector, keyEquivalent: settingsKey?.key ?? "")
+            settings.keyEquivalentModifierMask = settingsKey?.modifiers.mask ?? []
+            menu.addItem(settings)
             return menu
         }
         let user = session.surface.account.userId.rawValue
@@ -880,7 +883,9 @@ extension MainWindowController: MenuBarFacts {
         let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
         menu.addItem(profile)
-        let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: ",")
+        let settings = NSMenuItem(
+            title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: settingsKey?.key ?? "")
+        settings.keyEquivalentModifierMask = settingsKey?.modifiers.mask ?? []
         settings.target = self
         menu.addItem(settings)
         menu.addItem(.separator())

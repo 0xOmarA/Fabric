@@ -116,7 +116,11 @@ struct MainMenuTests {
                 item("Decline Call"), item("Bring All to Front"),
             ]
         ),
-        ("Help", [item("Fabric Help", MenuKeyEquivalent("/", [.command])), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
+        (
+            "Help",
+            ["/", "ö", "・", "'", "à"].map { item("Fabric Help", MenuKeyEquivalent($0, [.command])) }
+                + [item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]
+        ),
     ]
 
     /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.

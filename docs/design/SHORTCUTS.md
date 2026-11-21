@@ -158,7 +158,7 @@ Current assignments can differ from these defaults. Change them in Settings › 
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⌘/ | Open the shortcut list | SAME | Open the shortcuts panel. The help intro localizes the slash key by keyboard layout. | ⌘/ |
+| ⌘/ or ⌘ö or ⌘・ or ⌘' or ⌘à or ⌘, | Open the shortcut list | SAME | Open the shortcuts panel. The French help page also lists Command-comma, which opens Settings on Mac. | ⌘/, ⌘Ö, ⌘・, ⌘', ⌘À |
 | ⌘V | Paste a link over selected text | SAME | Use the URL on the clipboard as a link for the selected text. | ⌘V |
 | ⌘K or ⌘T | Jump to a conversation | MAPPED | Open Fabric’s conversation switcher, including Matrix rooms and DMs. | — |
 | ↑ in an empty composer | Edit your most recent message | SAME | Open the most recent editable own message in the composer. | — |

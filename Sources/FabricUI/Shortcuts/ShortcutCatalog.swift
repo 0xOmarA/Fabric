@@ -28,7 +28,8 @@ package enum ShortcutCatalog {
             let original = source.keys.replacingOccurrences(of: "&#96;", with: "`")
                 .replacingOccurrences(of: "&#92;", with: "\\")
             let shown = matching.isEmpty ? original : keyLabels(keys)
-            return Row(id: "slack.\(source.id)", section: source.section, title: source.title, keys: shown, available: !matching.isEmpty)
+            let name = matching.first.map(title) ?? source.title
+            return Row(id: "slack.\(source.id)", section: source.section, title: name, keys: shown, available: !matching.isEmpty)
         }
         let further = commands.filter { $0.slackRows.isEmpty }.compactMap { command -> Row? in
             let keys = bindings.keys(for: command)
@@ -45,6 +46,15 @@ package enum ShortcutCatalog {
         case .space(let slot): L10n.menuSpace(number: slot.rawValue)
         case .pinned(let place): L10n.menuGoToPinned(number: place.rawValue)
         }
+    }
+
+    /// Appends the current keys to the title of a control's tooltip.
+    package static func hint(
+        for command: ShortcutCommand, title: String, bindings: ShortcutBindings = .shared
+    ) -> String {
+        let name = VoiceOverText.withoutKeys(title)
+        let keys = bindings.keys(for: command)
+        return keys.isEmpty ? name : name + " " + keyLabels(keys)
     }
 
     /// The current assignments as visible keys.

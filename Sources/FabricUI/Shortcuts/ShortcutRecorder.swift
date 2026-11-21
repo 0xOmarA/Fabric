@@ -43,6 +43,9 @@ package final class ShortcutRecorderButton: ActionButtonView {
     /// Builds views in code only.
     package required init?(coder: NSCoder) { nil }
 
+    /// Recording can take focus even with system keyboard navigation turned off.
+    override package var acceptsFirstResponder: Bool { true }
+
     /// Shows the live binding unless the button is waiting for a key.
     func setAssignment(_ title: String, commandName: String, record: @escaping (MenuKeyEquivalent) -> Void) {
         assignment = title

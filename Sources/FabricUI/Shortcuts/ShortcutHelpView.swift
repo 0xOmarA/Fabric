@@ -26,13 +26,17 @@ package struct ShortcutHelpView: View {
                     } content: {
                         ForEach(rows.filter { $0.section == section }) { row in
                             HStack {
-                                Text(row.title)
+                                VStack(alignment: .leading) {
+                                    Text(row.title)
+                                    if !row.available {
+                                        Text(L10n.shortcutsUnsupported()).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                                 Spacer()
                                 Text(row.keys).monospaced().foregroundStyle(.secondary)
                             }
                             .padding(.vertical, 4)
                             .accessibilityElement(children: .combine)
-                            .accessibilityHint(row.available ? "" : L10n.shortcutsUnsupported())
                         }
                     }
                 }

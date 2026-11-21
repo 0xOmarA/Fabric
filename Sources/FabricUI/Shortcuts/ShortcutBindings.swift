@@ -37,9 +37,8 @@ package final class ShortcutBindings {
         self.commands = commands
         if let data = defaults?.data(forKey: Self.storageKey),
            let saved = try? JSONDecoder().decode([String: [MenuKeyEquivalent]].self, from: data) {
-            let known = Set(commands.map(\.id))
-            overrides = saved.filter { known.contains($0.key) }
-            if overrides.count != saved.count { persist() }
+            overrides = recover(saved)
+            if overrides != saved { persist() }
         }
     }
 
@@ -63,6 +62,16 @@ package final class ShortcutBindings {
 
     /// Checks the scope, macOS reservations and other current assignments.
     package func check(_ keys: [MenuKeyEquivalent], for command: ShortcutCommand) -> ShortcutBindingCheck {
+        let restriction = restriction(for: keys, command: command)
+        guard restriction == .available else { return restriction }
+        let conflicts = commands.filter { other in
+            other.id != command.id && command.scope.overlaps(other.scope) && self.keys(for: other).contains { keys.contains($0) }
+        }
+        return conflicts.isEmpty ? .available : .conflict(conflicts.map(\.id))
+    }
+
+    /// Checks restrictions that also apply when restoring an older app version's choices.
+    private func restriction(for keys: [MenuKeyEquivalent], command: ShortcutCommand) -> ShortcutBindingCheck {
         if keys.contains(where: { key in
             ReservedShortcuts.all.contains { $0.shortcut == key } && !command.defaultKeys.contains(key)
         }) {
@@ -71,10 +80,32 @@ package final class ShortcutBindings {
         if command.scope != .message && keys.contains(where: { $0.modifiers.isEmpty && !command.defaultKeys.contains($0) }) {
             return .modifierRequired
         }
-        let conflicts = commands.filter { other in
-            other.id != command.id && command.scope.overlaps(other.scope) && self.keys(for: other).contains { keys.contains($0) }
+        return .available
+    }
+
+    /// Preserves user choices when an update adds a conflicting default or retires a command.
+    private func recover(_ saved: [String: [MenuKeyEquivalent]]) -> [String: [MenuKeyEquivalent]] {
+        var recovered: [String: [MenuKeyEquivalent]] = [:]
+        let written = commands.sorted { $0.id < $1.id }
+        for command in written {
+            guard let keys = saved[command.id] else { continue }
+            let free = keys.filter { !isUsed($0, byOtherThan: command, in: recovered) }
+            recovered[command.id] = restriction(for: free, command: command) == .available ? free : []
         }
-        return conflicts.isEmpty ? .available : .conflict(conflicts.map(\.id))
+        for command in written where recovered[command.id] == nil {
+            let free = command.defaultKeys.filter { !isUsed($0, byOtherThan: command, in: recovered) }
+            if free != command.defaultKeys { recovered[command.id] = free }
+        }
+        return recovered
+    }
+
+    /// Whether an overlapping choice owns this key.
+    private func isUsed(
+        _ key: MenuKeyEquivalent, byOtherThan command: ShortcutCommand, in choices: [String: [MenuKeyEquivalent]]
+    ) -> Bool {
+        commands.contains { other in
+            other.id != command.id && command.scope.overlaps(other.scope) && choices[other.id]?.contains(key) == true
+        }
     }
 
     /// Applies a valid change, optionally clearing the commands named in a confirmed clash.

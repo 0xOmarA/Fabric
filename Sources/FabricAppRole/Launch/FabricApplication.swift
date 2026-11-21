@@ -42,6 +42,16 @@ package final class FabricApplication: NSApplication {
     /// Whether the question about acts still being saved shows.
     private var askingAboutActs = false
 
+    /// Composing text owns its keystroke before the app considers menu equivalents.
+    override package func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, let responder = keyWindow?.firstResponder,
+           (responder as? any NSTextInputClient)?.hasMarkedText() == true {
+            responder.keyDown(with: event)
+            return
+        }
+        super.sendEvent(event)
+    }
+
     /// Find Next and Find Previous step the results page while it is open in the key window, or, while Fabric has no key
     /// window (never brought forward, an assistive application choosing the menu item), in the main window or else the
     /// one window that has it open (`FindStepTarget`), for the menu's enabling as for the choice; every other action finds

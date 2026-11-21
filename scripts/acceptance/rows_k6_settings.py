@@ -17,7 +17,7 @@ import kit
 import steps
 from kit import Fail, Row, row
 
-PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
+PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
          "Advanced"]
 
 
@@ -75,7 +75,7 @@ def k6s(t: Row) -> None:
     app.menu(f"{name}/Settings…")
     try:
         # The account row shows first, the rest once the panes are built: wait for every row the list will hold, the
-        # account, Add Account… and the eight panes. The hairline under Add Account… is drawn in its row and is no row
+        # account, Add Account… and the nine panes. The hairline under Add Account… is drawn in its row and is no row
         # of its own since 5b5a2779f (an empty row and cell to VoiceOver before).
         seen = t.wait(f"the Settings window's list “Settings sections” with its {len(PANES) + 2} rows",
                       lambda: (lambda now: now if now and len(now["rows"]) >= len(PANES) + 2 else None)(sidebar(app)), 30)
@@ -94,7 +94,7 @@ def k6s(t: Row) -> None:
     spoken = [n for n in names if n]
     t.check(len(spoken) == len(expected) and alice.user_id in spoken[0] and spoken[1] == "Add Account…"
             and all(s.startswith(p) for s, p in zip(spoken[2:], PANES)),
-            f"each row reads its name: the account, Add Account…, then the eight panes in order "
+            f"each row reads its name: the account, Add Account…, then the nine panes in order "
             f"(read: {spoken})")
     t.check(len(names) == len(expected) and all(names),
             f"the list holds exactly those {len(expected)} rows and none reads nothing (no hairline row; "
