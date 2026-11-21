@@ -14,7 +14,7 @@ package enum PrefsChoiceMark {
     /// Where the mark's top sits under its row's top, centred on the title's cap height.
     package static let top: CGFloat = 5
 
-    /// The common choice mark as an image for callers that need a static rendering.
+    /// The common choice mark as an image for an AppKit form radio.
     package static func image(_ kind: PrefsChoiceKind, on: Bool, contrast: ContrastSetting) -> NSImage {
         FabricChoiceMark.image(for: kind.variant, isOn: on, contrast: contrast)
     }
