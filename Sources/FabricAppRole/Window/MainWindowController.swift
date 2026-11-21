@@ -952,7 +952,7 @@ package final class MainWindowController: NSWindowController {
             guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket), let found else { return }
             self.firstHomeReading = nil
             session.show(found, anchor: session.openingAnchor(for: found), thread: .main)
-            self.focus.focus(.mainComposer(found))
+            self.focus.roomOpened(found, keepingListFocus: self.focus.hasKeyboard(.roomList))
         }
     }
 

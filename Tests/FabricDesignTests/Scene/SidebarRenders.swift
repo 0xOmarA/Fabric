@@ -220,7 +220,11 @@ struct SidebarRenders {
                 $0.className == RenderedTranscript.listRowClass && RenderedTranscript.spoken($0, in: sidecar).hasPrefix(DesignCorpus.groupName)
             }
             let glyph = sidecar.views.first { $0.className == "FabricUI.GroupGlyphView" && $0.parent == row?.id }
-            let chip = glyph?.colours.first { $0.slot == .background }?.colour.hex
+            let body = sidecar.views.first { $0.className == "FabricComponents.GroupCountGlyph" && $0.parent == glyph?.id }
+            let chipView = sidecar.views.first { view in
+                view.parent == body?.id && view.frame.width == 13 && view.frame.height == 13
+            }
+            let chip = chipView?.colours.first { $0.slot == .background }?.colour.hex
             let appearance = sidecar.render.appearance
             let expected = FabricColor.resolved(ThemeColourRole.listSelected, in: appearance == .dark ? .dark : .light)
             #expect(row?.row == .selected, "\(appearance): \(String(describing: row))")

@@ -236,16 +236,20 @@ extension MainWindowController {
         guard let session, session.surface.key == timeline.account else {
             return
         }
+        let controller = SourceWindowController(event: event.rawValue, account: timeline.account)
         let actions = session.actions
         let read = sourceRead
-        session.ui.spawn { [weak self] ui in
-            let text: String
-            switch await read(actions, event) {
-            case .source(let json): text = json
-            case .notStored, .unreadable: text = AppCopy.sourceUnavailable
+        controller.retry = { [weak session, weak controller] in
+            guard let session, let controller, !controller.ended else { return }
+            controller.beginReading()
+            session.ui.spawn { [weak controller] ui in
+                let answer = await read(actions, event)
+                guard ui.isLive else { return }
+                controller?.show(answer)
             }
-            self?.presentSource(SourceWindowController(event: event.rawValue, text: text, account: timeline.account), in: ui)
         }
+        controller.retry?()
+        presentSource(controller, in: session.ui)
     }
 
     /// Opens the room or event `link` names (ES 1.8.2, RoomLinks), asking no server anything before the person agreed

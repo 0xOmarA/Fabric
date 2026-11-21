@@ -221,71 +221,6 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     }
 }
 
-/// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing toward the
-/// name for a collapsed section (right, or left in a right-to-left language), centred in a 10 pt square, in the section
-/// name's colour.
-final class SectionCaretView: NSView {
-    /// The square the caret is centred in.
-    static let side: CGFloat = 10
-    /// Whether the caret points toward the name (a collapsed section).
-    var pointsAhead = false {
-        didSet { needsDisplay = true }
-    }
-    /// The direction changed: a collapsed caret points the other way.
-    override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
-        didSet { needsDisplay = true }
-    }
-    /// The caret's colour, the section name's; nothing is drawn before the header gives it.
-    var colour: NSColor? {
-        didSet { needsDisplay = true }
-    }
-
-    /// A caret pointing down.
-    init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Clicks reach the header.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// The triangle.
-    override func draw(_ dirtyRect: NSRect) {
-        guard let colour else {
-            return
-        }
-        let mid = NSPoint(x: bounds.midX, y: bounds.midY)
-        let half: CGFloat = 3.5
-        let depth: CGFloat = 4.5
-        let path = NSBezierPath()
-        if pointsAhead {
-            let ahead: CGFloat = userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
-            path.move(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y - half))
-            path.line(to: NSPoint(x: mid.x + ahead * depth / 2, y: mid.y))
-            path.line(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y + half))
-        } else {
-            path.move(to: NSPoint(x: mid.x - half, y: mid.y - depth / 2))
-            path.line(to: NSPoint(x: mid.x + half, y: mid.y - depth / 2))
-            path.line(to: NSPoint(x: mid.x, y: mid.y + depth / 2))
-        }
-        path.close()
-        colour.setFill()
-        path.fill()
-    }
-}
-
 /// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 20 pt
 /// from the pane's leading edge, as Slack's workspace name: in the whole account the account's server (Slack's
 /// workspace) and in a space the space's name, each with Slack's thin chevron 9 pt after it, the name and chevron one
@@ -313,7 +248,7 @@ package final class ListHeaderView: NSView {
     /// The scope's name.
     private let name = RowLabel()
     /// The full title and its optional compact visual form use the same typography.
-    private var styledTitles = (full: NSAttributedString(), compact: Optional<NSAttributedString>.none)
+    private var styledTitles: (full: NSAttributedString, compact: NSAttributedString?)?
     /// A space's topic.
     private let topic = RowLabel()
     /// The Filter button.
@@ -444,14 +379,14 @@ package final class ListHeaderView: NSView {
         let appearance = sidebarPalette.appearance(effectiveAppearance)
         let titleInk = sidebarPalette.color(.listTextUnread, in: appearance)
         let titleStyle = FabricFont.attributes(.listScopeName).merging([.foregroundColor: titleInk]) { _, ink in ink }
-        styledTitles = (
-            NSAttributedString(string: content.title, attributes: titleStyle),
-            content.kind == .directMessages ? NSAttributedString(string: L10n.railDirectMessages(), attributes: titleStyle) : nil)
         let style = SidebarHeaderLayout.Style(
             title: titleStyle, topic: (FabricFont.font(.listScopeTopic), sidebarPalette.color(.listMeta, in: appearance)),
             unread: (FabricFont.font(.listSwitchLabel), sidebarPalette.color(.listText, in: appearance)),
             chevron: (FabricSymbol.image(SymbolUse(.chevronDown, 10, .medium)), titleInk))
-        style.apply(title: content.title, name: name, topic: topic, unread: switchLabel, chevron: chevron)
+        let full = style.formattedTitle(content.title)
+        let compact = content.kind == .directMessages ? style.formattedTitle(L10n.railDirectMessages()) : nil
+        styledTitles = (full, compact)
+        style.apply(title: full, name: name, topic: topic, unread: switchLabel, chevron: chevron)
         needsLayout = true
     }
 
@@ -478,6 +413,7 @@ package final class ListHeaderView: NSView {
     /// left.
     package override func layout() {
         super.layout()
+        guard let styledTitles else { return }
         mirrored.begin(parts)
         defer { mirrored.end(parts, LayoutMirror(self)) }
         let button = MetricToken.listHeaderButton.numbers

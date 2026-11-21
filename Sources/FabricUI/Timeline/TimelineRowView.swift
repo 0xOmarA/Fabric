@@ -1579,9 +1579,9 @@ package final class TimelineRowView: TranscriptRowChrome {
         senderPictureTarget.part = .picture
         senderPictureTarget.frame = shown.frame
         senderPictureTarget.isHidden = false
-        if let name = drawing.lines.first(where: { $0.style == .sender && $0.text == shown.name }), name.frame.width > 0 {
+        if let name = drawing.lines.first(where: { $0.style == .sender }), name.frame.width > 0 {
             senderNameTarget.sender = sender
-            senderNameTarget.part = .name(font: RowLineStyle.sender.font, colour: RowLineStyle.sender.color)
+            senderNameTarget.part = .name(font: name.font, colour: name.ink)
             senderNameTarget.frame = name.frame
             senderNameTarget.isHidden = false
         } else {

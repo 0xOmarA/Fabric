@@ -363,7 +363,7 @@ struct FirstClickReachesOthersTests {
         let modal = try #require(DeleteMessageModal.show(preview, in: window) { answers.append($0) })
         window.contentView?.layoutSubtreeIfNeeded()
         let delete = modal.card.deleteButton
-        let cancel = modal.card.cancelButton
+        let cancel: NSView = modal.card.cancelButton
 
         // Act
         let deleteFirst = InactiveWindowClick.first("Delete", on: delete)

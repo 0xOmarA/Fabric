@@ -9,7 +9,7 @@ struct ComposerToolGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func toolbarKeepsItsMeasuredTargets(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let host = ComposerTopDownView()
+        let host = FlippedContainerView()
         let band = ComposerSurfacePlate(radius: ComposerFieldMetrics.radius) { (.windowBackgroundColor, .separatorColor) }
         band.frame = CGRect(origin: .zero, size: CGSize(width: 160, height: ComposerToolbarMetrics.height))
         host.addSubview(band)

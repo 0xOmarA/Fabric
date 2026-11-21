@@ -132,7 +132,9 @@ extension MainWindowController {
         let stops = (window as? ShellWindow)?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled
         var targets: [FocusRegion: NSView] = [:]
         targets[.rail] = drawn(shell.rail.accountTile)
-        if let session, let rows = drawn(session.list.table) {
+        if let mentionsList {
+            targets[.list] = drawn(mentionsList.keyboardTarget)
+        } else if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
         }
         if timeline.model != nil, let transcript = drawn(timeline.table) {

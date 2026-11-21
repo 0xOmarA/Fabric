@@ -1153,35 +1153,6 @@ extension RoomListRowView: SuiteSwipeRow {
     package var suiteSwipeButtons: [NSButton] { swipeActionsView?.buttons ?? [] }
 }
 
-/// A one-line label of a row: not editable, not an accessibility element (the row speaks for itself), truncating.
-final class RowLabel: NSTextField {
-    /// Whether clicks pass through the label to the view below it (the list header's space name over its button).
-    var passesClicks = false
-
-    /// The label, unless clicks pass through it.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        passesClicks ? nil : super.hitTest(point)
-    }
-
-    /// An empty label.
-    init() {
-        super.init(frame: .zero)
-        isEditable = false
-        isSelectable = false
-        isBordered = false
-        drawsBackground = false
-        lineBreakMode = .byTruncatingTail
-        maximumNumberOfLines = 1
-        cell?.truncatesLastVisibleLine = true
-        hideFromVoiceOver()
-    }
-
-    /// Labels are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-}
-
 /// What a compact row's leading slot shows (C34): the join rule's glyph for a room; the person's avatar for a
 /// one-to-one direct conversation; the count tile for an unnamed direct conversation with two or more others (its
 /// title lists them, `otherMembers`), or its own photo when it has an `m.room.avatar` (C28 rules 2 and 3); the server

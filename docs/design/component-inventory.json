@@ -1553,14 +1553,6 @@
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerPickerPopover\\b"
   },
   {
-    "name": "ComposerTopDownView",
-    "owners": [
-      "Sources/FabricComponents/Composer/ComposerTopDownView.swift"
-    ],
-    "call": "\\b(?:ComposerTopDownView|ComposerFlippedView)\\s*\\(",
-    "bypass": "\\b(?:class|struct|enum)\\s+ComposerTopDownView\\b"
-  },
-  {
     "name": "ComposerCompletionPlacement",
     "owners": [
       "Sources/FabricComponents/Composer/ComposerCompletionPlacement.swift"
@@ -1884,7 +1876,7 @@
       "Sources/FabricComponents/Shell/FlippedContainerView.swift",
       "Sources/FabricUI/Shell/ShellRootController.swift"
     ],
-    "call": "\\b(?:FlippedContainerView|FlippedClearView)\\s*\\(",
+    "call": "\\b(?:FlippedContainerView|FlippedClearView|ComposerFlippedView)\\s*\\(",
     "bypass": "\\bclass\\s+(?:FlippedContainerView|FlippedClearView|CoverHolder)\\s*[:{]"
   },
   {
@@ -2605,6 +2597,38 @@
     "bypass": "\\bclass\\s+\\w*ReactionSearchField\\s*[:<{]"
   },
   {
+    "name": "DetailsMemberRowFace",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMemberRowFace.swift"
+    ],
+    "call": "\\bDetailsMemberRowFace\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsMemberRowFace\\s*:"
+  },
+  {
+    "name": "DetailsInlinePresence",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMemberRowFace.swift"
+    ],
+    "call": "\\bDetailsInlinePresence\\.image\\s*\\(",
+    "bypass": "\\benum\\s+DetailsInlinePresence\\s*\\{"
+  },
+  {
+    "name": "MemberRequestActions",
+    "owners": [
+      "Sources/FabricComponents/Details/MemberRequestActions.swift"
+    ],
+    "call": "\\bMemberRequestActions\\s*\\(",
+    "bypass": "\\bclass\\s+MemberRequestActions\\s*:"
+  },
+  {
+    "name": "GallerySheetLayoutView",
+    "owners": [
+      "Sources/FabricComponents/Design/GallerySheetLayoutView.swift"
+    ],
+    "call": "\\bGallerySheetLayoutView\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GallerySheetView|GalleryCellBackground|SpecimenHolder|Swatch)\\s*:"
+  },
+  {
     "name": "CenteredStatusLine",
     "owners": [
       "Sources/FabricComponents/Shell/CenteredStatusLine.swift"
@@ -2636,6 +2660,64 @@
     ],
     "call": "\\b(?:FloatingCardSurface|FloatingCardView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*FloatingCardSurface\\w*|CardEdgeOverlay)\\s*[:{]"
+  },
+  {
+    "name": "GroupCountGlyph",
+    "owners": [
+      "Sources/FabricComponents/Rows/GroupCountGlyph.swift"
+    ],
+    "call": "\\bGroupCountGlyph\\s*\\(",
+    "bypass": "\\bclass\\s+GroupCountGlyph\\b"
+  },
+  {
+    "name": "SectionCaretView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bSectionCaretView\\s*\\(",
+    "bypass": "\\bclass\\s+SectionCaretView\\b"
+  },
+  {
+    "name": "SidebarDropLayerView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bSidebarDropLayerView\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarDropLayerView\\b"
+  },
+  {
+    "name": "RowLabel",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bRowLabel\\s*\\(",
+    "bypass": "\\bclass\\s+RowLabel\\b"
+  },
+  {
+    "name": "MessageAccessibilityCell",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageAccessibilityCell.swift",
+      "Sources/FabricUI/Timeline/TimelineRowCell.swift"
+    ],
+    "call": "\\b(?:MessageAccessibilityCell|TimelineMessageElement)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:MessageAccessibilityCell|TimelineMessageElement)\\s*[:{]"
+  },
+  {
+    "name": "MessageCell",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageCellView.swift",
+      "Sources/FabricUI/Timeline/TimelineRowCell.swift"
+    ],
+    "call": "\\b(?:MessageCellView|TimelineRowCell)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:MessageCellView|TimelineRowCell)\\s*[:{]"
+  },
+  {
+    "name": "ReferenceSourceStatus",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceSourceStatusView.swift"
+    ],
+    "call": "\\bReferenceSourceStatusView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceSourceStatusView\\s*[:{]"
   },
   {
     "name": "DirectMessagesPalette",

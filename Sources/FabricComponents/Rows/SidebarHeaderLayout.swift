@@ -64,9 +64,14 @@ package enum SidebarHeaderLayout {
             self.chevron = chevron
         }
 
+        /// Formats the full and compact title in the same typeface and ink.
+        package func formattedTitle(_ words: String) -> NSAttributedString {
+            NSAttributedString(string: words, attributes: title)
+        }
+
         /// Applies the same typography to the header's native labels in every scope.
-        package func apply(title words: String, name: NSTextField, topic topicField: NSTextField, unread caption: NSTextField, chevron image: NSImageView) {
-            name.attributedStringValue = NSAttributedString(string: words, attributes: title)
+        package func apply(title words: NSAttributedString, name: NSTextField, topic topicField: NSTextField, unread caption: NSTextField, chevron image: NSImageView) {
+            name.attributedStringValue = words
             topicField.font = topic.0
             topicField.textColor = topic.1
             caption.font = unread.0

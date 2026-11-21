@@ -5856,6 +5856,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Members tab: the line under a pending invitation by email in the Invited group.
     case detailsInvitedByEmail
 
+    /// The pending status when a third-party invitation has no readable inviter name.
+    case detailsPendingInvitation
+
+    /// The Members row for an invitation whose inviter is known.
+    case detailsPendingInvitationBy
+
+    /// The spoken first line of a member's request to join.
+    case detailsMemberAskedToJoin
+
+    /// The reason a person included in their request to join.
+    case detailsMemberRequestReason
+
     /// Members tab: the button that revokes a pending invitation by email.
     case detailsRevokeInvite
 
@@ -15205,6 +15217,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsInvitedByEmail:
             return L10nTemplate(segments: [
                 .literal("Invited by email"),
+            ])
+        case .detailsPendingInvitation:
+            return L10nTemplate(segments: [
+                .literal("Invitation pending"),
+            ])
+        case .detailsPendingInvitationBy:
+            return L10nTemplate(segments: [
+                .literal("Pending · Invited by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsMemberAskedToJoin:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" asked to join"),
+            ])
+        case .detailsMemberRequestReason:
+            return L10nTemplate(segments: [
+                .literal("Reason: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsRevokeInvite:
             return L10nTemplate(segments: [
@@ -33015,6 +33046,41 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsInvitedByEmail(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsInvitedByEmail, arguments: [])
+    }
+
+    /// The pending status when a third-party invitation has no readable inviter name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsPendingInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsPendingInvitation, arguments: [])
+    }
+
+    /// The Members row for an invitation whose inviter is known.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsPendingInvitationBy(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsPendingInvitationBy, arguments: [.user(name)])
+    }
+
+    /// The spoken first line of a member's request to join.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMemberAskedToJoin(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMemberAskedToJoin, arguments: [.user(name)])
+    }
+
+    /// The reason a person included in their request to join.
+    ///
+    /// - Parameters:
+    ///   - reason: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMemberRequestReason(reason: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMemberRequestReason, arguments: [.user(reason)])
     }
 
     /// Members tab: the button that revokes a pending invitation by email.

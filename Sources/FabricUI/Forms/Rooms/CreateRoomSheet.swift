@@ -10,6 +10,8 @@ internal import FabricSync
 nonisolated package struct NewRoomContext: Sendable, Equatable {
     /// The space the list's scope shows, with its name.
     package let space: ScopeSpace?
+    /// Joined spaces that can grant access, including spaces nested below the rail.
+    package let joinedSpaces: [ScopeSpace]
     /// Whether the account is a guest.
     package let isGuest: Bool
     /// Whether the sheet makes a space (Create Space).
@@ -18,29 +20,39 @@ nonisolated package struct NewRoomContext: Sendable, Equatable {
     package let server: String
 
     /// A context of its parts.
-    package init(space: ScopeSpace? = nil, isGuest: Bool = false, isSpace: Bool = false, server: String = "") {
+    package init(
+        space: ScopeSpace? = nil, joinedSpaces: [ScopeSpace] = [], isGuest: Bool = false, isSpace: Bool = false, server: String = ""
+    ) {
         self.space = space
+        if let space, !joinedSpaces.contains(where: { $0.id == space.id }) {
+            self.joinedSpaces = [space] + joinedSpaces
+        } else {
+            self.joinedSpaces = joinedSpaces
+        }
         self.isGuest = isGuest
         self.isSpace = isSpace
         self.server = server
     }
 }
 
-/// A space the list's scope shows.
+/// A joined space that can be selected to grant access or place a new room.
 nonisolated package struct ScopeSpace: Sendable, Equatable {
     /// The space.
     package let id: RoomId
     /// Its name.
     package let name: String
+    /// The space photo, if any.
+    package let photo: MxcUri?
     /// Whether the account may add rooms to it (`m.space.child` at the space's level): only then does step 2 offer
     /// the Add to the space switch (3.17.2).
     package let mayAddRooms: Bool
 
     /// A space of its parts.
-    package init(id: RoomId, name: String, mayAddRooms: Bool) {
+    package init(id: RoomId, name: String, mayAddRooms: Bool = false, photo: MxcUri? = nil) {
         self.id = id
         self.name = name
         self.mayAddRooms = mayAddRooms
+        self.photo = photo
     }
 }
 
@@ -52,6 +64,8 @@ nonisolated package struct NewRoomDraft: Sendable, Equatable {
     package var topic = ""
     /// The chosen join rule.
     package var rule = FormJoinRule.invite
+    /// The ordered allow list, or nil while it follows the space in scope.
+    package var allowedSpaceIDs: [RoomId]?
     /// Whether messages are encrypted.
     package var encrypted = true
     /// Whether the new room joins the scope's space (on by default where the switch is offered).
@@ -84,7 +98,7 @@ package final class CreateRoomSheetController: FormSheetController {
     /// The model that creates the room.
     package let model: CreateRoomModel
     /// Where the sheet was opened.
-    package let context: NewRoomContext
+    package private(set) var context: NewRoomContext
     /// The step shown, 1 to 3.
     package private(set) var stepShown = 1
     /// What was entered.
@@ -105,6 +119,14 @@ package final class CreateRoomSheetController: FormSheetController {
     package private(set) var addressBox: FormTextBox?
     /// The full address under the address field.
     private var addressLine: NSTextField?
+    /// Whether Next found a space rule with no space selected.
+    private var missingAllowedSpace = false
+    /// Shows the joined spaces menu. Tests can inspect it without opening a menu.
+    package var showSpaceMenu: (NSMenu, NSView) -> Void = { menu, anchor in
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
+    }
+    /// Photos for selected spaces; the sheet releases them when they are no longer selected.
+    private weak var spacePhotos: (any RoomAvatarImages)?
     /// What is wrong with the address, shown under its field once Next found it.
     private var addressProblem: CreateRoomProblem?
     /// The name field on step 1.
@@ -125,12 +147,13 @@ package final class CreateRoomSheetController: FormSheetController {
     /// own window).
     package init(
         model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil,
-        photos: (any SuggestionPhotos)? = nil, close: (() -> Void)? = nil
+        photos: (any SuggestionPhotos)? = nil, spacePhotos: (any RoomAvatarImages)? = nil, close: (() -> Void)? = nil
     ) {
         self.model = model
         self.context = context
         self.people = people
         self.photos = photos
+        self.spacePhotos = spacePhotos
         self.close = close
         super.init()
         draft = Self.openingDraft(context: context, offer: model.offer)
@@ -150,20 +173,39 @@ package final class CreateRoomSheetController: FormSheetController {
         nil
     }
 
-    /// The join rules the sheet offers, in the list's order: Only Invited People and Anyone always; People in the
-    /// scope's space where the server's room versions offer restricted joins and a space is in scope.
+    /// Join rules supported by this creation version and the account's joined spaces.
     package static func rules(context: NewRoomContext, offer: RoomCreationOffer) -> [FormJoinRule] {
-        var rules: [FormJoinRule] = [.invite]
-        if context.space != nil, offer.spaceMembers == .offered {
-            rules.append(.restricted)
+        let hasSpaces = !context.joinedSpaces.isEmpty
+        return FormJoinRule.allCases.filter { rule in
+            switch rule {
+            case .invite, .public: true
+            case .restricted: hasSpaces && offer.spaceMembers == .offered
+            case .knock: offer.requests == .offered
+            case .knockRestricted: hasSpaces && offer.spaceMembersOrRequests == .offered
+            }
         }
-        rules.append(.public)
-        return rules
     }
 
-    /// The rule chosen when the sheet opens: People in the scope's space where it is offered, else Only Invited People.
+    /// The scope's membership rule is preselected only where the sheet opened in a space.
     package static func preselectedRule(context: NewRoomContext, offer: RoomCreationOffer) -> FormJoinRule {
-        rules(context: context, offer: offer).contains(.restricted) ? .restricted : .invite
+        context.space != nil && rules(context: context, offer: offer).contains(.restricted) ? .restricted : .invite
+    }
+
+    /// The chosen spaces in allow-list order. A caller cannot send a room outside this sheet's joined-space snapshot.
+    package static func allowedSpaces(in draft: NewRoomDraft, context: NewRoomContext) -> [ScopeSpace] {
+        let ids = draft.allowedSpaceIDs ?? [context.space?.id].compactMap { $0 }
+        return ids.compactMap { id in context.joinedSpaces.first { $0.id == id } }
+    }
+
+    /// Supplies the account's joined-space snapshot when it is ready, preserving the current draft and step.
+    package func updateJoinedSpaces(_ spaces: [ScopeSpace]) {
+        let updated = NewRoomContext(
+            space: context.space, joinedSpaces: spaces, isGuest: context.isGuest, isSpace: context.isSpace, server: context.server)
+        guard updated != context else { return }
+        context = updated
+        if stepShown == 2 {
+            showStep(2)
+        }
     }
 
     /// Shows step 1 and follows the model.
@@ -287,20 +329,12 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Step 2: the name under the title, Who can join with its radio list, the encryption switch (rooms only) and the
     /// space switch under its gate; Back and Next.
     private func stepTwo() -> FormSheetView {
-        let rules = Self.rules(context: context, offer: model.offer)
-        let choices = rules.map { rule in
-            FormChoiceRow(
-                title: FormsCopy.joinRuleLabel(rule, space: context.space?.name), line: FormsCopy.joinRuleLine(rule, space: context.space?.name),
-                selected: rule == draft.rule, target: self, action: #selector(rulePressed(_:)))
-        }
-        for (index, choice) in choices.enumerated() {
-            choice.radio.tag = index
-        }
-        /* Slack's visibility choices sit 24 pt apart (`channel-management/006`): 4 pt under each choice's last line. */
-        let list = FormChoiceList(question: FormsCopy.whoCanJoin, rows: choices, spacing: 4)
-        var body: [NSView] = [FormKit.column([FormKit.label(FormsCopy.whoCanJoin, font: FormKit.fieldLabelFont, ink: .bodyText), list], spacing: 10)]
+        var body: [NSView] = [joinRuleGroup()]
         if draft.rule.asks {
             body.append(FormKit.label(FormsCopy.requestsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
+        }
+        if let space = context.space, model.offer.spaceMembers == .notOffered {
+            body.append(FormKit.label(FormsCopy.spaceRuleUnavailable(context.server, space: space.name), font: FormKit.helpFont, ink: .metaText, lines: 2))
         }
         addressBox = nil
         addressLine = nil
@@ -327,6 +361,95 @@ package final class CreateRoomSheetController: FormSheetController {
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
         return stepSheet(body: body, spacing: 20, step: 2, buttons: [back, next], subtitle: subtitle())
+    }
+
+    /// C69's radio group, with the selected rule's allow list underneath its description.
+    private func joinRuleGroup() -> NSView {
+        let spaces = Self.allowedSpaces(in: draft, context: context)
+        let choices = Self.rules(context: context, offer: model.offer).enumerated().map { index, rule in
+            let row = FormChoiceRow(
+                title: FormsCopy.joinRuleLabel(rule, space: FormsCopy.allowedSpaces(spaces.map(\.name))),
+                line: FormsCopy.joinRuleLine(rule, space: spaces.first?.name, moreSpaces: spaces.count > 1),
+                selected: rule == draft.rule, target: self, action: #selector(rulePressed(_:)))
+            row.radio.tag = index
+            if rule == draft.rule, rule.namesSpace {
+                row.accessory.addArrangedSubview(spaceAllowList(spaces))
+            }
+            return row
+        }
+        let label = FormKit.label(FormsCopy.whoCanJoin, font: FormKit.fieldLabelFont, ink: .bodyText)
+        let list = FormChoiceList(question: FormsCopy.whoCanJoin, rows: choices, spacing: AppKitChoiceRows.joinRuleGap)
+        return AppKitChoiceRows.joinRuleGroup(question: label, list: list)
+    }
+
+    /// Selected spaces and the action that opens the shared native menu.
+    private func spaceAllowList(_ spaces: [ScopeSpace]) -> NSView {
+        let add = FormButton(symbol: SymbolUse(.plus, RecipientTokenView.glyphSize, .medium), label: FormsCopy.addAllowedSpace)
+        add.target = self
+        add.action = #selector(addSpacePressed(_:))
+        add.isEnabled = spaces.count < context.joinedSpaces.count
+        let chips = spaces.map(spaceChip)
+        let list = AppKitChoiceRows.joinRuleAccessories(chips: chips, add: add)
+        if !missingAllowedSpace {
+            return list
+        }
+        return AppKitChoiceRows.joinRuleProblem(controls: list, notice: FormWeatherLine(RoomCopy.problem(.allowedSpaceMissing)))
+    }
+
+    /// The picture, name and existing remove control for one selected space.
+    private func spaceChip(_ space: ScopeSpace) -> NSView {
+        let side = PeopleTokenLayout.height
+        let avatar = AvatarView(side: side, surface: .card)
+        avatar.show(.roomMonogram(roomID: space.id.rawValue, name: space.name), photo: space.photo, from: spacePhotos)
+        avatar.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            avatar.widthAnchor.constraint(equalToConstant: side),
+            avatar.heightAnchor.constraint(equalToConstant: side),
+        ])
+        let chip = RecipientTokenView(
+            title: space.name, spokenName: space.name, help: space.name, font: FormKit.inputFont, ink: FabricColor.color(.bodyText),
+            leading: avatar, flushLeading: true, removeImage: FabricSymbol.image(SymbolUse(.xmark, RecipientTokenView.glyphSize, .medium)),
+            removeLabel: FormsCopy.removeAllowedSpace(space.name), maximumTitleWidth: AppKitChoiceRows.spaceNameMaximum
+        ) { (FabricColor.color(.mentionOtherFill), nil) }
+        chip.setAccessibilityRole(.group)
+        chip.onRemove = { [weak self] in
+            guard let self else { return }
+            let ids = Self.allowedSpaces(in: draft, context: context).map(\.id)
+            changeAllowedSpaces(to: ids.filter { $0 != space.id })
+        }
+        return chip
+    }
+
+    /// Opens a menu of the joined spaces that can still be added.
+    @objc private func addSpacePressed(_ sender: NSButton) {
+        let selected = Set(Self.allowedSpaces(in: draft, context: context).map(\.id))
+        let available = context.joinedSpaces.filter { !selected.contains($0.id) }
+        let sharedNames = Set(Dictionary(grouping: context.joinedSpaces, by: \.name).filter { $0.value.count > 1 }.keys)
+        let menu = NSMenu()
+        for space in available {
+            let title = sharedNames.contains(space.name) ? "\(space.name) · \(space.id.rawValue)" : space.name
+            let item = NSMenuItem(title: title, action: #selector(addSpaceChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = space.id.rawValue
+            menu.addItem(item)
+        }
+        showSpaceMenu(menu, sender)
+    }
+
+    /// Adds a space from the menu by its ID, even when multiple joined spaces share a name.
+    @objc private func addSpaceChosen(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let id = try? RoomId(raw) else { return }
+        let spaces = Self.allowedSpaces(in: draft, context: context).map(\.id)
+        guard !spaces.contains(id), context.joinedSpaces.contains(where: { $0.id == id }) else { return }
+        changeAllowedSpaces(to: spaces + [id])
+    }
+
+    /// Places the new allow list into the draft and clears the inline refusal.
+    private func changeAllowedSpaces(to spaces: [RoomId]) {
+        draft.allowedSpaceIDs = spaces
+        missingAllowedSpace = false
+        forgetRefusal()
+        showStep(2)
     }
 
     /// Anyone's address ([C69]'s field): "Address" over a 36 pt field holding the local part, filled from the name until
@@ -533,6 +656,11 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Moves to the next step; step 2 stays while Anyone's address is missing or not valid, saying so under the field.
     package func next() {
+        if stepShown == 2, draft.rule.namesSpace, Self.allowedSpaces(in: draft, context: context).isEmpty {
+            missingAllowedSpace = true
+            showStep(2)
+            return
+        }
         if stepShown == 2,
             let problem = CreateRoomModel.addressProblem(draft.rule == .public ? draft.address : "", visibility: visibility(of: draft.rule), server: context.server)
         {
@@ -573,6 +701,7 @@ package final class CreateRoomSheetController: FormSheetController {
             forgetRefusal()
         }
         draft.rule = rules[sender.tag]
+        missingAllowedSpace = false
         addressProblem = nil
         showStep(2)
     }
@@ -608,16 +737,19 @@ package final class CreateRoomSheetController: FormSheetController {
     }
 
     /// The model's fields for `draft` opened in `context`: Anyone makes a public room under the draft's address (the one
-    /// typed, else the name's letters and digits joined by hyphens), People in the space restricts it to the scope's
-    /// space, and the space switch places it there where the account may add rooms to the space. A grey chip's text goes
+    /// typed, else the name's letters and digits joined by hyphens). Space rules use the chosen allow list, and
+    /// the space switch places the room in the scope where the account may add rooms. A grey chip's text goes
     /// with the invitees, one entry between commas, so the model names it as not a Matrix ID instead of the person being
     /// dropped.
     package static func fields(of draft: NewRoomDraft, context: NewRoomContext) -> CreateRoomFields {
         let visibility: RoomVisibility = draft.rule == .public ? .publicRoom : .privateRoom
         let joining: CreationJoining =
-            if draft.rule == .restricted, let space = context.space {
-                .spaceMembers(space.id)
-            } else {
+            switch draft.rule {
+            case .restricted, .knockRestricted:
+                .spaceMembers(allowedSpaces(in: draft, context: context).map(\.id), mayRequest: draft.rule.asks)
+            case .knock:
+                .requests
+            case .invite, .public:
                 .byVisibility
             }
         let place: CreationPlace =

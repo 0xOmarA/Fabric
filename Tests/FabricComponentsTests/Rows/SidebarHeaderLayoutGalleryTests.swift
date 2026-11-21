@@ -49,7 +49,9 @@ struct SidebarHeaderLayoutGalleryTests {
         let style = SidebarHeaderLayout.Style(
             title: [.font: font, .foregroundColor: ink], topic: (meta, ink), unread: (unreadFont, ink),
             chevron: (NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil), ink))
-        style.apply(title: placement.title, name: title, topic: topic, unread: caption, chevron: chevron)
+        let full = style.formattedTitle(placement.title)
+        let compact = style.formattedTitle("DMs")
+        style.apply(title: full, name: title, topic: topic, unread: caption, chevron: chevron)
         for label in [title, topic, caption] {
             label.maximumNumberOfLines = 1
             label.lineBreakMode = .byTruncatingTail
@@ -57,8 +59,6 @@ struct SidebarHeaderLayoutGalleryTests {
         }
         let anchor = SidebarHeaderLayout.Metrics(leading: 20, trailing: 12, baseline: 31, button: CGSize(width: 26, height: 24))
         let buttonSizes = placement.isPeople ? 1 : 2
-        let full = title.attributedStringValue
-        let compact = NSAttributedString(string: "DMs", attributes: [.font: font, .foregroundColor: ink])
         if placement.isPeople {
             title.cell?.setAccessibilityValue(full.string)
         }
