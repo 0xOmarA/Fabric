@@ -707,5 +707,29 @@
     ],
     "call": "\\bSidebarRowPlate\\s*\\(",
     "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
+  },
+  {
+    "name": "SidebarInvitationText",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarInvitationText.swift"
+    ],
+    "call": "\\bSidebarInvitationText\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarInvitationText\\w*\\b"
+  },
+  {
+    "name": "SidebarFooterEdge",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarFooterEdge.swift"
+    ],
+    "call": "\\bSidebarFooterEdge\\s*(?:\\{|\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarFooterEdge\\w*\\b"
+  },
+  {
+    "name": "SidebarEmptyFilterView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarEmptyFilterView.swift"
+    ],
+    "call": "\\bSidebarEmptyFilterView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
   }
 ]
