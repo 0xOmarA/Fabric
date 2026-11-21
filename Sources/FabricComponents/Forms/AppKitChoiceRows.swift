@@ -18,6 +18,15 @@ package enum AppKitChoiceRows {
     /// The clear space between a switch's labels and the control.
     private static let switchGap: CGFloat = 12
 
+    /// Keeps a named radio group's rows in order in the form column.
+    package static func installList(in list: NSStackView, rows: [NSView], spacing: CGFloat) {
+        list.orientation = .vertical
+        list.alignment = .leading
+        list.spacing = spacing
+        list.translatesAutoresizingMaskIntoConstraints = false
+        rows.forEach(list.addArrangedSubview)
+    }
+
     /// Places the supplied native radio on the title's first line and aligns help and accessories with that title.
     package static func installRadio(
         in row: NSView, mark: NSView, side: CGFloat, gap: CGFloat, label: NSView, capHeight: CGFloat, help: NSView?, accessory: NSStackView

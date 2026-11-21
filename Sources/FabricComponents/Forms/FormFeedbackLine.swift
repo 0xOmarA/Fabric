@@ -1,4 +1,5 @@
 package import AppKit
+package import AppKit
 package import SwiftUI
 
 /// The compact mark and text in a form's refusal or pending state.
@@ -14,8 +15,28 @@ nonisolated package enum FormFeedbackStyle: Equatable, Sendable {
     /// Distance between the explanatory copy and its mark.
     fileprivate var markGap: CGFloat { self == .refusal ? 6 : 8 }
 
+    /// The weather symbol's measured size.
+    package static let refusalMarkSide: CGFloat = 13
+    /// The compact outlined remedy in an AppKit form.
+    package static let remedyHeight: CGFloat = 24
+
     /// Moves a remedy below the explanation when the row wraps.
     package static let remedyGap: CGFloat = 8
+
+    /// Places the notice and its available action in AppKit's native reading and key-view order.
+    @MainActor package func install(in stack: NSStackView, mark: NSView, words: NSTextField, action: NSButton?) {
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = markGap
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(mark)
+        stack.addArrangedSubview(words)
+        if let action {
+            stack.addArrangedSubview(action)
+            stack.setCustomSpacing(Self.remedyGap, after: words)
+            action.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+    }
 }
 
 /// A form's pending or refused line with the remedy kept after its explanatory words.

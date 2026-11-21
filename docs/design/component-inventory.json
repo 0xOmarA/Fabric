@@ -37,7 +37,7 @@
       "Sources/FabricUI/Design/Components/Buttons.swift",
       "Sources/FabricUI/Shell/KeyStopButton.swift"
     ],
-    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ButtonBackground(?:View)?|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ButtonBackground(?:View)?|ContentButtonView|ContentButton|FormButton|KeyStopButton)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ButtonBackgroundView|\\w*ContentButtonView)\\s*[:{]",
     "callers": {
       "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 1
@@ -601,7 +601,7 @@
     "owners": [
       "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
     ],
-    "call": "\\b(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\s*\\(",
+    "call": "\\b(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry|FormFeedbackStyle\\.refusal\\.install)\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\b"
   },
   {
@@ -717,7 +717,7 @@
       "Sources/FabricComponents/Forms/AppKitChoiceRows.swift",
       "Sources/FabricUI/Forms/Rooms/FormKit.swift"
     ],
-    "call": "\\b(?:FormChoiceRow|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch))\\s*\\(",
+    "call": "\\b(?:FormChoiceRow|FormChoiceList|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch|List))\\s*\\(",
     "bypass": "\\bclass\\s+(?:FormRadioMark|\\w+FormChoiceRow|\\w+FormSwitchRow)\\s*:"
   },
   {
@@ -1616,5 +1616,13 @@
     ],
     "call": "\\bConversationCardContent\\s*\\(",
     "bypass": "\\bclass\\s+\\w*ConversationCardContent\\s*[:<{]"
+  },
+  {
+    "name": "FormSwitchControl",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSwitchControl.swift"
+    ],
+    "call": "\\b(?:FormToggle|FormSwitchControl)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*FormSwitchControl\\w*\\s*:"
   }
 ]
