@@ -12,7 +12,7 @@ import Foundation
 enum SidebarLook {
     /// The class names the checks look for.
     static let headerClass = "FabricUI.SidebarSectionHeaderView"
-    static let caretClass = "FabricUI.SectionCaretView"
+    static let caretClass = "FabricComponents.SectionCaretView"
     static let footerRowClass = "FabricUI.HealthLineRowView"
     static let listPaneClass = "FabricComponents.ListPaneView"
     static let tableClass = "FabricUI.RoomListTableView"
