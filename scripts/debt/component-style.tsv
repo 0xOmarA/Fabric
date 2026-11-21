@@ -881,7 +881,6 @@ Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	letcornerRadius:CGFloat=6
 Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	lineWidth=1
 Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	size:16
 Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	width:1
-Sources/FabricUI/Timeline/TimelineJumpStatus.swift	1	x:16
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	height:1
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:14
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:17

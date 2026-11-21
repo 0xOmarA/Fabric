@@ -1227,5 +1227,21 @@
     ],
     "call": "\\bSearchSuggestionRemoveButton\\s*\\(",
     "bypass": "\\bclass\\s+\\w*SearchSuggestionRemoveButton\\s*[:<{]"
+  },
+  {
+    "name": "HistoryGapWeather",
+    "owners": [
+      "Sources/FabricComponents/Messages/HistoryGapWeather.swift"
+    ],
+    "call": "\\bHistoryGapWeather\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+HistoryGapWeather\\s*[:{]"
+  },
+  {
+    "name": "TranscriptLinkStatusView",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptLinkStatusView.swift"
+    ],
+    "call": "\\b(?:TranscriptLinkStatusView|TimelineJumpStatusView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*TranscriptLinkStatusView\\b"
   }
 ]

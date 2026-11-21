@@ -3895,6 +3895,9 @@
 /* Gap row after loading its history failed; pressing it tries again. */
 "timelineGapFailed" = "Couldn't load messages. Try again";
 
+/* The muted reason before the history gap's separate retry button. */
+"timelineGapFailureReason" = "Couldn't load messages.";
+
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";
 

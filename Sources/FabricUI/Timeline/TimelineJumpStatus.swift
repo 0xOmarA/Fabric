@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricSync
@@ -49,69 +50,28 @@ nonisolated package enum TimelineJumpStatus: Sendable, Equatable {
     }
 }
 
-/// The view of a `TimelineJumpStatus`: its line, centred over the transcript, and Try Again under it when offered.
+/// Adapts the timeline's focus status to the shared transcript notice.
 @MainActor
-package final class TimelineJumpStatusView: NSView {
-    /// The line.
-    package let label = NSTextField(wrappingLabelWithString: "")
-    /// Try Again.
-    package let retry = NSButton(title: L10n.timelineJumpTryAgain(), target: nil, action: nil)
-    /// What it shows.
+package final class TimelineJumpStatusView: TranscriptLinkStatusView {
+    /// The native Retry control that the timeline wires to its request.
+    package var retry: NSButton { retryControl }
+
+    /// The current value supplied by the event focus model.
     package private(set) var status = TimelineJumpStatus.hidden
 
-    /// A hidden status.
+    /// Starts without a linked-message notice.
     init() {
-        super.init(frame: .zero)
-        label.alignment = .center
-        label.textColor = FabricColor.color(.metaText)
-        label.font = .systemFont(ofSize: NSFont.systemFontSize)
-        retry.bezelStyle = .rounded
-        addSubview(label)
-        addSubview(retry)
-        isHidden = true
+        super.init(retryTitle: L10n.timelineJumpTryAgain(), font: .systemFont(ofSize: NSFont.systemFontSize), ink: FabricColor.color(.metaText))
     }
 
-    /// Built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// The timeline builds its notice in code.
+    package required init?(coder: NSCoder) { nil }
 
-    /// Shows `status`.
+    /// Refreshes the notice when the link request changes state.
     func show(_ status: TimelineJumpStatus) {
-        guard status != self.status else {
-            return
-        }
+        guard status != self.status else { return }
         self.status = status
-        label.stringValue = status.text ?? ""
-        retry.isHidden = !status.offersRetry
-        isHidden = status == .hidden
-        needsLayout = true
-    }
-
-    /// The line across the width, Try Again centred under it.
-    package override func layout() {
-        super.layout()
-        let width = max(bounds.width - 32, 0)
-        let labelHeight = label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
-        let buttonSize = retry.isHidden ? .zero : retry.fittingSize
-        let total = labelHeight + (retry.isHidden ? 0 : 8 + buttonSize.height)
-        let top = (bounds.height - total) / 2
-        label.frame = NSRect(x: 16, y: top, width: width, height: labelHeight)
-        retry.frame = NSRect(x: ((bounds.width - buttonSize.width) / 2).rounded(), y: top + labelHeight + 8, width: buttonSize.width, height: buttonSize.height)
-    }
-
-    /// Top-down, as the transcript lays out.
-    package override var isFlipped: Bool {
-        true
-    }
-
-    /// Only Try Again takes clicks; the rows under the line keep theirs and the transcript keeps scrolling.
-    package override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isHidden, !retry.isHidden else {
-            return nil
-        }
-        let hit = super.hitTest(point)
-        return hit === retry || hit?.isDescendant(of: retry) == true ? hit : nil
+        display(status.text, allowsRetry: status.offersRetry)
     }
 }
 

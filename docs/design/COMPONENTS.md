@@ -278,6 +278,9 @@ A view that draws its own visual surface belongs in the kit even when it has one
 
 Pin each critic finding in the gallery and include its ID in the signed commit title.
 
+`TranscriptLinkStatusView` centres the current linked-message status and keeps the transcript reachable around it.
+Only a visible retry takes clicks. `HistoryGapWeather` reserves separate space for the history failure reason and Retry.
+
 ## How far the kit reaches
 
 On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
