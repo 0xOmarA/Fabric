@@ -779,5 +779,15 @@
     ],
     "call": "\\b(?:(?:FilesItemBar|FilesActionBar)\\s*\\(|FileActionTreatment\\s*\\.\\s*show\\s*\\()",
     "bypass": "\\bclass\\s+FilesBarEdge\\s*:"
+  },
+  {
+    "name": "FileEntryCard",
+    "owners": [
+      "Sources/FabricComponents/Media/FileEntryCard.swift",
+      "Sources/FabricComponents/Media/FileDocumentRow.swift",
+      "Sources/FabricComponents/Media/FileCardItem.swift"
+    ],
+    "call": "\\b(?:FileEntryCard|FileDocumentRow|FilePreviewTile|FileCardItem)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GalleryItemView|FilesItemView)\\s*:"
   }
 ]
