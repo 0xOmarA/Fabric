@@ -190,8 +190,6 @@ package struct PrefsTextInput: View {
     let label: String
     /// The text.
     @Binding var text: String
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A field for `text`, labelled `label`.
     package init(_ label: String, text: Binding<String>) {
@@ -202,7 +200,10 @@ package struct PrefsTextInput: View {
     /// The field: AppKit's text field inside Slack's chrome (`PrefsTextField`), since SwiftUI's `TextField` never hands
     /// a value an assistive application sets (a password manager's fill, VoiceOver, Voice Control) to its binding.
     package var body: some View {
-        PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsTextField(label: label, placeholder: label, text: $text, focused: focus)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -215,8 +216,6 @@ package struct PrefsFillableInput: View {
     let label: String
     /// The text.
     @Binding var text: String
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A field for `text`, labelled `label`.
     package init(_ label: String, text: Binding<String>) {
@@ -226,7 +225,10 @@ package struct PrefsFillableInput: View {
 
     /// The field.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: $focused, secure: false).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: focus, secure: false)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -304,8 +306,6 @@ package struct PrefsSecureInput: View {
     let content: NSTextContentType?
     /// The most it takes and who hears of a larger entry (a recovery key field); nil takes any length.
     let limit: EntryLimit?
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A secure field for `text`, labelled `label`, taking at most `limit`.
     package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil, limit: EntryLimit? = nil) {
@@ -319,7 +319,10 @@ package struct PrefsSecureInput: View {
     /// through Accessibility (a password manager's fill, Voice Control, the acceptance runner) to its binding, which
     /// left a sheet's Continue disabled with the password filled in.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: $focused).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: focus)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
