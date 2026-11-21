@@ -76,7 +76,7 @@ struct DetailsPointerCompositionTests {
         let close = header.close
         let closePoint = close.convert(CGPoint(x: close.bounds.midX, y: close.bounds.midY), to: nil)
         try Self.enter(close, at: closePoint, in: main)
-        panelResults.append(("close", close.receivesClick(at: closePoint), close.lookState == .hovered))
+        panelResults.append(("close", close.receivesClick(at: closePoint), close.faceState == .hovered))
         let flipped = content.isFlipped
         await open.close()
 
