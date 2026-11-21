@@ -286,7 +286,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case cornerBadge
     /// 2.5: the conversation card's minimum width
     case contentMinimum
-    /// 2.5: the thread card [C54] and the profile in its slot [S13]
+    /// 2.5: the default and minimum widths of the right card [C54, S13].
     case rightCardWidth
     /// 2.5: the results card beside the chosen conversation
     case searchResultsWidth
@@ -547,7 +547,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .presenceDot: [7, 18, 8, 20, 9, 24, 10, 28, 11, 32, 12, 36, 13, 40, 18, 72, 22, 96]
         case .cornerBadge: [40, 10]
         case .contentMinimum: [400]
-        case .rightCardWidth: [400, 320, 520]
+        case .rightCardWidth: [400, 320]
         case .searchResultsWidth: [2, 400, 600]
         case .headerHeight: [87, 50, 36, 1]
         case .headerStar: [28, 28]
