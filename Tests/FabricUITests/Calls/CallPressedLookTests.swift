@@ -153,7 +153,7 @@ struct CallPressedLookTests {
         let mainPressed = try Self.colours(controller)
         let mainLook = (circle.look(of: .main), circle.look(of: .chevron))
         let laidOut = controller.view.needsLayout || circle.needsLayout
-        circle.button.highlight(false)
+        circle.button.cell?.highlight(false, withFrame: circle.button.bounds, in: circle.button)
         let mainReleased = try Self.colours(controller)
         chevron.highlight(true)
         let chevronPressed = try Self.colours(controller)

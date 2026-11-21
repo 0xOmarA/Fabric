@@ -391,5 +391,42 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "CallStage",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallStageView.swift",
+      "Sources/FabricComponents/Calls/CallWindowFrame.swift",
+      "Sources/FabricComponents/Calls/CallOverlayView.swift",
+      "Sources/FabricComponents/Calls/CallTitleView.swift",
+      "Sources/FabricComponents/Calls/CallBandView.swift"
+    ],
+    "call": "\\b(?:(?:CallStageView|CallOverlayView|CallTitleView|CallBandView)\\s*\\(|CallWindowFrame\\s*\\.\\s*install\\s*\\()",
+    "bypass": "\\bclass\\s+ScrimView\\s*:"
+  },
+  {
+    "name": "CallParticipantTile",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallParticipantTileView.swift",
+      "Sources/FabricComponents/Calls/CallPreviewTileView.swift"
+    ],
+    "call": "\\b(?:CallParticipantTileView|CallPreviewTileView|CallParticipantTile|CallTileView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallTileView\\s*:\\s*NSView"
+  },
+  {
+    "name": "CallSplitControl",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallSplitControl.swift"
+    ],
+    "call": "\\b(?:CallSplitControl|CallControlCircle)\\s*\\(",
+    "bypass": "\\bclass\\s+CallControlCircle\\s*:\\s*NSView"
+  },
+  {
+    "name": "DockedCallBar",
+    "owners": [
+      "Sources/FabricComponents/Calls/DockedCallBar.swift"
+    ],
+    "call": "\\b(?:DockedCallBar|CallCapsuleView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallCapsuleView\\s*:\\s*NSView"
   }
 ]
