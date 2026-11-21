@@ -55,7 +55,9 @@ extension MainWindowController {
         pane.cacheDisplay(in: pane.bounds, to: picture)
         let image = NSImage(size: pane.bounds.size)
         image.addRepresentation(picture)
-        let view = PaneCurtainView(frame: pane.bounds)
+        let appearance = DesignAppearance(pane.effectiveAppearance, contrast: shell.options.options.contrast)
+        let backing = FabricColor.resolved(.cardBackground, in: appearance).color
+        let view = PaneCurtainView(frame: pane.bounds, backing: backing)
         if SuiteRows.isRecording, let window {
             view.pictured = SuiteRows.rows(under: pane, in: window)
         }
