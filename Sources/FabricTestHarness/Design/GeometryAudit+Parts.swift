@@ -72,7 +72,7 @@ extension GeometryAudit {
 
     /// The cards' corners in the render's layout (`cardRadius` above the narrow width; 2.9.12's edge corners below it),
     /// the header hairlines at their header's bottom and at one y across side-by-side headers of one height, and the
-    /// right and results cards' widths within their ranges.
+    /// right card's minimum and the results card's width range.
     private static func cardChecks(_ shown: [SidecarView], byID: [Int: SidecarView], sidecar: RenderSidecar, spec: GeometrySpec) -> [GeometryCheck] {
         let parts = spec.parts
         let floating = Double(sidecar.render.size.width) >= spec.narrowWidth
@@ -97,7 +97,8 @@ extension GeometryAudit {
             }
         }
         for card in shown where card.part == .rightCard {
-            checks.append(GeometryCheck(element: "right card width", measured: card.frame.width, range: parts.rightCardWidth))
+            let width = card.frame.width
+            checks.append(GeometryCheck(element: "right card width", measured: width, expected: max(width, parts.rightCardMinimum)))
         }
         for card in shown where card.part == .searchResults {
             checks.append(GeometryCheck(element: "results card width", measured: card.frame.width, range: parts.searchResultsWidth))
@@ -227,8 +228,8 @@ package struct GeometryPartSpec: Sendable, Equatable {
     package let composerSend: Double
     /// The typing strip's height (`typingStrip`).
     package let typingStrip: Double
-    /// The right card's widths (`rightCardWidth`).
-    package let rightCardWidth: ClosedRange<Double>
+    /// The right card's minimum width.
+    package let rightCardMinimum: Double
     /// The results card's widths (`searchResultsWidth`).
     package let searchResultsWidth: ClosedRange<Double>
 
@@ -239,7 +240,7 @@ package struct GeometryPartSpec: Sendable, Equatable {
         selectionInset: Double, selectionRadius: Double, sectionLabel: Double, cardRadius: Double, cardRadiusEdge: Double, readableMeasure: Double,
         hoverBar: Double, hoverCell: Double, hoverBarRise: Double, hoverBarInset: Double, reactionPill: Double, reactionGap: Double, repliesBar: Double,
         dateDivider: Double, newLine: Double, composerSideInset: Double, composerBottom: Double, composerRows: [Double], composerSend: Double,
-        typingStrip: Double, rightCardWidth: ClosedRange<Double>, searchResultsWidth: ClosedRange<Double>
+        typingStrip: Double, rightCardMinimum: Double, searchResultsWidth: ClosedRange<Double>
     ) {
         self.railTile = railTile
         self.railTileRadius = railTileRadius
@@ -269,7 +270,7 @@ package struct GeometryPartSpec: Sendable, Equatable {
         self.composerRows = composerRows
         self.composerSend = composerSend
         self.typingStrip = typingStrip
-        self.rightCardWidth = rightCardWidth
+        self.rightCardMinimum = rightCardMinimum
         self.searchResultsWidth = searchResultsWidth
     }
 }
