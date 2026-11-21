@@ -382,6 +382,15 @@ class Queue:
         return result.returncode == 0
 
     def verify(self, base, request):
+        common = Path(git(self.repo, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip())
+        guard = common / "history-rewrite/guard.sh"
+        if guard.parent.exists():
+            result = subprocess.run((guard, "check-range", f"{base}..{request.head}"),
+                                    cwd=self.repo, capture_output=True, text=True)
+            if result.returncode == 1:
+                raise Refused(result.stderr.strip() or "the history rewrite guard rejected the range")
+            if result.returncode:
+                raise Blocked(result.stderr.strip() or "the history rewrite guard could not check the range")
         for commit in git(self.repo, "rev-list", f"{base}..{request.head}").stdout.splitlines():
             self.require_signature(commit)
             message = git(self.repo, "show", "-s", "--no-notes", "--format=%B", commit).stdout
@@ -448,6 +457,18 @@ class Queue:
             detail = f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
             if " ".join(detail.split()) != self.history["last"].get("first assertion"):
                 self.event("first assertion", detail, persist=True)
+            return finding
+
+    def selected_assertion_job(self, candidate, finding, scratch=None):
+        if not finding or finding.get("candidate") != candidate:
+            return None
+        job = finding["job"]
+        receipt = self.job_metadata(job, scratch)
+        label = receipt.get("label", "") if receipt else ""
+        for prefix in (f"admission {candidate}: selected-", "OWNER speed act selected-"):
+            if label.startswith(prefix) and label[len(prefix):] in SUITES:
+                return job
+        return None
 
     def start_stage(self, stage, candidate, folder, *args, scratch=None):
         log = folder / f"{stage}.log"
@@ -460,13 +481,19 @@ class Queue:
     def stage(self, stage, candidate, folder, *args, scratch=None):
         with self.start_stage(stage, candidate, folder, *args, scratch=scratch) as process:
             next_refresh = time.monotonic() + self.args.poll
+            cancelled_for_assertion = False
             while True:
                 try:
                     code = process.wait(timeout=min(self.args.poll, 1))
                     self.report_first_assertion(candidate, folder)
                     break
                 except subprocess.TimeoutExpired:
-                    self.report_first_assertion(candidate, folder)
+                    finding = self.report_first_assertion(candidate, folder)
+                    if stage == "selected" and not cancelled_for_assertion:
+                        job = self.selected_assertion_job(candidate, finding, scratch)
+                        if job:
+                            subprocess.run((*self.limiter, "cancel", job))
+                            cancelled_for_assertion = True
                     if time.monotonic() >= next_refresh:
                         if self.args.check_only:
                             self.write_status()
@@ -670,6 +697,22 @@ class Queue:
         return all(selector.selected_set_passed(selection, suite, self.job_report(jobs[f"selected-{suite}"]))
                    for suite in selection["suites"])
 
+    def selected_failure(self, candidate, folder, log):
+        finding = load(folder / "first-assertion.json")
+        if self.selected_assertion_job(candidate, finding):
+            return f"selected proof failed {finding['test']}: {finding['message']}"
+        jobs = dict(re.findall(rf"^ADMISSION JOB (selected-[\w-]+) ({JOB_ID})$", log, re.MULTILINE))
+        for suite in SUITES:
+            job = jobs.get(f"selected-{suite}")
+            if not job:
+                continue
+            receipt = self.job_metadata(job)
+            if receipt and receipt.get("exit") == 1:
+                failed = self.assertion_failures(self.job_report(job), require_complete=False)
+                if failed:
+                    return f"selected proof failed {failed[0]['id']} (job {job})"
+        return None
+
     def full_check_proven(self, log, scratch=None):
         steps = STEP.findall(log)
         if Counter((label, status) for label, _, status in steps) != Counter((label, "0") for label in STEPS):
@@ -712,7 +755,7 @@ class Queue:
         self.verify_scratch(candidate)
         return code, log
 
-    def assertion_failures(self, report):
+    def assertion_failures(self, report, *, require_complete=True):
         if not report or report.get("passed") is not False:
             return []
         tests = [test for test in report["tests"] if test["outcome"] == "failed"]
@@ -723,9 +766,12 @@ class Queue:
             if line in runner_exits:
                 continue
             match = re.fullmatch(r"FAILED (.+) \(([^()]+)\): \d+ issue\(s\)", line)
-            if not match:
+            if match:
+                observed.add(match.groups())
+            elif require_complete:
                 return []
-            observed.add(match.groups())
+        if not require_complete:
+            return [test for test in tests if (test["id"], test["suite"]) in observed]
         return tests if expected == observed else []
 
     def failed_suites(self, check_log, scratch=None):
@@ -1014,12 +1060,15 @@ class Queue:
                 if STOP or not self.eligible(heads, base):
                     self.record_shadow(folder, disposition="cancelled-before-full-check")
                     return
+                failure = self.selected_failure(candidate, folder, log)
+                if failure:
+                    raise Refused(failure)
                 if code == 0 and self.verify_selected(selection, log):
                     record["audit_run"] = folder.name
                     atomically(self.publication, json.dumps(record) + "\n")
                     self.audited_publication(record)
                     return
-                self.event("selected fallback", f"{candidate[:12]} selected proof was red or incomplete ({folder})")
+                self.event("selected fallback", f"{candidate[:12]} selected proof had incomplete evidence ({folder})")
             code, check = self.full_check(candidate, folder, " ".join(branches))
             eligible = not STOP and self.eligible(heads, base)
             proved = code == 0 and self.full_check_proven(check)
@@ -1141,10 +1190,13 @@ class Queue:
                     if selection["scope"] == "affected":
                         code, log = self.stage("selected", candidate, folder, "--rehearsal")
                         self.verify_scratch(candidate)
-                        if code == 0 and self.verify_selected(selection, log):
+                        failure = self.selected_failure(candidate, folder, log)
+                        if failure:
+                            reason = failure
+                        elif code == 0 and self.verify_selected(selection, log):
                             result, reason = "PASSED", "preflight and the selected check passed"
                         else:
-                            reason = "selected check was red or had missing job evidence"
+                            reason = "selected check had missing job evidence"
                     else:
                         reason = "path rules require the full check"
                 elif not STOP:
@@ -1559,7 +1611,8 @@ class DevelopAudit:
         selection = self.q.prepare_selection(tip, revert, [], proof)
         if selection["scope"] == "affected":
             code, log = self.q.stage("selected", revert, proof)
-            passed = not code and self.q.verify_selected(selection, log)
+            passed = (not self.q.selected_failure(revert, proof, log)
+                      and not code and self.q.verify_selected(selection, log))
         else:
             code, log = self.q.full_check(revert, proof, "restoration proof")
             passed = not code and self.q.full_check_proven(log)
