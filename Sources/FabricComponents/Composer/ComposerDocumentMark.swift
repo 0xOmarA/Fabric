@@ -4,6 +4,12 @@ package import AppKit
 package enum ComposerDocumentMark {
     /// The inline chip's inside edge, shared by the painter and its TextKit layout.
     package static let inlineBorder: CGFloat = 1
+    /// The inset to either side of inline code.
+    package static let inlineHorizontalInset: CGFloat = 3
+    /// Padding above the inline code's ascender.
+    package static let inlineTopInset: CGFloat = 2
+    /// Padding below the inline code's descender.
+    package static let inlineBottomInset: CGFloat = 1
     /// The inline chip has the same radius as the sent message's code chip.
     private static let inlineRadius: CGFloat = 3
     /// Block code sits inside a one-point edge.

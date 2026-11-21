@@ -15,6 +15,25 @@ import Testing
 /// and Escape record nothing, and the editor is Slack's box with its bar on top and Cancel and Save inside at the bottom.
 @MainActor
 struct InlineEditorTests {
+    /// Disabled Save keeps the C61 target and the readable C67 disabled-primary pair.
+    @Test func disabledSaveUsesTheReadablePrimaryPair() {
+        // Arrange
+        let button = InlineEditorButton(title: "Save", style: .primary)
+        button.appearance = NSAppearance(named: .aqua)
+        let design = DesignAppearance.light
+        let fill = FabricColor.resolved(.primaryDisabledFill, in: design)
+        let ink = FabricColor.resolved(.primaryDisabledText, in: design)
+
+        // Act
+        button.isEnabled = false
+
+        // Assert
+        #expect(button.intrinsicContentSize.height == 28)
+        #expect(button.layer?.backgroundColor == fill.color.cgColor)
+        #expect(button.contentTintColor?.cgColor == ink.color.cgColor)
+        #expect(ink.contrast(with: fill) >= 4.5)
+    }
+
     /// The main timeline of the fixture's room, where the message shows.
     static let key = TimelineKey(account: ComposerFixture.account, room: ComposerFixture.room, thread: .main)
 

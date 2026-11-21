@@ -64,4 +64,6 @@ nonisolated package enum ComposerAttachmentMetrics {
     package static let durationSize: CGFloat = 10
     /// The chip band keeps two full rows visible before scrolling.
     package static let visibleRows = 2
+    /// A decoded visual attachment preview never needs a larger source.
+    package static let previewPixelLimit = 180
 }

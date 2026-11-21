@@ -344,10 +344,11 @@ package final class InlineEditorButton: ContentButtonView {
             }
         ) { appearance, _, enabled in
             let design = DesignAppearance(appearance)
-            let fill = FabricColor.resolved(outlined ? .composerEditFill : .primaryGreen, in: design).color
+            let fill: ColourRole = outlined ? .composerEditFill : enabled ? .primaryGreen : .primaryDisabledFill
+            let ink: ColourRole = outlined ? .composerText : enabled ? .onPrimary : .primaryDisabledText
             return ContentButtonColours(
-                fill: !outlined && !enabled ? fill.withAlphaComponent(ComposerTextActionMetrics.disabledOpacity) : fill,
-                ink: FabricColor.resolved(outlined ? .composerText : .onPrimary, in: design).color,
+                fill: FabricColor.resolved(fill, in: design).color,
+                ink: FabricColor.resolved(ink, in: design).color,
                 edge: outlined ? FabricColor.resolved(.composerEditButtonEdge, in: design).color : nil)
         }
         setButtonType(.momentaryPushIn)

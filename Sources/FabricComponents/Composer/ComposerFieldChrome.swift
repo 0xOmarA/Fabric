@@ -28,7 +28,7 @@ package final class ComposerFieldChrome {
 
     /// Builds the field chrome around a palette resolved in the current drawing appearance.
     package init(
-        body: @escaping () -> NSColor, outline: @escaping (ComposerFieldFocus) -> NSColor, halo: @escaping () -> NSColor
+        body: @escaping () -> NSColor, outline: @escaping @MainActor (ComposerFieldFocus) -> NSColor, halo: @escaping () -> NSColor
     ) {
         self.body = ComposerFieldPlate(colour: body)
         edge = ComposerFieldEdge(colour: outline)
@@ -106,10 +106,10 @@ package final class ComposerFieldEdge: ComposerSurfacePlate {
     }
 
     /// The outline colour for the current placement and focus.
-    private let colour: (ComposerFieldFocus) -> NSColor
+    private let colour: @MainActor (ComposerFieldFocus) -> NSColor
 
     /// Creates a resting outline with the caller's role colours.
-    package init(colour: @escaping (ComposerFieldFocus) -> NSColor) {
+    package init(colour: @escaping @MainActor (ComposerFieldFocus) -> NSColor) {
         self.colour = colour
         super.init(radius: ComposerFieldMetrics.radius) { (nil, nil) }
         colours = { [weak self] in

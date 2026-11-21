@@ -673,7 +673,7 @@
     "owners": [
       "Sources/FabricComponents/Composer/ComposerAccessoryText.swift"
     ],
-    "call": "\\bComposerAccessoryText\\.(?:plain|hint|hintLabel|placeholder)\\s*\\(",
+    "call": "\\bComposerAccessoryText\\.(?:plain|hint|hintLabel|placeholder|addressField)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerAccessoryText\\b"
   },
   {
@@ -707,5 +707,21 @@
     ],
     "call": "\\b(?:ComposerTopDownView|ComposerFlippedView)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerTopDownView\\b"
+  },
+  {
+    "name": "ComposerCompletionPlacement",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerCompletionPlacement.swift"
+    ],
+    "call": "\\b(?:ComposerCompletionPlacement|SuggestionPlacement)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:ComposerCompletionPlacement|SuggestionPlacement)\\b"
+  },
+  {
+    "name": "ComposerPackList",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPackManagement.swift"
+    ],
+    "call": "\\bComposerPackList\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerPackList\\b"
   }
 ]

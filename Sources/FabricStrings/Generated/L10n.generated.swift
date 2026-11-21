@@ -6183,6 +6183,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading.
     case stickerPickerLoadingPacks
 
+    /// The sticker picker could not read its local pack catalogue.
+    case stickerPickerCatalogueFailed
+
     /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
     case stickerPickerUseEverywhere
 
@@ -6200,6 +6203,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Shown in the packs sheet when no pack is used in all conversations.
     case managePacksEmpty
+
+    /// The packs sheet could not read the stored list of packs used in all conversations.
+    case managePacksReadFailed
+
+    /// The packs sheet is retrying its local read.
+    case managePacksReading
+
+    /// The packs sheet could not record that the pack should stop being used in all conversations.
+    case managePacksRemoveFailed
+
+    /// The row keeps this action disabled while recording a pack removal.
+    case managePacksRemoving
 
     /// The button of a row of the packs sheet that stops using the pack in all conversations.
     case managePacksRemove
@@ -15602,6 +15617,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Loading packs…"),
             ])
+        case .stickerPickerCatalogueFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read the sticker packs on this Mac."),
+            ])
         case .stickerPickerUseEverywhere:
             return L10nTemplate(segments: [
                 .literal("Use in All Conversations"),
@@ -15625,6 +15644,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .managePacksEmpty:
             return L10nTemplate(segments: [
                 .literal("You don't use any packs in all conversations."),
+            ])
+        case .managePacksReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read your saved packs on this Mac."),
+            ])
+        case .managePacksReading:
+            return L10nTemplate(segments: [
+                .literal("Reading saved packs…"),
+            ])
+        case .managePacksRemoveFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't save this pack removal on this Mac."),
+            ])
+        case .managePacksRemoving:
+            return L10nTemplate(segments: [
+                .literal("Removing…"),
             ])
         case .managePacksRemove:
             return L10nTemplate(segments: [
@@ -33711,6 +33746,14 @@ package enum L10n {
         resolver.render(.stickerPickerLoadingPacks, arguments: [])
     }
 
+    /// The sticker picker could not read its local pack catalogue.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerCatalogueFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerCatalogueFailed, arguments: [])
+    }
+
     /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
     ///
     /// - Parameters:
@@ -33757,6 +33800,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func managePacksEmpty(resolver: L10nResolver = .main) -> String {
         resolver.render(.managePacksEmpty, arguments: [])
+    }
+
+    /// The packs sheet could not read the stored list of packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksReadFailed, arguments: [])
+    }
+
+    /// The packs sheet is retrying its local read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksReading, arguments: [])
+    }
+
+    /// The packs sheet could not record that the pack should stop being used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemoveFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemoveFailed, arguments: [])
+    }
+
+    /// The row keeps this action disabled while recording a pack removal.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemoving(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemoving, arguments: [])
     }
 
     /// The button of a row of the packs sheet that stops using the pack in all conversations.

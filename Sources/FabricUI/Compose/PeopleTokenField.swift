@@ -220,7 +220,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// A field with `placeholder`.
     package init(placeholder: String) {
         self.placeholder = placeholder
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: PersonChipView.height))
+        super.init(frame: CGRect(x: 0, y: 0, width: PeopleTokenLayout.initialWidth, height: PersonChipView.height))
         input.isBordered = false
         input.drawsBackground = false
         input.focusRingType = .none
@@ -645,31 +645,26 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         searchSpinner = nil
         if let searching {
             // Slack's arc spinner while the server's user directory is asked, never the system's.
-            let spinner = SlackSpinnerView(side: 16)
+            let side = Self.progressSide
+            let spinner = SlackSpinnerView(side: side)
             spinner.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([spinner.widthAnchor.constraint(equalToConstant: 16), spinner.heightAnchor.constraint(equalToConstant: 16)])
+            NSLayoutConstraint.activate([spinner.widthAnchor.constraint(equalToConstant: side), spinner.heightAnchor.constraint(equalToConstant: side)])
             searchSpinner = spinner
-            let row = FormKit.row([spinner, FormKit.label(FormsCopy.searchingServer(searching), font: FormKit.metaFont, ink: .metaText)], spacing: 8)
-            row.edgeInsets = NSEdgeInsets(top: 0, left: Self.rowInset, bottom: 0, right: Self.rowInset)
-            row.heightAnchor.constraint(equalToConstant: 28).isActive = true
-            column.addArrangedSubview(row)
+            let caption = FormKit.label(FormsCopy.searchingServer(searching), font: FormKit.metaFont, ink: .metaText)
+            appendStatus([spinner, caption], loading: true)
         }
         if let notice {
             let line = FormKit.label(notice, font: FormKit.metaFont, ink: .metaText, lines: 2)
             // A wrapping label needs the width it wraps at, or each layout pass changes its height and asks for another.
             line.preferredMaxLayoutWidth = Self.noticeWidth
-            let row: NSStackView
+            var parts: [NSView] = [line]
             if retry != nil {
                 let button = ContentLinkButton(title: L10n.designTryAgain(), font: FormKit.metaFont)
                 button.target = self
                 button.action = #selector(retryPressed(_:))
-                row = FormKit.row([line, button], spacing: Self.attachGap)
-            } else {
-                row = FormKit.row([line], spacing: 0)
+                parts.append(button)
             }
-            row.edgeInsets = NSEdgeInsets(top: 6, left: Self.rowInset, bottom: 6, right: Self.rowInset)
-            column.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            appendStatus(parts, loading: false)
         }
     }
 
@@ -703,7 +698,7 @@ package final class SuggestionRowView: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         avatar.show(.defaultAvatar(userID: suggestion.user))
         body.title.stringValue = suggestion.name ?? suggestion.user.rawValue
-        body.title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        body.title.font = FabricFont.font(size: RecipientSuggestionsSurface.titleSize, weight: .bold, design: .standard)
         body.title.textColor = FabricColor.color(isHighlighted ? .onPrimary : .bodyText)
         body.detail.stringValue = suggestion.user.rawValue
         body.detail.font = FormKit.metaFont

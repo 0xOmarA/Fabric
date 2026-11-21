@@ -14,6 +14,4 @@ nonisolated package enum ComposerTextActionMetrics {
     package static let editRadius: CGFloat = 4
     /// Compact action title font size.
     package static let titleSize: CGFloat = 13
-    /// Disabled Save retains a visible, less prominent plate.
-    package static let disabledOpacity: CGFloat = 0.5
 }

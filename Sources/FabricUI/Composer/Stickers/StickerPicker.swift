@@ -25,17 +25,22 @@ package struct StickerPickerContent {
     /// (`ImagePackSet.incompleteRooms`): with none on the shelf, the picker says it is loading instead of "No Sticker
     /// Packs".
     package let loading: Bool
+    /// The local catalogue could not be read.
+    package let unavailable: Bool
     /// Whether the tabs carry their menu (Use in All Conversations, Manage Packs…), which writes account data: a
     /// guest's do not (`guest_access.md`).
     package let tabMenus: Bool
 
     /// Content from its parts.
-    package init(shelf: StickerShelf, recents: [StickerChoice], encrypted: Bool, locale: Locale, loading: Bool = false, tabMenus: Bool = true) {
+    package init(
+        shelf: StickerShelf, recents: [StickerChoice], encrypted: Bool, locale: Locale, loading: Bool = false, unavailable: Bool = false, tabMenus: Bool = true
+    ) {
         self.shelf = shelf
         self.recents = recents
         self.encrypted = encrypted
         self.locale = locale
         self.loading = loading
+        self.unavailable = unavailable
         self.tabMenus = tabMenus
     }
 
@@ -334,6 +339,8 @@ package final class StickerPickerView: ComposerPickerCard {
     package let emptyTitle = ComposerPickerText.label(font: StickerPickerView.titleFont, ink: FabricColor.color(.bodyText), centered: true)
     /// Under the empty title.
     package let emptyDetail = ComposerPickerText.label(font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText), wrapping: true, centered: true)
+    /// Lets the same picker reread a failed local catalogue.
+    package let retryCatalogue = ContentLinkButton(title: L10n.designTryAgain(), font: StickerPickerView.detailFont)
     /// The footer's hairline.
     private let footerRule = ComposerFillView(fill: .hairline, radius: 0)
     /// The hovered or selected sticker's body.
@@ -357,6 +364,8 @@ package final class StickerPickerView: ComposerPickerCard {
     var onUseEverywhere: @MainActor (ImagePackID, Bool) -> Void = { _, _ in }
     /// Called by a tab menu's Manage Packs….
     var onManagePacks: @MainActor () -> Void = {}
+    /// Called when the current pack catalogue should be read again.
+    package var onRetryCatalogue: @MainActor () -> Void = {}
     /// The packs whose Use in All Conversations was chosen or cleared here, which the checkmark follows at once.
     private var usedEverywhere: [ImagePackID: Bool] = [:]
     /// The image source.
@@ -535,6 +544,9 @@ package final class StickerPickerView: ComposerPickerCard {
         }
         addSubview(scroll)
         [emptyTitle, emptyDetail].forEach(addSubview)
+        retryCatalogue.target = self
+        retryCatalogue.action = #selector(retryCataloguePressed(_:))
+        addSubview(retryCatalogue)
         addSubview(footerRule)
         addSubview(footerBody)
         if content.encrypted {
@@ -612,13 +624,18 @@ package final class StickerPickerView: ComposerPickerCard {
         headerAvatar.image = nil
         let stickers: [StickerChoice]
         let empty: (String, String)?
-        if !query.isEmpty {
+        if content.unavailable {
+            stickers = []
+            headerName.stringValue = query.isEmpty ? L10n.stickerPickerRecents() : L10n.stickerPickerResults()
+            headerSource.stringValue = ""
+            empty = (L10n.stickerPickerCatalogueFailed(), "")
+        } else if !query.isEmpty {
             let folded = query.lowercased()
             stickers = content.shelf.packs.flatMap { content.shelf.stickers(of: $0) }.filter {
                 $0.label.lowercased().contains(folded) || $0.image.shortcode.lowercased().contains(folded)
             }
             headerName.stringValue = L10n.stickerPickerResults()
-            headerSource.stringValue = ""
+            headerSource.stringValue = content.loading && !stickers.isEmpty ? L10n.stickerPickerLoadingPacks() : ""
             empty = stickers.isEmpty
                 ? (content.loading ? L10n.stickerPickerLoadingPacks() : L10n.stickerPickerNoMatch(), "")
                 : nil
@@ -668,11 +685,17 @@ package final class StickerPickerView: ComposerPickerCard {
         emptyTitle.isHidden = empty == nil
         emptyDetail.isHidden = empty?.1.isEmpty ?? true
         scroll.isHidden = empty != nil
+        retryCatalogue.isHidden = !content.unavailable
         footerBody.stringValue = ""
         for tab in tabs {
             tab.isActive = query.isEmpty && (tab.tag == -1 ? activeTab == .recents : activeTab == .pack(tab.tag))
         }
         needsLayout = true
+    }
+
+    /// Retries the current catalogue without closing or resetting the native search field.
+    @objc private func retryCataloguePressed(_ sender: NSButton) {
+        onRetryCatalogue()
     }
 
     /// A tab was clicked.
@@ -711,6 +734,7 @@ package final class StickerPickerView: ComposerPickerCard {
         emptyTitle.frame = frames.emptyTitle
         emptyDetail.preferredMaxLayoutWidth = frames.emptyDetail.width
         emptyDetail.frame = frames.emptyDetail
+        retryCatalogue.frame = frames.retry(in: retryCatalogue.fittingSize)
         footerRule.frame = frames.footerRule
         footerBody.frame = frames.footer
         if content.encrypted {

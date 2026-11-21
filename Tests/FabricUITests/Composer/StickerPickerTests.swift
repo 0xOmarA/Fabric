@@ -434,7 +434,10 @@ struct StickerPickerTests {
             packs: [ManagedPack(id: party, state: .available(name: "Party", room: "Design Review", avatar: nil)), ManagedPack(id: gone, state: .unavailable)],
             images: RecordingInlineImages(delivering: nil))
         var removed: [ImagePackID] = []
-        sheet.onRemove = { removed.append($0) }
+        sheet.onRemove = { id, finished in
+            removed.append(id)
+            finished(true)
+        }
         var done = 0
         sheet.onDone = { done += 1 }
         sheet.loadView()
@@ -456,6 +459,72 @@ struct StickerPickerTests {
         #expect(!sheet.empty.isHidden)
         #expect(sheet.empty.stringValue == "You don't use any packs in all conversations.")
         #expect(done == 1)
+    }
+
+    /// A refused write leaves the unavailable pack visible and Retry can record the same removal.
+    @Test func refusedPackRemovalRetainsTheRowUntilRetryRecords() throws {
+        // Arrange
+        let id = ImagePackID(room: Self.design, stateKey: "party")
+        let sheet = ManagePacksViewController(packs: [ManagedPack(id: id, state: .unavailable)], images: RecordingInlineImages(delivering: nil))
+        var answer: (@MainActor (Bool) -> Void)?
+        var writes: [ImagePackID] = []
+        sheet.onRemove = { pack, finished in
+            writes.append(pack)
+            answer = finished
+        }
+        sheet.loadView()
+        let row = try #require(sheet.rows.first)
+
+        // Act
+        row.remove.performClick(nil)
+        let pending = sheet.rows.count == 1 && !row.remove.isEnabled && sheet.empty.isHidden
+        answer?(false)
+        let refused = sheet.rows.count == 1 && row.remove.title == L10n.designTryAgain() && row.remove.isEnabled
+        let error = sheet.feedback.stringValue
+        row.remove.performClick(nil)
+        answer?(true)
+
+        // Assert
+        #expect(pending && refused)
+        #expect(error == L10n.managePacksRemoveFailed())
+        #expect(writes == [id, id] && sheet.rows.isEmpty && !sheet.empty.isHidden)
+    }
+
+    /// Twelve packs scroll while a short sheet keeps Done in view.
+    @Test func packSheetKeepsDoneOutsideItsBoundedViewport() {
+        // Arrange
+        let packs = (0..<12).map { ManagedPack(id: ImagePackID(room: Self.design, stateKey: "pack-\($0)"), state: .unavailable) }
+        let sheet = ManagePacksViewController(packs: packs, images: RecordingInlineImages(delivering: nil), availableHeight: 480)
+
+        // Act
+        let view = sheet.view
+        view.setFrameSize(view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let done = view.convert(sheet.done.bounds, from: sheet.done)
+
+        // Assert
+        #expect(sheet.rows.count == 12 && sheet.list.rows.frame.height == 528)
+        #expect(sheet.list.hasVerticalScroller && sheet.list.bounds.height < sheet.list.rows.frame.height)
+        #expect(view.bounds.height <= 480 && view.bounds.contains(done) && !sheet.done.isHidden)
+    }
+
+    /// An unreadable catalogue stays unavailable through a query and offers Retry.
+    @Test func searchingAnUnreadableCatalogueOffersRetryInsteadOfNoMatch() {
+        // Arrange
+        let unavailable = StickerPickerContent(shelf: StickerShelf(available: []), recents: [], encrypted: false, locale: .current, unavailable: true)
+        let imageSource = RecordingInlineImages(delivering: nil)
+        let picker = StickerPickerView(content: unavailable, images: imageSource)
+        var retries = 0
+        picker.onRetryCatalogue = { retries += 1 }
+
+        // Act
+        picker.filter("plane")
+        let shown = !picker.retryCatalogue.isHidden
+        _ = picker.retryCatalogue.accessibilityPerformPress()
+
+        // Assert
+        #expect(shown && retries == 1)
+        #expect(picker.emptyTitle.stringValue == L10n.stickerPickerCatalogueFailed())
     }
 
     /// A pack landing while the person is in Recents leaves them in Recents, with its stickers as they were, and adds

@@ -786,7 +786,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         guard text.length > 0, width > 0 else {
             return 1
         }
-        let height = text.boundingRect(with: CGSize(width: width, height: 100_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        let height = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
         let trailingBreak = text.string.last?.isNewline == true ? 1 : 0
         return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)) + trailingBreak, 1)
     }
@@ -1254,14 +1254,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         case .file(let url) where ComposerChipContent.isVideo(url):
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 180, height: 180)
+            let limit = ComposerAttachmentMetrics.previewPixelLimit
+            generator.maximumSize = CGSize(width: limit, height: limit)
             return try? await generator.image(at: .zero).image
         case .file(let url):
             input = .file(url)
         case .image(let data, _):
             input = .data(data)
         }
-        guard let target = try? TargetPixels(180), let decoded = try? await ImageDecoder.decode(input, target: target) else {
+        guard let target = try? TargetPixels(ComposerAttachmentMetrics.previewPixelLimit), let decoded = try? await ImageDecoder.decode(input, target: target) else {
             return nil
         }
         switch decoded {

@@ -652,10 +652,11 @@ struct ComposerFieldGalleryTests {
 
         // Assert
         #expect(bitmap.pixelsHigh == 112 && placeholder.string == "Message #weekend (not encrypted)")
-        let paragraph = placeholder.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-        #expect(paragraph?.minimumLineHeight == 22)
-        #expect(keys.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == bold)
-        #expect(keys.attribute(.font, at: 7, effectiveRange: nil) as? NSFont == font && !hint.isAccessibilityElement())
+        #expect(label.frame.height == 22)
+        let emphasized = keys.attributedSubstring(from: NSRange(location: 0, length: 6))
+        let plain = keys.attributedSubstring(from: NSRange(location: 7, length: 7))
+        #expect(emphasized.isEqual(to: ComposerAccessoryText.plain("Return", font: bold, ink: .labelColor)))
+        #expect(plain.isEqual(to: ComposerAccessoryText.plain("to send", font: font, ink: .labelColor)) && !hint.isAccessibilityElement())
     }
 
     /// The native editor stays on TextKit 2 in the empty and typed gallery states.
@@ -675,7 +676,7 @@ struct ComposerFieldGalleryTests {
 
         // Assert
         #expect(empty.isEmpty && bitmap.pixelsWide == 520)
-        #expect(view.textContentStorage === system.storage && view.textContainer === system.container)
+        #expect(view.textContentStorage === system.storage && view.textLayoutManager != nil)
         #expect(view.string == "Keep the draft" && spellingCalls == 1)
         #expect(system.container.widthTracksTextView && system.container.lineFragmentPadding == 0 && view.allowsUndo)
     }

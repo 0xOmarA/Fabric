@@ -14,6 +14,14 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
     package static let rowInset = overhang + TextFieldChromeVariant.inset
     /// Text wraps inside the panel's measured row columns.
     package static let noticeWidth = NewMessageHeader.suggestionsWidth - 2 * rowInset
+    /// The recipient's title uses the chooser's strongest label.
+    package static let titleSize: CGFloat = 15
+    /// The progress arc's measured square.
+    package static let progressSide: CGFloat = 16
+    /// Directory search occupies one compact progress row.
+    private static let progressHeight: CGFloat = 28
+    /// A failed directory lookup adds room above and below its explanation.
+    private static let failureInset: CGFloat = 6
 
     /// Holds native recipient, loading and error rows in their current reading order.
     package let column = AppKitFormLayout.column([], spacing: 0)
@@ -47,6 +55,23 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
     /// The alignment rectangle excludes the parts of the frame that overlap the field's column.
     override public var alignmentRectInsets: NSEdgeInsets {
         NSEdgeInsets(top: Self.attachGap, left: Self.overhang, bottom: 0, right: Self.overhang)
+    }
+
+    /// Keeps the one active progress or failure row aligned with the results above it.
+    package func appendStatus(_ views: [NSView], loading: Bool) {
+        let row = NSStackView(views: views)
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = Self.attachGap
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let padding = loading ? 0 : Self.failureInset
+        row.edgeInsets = NSEdgeInsets(top: padding, left: Self.rowInset, bottom: padding, right: Self.rowInset)
+        column.addArrangedSubview(row)
+        if loading {
+            row.heightAnchor.constraint(equalToConstant: Self.progressHeight).isActive = true
+        } else {
+            row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
     }
 
     /// Applies the same soft shadow each time the card's colours resolve.

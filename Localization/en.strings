@@ -6662,6 +6662,9 @@
 /* Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading. */
 "stickerPickerLoadingPacks" = "Loading packs…";
 
+/* The sticker picker could not read its local pack catalogue. */
+"stickerPickerCatalogueFailed" = "Fabric couldn't read the sticker packs on this Mac.";
+
 /* The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is. */
 "stickerPickerUseEverywhere" = "Use in All Conversations";
 
@@ -6679,6 +6682,18 @@
 
 /* Shown in the packs sheet when no pack is used in all conversations. */
 "managePacksEmpty" = "You don't use any packs in all conversations.";
+
+/* The packs sheet could not read the stored list of packs used in all conversations. */
+"managePacksReadFailed" = "Fabric couldn't read your saved packs on this Mac.";
+
+/* The packs sheet is retrying its local read. */
+"managePacksReading" = "Reading saved packs…";
+
+/* The packs sheet could not record that the pack should stop being used in all conversations. */
+"managePacksRemoveFailed" = "Fabric couldn't save this pack removal on this Mac.";
+
+/* The row keeps this action disabled while recording a pack removal. */
+"managePacksRemoving" = "Removing…";
 
 /* The button of a row of the packs sheet that stops using the pack in all conversations. */
 "managePacksRemove" = "Remove";

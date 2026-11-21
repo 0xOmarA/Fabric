@@ -7,11 +7,11 @@ internal import FabricRichText
 @MainActor
 final class ComposerInlineCode: NSObject, NSTextContentStorageDelegate {
     /// The inset on each horizontal side, inside the border.
-    static let horizontalPadding: CGFloat = 3
+    static let horizontalPadding = ComposerDocumentMark.inlineHorizontalInset
     /// The inset above the code, inside the border.
-    static let topPadding: CGFloat = 2
+    static let topPadding = ComposerDocumentMark.inlineTopInset
     /// The inset below the code, inside the border.
-    static let bottomPadding: CGFloat = 1
+    static let bottomPadding = ComposerDocumentMark.inlineBottomInset
     /// The thickness of the chip's edge.
     static let border = ComposerDocumentMark.inlineBorder
 

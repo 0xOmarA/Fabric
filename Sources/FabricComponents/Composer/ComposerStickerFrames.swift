@@ -50,6 +50,11 @@ nonisolated package struct ComposerStickerFrames {
     /// The explanation's entire scrollable document.
     package let document: CGRect
 
+    /// Centres the native retry action on the empty description's line.
+    package func retry(in size: CGSize) -> CGRect {
+        CGRect(x: emptyDetail.midX - size.width / 2, y: emptyDetail.minY, width: size.width, height: size.height)
+    }
+
     /// Fits the current header and privacy state alongside a scrollable grid.
     package init(size: CGSize, hasAvatar: Bool, hasSource: Bool, disclosureHeight: CGFloat, detailHeight: CGFloat, detailOpen: Bool) {
         let width = size.width

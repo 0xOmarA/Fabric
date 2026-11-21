@@ -18,10 +18,19 @@ package enum ComposerPackManagement {
     package static let contentWidth = width - 2 * inset
     /// Separation above the subtitle.
     private static let subtitleGap: CGFloat = 4
+    /// Keeps a read error and its retry button close together.
+    package static let feedbackGap: CGFloat = 8
     /// Space around the list and footer.
     private static let gap: CGFloat = 12
     /// Keeps the pack's room label clear of Remove.
     private static let actionGap: CGFloat = 8
+    /// Leaves room for headings, local failure copy and Done in a short modal window.
+    private static let sheetChromeHeight: CGFloat = 168
+
+    /// The rows may grow below the viewport while Done stays in the sheet's fixed footer.
+    package static func viewportHeight(documentHeight: CGFloat, availableHeight: CGFloat) -> CGFloat {
+        min(documentHeight, max(availableHeight - sheetChromeHeight, rowHeight))
+    }
 
     /// Creates an ordinary native button or the sheet's default action.
     package static func action(_ title: String, isDefault: Bool = false) -> ActionButtonView {
@@ -35,7 +44,7 @@ package enum ComposerPackManagement {
     }
 
     /// Mounts the heading, populated list or empty state and the native default button.
-    package static func sheet(heading: NSView, caption: NSView, list: NSStackView, empty: NSView, done: NSView) -> NSStackView {
+    package static func sheet(heading: NSView, caption: NSView, list: NSView, empty: NSView, status: NSView, done: NSView) -> NSStackView {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let footer = NSStackView(views: [spacer, done])
@@ -43,11 +52,12 @@ package enum ComposerPackManagement {
         footer.alignment = .centerY
         footer.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
 
-        let column = AppKitFormLayout.column([heading, caption, list, empty, footer], spacing: gap)
+        let column = AppKitFormLayout.column([heading, caption, status, list, empty, footer], spacing: gap)
         column.edgeInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
         column.setCustomSpacing(subtitleGap, after: heading)
         column.widthAnchor.constraint(equalToConstant: width).isActive = true
         list.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
+        status.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
         return column
     }
 
@@ -62,5 +72,37 @@ package enum ComposerPackManagement {
         let textWidth = max(remove.frame.minX - labelStart - actionGap, 0)
         name.frame = CGRect(x: labelStart, y: bounds.height / 2, width: textWidth, height: 18)
         source.frame = CGRect(x: labelStart, y: bounds.height / 2 - 16, width: textWidth, height: 15)
+    }
+}
+
+/// Caps the visible pack list independently of the sheet's heading, feedback and Done.
+package final class ComposerPackList: NSScrollView {
+    /// Each live row remains mounted in the native scroll document.
+    package let rows = AppKitFormLayout.column([], spacing: 0)
+    /// The measured viewport is independent of its document's full height.
+    private lazy var viewport = heightAnchor.constraint(equalToConstant: 0)
+
+    /// Installs an unadorned native scroll area.
+    package init() {
+        super.init(frame: .zero)
+        drawsBackground = false
+        borderType = .noBorder
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        scrollerStyle = .overlay
+        rows.translatesAutoresizingMaskIntoConstraints = true
+        documentView = rows
+        viewport.isActive = true
+    }
+
+    /// The sheet installs its list in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Keeps every row accessible while capping the viewport to the current sheet height.
+    package func fit(count: Int, availableHeight: CGFloat) {
+        let height = CGFloat(count) * ComposerPackManagement.rowHeight
+        viewport.constant = ComposerPackManagement.viewportHeight(documentHeight: height, availableHeight: availableHeight)
+        rows.frame.size = CGSize(width: ComposerPackManagement.contentWidth, height: height)
+        isHidden = count == 0
     }
 }

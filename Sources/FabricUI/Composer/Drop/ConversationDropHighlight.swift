@@ -68,7 +68,7 @@ package final class ConversationDropHighlight: ConversationDropSurface {
     /// What the highlight shows.
     package private(set) var content = Content.accepts(title: "")
     /// Resolves the composer and account roles for the kit's drag feedback.
-    package init(frame: NSRect) {
+    package init(frame: NSRect = .zero) {
         super.init(
             frame: frame, titleFont: FabricFont.font(size: Self.titleSize, weight: .bold, design: .standard),
             detailFont: FabricFont.font(size: Self.detailSize, weight: .regular, design: .standard),

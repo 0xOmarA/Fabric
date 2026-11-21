@@ -18,6 +18,15 @@ package enum ComposerAccessoryText {
     private static let glyphBaseline: CGFloat = -1
     /// Places one standard text gap after the glyph.
     private static let glyphGap = ComposerFieldMetrics.placeholderInset
+    /// The link prompt's native one-line address input.
+    private static let addressSize = CGSize(width: 280, height: 24)
+
+    /// Supplies the visible input for a composer link prompt.
+    package static func addressField(placeholder: String) -> NSTextField {
+        let field = NSTextField(frame: CGRect(origin: .zero, size: addressSize))
+        field.placeholderString = placeholder
+        return field
+    }
 
     /// Plain accessory copy uses the same AppKit font and ink setup at each call.
     package static func plain(_ text: String, font: NSFont, ink: NSColor) -> NSAttributedString {

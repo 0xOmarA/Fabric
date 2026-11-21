@@ -4,6 +4,8 @@ package import AppKit
 nonisolated package enum PeopleTokenLayout {
     /// Chips, including their avatars, take one measured row.
     package static let height: CGFloat = 32
+    /// A provisional editor width before its room form places it.
+    package static let initialWidth: CGFloat = 400
     /// Horizontal spacing between chips.
     private static let gap: CGFloat = 4
     /// Vertical spacing between lines.

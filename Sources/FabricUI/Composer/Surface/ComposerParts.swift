@@ -93,7 +93,7 @@ package final class ComposerSendButton: ComposerSendAction {
     private let pointerHand = PointerHand()
 
     /// The glyph shared by conversation and thread Send actions.
-    private static let plane = FabricSymbol.image(SymbolUse(.paperplaneFill, ComposerToolbarMetrics.glyphSize)).map(rightPointingPlane)
+    private static let plane = FabricSymbol.image(SymbolUse(.paperplaneFill, ComposerToolbarMetrics.glyphSize)).map { rightPointingPlane($0) }
 
     /// Registers the shared Send face with the host window's input policy.
     package init() {
