@@ -61,6 +61,38 @@ struct TranscriptRowTests {
         #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(516))
     }
 
+    /// The live row uses the selected sender and timestamp sizes and reserves room for both in a narrow column.
+    @Test func largeTranscriptHeadersKeepTheirSharedBaselineAndReserveTimeWidth() throws {
+        // Arrange
+        let item = try Self.message("$large-header", from: Self.alice, at: 0)
+        let scale = TranscriptScale.size30
+        let width: CGFloat = 344
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
+        let handler = SendingRowHandler()
+        let row = TimelineRowView()
+
+        // Act
+        let measurement = TimelineRowMetrics.measure(of: item, textHeight: 44, textWidth: textWidth, scale: scale)
+        row.configure(
+            TimelineRowConfiguration(
+                item: item, prepared: nil, textHeight: 44, image: nil, context: Self.context(), handler: handler,
+                previewScale: scale, columnWidth: textWidth, measurement: measurement))
+        row.frame = CGRect(x: 0, y: 0, width: width, height: measurement.height)
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        let name = try #require(row.drawnLines.first { $0.style == .sender })
+        let time = try #require(row.drawnLines.first { $0.style == .secondary })
+        let bodyTop = row.textView.frame.minY + TimelineRowMetrics.runBottom
+        #expect(name.font.pointSize == 30)
+        #expect(time.font.pointSize == 24)
+        #expect(time.frame.minX >= name.frame.maxX + 6)
+        #expect(time.frame.maxX <= TimelineRowMetrics.textLeading + textWidth)
+        #expect(abs((name.frame.minY + name.font.ascender) - (time.frame.minY + time.font.ascender)) < 0.01)
+        #expect(name.frame.maxY <= bodyTop)
+        #expect(measurement.height >= bodyTop + 44)
+    }
+
     /// A message that mentions the account's user takes no row tint, as Slack lets the yellow pill carry the mention on a
     /// plain row (`messages/023`, `024`): a highlighted message with a pill of the user, or with `@room`, draws neither a
     /// tint nor the badge; a highlighted message that shows no such pill (`m.mentions` only) draws the highlight badge, "@"

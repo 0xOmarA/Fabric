@@ -838,7 +838,9 @@ package final class TimelineRowView: NSTableRowView {
         // Laid out revealed once; hover and selection only switch whether the revealed parts draw (`applyReveal`).
         let reveal = RowReveal.revealed
         applyReveal()
-        var drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
+        let scale: TranscriptScale = TimelineRowMetrics.kind(of: item) == .compact ? .standard : configuration.previewScale
+        var drawing = TimelineRowLines.drawing(
+            for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, scale: scale)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
         // highlight badge and the shield are never drawn under it.
@@ -847,7 +849,7 @@ package final class TimelineRowView: NSTableRowView {
         if badgeRoom > 0 {
             let slot = nameRowEnd + FabricMetric[.timeToContext] + contextWidth + FabricMetric[.contextToBadge]
             drawing = TimelineRowLines.drawing(
-                for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot)
+                for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale)
         }
         lines.show(drawing.lines, marks: drawing.marks)
         placeDatePill(item, context: configuration.context)
@@ -880,12 +882,13 @@ package final class TimelineRowView: NSTableRowView {
         // The text's view reaches into the row's top and bottom space, in the text's own coordinates, so a code box that
         // starts or ends the message keeps its edge there.
         let overhang = TimelineRowMetrics.runBottom
+        let contentTop = TimelineRowMetrics.contentTop(of: item, scale: scale)
         messageText.frame = NSRect(
-            x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item) - overhang, width: textWidth, height: textHeight + 2 * overhang)
+            x: TimelineRowMetrics.textLeading, y: contentTop - overhang, width: textWidth, height: textHeight + 2 * overhang)
         messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
-        layoutPreviews(textBottom: TimelineRowMetrics.contentTop(of: item) + textHeight, textWidth: textWidth)
+        layoutPreviews(textBottom: contentTop + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
-            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth))
+            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth), scale: scale)
         }
         if let time = drawing.time, let header = TimelineRowHeader.header(of: item.content) {
             let tip = TimelineRowLines.fullTime(of: header.timestamp, locale: configuration.context.locale)
@@ -930,7 +933,7 @@ package final class TimelineRowView: NSTableRowView {
             ? TimelineRowMetrics.compactBodyBottom(of: item) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
         layoutInteractions(
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
-            reactions: reactions)
+            reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
         applyThreadBar()
@@ -1788,7 +1791,7 @@ package struct TimelineRowConfiguration {
     package let photos: [PersonPhoto: CGImage]
     /// The link preview cards under a message's text (C42), once they arrived.
     package let previews: [LinkPreviewCard]
-    /// The text size the cards' text follows: the transcript's.
+    /// The transcript size used for the sender line and preview cards.
     package let previewScale: TranscriptScale
     /// The text column's width the row's height was measured at, when the controller measured it: a picture's tile is
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width

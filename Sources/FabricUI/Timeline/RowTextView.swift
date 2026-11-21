@@ -93,7 +93,7 @@ package final class RowTextView: NSView {
             paragraph.lineBreakMode = .byTruncatingTail
             paragraph.alignment = line.alignment.textAlignment(rightToLeft: rightToLeft)
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: line.style.font, .foregroundColor: line.style.color, .paragraphStyle: paragraph,
+                .font: line.font, .foregroundColor: line.style.color, .paragraphStyle: paragraph,
             ]
             if let baseline = line.baseline {
                 draw(line, on: baseline, attributes: attributes, rightToLeft: rightToLeft)
@@ -144,18 +144,25 @@ nonisolated package struct RowLine: Equatable {
     /// The shared baseline from the row's top for the history keys notice.
     package let baseline: CGFloat?
 
+    /// An optional font resolved at the current transcript scale.
+    private let scaledFont: NSFont?
+
+    /// The same font used for measurement and painting.
+    package var font: NSFont { scaledFont ?? style.font }
+
     /// A line from its parts.
-    package init(text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading, baseline: CGFloat? = nil) {
+    package init(text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading, baseline: CGFloat? = nil, font: NSFont? = nil) {
         self.text = text
         self.frame = frame
         self.style = style
         self.alignment = alignment
         self.baseline = baseline
+        scaledFont = font.flatMap { $0 == style.font ? nil : $0 }
     }
 
     /// The line at its mirror: its frame reflected by `mirror`, its alignment still to its leading or trailing edge.
     func mirrored(_ mirror: LayoutMirror) -> RowLine {
-        RowLine(text: text, frame: mirror(frame), style: style, alignment: alignment, baseline: baseline)
+        RowLine(text: text, frame: mirror(frame), style: style, alignment: alignment, baseline: baseline, font: scaledFont)
     }
 }
 
