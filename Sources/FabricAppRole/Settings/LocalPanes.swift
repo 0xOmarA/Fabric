@@ -776,30 +776,44 @@ package final class SettingsAccountModels {
         case .submitContact(let entry):
             submitContact(entry, server: server)
         case .submitContactCode(let typed):
-            guard let pending = pendingContact, let sheet = form.contactSheet else {
+            guard let pending = pendingContact, case .enterCode(let kind, let address, _) = form.contactSheet else {
                 return
             }
-            let shown = Self.shown(pending.address)
             let number = contactSheets
-            form.showContactSheet(.finishing(sheet.kind, address: shown))
+            form.showContactSheet(.verifying(kind, address: address))
             tasks.spawn { [weak self] in
                 let outcome = await settings.contacts.enterCode(typed, for: pending)
-                self?.codeEntered(outcome, kind: sheet.kind, shown: shown, server: server, sheet: number)
+                self?.codeEntered(outcome, kind: kind, shown: address, server: server, sheet: number)
             }
         case .resendContact:
-            guard let pending = pendingContact, let sheet = form.contactSheet else {
+            guard let pending = pendingContact, let resending = form.contactSheet?.startResending else {
                 return
             }
             let number = contactSheets
+            form.showContactSheet(resending)
             tasks.spawn { [weak self] in
                 let start = await settings.contacts.resend(pending)
-                self?.started(start, kind: sheet.kind, shown: Self.shown(pending.address), server: server, sheet: number)
+                guard let self, contactSheets == number, form.contactSheet == resending else { return }
+                switch start {
+                case .refused(let refusal):
+                    form.showContactSheet(resending.resendRefused(Self.sentence(refusal, server: server)))
+                case .notPermittedByServer, .serverFactsUnknown, .needsFullAccount:
+                    form.showContactSheet(resending.resendRefused(AccountFormCopy.addressFailed))
+                case .enterCode, .followTheLink, .openedAccountPage:
+                    started(start, kind: resending.kind, shown: Self.shown(pending.address), server: server, sheet: number)
+                }
             }
         case .finishContact:
             guard let pending = pendingContact, let sheet = form.contactSheet else {
                 return
             }
-            finishContact(pending, kind: sheet.kind, server: server)
+            switch sheet {
+            case .confirming:
+                finishContact(pending, kind: sheet.kind, via: .link, server: server)
+            case .verifiedCode(_, _, _, canRetry: true):
+                finishContact(pending, kind: sheet.kind, via: .code, server: server)
+            default: break
+            }
         case .closeContactSheet:
             pendingContact = nil
             contactSheets += 1
@@ -990,13 +1004,13 @@ package final class SettingsAccountModels {
     /// The code page's Verify of the add sheet numbered `sheet` answered: a validated code adds the address; otherwise
     /// the code page says why. An answer for a sheet that was closed since changes nothing.
     private func codeEntered(_ outcome: ContactCodeOutcome, kind: ContactKind, shown: String, server: String, sheet: Int) {
-        guard contactSheets == sheet, let pending = pendingContact, form.contactSheet != nil else {
+        guard contactSheets == sheet, let pending = pendingContact, case .verifying = form.contactSheet else {
             return
         }
         let problem: String
         switch outcome {
         case .submitted(.validated):
-            finishContact(pending, kind: kind, server: server)
+            finishContact(pending, kind: kind, via: .code, server: server)
             return
         case .submitted(.wrongCode), .invalid:
             problem = AccountFormCopy.wrongCode
@@ -1013,16 +1027,16 @@ package final class SettingsAccountModels {
         form.showContactSheet(.enterCode(kind, address: shown, problem: problem))
     }
 
-    /// Adds `pending`'s validated address: the sheet closes and the card lists it, or the page says why.
-    private func finishContact(_ pending: ContactValidation, kind: ContactKind, server: String) {
+    /// Adds the validated address, keeping the original challenge method for the result and a retry.
+    private func finishContact(_ pending: ContactValidation, kind: ContactKind, via method: ContactValidationMethod, server: String) {
         let settings = session.settings
         let shown = Self.shown(pending.address)
-        let codePage = if case .enterCode = form.contactSheet { true } else { false }
         let number = contactSheets
-        form.showContactSheet(.finishing(kind, address: shown))
+        let finishing = ContactSheetState.finishing(kind, address: shown, via: method)
+        form.showContactSheet(finishing)
         tasks.spawn { [weak self] in
             let outcome = await settings.contacts.finishAdding(pending)
-            guard let self, contactSheets == number, form.contactSheet != nil else {
+            guard let self, contactSheets == number, form.contactSheet == finishing else {
                 return
             }
             let problem: String?
@@ -1032,14 +1046,33 @@ package final class SettingsAccountModels {
                 form.showContactSheet(nil)
                 refreshForm()
                 return
-            case .notValidatedYet: problem = AccountFormCopy.linkNotOpened
+            case .notValidatedYet:
+                let challenge: ContactSheetState = method == .code
+                    ? .enterCode(kind, address: shown, problem: AccountFormCopy.codeExpired)
+                    : .confirming(kind, address: shown, problem: AccountFormCopy.linkNotOpened)
+                form.showContactSheet(challenge)
+                return
             case .refused(let refusal): problem = Self.sentence(refusal, server: server)
-            case .cancelled: problem = nil
+            case .cancelled: problem = method == .code ? AccountFormCopy.addingAddressCancelled : nil
             case .openedAccountPage, .notPermittedByServer, .serverFactsUnknown, .needsFullAccount, .ended: problem = AccountFormCopy.addressFailed
             }
-            form.showContactSheet(
-                codePage && outcome != .notValidatedYet
-                    ? .enterCode(kind, address: shown, problem: problem) : .confirming(kind, address: shown, problem: problem))
+            switch method {
+            case .code:
+                let canRetry = Self.mayRetryAdding(outcome)
+                let sentence = !canRetry && problem == AccountFormCopy.addressFailed ? AccountFormCopy.cannotAddAddress : problem
+                form.showContactSheet(.verifiedCode(kind, address: shown, problem: sentence, canRetry: canRetry))
+            case .link:
+                form.showContactSheet(.confirming(kind, address: shown, problem: problem))
+            }
+        }
+    }
+
+    /// A known short-lived refusal or cancelled authentication can retry the same validation session.
+    private static func mayRetryAdding(_ result: ContactChangeOutcome) -> Bool {
+        switch result {
+        case .cancelled, .serverFactsUnknown, .ended(.notOwned),
+            .refused(.failed(.connectivity)), .refused(.failed(.rateLimited)), .refused(.failed(.serverUnavailable)): true
+        default: false
         }
     }
 

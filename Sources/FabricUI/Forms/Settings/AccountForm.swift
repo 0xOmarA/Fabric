@@ -53,6 +53,18 @@ nonisolated package enum AccountFormCopy {
     package static func codeSent(to address: String) -> String {
         "Enter the code sent to \(address)."
     }
+    /// The exact address confirmed by the code just entered.
+    package static func codeConfirmed(for address: String) -> String {
+        "Code verified for \(address)."
+    }
+    /// The code request is still waiting for the server.
+    package static let checkingCode = "Verifying code…"
+    /// The validated address is on its way to the account.
+    package static let addingVerifiedAddress = "Adding this address…"
+    /// The account's authentication was cancelled before adding the address.
+    package static let addingAddressCancelled = "Adding this address was cancelled."
+    /// The code's final add failed and cannot be retried in this session.
+    package static let cannotAddAddress = "Fabric couldn't add this address."
     /// The email link page's title.
     package static let checkEmail = "Check your email"
     /// The email link page's line.
@@ -63,6 +75,8 @@ nonisolated package enum AccountFormCopy {
     package static func textConfirms(_ server: String) -> String {
         "\(server) will confirm this number. Click Continue after you get its text message."
     }
+    /// The existing challenge remains visible while the server resends it.
+    package static let resendingContact = "Resending…"
     /// Resend Code.
     package static let resendCode = "Resend Code"
     /// Resend Email.
@@ -557,6 +571,14 @@ nonisolated package enum ContactEntry: Sendable, Hashable {
     case phone(country: String, number: String)
 }
 
+/// The challenge method selected by the server.
+nonisolated package enum ContactValidationMethod: Sendable, Hashable {
+    /// Fabric submits a code to the server's validation URL.
+    case code
+    /// The server validates the address outside Fabric, through its email or text.
+    case link
+}
+
 /// Where the add-address sheet stands (3.24.2): the address being typed, sent, the code page, the page that waits for
 /// the server's own confirmation (an email link or a text), or the address being added; each page may carry the inline
 /// error line of the last step.
@@ -567,17 +589,43 @@ nonisolated package enum ContactSheetState: Sendable, Hashable {
     case sending(ContactKind)
     /// The code page for `address`.
     case enterCode(ContactKind, address: String, problem: String?)
+    /// The code page remains while the server checks the submitted code.
+    case verifying(ContactKind, address: String)
+    /// The confirmed code stays visible after the final add could not complete.
+    case verifiedCode(ContactKind, address: String, problem: String?, canRetry: Bool)
     /// The page that waits for the server's confirmation of `address`.
     case confirming(ContactKind, address: String, problem: String?)
+    /// The existing validation message is being sent again through the same challenge.
+    case resending(ContactKind, address: String, via: ContactValidationMethod)
     /// The address is being added.
-    case finishing(ContactKind, address: String)
+    case finishing(ContactKind, address: String, via: ContactValidationMethod)
 
     /// The kind of address the sheet adds.
     package var kind: ContactKind {
         switch self {
-        case .entering(let kind, _), .sending(let kind), .enterCode(let kind, _, _), .confirming(let kind, _, _), .finishing(let kind, _): kind
+        case .entering(let kind, _), .sending(let kind), .enterCode(let kind, _, _), .verifying(let kind, _),
+            .verifiedCode(let kind, _, _, _), .confirming(let kind, _, _), .resending(let kind, _, _), .finishing(let kind, _, _): kind
         }
     }
+
+    /// The current challenge's next resend state. Only the input pages can enter it.
+    package var startResending: Self? {
+        switch self {
+        case .enterCode(let kind, let address, _): .resending(kind, address: address, via: .code)
+        case .confirming(let kind, let address, _): .resending(kind, address: address, via: .link)
+        default: nil
+        }
+    }
+
+    /// A resend refused by the server returns to the same address and verification method.
+    package func resendRefused(_ sentence: String) -> Self {
+        switch self {
+        case .resending(let kind, let address, via: .code): .enterCode(kind, address: address, problem: sentence)
+        case .resending(let kind, let address, via: .link): .confirming(kind, address: address, problem: sentence)
+        default: self
+        }
+    }
+
 }
 
 /// An account's form model: the facts the composition read and the action it carries out.

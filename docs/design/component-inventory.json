@@ -510,5 +510,13 @@
     ],
     "call": "\\bAppKitSettingsNavigationGlyph\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*Settings(?:NavigationGlyph|GlyphView)\\b"
+  },
+  {
+    "name": "AcknowledgementList",
+    "owners": [
+      "Sources/FabricComponents/Forms/AcknowledgementList.swift"
+    ],
+    "call": "\\bAcknowledgementList\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AcknowledgementList\\b"
   }
 ]
