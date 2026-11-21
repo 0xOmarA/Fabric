@@ -715,5 +715,13 @@
     ],
     "call": "\\bRightCardTransition\\s*\\(",
     "bypass": "\\bclass\\s+\\w*RightCardTransition\\w*\\s*[:{]"
+  },
+  {
+    "name": "ReactionPickerPlacement",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerPlacement.swift"
+    ],
+    "call": "\\bReactionPickerPlacement\\s*\\.frame\\s*\\(",
+    "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionPickerPlacement\\b"
   }
 ]
