@@ -45,13 +45,15 @@ struct SupportContactsCompositionTests {
         #expect(credentials == [.none])
     }
 
+    /// Two support contacts and the page offered beside them.
+    private static let directoryWithPage = #"{"contacts":[{"email_address":"admin@example.org","role":"m.role.admin"},{"email_address":"security@example.org","role":"m.role.security"}],"support_page":"https://support.example.org/help"}"#
+
     /// The restriction alert opens a sheet in its own account with every contact, plus the support page.
     @Test func alertOpensTheWholeSupportDirectory() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 0)
         let path = "/.well-known/matrix/support"
-        let document = #"{"contacts":[{"email_address":"admin@example.org","role":"m.role.admin"},{"email_address":"security@example.org","role":"m.role.security"}],"support_page":"https://support.example.org/help"}"#
-        open.scene.transport.answer(.get, path, status: 200, body: document)
+        open.scene.transport.answer(.get, path, status: 200, body: Self.directoryWithPage)
         open.scene.prompts.alertAnswer = .contactServerSupport
         let process = try #require(open.composition.process)
         let window = open.window
