@@ -275,6 +275,13 @@ struct MenuRulesCompositionTests {
         let settled = await open.scene.rest()
         try await open.showRoomWithRows(open.rooms[0])
         open.selectFirstMessage()
+        let conversation = try #require(open.window.menuBar.menu(.conversation))
+        let replyItem = try #require(conversation.items.first { $0.action == FabricMenuAction.reply.selector })
+        let reactItem = try #require(conversation.items.first { $0.action == FabricMenuAction.tapback.selector })
+        replyItem.keyEquivalent = "r"
+        replyItem.keyEquivalentModifierMask = [.command, .option]
+        reactItem.keyEquivalent = "t"
+        reactItem.keyEquivalentModifierMask = [.command, .option]
         let before = try await open.scene.intentKinds(of: open.account.key)
 
         // Act

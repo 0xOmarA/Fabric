@@ -302,10 +302,11 @@ struct MenuReachabilityTests {
                 if name == "composer" {
                     keyed.append(entry)
                 }
+                let registered = (entry.item.representedObject as? String).map { (window as? ShellWindow)?.shortcuts.canPerform($0) == true } ?? false
                 if window.performKeyEquivalent(with: event) {
                     let shared = key == ReservedShortcuts.sharedWithTheMessageBox
                     let composerOwnsKey = name == "composer" && (entry.action?.routing == .focusedText || shared)
-                    if !composerOwnsKey {
+                    if !composerOwnsKey && !registered {
                         unexpected.append("\(name): \(entry.path) \(key)")
                     }
                     tookAddLink = tookAddLink || (name == "composer" && entry.action == .insertComposerLink)

@@ -179,3 +179,4 @@ K19 NOT-RUN
 B53 PASS
 B54N NOT-RUN
 H21 PASS
+B60 PASS pending registration

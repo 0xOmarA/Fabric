@@ -26,6 +26,16 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         self.own = own
     }
 
+    /// The joined rooms with unread work, independent of the sidebar filter and loaded page.
+    package static func unreadJoinedRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
+        try snapshot.query(RoomListPageQuery.unread, Int64.max).compactMap { row in
+            guard row.standing == .member, row.section != .invites else {
+                return nil
+            }
+            return row.room
+        }
+    }
+
     /// The projections a list row is made of, the trust its preview's authenticity is read from, the push rules its
     /// Hide Alerts mark is read from and the room state its join-rule glyph and the space scope's name and topic are.
     package var interest: Set<InputKind> {

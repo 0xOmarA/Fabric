@@ -59,7 +59,10 @@ nonisolated package enum ComposerShortcuts {
     package static let sendWithCommand = editingCommand("sendWithCommand", .composerSendWithCommand, MenuKeyEquivalent("\r", [.command]), row: 103)
 
     /// Edit the most recent own message from an empty composer.
-    package static let editLast = editingCommand("editLast", .menuEditLastMessage, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, []), row: 101)
+    package static let editLast = ShortcutCommand(
+        "composer.editLast", title: .key(.menuEditLastMessage),
+        keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, []), MenuKeyEquivalent("e", [.command])],
+        scope: .composer, slackRows: [101], action: .fabric(.editLastMessage, tag: 0), trace: .feature("Edits and edit history"))
 
     /// Interpret Markdown in the draft.
     package static let applyMarkdown = editingCommand("applyMarkdown", .composerApplyMarkdown, MenuKeyEquivalent("f", [.command, .shift]), row: 76)

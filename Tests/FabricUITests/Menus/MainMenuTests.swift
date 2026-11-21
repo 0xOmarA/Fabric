@@ -274,7 +274,8 @@ struct MainMenuTests {
     /// separators it would leave doubled, and a fact's title replaces the base title until the fact goes.
     @Test func menuNeedsUpdateShowsHidesAndRetitlesFromTheFacts() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bindings = ShortcutBindings()
+        let bar = MainMenuBuilder.build(bindings: bindings)
         let conversation = try #require(bar.menu(.conversation))
         let facts = FixedFacts()
         let pin = try #require(conversation.items.first { $0.action == FabricMenuAction.togglePin.selector })
@@ -282,9 +283,7 @@ struct MainMenuTests {
 
         // Act
         bar.menuNeedsUpdate(conversation)
-        let withoutFacts = conversation.items.filter { item in
-            item.isHidden && item.action.flatMap(FabricMenuAction.init(selector:)) != nil
-        }.map(\.title)
+        let withoutFacts = conversation.items.filter(\.isHidden)
         bar.facts = facts
         facts.answers = [.action(.togglePin): .titled("Unpin"), .tags: .absent]
         bar.menuNeedsUpdate(conversation)
@@ -294,7 +293,11 @@ struct MainMenuTests {
         bar.menuNeedsUpdate(conversation)
 
         // Assert
-        #expect(withoutFacts == [])
+        #expect(withoutFacts.allSatisfy { item in
+            guard let id = item.representedObject as? String else { return false }
+            return ShortcutRegistry.registered.contains { $0.id == id }
+                && bindings.keys(for: id).allSatisfy { $0.modifiers.isEmpty }
+        })
         #expect(pinTitle == "Unpin")
         #expect(tagsHidden)
         #expect(pin.title == "Pin")

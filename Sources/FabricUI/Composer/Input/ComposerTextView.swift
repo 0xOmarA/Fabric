@@ -165,12 +165,18 @@ package final class ComposerTextView: NSTextView {
         case .ignore: break
         case .openCodeBlock(let language): openCodeBlock(language)
         case .closeCodeBlock: closeCodeBlock()
-        case .editLastMessage: actions?.composerShouldEditLastMessage(self)
+        case .editLastMessage: editLastSentMessage()
         case .cancelReplyOrEdit: actions?.composerShouldCancelReplyOrEdit(self)
         case .returnFocus: actions?.composerShouldReturnFocus(self)
         case .moveFocus(let direction): actions?.composer(self, moveFocus: direction)
         case .popup(let command): actions?.composer(self, popupCommand: command)
         }
+    }
+
+    /// Uses the existing last-message action with the current composer's scope.
+    private func editLastSentMessage() {
+        guard !hasMarkedText() else { return }
+        actions?.composerShouldEditLastMessage(self)
     }
 
     /// While a sheet or alert is up on the main window (DESIGN.md 3.29.2's "Under a sheet"), the composer under it

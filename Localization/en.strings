@@ -7999,3 +7999,65 @@
 
 /* Name of the command that closes the Manage Packs sheet. */
 "composerShortcutCloseStickerPacks" = "Close Manage Packs";
+/* Keyboard shortcut command that pins or unpins the focused message. */
+"shortcutMessageTogglePin" = "Pin or Unpin Message";
+
+/* Confirmation title before marking all conversations on the selected account read. */
+"shortcutMessageMarkAllReadQuestion" = "Mark all messages as read?";
+
+/* Explains the reach of the account-wide mark as read command. */
+"shortcutMessageMarkAllReadDetail" = "This clears unread messages in every conversation on this account.";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePrevious" = "Previous Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageNext" = "Next Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePageUp" = "Previous Page of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePageDown" = "Next Page of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageOldest" = "Oldest Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageNewest" = "Newest Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePreviousDay" = "Previous Day of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageNextDay" = "Next Day of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageScroll" = "Scroll Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageMore" = "Message Actions";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageFirstReaction" = "Toggle First Quick Reaction";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageSecondReaction" = "Toggle Second Quick Reaction";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageThirdReaction" = "Toggle Third Quick Reaction";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageJumpUnread" = "Jump to Unread Line";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageJumpMention" = "Jump to Previous Mention";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageOpenPreview" = "Open Link Preview";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageRetryMedia" = "Load Message Media";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageFocusPoll" = "Focus Poll Options";

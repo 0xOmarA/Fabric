@@ -531,6 +531,7 @@ package final class MainWindowController: NSWindowController {
             guard let self else {
                 return .notHandled
             }
+            if self.answerUndoSend(event) == .handled { return .handled }
             return self.answerHiddenKey(event)
         }
         installNavigationShortcuts(on: window)
@@ -540,6 +541,7 @@ package final class MainWindowController: NSWindowController {
         installSearchShortcuts(in: window.shortcuts)
         installCallShortcuts(in: window.shortcuts)
         configureShell()
+        registerMessageShortcuts(in: window)
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
             delivery: .duringPost

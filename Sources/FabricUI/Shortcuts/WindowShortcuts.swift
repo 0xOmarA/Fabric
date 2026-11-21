@@ -65,7 +65,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuUndo command.
     package static let undo = ShortcutCommand(
-        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], slackRows: [77, 106],
+        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], slackRows: [2, 77, 106],
         action: .responderChain("undo:", tag: 0))
 
     /// menuRedo command.
@@ -80,7 +80,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuCopy command.
     package static let copy = ShortcutCommand(
-        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])], slackRows: [109],
+        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])], scope: .composer, slackRows: [109],
         action: .responderChain("copy:", tag: 0))
 
     /// menuPaste command.
@@ -254,11 +254,6 @@ nonisolated package enum WindowShortcuts {
         "window.tapback", title: .key(.menuTapback), keys: [],
         action: .fabric(.tapback, tag: 0), trace: .feature("Reactions, and taking one back"))
 
-    /// menuEditLastMessage command.
-    package static let editLastMessage = ShortcutCommand(
-        "window.editLastMessage", title: .key(.menuEditLastMessage), keys: [MenuKeyEquivalent("e", [.command])],
-        action: .fabric(.editLastMessage, tag: 0), trace: .feature("Edits and edit history"))
-
     /// menuMarkAsRead command.
     package static let markAsRead = ShortcutCommand(
         "window.markAsRead", title: .key(.menuMarkAsRead), keys: [MenuKeyEquivalent("u", [.command, .shift])], scope: .windowOutsideComposer,
@@ -328,11 +323,6 @@ nonisolated package enum WindowShortcuts {
     package static let jumpToLatest = ShortcutCommand(
         "window.jumpToLatest", title: .key(.menuJumpToLatest), keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command])],
         action: .fabric(.jumpToLatest, tag: 0), trace: .windowAndNavigation)
-
-    /// menuJumpToFirstUnread command.
-    package static let jumpToFirstUnread = ShortcutCommand(
-        "window.jumpToFirstUnread", title: .key(.menuJumpToFirstUnread), keys: [MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift])],
-        action: .fabric(.jumpToFirstUnread, tag: 0), trace: .feature("Read marker"))
 
     /// menuJumpToDate command.
     package static let jumpToDate = ShortcutCommand(
@@ -447,9 +437,9 @@ nonisolated package enum WindowShortcuts {
         checkGrammar, correctSpelling, showSubstitutions, smartCopyPaste, smartQuotes, smartDashes, smartLinks, textReplacement,
         startSpeaking, stopSpeaking, emojiAndSymbols, showSidebar, showDetails, messagesScope, unreadFilter, peopleFilter,
         mentionsFilter, threads, showJoinsAndLeaves, bigger, smaller, actualSize, enterFullScreen, replyEllipsis,
-        replyInThreadEllipsis, tapback, editLastMessage, markAsRead, hideAlerts, pin, moveToLowPriority, copyConversationLink,
+        replyInThreadEllipsis, tapback, markAsRead, hideAlerts, pin, moveToLowPriority, copyConversationLink,
         startVideoCall, startVoiceCall, shareMyScreen, nextConversation, previousConversation, nextUnread, previousUnread,
-        firstUnpinned, jumpToLatest, jumpToFirstUnread, jumpToDate, back, forward, verify, leaveConversation, forgetConversation,
+        firstUnpinned, jumpToLatest, jumpToDate, back, forward, verify, leaveConversation, forgetConversation,
         removeFromList, minimize, zoom, fabricWindow, callWindow, answerCall, declineCall, fabricHelp, exportLogs, reportProblem,
         contactServerSupport, bringAllToFront
     ] + SpaceSlot.allCases.map(space) + PinnedShortcut.allCases.map(pinned)

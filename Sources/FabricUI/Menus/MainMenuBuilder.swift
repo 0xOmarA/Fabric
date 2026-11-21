@@ -101,6 +101,7 @@ package enum MainMenuBuilder {
         case .shortcut:
             item.target = bar
             item.action = #selector(FabricMenuBar.performShortcut(_:))
+            item.isHidden = equivalent == nil
         case .application(let selector):
             item.action = NSSelectorFromString(selector)
             item.target = NSApp
