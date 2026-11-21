@@ -69,6 +69,7 @@ struct SidebarSwipeCompositionTests {
         let list = open.session.list
         let room = try #require(open.rooms.first)
         let window = try #require(open.window.window)
+        list.setDensity(pass.isMultiple(of: 2) ? .standard : .compact)
         window.contentView?.layoutSubtreeIfNeeded()
         let index = try #require(list.row(of: room))
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
@@ -92,6 +93,38 @@ struct SidebarSwipeCompositionTests {
         #expect(clicked && !overlap, "pass \(pass)")
         #expect(nextButtons.contains { $0.title == L10n.menuShowAlerts() })
         #expect(writes == 1)
+    }
+
+    /// AppKit's scroll, selection and key-resign notifications close the mounted strip.
+    @Test func windowAndListTransitionsDismissTheRevealedActions() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let list = open.session.list
+        let window = try #require(open.window.window)
+        await open.scene.settle { list.displayed.count == 2 }
+        window.contentView?.layoutSubtreeIfNeeded()
+        let room = try #require(open.rooms.first)
+        let index = try #require(list.row(of: room))
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
+        let other = try #require(open.rooms.last)
+        let clip = try #require(list.table.enclosingScrollView?.contentView)
+
+        // Act
+        let first = try Self.reveal(row, in: window)
+        NotificationCenter.default.post(name: NSView.boundsDidChangeNotification, object: clip)
+        let closedOnScroll = row.swipeActionsView == nil
+        let second = try Self.reveal(row, in: window)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        let closedOnResign = row.swipeActionsView == nil
+        let third = try Self.reveal(row, in: window)
+        let otherIndex = try #require(list.row(of: other))
+        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: otherIndex), byExtendingSelection: false) }
+        let closedOnSelection = row.swipeActionsView == nil
+        await open.close()
+
+        // Assert
+        #expect(!first.isEmpty && !second.isEmpty && !third.isEmpty)
+        #expect(closedOnScroll && closedOnResign && closedOnSelection)
     }
 
     /// Uses the same room-notification wire fixture as the Details surface.
