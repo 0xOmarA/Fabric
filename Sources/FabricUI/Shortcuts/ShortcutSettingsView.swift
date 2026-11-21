@@ -66,6 +66,7 @@ package struct ShortcutSettingsView: View {
     private static func group(_ scope: ShortcutScope) -> ShortcutScope {
         switch scope {
         case .windowOutsideComposer, .windowOutsideConversationTabs, .conversationTabs: .window
+        case .sidebarDivider: .sidebar
         default: scope
         }
     }

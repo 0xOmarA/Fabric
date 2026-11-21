@@ -30,12 +30,12 @@ nonisolated package enum NavigationShortcuts {
     /// Moves focus to the next section.
     package static let nextSection = command(
         "nextSection", .shortcutNextSection,
-        [MenuKeyEquivalent(function(NSF6FunctionKey), []), MenuKeyEquivalent(MenuKeyEquivalent.rightArrow, [.command, .control])], rows: [36])
+        [MenuKeyEquivalent(function(NSF6FunctionKey), []), MenuKeyEquivalent(MenuKeyEquivalent.rightArrow, [.command, .control])], rows: [36, 120])
 
     /// Moves focus to the previous section.
     package static let previousSection = command(
         "previousSection", .shortcutPreviousSection,
-        [MenuKeyEquivalent(function(NSF6FunctionKey), [.shift]), MenuKeyEquivalent(MenuKeyEquivalent.leftArrow, [.command, .control])], rows: [37])
+        [MenuKeyEquivalent(function(NSF6FunctionKey), [.shift]), MenuKeyEquivalent(MenuKeyEquivalent.leftArrow, [.command, .control])], rows: [37, 121])
 
     /// Toggles the same workspace rail region the space tiles occupy.
     package static let showSpaces = command("showSpaces", .shortcutToggleSpaces, [MenuKeyEquivalent("s", [.command, .shift])], rows: [47])
@@ -110,12 +110,18 @@ nonisolated package enum NavigationShortcuts {
     package static let filterMenu = sidebar("filterMenu", .shortcutSidebarFilter)
 
     /// Opens the sidebar cursor's row or toggles its section.
-    package static let openSidebarRow = sidebar("openSidebarRow", .shortcutOpenSidebarRow)
+    package static let openSidebarRow = ShortcutCommand(
+        "navigation.openSidebarRow", title: .shortcutOpenSidebarRow, keys: [MenuKeyEquivalent("\r", []), MenuKeyEquivalent("\u{3}", [])],
+        scope: .sidebar, slackRows: [124], menu: .view)
 
     /// The room list's cursor actions.
     package static let sidebarMovement: [(RowStep, ShortcutCommand)] = [
-        (.up, sidebar("sidebarUp", .shortcutSidebarPreviousRow)),
-        (.down, sidebar("sidebarDown", .shortcutSidebarNextRow)),
+        (.up, ShortcutCommand(
+            "navigation.sidebarUp", title: .shortcutSidebarPreviousRow, keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [])],
+            scope: .sidebar, slackRows: [123], menu: .view)),
+        (.down, ShortcutCommand(
+            "navigation.sidebarDown", title: .shortcutSidebarNextRow, keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [])],
+            scope: .sidebar, slackRows: [123], menu: .view)),
     ]
 
     /// The room list's section disclosure actions.
@@ -227,12 +233,22 @@ nonisolated package enum NavigationShortcuts {
         }
     }
 
+    /// Moves the focusable sidebar divider in the indicated direction.
+    package static let sidebarResize: [(CGFloat, ShortcutCommand)] = [
+        (-1, ShortcutCommand(
+            "navigation.narrowSidebar", title: .shortcutNarrowSidebar, keys: [MenuKeyEquivalent(MenuKeyEquivalent.leftArrow, [])],
+            scope: .sidebarDivider, slackRows: [5], menu: .view)),
+        (1, ShortcutCommand(
+            "navigation.widenSidebar", title: .shortcutWidenSidebar, keys: [MenuKeyEquivalent(MenuKeyEquivalent.rightArrow, [])],
+            scope: .sidebarDivider, slackRows: [5], menu: .view)),
+    ]
+
     /// The scope's commands.
     package static let commands = [
         help, switcher, people, status, closeRightCard, details, allUnreads, nextSection, previousSection, showSpaces,
         previousSpace, nextSpace, previousTab, nextTab, allSections, members, addAccount, accountSettings, ownProfile,
         onlineVisibility, signOut, lastHome, filterMenu, openSidebarRow, filterTags, unreadMention, updateSidebar, sidebarContextMenu, notificationsMenu, conversationActions,
-    ] + tabs.map(\.1) + railMenus.map(\.1) + sidebarMovement.map(\.1) + sidebarDisclosure.map(\.1) + SidebarAction.allCases.map(\.command) + SpaceAction.allCases.map(\.command)
+    ] + tabs.map(\.1) + railMenus.map(\.1) + sidebarMovement.map(\.1) + sidebarDisclosure.map(\.1) + SidebarAction.allCases.map(\.command) + SpaceAction.allCases.map(\.command) + sidebarResize.map(\.1)
 
     /// A window command with a name and a place in the menu bar.
     private static func command(

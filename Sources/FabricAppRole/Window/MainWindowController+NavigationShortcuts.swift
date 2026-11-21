@@ -18,6 +18,7 @@ extension MainWindowController {
                 guard let self, let window, !window.isUnderSheet else { return false }
                 switch command.scope {
                 case .sidebar: return self.focusedRegion == .list
+                case .sidebarDivider: return window.firstResponder === self.shell.sidebarDivider
                 case .conversationTabs:
                     guard let responder = window.firstResponder as? NSView else { return false }
                     return self.header.tabs.contains { responder === $0 || responder.isDescendant(of: $0) }
@@ -81,6 +82,12 @@ extension MainWindowController {
         register(NavigationShortcuts.filterMenu, enabled: { $0.session?.list.header.filter.isEnabled == true }) {
             $0.session?.list.openSidebarFilter()
         }
+        for (direction, command) in NavigationShortcuts.sidebarResize {
+            register(command, enabled: { $0.split.canResizeList(by: direction) }) { owner in
+                owner.split.resizeList(by: direction)
+                owner.parts.poster.post(.valueChanged, for: owner.shell.sidebarDivider)
+            }
+        }
         register(NavigationShortcuts.filterTags, enabled: { $0.session?.list.offersTagFilterShortcut == true }) {
             $0.session?.list.openTagFilter()
         }
@@ -96,11 +103,13 @@ extension MainWindowController {
         for action in NavigationShortcuts.SidebarAction.allCases {
             register(action.command, enabled: { $0.sidebarShortcutItem(action) != nil }) { $0.performSidebarShortcut(action) }
         }
-        register(NavigationShortcuts.openSidebarRow, enabled: { $0.session?.list.hasRowUnderCursor == true }) {
+        register(NavigationShortcuts.openSidebarRow, enabled: { $0.session?.list.rowUnderShortcutCursor != nil }) {
             _ = $0.session?.list.openUnderCursor()
         }
         for (step, command) in NavigationShortcuts.sidebarMovement {
-            register(command, enabled: { $0.session?.list.rows.isEmpty == false }) { $0.session?.list.stepShortcutCursor(step) }
+            register(command, enabled: { $0.session?.list.table.keyboardFocus == .focused && $0.session?.list.rows.isEmpty == false }) {
+                $0.session?.list.stepShortcutCursor(step)
+            }
         }
         for (disclosure, command) in NavigationShortcuts.sidebarDisclosure {
             register(command, enabled: { $0.session?.list.canDisclose(disclosure) == true }) { _ = $0.session?.list.disclose(disclosure) }

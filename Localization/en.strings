@@ -7237,3 +7237,12 @@
 
 /* The click part of a pointer shortcut after its modifier glyphs. */
 "shortcutPointerClick" = "Click";
+
+/* Keyboard navigation for the sidebar divider. */
+"shortcutSidebarDivider" = "Sidebar Divider";
+
+/* Keyboard navigation for the sidebar divider. */
+"shortcutNarrowSidebar" = "Narrow Sidebar";
+
+/* Keyboard navigation for the sidebar divider. */
+"shortcutWidenSidebar" = "Widen Sidebar";

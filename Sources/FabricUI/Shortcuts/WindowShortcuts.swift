@@ -205,7 +205,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuShowSidebar command.
     package static let showSidebar = ShortcutCommand(
-        "window.showSidebar", title: .key(.menuShowSidebar), keys: [MenuKeyEquivalent("d", [.command, .shift]), MenuKeyEquivalent("s", [.command, .control])],
+        "window.showSidebar", title: .key(.menuShowSidebar), keys: [MenuKeyEquivalent("d", [.command, .shift]), MenuKeyEquivalent("s", [.command, .control])], slackRows: [119],
         action: .fabric(.toggleListPane, tag: 0), trace: .windowAndNavigation)
 
     /// menuShowDetails command.

@@ -12,6 +12,8 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
     case windowOutsideConversationTabs
     /// The conversation sidebar.
     case sidebar
+    /// The focusable sidebar divider.
+    case sidebarDivider
     /// The focused message in the transcript.
     case message
     /// A main or thread composer.
@@ -104,7 +106,7 @@ nonisolated package struct ShortcutCommand: Sendable {
     package var resolvedMenu: MenuRole {
         if let menu { return menu }
         switch scope {
-        case .window, .windowOutsideComposer, .windowOutsideConversationTabs, .conversationTabs, .sidebar: return .view
+        case .window, .windowOutsideComposer, .windowOutsideConversationTabs, .conversationTabs, .sidebar, .sidebarDivider: return .view
         case .message, .thread: return .conversation
         case .composer: return .format
         case .search: return .find

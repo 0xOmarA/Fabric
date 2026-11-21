@@ -77,6 +77,7 @@ extension MainWindowController {
         guard let focused = window?.firstResponder as? NSView else {
             return nil
         }
+        if focused === shell.sidebarDivider { return .sidebarDivider }
         if focused.isDescendant(of: pane.composerSurface) {
             return .composer
         }
@@ -98,6 +99,9 @@ extension MainWindowController {
             var parts: [NSView] = [item.viewController.view]
             if item === split.listItem {
                 parts += item.bottomAlignedAccessoryViewControllers.map(\.view)
+                if (window as? ShellWindow)?.keyboardNavigation() == true {
+                    parts.append(shell.sidebarDivider)
+                }
             } else if item === split.conversationItem {
                 parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
             } else if item === split.rightCardItem {
@@ -133,6 +137,7 @@ extension MainWindowController {
         targets[.rail] = drawn(shell.rail.accountTile)
         if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
+            targets[.sidebarDivider] = drawn(shell.sidebarDivider)
         }
         if timeline.model != nil, let transcript = drawn(timeline.table) {
             targets[.conversation] = stops ? Self.firstStop(in: header).flatMap(drawn) ?? transcript : transcript
@@ -220,7 +225,7 @@ extension MainWindowController {
                 focus.register(view, as: .rightCard, in: window)
             }
             owner = .rightCard
-        case .rail:
+        case .rail, .sidebarDivider:
             owner = nil
         }
         if let owner, focus.focus(owner) == .focused, window?.firstResponder === view {

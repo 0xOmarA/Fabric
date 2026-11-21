@@ -49,6 +49,7 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         switch key {
         case "\t": keyLabel = "Tab"
         case "\r": keyLabel = "Return"
+        case "\u{3}": keyLabel = "Enter"
         case "\u{1b}": keyLabel = "Esc"
         case "\u{7f}": keyLabel = "Delete"
         case " ": keyLabel = "Space"

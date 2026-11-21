@@ -17,10 +17,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowFocusOrderTests {
-    /// With a conversation shown and the right card open on its members, F6 from the composer visits the rail's account
-    /// tile, the list, the transcript, the right card and the composer again, and ⇧F6 the same regions backwards; with
-    /// the right card closed F6 passes over it. Each F6 is a key-down sent to the window, which no view sees.
-    @Test func f6CyclesTheFiveRegions() async throws {
+    /// Region commands reach the account tile, list, sidebar divider, transcript, right card and composer.
+    /// The backward command reverses the order and a closed right card is skipped.
+    @Test func focusShortcutsCycleTheVisibleRegions() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
@@ -31,8 +30,8 @@ struct WindowFocusOrderTests {
         window.makeFirstResponder(composer)
 
         // Act
-        let forward = try Self.press(.forward, times: 5, in: window, reading: open.window)
-        let backward = try Self.press(.backward, times: 5, in: window, reading: open.window)
+        let forward = try Self.press(.forward, times: 6, in: window, reading: open.window)
+        let backward = try Self.press(.backward, times: 6, in: window, reading: open.window)
         let railFocus = try Self.press(.forward, times: 1, in: window, reading: open.window)
         let railResponder = window.firstResponder
         let listFocus = try Self.press(.forward, times: 1, in: window, reading: open.window)
@@ -40,19 +39,19 @@ struct WindowFocusOrderTests {
         let listOwner = open.window.focus.current
         open.window.split.showRightCard(false)
         window.makeFirstResponder(composer)
-        let withoutRightCard = try Self.press(.forward, times: 4, in: window, reading: open.window)
+        let withoutRightCard = try Self.press(.forward, times: 5, in: window, reading: open.window)
         await open.close()
 
         // Assert
         #expect(rightCardOpen)
-        #expect(forward == [.rail, .list, .conversation, .rightCard, .composer])
-        #expect(backward == [.rightCard, .conversation, .list, .rail, .composer])
+        #expect(forward == [.rail, .list, .sidebarDivider, .conversation, .rightCard, .composer])
+        #expect(backward == [.rightCard, .conversation, .sidebarDivider, .list, .rail, .composer])
         #expect(railFocus == [.rail])
         #expect(railResponder === open.window.shell.rail.accountTile)
         #expect(listFocus == [.list])
         #expect(listResponder === open.session.list.table)
         #expect(listOwner == .roomList)
-        #expect(withoutRightCard == [.rail, .list, .conversation, .composer])
+        #expect(withoutRightCard == [.rail, .list, .sidebarDivider, .conversation, .composer])
     }
 
     /// With no conversation shown, F6 from the list passes over the conversation card and the composer, which draw no
@@ -64,11 +63,11 @@ struct WindowFocusOrderTests {
         window.makeFirstResponder(open.session.list.table)
 
         // Act
-        let visited = try Self.press(.forward, times: 2, in: window, reading: open.window)
+        let visited = try Self.press(.forward, times: 3, in: window, reading: open.window, functionKey: true)
         await open.close()
 
         // Assert
-        #expect(visited == [.rail, .list])
+        #expect(visited == [.sidebarDivider, .rail, .list])
     }
 
     /// While an input method has marked text in the composer, F6 and ⇧F6 are the input method's (the Japanese one
@@ -209,7 +208,7 @@ struct WindowFocusOrderTests {
 
         // Act
         var stops: [NSResponder?] = []
-        for _ in 0..<5 {
+        for _ in 0..<6 {
             _ = try Self.press(.forward, times: 1, in: window, reading: open.window)
             stops.append(window.firstResponder)
         }
@@ -224,15 +223,17 @@ struct WindowFocusOrderTests {
         await open.close()
 
         // Assert
-        #expect(stops.count == 5)
-        #expect(stops[0] === open.window.shell.rail.accountTile)
-        #expect(stops[1] === open.session.list.header.filter)
-        #expect(stops[2] === open.window.header.star)
-        #expect((stops[3] as? NSView).map { $0 is KeyStopButton && $0.isDescendant(of: rightHeader) } == true, "\(String(describing: stops[3]))")
-        #expect(stops[4] === composer)
+        #expect(stops.count == 6)
+        #expect(stops.first === open.window.shell.rail.accountTile)
+        #expect(stops.dropFirst().first === open.session.list.header.filter)
+        #expect(stops.dropFirst(2).first === open.window.shell.sidebarDivider)
+        #expect(stops.dropFirst(3).first === open.window.header.star)
+        let rightStop = stops.dropLast().last ?? nil
+        #expect((rightStop as? NSView).map { $0 is KeyStopButton && $0.isDescendant(of: rightHeader) } == true)
+        #expect((stops.last ?? nil) === composer)
         #expect(backToCard == [.rightCard])
         #expect(cardOwner == .rightCard)
-        #expect(cardStop === stops[3])
+        #expect(cardStop === rightStop)
         #expect(closed)
         #expect(afterEscape === composer)
         #expect(ownerAfterEscape == .mainComposer(open.rooms[0]))
@@ -369,7 +370,7 @@ struct WindowFocusOrderTests {
         try await open.show(try RoomId("!invite:fabric.test"), expecting: .invited)
         await open.scene.settle { open.window.pane.standing != .composer }
         window.makeFirstResponder(open.session.list.table)
-        let invite = try Self.press(.forward, times: 3, in: window, reading: open.window)
+        let invite = try Self.press(.forward, times: 4, in: window, reading: open.window)
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
         AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
         await open.scene.settle { open.window.lockedSlots.state == LockedAccountState.locked }
@@ -378,7 +379,7 @@ struct WindowFocusOrderTests {
 
         // Assert
         #expect(collapsed == [.rail, .conversation, .composer])
-        #expect(invite == [.conversation, .rail, .list])
+        #expect(invite == [.sidebarDivider, .conversation, .rail, .list])
         #expect(locked == [.rail, .rail])
     }
 

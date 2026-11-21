@@ -8836,8 +8836,9 @@ first frame after a relaunch already locked); `storeCannotOpenShowsTheFullPage`;
 
 The shortcut registry supplies the current keys for sidebar visibility, Back,
 Forward, search and conversation details. The region commands cycle the rail,
-list, conversation, right card and composer. F6 yields while a text field has
-focus. Control-Command-arrow also moves between regions. Escape closes the
+list, sidebar divider, conversation, right card and composer. F6 yields while a text field has
+focus. Control-Command-arrow also moves between regions. Left and Right
+resize the sidebar when its divider has focus. Escape closes the
 right card when focus is in it. Check:
 `shellKeysReachTheirTargets`.
 

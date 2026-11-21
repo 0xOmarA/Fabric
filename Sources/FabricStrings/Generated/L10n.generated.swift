@@ -6741,6 +6741,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The click part of a pointer shortcut after its modifier glyphs.
     case shortcutPointerClick
 
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutSidebarDivider
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutNarrowSidebar
+
+    /// Keyboard navigation for the sidebar divider.
+    case shortcutWidenSidebar
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16561,6 +16570,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutPointerClick:
             return L10nTemplate(segments: [
                 .literal("Click"),
+            ])
+        case .shortcutSidebarDivider:
+            return L10nTemplate(segments: [
+                .literal("Sidebar Divider"),
+            ])
+        case .shortcutNarrowSidebar:
+            return L10nTemplate(segments: [
+                .literal("Narrow Sidebar"),
+            ])
+        case .shortcutWidenSidebar:
+            return L10nTemplate(segments: [
+                .literal("Widen Sidebar"),
             ])
         }
     }
@@ -35643,5 +35664,29 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutPointerClick(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutPointerClick, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSidebarDivider(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSidebarDivider, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNarrowSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNarrowSidebar, arguments: [])
+    }
+
+    /// Keyboard navigation for the sidebar divider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutWidenSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutWidenSidebar, arguments: [])
     }
 }

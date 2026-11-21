@@ -191,7 +191,37 @@ struct NavigationShortcutTests {
 
         // Assert
         #expect(whileTyping === composer)
-        #expect(fromSidebar == .conversation)
+        #expect(fromSidebar == .sidebarDivider)
+    }
+
+    /// The divider's arrows resize it only after focus reaches its own stop.
+    @Test func sidebarDividerTakesArrowKeysOnlyWithFocus() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        let sidebar = open.window.shell.listPane.view
+        let divider = open.window.shell.sidebarDivider
+        let right = try #require(WindowFocusOrderTests.key(.rightArrow, in: window))
+        let left = try #require(WindowFocusOrderTests.key(.leftArrow, in: window))
+        let initial = sidebar.frame.width
+        window.makeFirstResponder(open.session.list.table)
+
+        // Act
+        _ = window.performKeyEquivalent(with: right)
+        let fromList = sidebar.frame.width
+        let focused = window.makeFirstResponder(divider)
+        window.sendEvent(right)
+        let wider = sidebar.frame.width
+        window.sendEvent(left)
+        let restored = sidebar.frame.width
+        await open.close()
+
+        // Assert
+        #expect(focused)
+        #expect(fromList == initial)
+        #expect(wider > initial)
+        #expect(restored == initial)
     }
 
     /// Delivers an in-process window event, then uses the enabled menu target when the offscreen window yields to the menu.

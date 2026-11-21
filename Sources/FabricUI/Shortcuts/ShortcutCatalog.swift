@@ -65,7 +65,7 @@ extension ShortcutScope {
     package var title: String {
         switch self {
         case .window, .windowOutsideComposer, .windowOutsideConversationTabs, .conversationTabs: L10n.shortcutsScopeWindow()
-        case .sidebar: L10n.shortcutsScopeSidebar()
+        case .sidebar, .sidebarDivider: L10n.shortcutsScopeSidebar()
         case .message: L10n.shortcutsScopeMessage()
         case .composer: L10n.shortcutsScopeComposer()
         case .thread: L10n.shortcutsScopeThread()
