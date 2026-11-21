@@ -226,7 +226,7 @@ nonisolated package enum SlackShortcutCensus {
               answer: .noFeature, detail: "Needs a canvas list editor that can move the current item up."),
         .init(id: 97, section: "Navigate a canvas", keys: "⌘⌥↓", title: "Move item in a formatted list down", owner: "search-calls-files",
               answer: .noFeature, detail: "Needs a canvas list editor that can move the current item down."),
-        .init(id: 98, section: "Help article and linked keyboard guide", keys: "⌘/ or ⌘ö or ⌘・ or ⌘’ or ⌘à or ⌘,", title: "Open the shortcut list", owner: "navigation",
+        .init(id: 98, section: "Help article and linked keyboard guide", keys: "⌘/ or ⌘ö or ⌘・ or ⌘' or ⌘à or ⌘,", title: "Open the shortcut list", owner: "navigation",
               answer: .same, detail: "Open the shortcuts panel. The French help page also lists Command-comma, which opens Settings on Mac."),
         .init(id: 99, section: "Help article and linked keyboard guide", keys: "⌘V", title: "Paste a link over selected text", owner: "composer",
               answer: .same, detail: "Use the URL on the clipboard as a link for the selected text."),
