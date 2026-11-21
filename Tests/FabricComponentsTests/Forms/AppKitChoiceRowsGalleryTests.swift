@@ -10,7 +10,8 @@ struct AppKitChoiceRowsGalleryTests {
     func radioHelpAndChipsAlignToTheTitle(appearance: ComponentGalleryAppearance, showsHelp: Bool) throws {
         // Arrange
         let row = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: showsHelp ? 50 : 30))
-        row.appearance = try #require(NSAppearance(named: appearance.appearance))
+        let native = try #require(NSAppearance(named: appearance.appearance))
+        row.appearance = native
         let mark = ChoiceMarkView(variant: .preferences(.radio), isOn: showsHelp, label: "Choice", palette: .init(on: .black, off: .white, edge: .gray, ink: .white))
         let title = Self.box(width: 140, height: 14)
         let help = showsHelp ? Self.box(width: 160, height: 18) : nil
@@ -36,7 +37,8 @@ struct AppKitChoiceRowsGalleryTests {
     func switchStaysTrailingWithOrWithoutASymbol(appearance: ComponentGalleryAppearance, hasSymbol: Bool) throws {
         // Arrange
         let row = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 34))
-        row.appearance = try #require(NSAppearance(named: appearance.appearance))
+        let native = try #require(NSAppearance(named: appearance.appearance))
+        row.appearance = native
         let title = Self.box(width: 140, height: 14)
         let help = Self.box(width: 160, height: 18)
         let toggle = Self.box(width: 54, height: 30)
