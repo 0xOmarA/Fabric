@@ -219,16 +219,19 @@ struct SessionsView: View {
     @ViewBuilder private var content: some View {
         switch (model.state.activity, model.state.listing) {
         case (_, .loading):
-            PrefsListCard(rows: DeviceRowMetrics.loadingRows, empty: SessionsCopy.loading, dividerInset: DeviceRowMetrics.separatorInset) { _ in
-                DeviceLoadingRow(fill: Color(nsColor: FabricColor.color(.fixed(.skeleton), contrast: contrast)))
+            devicesFrame {
+                DeviceListFrame<EmptyView>.skeleton(deviceColour(.skeleton))
+                DeviceListFrame<EmptyView>.separator(deviceColour(.hairline))
+                DeviceListFrame<EmptyView>.skeleton(deviceColour(.skeleton))
             }
             .accessibilityHidden(true)
             PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
-            let summary = AuthCopy.connection(notice)
-            PrefsListCard(rows: [summary], empty: summary, dividerInset: DeviceRowMetrics.separatorInset) { summary in
-                PrefsStatusLine(summary, button: PrefsButton(SessionsCopy.retry) { model.load() })
-                    .frame(minHeight: DeviceRowMetrics.failedMinimumHeight)
+            devicesFrame {
+                DeviceListFrame<EmptyView>.refusal {
+                    PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
+                        .padding(.horizontal, FormListCardMetrics.rowInset)
+                }
             }
         case (.confirmingSignOut, .listed(let sessions)):
             card(sessions).disabled(true)
@@ -254,9 +257,20 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceRowMetrics.separatorInset) { id in
-            if let session = sessions.first(where: { $0.id.rawValue == id }) {
-                row(session, chosen: session.id == current)
+        return Group {
+            if sessions.isEmpty {
+                PrefsEmptyWell(SessionsCopy.loading)
+            } else {
+                devicesFrame {
+                    ForEach(sessions.indices, id: \.self) { index in
+                        let session = sessions[index]
+                        row(session, chosen: session.id == current)
+                        if index + 1 < sessions.count {
+                            DeviceListFrame<EmptyView>.separator(
+                                deviceColour(.hairline), bySelection: session.id == current || sessions[index + 1].id == current)
+                        }
+                    }
+                }
             }
         }
         .focusable()
@@ -271,13 +285,22 @@ struct SessionsView: View {
         .accessibilityLabel(SessionsCopy.title)
     }
 
+    /// Draws the current read state in the shared device list card.
+    private func devicesFrame<Content: View>(@ViewBuilder rows: () -> Content) -> some View {
+        DeviceListFrame(fill: deviceColour(.cardBackground), border: deviceColour(.hairline), content: rows)
+    }
+
+    /// Resolves an ink for the Devices card in the current contrast.
+    private func deviceColour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+
     /// One device as 3.14.13 draws it (`DeviceRowLabel`): its tile, its name over "This Mac" or when it was last seen,
     /// and the seal for a device the account cross-signed, in a row of 52 pt; the chosen row filled, the row under the
     /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
         return DeviceRowLabel(content, selected: isChosen)
-            .frame(minHeight: DeviceRowMetrics.height)
             .prefsCardRow(chosen: isChosen, variant: .securityDevice)
             .onTapGesture { chosen = session.id }
             .accessibilityElement(children: .combine)
@@ -427,10 +450,7 @@ struct PrefsCardRow: ViewModifier {
             hover: FabricColor.color(.fixed(.rowHover), contrast: contrast),
             selected: FabricColor.color(.fixed(variant == .securityDevice ? .prefsNavSelected : .selectedCardTint), contrast: contrast))
         return content
-            .background {
-                SettingsRowPlateHost(variant: variant, state: state, palette: palette)
-                    .padding(.horizontal, variant == .securityDevice ? -FormListCardMetrics.rowInset : 0)
-            }
+            .background(SettingsRowPlateHost(variant: variant, state: state, palette: palette))
             .contentShape(Rectangle())
             .prefsPointer { hovered = $0 }
     }

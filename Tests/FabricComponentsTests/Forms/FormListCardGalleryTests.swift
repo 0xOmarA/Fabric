@@ -41,33 +41,6 @@ struct FormListCardGalleryTests {
         #expect(Self.frame(emptyFooter, in: empty) == CGRect(x: 0, y: 56, width: 60, height: 28))
     }
 
-    /// As verification appears and disappears, the seal stays trailing and the name/detail stack stays below no glyph.
-    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
-    func deviceSealTakesOnlyItsOwnTrailingSpace(appearance: ComponentGalleryAppearance, verified: Bool) throws {
-        // Arrange
-        let native = try #require(NSAppearance(named: appearance.appearance))
-        let tile = NSView()
-        let name = NSView()
-        let detail = NSView()
-        let seal = NSView()
-
-        // Act
-        let row = DeviceRowLayout(
-            tile: Slot(view: tile).frame(width: 32, height: 32), name: Slot(view: name).frame(width: 80, height: 18),
-            detail: Slot(view: detail).frame(width: 60, height: 16), seal: verified ? Slot(view: seal).frame(width: 13, height: 13) : nil
-        )
-        let host = Self.host(row, width: 200, appearance: native)
-
-        // Assert
-        #expect(host.bounds.size == CGSize(width: 200, height: 35))
-        let tileFrame = try #require(Self.frame(tile, in: host))
-        #expect(tileFrame.minX == 0 && tileFrame.size == CGSize(width: 32, height: 32))
-        #expect(abs(tileFrame.midY - 17.5) <= 0.5)
-        #expect(Self.frame(name, in: host) == CGRect(x: 44, y: 0, width: 80, height: 18))
-        #expect(Self.frame(detail, in: host) == CGRect(x: 44, y: 19, width: 60, height: 16))
-        #expect(Self.frame(seal, in: host) == (verified ? CGRect(x: 187, y: 11, width: 13, height: 13) : nil))
-    }
-
     /// Realizes the measured card or row under the requested width.
     private static func host(_ view: some View, width: CGFloat, appearance: NSAppearance) -> NSView {
         let host = NSHostingController(rootView: view)

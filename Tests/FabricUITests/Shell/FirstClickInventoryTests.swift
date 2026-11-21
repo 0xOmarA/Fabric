@@ -87,6 +87,8 @@ struct FirstClickInventoryTests {
         "FormButton": "decides per use: Join, Join All, Ask to Join, Send Request, Send Location and Save Changes by their titles, and the verification sheet's answers the other side sees (Accept, Decline, Compare Emoji, They Match, They Don't Match, Yes, They Saw It, Cancel), Add People's Add and Try Again, Create Room's Create and Try Again and a prompt's confirm that others see by `refusesFirstClick`, refuse; Cancel, Back, Next, Done, Load More, Open, Edit, close and a local prompt's confirm take it",
         "FormToggle": "a form's switch",
         "HeaderGlyphButton": "the conversation header's buttons",
+        "HeaderGlyphControl": "the native conversation header actions",
+        "HeaderFocusControl": "keeps the header action's first-click policy when drawing its focus ring",
         "HeaderShapedButton": "decides: the header's call button and its chevron refuse, the facepile takes it and opens the members",
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",

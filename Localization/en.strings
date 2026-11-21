@@ -2394,6 +2394,12 @@
 /* Tooltip of the conversation header's title button, which opens the conversation's details. */
 "headerDetailsTooltip" = "Conversation Details ⌥⌘I";
 
+/* Conversation header title description for a room anyone can join. */
+"headerPublicRoom" = "Public room";
+
+/* Conversation header title description for a room that requires an invitation. */
+"headerPrivateRoom" = "Private room";
+
 /* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
 "headerAlerts" = "Notifications";
 
@@ -3897,6 +3903,9 @@
 
 /* Gap row after loading its history failed; pressing it tries again. */
 "timelineGapFailed" = "Couldn't load messages. Try again";
+
+/* The muted reason before the history gap's separate retry button. */
+"timelineGapFailureReason" = "Couldn't load messages.";
 
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";

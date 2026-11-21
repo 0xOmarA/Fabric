@@ -76,7 +76,6 @@
       "Sources/FabricUI/Design/Components/PreferencesRows.swift": 2,
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
       "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 5,
-      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
       "Sources/FabricUI/Forms/Settings/ActivityLinesSection.swift": 1,
@@ -130,7 +129,6 @@
       "Sources/FabricUI/Compose/PeopleTokenField.swift": 1,
       "Sources/FabricUI/Design/Components/SlackSpinner.swift": 1,
       "Sources/FabricUI/Forms/Rooms/ReportView.swift": 2,
-      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 3,
       "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 2,
       "Sources/FabricUI/Forms/Settings/AccountForm.swift": 1,
@@ -375,14 +373,6 @@
     ],
     "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile|VerificationContent)\\s*(?:\\(|\\{)",
     "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
-  },
-  {
-    "name": "AppKitFormResultsViewport",
-    "owners": [
-      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
-    ],
-    "call": "\\bAppKitFormResultsViewport\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*AppKitFormResultsViewport\\b"
   },
   {
     "name": "InviteResultRowLayout",
@@ -704,7 +694,7 @@
       "Sources/FabricComponents/Forms/LabeledFormGroup.swift"
     ],
     "call": "\\b(?:LabeledFormGroup|FormGroupList)\\s*(?:\\(|\\{)",
-    "bypass": "\\bstruct\\s+(?:\\w*LabeledFormGroup|SecurityEncryptionCard)\\s*[<:{]"
+    "bypass": "\\bstruct\\s+(?:\\w*LabeledFormGroup)\\s*[<:{]"
   },
   {
     "name": "SheetReviewRows",
@@ -793,16 +783,7 @@
       "Sources/FabricUI/Design/Components/PreferencesRows.swift"
     ],
     "call": "\\b(?:PrefsListCard|FormListCard|FormListCardRow)\\s*\\(",
-    "bypass": "\\bstruct\\s+(?:\\w*FormListCard|PrefsListCard|DeviceListCard)\\s*[<:{]"
-  },
-  {
-    "name": "DeviceRowLayout",
-    "owners": [
-      "Sources/FabricComponents/Forms/DeviceRowLayout.swift",
-      "Sources/FabricUI/Forms/Security/DeviceRowLabel.swift"
-    ],
-    "call": "\\b(?:DeviceRowLayout|DeviceRowLabel|DeviceLoadingRow)\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*DeviceRowLabel\\s*[<:{]"
+    "bypass": "\\bstruct\\s+(?:\\w*FormListCard|PrefsListCard)\\s*[<:{]"
   },
   {
     "name": "ConversationDetailsHeader",
@@ -1961,5 +1942,206 @@
     ],
     "call": "\\bSettingsNavigationElement\\s*\\(",
     "bypass": "\\bclass\\s+(?:SettingsNavigationElement|SettingsRowElement)\\b"
+  },
+  {
+    "name": "HeaderButtonOutline",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\b(?:HeaderButtonOutline|HeaderButtonBox)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderButtonOutline\\s*[:<{]"
+  },
+  {
+    "name": "HeaderGlyphControl",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\b(?:HeaderGlyphControl|HeaderGlyphButton)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderGlyphControl\\s*[:<{]"
+  },
+  {
+    "name": "HeaderFocusControl",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\b(?:HeaderFocusControl|HeaderTitleButton|HeaderShapedButton)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderFocusControl\\s*[:<{]"
+  },
+  {
+    "name": "HeaderPrivacyBadge",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\bHeaderPrivacyBadge\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderPrivacyBadge\\s*[:<{]"
+  },
+  {
+    "name": "HeaderUnderline",
+    "owners": [
+      "Sources/FabricComponents/Shell/HeaderUnderline.swift"
+    ],
+    "call": "\\bHeaderUnderline\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderUnderline\\s*[:<{]"
+  },
+  {
+    "name": "ConversationHeaderChrome",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderChrome.swift"
+    ],
+    "call": "\\bConversationHeaderChrome\\s*(?:\\(|\\.label\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*ConversationHeaderChrome\\s*[:<{]"
+  },
+  {
+    "name": "DeviceListFrame",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceListPresentation.swift"
+    ],
+    "call": "\\bDeviceListFrame\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*DeviceListFrame\\b"
+  },
+  {
+    "name": "SecurityDeviceLabel",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceListPresentation.swift"
+    ],
+    "call": "\\bSecurityDeviceLabel\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SecurityDeviceLabel\\b"
+  },
+  {
+    "name": "DeviceRequestLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceRequestLayout.swift"
+    ],
+    "call": "\\bDeviceRequestLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*DeviceRequestLayout\\b"
+  },
+  {
+    "name": "SearchResultPlateView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultPlateView.swift"
+    ],
+    "call": "\\b(?:SearchResultPlateView|searchResultPlate)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultPlateView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultBadge",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultBadge.swift"
+    ],
+    "call": "\\b(?:SearchResultBadge|searchResultBadge)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultBadge\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchLinkTextView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchLinkTextView.swift"
+    ],
+    "call": "\\bSearchLinkTextView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchLinkTextView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultLinkButton",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultLinkButton.swift"
+    ],
+    "call": "\\b(?:SearchResultLinkButton|SearchPageLink)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultLinkButton\\w*\\s*[:{]"
+  },
+  {
+    "name": "TimelineHoverBar",
+    "owners": [
+      "Sources/FabricComponents/Messages/TimelineHoverBar.swift"
+    ],
+    "call": "\\b(?:TimelineHoverBar|HoverBarContent|HoverCellButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TimelineHoverBar|HoverBarContent|HoverCellButton)\\s*[:{]"
+  },
+  {
+    "name": "SenderTarget",
+    "owners": [
+      "Sources/FabricComponents/Messages/SenderHitTargetView.swift",
+      "Sources/FabricUI/Timeline/SenderTargetView.swift"
+    ],
+    "call": "\\b(?:SenderHitTargetView|SenderTargetView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:SenderHitTargetView|SenderTargetView)\\s*[:{]"
+  },
+  {
+    "name": "AppKitFormViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
+    ],
+    "call": "\\b(?:AppKitFormViewport|FlippedFormDocumentView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*(?:AppKitFormViewport|FlippedFormDocumentView)\\b"
+  },
+  {
+    "name": "RoomPreviewMessageList",
+    "owners": [
+      "Sources/FabricComponents/Forms/RoomPreviewMessageList.swift"
+    ],
+    "call": "\\bRoomPreviewMessageList\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RoomPreviewMessageList\\w*\\s*:"
+  },
+  {
+    "name": "DirectoryRoomRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/DirectoryRoomRowLayout.swift"
+    ],
+    "call": "\\bDirectoryRoomRowLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*DirectoryRoomRowLayout\\b"
+  },
+  {
+    "name": "FormFocusOutline",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFocusOutlineView.swift"
+    ],
+    "call": "\\b(?:KeyFocusRingView|FormFocusOutlineView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*FormFocusOutlineView\\w*\\s*:"
+  },
+  {
+    "name": "TrailingListRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/TrailingListRowLayout.swift"
+    ],
+    "call": "\\bTrailingListRowLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+TrailingListRowLayout\\b"
+  },
+  {
+    "name": "MemberRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
+    ],
+    "call": "\\bMemberRowLayout\\.(?:summary|drawRosterPlate)\\s*\\(",
+    "bypass": "\\benum\\s+MemberRowLayout\\b"
+  },
+  {
+    "name": "MemberListPane",
+    "owners": [
+      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
+    ],
+    "call": "\\bMemberListPane\\s*\\(",
+    "bypass": "\\bclass\\s+MemberListPane\\b"
+  },
+  {
+    "name": "SidebarActionRow",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
+    ],
+    "call": "\\bSidebarActionRow\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarActionRow\\b"
+  },
+  {
+    "name": "SidebarHeldRows",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
+    ],
+    "call": "\\bSidebarHeldRows\\s*\\(|\\bSidebarHeldRows\\.visibleHeight\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarHeldRows\\b"
+  },
+  {
+    "name": "HistoryGapWeather",
+    "owners": [
+      "Sources/FabricComponents/Messages/HistoryGapWeather.swift"
+    ],
+    "call": "\\bHistoryGapWeather\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+HistoryGapWeather\\s*[:{]"
   }
 ]

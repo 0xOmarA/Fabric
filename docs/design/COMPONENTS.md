@@ -281,6 +281,13 @@ Settings rows place single-line choices on a 26 pt pitch. Inline choices let the
 A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
 The native mark retains the keyboard stop and spoken state.
 
+## Devices and encryption settings
+
+`DeviceListFrame` and `SecurityDeviceLabel` share the device card, selected rows, skeletons and refusal measure
+between Settings and the verification review. The `SettingsRowPlate` gives both the same 4 pt inset and 8 pt radius.
+`DeviceRequestLayout` fits the health line's name and action in available space while retaining the full spoken message.
+The encryption card uses `FormSectionBody` for its measured headings and groups.
+
 ## Sign-in and onboarding page layout
 
 `SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
@@ -513,6 +520,9 @@ the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above 
 A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
 
 Pin each critic finding in the gallery and include its ID in the signed commit title.
+
+`TimelineJumpStatusView` centres the current linked-message status and keeps the transcript reachable around it.
+Only a visible retry takes clicks. `HistoryGapWeather` reserves separate space for the history failure reason and Retry.
 
 ## How far the kit reaches
 
