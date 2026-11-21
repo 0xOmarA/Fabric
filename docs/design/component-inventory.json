@@ -1919,5 +1919,13 @@
     ],
     "call": "\\bHistoryGapWeather\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+HistoryGapWeather\\s*[:{]"
+  },
+  {
+    "name": "MessageOverlayTarget",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageOverlayTarget.swift"
+    ],
+    "call": "\\bMessageOverlayTarget\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageOverlayTarget\\s*[:{]"
   }
 ]

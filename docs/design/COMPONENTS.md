@@ -499,6 +499,8 @@ Pin each critic finding in the gallery and include its ID in the signed commit t
 
 `TimelineJumpStatusView` centres the current linked-message status and keeps the transcript reachable around it.
 Only a visible retry takes clicks. `HistoryGapWeather` reserves separate space for the history failure reason and Retry.
+`MessageOverlayTarget` gives transcript files and linked timestamps their native hit area. `PassThroughView.tooltip`
+carries the inline image and link help while leaving the message text reachable.
 
 ## How far the kit reaches
 
