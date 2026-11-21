@@ -696,14 +696,6 @@
     "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
   },
   {
-    "name": "AppKitFormResultsViewport",
-    "owners": [
-      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
-    ],
-    "call": "\\bAppKitFormResultsViewport\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*AppKitFormResultsViewport\\b"
-  },
-  {
     "name": "InviteResultRowLayout",
     "owners": [
       "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
@@ -1960,5 +1952,37 @@
     ],
     "call": "\\b(?:SenderHitTargetView|SenderTargetView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:SenderHitTargetView|SenderTargetView)\\s*[:{]"
+  },
+  {
+    "name": "AppKitFormViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
+    ],
+    "call": "\\b(?:AppKitFormViewport|FlippedFormDocumentView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*(?:AppKitFormViewport|FlippedFormDocumentView)\\b"
+  },
+  {
+    "name": "RoomPreviewMessageList",
+    "owners": [
+      "Sources/FabricComponents/Forms/RoomPreviewMessageList.swift"
+    ],
+    "call": "\\bRoomPreviewMessageList\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RoomPreviewMessageList\\w*\\s*:"
+  },
+  {
+    "name": "DirectoryRoomRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/DirectoryRoomRowLayout.swift"
+    ],
+    "call": "\\bDirectoryRoomRowLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*DirectoryRoomRowLayout\\b"
+  },
+  {
+    "name": "FormFocusOutline",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFocusOutlineView.swift"
+    ],
+    "call": "\\b(?:KeyFocusRingView|FormFocusOutlineView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*FormFocusOutlineView\\w*\\s*:"
   }
 ]
