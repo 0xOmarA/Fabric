@@ -169,8 +169,11 @@ struct MediaViewerWindowTests {
     @Test(arguments: [MenuCommand.search, .newRoom, .joinRoom, .jumpToDate])
     func aRoomDestinationTakesTheWindowFromTheViewer(_ command: MenuCommand) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")]) { scene, account in
+            try await scene.recordFacts(versions: ["v1.12"], capabilities: nil, of: account.key)
+        }
         try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { open.window.canPerform(command) }
         let window = try #require(open.window.window)
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
         _ = try Self.click(at: index, in: open.window)
