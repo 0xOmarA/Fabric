@@ -24,6 +24,7 @@ nonisolated package enum MessageShortcuts {
     /// Row actions with their keys, including actions whose default assignment is empty.
     package static let rowCommands: [TimelineRowAction: ShortcutCommand] = Dictionary(
         uniqueKeysWithValues: TimelineRowAction.allCases.filter { $0 != .unpin }.map { action in
+            /// The command registered for this row action.
             let command: ShortcutCommand
             switch action {
             case .copy: command = copy
