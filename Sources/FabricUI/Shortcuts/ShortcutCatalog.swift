@@ -68,13 +68,17 @@ extension ShortcutScope {
     /// A localized section title.
     package var title: String {
         switch self {
-        case .window, .windowOutsideComposer: L10n.shortcutsScopeWindow()
+        case .window, .windowOutsideComposer, .windowOutsideSearchResults: L10n.shortcutsScopeWindow()
         case .sidebar: L10n.shortcutsScopeSidebar()
         case .message: L10n.shortcutsScopeMessage()
         case .composer: L10n.shortcutsScopeComposer()
         case .thread: L10n.shortcutsScopeThread()
-        case .search: L10n.shortcutsScopeSearch()
-        case .call: L10n.shortcutsScopeCall()
+        case .search, .searchResults: L10n.shortcutsScopeSearch()
+        case .viewer: L10n.shortcutViewerScope()
+        case .files: L10n.headerTabFiles()
+        case .call, .callWindow: L10n.shortcutsScopeCall()
+        case .setup: L10n.shortcutSetupScope()
+        case .settings: L10n.menuSettings()
         case .sheet: L10n.shortcutsScopeSheet()
         }
     }

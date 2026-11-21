@@ -60,6 +60,41 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         }
         followTitle()
         window.delegate = self
+        for (command, kind) in SearchCallFileShortcuts.settingsPanes {
+            window.shortcuts.register(command, isEnabled: { true }, perform: { [weak model] in
+                model?.select(kind.pane)
+            })
+        }
+        window.shortcuts.register(SearchCallFileShortcuts.addAccountFromSettings, isEnabled: { true },
+                                  perform: { [weak panes] in panes?.addAccount() })
+        for (command, tab) in SearchCallFileShortcuts.accountSettingsTabs {
+            window.shortcuts.register(command, isInScope: { [weak model] in
+                if case .account? = model?.pane { return true }
+                return false
+            }, isEnabled: { true }, perform: { [weak model] in model?.selectTab(tab) })
+        }
+        for (command, action) in SearchCallFileShortcuts.accountSettingsActions {
+            window.shortcuts.register(command, isInScope: { [weak model] in
+                if case .account(_, .accountInformation)? = model?.pane { return true }
+                return false
+            }, isEnabled: { [weak panes, weak window] in panes?.accountShortcut(action, on: window) != nil },
+            repetition: .singlePress, perform: { [weak panes, weak window] in panes?.accountShortcut(action, on: window)?() })
+        }
+        for (command, pane, action) in SearchCallFileShortcuts.localSettings {
+            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == pane },
+                                      isEnabled: { [weak panes] in panes?.localShortcut(action) != nil },
+                                      perform: { [weak panes] in panes?.localShortcut(action)?() })
+        }
+        for (command, action) in SearchCallFileShortcuts.notificationSettingsActions {
+            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == .notifications },
+                                      isEnabled: { [weak panes] in panes?.notificationShortcut(action) != nil },
+                                      repetition: .singlePress, perform: { [weak panes] in panes?.notificationShortcut(action)?() })
+        }
+        for (command, action) in SearchCallFileShortcuts.privacySettingsActions {
+            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == .privacyAndSecurity },
+                                      isEnabled: { [weak panes] in panes?.privacyShortcut(action) != nil },
+                                      repetition: .singlePress, perform: { [weak panes] in panes?.privacyShortcut(action)?() })
+        }
         // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
         let list = columns.list
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
@@ -165,11 +200,26 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
 
 /// The Settings window: a titled window whose titlebar draws no buttons (the content's modal header has Slack's
 /// close ×), so File › Close (⌘W) closes it directly rather than through the close button it no longer shows.
-final class SettingsWindow: NSWindow {
-    /// Gives the active recorder the proposed key before a menu equivalent can use it.
+final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
+    /// The commands of the Settings panes.
+    let shortcuts = ShortcutDispatcher()
+
+    /// Gives shortcut recording priority, then routes the current Settings commands.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return true }
-        return super.performKeyEquivalent(with: event)
+        if isComposing {
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
+    /// Also handles key-downs outside the key-equivalent path.
+    override func sendEvent(_ event: NSEvent) {
+        if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return }
+        if !takesRegisteredShortcut(event) {
+            super.sendEvent(event)
+        }
     }
 
     /// Closes the window, asking its delegate first as the close button would.
@@ -536,6 +586,29 @@ package final class SettingsPanes {
         case .advanced:
             return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
+    }
+
+    /// Looks up the displayed Privacy and Security control in its current account.
+    func privacyShortcut(_ shortcut: PrivacySettingsShortcut) -> (() -> Void)? {
+        guard let key = settings.chosenAccount?.key, let model = accounts[key]?.privacy else { return nil }
+        return model.shortcutAction(shortcut)
+    }
+
+    /// Looks up the displayed notification option without opening another account.
+    func notificationShortcut(_ shortcut: NotificationSettingsShortcut) -> (() -> Void)? {
+        guard let key = settings.chosenAccount?.key, let model = accounts[key]?.notifications else { return nil }
+        return model.shortcutAction(shortcut, bannerActions: window.bannerActions)
+    }
+
+    /// Looks up the button on the account form already being shown.
+    func accountShortcut(_ shortcut: AccountSettingsShortcut, on host: NSWindow?) -> (() -> Void)? {
+        guard case .account(let key, .accountInformation) = settings.pane, let form = accounts[key]?.form else { return nil }
+        return form.shortcutAction(shortcut, on: host)
+    }
+
+    /// The action of the visible local preference control.
+    func localShortcut(_ action: LocalSettingsShortcut) -> (() -> Void)? {
+        builtLocal?.shortcutAction(action, themes: window.themes)
     }
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and

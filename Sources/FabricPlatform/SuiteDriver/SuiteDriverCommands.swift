@@ -121,15 +121,10 @@ package enum SuiteDriverCommands {
             guard let node = find(Query(rest[0]), in: application) else {
                 return Outcome(answer: noMatch(rest[0], application), then: nil)
             }
-            let object = node.element.object
-            let view = application.windows.lazy.compactMap { $0.contentView.flatMap { editable(object, in: $0) } }.first
-                ?? (object as? NSView) ?? SuiteDrawnState.control(holding: object, in: application.windows)
-            guard let view else {
+            guard let target = keyboardTarget(node.element.object, in: application.windows) else {
                 return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
             }
-            /// The window holding the view (read from the windows down, never through the view's unowned `window`).
-            let window = application.windows.first { candidate in candidate.contentView.map { view.isDescendant(of: $0) } ?? false }
-            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
+            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: target.view, in: target.window), then: nil)
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
@@ -351,6 +346,9 @@ package enum SuiteDriverCommands {
         entry["identifier"] = element.identifier
         entry["enabled"] = element.enabled
         entry["focused"] = element.focused
+        if element.role == "AXCell", element.selected {
+            entry["selected"] = true
+        }
         entry["actions"] = element.actions
         entry["valueSettable"] = element.valueSettable
         entry["children"] = element.children.count
@@ -522,7 +520,7 @@ package enum SuiteDriverCommands {
             return true
         }
         for window in application.windows {
-            guard let content = window.contentView, let control = editable(element.object, in: content) else {
+            guard let control = inputRoots(of: window).lazy.compactMap({ editable(element.object, in: $0) }).first else {
                 continue
             }
             guard window.makeFirstResponder(control) else {
@@ -537,6 +535,26 @@ package enum SuiteDriverCommands {
             return true
         }
         return false
+    }
+
+    /// The content and attached toolbar that receive input in one window.
+    private static func inputRoots(of window: NSWindow) -> [NSView] {
+        [window.contentView].compactMap { $0 } + (window.toolbar?.items.compactMap(\.view) ?? [])
+    }
+
+    /// Finds the view and its owning window without sending an event outside the suite process.
+    private static func keyboardTarget(_ object: NSObject, in windows: [NSWindow]) -> (view: NSView, window: NSWindow)? {
+        for window in windows {
+            let roots = inputRoots(of: window)
+            if let view = roots.lazy.compactMap({ editable(object, in: $0) }).first {
+                return (view, window)
+            }
+            let view = (object as? NSView) ?? SuiteDrawnState.control(holding: object, in: [window])
+            if let view, roots.contains(where: { view.isDescendant(of: $0) }) {
+                return (view, window)
+            }
+        }
+        return nil
     }
 
     /// The roles whose value is text a person types.

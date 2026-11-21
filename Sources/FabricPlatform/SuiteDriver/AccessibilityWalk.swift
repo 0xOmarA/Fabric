@@ -69,6 +69,8 @@ protocol AccessibilityMethods {
     @objc(isAccessibilityElement) optional func axIsElement() -> Bool
     /// `isAccessibilityEnabled`.
     @objc(isAccessibilityEnabled) optional func axIsEnabled() -> Bool
+    /// `isAccessibilitySelected`.
+    @objc(isAccessibilitySelected) optional func axIsSelected() -> Bool
     /// `accessibilityCustomActions`.
     @objc(accessibilityCustomActions) optional func axCustomActions() -> Any?
     /// `accessibilityFrame`, in screen coordinates.
@@ -194,6 +196,11 @@ package struct AccessibilityElement {
     }
     /// Whether it has the keyboard focus (`AXFocused`).
     package var focused: Bool { Self.text(legacy("AXFocused")) == "1" }
+    /// Whether this row or cell is selected (`AXSelected`).
+    package var selected: Bool {
+        if let selected = legacy("AXSelected") as? NSNumber { return selected.boolValue }
+        return sent.axIsSelected?() ?? false
+    }
     /// Its frame in screen coordinates (`accessibilityFrame`), nil when it gives none.
     package var frame: NSRect? { sent.axFrame?() }
 

@@ -301,6 +301,79 @@ package final class PrivacyPaneModel: Observable {
         fixedRead ?? EncryptionRead(security?.content)
     }
 
+    /// Opens or performs an offered encryption control.
+    func runEncryptionControl(_ control: EncryptionControl) {
+        switch control {
+        case .action(_, let action): securityActions?.begin(action)
+        case .sheet(_, let sheet): showSheet(.encryption(sheet))
+        }
+    }
+
+    /// Reads the same controls and availability as the active Privacy pane.
+    package func shortcutAction(_ shortcut: PrivacySettingsShortcut) -> (() -> Void)? {
+        guard sheet == nil else { return nil }
+        switch shortcut {
+        case .toggleInvitations:
+            guard let allowed = facts.allowInvitations else { return nil }
+            return { [weak self] in self?.perform(.allowInvitations(!allowed)) }
+        case .blockUser:
+            guard let blocked = facts.blocked, blocked != .loading else { return nil }
+            return { [weak self] in self?.showSheet(.block("")) }
+        case .retryBlocked:
+            guard facts.blocked == .failed else { return nil }
+            return { [weak self] in self?.perform(.readBlocked) }
+        case .retryPrivacyChange:
+            guard let retry = facts.blockFailure?.retry else { return nil }
+            return { [weak self] in self?.perform(retry) }
+        case .readEncryption:
+            let status = securityActions.map { EncryptionStatus($0.state) } ?? .none
+            guard case .failed = encryptionRead, !facts.account.isGuest, !status.isBusy else { return nil }
+            return { [weak self] in self?.security?.reread() }
+        case .confirmSecurity, .declineSecurity:
+            guard let actions = securityActions, case .confirming = actions.state else { return nil }
+            return shortcut == .confirmSecurity ? actions.confirm : actions.decline
+        case .dismissSecurity:
+            guard let actions = securityActions, case .finished = actions.state else { return nil }
+            let status = EncryptionStatus(actions.state)
+            guard !status.isBusy else { return nil }
+            return actions.dismiss
+        default:
+            return encryptionShortcut(shortcut)
+        }
+    }
+
+    /// Finds the currently offered encryption action. The row supplies its arguments and permissions.
+    private func encryptionShortcut(_ shortcut: PrivacySettingsShortcut) -> (() -> Void)? {
+        let status = securityActions.map { EncryptionStatus($0.state) } ?? .none
+        guard !status.isBusy else { return nil }
+        let overview = encryptionRead.overview
+        var controls = EncryptionRows.messageKeys
+        if !facts.account.isGuest, let overview {
+            let backup = EncryptionRows.backup(overview)
+            if shortcut == .toggleBackup {
+                guard let toggle = backup.toggle, capabilities.offers(toggle.action.accountAction) else { return nil }
+                return { [weak self] in self?.setKeyBackup(!toggle.isOn) }
+            }
+            controls += [EncryptionRows.thisMac(overview), EncryptionRows.recovery(overview), backup].flatMap { [$0.button, $0.link].compactMap { $0 } }
+        }
+        guard let control = controls.first(where: { matches($0, shortcut) }), capabilities.offers(control.accountAction) else { return nil }
+        return { [weak self] in self?.runEncryptionControl(control) }
+    }
+
+    /// Whether the displayed control answers the selected configurable command.
+    private func matches(_ control: EncryptionControl, _ shortcut: PrivacySettingsShortcut) -> Bool {
+        switch (shortcut, control) {
+        case (.setUpRecovery, .sheet(_, .setUpRecovery)), (.changeRecovery, .sheet(_, .changeRecoveryKey)),
+             (.enterRecovery, .sheet(_, .enterRecovery)), (.repairRecovery, .sheet(_, .repair)),
+             (.resetBackup, .sheet(_, .resetBackup)), (.exportKeys, .sheet(_, .exportKeys)),
+             (.importKeys, .sheet(_, .importKeys)), (.createIdentity, .action(_, .bootstrapCrossSigning)),
+             (.resetIdentity, .action(_, .resetIdentity)), (.verifyThisMac, .action(_, .startVerification)),
+             (.showKeptRecovery, .action(_, .showKeptRecoveryKey)):
+            true
+        default: false
+        }
+    }
+
     /// The facts shown.
     package var facts: PrivacyFacts {
         registrar.access(self, keyPath: \.facts)
@@ -388,9 +461,7 @@ struct PrivacyPane: View {
                 PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 12)
             }
             PrefsSection(PrivacyCopy.encryption) {
-                EncryptionCard(model: model, guest: guest) { opened in
-                    model.showSheet(.encryption(opened))
-                }
+                EncryptionCard(model: model, guest: guest)
             }
         }
         .sheet(item: Binding(get: { Self.input(of: model.sheet) }, set: { if $0 == nil { model.showSheet(nil) } })) { shown in
@@ -837,8 +908,6 @@ private struct EncryptionCard: View {
     let model: PrivacyPaneModel
     /// Whether the chosen account is a guest.
     let guest: Bool
-    /// Opens a key sheet.
-    let open: (EncryptionSheet) -> Void
 
     /// The strip and the card.
     var body: some View {
@@ -938,10 +1007,7 @@ private struct EncryptionCard: View {
 
     /// Carries out `control`.
     private func run(_ control: EncryptionControl) {
-        switch control {
-        case .action(_, let action): model.securityActions?.begin(action)
-        case .sheet(_, let sheet): open(sheet)
-        }
+        model.runEncryptionControl(control)
     }
 
     /// Whether the account is offered `action`.

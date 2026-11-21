@@ -16,16 +16,36 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
     case thread
     /// Search results or the search field.
     case search
+    /// Anywhere in the main window before a results page opens.
+    case windowOutsideSearchResults
+    /// The main window while a search results page is open.
+    case searchResults
     /// A call.
     case call
+    /// The separate call window.
+    case callWindow
+    /// The media viewer over the conversation.
+    case viewer
+    /// The conversation's Files tab.
+    case files
     /// A sheet.
     case sheet
+    /// The separate Settings window.
+    case settings
+    /// Sign-in, registration and first-run setup.
+    case setup
 
     /// Whether the same focus can satisfy both scopes.
     package func overlaps(_ other: Self) -> Bool {
         if self == other { return true }
-        if self == .sheet || other == .sheet { return false }
+        if self == .sheet || other == .sheet || self == .settings || other == .settings { return false }
         if self == .window || other == .window { return true }
+        if self == .callWindow || other == .callWindow { return self == .call || other == .call }
+        if self == .viewer || other == .viewer { return self == .call || other == .call }
+        if self == .windowOutsideSearchResults || other == .windowOutsideSearchResults {
+            return self != .searchResults && other != .searchResults
+        }
+        if self == .searchResults || other == .searchResults { return true }
         if self == .windowOutsideComposer || other == .windowOutsideComposer {
             return self != .composer && other != .composer
         }
@@ -80,11 +100,12 @@ nonisolated package struct ShortcutCommand: Sendable {
     package var resolvedMenu: MenuRole {
         if let menu { return menu }
         switch scope {
-        case .window, .windowOutsideComposer, .sidebar: return .view
+        case .window, .windowOutsideComposer, .windowOutsideSearchResults, .sidebar, .viewer, .files, .settings: return .view
         case .message, .thread: return .conversation
         case .composer: return .format
-        case .search: return .find
-        case .call, .sheet: return .window
+        case .search, .searchResults: return .find
+        case .call, .callWindow, .sheet: return .window
+        case .setup: return .file
         }
     }
 

@@ -1,5 +1,43 @@
 package import AppKit
 
+/// The window whose registered commands the menu bar can invoke.
+@MainActor
+package protocol ShortcutWindowDispatching: AnyObject {
+    /// The commands supplied by this window.
+    var shortcuts: ShortcutDispatcher { get }
+    /// Whether an input method has unfinished text.
+    var isComposing: Bool { get }
+    /// Whether a sheet is taking input.
+    var isUnderSheet: Bool { get }
+}
+
+extension ShortcutWindowDispatching where Self: NSWindow {
+    /// Whether the focused input method has any unfinished text.
+    package var isComposing: Bool {
+        (firstResponder as? any NSTextInputClient)?.hasMarkedText() == true
+    }
+
+    /// Whether another window above this one has the keyboard.
+    package var isUnderSheet: Bool {
+        attachedSheet != nil
+    }
+
+    /// Routes the event with the current text and sheet focus.
+    package func takesRegisteredShortcut(_ event: NSEvent) -> Bool {
+        shortcuts.handle(
+            event, textHasFocus: firstResponder is any NSTextInputClient,
+            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet) == .handled
+    }
+}
+
+/// Whether holding a shortcut may invoke the same command again.
+nonisolated package enum ShortcutRepetition: Sendable, Equatable {
+    /// Holding a key repeats the action.
+    case repeats
+    /// Each action needs a separate key press.
+    case singlePress
+}
+
 /// Routes a registered command through one availability check for both key and menu invocations.
 @MainActor
 package final class ShortcutDispatcher {
@@ -9,6 +47,8 @@ package final class ShortcutDispatcher {
         let isInScope: () -> Bool
         /// Whether the same action is enabled in this context.
         let isEnabled: () -> Bool
+        /// Whether a held key may invoke this command again.
+        let repetition: ShortcutRepetition
         /// The action used by the corresponding control.
         let perform: () -> Void
     }
@@ -21,7 +61,7 @@ package final class ShortcutDispatcher {
     private let bindings: ShortcutBindings
 
     /// Creates a dispatcher with the app registry.
-    package init(commands: [ShortcutCommand] = ShortcutRegistry.registered, bindings: ShortcutBindings = .shared) {
+    package init(commands: [ShortcutCommand] = ShortcutRegistry.commands, bindings: ShortcutBindings = .shared) {
         self.commands = commands
         self.bindings = bindings
     }
@@ -29,9 +69,9 @@ package final class ShortcutDispatcher {
     /// Supplies a window's handler for one registered command.
     package func register(
         _ command: ShortcutCommand, isInScope: @escaping () -> Bool = { true },
-        isEnabled: @escaping () -> Bool, perform: @escaping () -> Void
+        isEnabled: @escaping () -> Bool, repetition: ShortcutRepetition = .repeats, perform: @escaping () -> Void
     ) {
-        handlers[command.id] = Handler(isInScope: isInScope, isEnabled: isEnabled, perform: perform)
+        handlers[command.id] = Handler(isInScope: isInScope, isEnabled: isEnabled, repetition: repetition, perform: perform)
     }
 
     /// Removes a handler when its view or action owner goes away.
@@ -60,9 +100,10 @@ package final class ShortcutDispatcher {
         guard event.type == .keyDown, !hasMarkedText, !windowUnderSheet else { return .notHandled }
         let modifiers = MenuModifiers(event.modifierFlags)
         guard !textHasFocus || !modifiers.isEmpty else { return .notHandled }
-        for command in commands where bindings.keys(for: command).contains(where: { $0.matches(event) }) {
-            guard let handler = handlers[command.id], handler.isInScope() else { continue }
-            if handler.isEnabled() {
+        for command in commands {
+            guard let handler = handlers[command.id], bindings.keys(for: command).contains(where: { $0.matches(event) }),
+                  handler.isInScope() else { continue }
+            if handler.isEnabled(), !event.isARepeat || handler.repetition == .repeats {
                 handler.perform()
             }
             return .handled

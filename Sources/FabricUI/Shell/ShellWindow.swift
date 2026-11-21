@@ -20,7 +20,7 @@ internal import FabricStrings
 /// window.regionKeys = { direction in controller.cycleRegions(direction) }
 /// window.keyViewRegions = { [[rail], [listPane], [card, composer.textView, composerBox]] }
 /// ```
-package final class ShellWindow: NSWindow {
+package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// Scoped commands installed by the window's action owners.
     package let shortcuts: ShortcutDispatcher
 
@@ -246,7 +246,10 @@ package final class ShellWindow: NSWindow {
 
     /// Offers the event to commands owned by this window's current focus.
     private func handleRegisteredShortcut(_ event: NSEvent) -> KeyEquivalentAnswer {
-        shortcuts.handle(
+        if !isComposing, !isUnderSheet, MediaViewer.showing(in: self)?.key(event) == true {
+            return .handled
+        }
+        return shortcuts.handle(
             event, textHasFocus: firstResponder is any NSTextInputClient,
             hasMarkedText: isComposing, windowUnderSheet: isUnderSheet)
     }

@@ -17,7 +17,7 @@ package final class SetupWindowController: NSWindowController {
     /// A window showing `page`, with `appIcon` as step 1's header, drawn with the display settings `options`.
     package init(page: SetupPage, appIcon: NSImage?, options: DisplayOptionsSource) {
         pageView = SetupPageView(page: page, appIcon: appIcon, options: options)
-        let window = NSWindow(
+        let window = SetupShortcutWindow(
             contentRect: NSRect(origin: .zero, size: SetupPageView.contentSize), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: true)
         window.titlebarAppearsTransparent = true
@@ -47,5 +47,28 @@ package final class SetupWindowController: NSWindowController {
     package func show(_ page: SetupPage) {
         pageView.show(page)
         window?.title = page.title
+    }
+}
+
+
+/// The separate setup window, which also answers configurable shortcuts for its current page.
+private final class SetupShortcutWindow: NSWindow, ShortcutWindowDispatching {
+    /// Commands supplied by the setup page.
+    let shortcuts = ShortcutDispatcher()
+
+    /// Offers this window's events to the current setup controls.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isComposing {
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
+    /// Also handles configured keys that AppKit sends straight to the window.
+    override func sendEvent(_ event: NSEvent) {
+        if !takesRegisteredShortcut(event) {
+            super.sendEvent(event)
+        }
     }
 }

@@ -469,7 +469,7 @@ package final class ConversationHeaderView: NSView {
     /// Keeps the header's tooltips on the current key assignments.
     private func updateShortcutHints() {
         titleButton.toolTip = ShortcutCatalog.hint(for: WindowShortcuts.showDetails, title: L10n.headerDetailsTooltip())
-        find.toolTip = ShortcutCatalog.hint(for: WindowShortcuts.findInConversation, title: L10n.headerFind())
+        find.toolTip = ShortcutCatalog.hint(for: SearchCallFileShortcuts.findInConversation, title: L10n.headerFind())
     }
 
     /// An empty header.

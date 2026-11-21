@@ -187,7 +187,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
 
     /// Whether the relevant window can perform this shortcut from its menu.
     package func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        guard let id = item.representedObject as? String, let window = NSApp.keyWindow as? ShellWindow,
+        guard let id = item.representedObject as? String, let window = NSApp.keyWindow as? any ShortcutWindowDispatching,
               !window.isComposing, !window.isUnderSheet else { return false }
         return window.shortcuts.canPerform(id)
     }
@@ -195,7 +195,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     /// Forwards a menu press through the same availability check as its key.
     @objc func performShortcut(_ item: NSMenuItem) {
         guard validateMenuItem(item), let id = item.representedObject as? String,
-              let window = NSApp.keyWindow as? ShellWindow else { return }
+              let window = NSApp.keyWindow as? any ShortcutWindowDispatching else { return }
         window.shortcuts.perform(id)
     }
 

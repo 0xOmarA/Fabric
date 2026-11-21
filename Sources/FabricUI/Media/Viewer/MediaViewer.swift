@@ -125,6 +125,8 @@ package final class MediaViewer {
     private weak var window: NSWindow?
     /// The responder that had the keyboard before, given back on close.
     private weak var previousResponder: NSResponder?
+    /// The commands provided by this viewer.
+    private let shortcuts = ShortcutDispatcher()
     /// The keyboard monitor.
     private var monitor: Any?
     /// The viewer's tasks: the fetch of each original.
@@ -221,6 +223,10 @@ package final class MediaViewer {
         viewer.isShown = true
         shown[ObjectIdentifier(window)] = viewer
         viewer.view.onCommand = { [weak viewer] command in viewer?.perform(command) }
+        viewer.installShortcuts(in: viewer.shortcuts)
+        if let shell = window as? ShellWindow {
+            viewer.installShortcuts(in: shell.shortcuts)
+        }
         viewer.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak viewer] event in
             guard let viewer, event.windowNumber == window.windowNumber else {
                 return event
@@ -327,53 +333,84 @@ package final class MediaViewer {
         }
     }
 
-    /// Takes a key: Escape and ⌘W close; ← and → page, or pan while the picture overfills (⌥← and ⌥→ then page); ↑ and
-    /// ↓ pan; ⌘+, ⌘−, ⌘0 and ⌘9 zoom; Space plays and pauses a video. Other keys without ⌘ stay with the viewer; menu
-    /// shortcuts still reach the menus.
+    /// Routes viewer commands in the app and in a test window.
+    private func installShortcuts(in dispatcher: ShortcutDispatcher) {
+        let inViewer = { [weak self] in self?.isShown == true }
+        for (command, control) in SearchCallFileShortcuts.viewerControls {
+            dispatcher.register(command, isInScope: inViewer, isEnabled: { [weak self] in self?.canPerform(control) == true },
+                                perform: { [weak self] in self?.perform(control) })
+        }
+        for (command, change) in SearchCallFileShortcuts.viewerArrows {
+            dispatcher.register(command, isInScope: inViewer, isEnabled: { [weak self] in self?.canMove(change) == true },
+                                perform: { [weak self] in self?.move(change) })
+        }
+        dispatcher.register(SearchCallFileShortcuts.videoPlayPause, isInScope: inViewer, isEnabled: { [weak self] in self?.video != nil },
+                            perform: { [weak self] in self?.togglePlayback() })
+        dispatcher.register(SearchCallFileShortcuts.showMediaInConversation, isInScope: inViewer,
+                            isEnabled: { [weak self] in self?.source?.offers(.showInConversation) == true },
+                            perform: { [weak self] in self?.chooseFromMore(.showInConversation) })
+        dispatcher.register(SearchCallFileShortcuts.openMediaInApp, isInScope: inViewer,
+                            isEnabled: { [weak self] in self?.view.phase == .shown && self?.source?.offers(.openInApp) == true },
+                            perform: { [weak self] in self?.chooseFromMore(.openInApp) })
+    }
+
+    /// Availability shared with the viewer's buttons and menu.
+    private func canPerform(_ control: MediaViewerCommand) -> Bool {
+        switch control {
+        case .close, .more: true
+        case .previous: sequence.hasPrevious
+        case .next: sequence.hasNext
+        case .zoomIn: canZoomIn
+        case .zoomOut: canZoomOut
+        case .actualSize: canShowActualSize
+        case .zoomToFit: zoomsAnImage
+        case .tryAgain: !view.retryButton.isHidden
+        case .save: view.phase == .shown && source?.offers(.save) == true
+        case .copy: view.phase == .shown && sequence.current.kind == .image && source?.offers(.copy) == true
+        case .share: !view.shareButton.isHidden
+        }
+    }
+
+    /// Horizontal movement pages when the picture fits, and otherwise pans.
+    private func canMove(_ change: CGVector) -> Bool {
+        if view.picture.zoom?.overfills == true {
+            return true
+        }
+        return change.dx < 0 ? sequence.hasPrevious : change.dx > 0 && sequence.hasNext
+    }
+
+    /// Moves within the picture or to its neighbouring file.
+    private func move(_ change: CGVector) {
+        if view.picture.zoom?.overfills == true {
+            view.picture.pan(by: change)
+        } else if change.dx < 0 {
+            perform(.previous)
+        } else if change.dx > 0 {
+            perform(.next)
+        }
+    }
+
+    /// Takes the viewer's current keys before the content beneath it can act on them.
     package func key(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        let characters = event.charactersIgnoringModifiers ?? ""
-        if modifiers.contains(.command) {
-            switch characters {
-            case "w": close()
-            case "+", "=": perform(.zoomIn)
-            case "-": perform(.zoomOut)
-            case "0": perform(.actualSize)
-            case "9": view.picture.zoomToFit()
-            default: return false
+        guard event.type == .keyDown else { return false }
+        if shortcuts.handle(event, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false) == .handled {
+            return true
+        }
+        let editing = ShortcutBindings.shared
+        let windowCommands: [(ShortcutCommand, MediaViewerCommand)] = [
+            (WindowShortcuts.closeWindow, .close), (WindowShortcuts.bigger, .zoomIn),
+            (WindowShortcuts.smaller, .zoomOut), (WindowShortcuts.actualSize, .actualSize),
+        ]
+        for (command, control) in windowCommands where editing.keys(for: command).contains(where: { $0.matches(event) }) {
+            if canPerform(control) {
+                perform(control)
             }
             return true
         }
-        let overfills = view.picture.zoom?.overfills ?? false
-        switch characters.unicodeScalars.first.map({ Int($0.value) }) {
-        case 0x1B:
-            close()
-        case NSLeftArrowFunctionKey:
-            if overfills && !modifiers.contains(.option) {
-                view.picture.pan(by: CGVector(dx: -40, dy: 0))
-            } else {
-                perform(.previous)
-            }
-        case NSRightArrowFunctionKey:
-            if overfills && !modifiers.contains(.option) {
-                view.picture.pan(by: CGVector(dx: 40, dy: 0))
-            } else {
-                perform(.next)
-            }
-        case NSUpArrowFunctionKey:
-            view.picture.pan(by: CGVector(dx: 0, dy: -40))
-        case NSDownArrowFunctionKey:
-            view.picture.pan(by: CGVector(dx: 0, dy: 40))
-        case 0x20:
-            togglePlayback()
-        default:
-            // Tab and Shift-Tab move among the viewer's controls; nothing else reaches the window behind.
-            return characters != "\t" && characters != "\u{19}"
-        }
-        return true
+        if !MenuModifiers(event.modifierFlags).isEmpty { return false }
+        let characters = event.charactersIgnoringModifiers
+        return characters != "\t" && characters != "\u{19}"
     }
-
-    // MARK: Showing a picture
 
     /// Shows the current picture: its preview at once, then its original.
     private func showCurrent() {

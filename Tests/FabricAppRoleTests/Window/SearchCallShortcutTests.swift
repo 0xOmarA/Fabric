@@ -1,0 +1,221 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricPresentation
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+
+/// Delivers Slack's search keys to a window owned by the test.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SearchCallShortcutTests {
+    /// Command-F scopes the query and leaves the insertion point in the search editor.
+    @Test func commandFSearchesTheShownConversation() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let editor = try #require(open.window.pane.composer?.textView)
+        let window = try #require(open.window.window)
+        window.makeFirstResponder(editor)
+
+        // Act
+        let taken = try Self.press(MenuKeyEquivalent("f", [.command]), in: open.window)
+        let search = open.window.searchField
+        let focused = search.field.currentEditor() === window.firstResponder && search.focused
+        let query = search.field.stringValue
+        await open.close()
+
+        // Assert
+        #expect(taken)
+        #expect(focused)
+        #expect(query.hasPrefix("in:"))
+    }
+
+    /// Command-G opens account-wide search before a results page exists.
+    @Test func commandGStartsAccountSearch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let editor = try #require(open.window.pane.composer?.textView)
+        let window = try #require(open.window.window)
+        window.makeFirstResponder(editor)
+
+        // Act
+        let taken = try Self.press(MenuKeyEquivalent("g", [.command]), in: open.window)
+        let search = open.window.searchField
+        let focused = search.field.currentEditor() === window.firstResponder && search.focused
+        let query = search.field.stringValue
+        await open.close()
+
+        // Assert
+        #expect(taken)
+        #expect(focused)
+        #expect(query.isEmpty)
+    }
+
+    /// A conversation shortcut cannot take focus while the input method has marked text.
+    @Test func conversationSearchLeavesMarkedTextWithTheComposer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let editor = try #require(open.window.pane.composer?.textView)
+        let window = try #require(open.window.window)
+        window.makeFirstResponder(editor)
+        editor.setMarkedText("候", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        try #require(editor.hasMarkedText())
+
+        // Act
+        let (taken, textSystemBeeps) = try AppKitBeeps.expecting {
+            try Self.press(MenuKeyEquivalent("f", [.command]), in: open.window)
+        }
+        let stayed = window.firstResponder === editor && editor.hasMarkedText()
+        editor.unmarkText()
+        await open.close()
+
+        // Assert
+        #expect(taken && stayed)
+        #expect(textSystemBeeps.allSatisfy { $0.contains("noop:") })
+    }
+
+    /// A rebound search command takes a Control chord, and the menu drops its previous equivalent.
+    @Test func conversationSearchUsesItsChangedBinding() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        let command = SearchCallFileShortcuts.findInConversation
+        let bindings = ShortcutBindings.shared
+        let initial = bindings.keys(for: command)
+        defer { bindings.set(initial, for: command) }
+        let changed = MenuKeyEquivalent("f", [.control, .option, .shift])
+        let original = try #require(initial.first)
+        let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
+        window.makeFirstResponder(composer)
+
+        // Act
+        let choice = bindings.set([changed], for: command)
+        _ = try Self.press(original, in: open.window)
+        let focusAfterOld = window.firstResponder === composer
+        window.sendEvent(event)
+        let scope = open.window.searchField.field.stringValue
+        let entries = MenuSweep(window: open.window).entries(from: window.firstResponder)
+        let menuKeys = entries.filter { !$0.hidden && $0.item.representedObject as? String == command.id }.compactMap { MenuKeyEquivalent(of: $0.item) }
+        await open.close()
+
+        // Assert
+        #expect(choice == .available)
+        #expect(focusAfterOld)
+        #expect(scope.hasPrefix("in:"))
+        #expect(menuKeys == [changed])
+    }
+
+    /// A room where the call button is unavailable refuses the call shortcut.
+    @Test func callShortcutDoesNothingInAGroupRoom() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0])
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window as? ShellWindow)
+        let command = SearchCallFileShortcuts.toggleCall
+        let event = try #require(MenuReachabilityTests.keyDown(MenuKeyEquivalent("h", [.command, .shift]), in: window))
+        let before = try await open.scene.intentKinds(of: open.account.key)
+
+        // Act
+        let taken = window.performKeyEquivalent(with: event)
+        let enabled = window.shortcuts.canPerform(command.id)
+        let after = try await open.scene.intentKinds(of: open.account.key)
+        let rooms = open.session.calls.coordinator.callRooms
+        await open.close()
+
+        // Assert
+        #expect(taken)
+        #expect(!enabled)
+        #expect(rooms.isEmpty)
+        #expect(before == after)
+    }
+
+    /// Holding the huddle chord still represents one explicit press.
+    @Test func holdingTheHuddleChordInvokesTheControlOnce() throws {
+        // Arrange
+        let command = SearchCallFileShortcuts.toggleCall
+        let key = try #require(command.defaultKeys.first)
+        let bindings = ShortcutBindings(commands: [command])
+        let dispatcher = ShortcutDispatcher(commands: [command], bindings: bindings)
+        var presses = 0
+        dispatcher.register(command, isEnabled: { true }, repetition: .singlePress) { presses += 1 }
+        let initial = try Self.callEvent(key, repeatPress: false)
+        let held = try Self.callEvent(key, repeatPress: true)
+
+        // Act
+        let first = dispatcher.handle(initial, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+        let repeated = dispatcher.handle(held, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+
+        // Assert
+        #expect(first == .handled && repeated == .handled)
+        #expect(presses == 1)
+    }
+
+    /// Assigns an unbound Settings pane command and uses it in the Settings window only.
+    @Test func unboundSettingsPaneTakesAnAssignmentInItsOwnWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        open.window.openSettings(.notifications)
+        let settings = try #require(open.window.settings)
+        let window = try #require(settings.window)
+        let main = try #require(open.window.window)
+        let command = try #require(SearchCallFileShortcuts.settingsPanes.first { $0.1 == .appearance }?.0)
+        let bindings = ShortcutBindings.shared
+        let original = bindings.keys(for: command)
+        defer { bindings.set(original, for: command) }
+        let key = MenuKeyEquivalent("j", [.control, .option, .shift])
+        let settingsKey = try #require(MenuReachabilityTests.keyDown(key, in: window))
+        let mainKey = try #require(MenuReachabilityTests.keyDown(key, in: main))
+
+        // Act
+        let assigned = bindings.set([key], for: command)
+        let takenByMain = main.performKeyEquivalent(with: mainKey)
+        let afterMain = settings.model.pane
+        window.sendEvent(settingsKey)
+        let afterSettings = settings.model.pane
+        _ = bindings.set([], for: command)
+        settings.model.select(.notifications)
+        let takenAfterClear = window.performKeyEquivalent(with: settingsKey)
+        let afterClear = settings.model.pane
+        await open.close()
+
+        // Assert
+        #expect(original.isEmpty)
+        #expect(assigned == .available)
+        #expect(!takenByMain && afterMain == .notifications)
+        #expect(afterSettings == .appearance)
+        #expect(!takenAfterClear && afterClear == .notifications)
+    }
+
+    /// Builds a call chord for the dispatcher's in-process key path.
+    static func callEvent(_ key: MenuKeyEquivalent, repeatPress: Bool) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0,
+            windowNumber: 0, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
+            isARepeat: repeatPress, keyCode: 4))
+    }
+
+    /// Delivers the event to the window's views, then to a validated item of its own menu bar.
+    static func press(_ key: MenuKeyEquivalent, in controller: MainWindowController) throws -> Bool {
+        let window = try #require(controller.window)
+        let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
+        if window.performKeyEquivalent(with: event) {
+            return true
+        }
+        for entry in MenuSweep(window: controller).entries(from: window.firstResponder)
+        where entry.enabled && !entry.hidden && MenuKeyEquivalent(of: entry.item) == key {
+            if let target = entry.target, let action = entry.item.action,
+                NSApplication.shared.sendAction(action, to: target, from: entry.item)
+            {
+                return true
+            }
+        }
+        return false
+    }
+}

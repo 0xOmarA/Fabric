@@ -97,7 +97,9 @@ package enum SuiteKeys {
         guard let window else {
             return .failed(4, "keys: the element's view is in no window")
         }
-        guard window.firstResponder === view || window.makeFirstResponder(view) else {
+        let activeEditor = (view as? NSControl)?.currentEditor()
+        let alreadyFocused = window.firstResponder === view || (activeEditor != nil && window.firstResponder === activeEditor)
+        guard alreadyFocused || window.makeFirstResponder(view) else {
             return .failed(4, "keys: the window would not give the keyboard to the element's view")
         }
         var lines: [String] = []

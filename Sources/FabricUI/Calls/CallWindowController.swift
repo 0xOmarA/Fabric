@@ -64,6 +64,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         panel.contentViewController = callViewController
         super.init(window: panel)
         panel.delegate = self
+        callViewController.installShortcuts(in: panel.shortcuts)
         callViewController.closeWindow = { [weak panel] in panel?.performClose(nil) }
         fit()
         callViewController.sizeChanged = { [weak self] in
@@ -207,12 +208,31 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
 /// takes its dark form, so the window stays dark when the system's appearance is light, and Increase Contrast still
 /// reaches it. Its controller saves its frames itself, so it notes when the run's placement moved it
 /// (`PlacedFrameKeeping`), and the controller saves none from then on.
-class CallPanel: NSPanel, PlacedFrameKeeping {
+class CallPanel: NSPanel, PlacedFrameKeeping, ShortcutWindowDispatching {
     /// The panel's style: titled, closable, miniaturizable and resizable, its content under the title bar.
     static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
 
     /// Whether the run's placement moved the panel (`WindowScreenPlacement`).
     var wasPlaced = false
+
+    /// This panel's call controls.
+    let shortcuts = ShortcutDispatcher()
+
+    /// Gives the call controls the first chance to answer configured key equivalents.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isComposing {
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
+    /// Also routes modifiers whose key-down is delivered directly to the panel.
+    override func sendEvent(_ event: NSEvent) {
+        if !takesRegisteredShortcut(event) {
+            super.sendEvent(event)
+        }
+    }
 
     /// The appearance, always a dark one.
     override var appearance: NSAppearance? {
