@@ -112,7 +112,7 @@ struct HoverUnderOverlaysTests {
         // Assert
         #expect(before == .blue && covered == .gray)
         #expect(revealed == .blue && afterMove == .blue && duration == 0.15)
-        #expect(searchPanel.superview === root && searchPanel.isHidden)
+        #expect(root.subviews.contains { $0 === searchPanel } && searchPanel.isHidden)
     }
 
     /// The list's scope button and header button show the pointing hand while hovered and the arrow once the pointer
