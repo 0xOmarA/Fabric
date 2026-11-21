@@ -72,19 +72,9 @@ extension MainWindowController {
                         self?.setFavourite(room, to: !favourite, in: session)
                     })
             }
-            if account.availability(of: .markRead) == .offered {
-                let unread = Self.isUnread(item.badge)
-                first.append(
-                    DetailsMenuItem(title: unread ? L10n.menuMarkAsRead() : L10n.menuMarkAsUnread()) { [weak self] in
-                        self?.setRead(room, to: unread, in: session)
-                    })
-            }
-            if account.availability(of: .setRoomNotificationLevel) == .offered {
-                let hidden = item.alerts == .hidden
-                first.append(
-                    DetailsMenuItem(title: hidden ? L10n.menuShowAlerts() : L10n.menuHideAlerts()) { [weak self] in
-                        self?.setAlertsHidden(room, to: !hidden, in: session)
-                    })
+            let commands = sidebarCommands(of: item, session: session)
+            first += commands.filter { !$0.kind.destructive }.map { command in
+                DetailsMenuItem(title: command.kind.menuTitle) { command.perform() }
             }
             groups.append(first)
             if tags {
@@ -97,13 +87,8 @@ extension MainWindowController {
                 groups.append([lowItem, tagsItem])
             }
             groups.append([copyLinkItem(room, session: session), viewDetailsItem(room, session: session)])
-            if account.availability(of: .leave) == .offered {
-                let leave = DetailsMenuItem(title: L10n.menuLeaveConversation()) { [weak self, weak session] in
-                    guard let self, let session else {
-                        return
-                    }
-                    self.confirmLeave(room, of: session)
-                }
+            if let command = commands.first(where: { $0.kind == .leave }) {
+                let leave = DetailsMenuItem(title: command.kind.menuTitle) { command.perform() }
                 leave.drawsAsDestructive()
                 groups.append([leave])
             }
@@ -403,6 +388,11 @@ extension MainWindowController {
         guard let session, lockedSlots.state == .active, case .room(let item, let section) = row, case .member = item.standing, section != .invitations else {
             return []
         }
+        return sidebarCommands(of: item, session: session)
+    }
+
+    /// The context menu and swipe strip share capability checks and dispatch, including the Leave confirmation.
+    private func sidebarCommands(of item: RoomListItem, session: AccountSession) -> [RowSwipe] {
         let room = item.id
         let account = session.capabilities.current
         var swipes: [RowSwipe] = []

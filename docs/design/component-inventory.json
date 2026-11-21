@@ -368,6 +368,14 @@
     "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   },
   {
+    "name": "RowSwipeActionsView",
+    "owners": [
+      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
+    ],
+    "call": "\\bRowSwipeActionsView\\s*\\(",
+    "bypass": "\\bNSTableViewRowAction\\s*\\("
+  },
+  {
     "name": "ReplySummary",
     "owners": [
       "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",
