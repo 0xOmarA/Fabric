@@ -79,6 +79,8 @@ package final class AccountSession {
     package let actions: RoomActions
     /// The account's calls.
     package let calls: AccountCalls
+    /// A late call result to tell the user when they return to the conversation that asked for it.
+    var pendingCallMessages: [RoomId: String] = [:]
     /// The per-room notification edits of Conversation › Hide Alerts (W7.2's backend, DESIGN.md 3.29).
     package let alerts: NotificationSettingsBackend
     /// The account's verification flows and their sheets.

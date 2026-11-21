@@ -82,7 +82,7 @@ struct CallStartRefusalsCompositionTests {
         // Act
         for outcome in outcomes {
             let before = open.scene.prompts.informations.count
-            window.callStartEnded(outcome, in: room)
+            window.callStartEnded(outcome, in: room, of: open.session)
             await open.scene.settle { open.scene.prompts.informations.count > before }
             told.append(Array(open.scene.prompts.informations.dropFirst(before)))
         }
@@ -91,4 +91,29 @@ struct CallStartRefusalsCompositionTests {
         // Assert
         #expect(told == [[L10n.callNotOneToOne()], [L10n.callBelowInviteLevel()], [L10n.callNotStarted()], [L10n.callNotStarted()]], "\(told)")
     }
+    /// A late call refusal waits for its original conversation and cannot interrupt the next one.
+    @Test func lateCallRefusalsStayWithTheirInitiatingConversation() async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let origin = open.session
+        let initiating = open.rooms[0]
+        try await open.showHeader(of: initiating)
+        try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        let before = open.scene.prompts.informations.count
+
+        // Act
+        window.callStartEnded(.belowInviteLevel, in: initiating, of: origin)
+        let shownElsewhere = open.scene.prompts.informations.count
+        try await WindowAccountSwitchTests.choose(origin.surface.key, in: open)
+        try await open.showHeader(of: initiating)
+        await open.scene.settle { open.scene.prompts.informations.count > before }
+        let resumed = Array(open.scene.prompts.informations.dropFirst(before))
+        await open.close()
+
+        // Assert
+        #expect(shownElsewhere == before)
+        #expect(resumed == [L10n.callBelowInviteLevel()])
+    }
+
 }

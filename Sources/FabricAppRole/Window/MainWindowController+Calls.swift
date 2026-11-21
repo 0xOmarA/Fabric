@@ -163,12 +163,10 @@ extension MainWindowController {
             return
         }
         let calls = session.calls
-        session.ui.spawn { [weak self] ui in
+        session.ui.spawn { [weak self, weak session] ui in
             let outcome = await calls.start(media, in: room)
-            guard ui.isLive else {
-                return
-            }
-            self?.callStartEnded(outcome, in: room)
+            guard ui.isLive, let self, let session else { return }
+            self.callStartEnded(outcome, in: room, of: session)
         }
     }
 
@@ -177,37 +175,45 @@ extension MainWindowController {
     /// call is under way; the room stopped being one to one; its power levels now refuse the invite; the call could not
     /// start here), or shown by bringing the room's own call forward when it already has one; the header is redrawn as
     /// the call rule now reads. A press never ends without a word (3.25.1): a VoiceOver user hears why no window came.
-    package func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId) {
+    package func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId, of session: AccountSession) {
+        guard session.ui.isLive else { return }
         switch outcome {
         case .placed:
+            session.pendingCallMessages.removeValue(forKey: room)
             return
         case .notOneToOne:
             Log.voip.notice("a call was asked for in a room that is not one to one")
-            session?.ui.inform(L10n.callNotOneToOne(), on: window)
+            informCallResult(L10n.callNotOneToOne(), about: room, in: session)
         case .peerUnreadable:
             Log.voip.notice("a call was asked for in a room whose members could not be read")
-            session?.ui.inform(L10n.callPeerUnreadable(), on: window)
+            informCallResult(L10n.callPeerUnreadable(), about: room, in: session)
         case .needsFullAccount:
             Log.voip.notice("a call was asked for by an account not offered calls")
-            explainNeedsFullAccount(.placeCall)
+            statistics.fullAccountExplanations += 1
+            informCallResult(GuestCopy.needsFullAccount(.placeCall), about: room, in: session)
         case .belowInviteLevel:
             Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
-            session?.ui.inform(L10n.callBelowInviteLevel(), on: window)
+            informCallResult(L10n.callBelowInviteLevel(), about: room, in: session)
         case .refused(let refusal):
             Log.voip.notice("a call was refused: \(cases: refusal)")
             switch refusal {
-            case .anotherCallActive: session?.ui.inform(L10n.callAnotherCallReason(), on: window)
-            case .sessionInRoom: session?.calls.reopenWindow(preferring: room)
-            case .identifierUnavailable: session?.ui.inform(L10n.callNotStarted(), on: window)
+            case .anotherCallActive: informCallResult(L10n.callAnotherCallReason(), about: room, in: session)
+            case .sessionInRoom:
+                if shows(room, of: session.surface.key), lockedSlots.state == .active {
+                    session.calls.reopenWindow(preferring: room)
+                } else {
+                    informCallResult(L10n.callExistingInConversation(), about: room, in: session)
+                }
+            case .identifierUnavailable: informCallResult(L10n.callNotStarted(), about: room, in: session)
             }
         case .captureFailed(let failure):
             Log.voip.notice("a call's capture failed: \(cases: failure)")
-            session?.ui.inform(L10n.callNotStarted(), on: window)
+            informCallResult(L10n.callNotStarted(), about: room, in: session)
         case .accountLeft:
             Log.voip.notice("a call was not placed: its account left")
             return
         }
-        refreshShell()
+        if shows(room, of: session.surface.key) { refreshShell() }
     }
 
     /// Places a call sharing the screen or window the user picks in the shown room (3.25.6): a refusal by the system's
@@ -219,31 +225,33 @@ extension MainWindowController {
             return
         }
         let calls = session.calls
-        session.ui.spawn { [weak self] ui in
+        session.ui.spawn { [weak self, weak session] ui in
             let outcome = await calls.placeBySharing(in: room)
-            guard ui.isLive else {
-                return
-            }
-            self?.shareEnded(outcome)
+            guard ui.isLive, let self, let session else { return }
+            self.shareEnded(outcome, in: room, of: session)
         }
     }
 
     /// Share My Screen… ended with `outcome`: the alert it asks for, if any.
-    private func shareEnded(_ outcome: ShareChange) {
+    private func shareEnded(_ outcome: ShareChange, in room: RoomId, of session: AccountSession) {
         switch outcome {
         case .done, .cancelled:
             return
         case .refusedAccess:
+            let account = session.surface.key
+            guard shows(room, of: account), lockedSlots.state == .active else {
+                informCallResult(L10n.callScreenAccessDetail(), about: room, in: session)
+                return
+            }
             let question = Confirmation(message: L10n.callScreenAccessTitle(), detail: L10n.callScreenAccessDetail(), confirmTitle: L10n.callOpenSystemSettings())
             let settings = parts.systemSettings
-            parts.prompts.confirm(question, on: window) { answer in
-                guard answer == .confirmed else {
-                    return
-                }
-                settings.open(.screenRecordingPrivacy)
+            ask(about: room, of: account) { answer in
+                session.ui.confirm(question, on: window, answer: answer)
+            } answer: { answer in
+                if answer == .confirmed { settings.open(.screenRecordingPrivacy) }
             }
         case .failed:
-            parts.prompts.inform(L10n.callShareFailed(), on: window)
+            informCallResult(L10n.callShareFailed(), about: room, in: session)
         }
     }
 
