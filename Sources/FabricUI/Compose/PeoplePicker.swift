@@ -4,6 +4,7 @@ internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
 internal import FabricSearch
+internal import FabricComponents
 
 /// Joins a people token field to its suggestions (DESIGN.md 3.17.1): typing searches the people model, the panel under
 /// the field shows known people first and then the server's directory, ↑ ↓ move the highlight, Return or Tab adds the

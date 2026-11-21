@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricPresentation
 import Foundation
 import ImageIO
