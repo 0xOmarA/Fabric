@@ -53,7 +53,7 @@ struct RoomRoleMemberPickerRenders {
     }
 
     /// Reads the fitted prompt in each appearance at both contrasts.
-    private static func render(_ window: NSWindow, in folder: URL, state: String) throws -> [String] {
+    private static func render(_ window: NSWindow, in folder: RenderRunFolder, state: String) throws -> [String] {
         try [RenderSet.a, .c].flatMap { set in
             try set.appearances.map { appearance in
                 let key = try RenderKey(surface: "c-role-picker", state: state, appearance: appearance, contrast: set.contrast)
