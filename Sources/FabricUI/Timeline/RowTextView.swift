@@ -1,138 +1,11 @@
 package import AppKit
+package import FabricComponents
 
-/// Draws a transcript row's short texts and marks (ES 1.8.5; DESIGN C40, C45, C46, C48): the name row, a system row's
-/// sentence, the New line, reaction pills, the replies bar and the status line,
-/// each at the position the row computed, text truncated at the tail.
-///
-/// It is a plain drawing view: no text fields, no Auto Layout, and no accessibility element of its own, because the
-/// row's single element already reads these texts in its label (ES 1.8.9). Colours are design roles resolved while
-/// drawing, so a change of appearance redraws them in the new one. The row gives every frame from the left edge; in a
-/// right-to-left language the view draws each line and mark at its mirror across the view (DESIGN.md 3.0, C40: the
-/// row mirrors as a whole), a line's text aligned to the line's leading edge, its right one.
-package final class RowTextView: NSView {
-    /// The texts drawn, with their frames in this view.
-    private var lines: [RowLine] = []
-    /// The marks drawn under the texts.
-    private var marks: [RowMark] = []
-    /// Whether the states hover and keyboard selection reveal are drawn: a continuation's gutter time and the hover fill
-    /// over an open thread's root. The row lays them out once, revealed; hover only switches whether they draw, so a
-    /// pointer moving over the transcript lays nothing out and redraws only the rows whose hover changed.
-    package var reveal = RowReveal.resting {
-        didSet {
-            if reveal != oldValue, lines.contains(where: Self.revealsOnly) || marks.contains(where: Self.revealsOnly) {
-                needsDisplay = true
-            }
-        }
-    }
-
-    /// An empty view.
-    package override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Lines are placed from the top.
-    package override var isFlipped: Bool {
-        true
-    }
-
-    /// The texts drawn, at the frames they are drawn in (tests and the render sidecar read them back).
-    package var shownLines: [RowLine] {
-        let mirror = LayoutMirror(self)
-        let drawn = reveal == .revealed ? lines : lines.filter { !Self.revealsOnly($0) }
-        return mirror.rightToLeft ? drawn.map { $0.mirrored(mirror) } : drawn
-    }
-
-    /// The marks drawn, at the frames they are drawn in (tests read them back).
-    package var shownMarks: [RowMark] {
-        let mirror = LayoutMirror(self)
-        let drawn = reveal == .revealed ? marks : marks.filter { !Self.revealsOnly($0) }
-        return mirror.rightToLeft ? drawn.map { RowMark(frame: mirror($0.frame), shape: $0.shape) } : drawn
-    }
-
-    /// Whether `line` draws only while revealed: a continuation's gutter time.
-    static func revealsOnly(_ line: RowLine) -> Bool {
-        line.style == .gutterTime
-    }
-
-    /// Whether `mark` draws only while revealed: the hover fill over an open thread's root (`TimelineRowLines.tint`).
-    static func revealsOnly(_ mark: RowMark) -> Bool {
-        mark.shape == RowMark.hoverFill
-    }
-
-    /// The direction changed: the lines and marks are drawn at their mirrors.
-    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
-        didSet {
-            needsDisplay = true
-        }
-    }
-
-    /// Replaces the texts and marks.
-    package func show(_ lines: [RowLine], marks: [RowMark] = []) {
-        guard lines != self.lines || marks != self.marks else {
-            return
-        }
-        self.lines = lines
-        self.marks = marks
-        needsDisplay = true
-    }
-
-    /// Draws each mark, then each line in its frame, truncating at the tail.
-    package override func draw(_ dirtyRect: NSRect) {
-        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
-        for mark in shownMarks where mark.bounds.intersects(dirtyRect) {
-            mark.draw()
-        }
-        for line in shownLines where line.frame.intersects(dirtyRect) {
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.lineBreakMode = .byTruncatingTail
-            paragraph.alignment = line.alignment.textAlignment(rightToLeft: rightToLeft)
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: line.font, .foregroundColor: line.style.color, .paragraphStyle: paragraph,
-            ]
-            if let baseline = line.baseline {
-                draw(line, on: baseline, attributes: attributes, rightToLeft: rightToLeft)
-            } else {
-                (line.text as NSString).draw(with: line.frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
-            }
-        }
-    }
-
-    /// Draws a line of the history keys notice on its shared baseline, rounded to the nearest backing pixel.
-    private func draw(_ line: RowLine, on baseline: CGFloat, attributes: [NSAttributedString.Key: Any], rightToLeft: Bool) {
-        guard let context = NSGraphicsContext.current?.cgContext else {
-            return
-        }
-        let text = CTLineCreateWithAttributedString(NSAttributedString(string: line.text, attributes: attributes))
-        let drawn: CTLine
-        if CTLineGetTypographicBounds(text, nil, nil, nil) > Double(line.frame.width) {
-            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
-            drawn = CTLineCreateTruncatedLine(text, Double(line.frame.width), .end, ellipsis) ?? ellipsis
-        } else {
-            drawn = text
-        }
-        let offset = CTLineGetPenOffsetForFlush(drawn, rightToLeft ? 1 : 0, Double(line.frame.width))
-        var backing = convertToBacking(NSPoint(x: line.frame.minX, y: baseline))
-        backing.y = backing.y.rounded()
-        let y = convertFromBacking(backing).y
-        context.saveGState()
-        context.clip(to: line.frame)
-        context.translateBy(x: line.frame.minX + CGFloat(offset), y: y)
-        context.scaleBy(x: 1, y: -1)
-        context.textMatrix = .identity
-        context.textPosition = .zero
-        CTLineDraw(drawn, context)
-        context.restoreGState()
-    }
-}
+/// The transcript canvas with the app's text and symbol roles.
+package typealias RowTextView = TranscriptInkView<RowLine, RowMark>
 
 /// One short text of a row and where it goes.
-nonisolated package struct RowLine: Equatable {
+nonisolated package struct RowLine: TranscriptInkLine {
     /// The text.
     package let text: String
     /// Its frame in the row.
@@ -160,9 +33,13 @@ nonisolated package struct RowLine: Equatable {
         scaledFont = font.flatMap { $0 == style.font ? nil : $0 }
     }
 
-    /// The line at its mirror: its frame reflected by `mirror`, its alignment still to its leading or trailing edge.
-    func mirrored(_ mirror: LayoutMirror) -> RowLine {
-        RowLine(text: text, frame: mirror(frame), style: style, alignment: alignment, baseline: baseline, font: scaledFont)
+    /// The ink currently resolved for the row's text role.
+    package var ink: NSColor { style.color }
+    /// A continuation's gutter time is visible only while the row is revealed.
+    package var showsOnReveal: Bool { style == .gutterTime }
+    /// Retains the resolved font when the canvas reflects the frame.
+    package func placed(at frame: CGRect) -> RowLine {
+        RowLine(text: text, frame: frame, style: style, alignment: alignment, baseline: baseline, font: scaledFont)
     }
 }
 
@@ -286,27 +163,8 @@ nonisolated package enum RowLineStyle: Equatable {
     }
 }
 
-/// How a line aligns.
-nonisolated package enum RowLineAlignment: Equatable {
-    /// At the leading edge.
-    case leading
-    /// Centred.
-    case center
-    /// At the trailing edge.
-    case trailing
-
-    /// The paragraph alignment in a line laid out left to right, or right to left (leading and trailing swap).
-    func textAlignment(rightToLeft: Bool) -> NSTextAlignment {
-        switch self {
-        case .leading: rightToLeft ? .right : .natural
-        case .center: .center
-        case .trailing: rightToLeft ? .left : .right
-        }
-    }
-}
-
 /// One mark a row draws under its texts: a filled or edged shape in a colour role, or a symbol.
-nonisolated package struct RowMark: Equatable {
+nonisolated package struct RowMark: TranscriptInkMark {
     /// The shape of the hover fill drawn over a row's tint while the row is hovered or selected.
     package static let hoverFill = Shape.rounded(radius: 0, fill: .rowHover, edge: nil)
     /// What the mark is.
@@ -332,57 +190,26 @@ nonisolated package struct RowMark: Equatable {
         self.shape = shape
     }
 
-    /// What the mark can touch when drawn, including its edge.
-    var bounds: NSRect {
-        frame.insetBy(dx: -1, dy: -1)
-    }
+    /// The hover fill drawn only while a thread root is hovered or selected.
+    package var showsOnReveal: Bool { shape == Self.hoverFill }
 
-    /// Draws the mark in the current context.
+    /// Retains the artwork when the canvas reflects the frame.
+    package func placed(at frame: CGRect) -> RowMark { RowMark(frame: frame, shape: shape) }
+
+    /// Resolves the app's symbol and color roles for the component's drawing pass.
     @MainActor
-    func draw() {
+    package var paint: TranscriptMarkPaint {
         switch shape {
         case .rounded(let radius, let fill, let edge):
-            if let fill {
-                FabricColor.color(fill).setFill()
-                NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
-            }
-            if let edge {
-                FabricColor.color(edge).setStroke()
-                let path = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: max(radius - 0.5, 0), yRadius: max(radius - 0.5, 0))
-                path.lineWidth = 1
-                path.stroke()
-            }
+            .rounded(radius: radius, fill: fill.map(FabricColor.color), edge: edge.map(FabricColor.color))
         case .slackGlyph(let glyph, let width, let colour):
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return
+            .glyph(size: glyph.size(width: width), ink: FabricColor.color(colour)) { context, rect in
+                glyph.draw(in: context, rect: rect)
             }
-            let height = glyph.size(width: width).height
-            let target = CGRect(x: (frame.midX - width / 2).rounded(), y: (frame.midY - height / 2).rounded(), width: width, height: height)
-            context.saveGState()
-            FabricColor.color(colour).setStroke()
-            FabricColor.color(colour).setFill()
-            glyph.draw(in: context, rect: target)
-            context.restoreGState()
         case .ring(let width, let colour):
-            FabricColor.color(colour).setStroke()
-            let ring = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))
-            ring.lineWidth = width
-            ring.stroke()
+            .ring(width: width, ink: FabricColor.color(colour))
         case .symbol(let name, let size, let weight, let colour):
-            guard let image = FabricSymbol.image(SymbolUse(name, size, weight)) else {
-                return
-            }
-            let imageSize = image.size
-            let target = NSRect(
-                x: frame.midX - imageSize.width / 2, y: frame.midY - imageSize.height / 2, width: imageSize.width, height: imageSize.height)
-            let tint = FabricColor.color(colour)
-            let tinted = NSImage(size: imageSize, flipped: false) { rect in
-                image.draw(in: rect)
-                tint.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            tinted.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            .symbol(FabricSymbol.image(SymbolUse(name, size, weight)), ink: FabricColor.color(colour))
         }
     }
 }

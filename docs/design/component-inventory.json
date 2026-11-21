@@ -2319,6 +2319,40 @@
     "bypass": "\\bclass\\s+\\w*MessageOverlayTarget\\s*[:{]"
   },
   {
+    "name": "PollControls",
+    "owners": [
+      "Sources/FabricComponents/Messages/PollControls.swift"
+    ],
+    "call": "\\b(?:PollKeyButton|PollFacesTarget|PollOptionButton|PollEndButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:PollKeyButton|PollFacesTarget|PollOptionButton|PollEndButton)\\s*[:{]"
+  },
+  {
+    "name": "PollResultLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/PollResultLayout.swift"
+    ],
+    "call": "\\b(?:PollResultLayout)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:PollResultLayout)\\s*[:{]"
+  },
+  {
+    "name": "TranscriptInk",
+    "owners": [
+      "Sources/FabricComponents/Messages/TranscriptInkView.swift",
+      "Sources/FabricUI/Timeline/RowTextView.swift"
+    ],
+    "call": "\\b(?:TranscriptInkView|RowTextView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TranscriptInkView|RowTextView)\\s*[:{]"
+  },
+  {
+    "name": "TranscriptRowChrome",
+    "owners": [
+      "Sources/FabricComponents/Messages/TranscriptRowChrome.swift",
+      "Sources/FabricUI/Timeline/TimelineRowView.swift"
+    ],
+    "call": "\\b(?:TranscriptRowChrome|TimelineRowView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TranscriptRowChrome|TimelineRowView)\\s*[:{]"
+  },
+  {
     "name": "OriginalFileActionState",
     "owners": [
       "Sources/FabricComponents/Media/OriginalFileActionState.swift"

@@ -187,7 +187,7 @@ nonisolated package enum TimelineRowMetrics {
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
         let interactions = interactionsHeight(of: item, reactions: reactions)
-        let blocks = interactions + (failed(item) ? failureAbove + failureHeight : 0)
+        let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
             of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
             blocks: blocks, interactions: interactions, scale: scale)
@@ -227,7 +227,13 @@ nonisolated package enum TimelineRowMetrics {
         case .media(let box):
             return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, blocks: blocks, scale: scale)
         case .file:
-            return eventHeight(of: item, body: mediaAbove + fileCardHeight, blocks: blocks, scale: scale)
+            let height: CGFloat
+            if case .location(let item) = item.content, let location = LocationCard(item) {
+                height = TimelineRowLines.locationCardHeight(location, textWidth: textWidth, locale: locale)
+            } else {
+                height = fileCardHeight
+            }
+            return eventHeight(of: item, body: mediaAbove + height, blocks: blocks, scale: scale)
         case .poll:
             guard case .poll(let poll) = item.content else {
                 return eventHeight(of: item, body: noticeHeight, blocks: blocks, scale: scale)
@@ -273,7 +279,7 @@ nonisolated package enum TimelineRowMetrics {
         if case .tooLate = echo.deleteRefused {
             return true
         }
-        if let wait = echo.heldAct?.wait, wait != .held {
+        if SendingState.transcriptWait(for: echo) != nil {
             return true
         }
         return SendingState(echo).isFailure
@@ -296,8 +302,19 @@ nonisolated package enum TimelineRowMetrics {
     }
 
     /// The height of the blocks under a message's body, including its failure state.
-    static func blocksHeight(of item: TimelineItem, reactions: ReactionLayout?) -> CGFloat {
-        interactionsHeight(of: item, reactions: reactions) + (failed(item) ? failureAbove + failureHeight : 0)
+    static func blocksHeight(of item: TimelineItem, reactions: ReactionLayout?, textWidth: CGFloat) -> CGFloat {
+        interactionsHeight(of: item, reactions: reactions) + failureBlock(of: item, textWidth: textWidth)
+    }
+
+    /// Fits any visible failure actions into the row's footer measure.
+    private static func failureBlock(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
+        guard failed(item) else { return 0 }
+        var failure = SendingFixes.heldWords(of: item)
+        if case .outgoing(let echo) = item.content, case .failure(let words) = SendingState(echo) {
+            failure = words
+        }
+        let extra = failure.map { TimelineRowLines.failureActionLines($0, fixes: SendingFixes.of(item), width: textWidth) } ?? 0
+        return failureAbove + CGFloat(extra + 1) * failureHeight
     }
 
     /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt

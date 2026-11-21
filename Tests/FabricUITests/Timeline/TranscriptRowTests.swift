@@ -273,6 +273,35 @@ struct TranscriptRowTests {
             ])
     }
 
+    /// Only actionable waits draw a muted status, with a grace for suspension.
+    @Test func suspensionAndBlockedQueueWaitsDrawTheirStatus() throws {
+        // Arrange
+        let waits: [(OutgoingQueueState, PendingLook)] = [
+            (.waiting, .shown),
+            (.parked(.accountRestricted), .notYet),
+            (.parked(.accountRestricted), .shown),
+            (.behindNotSent, .notYet),
+        ]
+        let width: CGFloat = 320
+
+        // Act
+        let drawings = try waits.enumerated().map { index, wait in
+            let transaction = try TransactionId("paused\(index)")
+            var echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("I can look tomorrow."), phase: .queued, queue: wait.0)
+            echo.pendingLook = wait.1
+            let row = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
+            let height = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: TimelineRowMetrics.textWidth(inTableOf: width))
+            return TimelineRowLines.drawing(for: row, width: width, height: height, context: Self.context(), reveal: .resting)
+        }
+
+        // Assert
+        let suspended = L10n.timelineWaitingSuspended()
+        let blocked = L10n.timelineWaitingBehindNotSent()
+        let statuses = drawings.map { $0.lines.filter { $0.style == .secondary && ($0.text == suspended || $0.text == blocked) }.map(\.text) }
+        #expect(statuses == [[], [], [suspended], [blocked]])
+        #expect(drawings.allSatisfy { $0.failure == nil })
+    }
+
     /// Every wait a send can be in (keys, membership, its own join, the keychain, its thread's root) stays quiet for its
     /// first 2 s, like a send, so the first message of an encrypted room after a key rotation does not flash "Waiting
     /// for encryption keys" before "Delivered"; after 2 s each shows its words.
@@ -360,10 +389,8 @@ struct TranscriptRowTests {
         #expect(wide.delete.frame.maxX < wide.textEnd)
     }
 
-    /// In a column narrower than the words' first phrase and the controls, the words keep "Not sent" whole and the
-    /// controls leave the line instead, Review Devices first, then Delete, so the line never shows controls without the
-    /// words; whatever stays ends inside the text column.
-    @Test func narrowColumnKeepsTheFailureWordsAndDropsItsControls() throws {
+    /// A narrow failure keeps its short status and puts its two commands on the available lines below.
+    @Test func narrowColumnKeepsTheFailureStatusAndBothCommands() throws {
         // Arrange
         let transaction = try TransactionId("held-narrow")
         var held = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: .blocked(.trustPolicy), queue: .waiting)
@@ -386,11 +413,14 @@ struct TranscriptRowTests {
         // Assert
         #expect(tight.words.text.hasPrefix("Not sent"))
         #expect(tight.words.frame.width >= min(head, tight.textWidth))
-        #expect(tight.controls.fix == nil)
+        let fix = try #require(tight.controls.fix)
         let delete = try #require(tight.controls.delete)
-        #expect(delete.frame.minX == tight.words.frame.maxX + 8 && delete.frame.maxX <= TimelineRowMetrics.textLeading + tight.textWidth)
+        #expect(fix.frame.minY > tight.words.frame.minY && delete.frame.maxX <= TimelineRowMetrics.textLeading + tight.textWidth)
         #expect(narrowest.words.frame.width >= min(head, narrowest.textWidth) && narrowest.words.frame.width > 0)
-        #expect(narrowest.controls.fix == nil && narrowest.controls.delete == nil)
+        let narrowFix = try #require(narrowest.controls.fix)
+        let narrowDelete = try #require(narrowest.controls.delete)
+        #expect(narrowFix.frame.minY > narrowest.words.frame.minY && narrowDelete.frame.minY > narrowFix.frame.minY)
+        #expect(narrowDelete.frame.maxX <= TimelineRowMetrics.textLeading + narrowest.textWidth)
     }
 
     /// An echo starting a run shows the account's avatar (by its user ID, so the colour does not change when the server

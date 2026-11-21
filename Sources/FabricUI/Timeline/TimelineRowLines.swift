@@ -132,14 +132,6 @@ nonisolated package enum ThreadOpening: Sendable, Equatable {
     case openBeside
 }
 
-/// Whether a row shows the states that hover or keyboard selection reveal: a continuation's time in the gutter.
-nonisolated package enum RowReveal: Sendable, Equatable {
-    /// At rest.
-    case resting
-    /// Hovered or selected.
-    case revealed
-}
-
 /// The short texts and marks of a transcript row and where they sit (DESIGN C40, C45, C46, 3.12). A sent or read
 /// message shows nothing under it, as in Slack: its delivery and its readers are in its More actions menu
 /// (`MessageMenuReceipts`, owner 2026-11-08); only a failed message has a line under it.
@@ -199,14 +191,12 @@ nonisolated package enum TimelineRowLines {
             if let media = echo.media {
                 echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
             }
-            // Slack's quiet sending look: a message on its way says nothing under it (its text greys after 2 s,
-            // `PendingLook`); only a failed one gets a line.
+            // An ordinary send has quiet ink. A failed send or one waiting for help has a status line.
             if case .failure(let words) = SendingState(echo) {
                 failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
             } else if case .tooLate = echo.deleteRefused {
                 quietLine(L10n.timelineDeleteRefused(), rowHeight: height, textWidth: textWidth, into: &drawing)
-            } else if let wait = echo.heldAct?.wait, wait != .held, case .status(let words) = SendingState(echo) {
-                // A room act waiting behind something of its room not sent: why it has not gone, which nothing else says.
+            } else if let words = SendingState.transcriptWait(for: echo) {
                 quietLine(words, rowHeight: height, textWidth: textWidth, into: &drawing)
             }
             return drawing
@@ -426,8 +416,15 @@ nonisolated package enum TimelineRowLines {
             let timeFont = FabricFont.font(.messageTime, scale: scale)
             let baseline = nameBaseline(at: scale)
             let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
-            let shown = fitted(sender, user: user, font: nameFont, width: max(textWidth - timeWidth - nameToTime, 0) - 1)
-            let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, max(textWidth - timeWidth - nameToTime, 0))
+            let warningWidth: CGFloat
+            if case .sentInClear? = TimelineRowHeader.header(of: item.content)?.authenticity {
+                warningWidth = badgeSlotWidth(of: item) + nameToTime
+            } else {
+                warningWidth = 0
+            }
+            let available = max(textWidth - timeWidth - nameToTime - warningWidth, 0)
+            let shown = fitted(sender, user: user, font: nameFont, width: available - 1)
+            let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, available)
             let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
             drawing.lines.append(
                 RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: baseline), width: nameWidth, height: nameHeight), style: .sender, font: nameFont))
@@ -598,7 +595,7 @@ nonisolated package enum TimelineRowLines {
     /// colour at the trailing end, the row's inline action, which reaches the Maps app only when pressed.
     private static func locationCard(_ card: LocationCard, top: CGFloat, textWidth: CGFloat, locale: Locale, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
-        let box = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
+        let box = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: Self.locationCardHeight(card, textWidth: textWidth, locale: locale))
         drawing.marks.append(RowMark(frame: box, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
         let tile = NSRect(x: box.minX + 10, y: box.minY + 10, width: 40, height: 40)
         drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .fileTileGeneric, edge: nil)))
@@ -608,11 +605,35 @@ nonisolated package enum TimelineRowLines {
         let font = RowLineStyle.failure.font
         let buttonWidth = min(ceil(measure(title, font: font)) + 2, max(box.maxX - 12 - textX, 0))
         let buttonHeight = ceil(font.ascender - font.descender) + 3
-        let button = NSRect(x: box.maxX - 12 - buttonWidth, y: box.midY - buttonHeight / 2, width: buttonWidth, height: buttonHeight)
-        let linesWidth = max(button.minX - 8 - textX, 0)
+        let stacks = box.height > TimelineRowMetrics.fileCardHeight
+        let buttonY = stacks ? box.maxY - 8 - buttonHeight : box.midY - buttonHeight / 2
+        let button = NSRect(x: box.maxX - 12 - buttonWidth, y: buttonY, width: buttonWidth, height: buttonHeight)
+        let linesWidth = max((stacks ? box.maxX - 12 : button.minX - 8) - textX, 0)
         drawing.lines.append(RowLine(text: card.title, frame: NSRect(x: textX, y: box.minY + 11, width: linesWidth, height: 19), style: .fileTitle))
-        drawing.lines.append(RowLine(text: card.detail(locale: locale), frame: NSRect(x: textX, y: box.minY + 31, width: linesWidth, height: 17), style: .fileName))
+        let detail = card.detail(locale: locale)
+        let detailLines = stacks ? TranscriptNoticeLayout.wrappedWords(detail, font: RowLineStyle.fileName.font, width: linesWidth) : [detail]
+        for (index, words) in detailLines.enumerated() {
+            drawing.lines.append(RowLine(
+                text: words,
+                frame: NSRect(x: textX, y: box.minY + 31 + CGFloat(index) * 17, width: linesWidth, height: 17), style: .fileName))
+        }
         drawing.inlineAction = InlineFix(action: .openInMaps, title: title, frame: button)
+    }
+
+    /// A narrow location card fits its metadata across the text column and places Maps below it.
+    static func locationCardHeight(_ card: LocationCard, textWidth: CGFloat, locale: Locale) -> CGFloat {
+        let width = min(TimelineRowMetrics.fileCardWidth, textWidth)
+        let full = max(width - 74, 1)
+        let font = RowLineStyle.failure.font
+        let action = min(ceil(measure(L10n.actionOpenInMaps(), font: font)) + 2, full)
+        let measureBesideAction = max(full - 8 - action, 0)
+        let detail = card.detail(locale: locale)
+        guard max(measure(detail, font: RowLineStyle.fileName.font), measure(card.title, font: RowLineStyle.fileTitle.font)) > measureBesideAction else {
+            return TimelineRowMetrics.fileCardHeight
+        }
+        let lines = TranscriptNoticeLayout.wrappedWords(detail, font: RowLineStyle.fileName.font, width: full)
+        let actionHeight = ceil(font.ascender - font.descender) + 3
+        return 31 + CGFloat(lines.count) * 17 + 8 + actionHeight + 8
     }
 
     /// The fill of a file card's 40 pt tile, by file type as Slack colours it, never the system accent: a PDF's
@@ -638,7 +659,7 @@ nonisolated package enum TimelineRowLines {
         _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat,
         into drawing: inout RowDrawing
     ) {
-        let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, reactions: nil)
+        let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, reactions: nil, textWidth: textWidth)
         let size = TimelineRowMetrics.echoMediaSize(of: media, textWidth: textWidth)
         let frame = NSRect(x: TimelineRowMetrics.textLeading, y: bottom - size.height, width: size.width, height: size.height)
         let radius: CGFloat = 8
@@ -669,65 +690,55 @@ nonisolated package enum TimelineRowLines {
             RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * share, height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
     }
 
-    /// The line under a message that was not sent, Slack's failed-message look with Fabric's facts (DESIGN 3.12.1, owner
-    /// 2026-11-08), in its slot at the row's bottom: the red glyph centred in the avatar column, the words in `failure`
-    /// ("Not delivered · Limit reached"), then 8 pt after them the inline fix in `link` where the row offers one and
-    /// Delete, a quiet dot between the two. The controls keep their width and the words give way: in a narrow column (the
-    /// thread card) long words ("Not sent · Ava Chen and Ben Ortiz changed identity") end in an ellipsis so Delete still
-    /// ends inside the text column; the full words stay in the fix menu and the line's VoiceOver label. The words never
-    /// give way below their first phrase: in a column too narrow for it and the controls, the inline fix leaves the line,
-    /// then Delete, and both stay in the glyph's fix menu.
+    /// The command labels fit inside the text column before the localized failure detail receives the remaining space.
+    private static func failureActionLayout(_ fixes: SendingFixes?, width: CGFloat) -> (fix: CGFloat, delete: CGFloat, divider: CGFloat) {
+        let font = RowLineStyle.failure.font
+        let fix = fixes?.inline.map { min(ceil(measure($0.title, font: font)) + 2, width) } ?? 0
+        let deletion = fixes?.actions.contains(.deleteUnsent) == true ? min(ceil(measure(L10n.timelineFixDelete(), font: font)) + 2, width) : 0
+        let divider = fix > 0 && deletion > 0 ? 10 + ceil(measure("·", font: RowLineStyle.secondary.font)) + 1 : 0
+        return (fix, deletion, divider)
+    }
+
+    /// Returns how many footer lines both controls need under the short failure status.
+    static func failureActionLines(_ text: String, fixes: SendingFixes?, width: CGFloat) -> Int {
+        let actions = failureActionLayout(fixes, width: width)
+        let total = actions.fix + actions.delete + actions.divider
+        guard total > 0 else { return 0 }
+        let short = ceil(measure(firstPhrase(of: text), font: RowLineStyle.failure.font)) + 1
+        if short + 8 + total <= width { return 0 }
+        return total <= width ? 1 : 2
+    }
+
+    /// Shows the status and the available fixes, wrapping the controls below it at narrow measures.
     private static func failureLine(_ text: String, fixes: SendingFixes?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let height = TimelineRowMetrics.failureHeight
-        let top = rowHeight - TimelineRowMetrics.runBottom - height
+        let lines = failureActionLines(text, fixes: fixes, width: textWidth)
+        let top = rowHeight - TimelineRowMetrics.runBottom - CGFloat(lines + 1) * height
         let leading = TimelineRowMetrics.textLeading
         let glyph = NSRect(x: TimelineRowMetrics.leadingInset, y: top + (height - 18) / 2, width: TimelineRowMetrics.avatarSide, height: 18)
         drawing.marks.append(RowMark(frame: glyph, shape: .symbol(.exclamationmarkCircleFill, size: 16, weight: .regular, colour: .destructive)))
-        let font = RowLineStyle.failure.font
-        let dot = "·"
-        let dotFont = RowLineStyle.secondary.font
-        let dotWidth = ceil(measure(dot, font: dotFont)) + 1
-        func controlWidth(_ title: String) -> CGFloat {
-            ceil(measure(title, font: font)) + 2
-        }
-        // The words never give way below their first phrase ("Not delivered", "Not sent"): in a column too narrow for it
-        // and the controls, the inline fix leaves the line first, then Delete; both stay in the glyph's fix menu.
-        let head = Self.firstPhrase(of: text)
-        let least = min(ceil(measure(head, font: font)) + 1, textWidth)
-        var inlineFix = fixes?.inline
-        var deletes = fixes?.actions.contains(.deleteUnsent) == true
-        func controls() -> CGFloat {
-            let fixTitle = inlineFix?.title
-            var width = fixTitle.map(controlWidth) ?? 0
-            if deletes {
-                width += (fixTitle == nil ? 0 : 5 + dotWidth + 5) + controlWidth(L10n.timelineFixDelete())
-            }
-            return width
-        }
-        if inlineFix != nil, least + 8 + controls() > textWidth {
-            inlineFix = nil
-        }
-        if deletes, least + 8 + controls() > textWidth {
-            deletes = false
-        }
-        let controlsWidth = controls()
-        let room = controlsWidth > 0 ? textWidth - 8 - controlsWidth : textWidth
-        let wordsWidth = min(ceil(measure(text, font: font)) + 1, max(room, least))
+        let actions = failureActionLayout(fixes, width: textWidth)
+        let occupiedWidth = actions.fix + actions.delete + actions.divider
+        let room = lines == 0 && occupiedWidth > 0 ? textWidth - 8 - occupiedWidth : textWidth
+        let wordsWidth = min(ceil(measure(text, font: RowLineStyle.failure.font)) + 1, room)
         drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top - 1, width: wordsWidth, height: height + 2), style: .failure))
-        var trailing = leading + wordsWidth + 8
-        func inline(_ action: TimelineRowAction, title: String) -> InlineFix {
-            let frame = NSRect(x: trailing, y: top - 2.5, width: controlWidth(title), height: height + 2)
-            trailing = frame.maxX
-            return InlineFix(action: action, title: title, frame: frame)
+        let actionTop = lines == 0 ? top : top + height
+        let actionStart = lines == 0 ? leading + wordsWidth + 8 : leading
+        let fix = fixes?.inline.map { action in
+            InlineFix(action: action, title: action.title, frame: NSRect(x: actionStart, y: actionTop - 2.5, width: actions.fix, height: height + 2))
         }
-        let fix = inlineFix.map { inline($0, title: $0.title) }
         var delete: InlineFix?
-        if deletes {
-            if fix != nil {
-                drawing.lines.append(RowLine(text: dot, frame: NSRect(x: trailing + 5, y: top, width: dotWidth, height: height), style: .secondary))
-                trailing += 5 + dotWidth + 5
+        if actions.delete > 0 {
+            let deleteStart = lines == 2 ? leading : actionStart + actions.fix + actions.divider
+            let deleteTop = lines == 2 ? actionTop + height : actionTop
+            if actions.divider > 0, lines < 2 {
+                drawing.lines.append(RowLine(
+                    text: "·",
+                    frame: NSRect(x: actionStart + actions.fix + 5, y: actionTop, width: actions.divider - 10, height: height), style: .secondary))
             }
-            delete = inline(.deleteUnsent, title: L10n.timelineFixDelete())
+            delete = InlineFix(
+                action: .deleteUnsent, title: L10n.timelineFixDelete(),
+                frame: NSRect(x: deleteStart, y: deleteTop - 2.5, width: actions.delete, height: height + 2))
         }
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
     }
@@ -750,6 +761,9 @@ nonisolated package enum TimelineRowLines {
         }
         if let stop = text.range(of: ". ") {
             return String(text[..<stop.upperBound]).trimmingCharacters(in: .whitespaces)
+        }
+        if let colon = text.range(of: ": ") {
+            return String(text[..<colon.lowerBound])
         }
         return text
     }
@@ -861,7 +875,7 @@ nonisolated package enum TimelineRowLines {
         drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: live ? .callRowTile : .tileFill, edge: nil)))
         drawing.marks.append(RowMark(frame: tile, shape: .slackGlyph(.headphones, width: 20, colour: live ? .onPrimary : .metaText)))
         let leading = TimelineRowMetrics.textLeading
-        let sentence = TimelineText.summary(of: item.content, context: context)
+        let summary = TimelineText.summary(of: item.content, context: context)
         let time = TimelineRowHeader.header(of: item.content)?.time ?? ""
         let nameFont = RowLineStyle.sender.font
         let timeFont = RowLineStyle.secondary.font
@@ -870,7 +884,27 @@ nonisolated package enum TimelineRowLines {
         let badgeWidth = live ? ceil(measure(badgeWord, font: badgeFont)) + 2 * liveBadgePadding : 0
         let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
         let reserved = timeWidth + nameToTime + (live ? badgeWidth + nameToTime : 0)
-        let sentenceWidth = min(ceil(measure(sentence, font: nameFont)) + 1, max(textWidth - reserved, 0))
+        let sentenceRoom = max(textWidth - reserved, 0)
+        let sentence: String
+        if case .call(let call) = item.content, measure(summary, font: nameFont) + 1 > sentenceRoom {
+            // Only the caller's name elides. The localized event phrase remains intact.
+            let name = TimelineText.sender(call.header.senderLabel).revealForDisplay()
+            var low = 0
+            var high = name.count
+            while low < high {
+                let middle = (low + high + 1) / 2
+                let candidate = TimelineText.callSummary(call, fittedName: String(name.prefix(middle)) + "…")
+                if ceil(measure(candidate, font: nameFont)) + 1 <= sentenceRoom {
+                    low = middle
+                } else {
+                    high = middle - 1
+                }
+            }
+            sentence = TimelineText.callSummary(call, fittedName: String(name.prefix(low)) + "…")
+        } else {
+            sentence = summary
+        }
+        let sentenceWidth = min(ceil(measure(sentence, font: nameFont)) + 1, sentenceRoom)
         let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
         drawing.lines.append(
             RowLine(text: sentence, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: sentenceWidth, height: nameHeight), style: .sender))
@@ -1012,7 +1046,9 @@ nonisolated package enum TimelineRowLines {
         let titleX = leading + side + 12
         let titleFont = RowLineStyle.introPersonTitle.font
         let subtitleGap: CGFloat = 23.5
-        let subtitle = intro.person == nil ? nil : intro.personName
+        let personName = intro.personName?.revealForDisplay()
+        let normalized = personName?.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+        let subtitle = intro.person == nil || normalized == title.precomposedStringWithCanonicalMapping ? nil : intro.personName
         let block = subtitle == nil ? titleFont.ascender - titleFont.descender : titleFont.ascender + subtitleGap - bodyFont.descender
         let titleBaseline = avatarTop + (side - block) / 2 + titleFont.ascender
         let titleRoom = max(width - side - 12, 0)
