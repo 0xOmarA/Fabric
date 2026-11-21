@@ -339,6 +339,9 @@ nonisolated package enum FormsCopy {
     package static func joinAllLeavesAsking(_ names: [String]) -> String {
         "Not joined, as \(names.count == 1 ? "it takes" : "they take") a request to join: \(names.joined(separator: ", "))."
     }
+    /// Shown after a join is queued while membership is still pending.
+    package static let joinQueued = "Join queued"
+
     /// The space browser's title while the space's name is not known.
     package static let conversationsTitle = "Conversations"
     /// The empty space's title.
