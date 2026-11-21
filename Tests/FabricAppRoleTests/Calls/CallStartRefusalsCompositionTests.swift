@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricRuntime
 import FabricStrings
+import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import FabricVoIP
@@ -46,6 +47,26 @@ struct CallStartRefusalsCompositionTests {
         #expect(redrawn == .menu(.disabled))
         #expect(told == ["You are offline. Fabric reconnects by itself."], "\(told)")
         #expect(invites.isEmpty)
+    }
+
+    /// A withdrawn room capability is explained with the same reason as a refused call request.
+    @Test(arguments: [CallPlacingRefusal.notTwoMembers, .belowSendLevel])
+    func recheckingTheRoomKeepsItsExactRefusal(_ refusal: CallPlacingRefusal) async throws {
+        // Arrange
+        let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
+        let joined = JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(refusal), alerts: .loading)
+        let facts = WindowMenuFacts(
+            capabilities: open.window.menuRules.facts.capabilities, conversation: .joined(joined), calls: .none,
+            connection: .online, registered: { _ in true })
+        let previous = open.scene.prompts.informations.count
+
+        // Act
+        open.window.explainRefusedCall(ConversationMenuRules(facts: facts))
+        let new = Array(open.scene.prompts.informations.dropFirst(previous))
+        await open.close()
+
+        // Assert
+        #expect(new == [refusal == .notTwoMembers ? L10n.callNotOneToOne() : L10n.callBelowInviteLevel()])
     }
 
     /// Each way a start ends without a call says so in the window, besides the header redrawn as the rule now reads: the

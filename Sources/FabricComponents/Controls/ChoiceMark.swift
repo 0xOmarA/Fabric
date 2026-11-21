@@ -90,6 +90,14 @@ open class ChoiceMarkView: NSButton {
     private var palette: ChoiceMarkPalette
     /// The current label the host supplies for the choice.
     private var choiceLabel: String
+    /// The press shade applied to the selected fill or unchecked well.
+    private static let pressShade: CGFloat = 0.1
+
+    /// The native cell relays a held press before the choice value changes.
+    override public class var cellClass: AnyClass? {
+        get { NativeHeldButtonCell.self }
+        set {}
+    }
 
     /// Whether the choice is checked or selected.
     package var isChecked: Bool {
@@ -111,6 +119,10 @@ open class ChoiceMarkView: NSButton {
         isBordered = false
         focusRingType = .exterior
         imagePosition = variant == .details ? .noImage : .imageOnly
+        if variant == .preferences(.checkbox), let cell = cell as? NativeHeldButtonCell {
+            cell.highlightsBy = []
+            cell.heldDidChange = { [weak self] held in self?.showPreferencesPress(held) }
+        }
         show(isOn: isOn, label: label, palette: palette)
     }
 
@@ -132,6 +144,35 @@ open class ChoiceMarkView: NSButton {
         cell?.setAccessibilityLabel(label)
         cell?.setAccessibilityRole(accessibilityRole())
         isChecked = isOn
+    }
+
+    /// AppKit commits the value on activation. While tracking, shade the image for the committed value.
+    private func showPreferencesPress(_ held: Bool) {
+        guard let cell = cell as? NativeHeldButtonCell else {
+            return
+        }
+        if held && isEnabled {
+            guard cell.heldImage == nil else {
+                return
+            }
+            let pressed = ChoiceMarkPalette(
+                on: palette.on.blended(withFraction: Self.pressShade, of: .black) ?? palette.on,
+                off: palette.off.blended(withFraction: Self.pressShade, of: .black) ?? palette.off,
+                edge: palette.edge, ink: palette.ink)
+            cell.heldImage = Self.image(for: variant, isOn: isChecked, palette: pressed)
+        } else {
+            cell.heldImage = nil
+        }
+        needsDisplay = true
+    }
+
+    /// Disabling a choice cancels its held appearance.
+    override public var isEnabled: Bool {
+        didSet {
+            if !isEnabled && variant == .preferences(.checkbox) {
+                showPreferencesPress(false)
+            }
+        }
     }
 
     /// The first click in an inactive window brings it forward before a checkbox can change shared state.

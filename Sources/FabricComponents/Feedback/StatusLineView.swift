@@ -122,6 +122,9 @@ open class StatusLineView: NSView {
         addSubview(glyph)
         addSubview(label)
         if let button {
+            if placement == .overflow {
+                button.attributedTitle = NSAttributedString(string: text, attributes: attributes)
+            }
             button.target = self
             button.action = #selector(activate)
             addSubview(button)

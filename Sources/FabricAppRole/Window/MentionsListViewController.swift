@@ -22,12 +22,8 @@ package import FabricUI
 /// mentions.show(MentionsListModel(own: device, rooms: .every, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter))
 /// ```
 package final class MentionsListViewController: NSViewController, FrameClient {
-    /// The header's height.
-    static let headerHeight: CGFloat = 46
     /// A row's height.
     static let rowHeight = ActivityCardGeometry.mentionHeight
-    /// The end line's height.
-    static let endHeight: CGFloat = 52
 
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -39,16 +35,16 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     private let people: TimelinePeoplePhotos?
     /// Photos already shown elsewhere in this account's window.
     private let keptPictures: KeptPictures?
-    /// The header, "Mentions".
-    private let header = NSTextField(labelWithString: L10n.mentionsHeader())
-    /// The scroll view.
-    private let scrollView = NSScrollView()
+    /// The kit's heading, field and viewport.
+    private var pane: MentionsListPane?
     /// The rows.
     package let table = MentionsTable()
-    /// The empty state's title.
-    private let emptyTitle = NSTextField(labelWithString: L10n.mentionsEmptyTitle())
-    /// The empty state's line.
-    private let emptyLine = NSTextField(wrappingLabelWithString: L10n.mentionsEmptyLine())
+    /// The empty state and whether it currently replaces the table.
+    private var emptyState: ContentStateView?
+    /// The last viewport width used for the footer's measured row.
+    private var footerWidth: CGFloat = 0
+    /// The Mentions footer's status font.
+    private var footerFont: NSFont { FabricFont.font(.mentionsRowContext) }
     /// The list shown.
     package private(set) var model: MentionsListModel?
     /// The rows the table shows.
@@ -101,14 +97,6 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// Builds the header, the table and the empty state.
     package override func loadView() {
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("mention"))
-        table.addTableColumn(column)
-        table.headerView = nil
-        table.style = .plain
-        table.intercellSpacing = .zero
-        table.selectionHighlightStyle = .none
-        table.backgroundColor = .clear
-        table.rowHeight = Self.rowHeight
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -117,38 +105,20 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             self?.open(row: row)
         }
         table.setAccessibilityLabel(L10n.mentionsListLabel())
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
-        scrollView.documentView = table
-        header.font = FabricFont.font(size: 18, weight: .black, design: .standard)
-        header.setVoiceOverRole(.headingRole)
-        emptyTitle.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
-        emptyTitle.alignment = .center
-        emptyLine.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        emptyLine.alignment = .center
-        let container = ActivityCardField(fill: FabricColor.color(.tabField))
-        for part in [header, scrollView, emptyTitle, emptyLine] as [NSView] {
-            container.addSubview(part)
-        }
-        view = container
-        refreshColours()
-        showEmptyState(false)
+        let pane = MentionsListPane(
+            heading: L10n.mentionsHeader(), font: FabricFont.font(.headerTitle),
+            ink: FabricColor.color(.nameText), fill: FabricColor.color(.tabField), table: table)
+        pane.heading.setVoiceOverRole(.headingRole)
+        self.pane = pane
+        view = pane
     }
 
-    /// The header at the top, the rows under it, the empty state near the top of the pane.
+    /// Recalculates the native footer row when the viewport width changes.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let bounds = view.bounds
-        header.frame = NSRect(x: 16, y: bounds.height - Self.headerHeight + 10, width: max(bounds.width - 32, 0), height: 26)
-        scrollView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - Self.headerHeight, 0))
-        emptyTitle.frame = NSRect(x: 16, y: bounds.height - Self.headerHeight - 60, width: max(bounds.width - 32, 0), height: 22)
-        emptyLine.frame = NSRect(x: 16, y: bounds.height - Self.headerHeight - 100, width: max(bounds.width - 32, 0), height: 36)
-    }
-
-    /// Colours follow the appearance.
-    package override func viewDidAppear() {
-        super.viewDidAppear()
-        refreshColours()
+        guard let width = pane?.scrollView.contentSize.width, width > 0, width != footerWidth else { return }
+        footerWidth = width
+        noteFooterHeight()
     }
 
     /// Shows `model`'s rows.
@@ -160,6 +130,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         history = .readable
         loaded = false
         askedForMore = false
+        showEmptyState(false)
         table.reloadData()
         requestFrame()
     }
@@ -191,7 +162,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         guard items != displayed || older != self.older || history != self.history || loaded != self.loaded else {
             return
         }
-        let endOnly = items == displayed && (Self.endLine(of: older, history: history) == nil) == (endLine == nil)
+        let nextEnd = loaded ? Self.endLine(of: older, history: history) : nil
+        let endOnly = items == displayed && (nextEnd == nil) == (endLine == nil)
         displayed = items
         people?.want(Set(items.compactMap { row in
             Self.senderHeader(of: row)?.senderAvatar.map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }
@@ -201,7 +173,10 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         self.loaded = loaded
         askedForMore = false
         if endOnly {
-            table.reloadData(forRowIndexes: IndexSet(integer: displayed.count), columnIndexes: IndexSet(integer: 0))
+            if nextEnd != nil {
+                noteFooterHeight()
+                table.reloadData(forRowIndexes: IndexSet(integer: displayed.count), columnIndexes: IndexSet(integer: 0))
+            }
         } else {
             table.reloadData()
         }
@@ -232,7 +207,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// encrypted conversation's history is readable here, so the list ends at its last row, or at "No Mentions", as it
     /// did before it could load older ones, and says nothing of it.
     package var endLine: String? {
-        Self.endLine(of: older, history: history)
+        loaded ? Self.endLine(of: older, history: history) : nil
     }
 
     /// The end line's words for `older` and `history`: what the server may still hold while it may hold more; once it
@@ -267,7 +242,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// Whether "No Mentions" shows in the rows' place.
     package var showsEmptyState: Bool {
-        !emptyTitle.isHidden
+        emptyState != nil
     }
 
     /// The end line's cell while the table shows it.
@@ -288,18 +263,30 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package func words(of row: MentionRow) -> ActivityMentionCard.Content {
         let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? row.room.rawValue
         let context = L10n.mentionsContext(room: room, time: row.time)
-        guard case .shown(let content) = row.event, let header = Self.senderHeader(of: row) else {
-            return ActivityMentionCard.Content(event: row.id, address: nil, context: context, sender: "", excerpt: "", picture: .unknown)
+        let symbol: SymbolName? = switch row.roomMark {
+        case .person: .personFill
+        case .room(let access): access.sidebarSymbol
+        case nil: nil
         }
-        let body = TimelineText.summary(
-            of: content, context: TimelineRowContext(
-                backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: undecryptableRemedies))
+        let glyph = symbol.flatMap { FabricSymbol.image(SymbolUse($0, 12, .regular)) }
+        let parts = ActivityMentionCard.ContextParts(room: room, time: "· \(row.time)", glyph: glyph)
+        guard case .shown(let content) = row.event, let header = Self.senderHeader(of: row) else {
+            return ActivityMentionCard.Content(event: row.id, address: nil, context: context, sender: "", excerpt: "", picture: .unknown, contextParts: parts)
+        }
+        let excerpt: (text: String, mentions: [Range<Int>])
+        if case .message(let message) = content, let target = TimelineText.ownMention(in: message) {
+            excerpt = VisibleText.shown(of: message.document, marking: target)
+        } else {
+            let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: undecryptableRemedies)
+            excerpt = (TimelineText.summary(of: content, context: context), [])
+        }
         let image = header.senderAvatar.flatMap { uri in
             people?.images[PersonPhoto(uri: uri, pixels: TimelinePeoplePhotos.rowPixels)] ?? keptPictures?.picture(of: uri)
         }
         return ActivityMentionCard.Content(
             event: row.id, address: header.senderAvatar, context: context, sender: TimelineText.senderName(header.senderLabel),
-            excerpt: body, picture: image.map { .photo(header.sender, $0) } ?? .generated(header.sender))
+            excerpt: excerpt.text, picture: image.map { .photo(header.sender, $0) } ?? .generated(header.sender),
+            contextParts: parts, ownMentions: excerpt.mentions)
     }
 
     /// Activates the row chosen by AppKit's click or Return handling.
@@ -317,17 +304,17 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// Shows or hides the empty state, the rows taking its place.
     private func showEmptyState(_ empty: Bool) {
-        emptyTitle.isHidden = !empty
-        emptyLine.isHidden = !empty
-        scrollView.isHidden = empty
+        guard empty != showsEmptyState else { return }
+        let state = empty ? SidebarActivityState.empty(
+            title: L10n.mentionsEmptyTitle(), body: L10n.mentionsEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance)) : nil
+        emptyState = state
+        pane?.show(state)
     }
 
-    /// The header's and the empty state's colours in the current appearance.
-    private func refreshColours() {
-        view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            header.textColor = FabricColor.color(.nameText)
-            emptyTitle.textColor = FabricColor.color(.nameText)
-            emptyLine.textColor = FabricColor.color(.metaText)
+    /// Changes the existing footer's native row height without resetting the table's selection or scroll position.
+    private func noteFooterHeight() {
+        if endLine != nil, table.numberOfRows > displayed.count {
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: displayed.count))
         }
     }
 
@@ -348,9 +335,12 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         displayed.count + (endLine == nil ? 0 : 1)
     }
 
-    /// The kit sets each card's pitch. The pagination footer retains its own height.
+    /// The kit sets the pitch of an ordinary card and measures the footer at the list's width.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        displayed.indices.contains(row) ? Self.rowHeight : Self.endHeight
+        if displayed.indices.contains(row) { return Self.rowHeight }
+        guard let endLine else { return MentionsEndCell.minimumHeight }
+        let width = footerWidth > 0 ? footerWidth : (table.bounds.width > 0 ? table.bounds.width : ListContentHost.sidebarSize.width)
+        return MentionsEndCell.height(forWidth: width, text: endLine, font: footerFont, showsRetry: older.isFailed)
     }
 
     /// Only message rows are chosen.
@@ -397,77 +387,13 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
                 return nil
             }
             askForMore()
-            let end = MentionsEndCell(line: line, retry: older.isFailed)
+            let end = MentionsEndCell(
+                line: line, font: footerFont, ink: FabricColor.color(.metaText),
+                retryTitle: older.isFailed ? L10n.mentionsOlderRetry() : nil)
             end.retry.target = self
             end.retry.action = #selector(retryOlder(_:))
             return end
         }
         return NSTableCellView()
-    }
-}
-
-/// The Mentions table: Return on the selected row opens it.
-package final class MentionsTable: NSTableView {
-    /// Return on a row.
-    var onReturn: (Int) -> Void = { _ in }
-
-    /// Return or Enter opens the selected row; other keys move the selection as a table does.
-    override package func keyDown(with event: NSEvent) {
-        if event.keyCode == 36 || event.keyCode == 76, selectedRow >= 0 {
-            onReturn(selectedRow)
-            return
-        }
-        super.keyDown(with: event)
-    }
-}
-
-/// The Mentions list's end line (DESIGN.md 3.5.6): what the server may still hold, centred in 12 pt `metaText`, with Try
-/// Again under it after a request failed.
-package final class MentionsEndCell: NSTableCellView {
-    /// The line.
-    package let line = NSTextField(labelWithString: "")
-    /// Try Again.
-    package let retry = NSButton(title: L10n.mentionsOlderRetry(), target: nil, action: nil)
-
-    /// The end line saying `line`, with Try Again when `retry`.
-    init(line text: String, retry shown: Bool) {
-        super.init(frame: .zero)
-        line.stringValue = text
-        line.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        line.alignment = .center
-        line.lineBreakMode = .byTruncatingTail
-        retry.bezelStyle = .inline
-        retry.isHidden = !shown
-        addSubview(line)
-        addSubview(retry)
-        refreshColours()
-    }
-
-    /// Cells are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The line centred, Try Again under it.
-    override package func layout() {
-        super.layout()
-        let width = max(bounds.width - ActivityCardGeometry.mentionFooterInset * 2, 0)
-        let lineTop = retry.isHidden ? bounds.midY + 8 : bounds.height - 6
-        line.frame = CGRect(x: ActivityCardGeometry.mentionFooterInset, y: lineTop - 16, width: width, height: 16)
-        let size = retry.fittingSize
-        retry.frame = CGRect(x: (bounds.width - size.width) / 2, y: 4, width: size.width, height: size.height)
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-
-    /// The line's colour in the current appearance.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            line.textColor = FabricColor.color(.metaText)
-        }
     }
 }
