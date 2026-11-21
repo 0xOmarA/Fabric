@@ -2,14 +2,6 @@ package import AppKit
 package import FabricComponents
 package import SwiftUI
 
-/// The rows of DESIGN.md C69, Slack's Preferences idiom: one stacked, left-aligned column, sentence-case labels with no
-/// colon, every control a system control in the content layer. W14.9 builds each pane's content from these; sheets
-/// [C67] use them for settings-like forms. Settings text follows the system's text settings, not `TranscriptScale`.
-package enum PreferencesRows {
-    /// The measure of a Settings pane (3.24).
-    package static let measure: CGFloat = 496
-}
-
 /// The display options' contrast the rows draw Fabric's own colours in.
 extension EnvironmentValues {
     /// Under Increase Contrast every custom role of the rows takes its increased-contrast value (2.9.9): the list
@@ -17,83 +9,6 @@ extension EnvironmentValues {
     /// A Settings window under the system's setting already resolves in a high-contrast appearance; offscreen no
     /// appearance reports it, so the render harness sets this from its display options.
     @Entry package var fabricContrast: ContrastSetting = .standard
-}
-
-/// A section (C69): the title in 15/20 Bold, an optional description 4 pt under it in 15/22 `prefsDescriptionText`, 12 pt to the
-/// first control. A section whose every row is absent is absent with its title and hairline: pass no rows and it
-/// draws nothing (`emptySectionsLeaveNoHeadingOrHairline`).
-package struct PrefsSection<Content: View>: View {
-    /// The title.
-    let title: String
-    /// The description.
-    let description: String?
-    /// Whether any row is present.
-    let hasRows: Bool
-    /// The rows.
-    let content: Content
-
-    /// A section titled `title`.
-    package init(_ title: String, description: String? = nil, hasRows: Bool = true, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.description = description
-        self.hasRows = hasRows
-        self.content = content()
-    }
-
-    /// The section, or nothing when no row is present.
-    package var body: some View {
-        if hasRows {
-            VStack(alignment: .leading, spacing: 0) {
-                PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-                if let description {
-                    PrefsText(description, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.top, 4)
-                }
-                // One stack, padded once: padding a `@ViewBuilder` content of several rows pads each row, which set
-                // checkbox rows 38 pt apart instead of Slack's 26 (`preferences/003`).
-                VStack(alignment: .leading, spacing: 0) {
-                    content
-                }
-                .padding(.top, 12)
-            }
-            .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
-            .accessibilityElement(children: .contain)
-        }
-    }
-}
-
-/// The 1 pt `hairline` across the measure between sections, with 24 pt above and below.
-package struct PrefsSectionDivider: View {
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
-    /// A divider.
-    package init() {}
-
-    /// The space above and below the hairline (C69).
-    package static let spacing: CGFloat = 24
-
-    /// The hairline.
-    package var body: some View {
-        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))).frame(height: 1).padding(.vertical, Self.spacing)
-            .frame(maxWidth: PreferencesRows.measure)
-    }
-}
-
-/// The space between the groups of one Slack Preferences section, with no hairline: Slack's Notifications pane runs "How
-/// to notify you", "What to notify you about" and "Channel keywords" one under another 24 pt apart and rules off only
-/// the sections after them (`preferences/003`, `005`, `010`), so a checkbox's box ends 35.5 pt above the next group's
-/// cap, as Slack's does.
-package struct PrefsGroupGap: View {
-    /// A gap.
-    package init() {}
-
-    /// The space between two groups (C69).
-    package static let spacing: CGFloat = 24
-
-    /// The space.
-    package var body: some View {
-        Color.clear.frame(width: 0, height: Self.spacing).accessibilityHidden(true)
-    }
 }
 
 /// Text in a role of 2.2 and a colour role, with the role's exact line height.
@@ -249,69 +164,6 @@ package struct PrefsCheckboxRow: View {
     }
 }
 
-/// A pop-up row (C69): 6 pt from the row label to the 36 pt native select, with help 4 pt below it. The select
-/// fits its widest item within the range from 240 pt to the Settings measure. A section title can supply the label.
-package struct PrefsPopUpRow: View {
-    /// The title that names the select.
-    let label: String
-    /// Whether the row draws its own title.
-    private let showsLabel: Bool
-    /// The items' titles.
-    let items: [String]
-    /// The chosen item.
-    @Binding var selection: Int
-    /// The help line.
-    let help: String?
-    /// The enclosing control size, used where the row supplies its own label.
-    @Environment(\.controlSize) private var controlSize
-
-    /// Space from a row label to the select (C69).
-    private static let labelGap: CGFloat = 6
-    /// Space from the select to the help line (C69).
-    private static let helpGap: CGFloat = 4
-    /// Space below the row (C69).
-    private static let bottomInset: CGFloat = 10
-
-    /// A pop-up row that draws its own label.
-    package init(_ label: String, items: [String], selection: Binding<Int>, help: String? = nil) {
-        self.init(label: label, items: items, selection: selection, help: help, showsLabel: true)
-    }
-
-    /// A pop-up row named by its section title, which also names the control for accessibility.
-    init(label: String, items: [String], selection: Binding<Int>, help: String?) {
-        self.init(label: label, items: items, selection: selection, help: help, showsLabel: false)
-    }
-
-    /// Places the select below the row label when one is present and keeps help under the select.
-    private init(label: String, items: [String], selection: Binding<Int>, help: String?, showsLabel: Bool) {
-        self.label = label
-        self.showsLabel = showsLabel
-        self.items = items
-        _selection = selection
-        self.help = help
-    }
-
-    /// The row.
-    package var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if showsLabel {
-                PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            }
-            PopUpButton(items: items, selection: $selection)
-                .controlSize(showsLabel ? controlSize : .large)
-                .frame(minWidth: PrefsSelectButton.minimumWidth, maxWidth: PreferencesRows.measure, alignment: .leading)
-                .fixedSize().padding(.top, showsLabel ? Self.labelGap : 0).accessibilityLabel(label)
-            if let help {
-                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, Self.helpGap)
-            }
-        }
-        .padding(.bottom, Self.bottomInset)
-    }
-}
-
-/// The section-title initializer of `PrefsPopUpRow` used by Camera and Text Size.
-typealias SectionPopUpRow = PrefsPopUpRow
-
 /// Slack's select (`PrefsSelectButton`) in SwiftUI.
 struct PopUpButton: NSViewRepresentable {
     /// The items.
@@ -370,29 +222,6 @@ struct PopUpButton: NSViewRepresentable {
         @objc func changed(_ sender: NSPopUpButton) {
             selection.wrappedValue = sender.indexOfSelectedItem
         }
-    }
-}
-
-/// A value row (C69): a `prefsLabel` line over a read-only, selectable value in `prefsBody`.
-package struct PrefsValueRow: View {
-    /// The label.
-    let label: String
-    /// The value.
-    let value: String
-
-    /// A value row.
-    package init(_ label: String, value: String) {
-        self.label = label
-        self.value = value
-    }
-
-    /// The row.
-    package var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsText(value, role: .prefsBody, colour: .fixed(.bodyText)).textSelection(.enabled)
-        }
-        .padding(.bottom, 10)
     }
 }
 
