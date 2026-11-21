@@ -118,8 +118,8 @@ struct MainMenuTests {
         ),
         (
             "Help",
-            ["/", "ö", "・", "'", "à"].map { item("Fabric Help", MenuKeyEquivalent($0, [.command])) }
-                + [item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]
+            [item("Fabric Help", MenuKeyEquivalent("/", [.command])), item("Export Logs…"),
+             item("Report a Problem…"), item("Contact Server Support…")]
         ),
     ]
 
@@ -153,6 +153,9 @@ struct MainMenuTests {
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
         let fabricItems = Self.items(of: bar.menu).filter { $0.action.flatMap(FabricMenuAction.init(selector:)) != nil }
         let actions = fabricItems.compactMap { $0.action.flatMap(FabricMenuAction.init(selector:)) }
+        let helpCommand = WindowShortcuts.fabricHelp
+        let helpKeys = Self.items(of: bar.menu).filter { $0.representedObject as? String == helpCommand.id }
+            .compactMap { MenuKeyEquivalent(of: $0) }
         var seenCommands = Set<String>()
         let primaryItems = fabricItems.filter { item in
             (item.representedObject as? String).map { seenCommands.insert($0).inserted } ?? true
@@ -173,6 +176,7 @@ struct MainMenuTests {
 
         // Assert
         #expect(built.map(\.menu) == Self.table.map(\.menu))
+        #expect(helpKeys == helpCommand.defaultKeys)
         for (builtMenu, expected) in zip(built, Self.table) {
             #expect(builtMenu.items == expected.items, "the \(expected.menu) menu")
         }
@@ -287,10 +291,13 @@ struct MainMenuTests {
         let facts = FixedFacts()
         let pin = try #require(conversation.items.first { $0.action == FabricMenuAction.togglePin.selector })
         let tags = try #require(conversation.items.first { $0.identifier == FabricMenuBar.tagsIdentifier })
+        let unbound = Set(ShortcutRegistry.registered.filter {
+            $0.resolvedMenu == .conversation && !$0.defaultKeys.contains { !$0.modifiers.isEmpty }
+        }.map(\.id))
 
         // Act
         bar.menuNeedsUpdate(conversation)
-        let withoutFacts = conversation.items.filter(\.isHidden).map(\.title)
+        let withoutFacts = conversation.items.filter(\.isHidden).compactMap { $0.representedObject as? String }
         bar.facts = facts
         facts.answers = [.action(.togglePin): .titled("Unpin"), .tags: .absent]
         bar.menuNeedsUpdate(conversation)
@@ -300,7 +307,7 @@ struct MainMenuTests {
         bar.menuNeedsUpdate(conversation)
 
         // Assert
-        #expect(withoutFacts == [])
+        #expect(Set(withoutFacts) == unbound)
         #expect(pinTitle == "Unpin")
         #expect(tagsHidden)
         #expect(pin.title == "Pin")
