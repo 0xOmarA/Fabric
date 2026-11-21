@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
@@ -54,8 +55,7 @@ package final class SetupFlowController: NSViewController {
 
     /// The page view is the controller's view.
     override package func loadView() {
-        view = pageView
-        preferredContentSize = SetupPageView.contentSize
+        SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
     }
 
     /// Works the page out again when the model changed.

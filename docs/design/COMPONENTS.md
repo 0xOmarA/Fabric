@@ -142,6 +142,27 @@ Settings rows place single-line choices on a 26 pt pitch. Inline choices let the
 A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
 The native mark retains the keyboard stop and spoken state.
 
+## Sign-in and onboarding page layout
+
+`SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
+400 pt form column, a title that can extend to 600 pt, and a header centred 38 pt from the top. A first-run step
+has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
+space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
+overlay scroller. The host supplies the rows and owns editing, focus, and actions.
+
+`SetupWindowChrome` supplies the native launch window. `SetupPageHost` fits the same page in an embedded
+container or in a sheet. On a short registration page, Continue and Back stay visible while the fields scroll.
+`SetupPageTransition` crossfades sign-in and registration pages and moves them 8 pt in the navigation direction
+with standard motion. Reduce Motion uses the quick crossfade.
+
+## Setup labels, server tiles and QR codes
+
+`SetupFormLabel` measures attributed text for the setup column and keeps its wrapping, focus and line limits.
+`ServerTileView` paints the same monogram in the page header and in a method button. A method uses the 16 pt
+tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification and the device grant use one
+exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
+device-grant placements. The latter fits a narrower form and includes a spoken code description.
+
 ## Media viewer
 
 `MediaViewerPane` owns C71's picture viewport, glass controls, progress and failure layout. Its host supplies the sender
@@ -158,13 +179,12 @@ card from §3.25.3. When long identities compete for space, it measures the loca
 shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
 to answer gets a single response in the trailing position.
 
-## Sign-in and onboarding page layout
+## Native media preview
 
-`SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
-400 pt form column, a title that can extend to 600 pt, and a header centred 38 pt from the top. A first-run step
-has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
-space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
-overlay scroller. The host supplies the rows and owns editing, focus, and actions.
+Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player
+or Quick Look renderer, the filename, and its keyboard route. The document pane keeps its 720 × 540 pt starting size,
+shows the waiting indicator after the loading grace, and displays the system's unavailable preview after a failed
+read. The opener owns temporary plaintext, selection checks and retry eligibility.
 
 ## Gallery, lint and inventory
 
@@ -173,17 +193,6 @@ overlay scroller. The host supplies the rows and owns editing, focus, and action
 - L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
-
-## Native media preview
-
-Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player
-or Quick Look renderer, the filename, and its keyboard route. The document pane keeps its 720 × 540 pt starting size,
-shows the waiting indicator after the loading grace, and displays the system's unavailable preview after a failed
-read. The opener owns temporary plaintext, selection checks and retry eligibility.
-
-A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
-
-A critic finding changes the visual result on purpose. Pin the corrected state in the gallery and put its finding id in the hand-in. Keep the id in the signed merge body so the keeper can verify it from develop.
 
 ## How far the kit reaches
 

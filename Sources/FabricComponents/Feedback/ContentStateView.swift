@@ -122,6 +122,53 @@ open class ContentStateView: NSView {
         setAccessibilityLabel(spokenText)
     }
 
+    /// Sets the actual string and paragraph alignment used for a card or notice.
+    package static func styledText(_ text: String, attributes: [NSAttributedString.Key: Any], alignment: NSTextAlignment) -> NSAttributedString {
+        var styled = attributes
+        let paragraph = (styled[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        styled[.paragraphStyle] = paragraph
+        return NSAttributedString(string: text, attributes: styled)
+    }
+
+    /// A wrapping and non-selectable text field in the given presentation role.
+    package static func makeLabel(_ text: NSAttributedString, lines: Int = 0, alignment: NSTextAlignment = .center) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text.string)
+        label.attributedStringValue = text
+        label.alignment = alignment
+        label.maximumNumberOfLines = lines
+        label.isSelectable = false
+        label.lineBreakMode = .byWordWrapping
+        return label
+    }
+
+    /// A centered decorative emoji with the measured C38 type.
+    package static func makeEmoji(_ emoji: String, font: NSFont) -> NSTextField {
+        let field = NSTextField(labelWithString: emoji)
+        field.font = font
+        field.alignment = .center
+        return field
+    }
+
+    /// A decorative symbol whose colour continues to resolve for its effective appearance.
+    package static func makeIllustration(_ image: NSImage?, color: NSColor) -> NSImageView {
+        let illustration = NSImageView(image: image ?? NSImage())
+        illustration.contentTintColor = color
+        return illustration
+    }
+
+    /// Applies a new contrast to existing styled text and retains its type and paragraph attributes.
+    package static func recolour(_ label: NSTextField, ink: NSColor) {
+        let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
+        text.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: text.length))
+        label.attributedStringValue = text
+    }
+
+    /// Sets an untinted push button's destructive text using the host's current semantic colour.
+    package static func recolourDestructiveButton(_ button: NSButton, title: String, ink: NSColor) {
+        button.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: ink])
+    }
+
     /// States require resolved presentation data.
     public required init?(coder: NSCoder) {
         nil
