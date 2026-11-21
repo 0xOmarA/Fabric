@@ -259,8 +259,7 @@ struct HealthSurfacesTests {
 
     /// The first character's resolved ink.
     private static func ink(in text: NSAttributedString) -> NSColor? {
-        guard text.length > 0, let ink = text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor else { return nil }
-        return ink.usingColorSpace(.sRGB)
+        (try? AttributedString(text, including: \.appKit))?.runs.first?.appKit.foregroundColor?.usingColorSpace(.sRGB)
     }
 
     /// The underline of `text`'s first run.

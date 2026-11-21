@@ -792,7 +792,7 @@ package class HealthPlateButton: KeyStopButton, PointerHoverable {
         let hover: NSColor =
             switch palette {
             case .listPane: FabricColor.resolved(.listHover, in: appearance).color
-            case .popover: FabricColor.resolved(.rowHover, in: appearance).color
+            case .mentions, .popover: FabricColor.resolved(.rowHover, in: appearance).color
             }
         switch state {
         case .rest: return .clear

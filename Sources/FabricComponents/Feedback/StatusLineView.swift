@@ -402,7 +402,8 @@ open class StatusLineView: NSView {
     private func paint() {
         let style = look(effectiveAppearance)
         let words = label.attributedStringValue
-        if let ink = style.text, words.length > 0, words.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor != ink {
+        let currentInk = (try? AttributedString(words, including: \.appKit))?.runs.first?.appKit.foregroundColor
+        if let ink = style.text, words.length > 0, currentInk != ink {
             let recoloured = NSMutableAttributedString(attributedString: words)
             recoloured.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: recoloured.length))
             label.attributedStringValue = recoloured
