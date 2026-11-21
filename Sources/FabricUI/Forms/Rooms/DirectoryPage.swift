@@ -338,7 +338,7 @@ package final class DirectoryPageController: NSViewController {
             let list = Self.container(rows: rows)
             list.setAccessibilityLabel(FormsCopy.publicRoomsOn(server))
             views.append(list)
-            if state.hasMore && state.activity != .loadingMore {
+            if state.hasMore && state.activity != .loadingMore && state.listingRetry == nil {
                 let more = FormKit.button(FormsCopy.loadMore, style: .outlined)
                 more.target = self
                 more.action = #selector(loadMorePressed)
@@ -356,7 +356,16 @@ package final class DirectoryPageController: NSViewController {
             views.append(emptyState(searched: !query.text.isEmpty, server: query.server?.rawValue ?? server))
         }
         if let notice = state.notice, !state.rooms.contains(where: { $0.id == state.noticeRoom }) {
-            views.append(FormWeatherLine(RoomCopy.notice(notice)))
+            if state.listingRetry?.notice != notice {
+                views.append(FormWeatherLine(RoomCopy.notice(notice)))
+            }
+        }
+        if let retry = state.listingRetry {
+            let line = FormWeatherLine(
+                RoomCopy.notice(retry.notice), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryListingPressed)
+            )
+            line.button?.isEnabled = state.activity == .idle
+            views.append(line)
         }
         for item in views {
             column.addArrangedSubview(item)
@@ -410,6 +419,11 @@ package final class DirectoryPageController: NSViewController {
     /// The account's server was chosen in the chip's menu.
     @objc private func ownServerChosen() {
         model.search(text: searchBox?.text ?? "", server: nil)
+    }
+
+    /// Repeats the failed request without resubmitting uncommitted text in the search field.
+    @objc private func retryListingPressed() {
+        model.retryListing()
     }
 
     /// Load More was pressed.
