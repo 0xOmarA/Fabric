@@ -171,11 +171,34 @@ package final class TabStripView: NSView {
     /// The placement's measured title and underline.
     private let style: TabStripStyle
     /// Resolves tab colours in the current appearance.
-    private let colours: (NSAppearance) -> TabStripColours
+    private var colours: (NSAppearance) -> TabStripColours
     /// Lets the host route arrows through its window's key loop.
     package var moveFocus: (NSView) -> Void = { _ in }
     /// Opens the selected section.
     private var choose: (String) -> Void = { _ in }
+
+    /// Settings can open another local pane on the click that brings its window forward.
+    package var reach = ActionButtonReach.native
+    /// Settings keeps its existing Tab focus traversal and activation; the conversation strip also handles arrows.
+    package var allowsArrowSelection = true
+    /// Settings can defer the requested choice while confirming departure from an edited form.
+    package var selectionFollowsHost = false
+    /// A host can share its cursor across the controls mounted in its window.
+    package var pointerChanged: ((Bool, AnyObject) -> Void)? {
+        didSet {
+            for tab in tabs.values {
+                tab.observePointer(pointerChanged)
+            }
+        }
+    }
+
+    /// Re-resolves the tab palette when the SwiftUI form's contrast preference changes.
+    package func setColours(_ colours: @escaping (NSAppearance) -> TabStripColours) {
+        self.colours = colours
+        for tab in tabs.values {
+            tab.setColours(colours)
+        }
+    }
 
     /// A tab group with a measured title and underline.
     package init(style: TabStripStyle, colours: @escaping (NSAppearance) -> TabStripColours) {
@@ -202,6 +225,7 @@ package final class TabStripView: NSView {
         for item in items {
             let id = item.id
             let tab = tabs[id] ?? addTab(id)
+            tab.reach = reach
             tab.show(item, selected: selection.selected == id)
         }
         invalidateIntrinsicContentSize()
@@ -245,14 +269,22 @@ package final class TabStripView: NSView {
     private func addTab(_ id: String) -> StripTabButton {
         let tab = StripTabButton(style: style, colours: colours)
         tab.choose = { [weak self] in self?.select(id) }
-        tab.move = { [weak self] forward in self?.selectAdjacent(to: id, forward: forward) ?? false }
+        tab.move = { [weak self] forward in
+            guard let self, allowsArrowSelection else { return false }
+            return selectAdjacent(to: id, forward: forward)
+        }
+        tab.observePointer(pointerChanged)
         tabs[id] = tab
         addSubview(tab)
         return tab
     }
 
-    /// Selecting an available tab updates the old and new controls before its host opens the section.
+    /// Requests or shows the choice according to the host's selection policy.
     private func select(_ id: String) {
+        if selectionFollowsHost {
+            if selection.items.contains(where: { $0.id == id && $0.isEnabled }) { choose(id) }
+            return
+        }
         let previous = selection.selected
         guard selection.select(id) else {
             return
@@ -276,17 +308,21 @@ package final class TabStripView: NSView {
 }
 
 /// An underlined native tab, retaining AppKit's accessible activation.
-private final class StripTabButton: NSButton {
+private final class StripTabButton: ActionButtonView {
     /// The measured face.
     private let style: TabStripStyle
     /// The current palette in the button's appearance.
-    private let colours: (NSAppearance) -> TabStripColours
+    private var colours: (NSAppearance) -> TabStripColours
     /// Installed when the tab joins a strip.
     var choose: () -> Void = {}
     /// Sends an arrow key to the owning strip.
     var move: (Bool) -> Bool = { _ in false }
     /// Whether the current section belongs to this tab.
     private var selected = false
+    /// The passive hover region of a tab hosted in a window that shares its cursor.
+    private let hoverRegion = ControlHoverView(frame: .zero)
+    /// Whether the shared cursor is installed over this native button.
+    private var observesPointer = false
 
     /// Installs a tab as a native button.
     init(style: TabStripStyle, colours: @escaping (NSAppearance) -> TabStripColours) {
@@ -305,12 +341,39 @@ private final class StripTabButton: NSButton {
         nil
     }
 
+    /// Installs the new appearance resolver on the same button.
+    func setColours(_ colours: @escaping (NSAppearance) -> TabStripColours) {
+        self.colours = colours
+        needsDisplay = true
+    }
+
+    /// Uses the host's cursor tracker when supplied, preserving the native cursor rectangle otherwise.
+    func observePointer(_ change: ((Bool, AnyObject) -> Void)?) {
+        if let change {
+            hoverRegion.changed = change
+            hoverRegion.enabled = isEnabled
+            if !observesPointer {
+                observesPointer = true
+                discardCursorRects()
+                hoverRegion.frame = bounds
+                hoverRegion.autoresizingMask = [.width, .height]
+                addSubview(hoverRegion)
+            }
+        } else if observesPointer {
+            observesPointer = false
+            hoverRegion.enabled = false
+            hoverRegion.removeFromSuperview()
+            resetCursorRects()
+        }
+    }
+
     /// Refreshes the native label and selection over the same AppKit identity.
     func show(_ item: StripItem, selected: Bool) {
         title = item.title
         image = item.image
         cell?.setAccessibilityLabel(item.title)
         isEnabled = item.isEnabled
+        hoverRegion.enabled = item.isEnabled
         setSelected(selected)
     }
 
@@ -392,7 +455,7 @@ private final class StripTabButton: NSButton {
     /// Keeps the pointed action in the same reach as the native click.
     override func resetCursorRects() {
         super.resetCursorRects()
-        if isEnabled {
+        if isEnabled && !observesPointer {
             addCursorRect(bounds, cursor: .pointingHand)
         }
     }

@@ -155,13 +155,6 @@ Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:10
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	3	spacing:4
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	width:28
-Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	height:16
-Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	letside:CGFloat=64
-Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	size:10
-Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	textColor=.white
-Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	width:16
-Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	y:-4
-Sources/FabricUI/Forms/Settings/ProfilePhotoSheet.swift	1	spacing:16
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letrowHeight:CGFloat=32
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letselectionGap:CGFloat=2
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letselectionInset:CGFloat=16
@@ -169,7 +162,6 @@ Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letselectionRadius:CGFl
 Sources/FabricUI/Forms/Settings/SettingsPreferences.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/SettingsWindowContent.swift	1	size:13
 Sources/FabricUI/Forms/Settings/SettingsWindowContent.swift	1	size:18
-Sources/FabricUI/Forms/Settings/SettingsWindowContent.swift	1	spacing:7
 Sources/FabricUI/Forms/Settings/ThemePane.swift	1	spacing:12
 Sources/FabricUI/Forms/Settings/ThemePane.swift	2	spacing:8
 Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	1	height:28

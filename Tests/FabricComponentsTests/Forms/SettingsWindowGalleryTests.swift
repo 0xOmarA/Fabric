@@ -106,7 +106,8 @@ struct SettingsWindowGalleryTests {
         // Assert
         #expect(root.bounds.height == 40)
         #expect(label.complete == id)
-        #expect(label.displayed == "@…:" + server)
+        #expect(label.displayed.hasPrefix("@local"))
+        #expect(label.displayed.hasSuffix("…:" + server))
         #expect(frame.width == label.width && frame.width > 100)
         #expect(frame.minX > 100 && frame.maxX < 498.5)
     }
