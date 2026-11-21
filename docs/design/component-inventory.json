@@ -514,5 +514,14 @@
     ],
     "call": "\\bRowSwipeActionsView\\s*\\(",
     "bypass": "\\bNSTableViewRowAction\\s*\\("
+  },
+  {
+    "name": "WindowFieldSurface",
+    "owners": [
+      "Sources/FabricComponents/Controls/WindowFieldSurface.swift",
+      "Sources/FabricUI/Design/Components/FieldView.swift"
+    ],
+    "call": "\\b(?:WindowFieldSurface|FieldView|ListWashView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
   }
 ]
