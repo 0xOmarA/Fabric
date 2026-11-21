@@ -84,7 +84,7 @@ package enum SuiteKeys {
     }
 
     /// `keys <pid> <query> <token>...`: makes `view` the first responder of `window`, the window it is in, then presses
-    /// each token's keys in order; one line per token saying what took it. Fails (4) at the first key equivalent nothing
+    /// each token's keys in order; one line per token saying what took it. A window target uses its current first responder. Fails (4) at the first key equivalent nothing
     /// takes, and (64) on a token it cannot read, before any key is pressed.
     static func press(_ tokens: [String], into view: NSView, in window: NSWindow?) -> SuiteDriverCommands.Answer {
         var presses: [(String, [Key])] = []
