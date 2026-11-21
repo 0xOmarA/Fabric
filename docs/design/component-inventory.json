@@ -711,5 +711,13 @@
     ],
     "call": "\\bComposerPackList\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerPackList\\b"
+  },
+  {
+    "name": "RowSwipeActionsView",
+    "owners": [
+      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
+    ],
+    "call": "\\bRowSwipeActionsView\\s*\\(",
+    "bypass": "\\bNSTableViewRowAction\\s*\\("
   }
 ]
