@@ -453,6 +453,9 @@ package final class MainWindowController: NSWindowController {
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: parts.displayOptions)
+        let preferences = parts.preferences
+        shell.split.preferredRightCardWidth = preferences.rightCardWidth
+        shell.split.rightCardWidthChanged = { preferences.rightCardWidth = $0 }
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane
