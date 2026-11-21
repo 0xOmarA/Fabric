@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 
 /// C66's popover list (owner W14.6), which Poll Details uses [C44]: 300 pt wide and at most 420 pt tall, scrolling past
@@ -18,9 +19,9 @@ package final class PopoverListController: NSViewController {
     /// The title row.
     package static let titleRow: CGFloat = 36
     /// A group's header and a person's row.
-    package static let rowHeight: CGFloat = 28
+    package static let rowHeight = CompactListRowVariant.poll.height
     /// A person's avatar.
-    package static let avatarSide: CGFloat = 20
+    package static let avatarSide = CompactListRowVariant.pictureSide
     /// Between two groups, and under the last.
     package static let groupGap: CGFloat = 8
     /// The leading and trailing inset.
@@ -74,15 +75,12 @@ package final class PopoverListController: NSViewController {
         var y: CGFloat = 0
         for group in content.groups {
             let header = NSRect(x: 0, y: y, width: Self.width, height: Self.rowHeight)
-            let name = Self.label(group.title, role: .popoverGroup, colour: .bodyText)
-            let count = Self.label(String(group.count), role: .popoverGroup, colour: .metaText)
-            count.sizeToFit()
-            count.frame = Self.centred(width: ceil(count.frame.width), trailing: Self.width - Self.inset, in: header)
-            name.frame = Self.centred(width: max(count.frame.minX - 8 - Self.inset, 0), leading: Self.inset, in: header)
-            name.setVoiceOverLabel("\(group.title), \(group.count)")
-            count.hideFromVoiceOver(because: .rowAction)
-            document.addSubview(name)
-            document.addSubview(count)
+            let count = String(group.count)
+            let heading = CompactListRowView(variant: .poll, role: .group, spoken: "\(group.title), \(group.count)")
+            Self.show(group.title, role: .popoverGroup, ink: .bodyText, in: heading.title)
+            Self.show(count, role: .popoverGroup, ink: .metaText, in: heading.detail)
+            heading.frame = header
+            document.addSubview(heading)
             lines.append(PopoverListLine(kind: .group(group.title, group.count), frame: header))
             y += Self.rowHeight
             for person in group.rows {
@@ -91,20 +89,16 @@ package final class PopoverListController: NSViewController {
                 let fallback: AvatarContent = (try? UserId(person.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown
                 avatar.show(fallback, photo: person.photo, from: avatars)
                 avatarViews.append(avatar)
-                avatar.frame = NSRect(x: Self.inset, y: row.midY - Self.avatarSide / 2, width: Self.avatarSide, height: Self.avatarSide)
-                document.addSubview(avatar)
-                var nameEnd = Self.width - Self.inset
+                let spoken = [person.name, person.detail].compactMap(\.self).joined(separator: ", ")
+                let entry = CompactListRowView(variant: .poll, leading: avatar, spoken: spoken)
+                Self.show(person.name, role: .popoverRow, ink: .bodyText, in: entry.title)
                 if let detail = person.detail {
-                    let words = Self.label(detail, role: .popoverDetail, colour: .metaText)
-                    words.sizeToFit()
-                    words.frame = Self.centred(width: ceil(words.frame.width), trailing: nameEnd, in: row)
-                    document.addSubview(words)
-                    nameEnd = words.frame.minX - 8
+                    Self.show(detail, role: .popoverDetail, ink: .metaText, in: entry.detail)
+                } else {
+                    entry.detail.isHidden = true
                 }
-                let name = Self.label(person.name, role: .popoverRow, colour: .bodyText)
-                let nameStart = avatar.frame.maxX + 8
-                name.frame = Self.centred(width: max(nameEnd - nameStart, 0), leading: nameStart, in: row)
-                document.addSubview(name)
+                entry.frame = row
+                document.addSubview(entry)
                 lines.append(PopoverListLine(kind: .person(person.name), frame: row))
                 y += Self.rowHeight
             }
@@ -151,14 +145,11 @@ package final class PopoverListController: NSViewController {
         return label
     }
 
-    /// A frame `width` wide from `leading`, its text's line centred in `box`.
-    private static func centred(width: CGFloat, leading: CGFloat, in box: NSRect) -> NSRect {
-        NSRect(x: leading, y: box.midY - 9, width: width, height: 18)
-    }
-
-    /// A frame `width` wide ending at `trailing`, its text's line centred in `box`.
-    private static func centred(width: CGFloat, trailing: CGFloat, in box: NSRect) -> NSRect {
-        NSRect(x: trailing - width, y: box.midY - 9, width: width, height: 18)
+    /// Uses the existing fonts and ink for a label in the compact kit row.
+    private static func show(_ text: String, role: TextRole, ink: ColourRole, in label: NSTextField) {
+        label.stringValue = text
+        label.font = FabricFont.font(role)
+        label.textColor = FabricColor.color(ink)
     }
 
     /// Centres `label`'s one line in `box`.
