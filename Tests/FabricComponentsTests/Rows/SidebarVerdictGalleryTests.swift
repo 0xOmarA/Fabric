@@ -6,8 +6,13 @@ import Testing
 struct SidebarVerdictGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theFooterHasARuleAndFinishesBeforeANewSection(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
         let edge = SidebarFooterEdge { _ in .labelColor }
+
+        // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 1), appearance: appearance) { _ in edge })
+
+        // Assert
         #expect(bitmap.pixelsHigh == 2)
         #expect((bitmap.colorAt(x: 10, y: 0)?.alphaComponent ?? 0) > 0)
         #expect(SidebarFooterEdge.reserve == 9)
@@ -18,14 +23,19 @@ struct SidebarVerdictGalleryTests {
 
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func theEmptyScopeStartsBelowTheHeaderAndOnlyOffersAnAvailableCommand(appearance: ComponentGalleryAppearance, mayBrowse: Bool) throws {
+        // Arrange
         let heading = NSAttributedString(string: "No Conversations in Club", attributes: [.font: NSFont.systemFont(ofSize: 13)])
         var opened = 0
         let command = SidebarEmptyFilterView.Command(
             title: NSAttributedString(string: "+ 4 more conversations to join"), kind: .joinableRooms) { opened += 1 }
         let status = SidebarEmptyFilterView(
             heading: heading, command: mayBrowse ? command : nil, buttonAppearance: NSAppearance(named: appearance.appearance))
+
+        // Act
         _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
         let label = try #require(status.subviews.compactMap { $0 as? NSTextField }.first)
+
+        // Assert
         #expect(label.frame.minY == 24)
         #expect(status.accessibilityLabel() == heading.string)
         if mayBrowse {

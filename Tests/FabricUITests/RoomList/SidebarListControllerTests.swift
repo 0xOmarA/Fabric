@@ -45,6 +45,7 @@ struct SidebarListControllerTests {
     }
 
     @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         let room = Self.id("room"), club = Self.id("club"), unjoined = Self.id("unjoined")
         try await store.joinAll([
@@ -59,8 +60,11 @@ struct SidebarListControllerTests {
         }
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
 
+        // Act
         list.setFilter(.init(unread: true))
         await window.run { state()?.accessibilityLabel() == "No Unread Conversations" }
+
+        // Assert
         #expect(state()?.button == nil)
         list.setFilter(.init(tag: "Work"))
         await window.run { state()?.accessibilityLabel() == "No Conversations Tagged Work" }
@@ -85,6 +89,7 @@ struct SidebarListControllerTests {
     }
 
     @Test func footerEndsBeforeAPartialHeadingAndKeepsACompletePair() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         let room = Self.id("room"), direct = Self.id("direct")
         try await store.joinAll([ListsRoom(room: room, name: "Room"), ListsRoom(room: direct, name: "Direct", members: [ListsStore.alice])])
@@ -98,7 +103,11 @@ struct SidebarListControllerTests {
         let heading = list.table.rect(ofRow: index)
         let following = list.table.rect(ofRow: index + 1)
         let full = list.listFrame.height
+
+        // Act
         list.footerHeight = full - heading.midY - 9
+
+        // Assert
         #expect(list.listFrame.height == heading.minY)
         let edge = try #require(list.view.subviews.compactMap { $0 as? SidebarFooterEdge }.first)
         #expect(edge.frame.minY == list.footerHeight + 8)

@@ -38,15 +38,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let headerRule = ListHeaderRule()
     /// The scroll view.
     private let scrollView = ListScrollView()
+    /// The boundary just above the health footer.
     private let footerEdge = SidebarFooterEdge {
         FabricColor.resolved(.listRule, in: DesignAppearance($0)).color
     }
-    /// The C38 state occupying an empty list body, and its identity within the current scope.
+    /// The C38 view occupying an empty list body.
     private var emptyView: NSView?
+    /// The visible empty state of this scope.
     private var emptyState: EmptyListState?
+    /// The first-conversation state while the account's Home list has no rows.
     package var emptyAccountView: ListStateView? { emptyView as? ListStateView }
+    /// The first-conversation actions that the window can offer.
     package var emptyAccountActions: () -> [StateAction] = { [] }
+    /// Keeps the roomless card in step with the account's Home state.
     package var emptyAccountChanged: () -> Void = {}
+    /// The current account's Explore Space action when it is available.
     package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
@@ -639,8 +645,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         reloadRows()
     }
 
+    /// The inputs retained while the empty view remains the same.
     private enum EmptyListState: Equatable {
+        /// A new account's Home, with the available action titles.
         case account([String])
+        /// An empty scope or filter with its own message and optional action.
         case filtered(ListScopeTitle, line: String, actionTitle: String?)
     }
 
@@ -673,6 +682,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         showEmptyView(status, as: kind)
     }
 
+    /// The short message naming what was filtered out.
     private var emptyFilterLine: String {
         if scope == .directMessages {
             return filter.unread ? "No Unread Direct Messages" : "No Direct Messages"
@@ -686,6 +696,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return "No Conversations in \(headerContent.title)"
     }
 
+    /// The action available below the short message, if one applies to the scope.
     private func emptyFilterCommand(unjoined: Int, appearance: DesignAppearance) -> SidebarEmptyFilterView.Command? {
         if case .space(let space, _, _) = scope, unjoined > 0, let explore = exploreUnjoined(space) {
             let count = unjoined.formatted(.number.locale(environment.locale))
@@ -699,6 +710,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return nil
     }
 
+    /// Replaces the body state and tells the card when the account's Home changed.
     private func showEmptyView(_ next: NSView?, as state: EmptyListState?) {
         guard state != emptyState else { return }
         let hadNewAccount = emptyAccountView != nil

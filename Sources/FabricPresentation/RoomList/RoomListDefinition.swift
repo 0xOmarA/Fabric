@@ -414,8 +414,10 @@ nonisolated package struct SpaceSectionsRead: Sendable {
     package let children: Set<RoomId>
     /// Its direct subspaces, in its `m.space.child` order.
     package let subspaces: [SubspaceRead]
+    /// Direct children the account has yet to join, excluding known bans.
     package let unjoined: Int
 
+    /// The space sections and unjoined count from one snapshot.
     package init(children: Set<RoomId>, subspaces: [SubspaceRead], unjoined: Int = 0) {
         self.children = children
         self.subspaces = subspaces

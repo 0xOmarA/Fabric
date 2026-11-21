@@ -11,6 +11,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct NewAccountSidebarCompositionTests {
     @Test func firstSyncOffersTheSameCommandsInTheListAndCard() async throws {
+        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
@@ -22,12 +23,15 @@ struct NewAccountSidebarCompositionTests {
         #expect(list.emptyAccountView == nil)
         #expect(window.pane.tabContent?.view as? TextStateView == nil)
 
+        // Act
         let response = try JSONDocument.parse(Array(#"{"next_batch":"empty-home","rooms":{"join":{},"invite":{},"leave":{}}}"#.utf8))
         #expect(scene.answerSync(from: nil, with: .ok(try response.root.decode(JSONValue.self))))
         await scene.settle { list.emptyAccountView != nil && window.pane.tabContent?.view is TextStateView }
         let home = try #require(list.emptyAccountView)
         let card = try #require(window.pane.tabContent?.view as? TextStateView)
         window.pane.view.layoutSubtreeIfNeeded()
+
+        // Assert
         #expect(card.bodyLabel?.stringValue == "Start a conversation, or browse public rooms.")
         #expect(card.frame == window.pane.body.bounds && card.frame.height > 0)
         #expect(home.buttons.map(\.title) == [L10n.menuNewMessage(), L10n.menuBrowsePublicRooms()])

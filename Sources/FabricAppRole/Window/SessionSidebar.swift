@@ -68,10 +68,12 @@ package final class SessionSidebarController: NSViewController {
 enum FirstConversationCard {
     private static let identifier = NSUserInterfaceItemIdentifier("first-conversation-state")
 
+    /// Whether this state still owns the pane's replacement slot.
     static func isShown(in pane: RoomPaneController) -> Bool {
         pane.tabContent?.view.identifier == identifier
     }
 
+    /// Shows the first-conversation actions across the roomless pane.
     static func show(in pane: RoomPaneController, actions: [StateAction]) {
         let content = SidebarNewAccountState.card(actions: actions, appearance: DesignAppearance(pane.view.effectiveAppearance))
         content.identifier = identifier
@@ -83,6 +85,7 @@ enum FirstConversationCard {
         pane.showTabContent(controller)
     }
 
+    /// Restores the ordinary no-selection status while the empty account owns the slot.
     static func dismiss(in pane: RoomPaneController) {
         guard isShown(in: pane) else { return }
         pane.showStatus(AppCopy.noRoomSelected)
