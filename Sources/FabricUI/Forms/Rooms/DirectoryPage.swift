@@ -510,38 +510,6 @@ nonisolated package enum DirectoryAddress {
     }
 }
 
-/// A row's button and what it does.
-fileprivate final class DirectoryRowButton: FormButton {
-    /// What the button does.
-    enum Kind {
-        /// Join.
-        case join
-        /// Ask to Join.
-        case askToJoin
-        /// View.
-        case view
-        /// Cancel Request.
-        case cancelRequest
-        /// Create Account….
-        case createAccount
-    }
-
-    /// What it does.
-    var kind = Kind.view
-    /// The row's room.
-    var room: PublicRoomSummary?
-
-    /// Return and Enter on the focused button press it, as Space does: the person moved keyboard focus to this button,
-    /// so it is their choice (3.16.6); the page has no default button, so Return never joins on its own.
-    override func keyDown(with event: NSEvent) {
-        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, [.carriageReturn, .enter].contains(event.specialKey) {
-            performClick(nil)
-            return
-        }
-        super.keyDown(with: event)
-    }
-}
-
 /// What one room row of the directory or the space browser shows (3.16.1).
 @MainActor
 package struct RoomRowContent {
