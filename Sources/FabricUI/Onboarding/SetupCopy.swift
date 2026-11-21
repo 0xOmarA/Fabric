@@ -441,6 +441,10 @@ nonisolated package enum SetupCopy {
     package static let recoveryKeyLabel = "Recovery key"
     /// Keep Your Messages Safe's leading footer button.
     package static let later = "Later"
+    /// First-run overview read failed; the independent steps remain available.
+    package static let firstRunSecurityReadFailed = "Couldn’t check this account’s security setup."
+    /// The retried security overview is being read.
+    package static let firstRunSecurityReading = "Checking this account’s security setup…"
     /// Get Notified's title.
     package static let notifyTitle = "Get notified"
     /// Get Notified's body.

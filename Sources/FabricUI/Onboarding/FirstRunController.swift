@@ -11,6 +11,8 @@ package protocol FirstRunHandling: AnyObject {
     /// Skip on Verify This Mac while Use Another Device's request is still being sent: the request is withdrawn at the
     /// other devices once it exists, and its sheet never stays.
     func skippedWhileAsking()
+    /// Retries the account's initial security overview.
+    func retrySecurityOverview()
     /// The recovery key page's Continue: verify this Mac with `typed`, a recovery key or a passphrase.
     func enterRecovery(_ typed: String)
     /// Keep Your Messages Safe opened: make the account's recovery key.
@@ -62,7 +64,7 @@ package final class FirstRunController: NSViewController {
     /// The page view.
     package let pageView: SetupPageView
     /// The account's pages.
-    package let plan: FirstRunPlan
+    package private(set) var plan: FirstRunPlan
     /// The page shown.
     package private(set) var step: FirstRunStep
     /// Where it stands.
@@ -85,6 +87,10 @@ package final class FirstRunController: NSViewController {
     /// How the last Save to File… ended, said under the key until the next one: saved (written, flushed to disk and read
     /// back equal) or not.
     private var saveNotice: SetupNotice?
+    /// The first security read's local notice, displayed on independent pages while the read has failed.
+    private var securityReadNotice: SetupNotice?
+    /// One explicit retry is waiting for the overview model's next answer.
+    private var retriesSecurityRead = false
     /// Whether Set Up Recovery waits for this Mac's encryption keys, which the making-key page then names.
     package private(set) var waitsForKeys = false
 
@@ -165,6 +171,12 @@ package final class FirstRunController: NSViewController {
         case (.keepSafe, .keyWasSaved):
             handler?.recoveryKeySaved(recoveryKey)
             advance()
+        case (.notify, .tryAgain):
+            guard securityReadNotice != nil, !retriesSecurityRead, let handler else {
+                return
+            }
+            retriesSecurityRead = true
+            handler.retrySecurityOverview()
         case (.notify, .turnOnNotifications):
             handler?.turnOnNotifications()
             advance()
@@ -181,6 +193,29 @@ package final class FirstRunController: NSViewController {
         default:
             return
         }
+        redraw()
+    }
+
+    /// Lets the user continue with the independent steps or retry the security discovery where they are.
+    package func securityOverviewFailed() {
+        retriesSecurityRead = false
+        securityReadNotice = .weather(
+            SetupCopy.firstRunSecurityReadFailed, [SetupLink(SetupCopy.tryAgain, action: .tryAgain)])
+        redraw()
+    }
+
+    /// A read resolved; only a retry on the original welcome step can put a security page next.
+    package func securityOverviewResolved(_ resolved: FirstRunPlan) {
+        guard securityReadNotice != nil else {
+            return
+        }
+        if retriesSecurityRead, step == .notify, stage == .page, let first = resolved.steps.first, first != .notify {
+            plan = resolved
+            step = first
+            stage = first == .keepSafe ? .offeringKey : .page
+        }
+        retriesSecurityRead = false
+        securityReadNotice = nil
         redraw()
     }
 
@@ -389,7 +424,13 @@ package final class FirstRunController: NSViewController {
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.later, action: .skipStep), trailing: SetupFooterButton(SetupCopy.tryAgain, action: .makeRecoveryKey)))
         default:
-            return base
+            guard step == .notify else {
+                return base
+            }
+            if retriesSecurityRead {
+                return base.adding(.notice(.status(SetupCopy.firstRunSecurityReading)))
+            }
+            return securityReadNotice.map { base.adding(.notice($0)) } ?? base
         }
     }
 }
