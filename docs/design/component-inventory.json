@@ -462,5 +462,14 @@
     ],
     "call": "\\b(?:(?:KeyboardFocusScopeView(?:\\.includesChildren)?|KeyViewLeaf)\\s*\\(|class\\s+\\w+\\s*:\\s*KeyViewLeaf\\b)",
     "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
+  },
+  {
+    "name": "WindowFieldSurface",
+    "owners": [
+      "Sources/FabricComponents/Controls/WindowFieldSurface.swift",
+      "Sources/FabricUI/Design/Components/FieldView.swift"
+    ],
+    "call": "\\b(?:WindowFieldSurface|FieldView|ListWashView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
   }
 ]
