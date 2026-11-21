@@ -245,6 +245,23 @@ nonisolated package enum SearchCallFileShortcuts {
     package static let addAccountFromSettings = ShortcutCommand(
         "settings.addAccount", title: .accountMenuAddAccount, keys: [], scope: .settings, menu: .file)
 
+    /// Actions from the Agents and Storage Settings panes.
+    package static let settingsUtilities: [(ShortcutCommand, SettingsPane, SettingsUtilityShortcut)] = [
+        (ShortcutCommand("settings.agents.toggleAccess", title: .shortcutToggleAgentAccess, keys: [], scope: .settings, menu: .view), .agents, .toggleAgentAccess),
+        (ShortcutCommand("settings.agents.retry", title: .shortcutRetryAgentAccess, keys: [], scope: .settings, menu: .view), .agents, .retryAgentAccess),
+        (ShortcutCommand("settings.agents.copySetup", title: .shortcutCopyAgentSetup, keys: [], scope: .settings, menu: .view), .agents, .copyAgentSetup),
+        (ShortcutCommand("settings.agents.review", title: .shortcutReviewAgent, keys: [], scope: .settings, menu: .view), .agents, .reviewAgent),
+        (ShortcutCommand("settings.agents.activity", title: .agentsShowActivity, keys: [], scope: .settings, menu: .view), .agents, .agentActivity),
+        (ShortcutCommand("settings.agents.remove", title: .agentsRemove, keys: [], scope: .settings, menu: .view), .agents, .removeAgent),
+        (ShortcutCommand("settings.agents.forgetAll", title: .agentsForgetAll, keys: [], scope: .settings, menu: .view), .agents, .forgetAgents),
+        (ShortcutCommand("settings.storage.remeasure", title: .shortcutRemeasureStorage, keys: [], scope: .settings, menu: .view), .storage, .remeasureStorage),
+        (ShortcutCommand("settings.storage.keepEncrypted", title: .shortcutKeepEncryptedHistory, keys: [], scope: .settings, menu: .view), .storage, .keepEncryptedHistory),
+        (ShortcutCommand("settings.storage.recoverDrafts", title: .shortcutRecoverKeptDrafts, keys: [], scope: .settings, menu: .view), .storage, .recoverKeptDrafts),
+        (ShortcutCommand("settings.storage.removeFile", title: .shortcutRemoveDamagedFile, keys: [], scope: .settings, menu: .view), .storage, .removeDamagedFile),
+        (ShortcutCommand("settings.storage.cancelRemoval", title: .shortcutCancelDamagedRemoval, keys: [], scope: .settings, menu: .view), .storage, .cancelRemoval),
+        (ShortcutCommand("settings.storage.confirmRemoval", title: .shortcutConfirmDamagedRemoval, keys: [], scope: .settings, menu: .view), .storage, .confirmRemoval),
+    ]
+
     /// Commands offered by the account setup or authentication page's current controls.
     static let setupCommands: [ShortcutCommand] = [
         ShortcutCommand("setup.submitServer", title: .shortcutSetupSubmitServer, keys: [], scope: .setup, menu: .file),
@@ -451,6 +468,12 @@ nonisolated package enum SearchCallFileShortcuts {
     static let showCallConversation = ShortcutCommand(
         "call.showConversation", title: .callShowConversation, keys: [], scope: .call, menu: .window)
 
+    /// The device choices attached to the microphone and camera controls.
+    static let callDeviceChoices: [(ShortcutCommand, CallControl)] = [
+        (ShortcutCommand("call.microphoneChoices", title: .callChooseMicrophone, keys: [], scope: .callWindow, menu: .conversation), .microphone),
+        (ShortcutCommand("call.cameraChoices", title: .callChooseCamera, keys: [], scope: .callWindow, menu: .conversation), .camera),
+    ]
+
     /// Commands declared in this scope for the common registry.
     package static let commands: [ShortcutCommand] = [
         search, findInConversation, findNext, findPrevious, useSelectionForFind,
@@ -466,8 +489,38 @@ nonisolated package enum SearchCallFileShortcuts {
         accountSettingsActions.map(\.0), localSettings.map(\.0), notificationSettingsActions.map(\.0), privacySettingsActions.map(\.0), setupCommands,
         searchFieldCommands.map(\.0), searchChips.map(\.0), searchSorts.map(\.0), searchCategories.map(\.0), searchResultChips.map(\.0),
         viewerControls.map(\.0), viewerArrows.map(\.0), callTones.map(\.0), searchResultDates.map(\.0),
-        searchResultMoreChoices.map(\.0), searchResultPeopleFilters.map(\.0),
+        searchResultMoreChoices.map(\.0), searchResultPeopleFilters.map(\.0), settingsUtilities.map(\.0), callDeviceChoices.map(\.0),
     ].flatMap { $0 }
+}
+
+/// Utilities offered by the visible Settings pane.
+nonisolated package enum SettingsUtilityShortcut: Sendable {
+    /// Changes whether local access is on.
+    case toggleAgentAccess
+    /// Re-reads Access and the app list when the pane offers Try Again.
+    case retryAgentAccess
+    /// Copies the setup text for the currently chosen target.
+    case copyAgentSetup
+    /// Reviews the selected request or additional abilities.
+    case reviewAgent
+    /// Opens the activity history for the selected app.
+    case agentActivity
+    /// Offers the selected app's removal confirmation.
+    case removeAgent
+    /// Offers the confirmation to forget all apps.
+    case forgetAgents
+    /// Retries the chosen account's storage measurement.
+    case remeasureStorage
+    /// Changes whether the chosen account keeps all encrypted history.
+    case keepEncryptedHistory
+    /// Reads drafts from the only damaged file shown.
+    case recoverKeptDrafts
+    /// Offers to remove the only damaged file shown.
+    case removeDamagedFile
+    /// Cancels the outstanding removal confirmation.
+    case cancelRemoval
+    /// Confirms the outstanding removal confirmation.
+    case confirmRemoval
 }
 
 extension ShortcutBindings {

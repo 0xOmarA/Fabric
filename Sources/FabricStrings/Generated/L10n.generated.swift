@@ -7089,6 +7089,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Configurable command to show more filters on the results page.
     case shortcutMoreResultFilters
 
+    /// Keyboard command for the agent access checkbox in Settings.
+    case shortcutToggleAgentAccess
+
+    /// Keyboard command for the retry button in Agents settings.
+    case shortcutRetryAgentAccess
+
+    /// Keyboard command for copying instructions for the selected setup target.
+    case shortcutCopyAgentSetup
+
+    /// Keyboard command for reviewing a selected app's existing access request.
+    case shortcutReviewAgent
+
+    /// Keyboard command for retrying the selected account's storage measurement.
+    case shortcutRemeasureStorage
+
+    /// Keyboard command for the selected account's encrypted history setting.
+    case shortcutKeepEncryptedHistory
+
+    /// Keyboard command for the existing drafts recovery action.
+    case shortcutRecoverKeptDrafts
+
+    /// Keyboard command that opens the damaged file removal confirmation.
+    case shortcutRemoveDamagedFile
+
+    /// Keyboard command for cancelling the open removal confirmation.
+    case shortcutCancelDamagedRemoval
+
+    /// Keyboard command for the destructive button in the open removal confirmation.
+    case shortcutConfirmDamagedRemoval
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -17373,6 +17403,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutMoreResultFilters:
             return L10nTemplate(segments: [
                 .literal("More Search Result Filters"),
+            ])
+        case .shortcutToggleAgentAccess:
+            return L10nTemplate(segments: [
+                .literal("Toggle Agent Access"),
+            ])
+        case .shortcutRetryAgentAccess:
+            return L10nTemplate(segments: [
+                .literal("Retry Reading Agent Access"),
+            ])
+        case .shortcutCopyAgentSetup:
+            return L10nTemplate(segments: [
+                .literal("Copy Agent Setup"),
+            ])
+        case .shortcutReviewAgent:
+            return L10nTemplate(segments: [
+                .literal("Review Selected Access Request"),
+            ])
+        case .shortcutRemeasureStorage:
+            return L10nTemplate(segments: [
+                .literal("Retry Measuring Account Storage"),
+            ])
+        case .shortcutKeepEncryptedHistory:
+            return L10nTemplate(segments: [
+                .literal("Toggle Keeping Encrypted History"),
+            ])
+        case .shortcutRecoverKeptDrafts:
+            return L10nTemplate(segments: [
+                .literal("Recover Drafts from Damaged File"),
+            ])
+        case .shortcutRemoveDamagedFile:
+            return L10nTemplate(segments: [
+                .literal("Remove Damaged File…"),
+            ])
+        case .shortcutCancelDamagedRemoval:
+            return L10nTemplate(segments: [
+                .literal("Cancel Damaged File Removal"),
+            ])
+        case .shortcutConfirmDamagedRemoval:
+            return L10nTemplate(segments: [
+                .literal("Confirm Damaged File Removal"),
             ])
         }
     }
@@ -37383,5 +37453,85 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutMoreResultFilters(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutMoreResultFilters, arguments: [])
+    }
+
+    /// Keyboard command for the agent access checkbox in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleAgentAccess(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleAgentAccess, arguments: [])
+    }
+
+    /// Keyboard command for the retry button in Agents settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRetryAgentAccess(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRetryAgentAccess, arguments: [])
+    }
+
+    /// Keyboard command for copying instructions for the selected setup target.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCopyAgentSetup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCopyAgentSetup, arguments: [])
+    }
+
+    /// Keyboard command for reviewing a selected app's existing access request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutReviewAgent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutReviewAgent, arguments: [])
+    }
+
+    /// Keyboard command for retrying the selected account's storage measurement.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemeasureStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemeasureStorage, arguments: [])
+    }
+
+    /// Keyboard command for the selected account's encrypted history setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutKeepEncryptedHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutKeepEncryptedHistory, arguments: [])
+    }
+
+    /// Keyboard command for the existing drafts recovery action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRecoverKeptDrafts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRecoverKeptDrafts, arguments: [])
+    }
+
+    /// Keyboard command that opens the damaged file removal confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemoveDamagedFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemoveDamagedFile, arguments: [])
+    }
+
+    /// Keyboard command for cancelling the open removal confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCancelDamagedRemoval(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCancelDamagedRemoval, arguments: [])
+    }
+
+    /// Keyboard command for the destructive button in the open removal confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutConfirmDamagedRemoval(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutConfirmDamagedRemoval, arguments: [])
     }
 }

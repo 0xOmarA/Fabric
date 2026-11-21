@@ -95,6 +95,11 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                                       isEnabled: { [weak panes] in panes?.privacyShortcut(action) != nil },
                                       repetition: .singlePress, perform: { [weak panes] in panes?.privacyShortcut(action)?() })
         }
+        for (command, pane, action) in SearchCallFileShortcuts.settingsUtilities {
+            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == pane },
+                                      isEnabled: { [weak panes] in panes?.utilityShortcut(action, in: pane) != nil },
+                                      repetition: .singlePress, perform: { [weak panes] in panes?.utilityShortcut(action, in: pane)?() })
+        }
         // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
         let list = columns.list
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
@@ -609,6 +614,44 @@ package final class SettingsPanes {
     /// The action of the visible local preference control.
     func localShortcut(_ action: LocalSettingsShortcut) -> (() -> Void)? {
         builtLocal?.shortcutAction(action, themes: window.themes)
+    }
+
+    /// Resolves the controls on the Settings pane that is already open.
+    func utilityShortcut(_ action: SettingsUtilityShortcut, in pane: SettingsPane) -> (() -> Void)? {
+        if pane == .agents, let agents = builtAgents, let control = agents.shortcutAction(action) {
+            return { agents.perform(control) }
+        }
+        if pane == .storage {
+            return storageShortcut(action)
+        }
+        return nil
+    }
+
+    /// Resolves Storage's actions for the current account and an unambiguous file choice.
+    private func storageShortcut(_ action: SettingsUtilityShortcut) -> (() -> Void)? {
+        switch action {
+        case .remeasureStorage:
+            guard let key = settings.chosenAccount?.key, retention[key]?.value.reading == .unmeasured else { return nil }
+            return { [weak self] in self?.remeasure(key) }
+        case .keepEncryptedHistory:
+            guard let key = settings.chosenAccount?.key, case .measured(let facts)? = retention[key]?.value.reading else { return nil }
+            return { [weak self] in self?.keepAllEncryptedHistory(!facts.keepsAll, for: key) }
+        case .recoverKeptDrafts, .removeDamagedFile:
+            guard let storageModel, storageModel.state.activity == .idle,
+                  storageModel.state.files.count == 1, let file = storageModel.state.files.first else { return nil }
+            switch action {
+            case .recoverKeptDrafts: return { storageModel.recoverDrafts(from: file) }
+            default: return { storageModel.requestRemoval(of: file) }
+            }
+        case .cancelRemoval, .confirmRemoval:
+            guard let storageModel, case .confirmingRemoval = storageModel.state.activity else { return nil }
+            switch action {
+            case .cancelRemoval: return storageModel.cancelRemoval
+            default: return storageModel.confirmRemoval
+            }
+        default:
+            return nil
+        }
     }
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and

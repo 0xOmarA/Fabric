@@ -7586,3 +7586,33 @@
 
 /* Configurable command to show more filters on the results page. */
 "shortcutMoreResultFilters" = "More Search Result Filters";
+
+/* Keyboard command for the agent access checkbox in Settings. */
+"shortcutToggleAgentAccess" = "Toggle Agent Access";
+
+/* Keyboard command for the retry button in Agents settings. */
+"shortcutRetryAgentAccess" = "Retry Reading Agent Access";
+
+/* Keyboard command for copying instructions for the selected setup target. */
+"shortcutCopyAgentSetup" = "Copy Agent Setup";
+
+/* Keyboard command for reviewing a selected app's existing access request. */
+"shortcutReviewAgent" = "Review Selected Access Request";
+
+/* Keyboard command for retrying the selected account's storage measurement. */
+"shortcutRemeasureStorage" = "Retry Measuring Account Storage";
+
+/* Keyboard command for the selected account's encrypted history setting. */
+"shortcutKeepEncryptedHistory" = "Toggle Keeping Encrypted History";
+
+/* Keyboard command for the existing drafts recovery action. */
+"shortcutRecoverKeptDrafts" = "Recover Drafts from Damaged File";
+
+/* Keyboard command that opens the damaged file removal confirmation. */
+"shortcutRemoveDamagedFile" = "Remove Damaged File…";
+
+/* Keyboard command for cancelling the open removal confirmation. */
+"shortcutCancelDamagedRemoval" = "Cancel Damaged File Removal";
+
+/* Keyboard command for the destructive button in the open removal confirmation. */
+"shortcutConfirmDamagedRemoval" = "Confirm Damaged File Removal";
