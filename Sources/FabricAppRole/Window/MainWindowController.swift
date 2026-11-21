@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
@@ -644,6 +644,10 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
+        }
+        for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
+            composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
+            composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
         }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
@@ -1426,6 +1430,9 @@ extension MainWindowController: DestinationNavigating {
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     func startNavigation() -> Int {
         searchGivesWay()
+        if threadCard.awaitsRoot {
+            closeThread()
+        }
         navigationTicket += 1
         return navigationTicket
     }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricProtocol
@@ -213,6 +214,31 @@ struct CustomEmoteTests {
         #expect(cell?.detail.stringValue == "Party")
         #expect(cell?.pressTarget.read() == ":wave:, Party")
         #expect(images.subscribed.map(\.source) == [Self.wave.url])
+    }
+
+    /// Query text changes keep the same result and image subscription when the suggestion stays visible.
+    @Test func theSamePackSuggestionKeepsItsLoadedPictureWhileTyping() throws {
+        // Arrange
+        let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
+        let bitmap = try GalleryRenderer.blankBitmap(size: CGSize(width: 16, height: 16))
+        let picture = try #require(bitmap.cgImage)
+        let images = RecordingInlineImages(delivering: picture)
+        popup.images = images
+        let row = AutocompleteSuggestion(title: ":wave:", insertion: .emote(Self.wave), leading: .packImage(Self.wave.url), detail: "Pack")
+        let placement = SuggestionPlacement(caret: nil, composer: CGRect(x: 0, y: 0, width: 600, height: 80), rows: 1, commands: false)
+        popup.show([row], typed: "w", selected: 0, at: placement)
+        let before = try #require(popup.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SuggestionCell)
+
+        // Act
+        popup.show([row], typed: "wa", selected: 0, at: placement)
+        let after = try #require(popup.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SuggestionCell)
+        let releasesWhileShown = images.released.count
+        popup.close()
+
+        // Assert
+        #expect(before === after && after.typed == "wa")
+        #expect(after.packImage?.image === picture)
+        #expect(images.subscribed.count == 1 && releasesWhileShown == 0 && images.released.count == 1)
     }
 
     /// VoiceOver reads an emote in the field by its description: the text Accessibility reads carries, at the emote's

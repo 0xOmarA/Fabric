@@ -48,11 +48,12 @@ struct QRCodeGalleryTests {
         // Act
         let validSize = valid.fittingSize
         let failedSize = failed.fittingSize
-        let pixels = ComponentGallery.bitmap(size: validSize, appearance: appearance) { _ in valid }
+        let pixels = try #require(ComponentGallery.bitmap(size: validSize, appearance: appearance) { _ in valid })
+        let margin = try #require(pixels.colorAt(x: 24, y: 232)?.usingColorSpace(.deviceRGB))
 
         // Assert
-        #expect(pixels != nil)
-        #expect(validSize == CGSize(width: 180, height: 180))
+        #expect(validSize == CGSize(width: 232, height: 232))
+        #expect(margin.redComponent > 0.98 && margin.greenComponent > 0.98 && margin.blueComponent > 0.98)
         #expect(QRCodeImage.image(for: Data(oversized)) == nil)
         #expect(failedSize.width > 0 && failedSize.height > 0 && failedSize.height < validSize.height)
     }

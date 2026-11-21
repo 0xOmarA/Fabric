@@ -97,6 +97,38 @@ struct ConversationPromptsCompositionTests {
         #expect(sent.isEmpty, "\(sent)")
     }
 
+    /// A failure in the first composition clears its progress and cannot ask anything over the next one.
+    @Test(arguments: [LocationFixOutcome.refused(.restricted), .failed(.unavailable)])
+    func aLocationFailureAfterNavigationShowsNothing(outcome: LocationFixOutcome) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, location: FixedLocationSource(outcome))
+        let window = open.window
+        await open.waitUntilOwned()
+        try await open.showHeader(of: try #require(open.rooms.first))
+        let composer = try #require(window.pane.composer)
+        let held = HeldFirstPass()
+        window.positionRead = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let before = open.scene.prompts.askedOn.count
+
+        // Act
+        window.shareLocation(from: composer)
+        await open.scene.settle { held.gate.waiting == 1 }
+        let waiting = composer.isReadingLocation
+        let menu = window.pane.composerSurface.addMenu()
+        let busy = menu.items.first { $0.title == L10n.composerLocationReading() }
+        try await open.showHeader(of: try #require(open.rooms.last))
+        held.gate.release()
+        await open.scene.settle { !composer.isReadingLocation }
+        _ = await open.scene.rest()
+        let after = open.scene.prompts.askedOn.count
+        await open.close()
+
+        // Assert
+        #expect(waiting && busy?.isEnabled == false)
+        #expect(before == after)
+    }
+
     /// The Location sheet shows for the first conversation, and the window moves to the second (a notification's click):
     /// the sheet closes, and Send pressed on it afterwards sends nothing anywhere.
     @Test func theLocationSheetClosesWhenTheWindowMovesAndSendsNothing() async throws {

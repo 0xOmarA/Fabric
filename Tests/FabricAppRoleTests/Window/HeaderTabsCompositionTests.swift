@@ -17,6 +17,53 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HeaderTabsCompositionTests {
+    /// Switching away from the focused composer keeps Search closed through delayed tab loading.
+    @Test(arguments: [HeaderTab.threads, .pins, .files], [false, true])
+    func aTabReplacesTheFocusedComposerWithoutOpeningSearch(tab: HeaderTab, keyboardNavigation: Bool) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let controller = open.window
+        await open.scene.settle { controller.shownFacts?.room == room }
+        let window = try #require(controller.window as? ShellWindow)
+        let composer = try #require(controller.pane.composer)
+        let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
+        let button = controller.header.tabs[index]
+        window.keyboardNavigation = { keyboardNavigation }
+        window.layoutIfNeeded()
+        composer.textView.string = "half a thought"
+        try #require(window.makeFirstResponder(composer.textView))
+        var toolbarTookFocus = false
+        let field = controller.toolbar.searchField
+        let observation = window.observe(\.firstResponder, options: .new) { _, change in
+            MainActor.assumeIsolated {
+                let responder = change.newValue ?? nil
+                toolbarTookFocus = toolbarTookFocus || responder === field || (responder as? NSTextView)?.delegate === field
+            }
+        }
+
+        // Act
+        button.performClick(nil)
+        await open.scene.settle { controller.pane.composerSurface.isHidden }
+        let content = try #require(controller.pane.tabContent)
+        let responder = window.firstResponder as? NSView
+        let focused = keyboardNavigation ? responder === button : responder?.isDescendant(of: content.view) == true
+        let searchOpened = toolbarTookFocus || controller.searchField.focused
+        let selected = controller.shownTab
+        let composerHidden = controller.pane.composerSurface.isHidden
+        let draft = composer.textView.string
+        observation.invalidate()
+        await open.close()
+
+        // Assert
+        #expect(selected == tab)
+        #expect(composerHidden)
+        #expect(focused)
+        #expect(!searchOpened)
+        #expect(draft == "half a thought")
+    }
+
     /// Pressing the header's Threads tab through Accessibility shows the room's threads in the conversation card in place
     /// of the transcript and the composer, the right card staying closed; the covered transcript reports no row to the
     /// attention publisher. Pressing Messages brings back the same transcript, its rows and the draft typed before.

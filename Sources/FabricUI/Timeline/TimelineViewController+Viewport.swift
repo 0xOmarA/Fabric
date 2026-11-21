@@ -343,6 +343,7 @@ extension TimelineViewController: TimelineRowHandling {
 
     /// Records which row an assistive application focused.
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus change: RowFocus) {
+        defer { placeUnreadLandingCover() }
         switch change {
         case .focused:
             focus = .accessibility(row)

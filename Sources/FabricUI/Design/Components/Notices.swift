@@ -270,7 +270,7 @@ nonisolated package enum LocalNoticeKind: Sendable, Hashable, CaseIterable {
 
 /// Supplies the C69 retry notice with the app's native button, text styling and current contrast.
 @MainActor
-package func makeInlineRetryNotice(sentence text: String, retry: StateAction?, appearance: DesignAppearance) -> InlineNoticeView {
+package func makeInlineRetryNotice(sentence text: String, retry: StateAction?, appearance: DesignAppearance, showsMarker: Bool = true) -> InlineNoticeView {
     let sentence = stateLabel(text, role: .prefsDescription, colour: .fixed(.metaText), appearance: appearance, alignment: .natural)
     let contrast = ContrastSetting(appearance)
     let button = retry.map { action in
@@ -280,5 +280,5 @@ package func makeInlineRetryNotice(sentence text: String, retry: StateAction?, a
     }
     return InlineNoticeView(
         sentence: sentence, tint: FabricColor.color(.fixed(.metaText), contrast: contrast), placement: .retry,
-        actions: button.map { [$0] } ?? [], retryAction: retry?.perform)
+        actions: button.map { [$0] } ?? [], showsMarker: showsMarker, retryAction: retry?.perform)
 }

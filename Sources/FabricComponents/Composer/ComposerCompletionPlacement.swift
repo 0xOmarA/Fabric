@@ -1,0 +1,62 @@
+package import AppKit
+
+/// Where the autocomplete panel sits (DESIGN.md 3.11.9): its bottom edge 6 pt above the composer's glass, so it never
+/// covers the composer; its leading edge 12 pt before the caret, kept inside the composer's width; 320 pt wide, or
+/// 380 pt for commands, never wider than the composer; up to eight of Slack's 32 pt rows before it scrolls, edge to edge
+/// with no padding, so the chosen row's bar is full-bleed. Without the composer's frame it hangs below the caret's line.
+nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
+    /// The panel's initial height before results are available.
+    package static let initialHeight: CGFloat = 200
+    /// The title's measured type size.
+    package static let titleSize: CGFloat = 15
+    /// The supporting detail's type size.
+    package static let detailSize: CGFloat = 13
+    /// Places the left edge a little before the native caret.
+    private static let caretInset: CGFloat = 12
+    /// The panel's frame on screen, when the caret or the composer is known.
+    package let frame: CGRect?
+
+    /// The panel's width for people, conversations and emoji.
+    package static let width: CGFloat = 320
+    /// The panel's width for commands.
+    package static let commandWidth: CGFloat = 380
+    /// A row's height, Slack's: `composer/030` (2x) measures 64 px a row, and `message-actions/060` 57.6 px at the 1.76x
+    /// its 15 pt `:large_blue_circle:` (204 px) gives.
+    package static let rowHeight = CompactListRowVariant.completion.height
+    /// The rows shown before the list scrolls.
+    package static let visibleRows = 8
+    /// The panel's corner radius, Slack's.
+    package static let radius: CGFloat = 6
+    /// The list's inset at the panel's top and bottom: none, Slack's rows run edge to edge.
+    package static let padding: CGFloat = 0
+    /// The panel's bottom edge above the composer's top edge.
+    package static let gap: CGFloat = 6
+    /// The encryption line under the list, `footer`'s text wrapped at the panel's width, its hairline included (C58);
+    /// zero without one.
+    package let footerHeight: CGFloat
+
+    /// The panel's width for `commands` or not over a composer at `composer`.
+    package static func panelWidth(commands: Bool, composer: CGRect?) -> CGFloat {
+        let wanted = commands ? commandWidth : width
+        return composer.map { min(wanted, $0.width) } ?? wanted
+    }
+
+    /// The placement for `rows` results with the caret at `caret` over a composer at `composer` (screen coordinates,
+    /// y up), ending with an encryption line `footerHeight` tall, measured at the panel's width.
+    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool, footerHeight: CGFloat = 0) {
+        let panelWidth = Self.panelWidth(commands: commands, composer: composer)
+        let wanted = commands ? Self.commandWidth : Self.width
+        self.footerHeight = footerHeight
+        let height = CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + 2 * Self.padding + footerHeight
+        if let composer {
+            let width = panelWidth
+            let leading = (caret?.minX ?? composer.minX + Self.caretInset) - Self.caretInset
+            let x = min(max(leading, composer.minX), composer.maxX - width)
+            frame = CGRect(x: x, y: composer.maxY + Self.gap, width: width, height: height)
+        } else if let caret {
+            frame = CGRect(x: caret.minX, y: caret.minY - height, width: wanted, height: height)
+        } else {
+            frame = nil
+        }
+    }
+}

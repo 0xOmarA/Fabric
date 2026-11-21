@@ -11,7 +11,8 @@ package import FabricRuntime
 /// scroll, a layout or a reload; the tracker itself follows the window becoming or stopping being key, a sheet
 /// attaching to it, and the app becoming active or inactive), the tracker reads the pointer from the window
 /// (`mouseLocationOutsideOfEventStream`, or a test's `pointerSource`) and asks the container which one element is
-/// under it, or none. Only a change of that answer reaches the container, which shows the look and the cursor from it.
+/// under it, or none. A change updates the look and cursor. A container can also observe physical pointer movement
+/// to distinguish it from scrolling beneath a stationary pointer.
 /// An exit, a pointer outside the container's visible bounds, a window with a sheet attached or under another window at
 /// the pointer, all answer none. The one thing taken from AppKit is what every Mac app relies on: a tracking area with
 /// moves delivers moves while the pointer is inside it and one exit when it leaves.
@@ -41,6 +42,12 @@ package final class HoverTracker<Element: Hashable> {
     /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
     /// real pointer. Nil reads the window.
     package var pointerSource: (() -> CGPoint?)?
+
+    /// Reports changes in the pointer's window coordinates, including moves within the same element.
+    package var pointerMoved: ((Element?) -> Void)?
+
+    /// The last sampled pointer position, independent of changes to the layout underneath.
+    private var lastPoint: CGPoint?
 
     /// The container.
     private weak var view: NSView?
@@ -87,6 +94,11 @@ package final class HoverTracker<Element: Hashable> {
     package func recompute(_ cause: HoverCause = .layout) {
         let point = cause == .exit ? nil : pointerLocation()
         let next = point.flatMap { point in inside(point) ? element(point) : nil }
+        let didMove = pointerMoved != nil && cause == .move && point != nil && point != lastPoint
+        if pointerMoved != nil, let point { lastPoint = point }
+        defer {
+            if didMove { pointerMoved?(next) }
+        }
         guard next != current else {
             return
         }
@@ -99,6 +111,7 @@ package final class HoverTracker<Element: Hashable> {
     /// Forgets the answer without telling the container, for a container that drops every look itself (a reload).
     package func forget() {
         current = nil
+        lastPoint = nil
     }
 
     /// Where the pointer is, in window coordinates: the test's source, else the window's own pointer while the window
@@ -189,6 +202,8 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case searchResults
     /// Search's suggestions panel.
     case searchSuggestions
+    /// The sticker picker's scrolling grid.
+    case stickerPicker
 }
 
 /// The kinds of element a hover may be on, named in the trace (never what the element shows).

@@ -1,3 +1,5 @@
+import AppKit
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
@@ -13,6 +15,36 @@ import Testing
 @MainActor
 @Suite
 struct DetailsMembersFeedTests {
+    /// A first read retains the known count and uses the distinct pending and failed presentations (C-31).
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func memberReadPreservesTheKnownCountAndOffersOnlyRecoverableRetry(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]), knownJoined: 4)
+        let waiting = DetailsMembersFeed.rows(of: .loading, facts: facts)
+        let pending = DetailsMembersFeed.rows(of: .loading, facts: facts, showSkeleton: true)
+        let failed = DetailsMembersFeed.rows(of: .failed(.busy), facts: facts)
+        let fatal = DetailsMembersFeed.rows(of: .failed(.corrupt), facts: facts)
+        let view = DetailsMembersView { _ in }
+        let size = CGSize(width: 580, height: 400)
+
+        // Act
+        view.show(pending)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+        let skeleton = view.loadingRow
+        view.show(failed)
+        view.layoutSubtreeIfNeeded()
+        let retry = view.readFailure?.retry
+        view.show(fatal)
+
+        // Assert
+        #expect([waiting, pending, failed, fatal].allSatisfy { $0.count == 4 && $0.partial })
+        #expect(waiting.feedback == .none && pending.feedback == .loading)
+        #expect(skeleton?.shapes.count == 3 && bitmap.pixelsHigh == 800)
+        #expect(retry != nil)
+        #expect(view.readFailure != nil && view.readFailure?.retry == nil)
+        #expect(view.loadingRow == nil)
+    }
+
     /// The user.
     nonisolated static let me = try! UserId("@me:example.org")
     /// The room's creator.

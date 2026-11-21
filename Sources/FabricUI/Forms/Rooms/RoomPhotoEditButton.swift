@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// Name and Photo's Edit under the room's picture (3.18.2): its click opens the photo's menu, and the menu's Choose
 /// Photo… is also the button's VoiceOver action. The class answers its actions itself, as the profile photo does: an
@@ -22,7 +23,7 @@ package final class RoomPhotoEditButton: FormButton {
         (button.cell as? RoomPhotoEditCell)?.button = button
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(equalToConstant: 22),
+            button.heightAnchor.constraint(equalToConstant: ContentButtonMetrics.roomPhotoEditHeight),
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: button.intrinsicContentSize.width),
         ])
         button.setContentHuggingPriority(.required, for: .horizontal)

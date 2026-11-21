@@ -75,3 +75,77 @@ package struct FormSectionBreak: View {
         }
     }
 }
+
+/// The vertical rhythm of a form body's fields, status, or supporting copy.
+nonisolated package enum FormSectionBodyStyle {
+    /// Related controls whose own rows already include their insets.
+    case adjoiningControls
+    /// A field with nearby directions and validation.
+    case fieldNotes
+    /// Separate fields in a sheet's body.
+    case sheetFields
+    /// A confirmation or result above the form it belongs to.
+    case status
+    /// A field followed by its confirmation actions.
+    case confirmation
+    /// Settings help and its optional refusal.
+    case settingsNotes
+
+    /// The gap between visible children.
+    fileprivate var spacing: CGFloat {
+        switch self {
+        case .adjoiningControls: 0
+        case .fieldNotes: 8
+        case .sheetFields: FormSectionMetrics.rowGap
+        case .status, .confirmation: 6
+        case .settingsNotes: 10
+        }
+    }
+
+    /// The separation from the next row in the surrounding form.
+    fileprivate var bottom: CGFloat {
+        switch self {
+        case .status: 12
+        case .settingsNotes: 10
+        case .adjoiningControls, .fieldNotes, .sheetFields, .confirmation: 0
+        }
+    }
+}
+
+/// Places related form controls and notes in their reading order.
+package struct FormSectionBody<Content: View>: View {
+    /// The design placement inside the form.
+    private let style: FormSectionBodyStyle
+    /// The rows in their reading order.
+    private let content: Content
+
+    /// A non-drawing marker used to locate the form's presentation host.
+    private let attachment: AnyView?
+
+    /// Uses the spacing for the supplied form placement and mounts any presentation marker behind it.
+    package init(_ style: FormSectionBodyStyle, attachment: AnyView? = nil, @ViewBuilder content: () -> Content) {
+        self.style = style
+        self.attachment = attachment
+        self.content = content()
+    }
+
+    /// Visibility of the child rows drives the height of the group.
+    package var body: some View {
+        VStack(alignment: .leading, spacing: style.spacing) {
+            content
+        }
+        .padding(.bottom, style.bottom)
+        .background { attachment }
+    }
+
+    /// The gap before actions that confirm entered data.
+    package static var actionTop: CGFloat { 4 }
+
+    /// The inset after a field confirmation's actions.
+    package static var confirmationBottom: CGFloat { 10 }
+
+    /// Keeps every character in a shown recovery key equally wide.
+    package static func recoveryKey(_ displayed: String) -> some View {
+        Text(displayed).font(.system(.body, design: .monospaced))
+    }
+}
