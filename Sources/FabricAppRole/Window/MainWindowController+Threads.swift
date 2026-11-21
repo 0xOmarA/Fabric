@@ -454,7 +454,7 @@ extension MainWindowController {
         // it was.
         self.timeline.openThreadRoot = root
         if opening.place == nil || !split.isRightCardShown {
-            split.showRightCard(true)
+            split.showRightCard(true, animated: true)
         }
         if opening.place != nil {
             sideCard.view.layoutSubtreeIfNeeded()
@@ -534,13 +534,13 @@ extension MainWindowController {
     /// Closes the thread card, its composer's draft saved at once (as `releaseThreadForOtherContent()` saves it), so the
     /// thread opened again shows what was typed in its last 2 s. When F6 gave the card focus, focus returns to the owner
     /// it came from, as Escape in the right card does (3.32.5); otherwise it goes to the conversation's timeline.
-    package func closeThread() {
+    package func closeThread(animated: Bool = true) {
         threadCardOpening = nil
         guard case .thread = inspector.content else {
             return
         }
         saveThreadDraft()
-        split.showRightCard(false)
+        split.showRightCard(false, animated: animated)
         sideCard.slots.clear(.header)
         inspector.clear()
         threadCard.clear()
@@ -576,7 +576,7 @@ extension MainWindowController {
     /// header leaves the slot and its timeline and composer let go of the thread, so no dead header stays over an
     /// empty body and no other account's thread stays alive.
     func clearInspector() {
-        closeThread()
+        closeThread(animated: false)
         inspector.clear()
     }
 
@@ -598,7 +598,7 @@ extension MainWindowController {
             return
         }
         let opening = threadCardOpening
-        closeThread()
+        closeThread(animated: false)
         threadCardOpening = opening
     }
 
