@@ -26,6 +26,8 @@ struct SidebarRowPlateGalleryTests {
         let directMessage = try dm.render(in: appearance)
         let firstHeader = try firstSection.render(in: appearance)
         let laterHeader = try laterSection.render(in: appearance)
+        let focus = try Self.renderedInk(Self.focusInk, appearance: appearance)
+        let separator = try Self.renderedInk(Self.separatorInk, appearance: appearance)
 
         // Assert
         #expect(home.plate.fillRect == CGRect(x: 8, y: 0, width: 244, height: 28))
@@ -37,12 +39,12 @@ struct SidebarRowPlateGalleryTests {
         #expect(Self.pixel(in: initialHome, x: 120, y: 14)?.alphaComponent == 0)
         #expect(Self.pixel(in: homeHover, x: 120, y: 14) != Self.pixel(in: homeSelection, x: 120, y: 14))
         #expect(Self.pixel(in: homeSelection, x: 4, y: 14)?.alphaComponent == 0)
-        #expect(Self.pixel(in: homeSelection, x: 11, y: 14) == Self.focusInk)
+        #expect(Self.pixel(in: homeSelection, x: 11, y: 14) == focus)
         #expect(Self.pixel(in: directMessage, x: 0, y: 36)?.alphaComponent == 1)
-        #expect(Self.pixel(in: directMessage, x: 3, y: 36) == Self.focusInk)
-        #expect(Self.pixel(in: directMessage, x: 120, y: 72) == Self.separatorInk)
+        #expect(Self.pixel(in: directMessage, x: 3, y: 36) == focus)
+        #expect(Self.pixel(in: directMessage, x: 120, y: 72) == separator)
         #expect(Self.pixel(in: firstHeader, x: 7, y: 12)?.alphaComponent == 0)
-        #expect(Self.pixel(in: laterHeader, x: 7, y: 26) == Self.focusInk)
+        #expect(Self.pixel(in: laterHeader, x: 7, y: 26) == focus)
         #expect(Self.pixel(in: laterHeader, x: 120, y: 4)?.alphaComponent == 0)
     }
 
@@ -54,6 +56,35 @@ struct SidebarRowPlateGalleryTests {
     /// Samples the first backing pixel at a point in the flipped fixture.
     private static func pixel(in bitmap: NSBitmapImageRep, x: Int, y: Int) -> NSColor? {
         bitmap.colorAt(x: x * 2, y: y * 2)?.usingColorSpace(.sRGB)
+    }
+
+    /// Samples an independent opaque swatch through the same offscreen colour conversion.
+    private static func renderedInk(_ colour: NSColor, appearance: ComponentGalleryAppearance) throws -> NSColor {
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 4, height: 4), appearance: appearance) { _ in
+            InkSwatch(colour: colour)
+        })
+        return try #require(pixel(in: bitmap, x: 2, y: 2))
+    }
+
+    /// The reference draws a flat colour without calling the row plate.
+    private final class InkSwatch: NSView {
+        /// The reference colour of a fully covered pixel.
+        let colour: NSColor
+
+        /// Uses the same native drawing context as the specimen.
+        init(colour: NSColor) {
+            self.colour = colour
+            super.init(frame: .zero)
+        }
+
+        /// Swatches are built in code.
+        required init?(coder: NSCoder) { nil }
+
+        /// Fills the entire reference swatch.
+        override func draw(_ dirtyRect: NSRect) {
+            colour.setFill()
+            bounds.fill()
+        }
     }
 
     /// Uses the same drawing order as the native table's row callbacks.
