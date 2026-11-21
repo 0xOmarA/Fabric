@@ -1656,5 +1656,46 @@
     ],
     "call": "\\bMessageReplyInk\\.(?:Context|Quote)\\b",
     "bypass": "\\b(?:struct|class|enum)\\s+\\w*MessageReplyInk\\b"
+  },
+  {
+    "name": "TimelineJumpStatus",
+    "owners": [
+      "Sources/FabricComponents/Messages/TimelineJumpStatus.swift"
+    ],
+    "call": "\\b(?:TimelineJumpStatusView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TimelineJumpStatusView)\\s*[:{]"
+  },
+  {
+    "name": "UnreadSinceBar",
+    "owners": [
+      "Sources/FabricComponents/Messages/UnreadSinceBar.swift"
+    ],
+    "call": "\\b(?:UnreadSinceBar|UnreadBarMarkReadButton|UnreadSinceBarContent)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:UnreadSinceBar|UnreadBarMarkReadButton|UnreadSinceBarContent)\\s*[:{]"
+  },
+  {
+    "name": "TimelineClipView",
+    "owners": [
+      "Sources/FabricComponents/Messages/TimelineClipView.swift"
+    ],
+    "call": "\\b(?:TimelineClipView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TimelineClipView)\\s*[:{]"
+  },
+  {
+    "name": "TypingStatusLine",
+    "owners": [
+      "Sources/FabricComponents/Messages/TypingStatusLineView.swift",
+      "Sources/FabricUI/Timeline/TypingLineView.swift"
+    ],
+    "call": "\\b(?:TypingStatusLineView|TypingLineView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TypingStatusLineView|TypingLineView)\\s*[:{]"
+  },
+  {
+    "name": "MessageExplanation",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageExplanationView.swift"
+    ],
+    "call": "\\b(?:MessageExplanationView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:MessageExplanationView)\\s*[:{]"
   }
 ]

@@ -328,7 +328,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether rows with a repeated identity were reported for the timeline shown.
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
-    package let jumpStatus = TimelineJumpStatusView()
+    package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -356,7 +356,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
         // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
-        scrollView.contentView = TimelineClipView()
+        let clip = TimelineClipView()
+        clip.rowsHeight = { [weak table] in
+            guard let table, table.numberOfRows > 0 else { return nil }
+            return table.rowsHeight
+        }
+        scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
@@ -1176,7 +1181,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 in: view.bounds, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
         }
         // The pills sit under the bar while it shows.
-        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + 8
+        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap
         let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
         let sizes = shown.map(\.intrinsicContentSize)
         let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
