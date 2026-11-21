@@ -8,7 +8,7 @@ internal import FabricCore
 /// lines its height counted.
 extension TimelineRowView {
     /// Shows the reply, reactions and replies of `configuration`'s item.
-    func configureInteractions(_ configuration: TimelineRowConfiguration) {
+    func configureInteractions(_ configuration: TimelineRowConfiguration, reactionMotion: MotionSetting?) {
         let item = configuration.item
         let header = TimelineRowHeader.header(of: item.content)
         let interactive = TimelineRowMetrics.drawsInteractions(item)
@@ -22,7 +22,9 @@ extension TimelineRowView {
         }
         if interactive, let header, !header.reactions.isEmpty {
             pills.isHidden = false
-            pills.show(header.reactions, gating: ReactionGating.of(configuration.context), hovering: hovering, locale: configuration.context.locale)
+            pills.show(
+                header.reactions, gating: ReactionGating.of(configuration.context), hovering: hovering,
+                locale: configuration.context.locale, motion: reactionMotion)
         } else {
             pills.isHidden = true
             pills.show([], gating: ReactionGating.of(configuration.context), hovering: false)

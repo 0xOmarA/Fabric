@@ -584,6 +584,11 @@ package final class TimelineRowView: TranscriptRowChrome {
     package func configure(_ configuration: TimelineRowConfiguration) {
         configurationCount &+= 1
         let sameRow = self.configuration?.item == configuration.item
+        let sameIdentity = self.configuration?.item.id == configuration.item.id
+        let animateReactions = sameIdentity && FormKit.window(of: self) != nil && !visibleRect.isEmpty && !isHiddenOrHasHiddenAncestor
+        if !sameIdentity {
+            pills.reset()
+        }
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -620,7 +625,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         openTarget.onActivate = opens
         media.toolTip = Self.mediaToolTip(of: configuration.item)
         configureGap(configuration)
-        configureInteractions(configuration)
+        configureInteractions(configuration, reactionMotion: animateReactions ? configuration.motion : nil)
         configurePreviews(configuration)
         needsLayout = true
         needsDisplay = true
@@ -1007,6 +1012,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         super.prepareForReuse()
         closeWhy()
         configuration = nil
+        pills.reset()
         inlineEditor = nil
         dividerPillHidden = false
         thread = .closed
@@ -1689,6 +1695,8 @@ package struct TimelineRowConfiguration {
     package let previews: [LinkPreviewCard]
     /// The transcript size used for the sender line and preview cards.
     package let previewScale: TranscriptScale
+    /// The composing window’s motion setting for changes to a mounted reaction strip.
+    package let motion: MotionSetting
     /// The text column's width the row's height was measured at, when the controller measured it: a picture's tile is
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
     /// can differ from the measured one by a scroller's).
@@ -1709,9 +1717,11 @@ package struct TimelineRowConfiguration {
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
-        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil, measurement: TimelineRowMeasurement? = nil
+        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil,
+        measurement: TimelineRowMeasurement? = nil, motion: MotionSetting = .standard
     ) {
         self.previewScale = previewScale
+        self.motion = motion
         self.columnWidth = columnWidth
         self.measurement = measurement
         self.tile = tile
@@ -1736,6 +1746,7 @@ package struct TimelineRowConfiguration {
         photos = base.photos
         previews = base.previews
         previewScale = base.previewScale
+        motion = base.motion
         columnWidth = base.columnWidth
         measurement = base.measurement
         self.tile = tile
