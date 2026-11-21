@@ -1340,8 +1340,8 @@ package enum SettingsPaneViews {
     }
 
     /// Devices.
-    package static func devices(_ sessions: SessionsModel, open: @escaping (URL) -> Void) -> AnyView {
-        AnyView(SessionsView(model: sessions, open: open))
+    package static func devices(_ sessions: SessionsModel, open: @escaping (URL) -> Void, signInCode: SignInCodePresentation? = nil) -> AnyView {
+        AnyView(SessionsView(model: sessions, open: open, signInCode: signInCode))
     }
 
     /// Storage.

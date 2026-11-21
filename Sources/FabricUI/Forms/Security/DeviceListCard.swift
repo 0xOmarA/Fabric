@@ -150,7 +150,7 @@ package struct DeviceListCard: View {
             card
             buttons
             if offersSignInCode {
-                Button(DeviceListCopy.getSignInCode) { perform(.getSignInCode) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.getSignInCode).padding(.top, 4)
+                DeviceSignInCodeAction { perform(.getSignInCode) }.padding(.top, 4)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)

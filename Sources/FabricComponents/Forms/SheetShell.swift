@@ -7,6 +7,8 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     case compact
     /// Verification with native title and comparison actions.
     case verification
+    /// A one-time sign-in code, with dialog chrome.
+    case signInCode
     /// The report form with its multiline reason.
     case report
     /// Export Logs with a native window title and a single Close action.
@@ -20,7 +22,7 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     package var width: CGFloat {
         switch self {
         case .compact: 420
-        case .verification: 440
+        case .verification, .signInCode: 440
         case .report: 460
         case .logExport: 480
         case .standard: 520

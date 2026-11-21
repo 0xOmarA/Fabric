@@ -106,6 +106,12 @@ struct SessionsView: View {
     let model: SessionsModel
     /// Opens the server's account page.
     let open: (URL) -> Void
+    /// The producer appears only when its account's issuer offers it.
+    let signInCode: SignInCodePresentation?
+    /// The person requested a result for this Devices pane.
+    @State private var codeRequested = false
+    /// A first authentication that was cancelled opens no sheet; a cancelled renewal returns to the result.
+    @State private var codeHadResult = false
     /// The chosen device.
     @State private var chosen: DeviceId?
     /// The name being typed.
@@ -114,6 +120,13 @@ struct SessionsView: View {
     @State private var renameSent = false
     /// Why the last Save in the rename sheet did not rename the device.
     @State private var renameFailure: String?
+    /// The devices list and the optional code producer for the account shown.
+    init(model: SessionsModel, open: @escaping (URL) -> Void, signInCode: SignInCodePresentation? = nil) {
+        self.model = model
+        self.open = open
+        self.signInCode = signInCode
+    }
+
     /// The tab.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -129,7 +142,22 @@ struct SessionsView: View {
                 name: $newName, busy: renameSent || model.state.activity != .idle, failure: renameFailure,
                 save: { if let device = model.renameSheetDevice.value { sendRename(device) } }, close: { closeRename() })
         }
-        .onDisappear { closeRename() }
+        .sheet(isPresented: codeSheetPresented) {
+            if let signInCode {
+                SignInCodeSheet(signInCode, close: closeCode)
+            }
+        }
+        .onDisappear {
+            closeRename()
+            closeCode()
+        }
+        .onChange(of: codeActivity) { _, activity in
+            if activity.hasCodeResult {
+                codeHadResult = true
+            } else if activity == .idle, !codeHadResult {
+                codeRequested = false
+            }
+        }
         .onChange(of: model.state.activity) { _, activity in
             guard renameSent, activity == .idle else {
                 return
@@ -141,6 +169,36 @@ struct SessionsView: View {
                 renameFailure = model.state.notice.map(SessionsCopy.notice)
             }
         }
+    }
+
+    /// Tracks the current request through authentication, issue, renewal and expiry.
+    private var codeActivity: LoginTokenActivity { signInCode?.model.state.activity ?? .idle }
+
+    /// A result sheet takes its turn after the account's existing authentication presenter.
+    private var codeSheetPresented: Binding<Bool> {
+        Binding(get: {
+            codeRequested && (codeActivity.hasCodeResult || (codeHadResult && codeActivity == .idle))
+        }, set: { shown in
+            if !shown, codeActivity != .authenticating {
+                closeCode()
+            }
+        })
+    }
+
+    /// The Devices action requests a code from the eligible account.
+    private func requestCode() {
+        guard let signInCode, signInCode.model.offered else { return }
+        codeRequested = true
+        codeHadResult = codeActivity.hasCodeResult
+        signInCode.model.generate()
+    }
+
+    /// Clears the token after Done, Escape, leaving Devices or changing accounts.
+    private func closeCode() {
+        guard codeRequested else { return }
+        codeRequested = false
+        codeHadResult = false
+        signInCode?.model.dismiss()
     }
 
     /// The card, its buttons, or the state that stands in for them.
@@ -163,6 +221,10 @@ struct SessionsView: View {
         case (.idle, .listed(let sessions)):
             card(sessions)
             buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap)
+            if signInCode?.model.offered == true {
+                DeviceSignInCodeAction(open: requestCode).disabled(codeActivity == .authenticating)
+                    .padding(.top, PrefsListCard<EmptyView>.addGap)
+            }
         }
     }
 
@@ -255,6 +317,17 @@ struct SessionsView: View {
         model.renameSheetDevice.value = nil
         renameSent = false
         renameFailure = nil
+    }
+}
+
+/// Which request states belong in the code result shell.
+extension LoginTokenActivity {
+    /// Authentication uses the account's existing stage presenter.
+    fileprivate var hasCodeResult: Bool {
+        switch self {
+        case .showing, .expired, .rateLimited, .failed: true
+        case .idle, .authenticating: false
+        }
     }
 }
 

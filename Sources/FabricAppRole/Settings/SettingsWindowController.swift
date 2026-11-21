@@ -65,10 +65,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
         list.showPhotos(panes.shownAccountPhotos)
         model.beforeLeaving = { [weak panes] _ in
-            // Another pane or tab takes the place of a shown recovery key: the key's text leaves the window and memory.
-            // That is never "I saved it": this Mac keeps the key sealed until the person confirms, the Recovery row
-            // and the window's foot keep reminding, and Show Recovery Key… brings it back.
-            panes?.dropShownRecoveryKeys()
+            // Switching panes removes ephemeral secrets from the window. A recovery key stays sealed on this Mac
+            // until the person confirms saving it.
+            panes?.dropShownAccountSecrets()
             return false
         }
     }
@@ -88,7 +87,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// The window closed: a recovery key still shown (a quit, an account leaving) is dropped with it, never kept in
     /// memory for a window nobody sees.
     package func windowWillClose(_ notification: Notification) {
-        panes.dropShownRecoveryKeys()
+        panes.dropShownAccountSecrets()
         model.close()
     }
 
@@ -479,7 +478,16 @@ package final class SettingsPanes {
             case .accountInformation:
                 models.readUpgradeState()
                 return SettingsPaneViews.accountInformation(models.form, settings: settings)
-            case .devices: return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL)
+            case .devices:
+                let parts = window
+                let accountSettings = models.session.settings
+                let code = SignInCodePresentation(
+                    account: models.session.surface.account.userId.rawValue, model: accountSettings.loginTokens,
+                    copy: parts.copySecret, announce: { words in
+                        guard parts.screenReader.state == .running, let view = parts.settingsWindow()?.contentView else { return }
+                        parts.poster.announce(words, priority: .medium, from: view)
+                    })
+                return SettingsPaneViews.devices(accountSettings.sessions, open: parts.openURL, signInCode: code)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
         case .notifications:
@@ -725,11 +733,11 @@ package final class SettingsPanes {
         return model
     }
 
-    /// Drops every shown recovery key's text (the window closes, or another pane shows), as Later does: the key stays
-    /// sealed on this Mac until the person confirms they saved it.
-    package func dropShownRecoveryKeys() {
+    /// Clears the shown recovery keys and sign-in codes when the window closes or another pane is chosen.
+    package func dropShownAccountSecrets() {
         for models in accounts.values {
             models.session.settings.dropShownRecoveryKey()
+            models.session.settings.dismissLoginCode()
         }
     }
 

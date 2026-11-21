@@ -250,6 +250,12 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]"
   },
   {
+    "name": "SecretCodeCard",
+    "owners": ["Sources/FabricComponents/Forms/SecretCodeCard.swift"],
+    "call": "\\bSecretCodeCard\\s*\\(",
+    "bypass": "struct\\s+\\w+(?:SecretCodeCard|SignInCodeCard)\\s*[:{]"
+  },
+  {
     "name": "AppKitFormSheet",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift",
