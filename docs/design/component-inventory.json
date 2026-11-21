@@ -281,6 +281,15 @@
     }
   },
   {
+    "name": "MessageLinkPreview",
+    "owners": [
+      "Sources/FabricComponents/Messages/LinkPreviewLayout.swift",
+      "Sources/FabricComponents/Messages/MessageLinkPreview.swift"
+    ],
+    "call": "\\b(?:LinkPreviewLayout\\s*\\(|MessageLinkPreview\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+(?:LinkPreviewLayout|MessageLinkPreview)\\s*[:{]"
+  },
+  {
     "name": "ReactionLayout",
     "owners": [
       "Sources/FabricComponents/Messages/ReactionLayout.swift",
@@ -2539,5 +2548,13 @@
     ],
     "call": "\\b(?:AvatarCountTile|CountTileView)\\s*\\(",
     "bypass": "\\bclass\\s+CountTileView\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "MessageProfileAction",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageProfileAction.swift"
+    ],
+    "call": "\\b(?:MessageProfileAction|IntroProfileButtonView)\\s*\\(",
+    "bypass": "\\bclass\\s+MessageProfileAction\\b"
   }
 ]
