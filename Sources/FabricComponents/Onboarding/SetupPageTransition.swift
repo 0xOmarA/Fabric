@@ -1,5 +1,4 @@
 package import AppKit
-internal import QuartzCore
 
 /// A setup step advances or returns through the same measured page transition (DESIGN 3.22.1).
 nonisolated package enum SetupPageDirection: Sendable, Equatable {
