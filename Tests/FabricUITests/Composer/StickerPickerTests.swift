@@ -514,7 +514,8 @@ struct StickerPickerTests {
         // Arrange
         let unavailable = StickerPickerContent(shelf: StickerShelf(available: []), recents: [], encrypted: false, locale: .current, unavailable: true)
         let imageSource = RecordingInlineImages(delivering: nil)
-        let picker = StickerPickerView(content: unavailable, images: imageSource)
+        let controller = StickerPickerController(content: unavailable, images: imageSource, presentation: .offscreen(SurfaceRecorder()))
+        let picker = controller.pickerView
         var retries = 0
         picker.onRetryCatalogue = { retries += 1 }
 
