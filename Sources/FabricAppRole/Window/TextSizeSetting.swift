@@ -55,6 +55,8 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
 /// beside the window's autosaved frame, so they survive a damaged `ui.sqlite`; tests keep them in memory.
 @MainActor
 package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {
+    /// Settings › Accessibility's autoplay choice.
+    var animatedImagePreference: AnimatedImagePreference { get set }
     /// The body text size of timelines.
     var textSize: TextSize { get set }
     /// The last width chosen for the right card, in points and excluding the gutter.
@@ -99,6 +101,19 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
 
 /// The running app's preferences in its user defaults.
 package final class DefaultsWindowPreferences: WindowPreferences {
+    /// The local animation choice, absent while it follows the system.
+    package var animatedImagePreference: AnimatedImagePreference {
+        get {
+            defaults.string(forKey: Self.animatedImageKey).flatMap(AnimatedImagePreference.init(rawValue:)) ?? .system
+        }
+        set {
+            defaults.set(newValue == .system ? nil : newValue.rawValue, forKey: Self.animatedImageKey)
+        }
+    }
+
+    /// The key of Settings › Accessibility's autoplay choice.
+    private static let animatedImageKey = "FabricAnimatedImagePreference"
+
     /// The key of the text size, in points.
     private static let textSizeKey = "FabricTextSize"
     /// The key of the right card's preferred width, in points.
@@ -309,6 +324,8 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
 /// Preferences in memory, for in-process tests.
 package final class MemoryWindowPreferences: WindowPreferences {
+    /// Settings › Accessibility's autoplay choice.
+    package var animatedImagePreference = AnimatedImagePreference.system
     /// The size.
     package var textSize: TextSize
     /// The right card's preferred width.

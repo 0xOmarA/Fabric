@@ -319,24 +319,24 @@ struct InWindowMediaViewerTests {
 
     // MARK: Animated pictures
 
-    /// An animated picture plays when its original arrives; with Reduce Motion it shows its first frame and Play, and
-    /// Play plays it once; a still picture never shows Play.
-    @Test func reduceMotionKeepsAnAnimatedPictureStillUntilPlay() async throws {
+    /// The viewer uses the autoplay choice for animations, including when Reduce Motion is on.
+    @Test func viewerAutoplayKeepsAnAnimatedPictureStillUntilPlay() async throws {
         // Arrange
         let stage = try Stage()
         var results: [String: (animates: Bool, play: Bool)] = [:]
 
         // Act
-        for (name, reduced, animated) in [("full", false, true), ("reduced", true, true), ("still", true, false)] {
+        for (name, autoplay, animated) in [("allowed", AutoplaySetting.on, true), ("paused", .off, true), ("still", .off, false)] {
             let source = ScriptedViewerSource(preview: nil)
-            source.reducesMotion = reduced
+            source.reducesMotion = true
+            source.animationOptions.set(DisplayOptions(autoplay: autoplay))
             let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
             let arrivals = Self.arrivals(of: viewer)
             await source.asked.until(1)
             source.answer(.success(animated ? try Self.gif() : try Self.file(png: 40)))
             await arrivals.until(1)
             results[name] = (viewer.view.picture.imageView.animates, !viewer.view.playButton.isHidden)
-            if name == "reduced" {
+            if name == "paused" {
                 viewer.view.playButton.performClick(nil)
                 let rep = viewer.view.picture.imageView.image?.representations.first as? NSBitmapImageRep
                 results["played"] = (viewer.view.picture.imageView.animates && rep?.value(forProperty: .loopCount) as? Int == 1,
@@ -346,8 +346,8 @@ struct InWindowMediaViewerTests {
         }
 
         // Assert
-        #expect(results["full"].map { $0.animates && !$0.play } == true)
-        #expect(results["reduced"].map { !$0.animates && $0.play } == true)
+        #expect(results["allowed"].map { $0.animates && !$0.play } == true)
+        #expect(results["paused"].map { !$0.animates && $0.play } == true)
         #expect(results["played"].map { $0.animates && !$0.play } == true)
         #expect(results["still"].map { !$0.play } == true)
     }
@@ -807,6 +807,8 @@ final class ScriptedViewerSource: MediaViewerSource {
 
     /// Whether the test's Reduce Motion is on.
     var reducesMotion = false
+    /// The viewer's independently controlled autoplay setting.
+    let animationOptions = DisplayOptionsSource.fixed(.standard)
 
     /// Whether the test's Reduce Transparency is on.
     var reducesTransparency = false

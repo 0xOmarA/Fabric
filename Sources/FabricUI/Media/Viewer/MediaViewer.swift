@@ -30,7 +30,9 @@ package protocol MediaViewerSource: AnyObject {
     /// Whether this process may play through the Mac's speakers at all: only the shipping app (`SystemDeviceGate`); a test
     /// process or a suite bundle never does, so its videos stay paused.
     var speakersAllowed: Bool { get }
-    /// Whether Reduce Motion is on, so an animated picture shows its first frame with Play (C71, as C42 inline).
+    /// The viewer's live autoplay choice.
+    var animationOptions: DisplayOptionsSource { get }
+    /// Whether Reduce Motion removes the viewer's transitions.
     var reducesMotion: Bool { get }
     /// Whether Reduce Transparency is on, so the glass controls take their opaque form (C71, DESIGN.md 2.9.9).
     var reducesTransparency: Bool { get }
@@ -59,6 +61,11 @@ extension MediaViewerSource {
     /// The process's standing: the shipping app only.
     package var speakersAllowed: Bool {
         SystemDeviceGate.standing(of: .main) == .allowed
+    }
+
+    /// The system's autoplay setting when the source supplies no local preference.
+    package var animationOptions: DisplayOptionsSource {
+        .shared
     }
 
     /// The system's Reduce Motion setting now.
@@ -121,6 +128,8 @@ package final class MediaViewer {
     package private(set) var sequence: MediaViewerSequence
     /// What the window gives.
     private weak var source: (any MediaViewerSource)?
+    /// The viewer follows autoplay changes for as long as it is open.
+    private var animationRegistration: DisplayOptionsRegistration?
     /// The window.
     private weak var window: NSWindow?
     /// The responder that had the keyboard before, given back on close.
@@ -174,6 +183,9 @@ package final class MediaViewer {
         self.avatars = avatars
         self.room = room
         self.onClose = onClose
+        animationRegistration = source.animationOptions.observe { [weak self] options in
+            self?.view.applyAutoplay(options.autoplay)
+        }
     }
 
     /// The key of the viewer's fades on a layer.
@@ -461,7 +473,7 @@ package final class MediaViewer {
                 loading = tasks.spawnCancellable { [weak self] in
                     let decoded = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(input) }
                     // A picture of several frames that decoded within the bounds is shown from its own bytes, so it
-                    // moves (C71: an animated picture plays, or under Reduce Motion shows its first frame and Play).
+                    // uses the same autoplay choice as the conversation.
                     let moving = (try? decoded.get()) != nil ? Self.animatedOriginal(input) : nil
                     file.close()
                     self?.decodedOriginal(decoded, animated: moving, generation: load)
@@ -500,7 +512,9 @@ package final class MediaViewer {
         }
         switch result {
         case .success(let picture):
-            view.showOriginal(animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
+            view.showOriginal(
+                animated ?? NSImage(cgImage: picture, size: .zero),
+                reducesMotion: source?.reducesMotion ?? false, autoplay: source?.animationOptions.options.autoplay ?? .on)
         case .failure(.tooManyPixels):
             view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false))
         case .failure:
@@ -664,6 +678,9 @@ package final class MediaViewer {
 
     /// Takes the viewer down, lets the original go and gives the keyboard back to the view that had it.
     package func close() {
+        animationRegistration?.cancel()
+        animationRegistration = nil
+
         guard isShown else {
             return
         }

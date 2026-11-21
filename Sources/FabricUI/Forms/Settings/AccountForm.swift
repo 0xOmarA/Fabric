@@ -1298,6 +1298,11 @@ package enum SettingsPaneViews {
         return AnyView(MessagesAndMediaPane(model: local, activity: placement))
     }
 
+    /// Accessibility.
+    package static func accessibility(_ local: SettingsLocalModel) -> AnyView {
+        AnyView(AccessibilityPane(model: local))
+    }
+
     /// Calls.
     package static func calls(_ local: SettingsLocalModel) -> AnyView {
         AnyView(CallsPane(model: local))
