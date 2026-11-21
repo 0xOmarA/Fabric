@@ -673,11 +673,23 @@ package final class MainWindowController: NSWindowController {
             }
             return self.threadCard.composerTimeline
         }
+        for transcript in [timeline, threadCard.timeline] {
+            transcript.requestServerSupport = { [weak self] key in
+                guard let self, let session = self.session, session.surface.key == key.account else { return }
+                restrictionAlerts.readSupportForResourceLimit(in: session)
+            }
+        }
+        pane.contactServerSupport = { [weak self] key in
+            guard let self, let session = self.session, session.surface.key == key.account, restrictionAlerts.offersSupport(for: key.account) else { return }
+            let restriction: AccountRestriction? =
+                if case .restricted(let kind, _) = session.health.restriction { kind } else { nil }
+            restrictionAlerts.showSupport(for: session, restriction: restriction)
+        }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
         }
-        pane.reviewDevices = { [weak self] transaction, timeline in
-            self?.reviewHeldDevices(of: transaction, in: timeline)
+        pane.reviewDevices = { [weak self] transaction, people, timeline in
+            self?.reviewHeldDevices(of: transaction, holding: people, in: timeline)
         }
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)

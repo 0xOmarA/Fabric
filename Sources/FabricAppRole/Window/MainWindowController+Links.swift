@@ -140,15 +140,31 @@ extension MainWindowController {
         }
     }
 
-    /// Review Devices… on a message the trust policy holds back (DESIGN 3.12.2, C69): the profile of the first person
-    /// whose changed identity holds it, in the order its failure line names them, opens in the inspector with its Verify
-    /// (EI 1.24); verifying them releases the message, and the row then names whoever still holds it. A store that
-    /// cannot be read now is said; with no one holding it any more, nothing opens.
-    func reviewHeldDevices(of transaction: TransactionId, in timeline: TimelineKey) {
-        reviewChangedIdentities(in: timeline)
+    /// Opens a current holder of the selected message in the order the row named its people.
+    func reviewHeldDevices(of transaction: TransactionId, holding shown: [HeldPerson], in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else { return }
+        let holding = HeldSendNames(room: timeline.room, account: session.surface.account.userId, reader: session.surface.readers)
+        session.ui.spawn { [weak self, weak session] ui in
+            do throws(StoreFailure) {
+                let first = try await holding.reviewTarget(for: transaction, shown: shown)
+                guard ui.isLive, let self, let session, self.session === session,
+                    [self.timeline, self.threadCard.timeline].contains(where: { $0.model?.key == timeline })
+                else { return }
+                guard let first else {
+                    ui.inform(L10n.timelineReviewDevicesChanged(), on: window)
+                    return
+                }
+                statistics.heldDeviceReviews += 1
+                showProfile(first, of: timeline.account)
+            } catch {
+                guard ui.isLive else { return }
+                Log.ui.error("the selected message's holders could not be read: \(cases: error)")
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+            }
+        }
     }
 
-    /// Review Devices… on the composer's trust row or on a held message (DESIGN 3.11.8, 3.12.2, 3.14.6): the profile of
+    /// Review Devices… on the composer's trust row (DESIGN 3.11.8, 3.12.2, 3.14.6): the profile of
     /// the first person of the conversation whose identity changed opens, where the user can verify them.
     func reviewChangedIdentities(in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {

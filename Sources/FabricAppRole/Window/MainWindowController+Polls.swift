@@ -9,41 +9,78 @@ internal import os
 
 /// Polls from the composer's poll editor (DESIGN.md C44, C57 Add menu › Poll), and their Poll Details.
 extension MainWindowController {
-    /// Poll Details of the poll `item` (`event` of `timeline`), springing from `anchor` (C66): who voted for each answer,
-    /// read from the store now, and who has not; nothing opens while the poll hides its results or the store holds none.
+    /// Opens Poll Details at the selected result before reading its current voters from the store.
     func showPollDetails(of item: TimelineItem, event: EventId, in timeline: TimelineKey, anchor: NSView?) {
         guard let session, session.surface.key == timeline.account, case .poll(let poll) = item.content, poll.showsResults, let anchor else {
             return
         }
-        let reading = PollDetailsReading(room: timeline.room, account: session.surface.account.userId, readers: session.surface.readers)
-        let presentation = parts.presentation
-        let owner = [messageTimeline, self.timeline, threadCard.timeline].first { anchor.isDescendant(of: $0.view) }
-        tasks.spawn { [weak self, weak session, weak anchor] in
-            guard case .details(let list) = await reading.details(of: event), let self, let session, self.session === session,
-                let anchor, FormKit.window(of: anchor) != nil, !anchor.isHiddenOrHasHiddenAncestor
-            else {
+        let owner = [messageTimeline, self.timeline, threadCard.timeline].first {
+            $0.isViewLoaded && anchor.isDescendant(of: $0.view)
+        }
+        guard Self.isPollDetailsAnchor(anchor, in: owner, timeline: timeline, item: item.id) else {
+            return
+        }
+        let run = PollDetailsRequest(
+            reading: PollDetailsReading(room: timeline.room, account: session.surface.account.userId, readers: session.surface.readers),
+            event: event, poll: poll, clock: OpenedClock.continuous(of: parts.time),
+            appearance: DesignAppearance(anchor.effectiveAppearance, contrast: parts.displayOptions.options.contrast))
+        let details = PopoverListController(content: run.shell, avatars: session.avatars)
+        guard let entry = session.ui.own(.pollDetails, close: { [weak details] in details?.dismiss?() }) else {
+            return
+        }
+        details.onClose = { [weak entry] in entry?.end() }
+        parts.presentation.showPollDetails(details, from: anchor)
+        readPollDetails(run, with: details, in: session, while: entry) { [weak self, weak session, weak anchor, weak owner] in
+            guard let self, let session, self.session === session, let anchor else { return false }
+            return Self.isPollDetailsAnchor(anchor, in: owner, timeline: timeline, item: item.id)
+        }
+    }
+
+    /// An anchor that has scrolled away or now belongs to a reused row cannot show the previous item's details.
+    private static func isPollDetailsAnchor(_ anchor: NSView, in owner: TimelineViewController?, timeline: TimelineKey, item: TimelineRowID) -> Bool {
+        guard FormKit.window(of: anchor) != nil, !anchor.isHiddenOrHasHiddenAncestor else { return false }
+        guard let owner else { return true }
+        guard owner.model?.key == timeline, let row = owner.shownRowView(of: item) as? TimelineRowView,
+            row.item?.id == item, case .poll(let poll)? = row.item?.content, poll.showsResults
+        else { return false }
+        return anchor === row || anchor.isDescendant(of: row)
+    }
+
+    /// Reads one attempt. If it is slow, the same shell shows the loading indicator after its grace.
+    private func readPollDetails(
+        _ run: PollDetailsRequest, with details: PopoverListController, in session: AccountSession, while entry: AccountPresentation,
+        anchorIsCurrent: @escaping @MainActor @Sendable () -> Bool
+    ) {
+        guard entry.isRegistered, anchorIsCurrent() else {
+            details.dismiss?()
+            return
+        }
+        details.show(run.shell)
+        let deadline = run.clock.now.advanced(by: MotionToken.loadingDelay.duration)
+        let loading = tasks.spawnCancellable { [weak details, weak entry] in
+            guard (try? await run.clock.sleep(until: deadline)) != nil, entry?.isRegistered == true, anchorIsCurrent() else { return }
+            details?.show(run.shell, feedback: PollDetailsContent.loading(in: run.appearance))
+        }
+        session.ui.spawn { [weak self, weak session, weak details, weak entry] ui in
+            let result = await run.reading.details(of: run.event)
+            loading.cancel()
+            guard ui.isLive, let details, let entry, entry.isRegistered else { return }
+            guard anchorIsCurrent() else {
+                details.dismiss?()
                 return
             }
-            if let owner {
-                guard owner.model?.key == timeline, let row = owner.shownRowView(of: item.id) as? TimelineRowView,
-                    row.item?.id == item.id, anchor === row || anchor.isDescendant(of: row)
-                else {
-                    return
+            switch result {
+            case .details(let list):
+                details.show(PollDetailsContent.content(of: run.poll, list: list))
+            case .unknown:
+                details.show(run.shell, feedback: PollDetailsContent.empty(in: run.appearance))
+            case .failed:
+                let body = PollDetailsContent.failed(in: run.appearance) { [weak self, weak session, weak details, weak entry] in
+                    guard let self, let session, let details, let entry else { return }
+                    self.readPollDetails(run, with: details, in: session, while: entry, anchorIsCurrent: anchorIsCurrent)
                 }
+                details.show(run.shell, feedback: body)
             }
-            let content = PollDetailsContent.content(of: poll, list: list)
-            let details = PopoverListController(content: content, avatars: session.avatars)
-            // It names the account's people, so the account's scope holds it and dismisses it when the account leaves;
-            // closing on its own (a click outside, Escape) ends that hold.
-            guard let entry = session.ui.own(.pollDetails, close: { [weak details] in details?.dismiss?() }) else {
-                return
-            }
-            details.onClose = { [weak entry] in
-                if let entry, entry.isRegistered {
-                    entry.end()
-                }
-            }
-            presentation.showPollDetails(details, from: anchor)
         }
     }
 
@@ -68,5 +105,24 @@ extension MainWindowController {
                 ui.inform(L10n.pollNotStarted(), on: self?.window)
             }
         }
+    }
+}
+
+/// The result and anchor of a Poll Details attempt survive an explicit retry.
+private struct PollDetailsRequest {
+    /// Reads the current poll from the selected account's store.
+    let reading: PollDetailsReading
+    /// The poll whose details are requested.
+    let event: EventId
+    /// The card supplying the answer text and order.
+    let poll: PollItem
+    /// The clock used for the loading grace.
+    let clock: OpenedClock
+    /// The contrast and appearance of the anchor when the popover opened.
+    let appearance: DesignAppearance
+
+    /// A title-only list while the read is in its loading grace.
+    var shell: PopoverListContent {
+        PopoverListContent(title: L10n.pollDetailsTitle(), groups: [])
     }
 }

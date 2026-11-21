@@ -3602,6 +3602,9 @@
 /* The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2). */
 "timelineReasonIdentityChangedUnknown" = "Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
+/* Review Devices after the selected message's holders changed. */
+"timelineReviewDevicesChanged" = "The people this message is waiting for have changed. Check its current status before reviewing devices.";
+
 /* The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2). */
 /* @args person:user */
 "timelineSendAnywayVerifiedOne" = "You verified %1$@, but their identity has changed.";
@@ -6853,6 +6856,15 @@
 
 /* The title of the popover listing a poll's voters. */
 "pollDetailsTitle" = "Poll Details";
+
+/* The Poll Details popover's progress after the loading grace. */
+"pollDetailsLoading" = "Loading votes…";
+
+/* The result when the store currently has no tally for the selected message. */
+"pollDetailsEmpty" = "Vote details aren't available yet.";
+
+/* A local read failed while opening the Poll Details popover. */
+"pollDetailsFailed" = "Couldn't load vote details.";
 
 /* The last group of a poll's Poll Details: the conversation's members who have not voted. */
 "pollDetailsNoVotes" = "No Votes";
