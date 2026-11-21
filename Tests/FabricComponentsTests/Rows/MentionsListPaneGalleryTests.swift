@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestScratchTesting
 import Testing
 
 /// The neutral activity viewport shows the full empty state and fits the history status at minimum width.
@@ -117,7 +118,8 @@ struct MentionsListPaneGalleryTests {
         // Act
         pane.frame = CGRect(origin: .zero, size: size)
         pane.layoutSubtreeIfNeeded()
-        _ = table.view(atColumn: 0, row: 0, makeIfNecessary: true)
+        let firstMention = try checkedRow(0, of: table.numberOfRows, "mentions before refreshing")
+        _ = table.view(atColumn: 0, row: firstMention, makeIfNecessary: true)
         pane.showNotice(notice)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         try RowsGalleryArtifact.write(bitmap, named: "mentions-local-refresh-failed", appearance: appearance)
@@ -125,7 +127,8 @@ struct MentionsListPaneGalleryTests {
         let visible = !pane.scrollView.isHidden
         let viewport = pane.scrollView.convert(pane.scrollView.bounds, to: pane)
         let noticeFrame = notice.convert(notice.bounds, to: pane)
-        let retainedCard = table.view(atColumn: 0, row: 0, makeIfNecessary: false)
+        let retainedMention = try checkedRow(0, of: table.numberOfRows, "mentions after requesting a retry")
+        let retainedCard = table.view(atColumn: 0, row: retainedMention, makeIfNecessary: false)
         pane.showNotice(nil)
 
         // Assert
