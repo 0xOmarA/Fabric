@@ -1040,7 +1040,7 @@ package final class SettingsEditSheet: FormSheetController {
         switch kind {
         case .name:
             title = FormsCopy.nameAndPhoto
-            width = AppKitEditorSheetSize.compact.width
+            width = SheetShellSize.compact.width
             let avatar = AvatarView(side: 96, surface: .card)
             avatar.show(chosenImage().map(AvatarContent.photo) ?? .roomMonogram(roomID: model.room.rawValue, name: draft.name))
             avatar.translatesAutoresizingMaskIntoConstraints = false
@@ -1079,7 +1079,7 @@ package final class SettingsEditSheet: FormSheetController {
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
             title = "Edit topic"
-            width = AppKitEditorSheetSize.compact.width
+            width = SheetShellSize.compact.width
             let field = FormTextBox(text: draft.topic, placeholder: FormsCopy.topicPlaceholder, lines: 3)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
             field.field.isEditable = !saving
@@ -1089,7 +1089,7 @@ package final class SettingsEditSheet: FormSheetController {
             body = [column]
         case .joinRule:
             title = "Who can join"
-            width = AppKitEditorSheetSize.standard.width
+            width = SheetShellSize.standard.width
             let rules = joinRules
             let rows = rules.enumerated().map { index, rule in
                 let row = FormChoiceRow(
@@ -1102,7 +1102,7 @@ package final class SettingsEditSheet: FormSheetController {
             body = [FormChoiceList(question: title, rows: rows, spacing: 10)]
         case .history:
             title = "Who can read history"
-            width = AppKitEditorSheetSize.compact.width
+            width = SheetShellSize.compact.width
             let choices: [RoomHistory] = [.invited, .joined, .shared, .worldReadable]
             let rows = choices.enumerated().map { index, history in
                 let row = FormChoiceRow(title: SettingsWords.history(history), line: nil, selected: history == draft.history, target: self, action: #selector(historyPressed(_:)))

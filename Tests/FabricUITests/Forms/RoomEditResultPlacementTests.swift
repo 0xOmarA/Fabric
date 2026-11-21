@@ -20,7 +20,11 @@ struct RoomEditResultPlacementTests {
         let requests = Mutex<[RoomSettingChange]>([])
         var script = ScriptedRoomGateways.Script()
         script.setting = { value in
-            if requests.withLock({ calls in calls.append(value); return calls.count == 1 }) {
+            let isFirst = requests.withLock { calls in
+                calls.append(value)
+                return calls.count == 1
+            }
+            if isFirst {
                 await release.wait()
                 return .failed(.connection(.offline))
             }
