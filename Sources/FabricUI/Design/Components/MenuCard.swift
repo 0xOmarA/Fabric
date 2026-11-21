@@ -177,16 +177,25 @@ package final class MenuCard {
         }
     }
 
-    /// The menu changed: the card is laid out again, its trailing edge and top kept.
+    /// Follows new rows and subtitles while keeping the highlighted item anchored inside the window.
     package func menuChanged() {
         guard let content else { return }
         let old = view.frame
+        let oldRowCentre = view.highlightedRowCentre
         view.reload()
         let size = MenuCardViewport.fittedSize(view.fittingSize, in: content.bounds)
         let top = content.isFlipped ? old.minY : old.maxY - size.height
         let preferred = NSPoint(x: old.maxX - size.width, y: top)
-        view.frame = NSRect(origin: MenuCardViewport.origin(preferred, size: size, in: content.bounds), size: size)
+        let rowShift: CGFloat
+        if let oldRowCentre, let rowCentre = view.highlightedRowCentre {
+            rowShift = rowCentre - oldRowCentre
+        } else {
+            rowShift = 0
+        }
+        let origin = MenuCardViewport.updatedOrigin(preferred, size: size, in: content.bounds, rowShiftFromTop: rowShift, flipped: content.isFlipped)
+        view.frame = NSRect(origin: origin, size: size)
         view.keepSelectionVisible()
+        view.repositionSubmenu()
     }
 
     /// Routes a monitored event: keys go to the card, a click outside every card closes it, a scroll goes to the card under the pointer or closes the menu.
@@ -361,6 +370,14 @@ package final class MenuCardView: NSView {
     package private(set) var rows: [MenuCardRow] = []
     /// The highlighted item's index in the menu, if any.
     package private(set) var highlighted: Int?
+    /// The selected item's identity survives writes to the menu ahead of its current index.
+    private var highlightedItem: NSMenuItem?
+
+    /// The selected row's centre in the card, used to keep it under the pointer after a reload.
+    var highlightedRowCentre: CGFloat? {
+        guard let highlighted, let row = rows.first(where: { $0.kind == .item(highlighted) }) else { return nil }
+        return viewport.drawn(row.frame, offset: scrollOffset).midY
+    }
     /// The open submenu's card, beside its row.
     package private(set) var submenuCard: MenuCardView?
     /// The card this one is the submenu of.
@@ -422,8 +439,20 @@ package final class MenuCardView: NSView {
             let preceding = rows.dropLast().last
             pinnedStart = preceding?.kind == .separator ? preceding?.frame.minY : last.frame.minY
         }
-        if let highlighted, !rows.contains(where: { $0.kind == .item(highlighted) }) {
-            self.highlighted = nil
+        if let highlightedItem {
+            let index = cardMenu.index(of: highlightedItem)
+            if highlightedItem.isEnabled, rows.contains(where: { $0.kind == .item(index) }) {
+                highlighted = index
+                if submenuCard?.cardMenu === highlightedItem.submenu {
+                    submenuCard?.parentIndex = index
+                } else {
+                    closeSubmenu()
+                }
+            } else {
+                highlighted = nil
+                self.highlightedItem = nil
+                closeSubmenu()
+            }
         }
         elements = rows.compactMap { row in
             guard case .item(let index) = row.kind else {
@@ -590,6 +619,7 @@ package final class MenuCardView: NSView {
             return
         }
         highlighted = enabled
+        highlightedItem = enabled.map { cardMenu.items[$0] }
         if !opening {
             keepSelectionVisible()
         }
@@ -628,7 +658,7 @@ package final class MenuCardView: NSView {
     /// Opens the submenu of the item at `index` beside its row: after the card's trailing edge where it fits in the
     /// window, before its leading edge otherwise.
     private func openSubmenu(of index: Int) {
-        guard let submenu = cardMenu.items[index].submenu, let content = host, let row = rows.first(where: { $0.kind == .item(index) }) else {
+        guard let submenu = cardMenu.items[index].submenu, let content = host else {
             return
         }
         if submenuCard?.parentIndex == index {
@@ -639,6 +669,16 @@ package final class MenuCardView: NSView {
         card.parentCard = self
         card.parentIndex = index
         card.host = content
+        content.addSubview(card, positioned: .above, relativeTo: self)
+        submenuCard = card
+        repositionSubmenu()
+    }
+
+    /// Keeps an open submenu next to the same row as the parent content grows or moves.
+    func repositionSubmenu() {
+        guard let card = submenuCard, let index = card.parentIndex, let content = host,
+            let row = rows.first(where: { $0.kind == .item(index) })
+        else { return }
         let size = MenuCardViewport.fittedSize(card.fittingSize, in: content.bounds)
         let rowInContent = content.convert(viewport.drawn(row.frame, offset: scrollOffset), from: self)
         var x = frame.maxX - 2
@@ -648,8 +688,7 @@ package final class MenuCardView: NSView {
         let top = content.isFlipped ? rowInContent.minY - MenuCardLayout.padding : rowInContent.maxY + MenuCardLayout.padding - size.height
         let preferred = NSPoint(x: x, y: top)
         card.frame = NSRect(origin: MenuCardViewport.origin(preferred, size: size, in: content.bounds), size: size)
-        content.addSubview(card, positioned: .above, relativeTo: self)
-        submenuCard = card
+        card.repositionSubmenu()
     }
 
     /// Closes the open submenu, and its own.

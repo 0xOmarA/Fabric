@@ -31,6 +31,14 @@ nonisolated package struct MenuCardViewport {
                 y: min(max(preferred.y, host.minY + margin), host.maxY - margin - size.height))
     }
 
+    /// Keeps a highlighted row at its previous window position when growth allows, then fits the whole card.
+    package static func updatedOrigin(
+        _ preferred: CGPoint, size: CGSize, in host: CGRect, rowShiftFromTop: CGFloat, flipped: Bool
+    ) -> CGPoint {
+        let y = flipped ? preferred.y - rowShiftFromTop : preferred.y + rowShiftFromTop
+        return origin(CGPoint(x: preferred.x, y: y), size: size, in: host)
+    }
+
     /// The drawable area for the rows that scroll, above the pinned action when present.
     package var listClip: CGRect {
         CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: max(0, bounds.height - pinnedHeight))
