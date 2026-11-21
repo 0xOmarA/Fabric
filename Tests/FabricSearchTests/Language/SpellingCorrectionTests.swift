@@ -67,6 +67,23 @@ struct SpellingCorrectionTests {
         #expect(deplymnet == [Self.correction("deployment", 3, 2)])
     }
 
+    /// The bound uses letters typed. A nine-letter candidate cannot give an eight-letter query a second edit.
+    @Test(arguments: ["camelion": "chameleon", "hramonca": "harmonica"])
+    func aLongerCandidateDoesNotRaiseTheTypedWordsEditLimit(typed: String, candidate: String) {
+        // Arrange
+        let lexicon = Self.lexicon([candidate: 4])
+        var cells = 0
+
+        // Act
+        let distance = SpellingDistance.distance(Self.scalars(typed), Self.scalars(candidate), limit: 2, cells: &cells)
+        let found = Self.corrections(typed, in: lexicon)
+
+        // Assert
+        #expect(typed.count == 8)
+        #expect(distance == 2)
+        #expect(found.isEmpty)
+    }
+
     /// SP4, SP11, T8: numbers, words with a digit, compounds, excluded words, beginnings, words over 32 letters,
     /// Chinese, Japanese and Korean are never looked at, and a query with a quoted phrase or a filter anywhere is
     /// never corrected at all. Fails if any of them yields a word to correct, or if a plain query yields none.

@@ -58,6 +58,27 @@ struct AnalyzerSystemFormsTests {
         #expect(researchGrade == nil, "system build \(build)")
     }
 
+    /// An isolated query has no language context. Preferred languages give it the base of the past-tense form
+    /// already stored by the sentence tagger. Changing preferences leaves the index tokens and revision identical.
+    @Test(arguments: ["benchmarking", "bundling", "provisioning", "deprecating"])
+    func anIsolatedQueryFindsTheFormAlreadyIndexed(_ typed: String) throws {
+        // Arrange
+        let past = ["benchmarking": "benchmarked", "bundling": "bundled", "provisioning": "provisioned", "deprecating": "deprecated"]
+        let written = try #require(past[typed])
+        let message = "we \(written) the old trial accounts last night"
+        let writer = SearchAnalyzer(forms: SystemWordForms(preferredLanguages: []))
+        let reader = SearchAnalyzer(forms: SystemWordForms(preferredLanguages: ["en-US", "en-GB"]))
+        let stored = writer.document(message)
+
+        // Act
+        let grade = TermMatch.grade(reader.term(typed, beginning: false), in: stored)
+
+        // Assert
+        #expect(grade == .form, "system build \(build)")
+        #expect(stored == reader.document(message))
+        #expect(writer.revision == reader.revision)
+    }
+
     /// M14: languages the system gives no forms for (Portuguese and Russian on build 26B123) match whole words only:
     /// their words get no form tokens.
     @Test func languageWithoutFormsGetsWholeWordsOnly() {
