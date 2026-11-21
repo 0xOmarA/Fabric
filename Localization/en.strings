@@ -1633,8 +1633,8 @@
 "detailsRoleMenu" = "Role";
 
 /* The question before withdrawing a person's invitation to the conversation. */
-/* @args name:user */
-"moderationCancelInvitationQuestion" = "Cancel %1$@'s invitation to this conversation?";
+/* @args name:user, room:user */
+"moderationCancelInvitationQuestion" = "Cancel %1$@'s invitation to %2$@?";
 
 /* What withdrawing an invitation does. */
 "moderationCancelInvitationDetail" = "They can still join if the conversation lets them without an invitation.";
@@ -1643,8 +1643,8 @@
 "moderationCancelInvitationConfirm" = "Cancel Invitation";
 
 /* The question before removing a person from the conversation. */
-/* @args name:user */
-"moderationRemoveQuestion" = "Remove %1$@ from this conversation?";
+/* @args name:user, room:user */
+"moderationRemoveQuestion" = "Remove %1$@ from %2$@?";
 
 /* What removing a person does. */
 "moderationRemoveDetail" = "They can join again if the conversation lets them. Everyone in it sees that they were removed.";
@@ -1653,8 +1653,8 @@
 "moderationRemoveConfirm" = "Remove";
 
 /* The question before banning a person from the conversation. */
-/* @args name:user */
-"moderationBanQuestion" = "Ban %1$@ from this conversation?";
+/* @args name:user, room:user */
+"moderationBanQuestion" = "Ban %1$@ from %2$@?";
 
 /* What banning a person does. */
 "moderationBanDetail" = "They're removed and can't join again until someone unbans them. Everyone in it sees that they were banned.";
@@ -2313,6 +2313,9 @@
 
 /* The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words). */
 "threadsTabEmptyLine" = "Replies in threads you follow appear here.";
+
+/* Threads tab: inline weather line when the stored thread list cannot be read. */
+"threadsTabReadFailed" = "Fabric couldn’t read this conversation’s threads.";
 
 /* The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you"). */
 "threadsTabPeopleYou" = "you";
@@ -5742,8 +5745,17 @@
 /* The Members tab's search field placeholder, which narrows the member list to the people it finds. */
 "detailsFindMembers" = "Find members";
 
+/* Members tab: a completed Find members query found no members. */
+"detailsNoMatchingMembers" = "No members match your search.";
+
+/* Members tab: clears the words typed into Find members. */
+"detailsClearMemberSearch" = "Clear search";
+
 /* The Members tab's line while the member list is partial. */
 "detailsLoadingAllMembers" = "Loading all members…";
+
+/* Members tab: inline weather line when the member list cannot be read. */
+"detailsMembersReadFailed" = "Fabric couldn’t read this conversation’s members.";
 
 /* The Members tab's group of people who asked to join. */
 "detailsGroupAskedToJoin" = "Asked to join";
@@ -5916,8 +5928,17 @@
 /* Caption of Shared Conversations when the server did not answer. */
 "detailsSharedServerFailed" = "Your server didn't list shared conversations; showing the ones on this Mac.";
 
+/* Person profile: secondary identity line when the person's server did not answer. */
+"detailsProfileServerUnavailable" = "Their server isn’t responding.";
+
+/* Person profile: static row where the verification action is unavailable after a profile read failure. */
+"detailsProfileVerifyUnavailable" = "Verification is unavailable.";
+
 /* Shared Conversations with nothing shared. */
 "detailsSharedNone" = "You aren't in any conversation with this person.";
+
+/* A shared conversation whose room summary did not provide its name. */
+"detailsSharedRoomUnavailable" = "Conversation unavailable";
 
 /* The action that asks the server for more of a list. */
 "detailsShowMore" = "Show more";

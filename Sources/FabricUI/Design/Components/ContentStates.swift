@@ -515,9 +515,8 @@ package final class SkeletonView: SkeletonPlaceholderView {
     /// message margin (x 20) and 8 pt bars 10 pt apart from the text column (x 68, C40's: the margin, the 36 pt avatar
     /// column and 12 pt), three bars of 210, 420 and 560 pt on the even rows and two of 210 and 420 on the odd ones,
     /// rows 20 pt apart. The view draws it with `SkeletonFade.towardBottom`.
-    package static func transcriptRows(count: Int) -> [SkeletonShape] {
+    package static func transcriptRows(count: Int, leading margin: CGFloat = FabricMetric[.messageMargin]) -> [SkeletonShape] {
         let bar = MetricToken.skeleton.numbers[0], barGap = MetricToken.skeleton.numbers[1]
-        let margin = FabricMetric[.messageMargin]
         let textX = margin + transcriptAvatarColumn + FabricMetric[.avatarToText]
         var shapes: [SkeletonShape] = []
         var y: CGFloat = 0

@@ -201,164 +201,137 @@ package enum FormKit {
     }
 }
 
-/// A content button of [C67] for autolayout forms: the look of `ContentButton` (the style's fill, 1 pt `controlEdge`,
-/// radius and Semibold title; `ContentButtonLook`'s hover and pressed fills: `rowHover` while hovered and one step more
-/// while pressed on an outlined or plain button, a filled button a step darker on hover and two while pressed), applied
-/// when the appearance, the hover, the press or the size changes and never from a frame change alone, so a layout pass
-/// that sets its frame does not start another. The hover follows `PointerHover`, so it shows only where a click would
-/// reach the button (never under a scrim or a card over it), and the pointing hand follows `PointerHand`. A disabled
-/// green button is Slack's disabled primary, `primaryDisabledFill` under a `primaryDisabledText` title; others dim; a
-/// disabled button takes no hover. A dialog's primary button can draw Slack's focus ring round it (`drawsFocusRing`),
-/// and draws it while it holds the keyboard or nothing else in its window does (`ringFollowsFocus`).
-package class FormButton: NSButton, PointerHoverable {
-    /// The style.
+/// The shared native content button with the app's colour, first-click and pointer policies.
+package class FormButton: ContentButtonView, PointerHoverable {
+    /// The style from the app's button tokens.
     package let style: ContentButtonStyle
     /// The title's font.
     package let titleFont: NSFont
     /// The title's or symbol's role.
     package let ink: ColourRole
-    /// Whether the pointer is over the button where a click would reach it.
-    package private(set) var isHovered = false {
-        didSet { if isHovered != oldValue { applyLook() } }
+    /// The pointer can reach the button.
+    package var isHovered: Bool { isHovering }
+    /// The native button is tracking a press.
+    package var isPressed: Bool { isTrackingPress }
+    /// Whether the button takes part in the row's hover treatment.
+    package var litByRow = false {
+        didSet {
+            if litByRow != oldValue {
+                setColours(Self.palette(style: style, ink: ink, litByRow: litByRow))
+            }
+        }
     }
-    /// Whether the mouse is down on the button: the cell's tracking highlights it.
-    package private(set) var isPressed = false {
-        didSet { if isPressed != oldValue { applyLook() } }
-    }
-    /// The hover: only where the pointer is over the button and a click there would reach it.
+    /// Whether the action changes shared state and refuses a first click in an inactive window.
+    package var refusesFirstClick = false
+    /// The hover checks whether a click would reach the button.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// The pointing hand where a click on the button acts.
+    /// The pointing hand where the button can be reached.
     package let pointerHand = PointerHand()
-    /// Whether the button draws Slack's focus ring as the keyboard focus says (a dialog's primary button, opening
-    /// focused): while it holds the keyboard, or while nothing else in its window does (no other control, no text being
-    /// typed), so the dialog's default reads as focused and the ring moves off it as soon as Tab moves the keyboard to
-    /// another control. It draws no system ring then.
+    /// Whether the default button follows the sheet's keyboard focus.
     package var ringFollowsFocus = false {
         didSet {
-            guard ringFollowsFocus != oldValue else {
-                return
-            }
+            guard ringFollowsFocus != oldValue else { return }
             focusRingType = ringFollowsFocus ? .none : .default
             followFocus()
         }
     }
-    /// The window's first responder, followed while the ring follows focus.
+    /// The window's first responder when the ring follows focus.
     private var focusObservation: NSKeyValueObservation?
-    /// Whether the button's row is hovered and the button turns green for it (3.16.1: a directory row's Join, Ask to
-    /// Join and Ask Again fill `primaryGreen` with `onPrimary` text while their row is hovered): an outlined button is then
-    /// drawn as a green one, with the green button's hover and pressed looks. A disabled button stays as it is.
-    package var litByRow = false {
-        didSet { if litByRow != oldValue { applyLook() } }
-    }
-    /// The 1 pt edge.
-    private let edgeLayer = InsideEdgeLayer()
-    /// Whether the button does something other people see at once (sends an invitation, creates a room, saves a room
-    /// setting, confirms a prompt that does), so a first click from another app only brings the window forward
-    /// (`FirstClick.swift`).
-    package var refusesFirstClick = false
-    /// Whether the button draws Slack's focus ring round it, as Slack's confirm dialogs open with their primary button
-    /// focused (`states/046`, `states/048`, `states/051`): `SlackFocus`'s 1 pt `link` line just outside the button and
-    /// its 4 pt halo outside that. The ring lies outside the button's alignment rectangle, so layout places the button
-    /// where it stands without one.
-    package var drawsFocusRing = false {
-        didSet {
-            guard drawsFocusRing != oldValue else {
-                return
-            }
-            invalidateIntrinsicContentSize()
-            applyLook()
-        }
-    }
-    /// The fill while the ring shows, drawn inside the ring's room.
-    private let fillLayer = CAShapeLayer()
-    /// The ring's 1 pt line.
-    private let ringLayer = CAShapeLayer()
-    /// The ring's halo.
-    private let haloLayer = FocusHaloLayer()
 
-    /// How far the focus ring reaches past the button: its line and its halo.
-    package static let focusRingOutset = SlackFocus.edge + SlackFocus.halo
+    /// The visible focus ring, used by keyboard navigation and offscreen samples.
+    package var drawsFocusRing: Bool {
+        get { showsExteriorFocus }
+        set { showsExteriorFocus = newValue }
+    }
+    /// The ring's measured reach outside the button.
+    package static let focusRingOutset = ContentButtonView.focusOutset
+    /// The button face without the exterior focus ring.
+    package var surface: CGRect { faceBounds }
 
-    /// A text button of `style`, its title in `font` (the style's when nil).
+    /// A native text button with the placement's font and style.
     package init(title: String, style: ContentButtonStyle, font: NSFont? = nil) {
         self.style = style
         ink = style.ink
         titleFont = font ?? style.font
-        super.init(frame: .zero)
-        self.title = title
-        configure()
+        let edge = InsideEdgeLayer()
+        super.init(
+            .title(title, titleFont), metrics: Self.metrics(style), edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            },
+            colours: Self.palette(style: style, ink: style.ink, litByRow: false)
+        )
+        configurePointer()
     }
 
-    /// A symbol-only plain button in `ink`, labelled for VoiceOver and the tooltip.
+    /// A symbol-only button with the accessible name and matching tooltip.
     package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
         style = .plain
         self.ink = ink
-        titleFont = style.font
-        super.init(frame: .zero)
-        title = ""
-        image = FabricSymbol.image(symbol)
-        imagePosition = .imageOnly
-        setVoiceOverLabel(label)
-        toolTip = label
-        configure()
+        titleFont = ContentButtonStyle.plain.font
+        super.init(
+            .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain),
+            colours: Self.palette(style: .plain, ink: ink, litByRow: false)
+        )
+        configurePointer()
     }
 
-    /// Buttons are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
+    /// Buttons are built in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Conveys the app's C67 measurements to the shared button.
+    private static func metrics(_ style: ContentButtonStyle) -> ContentButtonMetrics {
+        ContentButtonMetrics(
+            height: style.height, radius: style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
+            fixedWidth: style == .plain ? style.height : nil
+        )
     }
 
-    /// The style's metrics and the hover area.
-    private func configure() {
-        isBordered = false
-        bezelStyle = .regularSquare
-        wantsLayer = true
-        for ring in [fillLayer, ringLayer] {
-            ring.isHidden = true
-            ring.actions = ["path": NSNull(), "fillColor": NSNull(), "strokeColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+    /// Uses the current row and availability to resolve the visible style.
+    private static func drawnStyle(_ style: ContentButtonStyle, rowLit: Bool, enabled: Bool) -> ContentButtonStyle {
+        rowLit && enabled && style.hasEdge ? .green : style
+    }
+
+    /// Resolves the current appearance's roles for the shared title, plate, edge and focus ring.
+    private static func palette(
+        style: ContentButtonStyle, ink: ColourRole, litByRow: Bool
+    ) -> @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours {
+        { native, state, enabled in
+            let appearance = DesignAppearance(native)
+            let drawn = drawnStyle(style, rowLit: litByRow, enabled: enabled)
+            let disabledPrimary = !enabled && style == .green
+            let look = ContentButtonState(state)
+            let fill = disabledPrimary
+                ? FabricColor.resolved(.primaryDisabledFill, in: appearance).color
+                : ContentButtonLook.fill(of: drawn, in: enabled ? look : .rest, appearance: appearance)
+            let title = disabledPrimary ? .primaryDisabledText : drawn == style ? ink : drawn.ink
+            return ContentButtonColours(
+                fill: fill, ink: FabricColor.resolved(title, in: appearance).color,
+                edge: drawn.hasEdge ? FabricColor.resolved(.controlEdge, in: appearance).color : nil,
+                focus: FabricColor.resolved(.link, in: appearance).color, opacity: enabled || disabledPrimary ? 1 : 0.45
+            )
         }
-        ringLayer.fillColor = nil
-        ringLayer.lineWidth = SlackFocus.edge
-        // In list order under the title: captures draw sublayers in list order, whatever their `zPosition`.
-        layer?.insertSublayer(haloLayer, at: 0)
-        layer?.insertSublayer(fillLayer, at: 1)
-        layer?.insertSublayer(ringLayer, at: 2)
-        layer?.masksToBounds = false
-        layer?.addSublayer(edgeLayer)
-        font = titleFont
+    }
+
+    /// Hooks the shared button to the window's reach and cursor tracking.
+    private func configurePointer() {
         pointerHover.install(on: self)
         pointerHand.install(on: self)
-        applyLook()
     }
 
-    /// Shows or drops the hover look as the pointer hover changed; a disabled button takes none.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered && isEnabled
-    }
+    /// Projects reachable hover into the shared button's face.
+    package func pointerHoverChanged(_ hovered: Bool) { setHovered(hovered) }
 
-    /// The cell's tracking highlights or unhighlights the button: the pressed look follows.
-    override package func highlight(_ flag: Bool) {
-        super.highlight(flag)
-        isPressed = flag
-    }
-
-    /// The state the button draws: pressed over hovered over rest.
-    package var lookState: ContentButtonState {
-        isPressed ? .pressed : isHovered ? .hovered : .rest
-    }
-
-    /// The button joined a window: the ring follows that window's first responder.
+    /// Rebinds focus observation when the button moves windows.
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         followFocus()
     }
 
-    /// Follows the window's first responder while the ring follows focus, and draws the ring as it says now.
+    /// Follows the sheet's first responder while this is its default action.
     private func followFocus() {
         focusObservation = nil
-        guard ringFollowsFocus else {
-            return
-        }
+        guard ringFollowsFocus else { return }
         if let window = FormKit.window(of: self) {
             focusObservation = window.observe(\.firstResponder, options: []) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.updateFocusRing() }
@@ -367,138 +340,34 @@ package class FormButton: NSButton, PointerHoverable {
         updateFocusRing()
     }
 
-    /// The ring shows while the button holds the keyboard or nothing else in its window does: another view holding it
-    /// (another control, or the field editor of text being typed) takes the ring off; the window itself holding it does not.
+    /// A different control or field editor takes the default action's ring away.
     private func updateFocusRing() {
-        guard ringFollowsFocus else {
-            return
-        }
+        guard ringFollowsFocus else { return }
         let responder = FormKit.window(of: self)?.firstResponder as? NSView
         drawsFocusRing = responder == nil || responder === self
     }
 
-    /// The title's width plus the padding, at the style's height; a plain button is square.
-    override package var intrinsicContentSize: NSSize {
-        guard style != .plain else {
-            return NSSize(width: style.height, height: style.height)
-        }
-        return NSSize(width: (NSAttributedString(string: title, attributes: [.font: titleFont]).size().width + 2 * style.padding).rounded(.up), height: style.height)
-    }
-
-    /// The room the focus ring takes on each side: its outset while it shows, else none.
-    private var ringRoom: CGFloat {
-        drawsFocusRing ? Self.focusRingOutset : 0
-    }
-
-    /// The button inside the focus ring's room while it shows.
-    override package var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets(top: ringRoom, left: ringRoom, bottom: ringRoom, right: ringRoom)
-    }
-
-    /// The button's own shape: its bounds, less the focus ring's room while it shows.
-    package var surface: CGRect {
-        bounds.insetBy(dx: ringRoom, dy: ringRoom)
-    }
-
-    /// Places the edge along the new bounds.
-    override package func layout() {
-        super.layout()
-        placeEdge()
-    }
-
-    /// Re-resolves the colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyLook()
-    }
-
-    /// Dims while disabled; a disabled button drops its hover.
-    override package var isEnabled: Bool {
-        didSet {
-            if !isEnabled {
-                isHovered = false
-            }
-            if isEnabled != oldValue {
-                applyLook()
-            }
-        }
-    }
-
-    /// The appearance the button's colours resolve in.
-    private var designAppearance: DesignAppearance {
-        DesignAppearance(effectiveAppearance)
-    }
-
-    /// The style the button draws now: green while its row lights an enabled outlined button, else its own.
+    /// The style visible when a row's highlight is active.
     package var drawnStyle: ContentButtonStyle {
-        litByRow && isEnabled && style.hasEdge ? .green : style
+        Self.drawnStyle(style, rowLit: litByRow, enabled: isEnabled)
     }
 
-    /// The edge and, while it shows, the focus ring and the fill inside it, in the current appearance.
-    private func placeEdge() {
-        let appearance = designAppearance
-        let shape = surface
-        edgeLayer.place(
-            in: shape, radius: style.radius, width: drawnStyle.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
-        fillLayer.isHidden = !drawsFocusRing
-        ringLayer.isHidden = !drawsFocusRing
-        guard drawsFocusRing else {
-            haloLayer.place(around: shape, radius: style.radius, link: nil, shown: false)
-            return
-        }
-        let link = FabricColor.resolved(.link, in: appearance).color.cgColor
-        fillLayer.frame = bounds
-        fillLayer.path = Shapes.continuousRoundedRect(shape, radius: style.radius)
-        fillLayer.fillColor = fillColour(in: appearance)?.cgColor
-        ringLayer.frame = bounds
-        let line = SlackFocus.edge
-        ringLayer.path = Shapes.continuousRoundedRect(shape.insetBy(dx: -line / 2, dy: -line / 2), radius: style.radius + line / 2)
-        ringLayer.strokeColor = link
-        haloLayer.place(around: shape.insetBy(dx: -line, dy: -line), radius: style.radius + line, link: link, shown: true)
-    }
+    /// The visible state of the native button.
+    package var lookState: ContentButtonState { ContentButtonState(faceState) }
 
-    /// The fill role now: Slack's disabled primary, `rowHover` while hovered or pressed on an outlined or plain button,
-    /// else the style's (a filled button darkens its own role, `fillColour`).
+    /// The role on the button's face, for component samples and caller diagnostics.
     package var fill: ColourRole? {
-        let disabledPrimary = !isEnabled && style == .green
         let drawn = drawnStyle
-        return disabledPrimary ? .primaryDisabledFill : lookState != .rest && (drawn.hasEdge || drawn == .plain) ? .rowHover : drawn.fill
+        if !isEnabled && style == .green { return .primaryDisabledFill }
+        return lookState != .rest && (drawn.hasEdge || drawn == .plain) ? .rowHover : drawn.fill
     }
 
-    /// The fill drawn now in `appearance`: Slack's disabled primary, else `ContentButtonLook`'s fill of the style in the
-    /// state the button draws.
+    /// The resolved face colour, including hover, press and disabled treatments.
     package func fillColour(in appearance: DesignAppearance) -> NSColor? {
-        guard isEnabled || style != .green else {
+        if !isEnabled && style == .green {
             return FabricColor.resolved(.primaryDisabledFill, in: appearance).color
         }
         return ContentButtonLook.fill(of: drawnStyle, in: isEnabled ? lookState : .rest, appearance: appearance)
-    }
-
-    /// Applies the fill, edge, radius and title colour.
-    private func applyLook() {
-        let appearance = designAppearance
-        layer?.cornerRadius = drawsFocusRing ? 0 : style.radius
-        layer?.cornerCurve = .continuous
-        let disabledPrimary = !isEnabled && style == .green
-        // While the ring shows, the fill is drawn inside its room by `fillLayer`.
-        layer?.backgroundColor = drawsFocusRing ? nil : fillColour(in: appearance)?.cgColor
-        alphaValue = isEnabled || disabledPrimary ? 1 : 0.45
-        placeEdge()
-        let colour = FabricColor.resolved(disabledPrimary ? .primaryDisabledText : drawnStyle == style ? ink : drawnStyle.ink, in: appearance).color
-        contentTintColor = colour
-        if !title.isEmpty {
-            attributedTitle = NSAttributedString(string: title, attributes: [.font: titleFont, .foregroundColor: colour, .paragraphStyle: Self.centred])
-        }
-    }
-
-    /// A centred paragraph.
-    private static let centred: NSParagraphStyle = centredParagraph()
-
-    /// Builds the centred paragraph.
-    private static func centredParagraph() -> NSParagraphStyle {
-        let centred = NSMutableParagraphStyle()
-        centred.alignment = .center
-        return centred
     }
 }
 
@@ -720,11 +589,7 @@ package final class FormChoiceList: NSStackView {
         self.rows = rows
         self.question = question
         super.init(frame: .zero)
-        orientation = .vertical
-        alignment = .leading
-        self.spacing = spacing
-        translatesAutoresizingMaskIntoConstraints = false
-        rows.forEach(addArrangedSubview)
+        AppKitChoiceRows.installList(in: self, rows: rows, spacing: spacing)
     }
 
     /// Lists are never decoded from archives.
@@ -762,105 +627,22 @@ package final class FormSwitchRow: NSView {
     }
 }
 
-/// Slack's toggle (`channel-management/012`'s Make private): a 54 by 30 pt pill. Off, a 1.5 pt `prefsChoiceEdge` edge
-/// on `prefsChoiceWell` with a 22 pt knob of the edge's colour at the leading end; on, `primaryGreen` with a white knob
-/// at the trailing end and a white check left of it. A `.switch` `NSButton` underneath, so a click, Space and VoiceOver ("switch") are AppKit's. It
-/// shows the pointing hand and, holding the keyboard, the system's focus ring round its pill (DESIGN.md 3.32.5).
-package final class FormToggle: NSButton {
-    /// The pointing hand over the toggle.
+/// The form switch with Fabric's appearance roles and pointer tracking.
+package final class FormToggle: FormSwitchControl {
+    /// The pointing hand over the enabled switch.
     package let pointerHand = PointerHand()
-    /// The pill's size (Slack's 54 by 30 pt, `gallery-2026-11/03…/02-create-channel/05`).
-    package static let size = NSSize(width: 54, height: 30)
-    /// The knob's side.
-    package static let knob: CGFloat = 22
 
-    /// A toggle, off.
+    /// A native switch using the app's palette.
     package init() {
-        super.init(frame: NSRect(origin: .zero, size: Self.size))
-        setButtonType(.switch)
-        title = ""
-        imagePosition = .imageOnly
-        isBordered = false
-        focusRingType = .exterior
-        setVoiceOverRole(.checkBox)
-        setAccessibilitySubrole(.switch)
-        cell?.setAccessibilitySubrole(.switch)
+        super.init(palette: FormSwitchPalette(
+            on: FabricColor.color(.primaryGreen), off: FabricColor.color(.prefsChoiceWell), edge: FabricColor.color(.prefsChoiceEdge),
+            ink: FabricColor.color(.onPrimary), disabled: FabricColor.color(.cardBackground)
+        ))
         pointerHand.install(on: self)
     }
 
-    /// The focus ring's shape: the pill.
-    override package func drawFocusRingMask() {
-        Self.pill(in: .zero).fill()
-    }
-
-    /// The focus ring's bounds: the pill's.
-    override package var focusRingMaskBounds: NSRect {
-        NSRect(origin: .zero, size: Self.size)
-    }
-
-    /// The pill's outline, its top-left corner at `origin`.
-    static func pill(in origin: NSPoint) -> NSBezierPath {
-        let pill = NSRect(origin: origin, size: Self.size).insetBy(dx: 0.75, dy: 0.75)
-        return NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2)
-    }
-
-    /// Not used.
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The pill's size.
-    override package var intrinsicContentSize: NSSize {
-        Self.size
-    }
-
-    /// The pill and the knob in place of the system's checkbox.
-    override package func draw(_ dirtyRect: NSRect) {
-        let on = state == .on
-        let path = Self.pill(in: .zero)
-        let edge = FabricColor.color(.prefsChoiceEdge)
-        if on {
-            FabricColor.color(.primaryGreen).setFill()
-            path.fill()
-        } else {
-            FabricColor.color(.prefsChoiceWell).setFill()
-            path.fill()
-            edge.setStroke()
-            path.lineWidth = 1.5
-            path.stroke()
-        }
-        let inset = (Self.size.height - Self.knob) / 2
-        let x = on ? Self.size.width - inset - Self.knob : inset
-        (on ? FabricColor.color(.onPrimary) : edge).setFill()
-        NSBezierPath(ovalIn: NSRect(x: x, y: inset, width: Self.knob, height: Self.knob)).fill()
-        if on {
-            checkMark().stroke()
-        }
-        if !isEnabled {
-            FabricColor.color(.cardBackground).withAlphaComponent(0.5).setFill()
-            path.fill()
-        }
-    }
-}
-
-extension FormToggle {
-    /// The white check Slack draws inside the on pill, left of the knob: 2 pt round strokes from (10.5, 14.5) down to
-    /// (13.8, 17.8) and up to (19.6, 11) from the pill's top leading corner (`02-create-channel/05`), set in
-    /// `onPrimary`.
-    func checkMark() -> NSBezierPath {
-        let height = Self.size.height
-        let point = { (x: CGFloat, y: CGFloat) in NSPoint(x: x, y: self.isFlipped ? y : height - y) }
-        let check = NSBezierPath()
-        check.move(to: point(10.5, 14.5))
-        check.line(to: point(13.8, 17.8))
-        check.line(to: point(19.6, 11))
-        check.lineWidth = 2
-        check.lineCapStyle = .round
-        check.lineJoinStyle = .round
-        FabricColor.color(.onPrimary).setStroke()
-        return check
-    }
+    /// Switches are built in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// The weather line of DESIGN.md 3.21.1: an outline `exclamationmark.triangle` and a sentence in 13 pt `metaText`, with
@@ -875,23 +657,15 @@ package final class FormWeatherLine: NSStackView {
         _ text: String, symbol: SymbolName = .exclamationmarkTriangle, buttonTitle: String? = nil, target: AnyObject? = nil, action: Selector? = nil,
         reach: FirstClickReach = .onlyHere
     ) {
-        button = buttonTitle.map { FormKit.button($0, style: .smallOutlined, height: 24) }
+        button = buttonTitle.map { FormKit.button($0, style: .smallOutlined, height: FormFeedbackStyle.remedyHeight) }
         button?.target = target
         button?.action = action
         button?.refusesFirstClick = reach == .others
         super.init(frame: .zero)
-        orientation = .horizontal
-        alignment = .centerY
-        spacing = 6
-        translatesAutoresizingMaskIntoConstraints = false
-        let label = FormKit.label(text, font: FormKit.metaFont, ink: .metaText, lines: 2)
-        for view in [FormKit.symbol(symbol, size: 13, ink: .metaText), label] + [button].compactMap({ $0 }) {
-            addArrangedSubview(view)
-        }
-        if let button {
-            setCustomSpacing(8, after: label)
-            button.setContentCompressionResistancePriority(.required, for: .horizontal)
-        }
+        FormFeedbackStyle.refusal.install(
+            in: self, mark: FormKit.symbol(symbol, size: FormFeedbackStyle.refusalMarkSide, ink: .metaText),
+            words: FormKit.label(text, font: FormKit.metaFont, ink: .metaText, lines: 2), action: button
+        )
     }
 
     /// Lines are never decoded from archives.

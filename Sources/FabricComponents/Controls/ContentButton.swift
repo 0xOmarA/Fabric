@@ -39,6 +39,8 @@ package enum ContentButtonLabel {
 
 /// The dimensions of a measured C67 button variant.
 package struct ContentButtonMetrics {
+    /// The room photo card's compact edit action.
+    package static let roomPhotoEditHeight: CGFloat = 22
     /// The height of the action face.
     package let height: CGFloat
     /// The radius of its continuous corners.
@@ -49,6 +51,8 @@ package struct ContentButtonMetrics {
     package let fixedWidth: CGFloat?
     /// The stroke drawn inside its face.
     package let outlineWidth: CGFloat
+    /// Whether a quiet icon's focus ring follows this face's rounded outline.
+    package let followsFaceFocusShape: Bool
 
     /// Measures the fitted title, optional leading item and both sides of native button padding.
     package static func fittedTitleWidth(title: CGFloat, leadingItem: CGFloat = 0, padding: CGFloat) -> CGFloat {
@@ -56,12 +60,13 @@ package struct ContentButtonMetrics {
     }
 
     /// Uses the host's existing measurements for the button's role and density.
-    package init(height: CGFloat, radius: CGFloat, padding: CGFloat, outlineWidth: CGFloat, fixedWidth: CGFloat? = nil) {
+    package init(height: CGFloat, radius: CGFloat, padding: CGFloat, outlineWidth: CGFloat, fixedWidth: CGFloat? = nil, followsFaceFocusShape: Bool = false) {
         self.height = height
         self.radius = radius
         self.padding = padding
         self.fixedWidth = fixedWidth
         self.outlineWidth = outlineWidth
+        self.followsFaceFocusShape = followsFaceFocusShape
     }
 }
 
@@ -140,11 +145,18 @@ package struct ContentButtonColours {
     /// The inside edge, if outlined.
     package let edge: NSColor?
 
+    /// The color of the measured exterior focus ring, when supported by this placement.
+    package let focus: NSColor?
+    /// The opacity for this availability and role.
+    package let opacity: CGFloat?
+
     /// Resolves one reachable drawing state in the current appearance.
-    package init(fill: NSColor?, ink: NSColor, edge: NSColor? = nil) {
+    package init(fill: NSColor?, ink: NSColor, edge: NSColor? = nil, focus: NSColor? = nil, opacity: CGFloat? = nil) {
         self.fill = fill
         self.ink = ink
         self.edge = edge
+        self.focus = focus
+        self.opacity = opacity
     }
 }
 
@@ -174,6 +186,32 @@ open class ContentButtonView: ActionButtonView {
     package private(set) var isHovering = false
     /// Whether the native button is tracking a press.
     package private(set) var isTrackingPress = false
+
+    /// The focus line and halo extend outside the button's alignment rectangle.
+    package static let focusOutset = ComponentSlackFocus.edge + ComponentSlackFocus.halo
+    /// Whether the button draws the optional exterior ring.
+    package var showsExteriorFocus = false {
+        didSet {
+            guard showsExteriorFocus != oldValue else { return }
+            invalidateIntrinsicContentSize()
+            needsLayout = true
+            applyLook()
+        }
+    }
+    /// The layer group installed the first time the placement displays a focus ring.
+    private var focusLayers: (fill: CAShapeLayer, ring: CAShapeLayer, halo: ComponentFocusHaloLayer)?
+
+    /// The visible button face excludes the focus decoration.
+    package var faceBounds: CGRect {
+        let inset = showsExteriorFocus ? Self.focusOutset : 0
+        return bounds.insetBy(dx: inset, dy: inset)
+    }
+
+    /// Exterior focus preserves the button's fitted placement.
+    override public var alignmentRectInsets: NSEdgeInsets {
+        let inset = showsExteriorFocus ? Self.focusOutset : 0
+        return NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
+    }
 
     /// Configures the button's face and the action's first-click reach. Native target/action attaches separately.
     package init(
@@ -231,7 +269,7 @@ open class ContentButtonView: ActionButtonView {
     }
 
     /// Changes the palette in place when contrast or control context changes.
-    package func setColours(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
+    package final func setColours(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
         palette.colours = colours
         applyLook()
     }
@@ -263,6 +301,20 @@ open class ContentButtonView: ActionButtonView {
         isEnabled && sendAction(action, to: target)
     }
 
+    /// The profile's glyph control has the same visible outline and native keyboard focus shape.
+    override public func drawFocusRingMask() {
+        guard metrics.followsFaceFocusShape else {
+            super.drawFocusRingMask()
+            return
+        }
+        NSBezierPath(roundedRect: bounds, xRadius: metrics.radius, yRadius: metrics.radius).fill()
+    }
+
+    /// Focus uses the measured face where it replaces AppKit's default mask.
+    override public var focusRingMaskBounds: NSRect {
+        metrics.followsFaceFocusShape ? bounds : super.focusRingMaskBounds
+    }
+
     /// Measures a text title and padding or the icon's square. The focus ring does not change the key target.
     override public var intrinsicContentSize: NSSize {
         switch content {
@@ -287,12 +339,65 @@ open class ContentButtonView: ActionButtonView {
         applyLook()
     }
 
-    /// Installs the face, edge and title in a single drawing path for both content types.
+    /// Fits the visible decoration to a new alignment rectangle without changing the title.
+    override public func layout() {
+        super.layout()
+        if showsExteriorFocus {
+            placeDecoration(palette.colours(effectiveAppearance, faceState, isEnabled))
+        }
+    }
+
+    /// Places the button's fill and inside edge, then its optional exterior line and halo.
+    private func placeDecoration(_ palette: ContentButtonColours) {
+        let focus = showsExteriorFocus ? palette.focus : nil
+        let geometry = InteractionGeometry(radius: metrics.radius, continuous: true)
+        InteractionTreatmentLayer.placeFace(on: layer, geometry: geometry, fill: focus == nil ? palette.fill : nil)
+        layer?.borderWidth = 0
+        let face = faceBounds
+        placeEdge(face, metrics, palette.edge?.cgColor)
+        guard let focus else {
+            focusLayers?.fill.isHidden = true
+            focusLayers?.ring.isHidden = true
+            focusLayers?.halo.isHidden = true
+            return
+        }
+        let parts = focusLayers ?? makeFocusLayers()
+        focusLayers = parts
+        let radius = metrics.radius
+        let line = ComponentSlackFocus.edge
+        parts.fill.isHidden = false
+        parts.fill.frame = bounds
+        parts.fill.path = ComponentShapes.continuousRoundedRect(face, radius: radius)
+        parts.fill.fillColor = palette.fill?.cgColor
+        parts.ring.isHidden = false
+        parts.ring.frame = bounds
+        parts.ring.path = ComponentShapes.continuousRoundedRect(face.insetBy(dx: -line / 2, dy: -line / 2), radius: radius + line / 2)
+        parts.ring.strokeColor = focus.cgColor
+        parts.halo.placeHalo(around: face.insetBy(dx: -line, dy: -line), radius: radius + line, link: focus.cgColor, shown: true)
+    }
+
+    /// Installs the decoration below the button title for screen and offscreen rendering.
+    private func makeFocusLayers() -> (fill: CAShapeLayer, ring: CAShapeLayer, halo: ComponentFocusHaloLayer) {
+        let fill = CAShapeLayer()
+        let ring = CAShapeLayer()
+        let halo = ComponentFocusHaloLayer()
+        for shape in [fill, ring] {
+            shape.actions = ["path": NSNull(), "fillColor": NSNull(), "strokeColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        }
+        ring.fillColor = nil
+        ring.lineWidth = ComponentSlackFocus.edge
+        layer?.insertSublayer(halo, at: 0)
+        layer?.insertSublayer(fill, at: 1)
+        layer?.insertSublayer(ring, at: 2)
+        layer?.masksToBounds = false
+        return (fill, ring, halo)
+    }
+
+    /// Resolves the measured face and title in each reachable state.
     private func applyLook() {
         let colours = palette.colours(effectiveAppearance, faceState, isEnabled)
-        InteractionTreatmentLayer.placeFace(on: layer, geometry: InteractionGeometry(radius: metrics.radius, continuous: true), fill: colours.fill)
-        layer?.borderWidth = 0
-        placeEdge(bounds, metrics, colours.edge?.cgColor)
+        placeDecoration(colours)
+        if let opacity = colours.opacity { alphaValue = opacity }
         contentTintColor = colours.ink
         if case .title(_, let font) = content {
             attributedTitle = NSAttributedString(

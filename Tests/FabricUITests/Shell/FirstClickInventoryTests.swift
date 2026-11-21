@@ -45,6 +45,7 @@ struct FirstClickInventoryTests {
         "AccessibleSecureFieldView": "a native password field: the click puts the caret in it",
         "AccessibleTextField": "a text field: the click puts the caret in it",
         "AccessibleTextFieldView": "a native text field: the click puts the caret in it",
+        "AppKitConfirmationButton": "the confirmation supplies the action’s first-click policy",
         "ActionButtonView": "decides by the action's reach: local actions may take it and actions others see refuse",
         "AddReactionPill": "opens the emoji picker",
         "BandGlyphButton": "the toolbar band's back, forward and history",
@@ -61,15 +62,16 @@ struct FirstClickInventoryTests {
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",
-        "SelectableDetailsLabel": "the profile card's name, ID, status and local time: the click starts a text selection on this Mac, nothing is sent",
+        "DetailsSelectableLabel": "the profile card's name, ID, status and local time: the click starts a text selection on this Mac, nothing is sent",
         "SegmentedControlView": "chooses an available local section",
-        "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again on a list the person reads), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
+        "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again, Clear search), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
         "ContentButtonView": "decides by the action's reach: an action others see waits for the window to become key",
         "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
         "DetailsFindField": "the members page's find field",
         "DetailsHeaderIconButton": "the profile panel's back and close",
         "DetailsPillButton": "decides: Call and a request's Approve and Decline refuse, the other pills take it",
         "DetailsRowView": "decides by its command: a row that opens a page, a sheet, a prompt that asks first or a conversation takes it; Join Earlier Conversation, Verify, placing a conversation in a space and any command not yet decided refuse",
+        "DetailsSectionTab": "opens an available details section",
         "DetailsSelectBox": "a details setting's menu, which opens",
         "DetailsSplitChevron": "a profile's call options chevron, which only opens the call menu",
         "DetailsTabButton": "the details sheet's tabs",
@@ -81,6 +83,7 @@ struct FirstClickInventoryTests {
         "FilesBarButton": "the Files tab's item bar: Save… asks where first, Forward… asks for a conversation, Show in Conversation and ⋯ only show",
         "FilesCollectionView": "the Files tab's grid, selecting a file",
         "FilesSegmentedControl": "the Files tab's switch between Photos & Videos and Documents",
+        "FragmentLinkControl": "opens the measured fragments of a native link",
         "FormButton": "decides per use: Join, Join All, Ask to Join, Send Request, Send Location and Save Changes by their titles, and the verification sheet's answers the other side sees (Accept, Decline, Compare Emoji, They Match, They Don't Match, Yes, They Saw It, Cancel), Add People's Add and Try Again, Create Room's Create and Try Again and a prompt's confirm that others see by `refusesFirstClick`, refuse; Cancel, Back, Next, Done, Load More, Open, Edit, close and a local prompt's confirm take it",
         "FormToggle": "a form's switch",
         "HeaderGlyphButton": "the conversation header's buttons",
@@ -89,7 +92,6 @@ struct FirstClickInventoryTests {
         "HeaderShapedButton": "decides: the header's call button and its chevron refuse, the facepile takes it and opens the members",
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
-        "HeaderFirstClickButton": "the thread card's ⋮ and close",
         "HealthPlateButton": "opens the status details or dismisses a line for this person",
         "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
         "HoverCellButton": "decides: a quick reaction refuses; Add Reaction, Reply, Reply in Thread, Forward and More only open something and take it",
@@ -101,9 +103,11 @@ struct FirstClickInventoryTests {
         "ListHeaderButton": "the list header's Filter and New Message",
         "ListScopeButton": "the list header's scope name, opening its menu",
         "MenuPickerView": "opens the native picker menu",
+        "MemberLookupField": "places the editor in the members search field",
         "MentionsTable": "the Mentions list, selecting a row",
         "MessageTextView": "decides: a link or pill takes it, the words do not",
         "ModalCloseButton": "a modal's close",
+        "PillAction": "uses the caller’s reach policy for compound button actions",
         "PicturePlayButton": "the play circle over an animated picture kept still by Auto-play animated images or Reduce Motion, playing it here only (C42)",
         "PrefsSelectButton": "a preference's menu, which opens",
         "PollFacesTarget": "refuses the activation click before opening Poll Details",
@@ -133,7 +137,6 @@ struct FirstClickInventoryTests {
         "ShellSplitView": "the window's split view, its dividers",
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
-        "SpaceRowButton": "decides (a FormButton): the space browser's Join and Ask to Join refuse",
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
         "StickerTabButton": "a sticker picker tab, showing its pack's stickers",
         "StripTabButton": "selects and opens a tab here",
@@ -237,7 +240,7 @@ struct FirstClickInventoryTests {
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
         #expect(answers["KeyStopButton"] == .decides && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
-        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["RoomListRowView"] == .takes)
+        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["RoomListRowView"] == .takes)
         #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["HoverCellButton"] == .decides && answers["DetailsRowView"] == .decides)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
     }

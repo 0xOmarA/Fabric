@@ -12,11 +12,13 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
     case recipient
     /// The composer completion's 32 pt row, with the match in the title.
     case completion
+    /// The 28 pt shared conversation on a profile's pushed page.
+    case sharedConversation
 
     /// The measured row pitch, including the leading picture's vertical clearance.
     package var height: CGFloat {
         switch self {
-        case .poll, .reaction: 28
+        case .poll, .reaction, .sharedConversation: 28
         case .receipt: 40
         case .recipient, .completion: 32
         }
@@ -49,6 +51,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .receipt(let scroller): (4, 8 + scroller)
         case .recipient: (24, 24)
         case .completion: (Self.completionInset, Self.completionInset)
+        case .sharedConversation: (DetailsRowMetrics.rowInset, DetailsRowMetrics.rowInset)
         }
     }
 
@@ -101,7 +104,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         let detailMeasure: CGFloat
         let detailX: CGFloat
         switch self {
-        case .poll:
+        case .poll, .sharedConversation:
             titleHeight = 18
             detailHeight = 18
             gap = 8
