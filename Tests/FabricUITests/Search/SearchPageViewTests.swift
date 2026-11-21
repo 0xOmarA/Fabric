@@ -640,17 +640,7 @@ struct SearchPageViewTests {
     @Test(arguments: [1, 2])
     func attachmentColumnsUseAllAvailableSpace(fileCount: Int) throws {
         // Arrange
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let sender = try UserId("@river:example.org")
-        let locale = Locale(identifier: "en_US")
-        let formatter = TimeFormatter(calendar: Self.calendar, locale: locale)
-        let record = SearchPageRecord(
-            event: try EventId("$files:example.org"), room: try RoomId("!reading:example.org"), sender: sender, threadRoot: nil,
-            kinds: SearchMessageKinds([.file]), text: "Field notes", sent: Date(timeIntervalSince1970: 1_600_000_000))
-        let result = SearchMessageResult(
-            record: record, score: 1, matches: [], senderName: "River", context: .room(name: "reading", mark: .publicRoom),
-            files: (1...fileCount).map { SearchAttachment(name: "Notes \($0).pdf", kind: .document) })
-        let card = SearchPageCardView(result: result, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
+        let card = try Self.fileResultCard(fileCount: fileCount)
 
         // Act
         let width: CGFloat = 620
@@ -670,6 +660,50 @@ struct SearchPageViewTests {
             #expect(first.frame.width == second.frame.width)
             #expect(second.frame.maxX <= card.bounds.maxX)
         }
+    }
+
+    /// Activating the overflow control reveals the remaining files without selecting the surrounding result.
+    @Test func attachmentOverflowHasItsOwnReachableAction() throws {
+        // Arrange
+        let card = try Self.fileResultCard(fileCount: 3)
+        let width: CGFloat = 420
+        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
+        card.layoutSubtreeIfNeeded()
+        let action = try #require(card.subviews.compactMap { $0 as? SearchPageLink }.first { !$0.isHidden })
+        let inside = card.bounds.contains(action.frame)
+        let hit = card.hitTest(CGPoint(x: action.frame.midX, y: action.frame.midY))
+        var chosen = false
+        var grew = 0
+        card.clicked = { _ in chosen = true }
+        card.grew = { grew += 1 }
+
+        // Act
+        action.performClick(nil)
+        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
+        card.layoutSubtreeIfNeeded()
+        let visible = card.subviews.compactMap { $0 as? SearchPageFileCard }.filter { !$0.isHidden }
+
+        // Assert
+        #expect(inside && hit === action)
+        #expect(action.isHidden && grew == 1 && !chosen)
+        #expect(visible.map(\.file.name) == ["Notes 1.pdf", "Notes 2.pdf", "Notes 3.pdf"])
+        #expect(visible.allSatisfy { card.bounds.contains($0.frame) })
+        #expect(visible.last?.frame.minY == visible.first.map { $0.frame.maxY + SearchPageMetrics.attachmentTop })
+    }
+
+    /// A remote preview that never enters the shared transcript row.
+    private static func fileResultCard(fileCount: Int) throws -> SearchPageCardView {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let sender = try UserId("@river:example.org")
+        let locale = Locale(identifier: "en_US")
+        let formatter = TimeFormatter(calendar: Self.calendar, locale: locale)
+        let record = SearchPageRecord(
+            event: try EventId("$files:example.org"), room: try RoomId("!reading:example.org"), sender: sender, threadRoot: nil,
+            kinds: SearchMessageKinds([.file]), text: "Field notes", sent: Date(timeIntervalSince1970: 1_600_000_000))
+        let result = SearchMessageResult(
+            record: record, score: 1, matches: [], senderName: "River", context: .room(name: "reading", mark: .publicRoom),
+            files: (1...fileCount).map { SearchAttachment(name: "Notes \($0).pdf", kind: .document) })
+        return SearchPageCardView(result: result, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
     }
 
     /// Search measures the thread summary like a conversation, even before any replier is known.
