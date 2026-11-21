@@ -19,25 +19,29 @@ extension MainWindowController {
     /// audio, a file), which the viewer never shows.
     @discardableResult
     func openViewer(_ item: MediaItem, in timeline: TimelineKey) -> Bool {
-        openViewer(item, room: timeline.room, account: timeline.account, rows: timelineController(showing: timeline)?.displayed ?? [])
+        let conversation = TimelineKey(account: timeline.account, room: timeline.room, thread: .main)
+        return openViewer(
+            item, room: timeline.room, account: timeline.account, rows: timelineController(showing: conversation)?.displayed ?? [],
+            openingThreadReply: timeline.thread != .main)
     }
 
     /// Opens `item` of `room` of `account` in the media viewer, its first pages from `rows` (the pictures the opening
     /// view already holds, oldest first) until the room's gallery reads the conversation's pictures; false for what the
     /// viewer never shows, or another account's.
     @discardableResult
-    func openViewer(_ item: MediaItem, room: RoomId, account: AccountKey, rows: [TimelineItem]) -> Bool {
-        guard let session, session.surface.key == account, let window, MediaViewerKind(item.kind) != nil else {
+    func openViewer(_ item: MediaItem, room: RoomId, account: AccountKey, rows: [TimelineItem], openingThreadReply: Bool = false) -> Bool {
+        guard let session, session.surface.key == account, let window, let opening = MediaViewerItem(item) else {
             return false
         }
-        let sequence =
-            MediaViewerSequence.conversation(rows, opening: item.header.event)
-            ?? MediaViewerItem(item).flatMap { MediaViewerSequence(items: [$0], index: 0) }
+        let sequence = MediaViewerSequence.conversation(rows, opening: opening.id, including: openingThreadReply ? opening : nil)
+            ?? MediaViewerSequence(items: [opening], index: 0)
         guard let sequence else {
             return false
         }
         statistics.mediaOpens += 1
-        let source = WindowMediaViewerSource(window: self, room: room, account: account, gallery: galleryContext(of: session))
+        let source = WindowMediaViewerSource(
+            window: self, room: room, account: account, gallery: galleryContext(of: session),
+            openingThreadReply: openingThreadReply ? opening.id : nil)
         mediaViewerSource = source
         let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: room) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
@@ -173,6 +177,8 @@ final class WindowMediaViewerSource: MediaViewerSource {
     let gallery: GalleryModel?
     /// The picture the opening view draws, for a picture no row or tile draws (a link preview's).
     private let drawn: CGImage?
+    /// The thread reply that opened alongside the room's gallery.
+    private let openingThreadReply: EventId?
     /// The viewer the gallery's pages go to.
     private weak var viewer: MediaViewer?
     /// Whether the gallery has held the shown picture, so its pages now decide the viewer's pictures.
@@ -186,11 +192,15 @@ final class WindowMediaViewerSource: MediaViewerSource {
 
     /// A source for a viewer of `room`'s pictures of `account` in `window`, reading the room's gallery through `context`
     /// (none for a picture that opens alone), its first picture's preview `drawn` when no row or tile draws it.
-    init(window: MainWindowController, room: RoomId, account: AccountKey, gallery context: GalleryContext?, drawn: CGImage? = nil) {
+    init(
+        window: MainWindowController, room: RoomId, account: AccountKey, gallery context: GalleryContext?,
+        drawn: CGImage? = nil, openingThreadReply: EventId? = nil
+    ) {
         self.window = window
         self.room = room
         self.account = account
         self.drawn = drawn
+        self.openingThreadReply = openingThreadReply
         gallery = context.map { GalleryModel(context: $0, room: room, filter: .photosAndVideos) }
     }
 
@@ -213,13 +223,17 @@ final class WindowMediaViewerSource: MediaViewerSource {
         case .loaded(let output, _), .failedKeeping(let output, _, _): entries = output.entries
         case .loading, .failed: return
         }
-        let items = MediaViewerSequence.gallery(newestFirst: entries.map(\.item))
-        guard let viewer, !items.isEmpty else {
+        guard let viewer else {
             return
         }
-        // The gallery reads the room's main timeline: a picture opened elsewhere (a thread's reply) may not be in it, and
-        // then the gallery never moves the viewer off it. Once the gallery holds the shown picture, it leads, a removal
-        // included.
+        var items = MediaViewerSequence.gallery(newestFirst: entries.map(\.item))
+        // Keep the opening reply with the room's pictures while it remains in the viewer.
+        if let openingThreadReply, let reply = viewer.sequence.items.first(where: { $0.id == openingThreadReply }) {
+            MediaViewerSequence.place(reply, among: &items)
+        }
+        guard !items.isEmpty else {
+            return
+        }
         if !galleryLeads {
             guard items.contains(where: { $0.id == viewer.sequence.current.id }) else {
                 return

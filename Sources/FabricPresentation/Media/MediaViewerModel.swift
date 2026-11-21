@@ -113,18 +113,30 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
     }
 
     /// The conversation's pictures among `rows` (a timeline's displayed rows, oldest first), showing `event`'s; nil when
-    /// `event` is not a picture the viewer shows (a sticker, a file, audio, or no row of these).
-    package static func conversation(_ rows: [TimelineItem], opening event: EventId) -> MediaViewerSequence? {
-        let items = rows.compactMap { row -> MediaViewerItem? in
+    /// `event` is not a picture the viewer shows. A thread reply can be included among the conversation's own rows.
+    package static func conversation(_ rows: [TimelineItem], opening event: EventId, including reply: MediaViewerItem? = nil) -> MediaViewerSequence? {
+        var items = rows.compactMap { row -> MediaViewerItem? in
             guard case .media(let media) = row.content else {
                 return nil
             }
             return MediaViewerItem(media)
         }
+        if let reply {
+            place(reply, among: &items)
+        }
         guard let index = items.firstIndex(where: { $0.id == event }) else {
             return nil
         }
         return MediaViewerSequence(items: items, index: index)
+    }
+
+    /// Places a thread reply in timestamp order without duplicating a picture the room has already read.
+    package static func place(_ reply: MediaViewerItem, among items: inout [MediaViewerItem]) {
+        guard !items.contains(where: { $0.id == reply.id }) else {
+            return
+        }
+        let position = items.firstIndex { $0.media.header.timestamp > reply.media.header.timestamp } ?? items.endIndex
+        items.insert(reply, at: position)
     }
 
     /// The shown picture.

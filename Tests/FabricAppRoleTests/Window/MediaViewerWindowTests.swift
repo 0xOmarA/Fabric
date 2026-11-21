@@ -359,9 +359,8 @@ struct MediaViewerWindowTests {
         #expect(shown.2 && shown.3)
     }
 
-    /// Return on a picture a thread's reply holds, in the thread card, opens the viewer at it, and the room's gallery,
-    /// which reads the main timeline, never moves the viewer off it.
-    @Test func returnOnAThreadsPictureOpensTheViewerAndKeepsIt() async throws {
+    /// Return on a thread picture opens at that reply and pages through the room's pictures.
+    @Test func returnOnAThreadsPictureOpensAmongTheRoomsPictures() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
         let root = ThreadCardCompositionTests.root
@@ -386,16 +385,22 @@ struct MediaViewerWindowTests {
 
         // Act
         let handled = card.table.onSelectionKey(.return)
-        let viewer = MediaViewer.showing(in: window)
+        let viewer = try #require(MediaViewer.showing(in: window))
+        let placed = viewer.sequence.hasPrevious
         _ = await open.scene.rest()
-        let shown = (viewer?.sequence.current.id, viewer?.view.title.stringValue)
-        viewer?.close()
+        let shown = (viewer.sequence.current.id, viewer.view.title.stringValue)
+        viewer.perform(.previous)
+        let older = viewer.view.title.stringValue
+        viewer.perform(.next)
+        let returned = viewer.sequence.current.id
+        viewer.close()
         let gaveBack = window.firstResponder === card.table
         await open.close()
 
         // Assert
-        #expect(handled && viewer != nil)
+        #expect(handled && placed)
         #expect(shown.0 == reply && shown.1 == "map.png")
+        #expect(older == "beach.png" && returned == reply)
         #expect(gaveBack)
     }
 
