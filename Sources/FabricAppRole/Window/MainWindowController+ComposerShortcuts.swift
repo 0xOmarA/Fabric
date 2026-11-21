@@ -57,11 +57,12 @@ extension MainWindowController {
         if let editor = current as? NSTextView, editor.isFieldEditor, let owner = editor.delegate as? NSView {
             current = owner
         }
-        while let view = current {
-            if let composer = view as? any ComposerShortcutControl { return composer }
-            current = view.superview
-        }
-        return nil
+        guard let focused = current else { return nil }
+        let views: [NSView?] = [
+            pane.inlineEditor?.view, threadCard.inlineEditor?.view, threadsTab?.replySurface,
+            threadCard.composerSurface, pane.composerSurface,
+        ]
+        return views.compactMap { $0 }.first { focused.isDescendant(of: $0) } as? any ComposerShortcutControl
     }
 
     /// Upload from the focused composer or thread, falling back to the conversation's composer.
