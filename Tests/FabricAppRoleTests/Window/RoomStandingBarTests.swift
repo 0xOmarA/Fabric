@@ -1,6 +1,9 @@
 import AppKit
 import FabricAppRole
 import FabricComponents
+import FabricCore
+import FabricPresentation
+import FabricSync
 import Testing
 
 /// The bar in the composer's place ([C60]): its height follows its caption, and its buttons sit on the trailing side
@@ -39,4 +42,53 @@ struct RoomStandingBarTests {
         #expect(bar.line.alignment == .center)
         #expect(bar.acceptButton.isHidden && bar.declineButton.isHidden)
     }
+
+    /// Banned history offers only cleanup, and a departed member can only take a permitted route back.
+    @Test func heldHistoryUsesItsCurrentMembershipActions() throws {
+        // Arrange
+        let exit = DepartureLine(departure: .left, removerName: nil)
+        let resident = try UserId("@host:example.org")
+        let removal = DepartureLine(departure: .removed(by: resident, reason: nil), removerName: nil)
+        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { _ in }, decline: {}))
+
+        // Act
+        let banned = RoomStandingBar.content(of: .banned, canForget: true)
+        let localDrop = RoomStandingBar.content(of: .banned, canForget: false)
+        let departed = RoomStandingBar.content(of: .left(exit, reentry: .rejoin), canForget: true)
+        let removed = RoomStandingBar.content(of: .left(removal, reentry: .askToJoin), canForget: false)
+        let pending = RoomStandingBar.content(of: .requestPending)
+        guard case .bar(let ban) = banned else {
+            Issue.record("A known ban must replace the composer.")
+            return
+        }
+        bar.show(ban)
+
+        // Assert
+        #expect(ban.line == "You were banned from this conversation" && ban.buttons == [.forget])
+        #expect(localDrop == .bar(.init(line: ban.line, buttons: [.removeFromList])))
+        #expect(departed == .bar(.init(line: "You left this conversation.", buttons: [.forget, .rejoin])))
+        #expect(removed == .bar(.init(line: "@host:example.org removed you.", buttons: [.removeFromList, .askToJoin])))
+        #expect(pending == .bar(.init(line: "Request sent", buttons: [.cancelRequest], pending: true)))
+        #expect(bar.barHeight(forWidth: 700) == 44 && bar.acceptButton.isHidden && bar.rejoinButton.isHidden && !bar.forgetButton.isHidden)
+    }
+
+    /// A successor that accepts requests has a preview destination. The invite-only successor does not.
+    @Test func requestOnlySuccessorOffersOnePreviewAction() throws {
+        // Arrange
+        let link = try SuccessorLink(
+            room: RoomId("!next:example.org"), tombstoneSender: UserId("@host:example.org"), body: "", tombstone: nil, membership: .confirmedAbsent)
+
+        // Act
+        let canAsk = RoomStandingBar.replacedContent(offering: .askToJoin(link))
+        let inviteOnly = RoomStandingBar.replacedContent(offering: .caption(.needsInvitation))
+
+        // Assert
+        guard case .bar(let offered) = canAsk, case .bar(let closed) = inviteOnly else {
+            Issue.record("A replaced room must show its successor's standing.")
+            return
+        }
+        #expect(offered.buttons == [.goToNewRoom] && closed.buttons.isEmpty)
+        #expect(offered.line != closed.line)
+    }
+
 }

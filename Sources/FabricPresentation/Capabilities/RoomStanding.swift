@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import FabricRuntime
 package import FabricStore
 package import FabricSync
 package import FabricWork
@@ -8,7 +9,7 @@ internal import Observation
 /// Where the account stands in one room, for the bar that takes the composer's place when sending is not possible
 /// (DESIGN C14, [C60], ES 1.4.7): joined (the composer), invited (Accept and Decline, with the last Accept's refusal),
 /// a request to join someone refused ("Your request to join wasn't accepted", with Ask Again while the knock conditions
-/// hold), left (the departure line), or anything else.
+/// hold), a pending request, or a departure with the actions permitted by the room and the account.
 ///
 /// A guest's refused Accept keeps the invite listed with Decline (DC 9.10): the reading names the refusal from the
 /// failed join still waiting in the room's lane, worded from the code and what the account knows of the room.
@@ -83,10 +84,28 @@ nonisolated package enum RoomStanding: Sendable, Equatable {
     /// Left after someone refused the account's request to join: "Your request to join wasn't accepted" instead of the
     /// composer, with Ask Again while the knock conditions hold ([C60]).
     case requestRefused(RefusedRequest)
-    /// Left: the departure line instead of the composer.
-    case left(DepartureLine)
-    /// Knocked, banned, or not stored: nothing replaces the composer.
+    /// A recorded request awaiting a member's approval.
+    case requestPending
+    /// A ban leaves held history with no route to join.
+    case banned
+    /// A known ban where the account has no held history to clean up.
+    case bannedWithoutHistory
+    /// Left: the departure line and any route back.
+    case left(DepartureLine, reentry: HeldRoomReentry = .none)
+    /// Nothing stored about a room's standing.
     case other
+}
+
+/// The entry the stored room facts permit after a departure.
+nonisolated package enum HeldRoomReentry: Sendable, Equatable {
+    /// No route to join is known to be available.
+    case none
+    /// The room accepts this member directly.
+    case rejoin
+    /// The room accepts a request for approval.
+    case askToJoin
+    /// The old conversation has been replaced.
+    case successor
 }
 
 /// The room that replaced the shown one.
@@ -221,10 +240,73 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
             guard case .left(let line) = try RoomDepartures.read(parameters.room, own: parameters.own, access: parameters.access, in: snapshot) else {
                 return .other
             }
-            return .left(line)
-        case .known(.knocked), .known(.banned), .confirmedAbsent, .unknown, .unavailable:
+            return .left(line, reentry: try Self.reentry(parameters, facts: facts, in: snapshot))
+        case .known(.knocked):
+            return .requestPending
+        case .known(.banned):
+            let hold = try RoomFacts(account: parameters.own).hold(of: parameters.room, in: snapshot)
+            return hold == .notHeld ? .bannedWithoutHistory : .banned
+        case .confirmedAbsent, .unknown, .unavailable:
             return .other
         }
+    }
+
+    /// C60's join conditions for held rooms, using the same stored version, join rule and allow list as the sidebar.
+    private static func reentry(_ parameters: RoomStandingParameters, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> HeldRoomReentry
+    {
+        if try RoomUpgradeLinks.read(parameters.room, account: parameters.own, in: snapshot).successor != nil {
+            return .successor
+        }
+        guard case .known(let access) = try facts.joinAccess(of: parameters.room, in: snapshot) else {
+            return .none
+        }
+        let stored = try ServerFactsRecord.read(in: snapshot).values
+        if case .known(let advertised) = ServerRoomVersions.from(stored.capabilities), !advertised.lists(access.version) {
+            return .none
+        }
+        if case .guest = parameters.access, case .known(.forbidden) = try RoomGuestAccess.read(of: parameters.room, in: snapshot) {
+            return .none
+        }
+        switch access.rule {
+        case .publicRoom:
+            return .rejoin
+        case .knock:
+            return parameters.access == .member && KnockConditions.hold(.known(access), versions: parameters.versions) ? .askToJoin : .none
+        case .restricted(let allowed):
+            guard access.offered.contains(.restricted), Self.advertises(parameters.versions, minor: 2) else {
+                return .none
+            }
+            return try containsMembership(allowed, facts: facts, in: snapshot) ? .rejoin : .none
+        case .knockRestricted(let allowed):
+            guard KnockConditions.hold(.known(access), versions: parameters.versions) else {
+                return .none
+            }
+            if try containsMembership(allowed, facts: facts, in: snapshot) {
+                return .rejoin
+            }
+            return parameters.access == .member ? .askToJoin : .none
+        case .invite, .unrecognised:
+            return .none
+        }
+    }
+
+    /// A restricted room names accounts in particular rooms or spaces.
+    private static func containsMembership(_ rooms: [RoomId], facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        for room in rooms {
+            if case .known(.joined) = try facts.ownMembership(of: room, in: snapshot) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// A server that advertises versions must offer the version of the join rule.
+    private static func advertises(_ versions: Knowledge<SupportedVersions>, minor: Int) -> Bool {
+        guard case .known(let known) = versions else {
+            return true
+        }
+        return known.advertises(atLeast: MatrixVersion(major: 1, minor: minor))
     }
 
     /// The standing in a joined room: replaced when its state names a new room, read-only where its rules refuse the

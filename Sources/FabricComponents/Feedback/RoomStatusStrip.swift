@@ -22,6 +22,8 @@ open class RoomStatusStrip: NSView {
         static let inset: CGFloat = 12
         /// The space between adjacent controls and between the caption and the first control.
         static let gap: CGFloat = 8
+        /// The pending request mark.
+        static let pendingSide: CGFloat = 16
         /// The bar with no wrapping.
         static let singleLine: CGFloat = 44
         /// The bar with a wrapped caption.
@@ -38,6 +40,8 @@ open class RoomStatusStrip: NSView {
 
     /// The caption's visible and spoken text.
     package let caption = NSTextField(wrappingLabelWithString: "")
+    /// The marker used by a pending membership request.
+    package let pendingMark = NSImageView()
     /// The controls in reading order.
     private var controls: [Control] = []
     /// The controls the current state can offer.
@@ -59,6 +63,10 @@ open class RoomStatusStrip: NSView {
         caption.lineBreakMode = .byTruncatingTail
         setVoiceOverRole(.staticText)
         addSubview(caption)
+        pendingMark.isHidden = true
+        pendingMark.setAccessibilityElement(false)
+        pendingMark.cell?.setAccessibilityElement(false)
+        addSubview(pendingMark)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
@@ -81,7 +89,11 @@ open class RoomStatusStrip: NSView {
     }
 
     /// Applies the room's current explanation and only the actions it can offer.
-    package func showCaption(_ text: String, styled: NSAttributedString?, expands: Bool, actions: [NSButton]) {
+    package func showCaption(
+        _ text: String, styled: NSAttributedString?, expands: Bool, actions: [NSButton], pendingGlyph: NSImage? = nil, actionsEnabled: Bool = true
+    ) {
+        pendingMark.image = pendingGlyph
+        pendingMark.isHidden = pendingGlyph == nil
         styledCaption = styled
         expandsForNotes = expands
         if let styled {
@@ -99,6 +111,9 @@ open class RoomStatusStrip: NSView {
         let available = Set(actions.map(ObjectIdentifier.init))
         for control in controls {
             control.button.isHidden = !available.contains(ObjectIdentifier(control.button))
+            if !control.button.isHidden {
+                control.button.isEnabled = actionsEnabled
+            }
         }
         visibleControls = controls.filter { !$0.button.isHidden }
         caption.alignment = visibleControls.isEmpty ? .center : .natural
@@ -120,7 +135,10 @@ open class RoomStatusStrip: NSView {
         let width = captionWidth(in: bounds.width)
         let measured = captionHeight(width: width)
         let height = expandsForNotes ? measured : min(measured, Metrics.ordinaryCaption)
-        caption.frame = CGRect(x: Metrics.inset, y: (bounds.height - height) / 2, width: width, height: height)
+        let markWidth = pendingMark.isHidden ? 0 : Metrics.pendingSide + Metrics.gap
+        let leading = Metrics.inset + markWidth
+        pendingMark.frame = CGRect(x: Metrics.inset, y: (bounds.height - Metrics.pendingSide) / 2, width: Metrics.pendingSide, height: Metrics.pendingSide)
+        caption.frame = CGRect(x: leading, y: (bounds.height - height) / 2, width: width, height: height)
         var trailing = bounds.width - Metrics.inset
         for control in visibleControls.reversed() {
             let size = control.size()
@@ -140,7 +158,8 @@ open class RoomStatusStrip: NSView {
     private func captionWidth(in width: CGFloat) -> CGFloat {
         let buttonWidth = visibleControls.reduce(0) { $0 + $1.size().width }
         let gaps = CGFloat(visibleControls.count) * Metrics.gap
-        return max(width - 2 * Metrics.inset - buttonWidth - gaps, 1)
+        let markWidth = pendingMark.isHidden ? 0 : Metrics.pendingSide + Metrics.gap
+        return max(width - 2 * Metrics.inset - buttonWidth - gaps - markWidth, 1)
     }
 
     /// Uses the underlying font and word-wrapped paragraph measurement for both height and layout.
