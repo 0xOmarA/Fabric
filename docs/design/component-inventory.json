@@ -1,5 +1,11 @@
 [
   {
+    "name": "SetupPageLayout",
+    "owners": ["Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"],
+    "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",
