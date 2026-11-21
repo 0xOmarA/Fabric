@@ -357,6 +357,14 @@
     "bypass": "\\bclass\\s+MentionsEndCell\\b"
   },
   {
+    "name": "UnreadMentionsCapsule",
+    "owners": [
+      "Sources/FabricComponents/Rows/UnreadMentionsCapsule.swift"
+    ],
+    "call": "\\b(?:UnreadMentionsCapsule(?:Host)?\\s*\\(|UnreadMentionsCapsule\\.fillFocusMask\\s*\\()",
+    "bypass": "\\bclass\\s+UnreadMentionsCapsule(?:Host)?\\b"
+  },
+  {
     "name": "InlineMentionPill",
     "owners": [
       "Sources/FabricComponents/Messages/InlineMentionPill.swift"

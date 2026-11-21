@@ -824,11 +824,6 @@ Sources/FabricUI/RoomList/SidebarHeaderViews.swift	1	letlineTop:CGFloat=7
 Sources/FabricUI/RoomList/SidebarHeaderViews.swift	1	letpadding:CGFloat=4
 Sources/FabricUI/RoomList/SidebarHeaderViews.swift	1	letside:CGFloat=10
 Sources/FabricUI/RoomList/SidebarHeaderViews.swift	1	width:27
-Sources/FabricUI/RoomList/UnreadMentionsCapsule.swift	1	letarrowSpacing:CGFloat=4
-Sources/FabricUI/RoomList/UnreadMentionsCapsule.swift	1	letbottomGap:CGFloat=8
-Sources/FabricUI/RoomList/UnreadMentionsCapsule.swift	1	letpadding:CGFloat=12
-Sources/FabricUI/RoomList/UnreadMentionsCapsule.swift	2	width:160
-Sources/FabricUI/RoomList/UnreadMentionsCapsule.swift	1	withAlphaComponent(0.92
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	height:100
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	height:16
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	2	height:18
