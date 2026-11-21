@@ -11,7 +11,8 @@ package import FabricRuntime
 /// scroll, a layout or a reload; the tracker itself follows the window becoming or stopping being key, a sheet
 /// attaching to it, and the app becoming active or inactive), the tracker reads the pointer from the window
 /// (`mouseLocationOutsideOfEventStream`, or a test's `pointerSource`) and asks the container which one element is
-/// under it, or none. Only a change of that answer reaches the container, which shows the look and the cursor from it.
+/// under it, or none. A change updates the look and cursor. A container can also observe physical pointer movement
+/// to distinguish it from scrolling beneath a stationary pointer.
 /// An exit, a pointer outside the container's visible bounds, a window with a sheet attached or under another window at
 /// the pointer, all answer none. The one thing taken from AppKit is what every Mac app relies on: a tracking area with
 /// moves delivers moves while the pointer is inside it and one exit when it leaves.
@@ -93,8 +94,8 @@ package final class HoverTracker<Element: Hashable> {
     package func recompute(_ cause: HoverCause = .layout) {
         let point = cause == .exit ? nil : pointerLocation()
         let next = point.flatMap { point in inside(point) ? element(point) : nil }
-        let didMove = cause == .move && point != nil && point != lastPoint
-        if let point { lastPoint = point }
+        let didMove = pointerMoved != nil && cause == .move && point != nil && point != lastPoint
+        if pointerMoved != nil, let point { lastPoint = point }
         defer {
             if didMove { pointerMoved?(next) }
         }
