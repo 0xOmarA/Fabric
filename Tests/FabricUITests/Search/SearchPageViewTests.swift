@@ -241,7 +241,8 @@ struct SearchPageViewTests {
         await Self.shown(page)
 
         // Act
-        let parts: [NSView] = [page.document, page.categoryPicker, page.sortButton, page.clearFilters, page.note, page.correction] + page.chips + page.cards
+        let parts: [NSView] = [page.document, page.categoryPicker, page.sortButton, page.clearFilters, page.note, page.correction, page.correctionAction]
+            + page.chips + page.cards
 
         // Assert
         #expect(!page.cards.isEmpty)
