@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricSearch
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -142,10 +143,12 @@ extension MainWindowController {
             switch peer {
             case .person(let user):
                 let profile = await session.personProfile(of: user)
-                if case .found(let name) = profile.lookup {
+                switch profile.lookup {
+                case .found(let name):
                     return VerificationSubject(peer: peer, name: name?.revealForDisplay(), photo: profile.photo)
+                case .notFound, .failed, .cancelled:
+                    return VerificationSubject(peer: peer, photo: profile.photo)
                 }
-                return VerificationSubject(peer: peer, photo: profile.photo)
             case .ownDevice(let id):
                 let name: String? = if let id { await session.settings.verificationDeviceName(id) } else { nil }
                 if case .loaded(let overview) = session.settings.security.content, case .thisDeviceUnverified = overview.identity {
