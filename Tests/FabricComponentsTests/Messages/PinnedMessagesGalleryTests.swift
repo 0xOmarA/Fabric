@@ -5,11 +5,22 @@ import Testing
 /// The Pins tab keeps its card measurements through loading, narrow columns and appearance changes.
 @MainActor
 struct PinnedMessagesGalleryTests {
+    /// The card list while ready, resolving a pin or showing a failed refresh.
+    enum Sample: CaseIterable, Sendable {
+        /// Two readable messages.
+        case readable
+        /// A message and one resolving placeholder.
+        case resolving
+        /// The readable cards stay beside Retry.
+        case failedRefresh
+    }
+
     /// A resolving pin reserves its own row and a readable card gives its content 12 pt on every side.
-    @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
-    func pinnedMessagesKeepTheirColumnAndPlaceholder(resolving: Bool, appearance: ComponentGalleryAppearance) throws {
+    @Test(arguments: Sample.allCases, ComponentGalleryAppearance.allCases)
+    func pinnedMessagesKeepTheirColumnAndPlaceholder(sample: Sample, appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let size = CGSize(width: 352, height: 190)
+        let resolving = sample == .resolving
+        let size = CGSize(width: 352, height: sample == .failedRefresh ? 226 : 190)
         let dark = appearance == .dark || appearance == .increasedDark
         let field = dark ? NSColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 1) : NSColor(srgbRed: 0.94, green: 0.94, blue: 0.95, alpha: 1)
         let fill = dark ? NSColor(srgbRed: 0.17, green: 0.17, blue: 0.18, alpha: 1) : .white
@@ -32,6 +43,12 @@ struct PinnedMessagesGalleryTests {
         let bars = shapes.bars.map { SkeletonPlaceholderShape(frame: CGRect(x: $0.origin.x, y: $0.origin.y, width: $0.width, height: 8), radius: 4) }
         let placeholder = SkeletonPlaceholderView(shapes: [picture] + bars, fade: .none, label: "Loading", frame: .zero) { _ in field }
         secondCard.placeholder = resolving ? placeholder : nil
+        if sample == .failedRefresh {
+            let sentence = NSTextField(wrappingLabelWithString: "Couldn't read this conversation's pinned messages.")
+            let retry = NSButton(title: "Try Again", target: nil, action: nil)
+            retry.sizeToFit()
+            pane.showRefreshNotice(InlineNoticeView(sentence: sentence, tint: .secondaryLabelColor, placement: .retry, actions: [retry]))
+        }
 
         // Act
         pane.onLayout = { [weak pane] _ in
@@ -39,8 +56,7 @@ struct PinnedMessagesGalleryTests {
             pane.document.frame = proposed.documentFrame(viewport: pane.scroll.contentSize)
         }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        let state = resolving ? "pins-resolving" : "pins-readable"
-        try MessageGalleryPictures.save(bitmap, as: "\(state)-\(appearance)")
+        try MessageGalleryPictures.save(bitmap, as: "pins-\(sample)-\(appearance)")
 
         // Assert
         #expect(bitmap.pixelsWide == 704)
@@ -51,5 +67,9 @@ struct PinnedMessagesGalleryTests {
         #expect(secondCard.accessibilityChildren()?.isEmpty == true)
         #expect(secondCard.subviews.contains { $0 === placeholder } == resolving)
         #expect(!resolving || placeholder.frame == secondCard.bounds)
+        if sample == .failedRefresh {
+            #expect(pane.refreshNotice?.frame.minY == pane.scroll.frame.maxY + 8)
+            #expect(secondCard.frame.maxY <= pane.scroll.frame.maxY)
+        }
     }
 }
