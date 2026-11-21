@@ -589,9 +589,7 @@ struct CallShellCompositionTests {
         #expect(ignoredPanel == nil)
     }
 
-    /// A ring of an account the window does not show sits at the foot of this window's list pane too (3.25.3), its
-    /// sentence naming the called account: the second account's session is opened by a switch and then left, and its
-    /// call rings while the window shows the first account.
+    /// Invitations from different accounts share one list-pane anchor, with the shown account's invitation first.
     @Test func ringMirrorOfAnotherAccountSitsAtTheListPanesFoot() async throws {
         // Arrange
         let open = try await WindowAccountSwitchTests.launch()
@@ -600,6 +598,8 @@ struct CallShellCompositionTests {
         try await WindowAccountSwitchTests.choose(open.account.key, in: open)
         let second = try #require(open.window.openedSessions().first { $0.surface.key == AppScene.secondAccount })
         let room = WindowAccountSwitchTests.others[0]
+        let first = open.session.calls
+        let ownRoom = try #require(open.rooms.first)
 
         // Act
         await second.calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
@@ -607,6 +607,12 @@ struct CallShellCompositionTests {
         let panel = try #require(second.calls.coordinator.ringPanel(for: room))
         let origin = window.convertPoint(fromScreen: panel.panel.frame.origin)
         let shown = open.window.session?.surface.key
+        await first.registry.receive(try Self.aliceInvite(), in: ownRoom, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { first.coordinator.ringPanel(for: ownRoom) != nil }
+        let own = try #require(first.coordinator.ringPanel(for: ownRoom)?.panel.frame)
+        let other = panel.panel.frame
+        let sameAnchor = window.convertPoint(fromScreen: own.origin) == origin
+        await first.registry.hangUp(in: ownRoom)
         await second.calls.registry.hangUp(in: room)
         await open.close()
 
@@ -614,6 +620,8 @@ struct CallShellCompositionTests {
         #expect(shown == open.account.key)
         #expect(panel.host === window)
         #expect(origin.x == 80)
+        #expect(sameAnchor)
+        #expect(other.minY - own.maxY == 8)
     }
 
     /// Where the room's power levels refuse the user `m.call.answer`, the shown conversation's header does not offer Join
