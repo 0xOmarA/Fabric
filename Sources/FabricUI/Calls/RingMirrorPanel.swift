@@ -85,9 +85,9 @@ package final class RingMirrorPanel {
         case .window(let parent, let origin):
             panel.appearance = NSAppearance(named: .darkAqua)
             let screenOrigin = parent.convertPoint(toScreen: origin)
-            let top = (parent.screen?.visibleFrame ?? parent.frame).maxY
+            let placementBounds = display.isOnScreen ? (parent.screen?.visibleFrame ?? parent.frame) : parent.frame
             let goesLeft = parent.contentView?.userInterfaceLayoutDirection == .rightToLeft
-            place(at: screenOrigin, slot: slot, top: top, goesLeft: goesLeft)
+            place(at: screenOrigin, slot: slot, top: placementBounds.maxY, goesLeft: goesLeft)
             host = parent
             if display.isOnScreen, panel.parent !== parent {
                 panel.parent?.removeChildWindow(panel)
