@@ -7,7 +7,7 @@ while it runs. SIGTERM stops admission after the current stage returns.
 
 import argparse
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import fcntl
@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 from statistics import median
@@ -401,7 +402,10 @@ class Queue:
         git(self.scratch, "checkout", "--quiet", "--detach", commit)
 
     def merge_tree(self, base, request):
-        result = git(self.repo, "merge-tree", "--write-tree", base, request.head, check=False)
+        driver = HERE / "lib/merge-component-inventory.py"
+        command = shlex.join((PYTHON, str(driver), "%O", "%A", "%B"))
+        result = git(self.repo, "-c", f"merge.component-inventory.driver={command}",
+                     "merge-tree", "--write-tree", base, request.head, check=False)
         if result.returncode == 1:
             conflicts = [line for line in result.stdout.splitlines() if "CONFLICT" in line]
             raise Refused("merge-tree conflict: " + (" ".join(conflicts) or result.stdout[:300]))
@@ -481,8 +485,31 @@ class Queue:
             self.pending()
             time.sleep(max(0, min(self.args.poll, deadline - time.time())))
 
+    def quiet_drained(self, status, wait):
+        result = self.quiet_command("wait", "--max", str(wait))
+        return "no job below priority 11 runs" in result and self.quiet_command("show") == status
+
+    def drain_quiet(self, status, seconds):
+        if not status:
+            return None
+        started = time.monotonic()
+        deadline = started + min(seconds, 900)
+        while not STOP and time.monotonic() < deadline:
+            if self.quiet_drained(status, 5):
+                elapsed = int(time.monotonic() - started)
+                if elapsed:
+                    self.event("quiet drained", f"{elapsed}s waiting for running jobs")
+                return status
+            if self.quiet_command("show") != status:
+                break
+            if self.args.check_only:
+                self.write_status()
+            else:
+                self.pending()
+        return None
+
     @contextmanager
-    def quiet(self, seconds):
+    def quiet(self, seconds, *, drain=True):
         if not seconds:
             yield None
             return
@@ -491,16 +518,7 @@ class Queue:
         if acquired:
             status = self.quiet_command("on", "--by", self.quiet_owner, "--for", str(seconds))
         try:
-            deadline = time.monotonic() + min(seconds, 900)
-            while not STOP and time.monotonic() < deadline:
-                drained = self.quiet_command("wait", "--max", "5")
-                if "no job below priority 11 runs" in drained:
-                    yield status if self.quiet_command("show") == status else None
-                    return
-                if self.quiet_command("show") != status:
-                    break
-                self.pending()
-            yield None
+            yield self.drain_quiet(status, seconds) if drain else status
         finally:
             if acquired and self.owns_quiet(status):
                 self.release_quiet()
@@ -635,10 +653,17 @@ class Queue:
                     return False
         return True
 
-    def preflight(self, candidate, folder, detail):
+    def preflight(self, candidate, folder, detail, lease=None):
+        overlapping_drain = lease and not self.quiet_drained(lease, 0)
         self.event("preflight", f"{candidate[:12]} {detail} ({folder})")
         code, log = self.stage("preflight", candidate, folder)
         self.verify_scratch(candidate)
+        if code == 1 and overlapping_drain and not STOP:
+            if not self.drain_quiet(lease, self.args.quiet_seconds):
+                raise GateWaiting("blocked by inconclusive preflight while helpers were draining")
+            (folder / "preflight.log").rename(folder / "preflight-during-drain.log")
+            self.preflight(candidate, folder, detail)
+            return
         if code != 0:
             reason = next((line for line in reversed(log.splitlines()) if line.strip()), "no preflight result")
             if code != 1:
@@ -868,24 +893,26 @@ class Queue:
             raise Blocked("scratch HEAD changed during candidate check")
 
     def attempt(self, requests):
-        self.wait_for_helpers()
         if STOP:
             return
         self.active = {request.head for request in requests}
         try:
-            with self.quiet(self.args.quiet_seconds):
-                split = self.check_candidate(requests)
+            split = self.check_candidate(requests)
         finally:
             self.active.clear()
             self.current = None
-        for request in split or ():
-            self.attempt([request])
+        if split:
+            middle = len(split) // 2
+            self.attempt(split[:middle])
+            self.attempt(split[middle:])
 
     def check_candidate(self, requests):
         if STOP:
             return
         base = self.local()
-        requests = [request for request in requests if request.head not in self.history["resolved"]]
+        pending = {request.head for request in self.pending()}
+        requests = [request for request in requests if request.head in pending
+                    and (request.head, base) not in self.deferred and not self.includes_hold(base, request.head)]
         if not requests:
             return
         self.main_checkout()
@@ -904,15 +931,20 @@ class Queue:
         folder = Path(tempfile.mkdtemp(prefix="run-", dir=self.state))
         branches = [request.branch for request in requests]
         candidate = None
+        quiet_scope = ExitStack()
         try:
             candidate = self.candidate(base, requests)
             if not all(self.ancestor(request.head, candidate) for request in requests):
                 raise Blocked("candidate is missing a requested head")
             if STOP or not self.eligible(heads, base):
                 return
+            self.wait_for_helpers()
+            if STOP or self.local() != base or not self.eligible(heads, base):
+                return
             self.checkout(candidate)
+            lease = quiet_scope.enter_context(self.quiet(self.args.quiet_seconds, drain=False))
             try:
-                self.preflight(candidate, folder, " ".join(branches))
+                self.preflight(candidate, folder, " ".join(branches), lease)
             except Refused:
                 if not STOP and self.eligible(heads, base):
                     self.prepare_selection(base, candidate, requests, folder)
@@ -923,6 +955,8 @@ class Queue:
                 return
             selection = self.prepare_selection(base, candidate, requests, folder)
             self.verify_scratch(candidate)
+            if not STOP and self.eligible(heads, base):
+                self.drain_quiet(lease, self.args.quiet_seconds)
             if STOP or not self.eligible(heads, base):
                 self.record_shadow(folder, disposition="cancelled-before-full-check")
                 return
@@ -969,6 +1003,8 @@ class Queue:
             atomically(self.publication, json.dumps(record) + "\n")
             self.audited_publication(record)
         except (Refused, GateWaiting) as error:
+            if STOP:
+                return
             if isinstance(error, GateWaiting) and (error.outside or len(requests) == 1):
                 if not self.eligible(heads, base):
                     return
@@ -984,10 +1020,12 @@ class Queue:
             else:
                 self.event("splitting", f"{' '.join(branches)}: {error} ({folder})")
                 return requests
+        finally:
+            quiet_scope.close()
 
     def group(self, requests):
         base = self.local()
-        selected, paths = [], set()
+        selected, tip = [], base
         for request in requests:
             if (request.head, base) in self.deferred:
                 continue
@@ -999,17 +1037,22 @@ class Queue:
                 continue
             try:
                 self.verify(base, request)
-                self.merge_tree(base, request)
+                tree = self.merge_tree(base, request)
             except Refused as error:
                 self.event("refused", f"{request.branch} {request.head}: {error}",
                            (request.head,), "refused")
                 continue
-            # --no-renames includes both paths of a rename. NUL separates names with whitespace.
-            changed = set(git(self.repo, "diff", "--name-only", "-z", "--no-renames",
-                              f"{base}...{request.head}").stdout.rstrip("\0").split("\0"))
-            if paths & changed:
-                continue
-            paths.update(changed)
+            if not self.ancestor(request.head, tip):
+                if tip != base:
+                    try:
+                        tree = self.merge_tree(tip, request)
+                    except Refused:
+                        # This head passed on develop. Reconsider it after the batch.
+                        continue
+                # Keep both parents for the next three-way merge. Only the
+                # eventual checked candidate is signed and may be published.
+                tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
+                          "-p", request.head, "-m", "Trial batch merge").stdout.strip()
             selected.append(request)
             if self.args.fast_selector or len(selected) >= self.args.max_batch:
                 break
@@ -1039,13 +1082,14 @@ class Queue:
         candidate = None
         result, reason = "FAILED", "rehearsal stopped"
         try:
-            with self.quiet(self.args.quiet_seconds):
+            with self.quiet(self.args.quiet_seconds, drain=False) as lease:
                 self.verify(base, request)
                 candidate = self.candidate(base, [request])
                 self.checkout(candidate)
-                self.preflight(candidate, folder, "rehearsal")
+                self.preflight(candidate, folder, "rehearsal", lease)
                 if not STOP:
                     self.prepare_selection(base, candidate, [request], folder)
+                    self.drain_quiet(lease, self.args.quiet_seconds)
                 if not STOP:
                     code, log = self.full_check(candidate, folder, "rehearsal")
                     if code == 0 and self.full_check_proven(log):
@@ -1055,7 +1099,7 @@ class Queue:
                                       "full check was red or had missing job evidence")
                         if code == 0:
                             reason = "full check had missing job evidence"
-        except (Refused, Blocked, OSError, ValueError) as error:
+        except (Refused, GateWaiting, Blocked, OSError, ValueError) as error:
             reason = str(error)
         jobs = {}
         for stage in ("preflight", "manifest", "check"):
