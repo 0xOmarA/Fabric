@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -9,7 +10,7 @@ import Testing
 /// The resizable panes of the main window keep their limits on the paths AppKit takes (DESIGN.md 3.3.3): a divider drag
 /// goes through the split view's delegate (`constrainSplitPosition`) and then the items' own limits as the split view
 /// sets the position; a window resize goes through the items' constraints. The list pane is never narrower than 200 pt
-/// in either view (Slack's sidebar stops shrinking), the right card (a thread or a profile) stays within 320 to 520 pt
+/// in either view (Slack's sidebar stops shrinking), the right card (a thread or a profile) stays at least 320 pt
 /// and the conversation card keeps 400 pt. As the window narrows the right card takes the conversation card's place
 /// first, then the list pane collapses, and widening brings them back in the other order; the window's own minimum is the rail
 /// and the conversation card at its minimum, narrow enough to share a 14-inch screen side by side (756 pt).
@@ -40,7 +41,7 @@ struct ShellPaneLimitsTests {
 
     /// Narrowing the window from 1440 pt to its minimum, 10 pt at a time, and widening it back, with the list pane shown
     /// in either view and with the right card open, never leaves the list pane shown narrower than 200 pt, the
-    /// conversation card narrower than 400 pt or the right card outside 320 to 520 pt; the right card never closes: it
+    /// conversation card narrower than 400 pt or the right card narrower than 320 pt; the right card never closes: it
     /// takes the conversation card's place before the list pane collapses, and is back beside it at 1440 pt.
     @Test(arguments: [(ListPaneWidthKind.home, false), (.home, true), (.directMessages, false), (.directMessages, true)])
     func windowResizeNeverSqueezesAPane(view: ListPaneWidthKind, rightCard: Bool) throws {
@@ -50,6 +51,7 @@ struct ShellPaneLimitsTests {
         let split = controller.split
         split.showListView(view)
         if rightCard {
+            split.preferredRightCardWidth = 800
             split.showRightCard(true)
         }
         window.layoutIfNeeded()
@@ -77,28 +79,97 @@ struct ShellPaneLimitsTests {
         #expect(back.right == rightCard)
     }
 
-    /// Drags of the right card's divider that would make the card 250 or 600 pt wide leave it at 320 and 520 pt, for a
-    /// thread and a profile alike (the card is one item).
-    @Test func rightCardStaysWithinItsRange() throws {
+    /// The same divider reaches 600 pt when asked, then stops widening only at the conversation's 400 pt minimum.
+    @Test(arguments: [(CGFloat(1440), CGFloat(704), false), (1800, 1064, false), (1440, 704, true)])
+    func rightCardWidensUntilTheConversationReachesItsMinimum(windowWidth: CGFloat, maximum: CGFloat, rightToLeft: Bool) throws {
         // Arrange
-        let (scene, controller, window) = try Self.window(width: 1440)
+        let (scene, controller, window) = try Self.window(width: windowWidth)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
+        if rightToLeft {
+            WindowShellTests.give(.rightToLeft, to: controller.shell.field)
+        }
         split.showRightCard(true)
         window.layoutIfNeeded()
         let divider = split.splitViewItems.count - 2
         let right = { controller.shell.rightCard.card.frame.width }
+        let conversation = { controller.shell.conversationCard.card.frame.width }
+        let splitWidth = split.splitView.bounds.width
 
         // Act
-        Self.drag(divider: divider, to: split.splitView.bounds.width - 250, in: split, window: window)
+        Self.drag(divider: divider, to: splitWidth - 250, in: split, window: window)
         let narrowed = right()
-        Self.drag(divider: divider, to: split.splitView.bounds.width - 600, in: split, window: window)
+        Self.drag(divider: divider, to: splitWidth - split.trailingGutter - 600, in: split, window: window)
         let widened = right()
+        Self.drag(divider: divider, to: 0, in: split, window: window)
+        let atLimit = (right: right(), conversation: conversation(), sidebar: split.listItem.viewController.view.frame.width)
 
         // Assert
         #expect(narrowed == 320)
-        #expect(widened == 520)
-        #expect(split.conversationItem.viewController.view.frame.width >= 400)
+        #expect(widened == 600)
+        #expect(atLimit.right == maximum)
+        #expect(atLimit.conversation == 400)
+        #expect(atLimit.sidebar == 260)
+    }
+
+    /// Resizing temporarily takes width from a wide card. Closing, reopening, and making a new window over the same
+    /// preferences all use the chosen width again; the first open layout already has the correct width.
+    @Test func wideRightCardKeepsItsChosenWidth() throws {
+        // Arrange
+        let (scene, controller, window) = try Self.window(width: 1800)
+        let split = controller.split
+        split.showRightCard(true)
+        let initial = controller.shell.rightCard.card.frame.width
+        let divider = split.splitViewItems.count - 2
+
+        // Act
+        Self.drag(divider: divider, to: split.splitView.bounds.width - split.trailingGutter - 760, in: split, window: window)
+        split.rememberRightCardWidthAfterDrag(from: initial)
+        window.setContentSize(NSSize(width: 1200, height: 900))
+        window.layoutIfNeeded()
+        let narrowed = (right: controller.shell.rightCard.card.frame.width, conversation: controller.shell.conversationCard.card.frame.width)
+        window.setContentSize(NSSize(width: 1800, height: 900))
+        window.layoutIfNeeded()
+        let widened = controller.shell.rightCard.card.frame.width
+        split.showRightCard(false)
+        split.showRightCard(true)
+        let reopened = controller.shell.rightCard.card.frame.width
+        let next = MainWindowController(parts: scene.parts)
+        let nextWindow = try #require(next.window)
+        next.present()
+        nextWindow.setContentSize(NSSize(width: 1800, height: 900))
+        nextWindow.layoutIfNeeded()
+        let opening = next.split.rightCardOpeningWidth
+        next.split.showRightCard(true)
+        let restored = next.shell.rightCard.card.frame.width
+
+        // Assert
+        #expect(narrowed.right == 464)
+        #expect(narrowed.conversation == 400)
+        #expect(scene.preferences.rightCardWidth == 760)
+        #expect(widened == 760)
+        #expect(reopened == 760)
+        #expect(opening == 760)
+        #expect(restored == 760)
+    }
+
+    /// A second defaults reader opens at the width previously written, and invalid values use the default.
+    @Test func rightCardWidthIsStoredInWindowDefaults() throws {
+        // Arrange
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "right-card-width")))
+        let first = DefaultsWindowPreferences(defaults: defaults)
+
+        // Act
+        let initial = first.rightCardWidth
+        first.rightCardWidth = 760
+        let another = DefaultsWindowPreferences(defaults: defaults)
+        let read = another.rightCardWidth
+        first.rightCardWidth = 200
+
+        // Assert
+        #expect(initial == 400)
+        #expect(read == 760)
+        #expect(another.rightCardWidth == 400)
     }
 
     /// The window's minimum content width is the rail, which holds the spaces, and the conversation card at its 400 pt, which
@@ -147,7 +218,7 @@ struct ShellPaneLimitsTests {
         if !split.rightCardItem.isCollapsed, split.rightCardStacked, !split.conversationItem.isCollapsed || right < 400 - 0.5 {
             faults.append("\(Int(width)): the stacked right card is \(right) wide")
         }
-        if !split.rightCardItem.isCollapsed, !split.rightCardStacked, right < 320 - 0.5 || right > 520 + 0.5 {
+        if !split.rightCardItem.isCollapsed, !split.rightCardStacked, right < 320 - 0.5 {
             faults.append("\(Int(width)): the right card is \(right) wide")
         }
         return faults

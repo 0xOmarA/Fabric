@@ -949,7 +949,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D7 | Room details are a centred window-modal sheet with About, Members and Settings tabs, Room Settings merged into Settings, opened from the title's chevron, the ⋯ menu's Conversation Details… and ⌥⌘I [S13]. A person's profile opens in the right card (400 pt, the thread card's slot); a click on a name opens the profile card popover. | Slack's channel details and profile panel; the inspector column was Messages'. | Revised 2026-10-28 (was: a 300 pt inspector column). |
 | D8 | One rail column, nothing left of it. Top-level spaces are tiles in the rail directly under Mentions, after a 24 pt hairline, scrolling under the fixed tabs when they overflow: 32 pt rounded squares (radius 8) on a 44 pt pitch with the space's photo, or, without one, Slack's workspace initials on the flat `accountTile` grey; the chosen one sits on the chosen tab's 36 pt `railTileSelected` plate; a dot for unread and a count pill for mentions; the name in a tooltip. Choosing one scopes the current tab; choosing it again, or Home with no space chosen, is the whole account. Go to Space… reaches them by keyboard [D50]. | The owner, 2026-11-13: two sidebars, one for the account and one for the spaces, are not how he expected it; the spaces belong right under Mentions. Slack's own rail is one column too (shell/011, shell/018): the workspace tile on top, then the tabs. 32 pt keeps the label-less space tiles below the labelled 36 pt tabs in rank and still holds three-letter initials ("S10"). | Revised 2026-11-13 by the owner's word (replaces owner decision 20, the space column left of the rail, 2026-11-09; which replaced owner decision 10). |
 | D9 | Unread rows are Bold at full ink. A count pill (11.5 pt Bold) shows the highlight count as "@ N" while the room has highlights, otherwise its notification count. Differentiate Without Color adds a 6 pt dot. An invitation is an 8 pt dot in the badge colour. Rows with hidden alerts are dimmed with `bell.slash`; their unread is a hollow dot. | Slack's marks; principle 6. | Revised 2026-10-28 (was: a 10 pt dot, "@", a hollow dot, no numbers). |
-| D10 | Reply ⌘R adds "Replying to Ava Chen ×" as a fill row inside the composer and sends an `m.in_reply_to` reply. Reply in Thread ⇧⌘R opens the thread card [C54 Thread card]: a 400 pt opaque card (320 to 520) on 8 pt of field beside the conversation, with its own 78 pt header, the root, an "N replies" divider, the replies and its own composer. Nothing dims; Escape closes it. The root shows the replies bar and is tinted blue while its thread is open. | Matrix has two reply kinds. Slack's thread is its own content beside the channel, not an overlay. | Revised 2026-10-28 (was: both open the reply overlay). |
+| D10 | Reply ⌘R adds "Replying to Ava Chen ×" as a fill row inside the composer and sends an `m.in_reply_to` reply. Reply in Thread ⇧⌘R opens the thread card [C54 Thread card]: an opaque card (400 pt by default, at least 320 pt, resizable while the conversation keeps 400 pt) on 8 pt of field beside the conversation, with its own 78 pt header, the root, an "N replies" divider, the replies and its own composer. Nothing dims; Escape closes it. The root shows the replies bar and is tinted blue while its thread is open. | Matrix has two reply kinds. Slack's thread is its own content beside the channel, not an overlay. | Revised 2026-10-28 (was: both open the reply overlay). |
 | D11 | Receipts never show under a message: where your message stands and who has seen a message are the last section of its More actions menu [C48 Delivery and Seen by]. | SMAP §2.10; the product owner, 2026-11-08. | Revised 2026-11-08: the status line under your newest message is gone, as Slack shows none. [CP2] |
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
@@ -1586,7 +1586,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `presenceDot` | C28's table: 7 at 18, 8 at 20, 9 at 24, 10 at 28, 11 at 32, 12 at 36, 13 at 40, 18 at 72, 22 at 96 | its centre 0.3 of its diameter inside the avatar's bottom trailing corner; away is a ring (1.5 pt, 2 pt above 24) | [C28], [C29] |
 | `cornerBadge` | 40 percent of the avatar, at least 10 | the server notices seal, a room's space, the account tile's second account (14 pt) | [C28] |
 | `contentMinimum` | 400 | the conversation card's minimum width | 3.3.3 |
-| `rightCardWidth` | 400 default, 320 to 520 | the thread card [C54] and the profile in its slot [S13] | 3.3.3; [SM49] |
+| `rightCardWidth` | 400 default, 320 minimum | the thread card [C54], profiles and details share the available width beside the 400 pt conversation minimum | 3.3.3; [SM49] |
 | `searchResultsWidth` | (content width − `cardGutter`) / 2, rounded down, 400 to 600 | the results card beside the chosen conversation | [C64]; [Dir 4.2] |
 | `headerHeight` | 87: title row 50, second row 36 whose last point is the 1 pt hairline | the conversation header and every card header with tabs (search results, search preview); the hard scroll edge sits at 87; the right card's header (thread, profile) is the title row and the hairline, as Slack's side pane's | [C35]; [SM20]; channel-header/001 |
 | `headerStar` | 28 × 28 | the plain favourite button at x 18 | [C35] |
@@ -6132,8 +6132,9 @@ of the message's More actions menu [C65].
  ╰──────────────────────────────────────╯
 ```
 
-- A second opaque card, 400 pt wide by default (320 to 520), with 8 pt of
-  field between it and the conversation card ([C30]'s card geometry). It is
+- A second opaque card, 400 pt wide by default and at least 320 pt beside
+  the conversation. The divider can widen it until the conversation reaches
+  400 pt (3.3.3). There is 8 pt of field between the cards ([C30]'s card geometry). It is
   a content split item (`NSSplitViewItem`, `canCollapse`, animated
   `isCollapsed`), not an inspector: a thread is the same content as the
   conversation. Parallel work: nothing dims (2.9 layering rule 7).
@@ -6332,7 +6333,7 @@ of the message's More actions menu [C65].
   text area or holds a line break; a fill row is present; a chip is present;
   Aa is on. It returns to one row only when none holds and the field is
   empty, so the layout never flips back and forth while the user types. The
-  thread card (320 to 520 pt) therefore uses two rows below 480 pt.
+  thread card (at least 320 pt beside the conversation) therefore uses two rows below 480 pt.
 - Field: ES's `ComposerTextView` in a borderless `NSScrollView`, 14/21
   (`composerText`), with every rule of ES 1.8.6 (IME, ES C103) and the
   Markdown shortcuts of ES 1.7.7 unchanged; a block marker typed at the
@@ -8712,9 +8713,12 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   `allowsFullHeightLayout = false`, `canCollapseFromWindowResize = true`),
   the content item for the conversation card (`automaticallyAdjustsSafeAreaInsets
   = false`, minimum 400 pt), and a plain `NSSplitViewItem` for the right card
-  (400 pt, 320 to 520 pt, `canCollapse = true`, collapsed by default). The
-  right card holds a thread [S9] or a person's profile [S13]; it is content,
-  not an inspector, and nothing dims while it is open. Room details are a
+  (400 pt by default, 320 pt minimum, `canCollapse = true`, collapsed by
+  default). The divider stops when the conversation reaches 400 pt. The right
+  card yields to the conversation and the list pane as the window shrinks.
+  The chosen width is kept across openings and launches and restored when room
+  is available. The right card holds threads [S9], profiles [S13] and
+  details that open in its slot. The surrounding content stays undimmed. Room details are a
   sheet [S13], not a pane. Every item has `titlebarSeparatorStyle = .none`.
   Check: `splitItemsAreListConversationRightCard`.
 - The split view is an `NSSplitView` subclass assigned to `splitView` before
@@ -8736,7 +8740,7 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   previews end in an ellipsis. Checks: `listPaneStopsAtItsLimits`,
   `listPaneCannotBeDraggedNarrowerThanItsMinimum` (drags ending at 199, 150,
   120 and 60 pt end at 200; at 230 at 230, in both views, through the
-  delegate and `setPosition`), `rightCardStaysWithinItsRange`,
+  delegate and `setPosition`), `rightCardWidensUntilTheConversationReachesItsMinimum`,
   `homeRowsKeepTheirPartsApartAtEveryWidth` and
   `directMessagesRowsKeepTheirPartsApartAtEveryWidth` (200 pt to each view's
   default in 10 pt steps). Revised 2026-11-13: the 56 pt icon-only list and its
@@ -12578,7 +12582,7 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   under the header; the docked call bar [S25] lies outside the card, along the window's foot, and the cards stop above
   it while it shows (3.25.2). Check: `nothingOverlapsTheComposer` (every glass frame in the card is disjoint from the
   composer's, with the hover bar on the last row and a jump pill showing).
-- The thread card is 320 to 520 pt wide, so its composer is 288 to 488 pt wide. A card narrower than 480 pt always
+- The 320 pt minimum thread card leaves at least 288 pt for its composer. A card narrower than 480 pt always
   uses the two-row layout (3.11.4).
 
 #### 3.11.2 Anatomy and metrics
@@ -13557,11 +13561,11 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
  │   │ (shield) Encrypted          ›  │ │
  │   ╰────────────────────────────────╯ │
  ╰──────────────────────────────────────╯
-             400 pt (320 to 520)
+             400 pt by default
 ```
 
 - The profile panel ([C30 Field and floating cards]) takes the right card slot that the thread card uses (DIR §4.2): an opaque card,
-  400 pt (resizable 320 to 520), 8 pt of field from the conversation card, 12 pt corners. It replaces an open thread
+  400 pt by default, with the thread card's 320 pt minimum and the same adjustable divider, 8 pt of field from the conversation card and 12 pt corners. It replaces an open thread
   card, whose draft is kept. It is parallel work, so nothing dims. Below a 1100 pt window width, opening it collapses
   the list pane. It belongs to the conversation it was opened in and closes when another conversation is selected.
   Escape or the close circle closes it; it slides in from the trailing edge over `standard` (0.25 s), a crossfade

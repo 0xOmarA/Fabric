@@ -41,6 +41,7 @@ suite ThreadImageFitRenders
 suite SmallestTileRenders
 suite ComposerRenders
 suite SignInReplicaRenders
+suite SetupWindowRenders
 
 screen s3/shell-design-review.*.standard.760x480.png The main window at the smallest size (760 x 480)
 screen s3/shell-design-review.*.standard.1440x900.png,s3/assembled-design-review.*,s3/assembled-alice-direct.*,s3/assembled-composer-text.* The main window at the default size (1440 x 900)
@@ -70,4 +71,6 @@ screen s4/home*,s4/dms.*,s4/space.*,s3/rail-* The list pane and the rail
 screen s11/* The message box
 screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
 screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)
+screen s22/* Standalone sign-in and registration
+screen s23/* First run and recovery setup
 screen s26/document-ready.*,s26/document-loading.*,s26/document-unavailable.*,s26/document-retried.* Quick Look follows the selected document through loading, failure and retry (3.26.2)

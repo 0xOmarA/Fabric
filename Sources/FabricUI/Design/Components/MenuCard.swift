@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 
 /// Slack's own menu card (DESIGN.md C65, `message-actions/015`, `018`, `026`), drawn in the window over its content as
@@ -12,7 +13,7 @@ internal import FabricPresentation
 ///
 /// The card is a view of the window, so the window's renders show it. While it shows, a local event monitor gives it the
 /// keyboard (↑ ↓ move, → ← open and close a submenu, Return chooses, Escape closes, an item's key chooses it) and
-/// closes it on a click outside it or a scroll. The menu's items are read again when the menu says it changed (a Seen
+/// closes it on a click outside it or a scroll outside the card. The menu's items are read again when the menu says it changed (a Seen
 /// by row filled in), so a card stays current while it shows.
 ///
 /// ```swift
@@ -22,6 +23,9 @@ internal import FabricPresentation
 package final class MenuCard {
     /// The identifier that marks a destructive item: its title draws in `destructive` red.
     package static let destructive = NSUserInterfaceItemIdentifier("fabric.menu.destructive")
+
+    /// The final action that stays visible when a long menu scrolls.
+    package static let pinnedAction = NSUserInterfaceItemIdentifier("fabric.menu.pinned-action")
 
     /// Why a card closed.
     package enum CloseReason: Sendable, Equatable {
@@ -144,7 +148,7 @@ package final class MenuCard {
         guard let content else {
             return
         }
-        let size = view.fittingSize
+        let size = MenuCardViewport.fittedSize(view.fittingSize, in: content.bounds)
         let anchorFrame = content.convert(anchor.bounds, from: anchor)
         let bounds = content.bounds
         var origin: NSPoint
@@ -158,13 +162,11 @@ package final class MenuCard {
         case .at(let point):
             let local = content.convert(point, from: nil)
             origin = NSPoint(x: local.x, y: content.isFlipped ? local.y : local.y - size.height)
-            if origin.x + size.width > bounds.maxX - 8 {
+            if origin.x + size.width > bounds.maxX - MenuCardViewport.margin {
                 origin.x = local.x - size.width
             }
         }
-        origin.x = min(max(origin.x, bounds.minX + 8), bounds.maxX - 8 - size.width)
-        origin.y = min(max(origin.y, bounds.minY + 8), bounds.maxY - 8 - size.height)
-        view.frame = NSRect(origin: origin, size: size)
+        view.frame = NSRect(origin: MenuCardViewport.origin(origin, size: size, in: bounds), size: size)
     }
 
     /// Follows `menu`'s changes (a row filled in, a list added), keeping the card's trailing top corner where it was.
@@ -175,16 +177,28 @@ package final class MenuCard {
         }
     }
 
-    /// The menu changed: the card is laid out again, its trailing edge and top kept.
+    /// Follows new rows and subtitles while keeping the highlighted item anchored inside the window.
     package func menuChanged() {
+        guard let content else { return }
         let old = view.frame
+        let oldRowCentre = view.highlightedRowCentre
         view.reload()
-        let size = view.fittingSize
-        let top = content?.isFlipped == true ? old.minY : old.maxY - size.height
-        view.frame = NSRect(x: old.maxX - size.width, y: top, width: size.width, height: size.height)
+        let size = MenuCardViewport.fittedSize(view.fittingSize, in: content.bounds)
+        let top = content.isFlipped ? old.minY : old.maxY - size.height
+        let preferred = NSPoint(x: old.maxX - size.width, y: top)
+        let rowShift: CGFloat
+        if let oldRowCentre, let rowCentre = view.highlightedRowCentre {
+            rowShift = rowCentre - oldRowCentre
+        } else {
+            rowShift = 0
+        }
+        let origin = MenuCardViewport.updatedOrigin(preferred, size: size, in: content.bounds, rowShiftFromTop: rowShift, flipped: content.isFlipped)
+        view.frame = NSRect(origin: origin, size: size)
+        view.keepSelectionVisible()
+        view.repositionSubmenu()
     }
 
-    /// Routes a monitored event: keys go to the card, a click outside every card closes it, a scroll closes it.
+    /// Routes a monitored event: keys go to the card, a click outside every card closes it, a scroll goes to the card under the pointer or closes the menu.
     private func handle(_ event: NSEvent) -> NSEvent? {
         guard isShown, let window, event.windowNumber == window.windowNumber else {
             return event
@@ -193,6 +207,9 @@ package final class MenuCard {
         case .keyDown:
             return view.key(event) ? nil : event
         case .scrollWheel:
+            if let card = view.card(at: event.locationInWindow), card.scrollRows(by: event.scrollingDeltaY) {
+                return nil
+            }
             close(.cancelled)
             return event
         default:
@@ -353,6 +370,14 @@ package final class MenuCardView: NSView {
     package private(set) var rows: [MenuCardRow] = []
     /// The highlighted item's index in the menu, if any.
     package private(set) var highlighted: Int?
+    /// The selected item's identity survives writes to the menu ahead of its current index.
+    private var highlightedItem: NSMenuItem?
+
+    /// The selected row's centre in the card, used to keep it under the pointer after a reload.
+    var highlightedRowCentre: CGFloat? {
+        guard let highlighted, let row = rows.first(where: { $0.kind == .item(highlighted) }) else { return nil }
+        return viewport.drawn(row.frame, offset: scrollOffset).midY
+    }
     /// The open submenu's card, beside its row.
     package private(set) var submenuCard: MenuCardView?
     /// The card this one is the submenu of.
@@ -363,6 +388,15 @@ package final class MenuCardView: NSView {
     private var tracking: NSTrackingArea?
     /// The rows' accessibility elements.
     private var elements: [MenuCardElement] = []
+
+    /// The offset of the first list row, measured from the top of the flipped card.
+    private var scrollOffset: CGFloat = 0
+    /// The pinned separator or action in the unscrolled list.
+    private var pinnedStart: CGFloat?
+    /// The same viewport drives drawing, selection and accessibility.
+    private var viewport: MenuCardViewport {
+        MenuCardViewport(bounds: bounds, listHeight: MenuCardLayout.height(of: rows), pinnedStart: pinnedStart)
+    }
 
     /// A card of `menu`.
     package init(menu: NSMenu, least: CGFloat = MenuCardLayout.width) {
@@ -400,8 +434,25 @@ package final class MenuCardView: NSView {
     /// Reads the menu's items again.
     package func reload() {
         rows = MenuCardLayout.rows(of: cardMenu)
-        if let highlighted, !rows.contains(where: { $0.kind == .item(highlighted) }) {
-            self.highlighted = nil
+        pinnedStart = nil
+        if let last = rows.last, case .item(let index) = last.kind, cardMenu.items[index].identifier == MenuCard.pinnedAction {
+            let preceding = rows.dropLast().last
+            pinnedStart = preceding?.kind == .separator ? preceding?.frame.minY : last.frame.minY
+        }
+        if let highlightedItem {
+            let index = cardMenu.index(of: highlightedItem)
+            if highlightedItem.isEnabled, rows.contains(where: { $0.kind == .item(index) }) {
+                highlighted = index
+                if submenuCard?.cardMenu === highlightedItem.submenu {
+                    submenuCard?.parentIndex = index
+                } else {
+                    closeSubmenu()
+                }
+            } else {
+                highlighted = nil
+                self.highlightedItem = nil
+                closeSubmenu()
+            }
         }
         elements = rows.compactMap { row in
             guard case .item(let index) = row.kind else {
@@ -421,19 +472,33 @@ package final class MenuCardView: NSView {
         NSGraphicsContext.saveGraphicsState()
         card.addClip()
         let symbols = cardMenu.items.contains { $0.image != nil }
-        for row in rows {
-            switch row.kind {
-            case .separator:
-                FabricColor.color(.hairline).setFill()
-                NSRect(x: 0, y: row.frame.midY - 0.5, width: bounds.width, height: 1).fill()
-            case .item(let index):
-                draw(cardMenu.items[index], index: index, in: NSRect(x: 0, y: row.frame.minY, width: bounds.width, height: row.frame.height), symbols: symbols)
-            }
+        let viewport = viewport
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: viewport.listClip).addClip()
+        for row in rows where !viewport.isPinned(row.frame) {
+            draw(row, in: viewport, symbols: symbols)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        for row in rows where viewport.isPinned(row.frame) {
+            draw(row, in: viewport, symbols: symbols)
         }
         NSGraphicsContext.restoreGraphicsState()
         FabricColor.color(.hairline).setStroke()
         card.lineWidth = 1
         card.stroke()
+    }
+
+    /// Draws a visible row without changing its text alignment when the viewport clips it.
+    private func draw(_ row: MenuCardRow, in viewport: MenuCardViewport, symbols: Bool) {
+        guard !viewport.visible(row.frame, offset: scrollOffset).isEmpty else { return }
+        let rect = viewport.drawn(row.frame, offset: scrollOffset)
+        switch row.kind {
+        case .separator:
+            FabricColor.color(.hairline).setFill()
+            NSRect(x: rect.minX, y: rect.midY - 0.5, width: rect.width, height: 1).fill()
+        case .item(let index):
+            draw(cardMenu.items[index], index: index, in: rect, symbols: symbols)
+        }
     }
 
     /// Draws one item's row.
@@ -538,7 +603,8 @@ package final class MenuCardView: NSView {
 
     /// The menu item under `point`, if one is.
     package func item(at point: NSPoint) -> Int? {
-        for row in rows where point.y >= row.frame.minY && point.y < row.frame.maxY {
+        let viewport = viewport
+        for row in rows where viewport.visible(row.frame, offset: scrollOffset).contains(point) {
             if case .item(let index) = row.kind {
                 return index
             }
@@ -553,6 +619,10 @@ package final class MenuCardView: NSView {
             return
         }
         highlighted = enabled
+        highlightedItem = enabled.map { cardMenu.items[$0] }
+        if !opening {
+            keepSelectionVisible()
+        }
         needsDisplay = true
         if enabled != nil {
             AccessibilityNotificationIsland.post(.selectedChildrenChanged, for: self)
@@ -588,7 +658,7 @@ package final class MenuCardView: NSView {
     /// Opens the submenu of the item at `index` beside its row: after the card's trailing edge where it fits in the
     /// window, before its leading edge otherwise.
     private func openSubmenu(of index: Int) {
-        guard let submenu = cardMenu.items[index].submenu, let content = host, let row = rows.first(where: { $0.kind == .item(index) }) else {
+        guard let submenu = cardMenu.items[index].submenu, let content = host else {
             return
         }
         if submenuCard?.parentIndex == index {
@@ -599,17 +669,26 @@ package final class MenuCardView: NSView {
         card.parentCard = self
         card.parentIndex = index
         card.host = content
-        let size = card.fittingSize
-        let rowInContent = content.convert(NSRect(x: 0, y: row.frame.minY, width: bounds.width, height: row.frame.height), from: self)
+        content.addSubview(card, positioned: .above, relativeTo: self)
+        submenuCard = card
+        repositionSubmenu()
+    }
+
+    /// Keeps an open submenu next to the same row as the parent content grows or moves.
+    func repositionSubmenu() {
+        guard let card = submenuCard, let index = card.parentIndex, let content = host,
+            let row = rows.first(where: { $0.kind == .item(index) })
+        else { return }
+        let size = MenuCardViewport.fittedSize(card.fittingSize, in: content.bounds)
+        let rowInContent = content.convert(viewport.drawn(row.frame, offset: scrollOffset), from: self)
         var x = frame.maxX - 2
-        if x + size.width > content.bounds.maxX - 8 {
+        if x + size.width > content.bounds.maxX - MenuCardViewport.margin {
             x = frame.minX - size.width + 2
         }
         let top = content.isFlipped ? rowInContent.minY - MenuCardLayout.padding : rowInContent.maxY + MenuCardLayout.padding - size.height
-        let y = min(max(top, content.bounds.minY + 8), content.bounds.maxY - 8 - size.height)
-        card.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
-        content.addSubview(card, positioned: .above, relativeTo: self)
-        submenuCard = card
+        let preferred = NSPoint(x: x, y: top)
+        card.frame = NSRect(origin: MenuCardViewport.origin(preferred, size: size, in: content.bounds), size: size)
+        card.repositionSubmenu()
     }
 
     /// Closes the open submenu, and its own.
@@ -633,7 +712,37 @@ package final class MenuCardView: NSView {
 
     /// Whether `point` (window coordinates) is over this card or one of its submenus.
     func containsInCards(_ point: NSPoint) -> Bool {
-        bounds.contains(convert(point, from: nil)) || submenuCard?.containsInCards(point) == true
+        card(at: point) != nil
+    }
+
+    /// The frontmost card under a window-relative point.
+    func card(at point: NSPoint) -> MenuCardView? {
+        if let submenu = submenuCard?.card(at: point) { return submenu }
+        return bounds.contains(convert(point, from: nil)) ? self : nil
+    }
+
+    /// Consumes wheel input only in a scrollable card; short menus retain their usual scroll-to-dismiss behavior.
+    @discardableResult
+    func scrollRows(by delta: CGFloat) -> Bool {
+        let viewport = viewport
+        guard viewport.offset(.greatestFiniteMagnitude) > 0 else { return false }
+        setScrollOffset(viewport.offset(scrollOffset - delta))
+        return true
+    }
+
+    /// Fits the current offset and keeps the keyboard-selected row in the scrolling list.
+    func keepSelectionVisible() {
+        let viewport = viewport
+        let selected = highlighted.flatMap { index in rows.first(where: { $0.kind == .item(index) }) }
+        setScrollOffset(selected.map { viewport.offset(revealing: $0.frame, from: scrollOffset) } ?? viewport.offset(scrollOffset))
+    }
+
+    /// Moves rows and dismisses a submenu whose anchor has moved.
+    private func setScrollOffset(_ value: CGFloat) {
+        guard value != scrollOffset else { return }
+        scrollOffset = value
+        closeSubmenu()
+        needsDisplay = true
     }
 
     // MARK: Keyboard
@@ -711,7 +820,8 @@ package final class MenuCardView: NSView {
         guard let row = rows.first(where: { $0.kind == .item(index) }) else {
             return .zero
         }
-        return NSRect(x: bounds.minX, y: row.frame.minY, width: bounds.width, height: row.frame.height)
+        let visible = viewport.visible(row.frame, offset: scrollOffset)
+        return visible.isNull ? .zero : visible
     }
 
     /// The highlighted row, as VoiceOver's selected child.
