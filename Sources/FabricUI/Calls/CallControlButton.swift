@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// The button of one call control: what takes the click, the keyboard focus and VoiceOver (DESIGN.md 3.25.4's [Call
 /// control], 3.25.3's Decline and Accept, the ended window's Close and Call Back).
@@ -31,7 +32,7 @@ package class CallControlButton: CallPressableButton {
     }
 
     /// Buttons are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
@@ -60,7 +61,7 @@ package class CallControlButton: CallPressableButton {
 /// 2026-11-13) and tells the shape around it when AppKit holds it pressed, which AppKit does through the cell's highlight
 /// while it tracks a click with the pointer inside the button, so the shape draws the pressed fill (DESIGN.md 3.25.4).
 /// It draws no hover look: Slack's huddle toolbar draws none (`huddles/024`, `huddles/029`).
-package class CallPressableButton: NSButton {
+package class CallPressableButton: ActionButtonView {
     /// The pointing hand over the button while it is enabled.
     package let pointerHand = PointerHand()
     /// Hears each change of the pressed state.
@@ -76,7 +77,7 @@ package class CallPressableButton: NSButton {
     }
 
     /// Buttons are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 

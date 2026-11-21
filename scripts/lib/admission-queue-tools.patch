@@ -45,3 +45,52 @@
    [[ -z "$missing" && ( $st == *"exit=0"* || ( -z "$real" && $guard -gt 0 ) ) ]] && return 0
    failed=$(print -r -- "$clean" | LC_ALL=C grep -aoE 'Suite [A-Za-z0-9_]+ failed' | awk '{print $2}' | sort -u | tr '\n' ' ')
    print -r -- "$real" | sed -E 's/UserInfo=.*//' | cut -c1-220 | head -12
+@@ -152,9 +164,13 @@
+ side=0
+ [[ ${MERGE_CHECK_SIDE_BY_SIDE:-0} == 1 && $prebuilt == 1 ]] && { side=1; pre=(--prebuilt-only); }
+ inventory_wanted=0
+-[[ " $* " == *" inventory "* ]] && inventory_wanted=1
++[[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" != 1 && " $* " == *" inventory "* ]] && inventory_wanted=1
+ suites=(${@:#inventory})
+ (( ${#suites} )) || suites=(unit ui)
++# The unit inventory also validates the design shard list, before any longer suite runs.
++if [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 && " ${suites[*]} " == *" unit "* ]]; then
++  suites=(unit ${suites:#unit})
++fi
+ echo "merge check of $sha in $W started $(date '+%H:%M:%S')"
+ ok=1
+ notrun=""
+@@ -192,8 +208,10 @@
+   fi
+ fi
+ suite_step() { # one suite's step; the gui suite needs its opt-in. A lane passes STEP_REPORTS, which test.sh is told.
+-  local s=$1 env=()
+-  [[ -n "${STEP_REPORTS:-}" ]] && env=(/usr/bin/env FABRIC_TEST_REPORT_DIR=$STEP_REPORTS)
++  local s=$1 settings=() env=()
++  [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 ]] && settings+=(FABRIC_CHECK_INVENTORY_FIRST=1)
++  [[ -n "${STEP_REPORTS:-}" ]] && settings+=(FABRIC_TEST_REPORT_DIR=$STEP_REPORTS)
++  (( ${#settings} )) && env=(/usr/bin/env "${settings[@]}")
+   if [[ $s == gui ]]; then step $s test -- $env scripts/test.sh gui --opt-in $pre --scratch-path .build/b
+   else step $s test -- $env scripts/test.sh $s $pre --scratch-path .build/b; fi
+ }
+@@ -239,7 +257,19 @@
+   waived=$(cat $lanes/*.out | LC_ALL=C sed -nE 's/^WAIVED: ([a-z-]+) failed .*/ \1/p' | tr -d '\n')
+   rm -rf $lanes
+ else
+-  for s in $suites; do suite_step $s || ok=0; done
++  for s in $suites; do
++    if [[ "${ADMISSION_QUEUE_PROOF_ONLY:-0}" == 1 ]]; then
++      suite_output=$(suite_step $s) || ok=0
++      print -r -- "$suite_output"
++      if [[ ${suite_output%%$'\n'*} == "$s: "*' done exit=65 '* ]]; then
++        echo "INVENTORY FAILED: $s"
++        echo "VERDICT: $sha FAILED $(date '+%H:%M:%S') at the inventory tests"
++        exit 1
++      fi
++    else
++      suite_step $s || ok=0
++    fi
++  done
+   lint_steps || ok=0
+ fi
+ [[ -n "$notrun" ]] && echo "NOT RUN, so not proven by this check:$notrun"
