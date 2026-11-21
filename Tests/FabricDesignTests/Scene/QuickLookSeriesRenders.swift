@@ -1,7 +1,9 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricMedia
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
@@ -98,7 +100,7 @@ struct QuickLookSeriesRenders {
     private static func entry(_ name: String, from example: MediaItem) -> GalleryEntry {
         GalleryEntry(MediaItem(
             header: example.header, kind: .file, media: MediaMessage(filename: name), body: UserText(name),
-            caption: nil, reply: nil, mentionsOfYou: example.mentionsOfYou))
+            caption: nil, reply: .none, mentionsOfYou: example.mentionsOfYou))
     }
 
     /// A local plain-text fixture with the displayed name.
