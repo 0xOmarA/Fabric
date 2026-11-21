@@ -203,7 +203,7 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.answerCall.menuItem),
             .item(WindowShortcuts.declineCall.menuItem),
             .separator,
-            .item(MenuItemSpec(title: .key(.menuBringAllToFront), key: nil, action: .application("arrangeInFront:"), trace: .platform)),
+            .item(WindowShortcuts.bringAllToFront.menuItem),
         ])
 
     /// Help.

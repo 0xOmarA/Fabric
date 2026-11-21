@@ -15,12 +15,12 @@ nonisolated package enum WindowShortcuts {
 
     /// menuHideFabric command.
     package static let hideFabric = ShortcutCommand(
-        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])],
+        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])], slackRows: [104],
         action: .responderChain("hide:", tag: 0))
 
     /// menuHideOthers command.
     package static let hideOthers = ShortcutCommand(
-        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])],
+        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])], slackRows: [105],
         action: .responderChain("hideOtherApplications:", tag: 0))
 
     /// menuShowAll command.
@@ -65,22 +65,22 @@ nonisolated package enum WindowShortcuts {
 
     /// menuUndo command.
     package static let undo = ShortcutCommand(
-        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], slackRows: [77],
+        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], slackRows: [77, 106],
         action: .responderChain("undo:", tag: 0))
 
     /// menuRedo command.
     package static let redo = ShortcutCommand(
-        "window.redo", title: .key(.menuRedo), keys: [MenuKeyEquivalent("z", [.command, .shift])],
+        "window.redo", title: .key(.menuRedo), keys: [MenuKeyEquivalent("z", [.command, .shift])], slackRows: [107],
         action: .responderChain("redo:", tag: 0))
 
     /// menuCut command.
     package static let cut = ShortcutCommand(
-        "window.cut", title: .key(.menuCut), keys: [MenuKeyEquivalent("x", [.command])],
+        "window.cut", title: .key(.menuCut), keys: [MenuKeyEquivalent("x", [.command])], slackRows: [108],
         action: .responderChain("cut:", tag: 0))
 
     /// menuCopy command.
     package static let copy = ShortcutCommand(
-        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])],
+        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])], slackRows: [109],
         action: .responderChain("copy:", tag: 0))
 
     /// menuPaste command.
@@ -90,7 +90,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuPasteAndMatchStyle command.
     package static let pasteAndMatchStyle = ShortcutCommand(
-        "window.pasteAndMatchStyle", title: .key(.menuPasteAndMatchStyle), keys: [MenuKeyEquivalent("v", [.command, .option, .shift])],
+        "window.pasteAndMatchStyle", title: .key(.menuPasteAndMatchStyle), keys: [MenuKeyEquivalent("v", [.command, .option, .shift])], slackRows: [110],
         action: .responderChain("pasteAsPlainText:", tag: 0))
 
     /// menuPasteAsMarkdown command.
@@ -105,7 +105,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuSelectAll command.
     package static let selectAll = ShortcutCommand(
-        "window.selectAll", title: .key(.menuSelectAll), keys: [MenuKeyEquivalent("a", [.command])],
+        "window.selectAll", title: .key(.menuSelectAll), keys: [MenuKeyEquivalent("a", [.command])], slackRows: [111],
         action: .responderChain("selectAll:", tag: 0))
 
     /// menuSearch command.
@@ -245,17 +245,17 @@ nonisolated package enum WindowShortcuts {
 
     /// menuBigger command.
     package static let bigger = ShortcutCommand(
-        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command])],
+        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command])], slackRows: [115],
         action: .fabric(.makeTextBigger, tag: 0), trace: .feature("Message text size"))
 
     /// menuSmaller command.
     package static let smaller = ShortcutCommand(
-        "window.smaller", title: .key(.menuSmaller), keys: [MenuKeyEquivalent("-", [.command])],
+        "window.smaller", title: .key(.menuSmaller), keys: [MenuKeyEquivalent("-", [.command])], slackRows: [116],
         action: .fabric(.makeTextSmaller, tag: 0), trace: .feature("Message text size"))
 
     /// menuActualSize command.
     package static let actualSize = ShortcutCommand(
-        "window.actualSize", title: .key(.menuActualSize), keys: [],
+        "window.actualSize", title: .key(.menuActualSize), keys: [], slackRows: [114],
         action: .fabric(.makeTextActualSize, tag: 0), trace: .feature("Message text size"))
 
     /// menuEnterFullScreen command.
@@ -395,7 +395,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuMinimize command.
     package static let minimize = ShortcutCommand(
-        "window.minimize", title: .key(.menuMinimize), keys: [MenuKeyEquivalent("m", [.command])],
+        "window.minimize", title: .key(.menuMinimize), keys: [MenuKeyEquivalent("m", [.command])], slackRows: [117],
         action: .responderChain("performMiniaturize:", tag: 0))
 
     /// menuZoom command.
@@ -443,6 +443,11 @@ nonisolated package enum WindowShortcuts {
         "window.contactServerSupport", title: .key(.menuContactServerSupport), keys: [],
         action: .fabric(.contactServerSupport, tag: 0), trace: .feature("Contact Server Support"))
 
+    /// Window › Bring All to Front.
+    package static let bringAllToFront = ShortcutCommand(
+        "window.bringAllToFront", title: .key(.menuBringAllToFront), keys: [],
+        action: .application("arrangeInFront:"))
+
     /// Filter by one of the rail's numbered spaces.
     package static func space(_ slot: SpaceSlot) -> ShortcutCommand {
         ShortcutCommand(
@@ -469,6 +474,6 @@ nonisolated package enum WindowShortcuts {
         startVideoCall, startVoiceCall, shareMyScreen, nextConversation, previousConversation, nextUnread, previousUnread,
         firstUnpinned, jumpToLatest, jumpToFirstUnread, jumpToDate, back, forward, verify, leaveConversation, forgetConversation,
         removeFromList, minimize, zoom, fabricWindow, callWindow, answerCall, declineCall, fabricHelp, exportLogs, reportProblem,
-        contactServerSupport
+        contactServerSupport, bringAllToFront
     ] + SpaceSlot.allCases.map(space) + PinnedShortcut.allCases.map(pinned)
 }

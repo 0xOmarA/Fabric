@@ -1,5 +1,5 @@
-internal import AppKit
 internal import FabricStrings
+internal import Foundation
 
 /// User-facing projections of the shortcut registry.
 @MainActor
@@ -25,7 +25,9 @@ package enum ShortcutCatalog {
         let published = SlackShortcutCensus.rows.map { source in
             let matching = commands.filter { $0.slackRows.contains(source.id) }
             let keys = matching.flatMap { bindings.keys(for: $0) }
-            let shown = matching.isEmpty ? source.keys : keyLabels(keys)
+            let original = source.keys.replacingOccurrences(of: "&#96;", with: "`")
+                .replacingOccurrences(of: "&#92;", with: "\\")
+            let shown = matching.isEmpty ? original : keyLabels(keys)
             return Row(id: "slack.\(source.id)", section: source.section, title: source.title, keys: shown, available: !matching.isEmpty)
         }
         let further = commands.filter { $0.slackRows.isEmpty }.compactMap { command -> Row? in

@@ -32,7 +32,7 @@ package enum MainMenuBuilder {
         for entry in spec.entries {
             switch entry {
             case .item(let item):
-                menu.addItem(self.item(item, resolver: resolver, bar: bar))
+                add(item, to: menu, resolver: resolver, bar: bar)
             case .submenu(let inner):
                 let holder = NSMenuItem(title: resolver.render(inner.title, arguments: []), action: nil, keyEquivalent: "")
                 holder.submenu = self.menu(inner, resolver: resolver, bar: bar)
@@ -50,11 +50,30 @@ package enum MainMenuBuilder {
                 menu.addItem(.separator())
             }
         }
-        for command in ShortcutRegistry.registered where command.menu == spec.role {
-            menu.addItem(item(command.menuItem, resolver: resolver, bar: bar))
+        for command in ShortcutRegistry.registered where command.resolvedMenu == spec.role {
+            add(command.menuItem, to: menu, resolver: resolver, bar: bar)
         }
         bar.adopt(menu, as: spec.role)
         return menu
+    }
+
+    /// Adds the primary item and one menu equivalent for each default alias.
+    private static func add(_ spec: MenuItemSpec, to menu: NSMenu, resolver: L10nResolver, bar: FabricMenuBar) {
+        let command = ShortcutRegistry.commands.first { $0.id == spec.shortcutID }
+        let keys = command?.defaultKeys.filter { !$0.modifiers.isEmpty } ?? []
+        for index in 0..<max(1, keys.count) {
+            let item = item(spec, resolver: resolver, bar: bar)
+            menu.addItem(item)
+            if let id = spec.shortcutID {
+                let hidesWithoutKey: Bool
+                if case .shortcut = spec.action {
+                    hidesWithoutKey = true
+                } else {
+                    hidesWithoutKey = index > 0
+                }
+                bar.project(item, id: id, keyIndex: index, hidesWithoutKey: hidesWithoutKey)
+            }
+        }
     }
 
     /// One item.
@@ -65,9 +84,8 @@ package enum MainMenuBuilder {
             case .space(let space): L10n.menuSpace(number: space.rawValue, resolver: resolver)
             case .pinned(let pin): L10n.menuGoToPinned(number: pin.rawValue, resolver: resolver)
             }
-        let equivalent = spec.shortcutID.flatMap { bar.bindings.keys(for: $0).first { !$0.modifiers.isEmpty } }
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: equivalent?.key ?? "")
-        item.keyEquivalentModifierMask = equivalent?.modifiers.mask ?? []
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: spec.key?.key ?? "")
+        item.keyEquivalentModifierMask = spec.key?.modifiers.mask ?? []
         item.representedObject = spec.shortcutID
         switch spec.action {
         case .fabric(let action, let tag):
@@ -126,24 +144,46 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         tagsMenu = NSMenu(title: resolver.render(.menuTags, arguments: []))
         super.init()
         tagsMenu.delegate = self
-        NotificationCenter.default.addObserver(self, selector: #selector(shortcutBindingsChanged), name: ShortcutBindings.didChange, object: bindings)
+        NotificationCenter.default.addObserver(self, selector: #selector(shortcutBindingsChanged(_:)), name: ShortcutBindings.didChange, object: nil)
     }
 
-    /// Refreshes the key equivalents without replacing the observed menu or its items.
-    @objc private func shortcutBindingsChanged() {
-        updateShortcutKeys(in: menu)
+    /// A menu item's projection of a command's primary key or an alias.
+    private struct Assignment {
+        /// The item kept alive by the menu.
+        let item: NSMenuItem
+        /// A stable registry identity.
+        let commandID: String
+        /// The position among the modifier bindings.
+        let keyIndex: Int
+        /// Whether the row exists only to carry its shortcut.
+        let hidesWithoutKey: Bool
     }
 
-    /// Updates each command the current menu already displays.
-    private func updateShortcutKeys(in menu: NSMenu) {
-        for item in menu.items {
-            if let id = item.representedObject as? String {
-                let key = bindings.keys(for: id).first { !$0.modifiers.isEmpty }
-                item.keyEquivalent = key?.key ?? ""
-                item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
-            }
-            if let submenu = item.submenu { updateShortcutKeys(in: submenu) }
+    /// The menu items that follow the current assignments.
+    private var assignments: [Assignment] = []
+
+    /// Projects a command into an existing menu item and follows future changes.
+    func project(_ item: NSMenuItem, id: String, keyIndex: Int, hidesWithoutKey: Bool) {
+        let assignment = Assignment(item: item, commandID: id, keyIndex: keyIndex, hidesWithoutKey: hidesWithoutKey)
+        assignments.append(assignment)
+        update(assignment)
+    }
+
+    /// Refreshes keys without replacing the already installed menu.
+    @objc private func shortcutBindingsChanged(_ notification: Notification) {
+        guard let source = notification.object as? ShortcutBindings, source === bindings else { return }
+        for assignment in assignments {
+            update(assignment)
         }
+    }
+
+    /// Updates one menu item to match its position among the current modifier bindings.
+    private func update(_ assignment: Assignment) {
+        let keys = bindings.keys(for: assignment.commandID).filter { !$0.modifiers.isEmpty }
+        let key = keys.dropFirst(assignment.keyIndex).first
+        assignment.item.keyEquivalent = key?.key ?? ""
+        assignment.item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
+        if assignment.hidesWithoutKey { assignment.item.isHidden = key == nil }
     }
 
     /// Whether the relevant window can perform this shortcut from its menu.
@@ -200,6 +240,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         }
         updates += 1
         for item in menu.items {
+            if item.keyEquivalent.isEmpty && assignments.contains(where: { $0.item === item && $0.hidesWithoutKey }) { continue }
             let subject: MenuBarItem
             if item.identifier == Self.tagsIdentifier {
                 subject = .tags

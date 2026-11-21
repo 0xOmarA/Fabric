@@ -76,6 +76,18 @@ nonisolated package struct ShortcutCommand: Sendable {
         self.menu = menu
     }
 
+    /// The menu that shows this scoped command when it has modifier keys.
+    package var resolvedMenu: MenuRole {
+        if let menu { return menu }
+        switch scope {
+        case .window, .windowOutsideComposer, .sidebar: return .view
+        case .message, .thread: return .conversation
+        case .composer: return .format
+        case .search: return .find
+        case .call, .sheet: return .window
+        }
+    }
+
     /// The primary menu entry, with an equivalent only when the command carries modifiers.
     package var menuItem: MenuItemSpec {
         MenuItemSpec(title: title, key: defaultKeys.first { !$0.modifiers.isEmpty }, action: action, trace: trace, shortcutID: id)
