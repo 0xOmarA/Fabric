@@ -354,5 +354,13 @@
     ],
     "call": "\\bTranscriptNoticeLayout\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*TranscriptNoticeLayout|HistoryKeysLayout)\\s*[:{]|\\bfunc\\s+(?:historyKeysLayout|linkedLine)\\s*\\("
+  },
+  {
+    "name": "MenuCardViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/MenuCardViewport.swift"
+    ],
+    "call": "\\bMenuCardViewport\\s*(?:\\(|\\.fittedSize\\s*\\()",
+    "bypass": "\\bstruct\\s+\\w*MenuCardViewport\\b"
   }
 ]
