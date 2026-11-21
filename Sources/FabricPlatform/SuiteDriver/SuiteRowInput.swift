@@ -59,12 +59,10 @@ extension SuiteDriverCommands {
 
     /// Looks up the mounted row from the window hit, even when a button covers the middle of the row.
     static func swipeRowView(at point: CGPoint, in window: NSWindow) -> (NSView, any SuiteSwipeRow)? {
-        var current = window.contentView?.hitTest(point)
-        while let view = current {
-            if let row = view as? any SuiteSwipeRow { return (view, row) }
-            current = view.superview
-        }
-        return nil
+        guard let content = window.contentView, let hit = content.hitTest(point) else { return nil }
+        return viewPath(from: content, to: hit).reversed().lazy.compactMap { view in
+            (view as? any SuiteSwipeRow).map { (view, $0) }
+        }.first
     }
 
     /// Reads the actual title and action frames together in the same window coordinates.

@@ -28,9 +28,8 @@ extension RoomListRowView {
         if isMention {
             return hit === self ? nil : hit
         }
-        if hit != nil, swipeActionsView != nil, let parent = superview,
-           let action = swipeButton(atWindowPoint: parent.convert(point, to: nil)) {
-            return action
+        if let hit, let actions = swipeActionsView, hit !== actions, hit.isDescendant(of: actions) {
+            return hit
         }
         return hit == nil ? nil : self
     }

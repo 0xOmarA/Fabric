@@ -821,13 +821,7 @@ package enum SuiteDriverCommands {
         let local = content.convert(point, from: nil)
         let hit = content.subviews.reversed().lazy.compactMap { $0.hitTest(local) }.first
             ?? (content.bounds.contains(local) ? content : nil)
-        // The views from the content view down to the hit, found from the top (a view's superview is unowned(unsafe)).
-        var path: [NSView] = []
-        var current: NSView? = hit.map { _ in content }
-        while let view = current {
-            path.append(view)
-            current = view === hit ? nil : view.subviews.first { $0 === hit || hit?.isDescendant(of: $0) == true }
-        }
+        let path = hit.map { viewPath(from: content, to: $0) } ?? []
         var chain: [[String: Any]] = []
         for view in path.reversed() {
             let box = view.convert(view.bounds, to: nil)
@@ -844,6 +838,17 @@ package enum SuiteDriverCommands {
             "delivered": window.isKeyWindow || takes,
         ]
         return [summary] + chain
+    }
+
+    /// Finds a descendant's path from the window's content down through retained subviews.
+    static func viewPath(from root: NSView, to hit: NSView) -> [NSView] {
+        var path: [NSView] = []
+        var current: NSView? = root
+        while let view = current {
+            path.append(view)
+            current = view === hit ? nil : view.subviews.first { $0 === hit || hit.isDescendant(of: $0) }
+        }
+        return path
     }
 
     // MARK: Windows
