@@ -499,5 +499,13 @@
     ],
     "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "SidebarRowPlate",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
+    ],
+    "call": "\\bSidebarRowPlate\\s*\\(",
+    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
   }
 ]
