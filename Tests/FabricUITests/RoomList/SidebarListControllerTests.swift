@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
@@ -41,6 +42,82 @@ struct SidebarListControllerTests {
     /// The rooms of the list's rows, top to bottom.
     static func drawn(_ list: RoomListViewController) -> [RoomId] {
         list.rows.compactMap { $0.item?.id }
+    }
+
+    @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = Self.id("room"), club = Self.id("club"), unjoined = Self.id("unjoined")
+        try await store.joinAll([
+            ListsRoom(room: room, name: "Room"), ListsRoom(room: club, name: "Club", kind: .space, children: [unjoined]),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        var explored: RoomId?
+        list.exploreUnjoined = { space in { explored = space } }
+        func state() -> SidebarEmptyFilterView? {
+            list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }.first
+        }
+        await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
+
+        // Act
+        list.setFilter(.init(unread: true))
+        await window.run { state()?.accessibilityLabel() == "No Unread Conversations" }
+
+        // Assert
+        #expect(state()?.button == nil)
+        list.setFilter(.init(tag: "Work"))
+        await window.run { state()?.accessibilityLabel() == "No Conversations Tagged Work" }
+        #expect(state()?.button == nil)
+
+        list.setFilter(.init())
+        window.model.setFilter(.people)
+        await window.run { state()?.accessibilityLabel() == "No Direct Messages" }
+        list.setFilter(.init(unread: true))
+        await window.run { state()?.accessibilityLabel() == "No Unread Direct Messages" }
+        #expect(state()?.button == nil)
+
+        list.setFilter(.init())
+        window.model.setFilter(.space(club))
+        await window.run { state()?.accessibilityLabel() == "No Conversations in Club" }
+        let joinable = try #require(state()?.button)
+        #expect(joinable.title == "+ 1 more conversation to join")
+        joinable.performClick(nil)
+        #expect(explored == club)
+        window.close()
+        await store.release()
+    }
+
+    @Test func footerEndsBeforeAPartialHeadingAndKeepsACompletePair() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = Self.id("room"), direct = Self.id("direct")
+        try await store.joinAll([ListsRoom(room: room, name: "Room"), ListsRoom(room: direct, name: "Direct", members: [ListsStore.alice])])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!direct:example.org"]}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        window.window.setContentSize(CGSize(width: 260, height: 480))
+        list.setDensity(.compact)
+        await window.run { list.rows.contains { $0.id == .header(.directMessages) } && window.scheduler.state == .paused }
+        let index = try #require(list.rows.firstIndex { $0.id == .header(.directMessages) })
+        let heading = list.table.rect(ofRow: index)
+        let following = list.table.rect(ofRow: index + 1)
+        let full = list.listFrame.height
+
+        // Act
+        list.footerHeight = full - heading.midY - 9
+
+        // Assert
+        #expect(list.listFrame.height == heading.minY)
+        let edge = try #require(list.view.subviews.compactMap { $0 as? SidebarFooterEdge }.first)
+        #expect(edge.frame.minY == list.footerHeight + 8)
+        #expect(edge.frame.height == 1)
+
+        list.footerHeight = full - following.maxY - 9
+        #expect(list.listFrame.height == following.maxY)
+        #expect(list.listFrame.minY == edge.frame.maxY)
+        window.close()
+        await store.release()
     }
 
     /// The row facts come from the store: the join rule's glyph (`public` gives `number`, `invite` and no rule `lock`),
@@ -952,8 +1029,8 @@ struct SidebarListControllerTests {
 
     /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows, in its host on
     /// the list pane, which names the `list-capsule-host` region (DESIGN.md 5.5, so `GlassAudit` finds glass in a host),
-    /// centred 8 pt above the pane's foot, and 8 pt above the window's footer lines when they show, the list then ending
-    /// at their top edge so no row draws under them (3.4.8, C36); clicking it scrolls that row into view and the capsule
+    /// centred 8 pt above the pane's foot or above the footer boundary when it shows (3.4.8, C36); clicking it scrolls
+    /// that row into view and the capsule
     /// and its host go.
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
         // Arrange
@@ -995,8 +1072,8 @@ struct SidebarListControllerTests {
         #expect(hosted == (true, true))
         #expect(list.mentionsCapsuleHost.identifier?.rawValue == "fabric.design.list-capsule-host")
         #expect(capsuleFrame == list.mentionsCapsuleHost.bounds)
-        #expect(restingY == 8 && aboveFooterY == 36 + 8)
-        #expect(restingList.minY == 0 && aboveFooterList.minY == 36 && aboveFooterList.maxY == restingList.maxY)
+        #expect(restingY == 8 && aboveFooterY == 36 + 9 + 8)
+        #expect(restingList.minY == 0 && aboveFooterList.minY == 36 + 9 && aboveFooterList.maxY == restingList.maxY)
         #expect(NSLocationInRange(mentionRow, visible))
         #expect(after == (true, false))
     }

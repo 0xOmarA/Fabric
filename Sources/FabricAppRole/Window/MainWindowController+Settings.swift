@@ -272,7 +272,7 @@ extension MainWindowController {
                 pasteboard.setString(text, forType: .string)
             },
             copySecret: { [weak self] secret in self?.copySecret(secret) },
-            addAccount: process.addAccount,
+            addAccount: process.addAccountFromSettings,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
         made.activityLinesOffered = parts.activityLinesOffered
@@ -507,8 +507,10 @@ package struct WindowProcessParts {
     package let refreshAccounts: () async -> AccountsRefresh
     /// Opens an account's session without showing it (Settings' panes of an account the window has not shown).
     package let openSession: (AccountKey) async -> AccountSession?
-    /// Opens the sign-in for another account (Settings' Add Account…).
+    /// Opens the sign-in for another account from the main window.
     package let addAccount: () -> Void
+    /// Opens the same sign-in form on the Settings window.
+    package let addAccountFromSettings: () -> Void
     /// Takes an account off this Mac as the person confirmed it (signs it out, or removes the guest and leaves its
     /// conversations when asked to); whether the departure started.
     package let leaveAccount: (AccountKey, LeaveKind) async -> Bool
@@ -532,6 +534,7 @@ package struct WindowProcessParts {
         signOutNoticeAction: @escaping (AccountKey, SignOutNoticeKind) async -> Void = { _, _ in },
         refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
+        addAccountFromSettings: (() -> Void)? = nil,
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
         guestRemoval: @escaping (AccountKey) async -> GuestRemovalConfirmation = { _ in .guest(leaveConversations: .offered) },
         departures: AccountDepartureSlot = AccountDepartureSlot(),
@@ -552,6 +555,7 @@ package struct WindowProcessParts {
         self.refreshAccounts = refreshAccounts
         self.openSession = openSession
         self.addAccount = addAccount
+        self.addAccountFromSettings = addAccountFromSettings ?? addAccount
         self.leaveAccount = leaveAccount
         self.guestRemoval = guestRemoval
         self.departures = departures

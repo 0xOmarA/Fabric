@@ -351,13 +351,15 @@ final class SearchTokenFieldCell: AccessibleSearchFieldCell {
         if let cancel = cancelButtonCell {
             cancel.draw(withFrame: cancelButtonRect(forBounds: cellFrame), in: controlView)
         }
-        let idle = field.idleLayout(in: cellFrame)
-        let glyphs = idle.layout.glyphRange(for: idle.container)
-        field.viewport(in: cellFrame).drawIdleText(in: searchTextRect(forBounds: cellFrame)) {
-            idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
-            idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
+        field.effectiveAppearance.performAsCurrentDrawingAppearance {
+            let idle = field.idleLayout(in: cellFrame)
+            let glyphs = idle.layout.glyphRange(for: idle.container)
+            field.viewport(in: cellFrame).drawIdleText(in: idle.viewport) {
+                idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
+                idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
+            }
+            withExtendedLifetime(idle.storage) {}
         }
-        withExtendedLifetime(idle.storage) {}
     }
 }
 
@@ -664,7 +666,9 @@ package final class BandSearchField: NSSearchField {
 
     /// The idle layout of the field's text in `cellFrame`: the editor's metrics, placed where the editor would sit, the
     /// tokens' attributes over the field's font and colour. Built for each drawing, from the plain text.
-    func idleLayout(in cellFrame: NSRect) -> (storage: NSTextStorage, layout: SearchTokenLayoutManager, container: NSTextContainer, origin: CGPoint) {
+    func idleLayout(in cellFrame: NSRect) -> (
+        storage: NSTextStorage, layout: SearchTokenLayoutManager, container: NSTextContainer, origin: CGPoint, viewport: CGRect
+    ) {
         let text = stringValue
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = textAlignment
@@ -689,7 +693,7 @@ package final class BandSearchField: NSSearchField {
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container)
         let origin = CGPoint(x: rect.minX + inset.width, y: rect.minY + inset.height + max((rect.height - used.height) / 2 - inset.height, 0))
-        return (storage, layout, container, origin)
+        return (storage, layout, container, origin, rect)
     }
 
     /// Where each token's fill is drawn now, in the field's coordinates: the editor's while the field is edited, else the
@@ -703,8 +707,7 @@ package final class BandSearchField: NSSearchField {
         }
         let idle = idleLayout(in: bounds)
         defer { withExtendedLifetime(idle.storage) {} }
-        let text = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: bounds) ?? bounds
-        let clip = viewport(in: bounds).textClip(in: text)
+        let clip = viewport(in: bounds).textClip(in: idle.viewport)
         return SearchTokenLook.shapes(of: tokens, in: idle.layout, length: idle.storage.length, at: idle.origin)
             .map { $0.intersection(clip) }.filter { !$0.isEmpty }
     }

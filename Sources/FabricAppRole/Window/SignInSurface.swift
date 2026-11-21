@@ -52,6 +52,8 @@ package final class SignInSurface: FrameClient {
     private let options: DisplayOptionsSource
     /// The process's clock, which the registration's authentication sheet measures on.
     private let time: TimeSource
+    /// Returns from the Add Account entry to its native sheet's parent.
+    private let cancel: (() -> Void)?
 
     /// A sign-in over `process`'s coordinator, registry and Keychain, opening browser sheets through `sessions`, whose
     /// region pop-up starts at `locale`'s region (the window's `InterfaceParts.locale`), whose pages draw with the
@@ -59,18 +61,19 @@ package final class SignInSurface: FrameClient {
     /// `created`.
     package init(
         process: AppProcess, sessions: any WebAuthSessionStarting, scheduler: any FrameScheduling, locale: Locale, options: DisplayOptionsSource,
-        created: @escaping @MainActor (AccountKey) async -> Void
+        cancel: (() -> Void)? = nil, created: @escaping @MainActor (AccountKey) async -> Void
     ) {
         let authenticator = SystemWebAuthenticator(starter: sessions)
         let signIn = SignInComposition(environment: process.environment, authenticator: authenticator, deviceName: Self.deviceName, locale: locale, created: created)
         self.authenticator = authenticator
         self.scheduler = scheduler
         self.options = options
+        self.cancel = cancel
         time = process.environment.time
         backend = signIn.backend
         accounts = signIn.accounts
         model = signIn.model
-        controller.show(FormHosting.signIn(model, options: options), back: nil)
+        controller.show(FormHosting.signIn(model, options: options, cancel: cancel), back: nil)
         observe()
     }
 
@@ -79,6 +82,12 @@ package final class SignInSurface: FrameClient {
     package func startOAuth(on server: String) {
         automation = .waitingForMethods
         model.submitServer(server)
+    }
+
+    /// Fits the Add Account pages inside the window from which they opened.
+    package func fitAddAccountSheet(in available: CGSize) {
+        controller.title = SetupCopy.signInTitle
+        controller.preferredContentSize = SetupPageHost.addAccountSize(in: available, width: SetupStageController.width)
     }
 
     /// Hands a URL that reached `application(_:open:)` to the waiting browser session; true when it took it.
@@ -117,7 +126,7 @@ package final class SignInSurface: FrameClient {
                 return
             }
             registration = nil
-            controller.show(FormHosting.signIn(model, options: options), back: nil, advances: false, motion: options.options.motion)
+            controller.show(FormHosting.signIn(model, options: options, cancel: cancel), back: nil, advances: false, motion: options.options.motion)
         }
     }
 

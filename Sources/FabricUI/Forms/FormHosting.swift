@@ -17,9 +17,11 @@ internal import FabricStrings
 @MainActor
 package enum FormHosting {
     /// The sign-in pages of the setup window (DESIGN 3.22), over `model`, drawn with the window's display settings
-    /// `options`.
-    package static func signIn(_ model: SignInModel, options: DisplayOptionsSource) -> NSViewController {
-        SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage, options: options)
+    /// `options`. An Add Account host supplies its own dismissal for the first page's Cancel.
+    package static func signIn(_ model: SignInModel, options: DisplayOptionsSource, cancel: (() -> Void)? = nil) -> NSViewController {
+        SetupFlowController(
+            model: model, appIcon: NSApplication.shared.applicationIconImage, options: options, openedByAddAccount: cancel != nil,
+            cancelAddAccount: cancel)
     }
 
     /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10), drawn
@@ -61,8 +63,15 @@ package enum FormHosting {
     }
 
     /// The verification sheet, scanning with `cameras`' camera.
-    package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close), title: VerificationCopy.title)
+    package static func verification(
+        _ model: VerificationSheetModel, cameras: any QRCodeCameras, avatars: (any RoomAvatarImages)? = nil,
+        resolve: (@MainActor @Sendable (VerificationPeer) async -> VerificationSubject)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
+        let controller = FormSheetHostingController(
+            rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
+            title: model.title, drawsTitleBar: true)
+        model.titleChanged = { [weak controller] name in controller?.nameSheet(name) }
+        return controller
     }
 
     /// Settings → Accounts → Sessions.

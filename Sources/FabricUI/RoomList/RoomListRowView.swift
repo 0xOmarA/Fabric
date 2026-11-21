@@ -118,13 +118,16 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private var swipeReveal: CGFloat = 0
     /// Restores the platform's original clipping policy when the gesture closes.
     private var clipsBeforeSwipe: Bool?
-    /// Leaves a portion of the conversation visible on very narrow rows or with long translated actions.
-    private var swipeContentMinimum: CGFloat { FabricMetric.listRowPitch(.large) }
-
     /// The width the translated commands can occupy without taking over the whole row.
     var swipeWidth: CGFloat {
-        min(swipeActionsView?.measuredWidth ?? 0, max(bounds.width - swipeContentMinimum, 0))
+        let nameX = density == .compact ? Self.compactNameX : StandardRowGeometry.textX - SidebarRowMetrics.labelPadding
+        let leading = swipeEdge == .leading
+        let titleInset = nameX + (leading ? 0 : FabricMetric[.space2] - swipeTravel)
+        return swipeActionsView?.width(in: bounds.width, titleInset: titleInset) ?? 0
     }
+
+    /// A compact room's glyph stops just inside the row plate as the action edge continues its reveal.
+    private var swipeTravel: CGFloat { FabricMetric[.space12] + FabricMetric[.space2] }
 
     /// Mounts only the commands this room offers, in visual order on the exposed edge.
     func installSwipe(actions: [RowSwipe], edge: NSTableView.RowActionEdge, perform: @escaping (RowSwipeKind) -> Void) {
@@ -168,20 +171,19 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         return strip.button(at: strip.convert(local, from: self))
     }
 
-    /// Slides the existing conversation contents out of the exposed area, including the badge and preview.
+    /// Moves the command surface with the gesture. The row's existing glyph stays whole and the name fits from its start.
     private func layoutSwipe() {
         guard let strip = swipeActionsView, let swipeEdge else { return }
-        let leadingAtLeft = userInterfaceLayoutDirection != .rightToLeft
-        let opensLeft = (swipeEdge == .leading) == leadingAtLeft
-        let reveal = min(swipeReveal, swipeWidth)
-        let shift = opensLeft ? reveal : -reveal
-        for view in placed {
-            view.frame.origin.x += shift
-        }
         let width = swipeWidth
-        let start = opensLeft ? bounds.minX + reveal - width : bounds.maxX - reveal
-        strip.frame = NSRect(x: start, y: bounds.minY, width: width, height: bounds.height)
-        strip.isHidden = reveal == 0
+        strip.isHidden = swipeReveal == 0 || width == 0
+        guard !strip.isHidden else { return }
+        let reveal = RowSwipeActionsView.Reveal(
+            in: bounds, leading: swipeEdge == .leading, width: width, distance: swipeReveal,
+            travel: swipeTravel, gap: FabricMetric[.space2])
+        for view in placed where !view.isHidden {
+            view.frame = reveal.frame(for: view.frame, truncates: view is NSTextField)
+        }
+        strip.frame = LayoutMirror(self)(reveal.actions)
     }
 
     /// An empty row.
@@ -483,7 +485,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             contextInk: FabricColor.color(.fixed(.metaText), contrast: displayContrast),
             senderInk: FabricColor.color(.fixed(.nameText), contrast: displayContrast),
             excerptInk: FabricColor.color(.fixed(.bodyText), contrast: displayContrast),
-            palette: .fabric(contrast: displayContrast))
+            palette: .fabric(contrast: displayContrast),
+            mentionInk: FabricColor.color(.theme(.listMentionText), contrast: displayContrast),
+            mentionFill: FabricColor.color(.theme(.listMentionPill), contrast: displayContrast))
     }
 
     /// The photo the row shows, and whether it goes in the group glyph: a one-to-one direct conversation's person's
@@ -606,6 +610,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// Applies the texts, fonts and colours of the item in the row's state, then lays out.
     private func restyle() {
+        toolTip = nil
         if isMention {
             activityMention?.style = mentionStyle
             activityMention?.showSelection(isSelected, emphasized: isEmphasized)
@@ -643,7 +648,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             line.textColor = FabricColor.resolved(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance).color
         }
         // Slack draws the glyph in the name's colour at one light weight, read or unread.
-        glyph.image = FabricSymbol.image(SymbolUse(item.access == .open ? .number : .lock, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
+        glyph.image = FabricSymbol.image(SymbolUse(item.access.sidebarSymbol, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
         glyph.contentTintColor = FabricColor.resolved(Self.nameRole(weight: weight, row: row), in: appearance).color
         muteMark.isHidden = item.alerts != .hidden
         muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - SidebarRowMetrics.mutedGlyphReduction))
@@ -843,8 +848,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             case .standard: layoutStandard()
             }
         }
-        LayoutMirror(self).apply(to: placed)
         layoutSwipe()
+        LayoutMirror(self).apply(to: placed)
         placed = []
     }
 
@@ -869,12 +874,24 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.sizeToFit()
         suffix.sizeToFit()
         let lineHeight = name.frame.height
-        let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
+        let suffixGap = FabricMetric[.listSuffixGap]
+        let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + SidebarRowMetrics.muteGap
-        let available = max(trailingEnd - FabricMetric[.space8] - nameX - suffixWidth - muteWidth, 0)
-        place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: min(name.frame.width, available), height: lineHeight))
+        let available = max(trailingEnd - FabricMetric[.space8] - nameX - muteWidth, 0)
+        let invitation = item.flatMap(RoomListText.inviterSuffix)
+        let widths = invitation.map { _ in
+            let padding = 2 * SidebarRowMetrics.labelPadding
+            let naturalName = ceil(name.attributedStringValue.size().width) + padding
+            let naturalInviter = ceil(suffix.attributedStringValue.size().width) + padding
+            return SidebarInvitationText(name: naturalName, inviter: naturalInviter, gap: suffixGap, available: available)
+        }
+        let nameWidth = widths?.nameWidth ?? min(name.frame.width, max(available - suffixWidth, 0))
+        let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
+        suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0
+        toolTip = widths?.isTruncated == true ? spokenLabel : nil
+        place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
-        place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: suffixY), size: suffix.frame.size))
+        place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: inviterWidth, height: suffix.frame.height))
         let textEnd = suffix.isHidden ? name.frame.maxX : suffix.frame.maxX
         layoutMuteMark(after: textEnd - SidebarRowMetrics.labelPadding, centreY: height / 2)
     }
@@ -1122,7 +1139,7 @@ package struct RowPartFrames: Equatable {
 
 /// Reports actual mounted view frames to the background-window driver.
 extension RoomListRowView: SuiteSwipeRow {
-    /// The title after the same slide that all visible row content follows.
+    /// The existing title's visible frame after the row slides and truncates.
     package var suiteSwipeTitleFrame: CGRect { partFrames.name }
 
     /// The current action targets in the row's native view hierarchy.

@@ -29,4 +29,31 @@ struct ReachableHoverTests {
         #expect(state.isHovered && layer.backgroundColor == NSColor.blue.cgColor)
         #expect(fade?.duration == 0.15 && fade?.keyPath == "backgroundColor")
     }
+
+    /// Ink-only controls use the same transition when a stationary pointer reaches them.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func inkOnlyHoverFadesOnRevealAndClearsUnderCover(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let ink = NSTextField(labelWithString: "Files")
+        ink.wantsLayer = true
+        let layer = try #require(ink.layer)
+        let state = ReachableHover()
+        let draw: (Bool) -> Void = { ink.textColor = $0 ? .blue : .gray }
+        draw(false)
+        let size = ink.fittingSize
+        let resting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in ink })
+
+        // Act
+        state.update(reachable: true, fade: 0.15, layer: layer, fadeContents: true, change: draw)
+        let fade = layer.animation(forKey: ReachableHover.contentsAnimationKey) as? CATransition
+        let hovered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in ink })
+        state.update(reachable: false, invalidateCoveredLook: true, fade: 0.15, layer: layer, fadeContents: true, change: draw)
+        let covered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in ink })
+
+        // Assert
+        #expect(fade?.duration == 0.15 && fade?.type == .fade)
+        #expect(hovered.tiffRepresentation != resting.tiffRepresentation)
+        #expect(covered.tiffRepresentation == resting.tiffRepresentation)
+        #expect(!state.isHovered && layer.animation(forKey: ReachableHover.contentsAnimationKey) == nil)
+    }
 }

@@ -78,6 +78,43 @@ struct HoverUnderOverlaysTests {
         #expect(faces == [true, false, true] && duration == 0.15)
     }
 
+    /// Search hides its panel in place. The Files tab changes ink without waiting for the next pointer event.
+    @Test func hidingSearchPanelRestoresTheFilesTabUnderAStationaryPointer() {
+        // Arrange
+        let window = StationaryHoverWindow()
+        let root = FieldView(state: FieldState(options: .fixed(.standard)), frame: CGRect(x: 0, y: 0, width: 220, height: 120))
+        let tab = HeaderTabButton()
+        tab.frame = CGRect(x: 80, y: 32, width: 46, height: 16)
+        tab.title = "Files"
+        tab.contentTintColor = .gray
+        tab.hoverInk = .blue
+        tab.wantsLayer = true
+        let searchPanel = NSView(frame: CGRect(x: 60, y: 15, width: 140, height: 75))
+        window.contentView = root
+        root.addSubview(tab)
+        tab.updateTrackingAreas()
+        window.pointer = tab.convert(CGPoint(x: 21, y: 8), to: nil)
+        root.layoutSubtreeIfNeeded()
+        let before = tab.drawnInk
+
+        // Act
+        root.addSubview(searchPanel, positioned: .above, relativeTo: nil)
+        root.layoutSubtreeIfNeeded()
+        let covered = tab.drawnInk
+        searchPanel.isHidden = true
+        let revealed = tab.drawnInk
+        let duration = tab.layer?.animation(forKey: "transition")?.duration
+        window.pointer.x += 1
+        PointerHover.refresh(in: window)
+        let afterMove = tab.drawnInk
+        window.close()
+
+        // Assert
+        #expect(before == .blue && covered == .gray)
+        #expect(revealed == .blue && afterMove == .blue && duration == 0.15)
+        #expect(root.subviews.contains { $0 === searchPanel } && searchPanel.isHidden)
+    }
+
     /// The list's scope button and header button show the pointing hand while hovered and the arrow once the pointer
     /// leaves them.
     @Test func listHeaderButtonsShowThePointingHand() throws {
@@ -95,6 +132,26 @@ struct HoverUnderOverlaysTests {
         // Assert
         #expect(shapes["scope"] == [.pointingHand, .arrow] && shapes["list button"] == [.pointingHand, .arrow], "\(shapes)")
     }
+}
+
+/// The key window supplies AppKit's local pointer without ordering a window on screen.
+@MainActor
+private final class StationaryHoverWindow: NSWindow {
+    /// The point returned by the window throughout layout and the panel visibility change.
+    var pointer = CGPoint.zero
+
+    /// A deferred window that the test can hit-test without activating the process.
+    init() {
+        super.init(contentRect: CGRect(x: 0, y: 0, width: 220, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+        isReleasedWhenClosed = false
+    }
+
+    /// The test takes the same path as a visible key window.
+    override var isVisible: Bool { true }
+    /// The test owns the local pointer in this key window.
+    override var isKeyWindow: Bool { true }
+    /// The stationary point in window coordinates.
+    override var mouseLocationOutsideOfEventStream: CGPoint { pointer }
 }
 
 /// A window holding one of each view: the list's scope button and a header button, the conversation header's glyph button, button

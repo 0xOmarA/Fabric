@@ -106,6 +106,8 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
     package let state: FieldState
     /// The page over the field's content, told of every view added to the field.
     weak var cover: FieldCover?
+    /// Direct children such as the search panel can stop covering controls without leaving the hierarchy.
+    private var visibilityObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
     /// The main window's dropped links (`LinkDrop`): a drag no view inside takes comes to the field, which hands it here;
     /// nil takes none.
     package var linkDrop: LinkDrop? {
@@ -136,6 +138,11 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
     /// Rechecks individual control reach before the first laid-out frame of an overlay or its removal.
     override package func layout() {
         super.layout()
+        refreshPointerReach()
+    }
+
+    /// Refreshes through the window's hit test after the set of visible children changes.
+    private func refreshPointerReach() {
         if let window = FormKit.window(of: self) {
             PointerHover.refresh(in: window)
         }
@@ -143,6 +150,7 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
 
     /// The next layout will see the hierarchy after this view leaves.
     override package func willRemoveSubview(_ subview: NSView) {
+        visibilityObservations.removeValue(forKey: ObjectIdentifier(subview))?.invalidate()
         super.willRemoveSubview(subview)
         needsLayout = true
     }
@@ -214,6 +222,11 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
     override package func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         cover?.added(subview)
+        visibilityObservations[ObjectIdentifier(subview)] = subview.observe(\.isHidden, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.refreshPointerReach()
+            }
+        }
         needsLayout = true
     }
 
