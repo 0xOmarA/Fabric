@@ -318,6 +318,9 @@ extension MainWindowController: MenuBarFacts {
             showHeaderWhileReading(room, in: session, on: window)
             return
         }
+        if let deferred = session.pendingCallMessages.removeValue(forKey: room) {
+            informCallResult(deferred, about: room, in: session)
+        }
         let name = conversationName(of: room, facts: facts, in: session)
         window.title = Self.windowTitle(name, of: session.surface.key, among: signedInAccounts)
         let me = session.surface.account.userId

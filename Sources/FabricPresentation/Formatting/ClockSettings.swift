@@ -1,3 +1,4 @@
+package import FabricCore
 internal import Foundation
 internal import Observation
 

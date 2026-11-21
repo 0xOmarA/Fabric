@@ -1,3 +1,4 @@
+package import FabricCore
 package import AppKit
 package import FabricComponents
 package import FabricMedia

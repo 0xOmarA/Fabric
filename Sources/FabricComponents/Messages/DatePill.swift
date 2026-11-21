@@ -13,7 +13,7 @@ nonisolated package struct DatePillMetrics {
     /// The distance from the leading edge to the label.
     static let labelInset: CGFloat = 15
     /// The space between the label and chevron.
-    static let chevronGap: CGFloat = 7
+    static let labelToChevron: CGFloat = 7
     /// The distance from the chevron to the trailing edge.
     static let endInset: CGFloat = 10
     /// The allowance beyond the measured label width.
@@ -166,14 +166,14 @@ package final class DatePillView: NSView {
     package func measure(label: String, top: CGFloat) -> DatePillLayout {
         let labelWidth = ceil((label as NSString).size(withAttributes: [.font: font]).width) + DatePillMetrics.labelWidthAllowance
         let labelHeight = ceil(font.ascender - font.descender)
-        let width = DatePillMetrics.labelInset + labelWidth + DatePillMetrics.chevronGap
+        let width = DatePillMetrics.labelInset + labelWidth + DatePillMetrics.labelToChevron
             + DatePillMetrics.chevronSide + DatePillMetrics.endInset
         let pill = CGRect(x: ((bounds.width - width) / 2).rounded(), y: top, width: width, height: metrics.pillHeight)
         let line = CGRect(
             x: pill.minX + DatePillMetrics.labelInset, y: pill.midY - labelHeight / 2, width: labelWidth,
             height: labelHeight + DatePillMetrics.labelHeightAllowance)
         let glyph = CGRect(
-            x: line.maxX + DatePillMetrics.chevronGap, y: pill.minY, width: DatePillMetrics.chevronSide, height: pill.height)
+            x: line.maxX + DatePillMetrics.labelToChevron, y: pill.minY, width: DatePillMetrics.chevronSide, height: pill.height)
         return DatePillLayout(
             label: label, frame: mirrored(pill), labelFrame: mirrored(line), chevronFrame: mirrored(glyph),
             direction: userInterfaceLayoutDirection)

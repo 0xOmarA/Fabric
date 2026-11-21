@@ -12,7 +12,6 @@ internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
 package import FabricUI
-internal import Observation
 internal import os
 
 /// The main window (ES 1.8.2, 1.8.10, 1.9): created in `applicationWillFinishLaunching` with the effective appearance,
@@ -963,7 +962,9 @@ package final class MainWindowController: NSWindowController {
         let readers = session.surface.readers
         firstHomeReading = tasks.spawnCancellable { [weak self, weak session] in
             let found = try? await readers.read { snapshot throws(StoreFailure) in try RoomListPages.mostRecentJoined(in: snapshot) }.value
-            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket), let found else { return }
+            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket),
+                case .room(let found)? = found
+            else { return }
             self.firstHomeReading = nil
             session.show(found, anchor: session.openingAnchor(for: found), thread: .main)
             self.focus.roomOpened(found, keepingListFocus: self.focus.hasKeyboard(.roomList))
@@ -1196,7 +1197,7 @@ package final class MainWindowController: NSWindowController {
         ) { [weak self] model, file in
             guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
             dismissExportLogs(sheet)
-            parts.links.revealInFinder(file)
+            parts.links.selectInFinder(file)
         }
         let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)

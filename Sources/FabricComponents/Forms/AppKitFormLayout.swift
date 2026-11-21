@@ -159,7 +159,7 @@ package enum AppKitFormLayout {
             close.widthAnchor.constraint(equalToConstant: closeTarget),
             close.heightAnchor.constraint(equalToConstant: closeTarget),
             close.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset + closeOverhang),
-            close.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            centreClose(close, on: title),
         ])
         if let height {
             surface.heightAnchor.constraint(equalToConstant: height).isActive = true
@@ -170,6 +170,11 @@ package enum AppKitFormLayout {
         for view in body.arrangedSubviews {
             view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
+    }
+
+    /// Aligns the close control with the title's centre line.
+    package static func centreClose(_ close: NSView, on title: NSView) -> NSLayoutConstraint {
+        close.centerYAnchor.constraint(equalTo: title.centerYAnchor)
     }
 
     /// Pins a step at the leading edge and leaves the actions together at the trailing edge.

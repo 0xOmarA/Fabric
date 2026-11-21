@@ -77,3 +77,11 @@ screen-light signin-replica/* Sign-in and first run beside Slack (light only, as
 screen s22/* Standalone sign-in, registration and password reset
 screen s23/* First run and recovery setup
 screen s26/document-ready.*,s26/document-loading.*,s26/document-unavailable.*,s26/document-retried.* Quick Look follows the selected document through loading, failure and retry (3.26.2)
+
+screen s8/link-preview-partial.* A message keeps its loaded preview during another link read
+screen s8/link-preview-thumbnail.* An eighty point link thumbnail below its visible Hide Preview control
+screen s8/link-preview-wide-crop.* The same column with a wide link preview crop
+screen s8/link-preview-retry-held.* The resolved preview remains visible while a second fetch is held
+screen s8/link-preview-retry-ready.* The ready preview pair with the reader's anchor visible
+screen s8/link-preview-edited-away.* An edit removes the last link and its card from the transcript
+screen s8/link-preview-policy-denied.* The conversation denies previews while the reader's anchor remains visible

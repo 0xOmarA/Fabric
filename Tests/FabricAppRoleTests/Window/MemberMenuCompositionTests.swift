@@ -22,6 +22,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MemberMenuCompositionTests {
+    /// The server state for a named invitation awaiting a recipient.
+    private static let pendingInvitation = #"{"display_name":"Mara Avery","key_validity_url":"https://id.example.org/valid","public_key":"c3RhbmQ"}"#
+
     /// The power levels whose `users` are `users` (JSON object text).
     static func levels(_ users: String) -> SceneState {
         SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)}"#)
@@ -56,7 +59,7 @@ struct MemberMenuCompositionTests {
         let token = "pending-invitation"
         let invite = SceneState(
             type: "m.room.third_party_invite",
-            content: #"{"display_name":"Mara Avery","key_validity_url":"https://id.example.org/valid","public_key":"c3RhbmQ"}"#,
+            content: Self.pendingInvitation,
             sender: AppScene.me, stateKey: token)
         let admin = Self.levels(#"{"@me:fabric.test":100}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0], state: [0: [admin, invite]])
