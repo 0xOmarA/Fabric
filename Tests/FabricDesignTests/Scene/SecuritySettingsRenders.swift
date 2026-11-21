@@ -292,14 +292,6 @@ struct SecuritySettingsRenders {
     }
 }
 
-/// Completes the in-process security action after its running frame has been rendered.
-private struct RenderSecurityAction: SecurityOperating {
-    /// Supplies a result without contacting a server.
-    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
-        .completed(.done)
-    }
-}
-
 /// Renders a SwiftUI view in a window of its fitting size whose titlebar view (traffic lights and its band) is taken
 /// out, so nothing but the view draws: the column stands in for the right side of the Settings window, where the
 /// traffic lights never sit.
@@ -390,5 +382,13 @@ struct ListPaneStrip<Content: View>: View {
         }
         .frame(width: width, height: 84)
         .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque))))
+    }
+}
+
+/// Completes the in-process security action after its running frame has been rendered.
+private struct RenderSecurityAction: SecurityOperating {
+    /// Supplies a result without contacting a server.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        .completed(.done)
     }
 }
