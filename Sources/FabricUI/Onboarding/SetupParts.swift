@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricMedia
 
 /// The setup window's type (DESIGN 3.22.2, 3.23), measured on Slack's sign-in page (`states/002`, 2x): `setupTitle` and
