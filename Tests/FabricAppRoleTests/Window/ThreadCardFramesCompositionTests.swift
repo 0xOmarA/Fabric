@@ -158,9 +158,24 @@ struct ThreadCardFramesCompositionTests {
         await open.scene.settle { open.scene.transport.count(.get, repliesPath) == 1 }
         let historyRequests = open.scene.transport.count(.get, repliesPath)
         let history = #"{"chunk":[{"event_id":"\#(reply.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000400000,"content":{"msgtype":"m.text","body":"A reply","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}}]}"#
+        let timeline = window.threadCard.timeline
+        let onApplied = timeline.onApplied
+        var firstReplyViewport: (height: CGFloat, fitted: CGFloat, clip: CGRect, root: CGRect, reply: CGRect)?
+        timeline.onApplied = { [weak timeline] in
+            onApplied()
+            guard let timeline, firstReplyViewport == nil,
+                let replyIndex = timeline.displayed.firstIndex(where: { $0.shownEvent == reply })
+            else {
+                return
+            }
+            firstReplyViewport = (
+                timeline.view.frame.height, timeline.table.rowsHeight + timeline.scrollView.contentInsets.top,
+                timeline.scrollView.contentView.documentVisibleRect, timeline.table.rect(ofRow: 0), timeline.table.rect(ofRow: replyIndex))
+        }
         open.scene.transport.answerOnce(.get, repliesPath, status: 200, body: history)
         await open.scene.settle { window.threadCard.timeline.displayed.contains { $0.shownEvent == reply } }
-        let finalRows = window.threadCard.timeline.displayed.compactMap(\.shownEvent)
+        timeline.onApplied = onApplied
+        let finalRows = timeline.displayed.compactMap(\.shownEvent)
         await open.close()
 
         // Assert
@@ -172,5 +187,8 @@ struct ThreadCardFramesCompositionTests {
         #expect(firstRows == [.item(.event(root))])
         #expect(historyRequests == 1)
         #expect(finalRows == [root, reply])
+        let viewport = try #require(firstReplyViewport)
+        #expect(abs(viewport.height - viewport.fitted) < 0.5, "\(viewport)")
+        #expect(viewport.clip.intersects(viewport.root) && viewport.clip.intersects(viewport.reply), "\(viewport)")
     }
 }

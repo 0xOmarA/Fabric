@@ -137,6 +137,7 @@ extension TimelineViewController {
                 reconfigureDayDividers()
             }
         }
+        fitViewportToRows()
         restore(before, keeping: .unchangedRow)
         if pendingNewLine, let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
             // The bar's words moved the window to the first unread message: it opens at the New line, in this update.
@@ -454,10 +455,10 @@ extension TimelineViewController {
         return visible.maxY >= table.rowsHeight - Self.liveEdgeSlack
     }
 
-    /// Scrolls to the last row.
+    /// Scrolls to the last row, using the measured rows even while AppKit is resizing the table.
     func scrollToLiveEdge() {
         let clip = scrollView.contentView
-        let y = max(table.bounds.height - clip.bounds.height, 0)
+        let y = max(table.rowsHeight - clip.bounds.height, 0)
         clip.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(clip)
     }

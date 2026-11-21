@@ -108,6 +108,9 @@ package final class ThreadCardController: NSViewController {
         timeline.rowHeightsChanged = { [weak self] in
             self?.view.needsLayout = true
         }
+        timeline.fitViewportToRows = { [weak self] in
+            self?.layoutTimelineAndComposer()
+        }
         container.addSubview(composerSurface)
         composerSurface.overlayHost = container
         container.dropSurface = composerSurface
@@ -132,6 +135,11 @@ package final class ThreadCardController: NSViewController {
     /// short as the root, and the replies' first screen is typeset for the card they will fill (ES-B20).
     override package func viewDidLayout() {
         super.viewDidLayout()
+        layoutTimelineAndComposer()
+    }
+
+    /// Fits the card to the timeline's row heights and the composer's measured height.
+    private func layoutTimelineAndComposer() {
         let bounds = view.bounds
         composerSurface.isHidden = composer == nil
         guard composer != nil else {
@@ -152,6 +160,8 @@ package final class ThreadCardController: NSViewController {
         let frame = CGRect(x: 0, y: box.maxY + ComposerLayout.listGap, width: bounds.width, height: list)
         if timeline.view.frame != frame {
             timeline.view.frame = frame
+            timeline.view.needsLayout = true
+            timeline.view.layoutSubtreeIfNeeded()
         }
     }
 
