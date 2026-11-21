@@ -26,10 +26,7 @@
       "Sources/FabricUI/Design/Components/Marks.swift"
     ],
     "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+SettingsBadgeView\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Forms/Settings/SettingsPaneList.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+(?:SettingsBadgeView|CallCornerBadge)\\s*[:{]"
   },
   {
     "name": "ActionButton",
@@ -317,14 +314,6 @@
     "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   },
   {
-    "name": "RowSwipeActionsView",
-    "owners": [
-      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
-    ],
-    "call": "\\bRowSwipeActionsView\\s*\\(",
-    "bypass": "\\bNSTableViewRowAction\\s*\\("
-  },
-  {
     "name": "ReplySummary",
     "owners": [
       "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",
@@ -334,12 +323,80 @@
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
   },
   {
+    "name": "FocusedTextInput",
+    "owners": [
+      "Sources/FabricComponents/Controls/FocusedTextInput.swift"
+    ],
+    "call": "\\bFocusedTextInput\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*FocusedTextInput\\s*[<{:]"
+  },
+  {
     "name": "ComposerNoticeBand",
     "owners": [
       "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "ServerTile",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/ServerTileView.swift"
+    ],
+    "call": "\\b(?:ServerTileView|SetupTileView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ServerTileView\\s*[:{]"
+  },
+  {
+    "name": "SetupLabel",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupLabel.swift"
+    ],
+    "call": "\\b(?:SetupLabel|SetupFormLabel)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFormLabel\\s*[:{]"
+  },
+  {
+    "name": "QRCodeDisplay",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/QRCodeDisplay.swift"
+    ],
+    "call": "\\b(?:QRCodeImage|DeviceGrantCodeView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*QRCodeImage|\\w*DeviceGrantCodeView)\\s*[:{]"
+  },
+  {
+    "name": "SetupPageLayout",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"
+    ],
+    "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "MediaViewer",
+    "owners": [
+      "Sources/FabricComponents/Media/MediaViewerPane.swift",
+      "Sources/FabricComponents/Media/MediaViewerContent.swift",
+      "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
+    ],
+    "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
+  },
+  {
+    "name": "RingInvitation",
+    "owners": [
+      "Sources/FabricComponents/Calls/RingInvitationCard.swift"
+    ],
+    "call": "\\b(?:class\\s+RingMirrorView:\\s*RingInvitationCard|RingMirrorView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
+  },
+  {
+    "name": "NativeMediaPreview",
+    "owners": [
+      "Sources/FabricComponents/Media/NativeMediaPreviewWindow.swift",
+      "Sources/FabricComponents/Media/DocumentPreviewPane.swift"
+    ],
+    "call": "\\b(?:NativeMediaPreviewWindow|DocumentPreviewPane)\\s*\\(",
+    "bypass": "\\bclass\\s+QuickLookSeriesWindow\\s*:"
   },
   {
     "name": "TranscriptNoticeLayout",
@@ -366,11 +423,96 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*ReachableHover\\s*[:{]"
   },
   {
-    "name": "SetupPageLayout",
+    "name": "RoomStatusStrip",
     "owners": [
-      "Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"
+      "Sources/FabricComponents/Feedback/RoomStatusStrip.swift"
     ],
-    "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+    "call": "\\b(?:RoomStatusStrip(?:\\.Control)?|RoomStandingBar)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*RoomStatusStrip\\s*[:{]"
+  },
+  {
+    "name": "ChoiceMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/ChoiceMark.swift",
+      "Sources/FabricUI/Design/Components/Controls/ChoiceMark+Fabric.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*[:{]"
+  },
+  {
+    "name": "NativeTintedButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/TintedPushButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift"
+    ],
+    "call": "\\bTintedPushButton(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*TintedPushButton(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "FormFeedbackLine",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
+    ],
+    "call": "\\bFormFeedbackLine\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFeedbackLine\\b"
+  },
+  {
+    "name": "MessageTargetPreviewView",
+    "owners": [
+      "Sources/FabricComponents/Forms/MessageTargetPreviewView.swift"
+    ],
+    "call": "\\bMessageTargetPreviewView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageTargetPreviewView\\b"
+  },
+  {
+    "name": "AppKitConfirmationLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\bAppKitConfirmationLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AppKitConfirmationLayout\\s*[:{]"
+  },
+  {
+    "name": "SettingsExampleCard",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsExampleCard.swift"
+    ],
+    "call": "\\bSettingsExampleCard\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SettingsExampleCard\\s*[<{:]"
+  },
+  {
+    "name": "ControlHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/HoverRegion.swift"
+    ],
+    "call": "\\b(?:ControlHoverRegion|ControlHoverView)\\s*\\(|\\.prefsPointer\\b",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ControlHoverRegion|ControlHoverView|PrefsHoverRegion|PrefsHoverView)\\s*[:{]"
+  },
+  {
+    "name": "CallButtonFace",
+    "owners": [
+      "Sources/FabricComponents/Controls/ContentButton.swift"
+    ],
+    "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
+    "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "KeyboardFocusScope",
+    "owners": [
+      "Sources/FabricComponents/Controls/KeyboardFocusScope.swift",
+      "Sources/FabricUI/Focus/KeyViewLoop.swift"
+    ],
+    "call": "\\b(?:(?:KeyboardFocusScopeView(?:\\.includesChildren)?|KeyViewLeaf)\\s*\\(|class\\s+\\w+\\s*:\\s*KeyViewLeaf\\b)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
+  },
+  {
+    "name": "RowSwipeActionsView",
+    "owners": [
+      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
+    ],
+    "call": "\\bRowSwipeActionsView\\s*\\(",
+    "bypass": "\\bNSTableViewRowAction\\s*\\("
   }
 ]

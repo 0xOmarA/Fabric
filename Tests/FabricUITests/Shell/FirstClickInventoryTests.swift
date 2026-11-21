@@ -96,7 +96,6 @@ struct FirstClickInventoryTests {
         "LinkPreviewCardView": "a link preview card, opening its link",
         "ListHeaderButton": "the list header's Filter and New Message",
         "ListScopeButton": "the list header's scope name, opening its menu",
-        "MediaViewerPlayButton": "the media viewer's Play over a picture Reduce Motion keeps still, playing it here only (C71)",
         "MenuPickerView": "opens the native picker menu",
         "MentionsTable": "the Mentions list, selecting a row",
         "MessageTextView": "decides: a link or pill takes it, the words do not",
@@ -117,6 +116,7 @@ struct FirstClickInventoryTests {
         "SettingsPaneRowView": "a Settings pane list row, choosing the pane",
         "SettingsPaneTable": "the Settings pane list",
         "SetupCheckboxButton": "a set-up page's checkbox",
+        "SetupFormLabel": "the shared passive label on set-up pages",
         "SetupLabel": "a set-up page's label",
         "SetupLineLabel": "a set-up field's label",
         "SetupMethodButton": "a set-up page's sign-in method",
@@ -138,6 +138,7 @@ struct FirstClickInventoryTests {
         "ThreadsTabTable": "the Threads tab's cards, selecting a row (opens nothing)",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
+        "TintedPushButtonView": "uses the reach supplied by the native state action",
         "UnreadMentionsCapsuleButton": "the Unread mentions capsule, scrolling the list to a mention",
     ]
 

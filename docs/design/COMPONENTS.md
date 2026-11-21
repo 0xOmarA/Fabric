@@ -42,6 +42,17 @@ the 24 pt edges, the 28 pt close, 10 pt between actions and 24 pt from the final
 The step stays at the leading edge and the actions go at the trailing edge. A body or refusal change
 publishes a new preferred size on the existing controller. The app supplies control policy and styled text.
 
+`AppKitConfirmationLayout` fits the C68 Delete Message confirmation from its measured question, preview and
+actions. It shares the C67 close size and distance above the actions, while keeping its 520 pt measure, 12 pt
+action gap and capped preview. Drawing, control placement and VoiceOver all read the same preview frames.
+
+## Message action preview
+
+`MessageTargetPreviewView` takes the visible sender, time and excerpt, a decorative account-bound portrait,
+and the app's typography and colour roles. Report Message and Delete use its border, measured portrait and
+66 pt excerpt cap at their own widths. The view names the complete excerpt once for VoiceOver. Report Room
+and Report Person keep the same C67 shell and name their respective target and receiving server.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -138,6 +149,37 @@ The native mark retains the keyboard stop and spoken state.
 has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
 space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
 overlay scroller. The host supplies the rows and owns editing, focus, and actions.
+
+## Setup labels, server tiles and QR codes
+
+`SetupFormLabel` measures attributed text for the setup column and keeps its wrapping, focus and line limits.
+`ServerTileView` paints the same monogram in the page header and in a method button. A method uses the 16 pt
+tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification and the device grant use one
+exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
+device-grant placements. The latter fits a narrower form and includes a spoken code description.
+
+## Media viewer
+
+`MediaViewerPane` owns C71's picture viewport, glass controls, progress and failure layout. Its host supplies the sender
+picture, resolved design roles, the localized item and the available commands. It keeps the fitted image and preview
+on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
+Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
+account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+
+## Incoming call card
+
+`RingInvitationCard` arranges the caller picture, two-line invitation and authorized response buttons in the 244 × 124 pt
+card from §3.25.3. When long identities compete for space, it measures the localized sentence at its actual width and
+shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
+to answer gets a single response in the trailing position.
+
+## Native media preview
+
+Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player
+or Quick Look renderer, the filename, and its keyboard route. The document pane keeps its 720 × 540 pt starting size,
+shows the waiting indicator after the loading grace, and displays the system's unavailable preview after a failed
+read. The opener owns temporary plaintext, selection checks and retry eligibility.
 
 ## Gallery, lint and inventory
 

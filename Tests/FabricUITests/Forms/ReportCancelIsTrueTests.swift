@@ -18,6 +18,8 @@ import Testing
 struct ReportCancelIsTrueTests {
     /// The room reported.
     nonisolated static let room = try! RoomId("!room:example.org")
+    /// The receipt and edit both name the test account's receiving server.
+    nonisolated static let confirmation = "Thanks. Your report was sent to example.org's administrators."
 
     /// While the report sends the sheet shows that it is sending, that closing does not stop it, and no Cancel, Try
     /// Again or Send Report; pressing Send Report twice records one report.
@@ -32,26 +34,26 @@ struct ReportCancelIsTrueTests {
         let gateways = ScriptedRoomGateways(script)
         let model = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
         let sheet = await Self.sheet(model)
-        let before = await sheet.read(showing: RoomCopy.sendButton)
+        let before = await sheet.read(showing: RoomCopy.reportButton)
 
         // Act
-        try await sheet.press(RoomCopy.sendButton)
+        try await sheet.press(RoomCopy.reportButton)
         model.send(reason: "Spam")
         await model.awaitHeld(at: release)
         let sending = await sheet.read(showing: RoomCopy.reportSending)
         release.open()
         await model.settled()
-        let sent = await sheet.read(showing: RoomCopy.reported)
+        let sent = await sheet.read(showing: Self.confirmation)
         sheet.close()
 
         // Assert
-        #expect(before.buttons.contains(RoomCopy.sendButton) && before.buttons.contains(RoomCopy.cancel))
+        #expect(before.buttons.contains(RoomCopy.reportButton) && before.buttons.contains(RoomCopy.cancel))
         #expect(model.state == .sent)
         #expect(sending.texts.contains(RoomCopy.reportSending))
         #expect(sending.texts.contains(RoomCopy.reportCannotBeStopped))
         #expect(!sending.buttons.contains(RoomCopy.cancel), "\(sending.buttons)")
-        #expect(!sending.buttons.contains(RoomCopy.tryAgain) && !sending.buttons.contains(RoomCopy.sendButton), "\(sending.buttons)")
-        #expect(sent.buttons.contains(RoomCopy.done) && sent.texts.contains(RoomCopy.reported))
+        #expect(!sending.buttons.contains(RoomCopy.tryAgain) && !sending.buttons.contains(RoomCopy.reportButton), "\(sending.buttons)")
+        #expect(sent.buttons.contains(RoomCopy.done) && sent.texts.contains(Self.confirmation))
         #expect(gateways.asked == ["report "])
     }
 
@@ -87,10 +89,10 @@ struct ReportCancelIsTrueTests {
         // Assert
         #expect(waiting.texts.contains(RoomCopy.reportWaiting))
         #expect(waiting.buttons.contains(RoomCopy.reportDontSend) && waiting.buttons.contains(FormsCopy.close), "\(waiting.buttons)")
-        #expect(!waiting.buttons.contains(RoomCopy.tryAgain) && !waiting.buttons.contains(RoomCopy.sendButton), "\(waiting.buttons)")
+        #expect(!waiting.buttons.contains(RoomCopy.tryAgain) && !waiting.buttons.contains(RoomCopy.reportButton), "\(waiting.buttons)")
         #expect(model.state == .withdrawn)
         #expect(withdrawn.texts.contains(RoomCopy.reportWithdrawn))
-        #expect(!withdrawn.buttons.contains(RoomCopy.sendButton))
+        #expect(!withdrawn.buttons.contains(RoomCopy.reportButton))
         #expect(gateways.asked == ["report Spam", "withdraw report 1"])
     }
 
@@ -227,7 +229,8 @@ struct ReportCancelIsTrueTests {
     /// assistive client itself, as VoiceOver does (`AXEnhancedUserInterface`), so SwiftUI builds the sheet's tree whatever
     /// another test of the process announced or withdrew before; `close()` withdraws it.
     static func sheet(_ model: ReportModel) async -> HostedReport {
-        let controller = FormHosting.report(model, close: {})
+        let subject = ReportSubject(target: model.target, server: try! ServerName("example.org"), name: "Plans")
+        let controller = FormHosting.report(model, subject: subject, close: {})
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 460, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = controller

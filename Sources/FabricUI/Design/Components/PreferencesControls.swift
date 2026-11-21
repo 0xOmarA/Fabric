@@ -190,8 +190,6 @@ package struct PrefsTextInput: View {
     let label: String
     /// The text.
     @Binding var text: String
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A field for `text`, labelled `label`.
     package init(_ label: String, text: Binding<String>) {
@@ -202,7 +200,10 @@ package struct PrefsTextInput: View {
     /// The field: AppKit's text field inside Slack's chrome (`PrefsTextField`), since SwiftUI's `TextField` never hands
     /// a value an assistive application sets (a password manager's fill, VoiceOver, Voice Control) to its binding.
     package var body: some View {
-        PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsTextField(label: label, placeholder: label, text: $text, focused: focus)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -215,8 +216,6 @@ package struct PrefsFillableInput: View {
     let label: String
     /// The text.
     @Binding var text: String
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A field for `text`, labelled `label`.
     package init(_ label: String, text: Binding<String>) {
@@ -226,7 +225,10 @@ package struct PrefsFillableInput: View {
 
     /// The field.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: $focused, secure: false).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: focus, secure: false)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -304,8 +306,6 @@ package struct PrefsSecureInput: View {
     let content: NSTextContentType?
     /// The most it takes and who hears of a larger entry (a recovery key field); nil takes any length.
     let limit: EntryLimit?
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A secure field for `text`, labelled `label`, taking at most `limit`.
     package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil, limit: EntryLimit? = nil) {
@@ -319,7 +319,10 @@ package struct PrefsSecureInput: View {
     /// through Accessibility (a password manager's fill, Voice Control, the acceptance runner) to its binding, which
     /// left a sheet's Continue disabled with the password filled in.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: $focused).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: focus)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -517,7 +520,7 @@ struct PrefsPointer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(
-                PrefsHoverRegion(enabled: isEnabled) { over, holder in
+                ControlHoverRegion(enabled: isEnabled) { over, holder in
                     let cursor = shared ?? Self.common
                     if over {
                         cursor.follow(.pointingHand, holder: holder)
@@ -529,111 +532,8 @@ struct PrefsPointer: ViewModifier {
     }
 }
 
-/// The area a Settings view hears the pointer in: an AppKit view over it with one tracking area (enters, exits and
-/// moves over its visible bounds), telling only changes of whether the point the last event carried lies in its bounds.
-/// It takes no click and is no element for assistive tools, so the view under it keeps both.
-private struct PrefsHoverRegion: NSViewRepresentable {
-    /// Whether the view under the region takes a click: a disabled one is never hovered.
-    let enabled: Bool
-    /// Hears whether the pointer is over the enabled view, and which region says so.
-    let changed: (Bool, AnyObject) -> Void
-
-    /// The region's view, hearing the pointer for the view under it.
-    func makeNSView(context: Context) -> PrefsHoverView {
-        let view = PrefsHoverView()
-        view.changed = changed
-        view.enabled = enabled
-        return view
-    }
-
-    /// The view under the region changed: the region tells the new listener and enabled state.
-    func updateNSView(_ view: PrefsHoverView, context: Context) {
-        view.changed = changed
-        view.enabled = enabled
-    }
-}
-
-/// The AppKit side of `PrefsHoverRegion`.
-final class PrefsHoverView: NSView {
-    /// Hears whether the pointer is over the enabled view, and this region.
-    var changed: (Bool, AnyObject) -> Void = { _, _ in }
-    /// Whether the view under the region takes a click; turning it off drops the hover.
-    var enabled = true {
-        didSet {
-            if !enabled {
-                set(false)
-            }
-        }
-    }
-    /// Whether the pointer is over the enabled view now, as last told.
-    private(set) var inside = false
-    /// The tracking area installed.
-    private var tracking: NSTrackingArea?
-
-    /// A region that takes no click and is no assistive element.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Clicks go to the view under the region.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// One area over the visible bounds, with enters, exits and moves while the app is active.
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// The pointer came into the region's area: inside where the event's point lies in the bounds.
-    override func mouseEntered(with event: NSEvent) {
-        follow(event)
-    }
-
-    /// The pointer moved in the area: inside where the event's point lies in the bounds.
-    override func mouseMoved(with event: NSEvent) {
-        follow(event)
-    }
-
-    /// The pointer left the area.
-    override func mouseExited(with event: NSEvent) {
-        set(false)
-    }
-
-    /// A region taken out of its window has no pointer over it.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if FormKit.window(of: self) == nil {
-            set(false)
-        }
-    }
-
-    /// Inside where the point `event` carries lies in the bounds and the view is enabled.
-    private func follow(_ event: NSEvent) {
-        set(enabled && bounds.contains(convert(event.locationInWindow, from: nil)))
-    }
-
-    /// Tells a change.
-    private func set(_ now: Bool) {
-        guard now != inside else {
-            return
-        }
-        inside = now
-        changed(now, self)
-    }
-}
+/// The shared tracking area used by the Settings hosts.
+typealias PrefsHoverView = ControlHoverView
 
 /// Settings' SwiftUI views take the pointer through `PrefsPointer`.
 extension View {

@@ -1,5 +1,4 @@
 package import AppKit
-package import FabricPresentation
 
 /// The media viewer's picture (DESIGN.md C71): the image at its fitted size or zoomed, centred in its area, panned by a
 /// drag, by scrolling and by the arrow keys while it overfills the area.
@@ -15,15 +14,20 @@ package final class MediaViewerPictureView: NSScrollView {
     package private(set) var zoom: MediaViewerZoom?
     /// Hears every change of scale (the controls' enabled states and VoiceOver's value follow it).
     package var onZoom: (MediaViewerZoom) -> Void = { _ in }
-    /// Hears a click on the area around the picture, which is the backdrop's.
-    package var onBackgroundClick: () -> Void = {}
+    /// Duration of a keyboard or double-click zoom. Zero changes the geometry immediately.
+    package var zoomDuration: TimeInterval = 0
+    /// Hears a press on the area around the picture, which is the backdrop's.
+    var onBackgroundPress: (NSEvent) -> Void = { _ in }
+    /// Hears release from the blank portion of the picture viewport.
+    var onBackgroundRelease: (NSEvent) -> Void = { _ in }
 
     /// An empty picture area.
     package init() {
         super.init(frame: .zero)
         let clip = MediaViewerClipView()
         contentView = clip
-        clip.onClick = { [weak self] in self?.onBackgroundClick() }
+        clip.onPress = { [weak self] in self?.onBackgroundPress($0) }
+        clip.onRelease = { [weak self] in self?.onBackgroundRelease($0) }
         drawsBackground = false
         hasVerticalScroller = false
         hasHorizontalScroller = false
@@ -46,8 +50,8 @@ package final class MediaViewerPictureView: NSScrollView {
     package func show(_ image: NSImage?, size: CGSize, keepingScale: Bool) {
         imageView.image = image
         imageView.frame = CGRect(origin: .zero, size: size)
-        let area = MediaViewerSize(bounds.size)
-        let picture = MediaViewerSize(size)
+        let area = bounds.size
+        let picture = size
         if keepingScale, let zoom, zoom.picture == picture {
             apply(zoom.resized(to: area))
         } else {
@@ -57,9 +61,10 @@ package final class MediaViewerPictureView: NSScrollView {
 
     /// Fits the zoom to a new area when the view's size changes.
     override package func setFrameSize(_ newSize: NSSize) {
+        let resized = newSize != frame.size
         super.setFrameSize(newSize)
-        if let zoom {
-            apply(zoom.resized(to: MediaViewerSize(newSize)))
+        if resized, let zoom {
+            apply(zoom.resized(to: newSize))
         }
     }
 
@@ -89,7 +94,7 @@ package final class MediaViewerPictureView: NSScrollView {
             return
         }
         zoom.toggle()
-        apply(zoom, about: point)
+        apply(zoom, about: contentView.convert(point, from: imageView))
     }
 
     /// Pans by `delta` points of the area, while the picture overfills it (an arrow key moves 40 pt).
@@ -108,7 +113,7 @@ package final class MediaViewerPictureView: NSScrollView {
             return
         }
         edit(&zoom)
-        let centre = contentView.convert(CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY), to: imageView)
+        let centre = CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY)
         apply(zoom, about: centre)
     }
 
@@ -118,10 +123,16 @@ package final class MediaViewerPictureView: NSScrollView {
         self.zoom = zoom
         minMagnification = CGFloat(zoom.minimum)
         maxMagnification = CGFloat(MediaViewerZoom.maximum)
-        if let point {
-            setMagnification(CGFloat(zoom.scale), centeredAt: point)
+        if let point, zoomDuration > 0 {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = zoomDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().setMagnification(zoom.scale, centeredAt: point)
+            }
+        } else if let point {
+            setMagnification(zoom.scale, centeredAt: point)
         } else {
-            magnification = CGFloat(zoom.scale)
+            magnification = zoom.scale
         }
         imageView.overfills = zoom.overfills
         onZoom(zoom)
@@ -134,7 +145,7 @@ package final class MediaViewerPictureView: NSScrollView {
         guard event.phase == .ended || event.phase == .cancelled, var zoom else {
             return
         }
-        zoom.set(Double(magnification))
+        zoom.set(magnification)
         apply(zoom)
     }
 }
@@ -161,6 +172,8 @@ package final class MediaViewerImageView: NSImageView {
     var onDoubleClick: (NSPoint) -> Void = { _ in }
     /// Whether the picture is larger than its area, so it pans.
     var overfills = false
+    /// Resolves the appropriate cursor after the drag crosses another view.
+    var panReleaseCursor: (CGPoint) -> NSCursor = { _ in .arrow }
     /// Where the last drag event was, in window coordinates.
     private var dragLast: NSPoint?
 
@@ -212,7 +225,7 @@ package final class MediaViewerImageView: NSImageView {
     /// The pan ends.
     override package func mouseUp(with event: NSEvent) {
         if dragLast != nil {
-            NSCursor.openHand.set()
+            panReleaseCursor(event.locationInWindow).set()
         }
         dragLast = nil
     }
@@ -232,13 +245,16 @@ private final class MediaViewerImageCell: NSImageCell {
 /// The clip view that keeps a picture smaller than its area in the area's centre.
 @MainActor
 final class MediaViewerClipView: NSClipView {
-    /// Hears a click on the clip around the picture.
-    var onClick: () -> Void = {}
+    /// Forwards the start of a backdrop click.
+    var onPress: (NSEvent) -> Void = { _ in }
+    /// Forwards the end of a backdrop click.
+    var onRelease: (NSEvent) -> Void = { _ in }
 
-    /// A click around the picture is a click on the backdrop.
-    override func mouseDown(with event: NSEvent) {
-        onClick()
-    }
+    /// Blank clip space is part of the viewer backdrop.
+    override func mouseDown(with event: NSEvent) { onPress(event) }
+
+    /// The viewer checks where this click ended before dismissing.
+    override func mouseUp(with event: NSEvent) { onRelease(event) }
 
     /// The bounds the scroll view may show, centred on the picture along each side it does not fill.
     override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
@@ -258,18 +274,5 @@ final class MediaViewerClipView: NSClipView {
     /// The picture is never flipped against its clip.
     override var isFlipped: Bool {
         true
-    }
-}
-
-/// The model's size of an AppKit size.
-extension MediaViewerSize {
-    /// `size` as the model measures it.
-    init(_ size: CGSize) {
-        self.init(width: Double(size.width), height: Double(size.height))
-    }
-
-    /// The size as AppKit measures it.
-    var cgSize: CGSize {
-        CGSize(width: width, height: height)
     }
 }
