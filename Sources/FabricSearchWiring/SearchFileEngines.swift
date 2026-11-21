@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricSearch
 internal import FabricSearchEngine
 internal import FabricStore
+internal import Synchronization
 
 /// The search file's engine behind the seam (`docs/research/search-spec-proposal.md#the-search-engine-contract`, `docs/research/search-spec-proposal.md#the-search-engine-contract` section
 /// 1): the one conformance to `SearchFileEngineMaking`, made by a process's launch when the switch chose the search
@@ -29,7 +30,7 @@ package struct SearchFileEngines: SearchFileEngineMaking {
 
     /// The search file's engine of the account of `parts`.
     package func account(_ parts: AccountSearchParts) -> any SearchFileSearch {
-        WiredFileSearch(parts: parts, engines: self)
+        WiredFileSearch(parts: parts, engines: self, vocabulary: WiredSpellingVocabulary())
     }
 
     /// The owner's side of the search file of the account of `user`: the writer's stage and its work.
@@ -44,6 +45,8 @@ struct WiredFileSearch: SearchFileSearch {
     let parts: AccountSearchParts
     /// The process's engines.
     let engines: SearchFileEngines
+    /// The account's sealed word list, kept only in memory.
+    let vocabulary: WiredSpellingVocabulary
 
     /// Whether the owner's file holds every conversation of `scope` that `visible` lets the asker see: none while this
     /// process holds no file, nothing before the move began, and never a conversation with a coverage gap.
@@ -69,10 +72,64 @@ struct WiredFileSearch: SearchFileSearch {
         WiredFilePager(parts: parts, engines: engines)
     }
 
-    /// None yet: the reader's corrections are not built (`SearchReaderFailure.notBuilt(.corrections)`), so the file's
-    /// abilities leave corrections out.
+    /// Corrections from the current sealed index. A conversation-limited grant cannot use an account-wide word list.
     func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] {
-        []
+        guard case .everything = visible, SpellingLexicon.accepts(typed),
+            let handle = await parts.searchFile()
+        else {
+            return []
+        }
+        let file = handle.file
+        let now = engines.now()
+        let vocabulary = vocabulary
+        do throws(StoreFailure) {
+            let lexicon = try await file.readers.read { snapshot throws(StoreFailure) in
+                try vocabulary.read(file: file.identity, now: now, in: snapshot)
+            }.value
+            var work = CorrectionWork()
+            return lexicon.corrections(of: typed, work: &work).map {
+                SearchSuggestedWord(word: $0.word, messages: $0.messages, distance: $0.distance)
+            }
+        } catch {
+            if case .io(let code) = error, code == SearchMoveRun.damagedPageCode {
+                await WiredDamage.replace(handle, seen: file.identity)
+                throw .indexDamaged
+            }
+            throw .store(error)
+        }
+    }
+}
+
+/// The account's spelling vocabulary, rebuilt at most once a minute while the same file's applied commit changes.
+final class WiredSpellingVocabulary: Sendable {
+    /// One read of a file's written words.
+    private struct Entry: Sendable {
+        /// The file those words belong to.
+        let file: SearchFileIdentity
+        /// Its highest applied commit at the read.
+        let commit: Int64?
+        /// When the vocabulary was read in milliseconds.
+        let built: Int64
+        /// The bounded vocabulary.
+        let lexicon: SpellingLexicon
+    }
+
+    /// The last vocabulary and the lock preventing duplicate rebuilds.
+    private let cached = Mutex<Entry?>(nil)
+
+    /// Reuses or rebuilds the vocabulary off the main thread in the reader's snapshot.
+    func read(file: SearchFileIdentity, now: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SpellingLexicon {
+        let commit = try SearchFileWords.appliedCommit(in: snapshot)
+        return try cached.withLock { (entry: inout Entry?) throws(StoreFailure) in
+            if let entry, entry.file == file, entry.commit == commit || (now >= entry.built && now - entry.built < 60_000) {
+                return entry.lexicon
+            }
+            let words = try SearchFileWords.read(
+                minLength: SpellingLexicon.shortestCandidate, maxLength: SpellingLexicon.longestWord, limit: SpellingLexicon.capacity, in: snapshot)
+            let lexicon = SpellingLexicon(words.map { LexiconTerm(stored: $0.word, messages: $0.messages) })
+            entry = Entry(file: file, commit: commit, built: now, lexicon: lexicon)
+            return lexicon
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 internal import FabricStore
 
 /// The search file's reader (search engine options 4.5): one ranked page of an engine query in one snapshot.
@@ -236,11 +236,6 @@ package struct SearchFileReader: Sendable {
             work: EnginePageWork(
                 statementSteps: after.statementSteps - before.statementSteps, pageRequests: after.pageRequests - before.pageRequests,
                 matchesScored: 0, authorityReads: 0))
-    }
-
-    /// Corrections are `search-corrections-suggestions`' (T1, T2): refused by name until it lands.
-    package func corrections(of typed: UserText) throws(SearchReaderFailure) -> [SearchCorrection] {
-        throw .notBuilt(.corrections)
     }
 
     /// Newest or Oldest: the page after the cursor's key in listing order, without the keys the store refused. Both list
