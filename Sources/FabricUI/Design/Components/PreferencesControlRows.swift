@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import SwiftUI
 
 /// One choice of a radio group (C69): its title in `prefsBody` and an optional help line under it.
@@ -355,11 +356,11 @@ nonisolated package enum PrefsButtonKind: Sendable, Hashable {
 /// under a `primaryDisabledText` title, the others dim, and none reacts to the pointer. Content, never glass.
 package struct PrefsButtonStyle: ButtonStyle {
     /// The button's height.
-    package static let height: CGFloat = 36
+    package static let height = SettingsButtonGeometry.textHeight
     /// The title's padding at each side.
-    package static let padding: CGFloat = 12
+    package static let padding = SettingsButtonGeometry.textPadding
     /// The corner radius.
-    package static let radius: CGFloat = 8
+    package static let radius = SettingsButtonGeometry.text.radius
     /// The kind.
     let kind: PrefsButtonKind
     /// Whether the button can be pressed.
@@ -379,7 +380,7 @@ package struct PrefsButtonStyle: ButtonStyle {
 
     /// What a button of `kind` titled `label` draws in `state`.
     static func face<Label: View>(_ label: Label, kind: PrefsButtonKind, state: ContentButtonState, enabled: Bool, contrast: ContrastSetting) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        let geometry = SettingsButtonGeometry.text
         let disabledPrimary = !enabled && kind == .primary
         return label
             .font(Font(FabricFont.font(.prefsSectionTitle)))
@@ -388,12 +389,13 @@ package struct PrefsButtonStyle: ButtonStyle {
             .padding(.horizontal, padding)
             .frame(height: height)
             .background(
-                ZStack {
-                    shape.fill(Color(nsColor: fill(of: kind, in: .rest, enabled: enabled, contrast: contrast)))
-                    shape.fill(Color(nsColor: fill(of: kind, in: state, enabled: enabled, contrast: contrast)))
-                })
-            .overlay(shape.strokeBorder(kind == .standard ? colour(.controlEdge, contrast: contrast) : .clear, lineWidth: 1))
-            .contentShape(shape)
+                ButtonBackground(
+                    geometry: geometry,
+                    fill: fill(of: kind, in: .rest, enabled: enabled, contrast: contrast),
+                    overlay: fill(of: kind, in: state, enabled: enabled, contrast: contrast),
+                    outline: kind == .standard ? FabricColor.color(.fixed(.controlEdge), contrast: contrast) : nil,
+                    outlineWidth: SettingsButtonGeometry.outlineWidth))
+            .contentShape(geometry.hitShape)
             .opacity(enabled || disabledPrimary ? 1 : 0.5)
     }
 
