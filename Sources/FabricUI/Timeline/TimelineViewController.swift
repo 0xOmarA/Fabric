@@ -202,6 +202,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Hears that the shown rows were measured again at a new width, which changes the height they take while the rows
     /// stay the same (the thread card sizes its list to its rows).
     package var rowHeightsChanged: @MainActor () -> Void = {}
+    /// Lets a container fit its viewport to the updated rows before the reading position is restored.
+    package var fitViewportToRows: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
     /// The table height and footer geometry of each shown row.
@@ -455,7 +457,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         widthMayHaveChanged()
         placeHoverBar()
-        if resized, !displayed.isEmpty {
+        if resized, !applyingUpdate, !displayed.isEmpty {
             // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
             // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.
             viewportChanged()

@@ -72,7 +72,9 @@ extension TimelineRowView {
         }
         if !repliesBar.isHidden {
             cursor += RowInteractionsLayout.repliesAbove
-            repliesBar.frame = CGRect(x: inset - 3, y: cursor, width: min(textWidth + 3, RepliesBarView.hoverLimit), height: RowInteractionsLayout.repliesHeight)
+            let overhang = ReplySummaryLayout.leadingInset
+            repliesBar.frame = CGRect(
+                x: inset - overhang, y: cursor, width: min(textWidth + overhang, RepliesBarView.hoverLimit), height: RowInteractionsLayout.repliesHeight)
         }
     }
 

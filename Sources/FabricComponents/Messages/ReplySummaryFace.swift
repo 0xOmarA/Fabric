@@ -1,0 +1,120 @@
+package import AppKit
+
+/// The resolved drawing values for a reply summary (DESIGN C53 and C54).
+package struct ReplySummaryInk {
+    /// The count, including its font and ink.
+    package let count: NSAttributedString
+    /// The last reply, including its font and ink.
+    package let last: NSAttributedString
+    /// The hover action's words.
+    package let cue: NSAttributedString
+    /// Its tinted chevron.
+    package let chevron: NSImage?
+    /// The hover outline and divider rule.
+    package let edge: NSColor
+    /// The fill behind the bar on hover.
+    package let background: NSColor
+    /// The dot for an unread reply or mention, as appropriate.
+    package let dot: NSColor
+
+    /// Supplies the caller's appearance and unread colours.
+    package init(
+        count: NSAttributedString, last: NSAttributedString, cue: NSAttributedString, chevron: NSImage?,
+        edge: NSColor, background: NSColor, dot: NSColor
+    ) {
+        self.count = count
+        self.last = last
+        self.cue = cue
+        self.chevron = chevron
+        self.edge = edge
+        self.background = background
+        self.dot = dot
+    }
+}
+
+/// Paints the measured reply summary. The host supplies the face views and any action.
+private enum ReplySummaryFace {
+    /// The radius of the bar's hover outline (DESIGN C53).
+    private static let hoverRadius: CGFloat = 6
+
+    /// Draws from the layout that positions the repliers and the button.
+    static func draw(_ layout: ReplySummaryLayout, ink: ReplySummaryInk, hovered: Bool, pixel: CGFloat) {
+        if hovered, let hover = layout.hover {
+            let inset = hover.insetBy(dx: pixel / 2, dy: pixel / 2)
+            let outline = NSBezierPath(roundedRect: inset, xRadius: hoverRadius, yRadius: hoverRadius)
+            ink.background.setFill()
+            outline.fill()
+            ink.edge.setStroke()
+            outline.lineWidth = pixel
+            outline.stroke()
+        }
+        if let dot = layout.dot {
+            ink.dot.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+        }
+        ink.count.draw(at: layout.count.origin)
+        if let last = layout.lastReply {
+            ink.last.draw(at: last.origin)
+        }
+        if let rule = layout.rule {
+            ink.edge.setFill()
+            rule.fill()
+        }
+        if hovered, let cue = layout.cue {
+            ink.cue.draw(at: cue.origin)
+            if let chevron = layout.chevron {
+                ink.chevron?.draw(in: chevron)
+            }
+        }
+    }
+}
+
+/// Draws the reply summary and its hover overhang in the host's row coordinates (DESIGN C53 and C54).
+package final class ReplySummaryView: NSView {
+    /// Resolves the current appearance's words and ink from the host.
+    private let ink: (NSView?) -> ReplySummaryInk?
+    /// Resolves the thickness of one pixel on the host's screen.
+    private let pixel: (NSView?) -> CGFloat
+    /// The geometry shared by the drawing and the host's portrait placement.
+    private var measured: ReplySummaryLayout?
+    /// The view that supplies the reply summary's appearance.
+    package weak var appearanceHost: NSView?
+    /// Whether the host can take a click at the pointer.
+    package var hovered = false {
+        didSet {
+            if hovered != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
+    /// Creates a passive reply summary, passing its appearance host to the callbacks.
+    package init(ink: @escaping (NSView?) -> ReplySummaryInk?, pixel: @escaping (NSView?) -> CGFloat) {
+        self.ink = ink
+        self.pixel = pixel
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// Constructed in code by its caller.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Uses the measured geometry without taking a click or naming an extra AX element.
+    package func show(_ layout: ReplySummaryLayout) {
+        measured = layout
+        needsDisplay = true
+    }
+
+    /// The measured parts are in top-down row coordinates.
+    package override var isFlipped: Bool { true }
+
+    /// The host owns the whole reply button, including its input and accessible action.
+    package override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Paints the held layout with the current appearance's colours.
+    package override func draw(_ dirtyRect: NSRect) {
+        let host = appearanceHost
+        guard let measured, let ink = ink(host) else { return }
+        ReplySummaryFace.draw(measured, ink: ink, hovered: hovered, pixel: pixel(host))
+    }
+}

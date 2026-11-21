@@ -366,5 +366,14 @@
     ],
     "call": "\\bSearchSuggestionsSurface\\s*\\(",
     "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
+  },
+  {
+    "name": "ReplySummary",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",
+      "Sources/FabricComponents/Messages/ReplySummaryFace.swift"
+    ],
+    "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
+    "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
   }
 ]
