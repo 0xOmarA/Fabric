@@ -229,11 +229,6 @@ nonisolated package enum NavigationShortcuts {
         }
     }
 
-    /// Existing menu actions with a default alias in addition to their primary displayed key.
-    package static let menuAliases = [
-        WindowShortcuts.showSidebar, WindowShortcuts.messagesScope, WindowShortcuts.peopleFilter, WindowShortcuts.mentionsFilter,
-    ]
-
     /// The scope's commands.
     package static let commands = [
         help, switcher, people, status, closeRightCard, details, allUnreads, nextSection, previousSection, showSpaces,

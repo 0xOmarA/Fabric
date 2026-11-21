@@ -527,9 +527,6 @@ package final class MainWindowController: NSWindowController {
             guard let self else {
                 return .notHandled
             }
-            if self.answerNavigationAlias(event) == .handled {
-                return .handled
-            }
             return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         installNavigationShortcuts(on: window)

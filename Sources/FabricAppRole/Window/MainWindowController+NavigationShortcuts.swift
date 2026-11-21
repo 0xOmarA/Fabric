@@ -107,23 +107,6 @@ extension MainWindowController {
         }
     }
 
-    /// Delivers current navigation aliases through the existing primary menu item's routing and validation.
-    func answerNavigationAlias(_ event: NSEvent) -> KeyEquivalentAnswer {
-        guard event.type == .keyDown else { return .notHandled }
-        for command in NavigationShortcuts.menuAliases {
-            let keys = ShortcutBindings.shared.keys(for: command)
-            guard keys.dropFirst().contains(where: { $0.matches(event) }),
-                let item = menuBar.menu(.view)?.items.first(where: { ($0.representedObject as? String) == command.id }),
-                case .fabric(let action, _) = command.action
-            else { continue }
-            if router.validateMenuItem(item) {
-                router.perform(action, sender: item)
-            }
-            return .handled
-        }
-        return .notHandled
-    }
-
     /// The profile menu offers the Status field only to full accounts on a server offering presence.
     private var offersShortcutStatus: Bool {
         guard let session, canPerform(.home), session.capabilities.current.tokenAccess != .guest else { return false }

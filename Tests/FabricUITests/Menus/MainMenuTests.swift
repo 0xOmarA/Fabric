@@ -103,9 +103,12 @@ struct MainMenuTests {
     /// Standard menu titles, including the opened Find submenu.
     static func compared(_ menu: NSMenu) -> [String] {
         let scoped = Set(ShortcutRegistry.registered.map(\.id))
-        return menu.items.filter { item in
-            !item.isSeparatorItem && (item.representedObject as? String).map(scoped.contains) != true
-        }.flatMap { item -> [String] in
+        var seen: Set<String> = []
+        return menu.items.flatMap { item -> [String] in
+            guard !item.isSeparatorItem else { return [] }
+            if let id = item.representedObject as? String, scoped.contains(id) || !seen.insert(id).inserted {
+                return []
+            }
             guard let submenu = item.submenu, item.title == "Find" else { return [item.title] }
             return [item.title] + compared(submenu)
         }
@@ -124,22 +127,23 @@ struct MainMenuTests {
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
         let fabricItems = Self.items(of: bar.menu).filter { $0.action.flatMap(FabricMenuAction.init(selector:)) != nil }
         let actions = fabricItems.compactMap { $0.action.flatMap(FabricMenuAction.init(selector:)) }
-        let slots = fabricItems.compactMap { item in item.action.flatMap(FabricMenuAction.init(selector:)).map { "\($0)#\(item.tag)" } }
+        let slots = fabricItems.compactMap { item in
+            item.action.flatMap(FabricMenuAction.init(selector:)).map { "\($0)#\(item.tag)#\(item.keyEquivalent)" }
+        }
         let untraced = Self.traces(of: MenuLayout.menus).filter { trace in
             guard case .feature(let prefix) = trace else {
                 return false
             }
             return !traceRows.contains { $0.hasPrefix(prefix) }
         }
-        let keyMismatches = Self.items(of: bar.menu).compactMap { item -> String? in
-            guard let id = item.representedObject as? String,
-                let command = ShortcutRegistry.commands.first(where: { $0.id == id })
-            else { return nil }
-            let expected = command.defaultKeys.first { !$0.modifiers.isEmpty }
-            return MenuKeyEquivalent(of: item) == expected ? nil : id
+        let projected = Self.items(of: bar.menu).compactMap { item in
+            (item.representedObject as? String).map { (id: $0, key: MenuKeyEquivalent(of: item)) }
         }
-        let scopedItems = Self.items(of: bar.menu).compactMap { $0.representedObject as? String }
-        let missingScopedItems = ShortcutRegistry.registered.filter { $0.menu != nil && !scopedItems.contains($0.id) }.map(\.id)
+        let byID = Dictionary(grouping: projected, by: \.id)
+        let keyMismatches = ShortcutRegistry.commands.filter { command in
+            byID[command.id, default: []].compactMap(\.key) != command.defaultKeys.filter { !$0.modifiers.isEmpty }
+        }.map(\.id)
+        let missingScopedItems = ShortcutRegistry.registered.filter { byID[$0.id] == nil }.map(\.id)
         let enabledStubs = fabricItems.filter { item in
             guard let action = item.action.flatMap(FabricMenuAction.init(selector:)), action.routing == .registered else {
                 return false
@@ -268,7 +272,9 @@ struct MainMenuTests {
 
         // Act
         bar.menuNeedsUpdate(conversation)
-        let withoutFacts = conversation.items.filter(\.isHidden).map(\.title)
+        let withoutFacts = conversation.items.filter { item in
+            item.isHidden && item.action.flatMap(FabricMenuAction.init(selector:)) != nil
+        }.map(\.title)
         bar.facts = facts
         facts.answers = [.action(.togglePin): .titled("Unpin"), .tags: .absent]
         bar.menuNeedsUpdate(conversation)
