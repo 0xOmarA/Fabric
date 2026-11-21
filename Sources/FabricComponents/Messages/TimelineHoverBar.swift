@@ -316,7 +316,7 @@ package final class HoverCellButton: ActionButtonView {
     /// The cell.
     package let barCell: TimelineHoverBar.Cell
     /// Whether the cell draws the pressed fill at rest (an emoji the account already gave).
-    var isPressedLook = false {
+    package fileprivate(set) var isPressedLook = false {
         didSet { needsDisplay = true }
     }
     /// Whether the pointer is over the cell.
