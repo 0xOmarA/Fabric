@@ -73,7 +73,7 @@ package struct ShortcutSettingsView: View {
             style: .value, label: Text(name), help: Text(L10n.shortcutsDefault(keys: ShortcutCatalog.keyLabels(command.defaultKeys)))
         ) {
             HStack {
-                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys), commandName: name) { key in
+                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys), commandID: command.id, commandName: name) { key in
                     propose([key], for: command)
                 }
                 Spacer()

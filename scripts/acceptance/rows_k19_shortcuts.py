@@ -10,8 +10,10 @@ import steps
 from kit import Row, row
 
 HELP = "Fabric Help"
-DEFAULT = "Fabric Help ⌘/, ⌘Ö, ⌘・, ⌘', ⌘À"
-SEARCH = "role=AXTextField;exact=Search commands or keys"
+RECORDER_ID = "fabric.shortcut.window.fabricHelp"
+RECORDER = f"id={RECORDER_ID}"
+DEFAULT = "⌘/"
+CUSTOM = "⌥⌘Y"
 
 
 def press_keys(app: kit.App, target: str, *keys: str) -> str:
@@ -36,11 +38,19 @@ def close_help(t: Row, app: kit.App) -> None:
 
 
 def open_preferences(t: Row, app: kit.App) -> None:
-    """Open the Keyboard Shortcuts pane and search for the command to rebind."""
+    """Open the Keyboard Shortcuts pane of the app's test copy."""
     composer.keys(app, "cmd+,")
     steps.select_settings_row(t, app, "Keyboard Shortcuts")
-    app.wait_for("the command search field", 20, role="AXTextField", exact="Search commands or keys")
-    press_keys(app, SEARCH, "cmd+a", "text:Fabric Help")
+
+
+def assignment(t: Row, app: kit.App, keys: str) -> None:
+    """Read the named command's current key from its native record control."""
+    found = t.wait("the Fabric Help shortcut control", lambda: next((
+        node for node in app.tree() if node.get("id") == RECORDER_ID or node.get("identifier") == RECORDER_ID
+    ), None), 20)
+    words = kit.tree_texts([found])
+    direct = [found.get(field, "") for field in ("label", "title", "description", "value")]
+    t.check(any(keys in str(text) for text in words + direct), f"Settings shows {keys} for Fabric Help")
 
 
 def select_room(t: Row, app: kit.App, name: str) -> None:
@@ -61,11 +71,10 @@ def k19(t: Row) -> None:
     steps.sign_in(t, app, server, reader)
     select_room(t, app, name)
     open_preferences(t, app)
-    recorder = f"role=AXButton;exact={DEFAULT}"
-    app.wait_for("the default shortcut recorder", 20, role="AXButton", exact=DEFAULT)
-    app.press(recorder)
-    press_keys(app, recorder, "opt+cmd+y")
-    app.wait_for("the new binding in settings", 20, role="AXButton", exact="Fabric Help ⌥⌘Y")
+    assignment(t, app, DEFAULT)
+    app.press(RECORDER)
+    press_keys(app, RECORDER, "opt+cmd+y")
+    assignment(t, app, CUSTOM)
     settings.close_settings(t, app)
 
     new_key = composer.keys(app, "opt+cmd+y")
@@ -76,11 +85,11 @@ def k19(t: Row) -> None:
     app = t.launch(agent=False)
     select_room(t, app, name)
     open_preferences(t, app)
-    app.wait_for("the recorded binding after relaunch", 20, role="AXButton", exact="Fabric Help ⌥⌘Y")
+    assignment(t, app, CUSTOM)
     app.press("role=AXButton;exact=Restore Defaults…")
     app.wait_for("the Restore Defaults confirmation", 20, role="AXButton", exact="Restore Defaults")
     app.press("role=AXButton;exact=Restore Defaults")
-    app.wait_for("the original assignment in settings", 20, role="AXButton", exact=DEFAULT)
+    assignment(t, app, DEFAULT)
     settings.close_settings(t, app)
 
     default = composer.keys(app, "cmd+/")

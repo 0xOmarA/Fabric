@@ -7,6 +7,8 @@ internal import SwiftUI
 struct ShortcutRecorder: NSViewRepresentable {
     /// The current keys.
     let label: String
+    /// Stable identity for the command's accessibility control.
+    let commandID: String
     /// The name used to distinguish record controls in VoiceOver.
     let commandName: String
     /// Applies the recorded candidate through Settings validation.
@@ -14,7 +16,9 @@ struct ShortcutRecorder: NSViewRepresentable {
 
     /// Creates an accessible native button.
     func makeNSView(context: Context) -> ShortcutRecorderButton {
-        ShortcutRecorderButton(frame: .zero)
+        let button = ShortcutRecorderButton(frame: .zero)
+        button.setAccessibilityIdentifier("fabric.shortcut." + commandID)
+        return button
     }
 
     /// Refreshes the visible label and handler.
