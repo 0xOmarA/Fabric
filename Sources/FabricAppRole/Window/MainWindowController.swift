@@ -7,6 +7,7 @@ internal import FabricMedia
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
@@ -565,7 +566,7 @@ package final class MainWindowController: NSWindowController {
             }
         }
         refreshShell()
-        sidebar.showStatus(AppCopy.loadingRooms)
+        showLoadingSidebar()
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
@@ -974,6 +975,20 @@ package final class MainWindowController: NSWindowController {
             accounts.append(session)
         }
         accounts.forEach { $0.composing.releaseAll() }
+    }
+
+    /// Shows the existing loading copy below the same compact placeholders that the account sidebar uses.
+    private func showLoadingSidebar() {
+        let loading = SidebarLoadingRows(listSize: .medium, label: AppCopy.loadingRooms, title: L10n.railHome(), earlyStatus: AppCopy.loadingRooms)
+        let controller = NSViewController()
+        controller.view = loading
+        sidebar.show(controller)
+        let clock = parts.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        tasks.spawn { [weak self, weak controller, weak loading] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let controller, self?.sidebar.shown === controller else { return }
+            loading?.showsRows = true
+        }
     }
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
