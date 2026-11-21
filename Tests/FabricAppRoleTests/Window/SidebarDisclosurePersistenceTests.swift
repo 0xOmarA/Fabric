@@ -13,9 +13,8 @@ struct SidebarDisclosurePersistenceTests {
     /// Collapsing one space leaves another space and Home open and survives reopening the preferences.
     @Test func collapsingOneSpaceSurvivesReopeningPreferences() async throws {
         // Arrange
-        let name = "sidebar-disclosure-" + UUID().uuidString
+        let name = try TestScratch.newDefaultsDomain(named: "sidebar-disclosure")
         let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
         let space = try RoomId("!space:fabric.test")
         let otherSpace = try RoomId("!walking:fabric.test")
         let secondRoom = try RoomId("!room1:fabric.test")
