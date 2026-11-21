@@ -23,6 +23,6 @@ struct KeyboardFocusScopeTests {
         // Assert
         #expect(KeyboardFocusScopeView.includesChildren(of: ordinary))
         #expect(!includesChildren && !KeyboardFocusScopeView.includesChildren(of: button))
-        #expect(button.superview === compound && bitmap.pixelsWide == 180)
+        #expect(compound.subviews.contains { $0 === button } && bitmap.pixelsWide == 180)
     }
 }
