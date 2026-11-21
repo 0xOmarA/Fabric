@@ -12,11 +12,12 @@ struct SheetShellGalleryTests {
         // Arrange
         let width: CGFloat = switch size {
         case .compact: 420
-        case .verification, .signInCode: 440
+        case .verification: 440
         case .report: 460
         case .logExport: 480
         case .standard: 520
         case .wideTable: 720
+        case .signInCode: 440
         }
         let verification = size == .verification
         let headerHeight: CGFloat = verification ? 20 : 28
