@@ -136,7 +136,7 @@ package struct InterfaceParts {
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
-        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
+        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource? = nil, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
         panels: FilePanels = .system, attention: AttentionReading = .observed, links: any ExternalLinkOpening = SystemLinkOpener(), callSurfaces: SurfaceDisplay = .onScreen,
         sharing: any FileSharing = SystemFileSharing(), modalTurn: any QuitStarting = RunLoopQuitTurn()
@@ -153,7 +153,9 @@ package struct InterfaceParts {
         self.capture = capture
         self.sheets = sheets
         self.agentHelperPath = agentHelperPath
-        self.displayOptions = displayOptions
+        let options = displayOptions ?? DisplayOptionsSource.system()
+        options.animatedImagePreference = preferences.animatedImagePreference
+        self.displayOptions = options
         self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
         self.frames = frames
         self.presentation = presentation

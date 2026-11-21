@@ -173,6 +173,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case rectanglePortraitAndArrowRight = "rectangle.portrait.and.arrow.right"
     /// 2.8: Media.
     case playFill = "play.fill"
+    /// Stops a manually playing inline animation.
+    case stopFill = "stop.fill"
     /// 2.8: Media.
     case squareAndArrowDown = "square.and.arrow.down"
     /// 2.8: File types.
@@ -295,6 +297,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case point3ConnectedTrianglepathDotted = "point.3.connected.trianglepath.dotted"
     /// 2.8: Settings panes.
     case paintbrush = "paintbrush"
+    /// The Accessibility Settings pane.
+    case accessibility = "accessibility"
     /// 2.8: Settings panes.
     case plusCircle = "plus.circle"
     /// 2.8: Call controls.

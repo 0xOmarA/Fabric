@@ -74,7 +74,7 @@ nonisolated package enum CallAction: Sendable, Hashable {
 }
 
 /// What the Settings window shows (DESIGN.md 3.24's pane list, ES 1.8.11): one row per signed-in account, opened on
-/// one of its three tabs, then the eight panes. An account row names its account, so a destination such as the account
+/// one of its three tabs, then the nine panes. An account row names its account, so a destination such as the account
 /// menu's Settings… lands on that account and never on whichever account happens to be shown.
 nonisolated package enum SettingsPane: Sendable, Hashable {
     /// A signed-in account's form on `tab` (revision 2's `.accounts`).
@@ -87,6 +87,8 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
     case messagesAndMedia
     /// Keyboard shortcut preferences.
     case shortcuts
+    /// Accessibility: automatic playback of animated images.
+    case accessibility
     /// Calls: the camera of the next call and the capture permissions.
     case calls
     /// Privacy & Security (revision 2's `.security`): invitations, blocked people and the encryption card.
@@ -106,6 +108,7 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
         case .appearance: .pane(.appearance)
         case .messagesAndMedia: .pane(.messagesAndMedia)
         case .shortcuts: .pane(.shortcuts)
+        case .accessibility: .pane(.accessibility)
         case .calls: .pane(.calls)
         case .privacyAndSecurity: .pane(.privacyAndSecurity)
         case .agents: .pane(.agents)
@@ -145,10 +148,12 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     case storage
     /// Advanced.
     case advanced
+    /// Accessibility.
+    case accessibility
 
     /// The panes available from the Settings list, in display order.
     package static let allCases: [Self] = [
-        .notifications, .appearance, .messagesAndMedia, .calls, .privacyAndSecurity, .agents, .storage, .advanced,
+        .notifications, .appearance, .messagesAndMedia, .calls, .privacyAndSecurity, .agents, .storage, .advanced, .accessibility,
     ]
 
     /// The pane this row opens, with no request selected on Agents.
@@ -158,6 +163,7 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
         case .appearance: .appearance
         case .messagesAndMedia: .messagesAndMedia
         case .shortcuts: .shortcuts
+        case .accessibility: .accessibility
         case .calls: .calls
         case .privacyAndSecurity: .privacyAndSecurity
         case .agents: .agents(request: nil)

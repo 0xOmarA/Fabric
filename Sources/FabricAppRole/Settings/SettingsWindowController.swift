@@ -22,7 +22,7 @@ internal import FabricVoIP
 /// |---|---|
 /// | an account | Account Information, Devices and Server Settings over the account's profile, presence and sessions |
 /// | Notifications | `NotificationSettingsModel` of the window's chosen account, once its facts were read |
-/// | Appearance, Messages & Media, Calls, Advanced | `SettingsLocalModel` over the window's preferences |
+/// | Appearance, Messages & Media, Accessibility, Calls, Advanced | `SettingsLocalModel` over the window's preferences |
 /// | Privacy & Security | `PrivacyPaneModel` of the chosen account with its security models |
 /// | Agents | `AgentsPaneModel` over the agent-access preference |
 /// | Storage | the accounts' space and `StorageSettingsModel` over the damaged `ui.sqlite` files |
@@ -573,6 +573,8 @@ package final class SettingsPanes {
             return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
         case .shortcuts:
             return SettingsPaneViews.keyboardShortcuts()
+        case .accessibility:
+            return SettingsPaneViews.accessibility(local)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:

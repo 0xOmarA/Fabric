@@ -17,7 +17,7 @@ import kit
 import steps
 from kit import Fail, Row, row
 
-PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
+PANES = ["Notifications", "Appearance", "Messages & media", "Accessibility", "Calls", "Privacy & security", "Agents", "Storage",
          "Advanced"]
 
 

@@ -286,6 +286,11 @@ final class WindowMediaViewerSource: MediaViewerSource {
         }
     }
 
+    /// Uses the same effective setting as the conversation and thread card.
+    var animationOptions: DisplayOptionsSource {
+        window?.parts.displayOptions ?? .shared
+    }
+
     /// Whether a call is connected.
     var callConnected: Bool {
         window?.callConnected ?? false
@@ -298,6 +303,8 @@ final class WindowMediaViewerSource: MediaViewerSource {
             media.letGo(row)
         }
         kept = []
+        window?.pane.timeline.tileAnimations?.covered = item != nil
+        window?.threadCard.timeline.tileAnimations?.covered = item != nil
         guard let item, let window else {
             return
         }

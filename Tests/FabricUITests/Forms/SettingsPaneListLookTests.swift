@@ -209,7 +209,7 @@ struct SettingsPaneListLookTests {
         }
         let atBottom = model.pane.row
         hosted.columns.list.keyState = .notKey
-        let notKey = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.advanced))))
+        let notKey = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.accessibility))))
 
         // Assert
         #expect(onAddAccount.pane == .account(ava.key))
@@ -224,7 +224,7 @@ struct SettingsPaneListLookTests {
         #expect(backOnAddAccount.rested == addAccount)
         #expect(afterUp == .account(ava.key))
         #expect(atTop == .account(ava.key))
-        #expect(atBottom == .pane(.advanced))
+        #expect(atBottom == .pane(.accessibility))
         #expect(Self.near(before, blue))
         #expect(Self.near(ringed, 0xFFFFFF))
         #expect(!Self.near(notKey, 0xFFFFFF))
@@ -541,7 +541,7 @@ struct SettingsPaneListLookTests {
         #expect(
             labels == [
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
-                "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
+                "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced", "Accessibility",
             ])
         #expect(roles == [.cell, .cell, .button] + Array(repeating: .cell, count: SettingsPaneKind.allCases.count))
         #expect(selected == ["Agents, 1 request waiting"])

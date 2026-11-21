@@ -552,7 +552,30 @@ package final class TimelineRowView: NSTableRowView {
         if !pills.isHidden {
             parts.append((name: "reactions", frame: pills.convert(pills.bounds, to: nil)))
         }
+        if !media.isHidden, !media.visibleRect.isEmpty {
+            parts.append(contentsOf: media.drawnImage.flatMap(Self.pictureSample).map { [self.picturePart($0)] } ?? [])
+            if media.offersPlay, media.playButton.image != nil, !media.playButton.visibleRect.isEmpty {
+                parts.append((name: "picture playback control", frame: media.playButton.convert(media.playButton.bounds, to: nil)))
+            }
+        }
         return parts
+    }
+
+    /// The attachment's record, using the frame assigned to the picture layer.
+    private func picturePart(_ sample: String) -> (name: String, frame: NSRect) {
+        let kind: String = if case .animation = media.shown { "animation" } else { "still" }
+        return (name: "picture \(kind) \(sample)", frame: media.convert(media.pictureFrame ?? media.bounds, to: nil))
+    }
+
+    /// The centre pixel of the attached frame for the in-app driver. Its fixture uses solid colours.
+    private static func pictureSample(_ image: CGImage) -> String? {
+        NSBitmapImageRep(cgImage: image).colorAt(x: image.width / 2, y: image.height / 2)
+            .flatMap { $0.usingColorSpace(.sRGB) }.map(Self.rgb)
+    }
+
+    /// The three sRGB components as bytes.
+    private static func rgb(_ color: NSColor) -> String {
+        "\(Int((color.redComponent * 255).rounded())),\(Int((color.greenComponent * 255).rounded())),\(Int((color.blueComponent * 255).rounded()))"
     }
 
     /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
@@ -1436,9 +1459,8 @@ package final class TimelineRowView: NSTableRowView {
         }
         if !media.isHidden, media.offersPlay {
             actions.append(
-                NSAccessibilityCustomAction(name: L10n.mediaTilePlay()) { [weak self] in
-                    self?.media.playOnce()
-                    return true
+                NSAccessibilityCustomAction(name: media.playbackAction) { [weak self] in
+                    self?.media.togglePlayback() == true
                 })
         }
         if !media.isHidden, !media.action.isHidden {

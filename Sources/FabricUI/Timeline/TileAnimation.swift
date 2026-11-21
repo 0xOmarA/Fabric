@@ -3,11 +3,8 @@ package import FabricCore
 package import FabricMedia
 internal import FabricPresentation
 
-/// What the animated pictures of one window play by (DESIGN C42, ES 1.5.4): its clocks, the display options with Reduce
-/// Motion and Auto-play animated images, and whether its window is key and the app active.
-///
-/// The app composes it over the system's clocks and settings; a test gives it a manual clock, fixed options and fixed
-/// surroundings, so a frame advances when the test moves the clock and the key window is the test's word, not AppKit's.
+/// What the animated pictures of one window play by (DESIGN C42, ES 1.5.4): its clock, autoplay choice and exposure.
+/// The same player can run in an offscreen composition test with a manual clock and simulated window exposure.
 ///
 /// ```swift
 /// let tileAnimations = TileAnimationContext(time: time, options: options, surroundings: .system)
@@ -15,19 +12,19 @@ internal import FabricPresentation
 /// ```
 @MainActor
 package final class TileAnimationContext {
-    /// Where a cell's window focus and the app's activity are read.
+    /// Where a cell's window exposure is read.
     package enum Surroundings: Equatable {
-        /// The window's `isKeyWindow` and `NSApp.isActive`, followed through their notifications.
+        /// The window's actual AppKit visibility.
         case system
-        /// Fixed readings, for tests.
-        case fixed(window: WindowFocus, app: FabricMedia.AppActivity)
+        /// Fixed window exposure, for offscreen tests. The view's own clipping still applies.
+        case fixed(window: CellVisibility)
     }
 
     /// The clocks frames are timed on and the activity their task is counted in.
     package let time: TimeSource
     /// The display options.
     private let options: DisplayOptionsSource
-    /// Where focus and activity are read; a change tells every player.
+    /// Where window exposure is read; a change tells every player.
     package var surroundings: Surroundings {
         didSet {
             changed()
@@ -39,7 +36,7 @@ package final class TileAnimationContext {
     private var lastPlayer: UInt64 = 0
     /// The registration with the options.
     private var optionsRegistration: DisplayOptionsRegistration?
-    /// The observation of key windows and the app's activity.
+    /// The observation of the windows and application entering or leaving view.
     private var observation: NotificationObservation?
 
     /// A context over `time`, `options` and `surroundings`.
@@ -53,8 +50,8 @@ package final class TileAnimationContext {
         observation = NotificationObservation(
             center: .default,
             names: [
-                NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSApplication.didBecomeActiveNotification,
-                NSApplication.didResignActiveNotification,
+                NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                NSApplication.didHideNotification, NSApplication.didUnhideNotification,
             ],
             object: nil, delivery: .mainQueue
         ) { [weak self] in
@@ -67,22 +64,28 @@ package final class TileAnimationContext {
 
     /// The conditions of a cell in `window` that is `visibility` now.
     package func conditions(visibility: CellVisibility, window: NSWindow?) -> AnimationConditions {
-        let shown = options.options
-        let focus: WindowFocus
-        let app: FabricMedia.AppActivity
+        let exposed: Bool
         switch surroundings {
         case .system:
-            focus = window?.isKeyWindow == true ? .key : .notKey
-            app = NSApp?.isActive == true ? .active : .inactive
-        case .fixed(let window, let activity):
-            focus = window
-            app = activity
+            exposed = window.map { $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) } == true
+                && NSApp?.isHidden != true
+        case .fixed(let window):
+            exposed = window == .visible
         }
-        return AnimationConditions(
-            autoplay: shown.autoplay, motion: shown.motion == .reduced ? .reduced : .full, visibility: visibility, window: focus, app: app)
+        let visible = exposed && visibility == .visible && !covered
+        return AnimationConditions(autoplay: options.options.autoplay, visibility: visible ? .visible : .hidden)
     }
 
-    /// Calls `player` at every change of the settings, the key window or the app's activity, until cancelled.
+    /// The in-window viewer covers the transcript and thread.
+    package var covered = false {
+        didSet {
+            if covered != oldValue {
+                changed()
+            }
+        }
+    }
+
+    /// Calls `player` at every change of settings or window exposure, until cancelled.
     func register(_ player: @escaping () -> Void) -> () -> Void {
         lastPlayer &+= 1
         let number = lastPlayer
@@ -98,11 +101,15 @@ package final class TileAnimationContext {
             player()
         }
     }
+
+    /// Ends the registration when the timeline goes away.
+    isolated deinit {
+        optionsRegistration?.cancel()
+    }
 }
 
-/// The frames of one animated picture in one tile (DESIGN C42): each frame shows for its delay while
-/// `AnimationPolicy` says play; on hold it stays on the frame it shows and goes on from it; kept still by a setting it
-/// shows the first frame and the tile shows the play circle, a press of which plays it once, through to its first frame.
+/// The frames of an animated picture in one tile. Autoplay loops while visible and resumes from its held frame.
+/// Manual playback loops until toggled off or the tile goes out of view, then returns to the first frame.
 ///
 /// Frames are timed on the context's continuous clock in a task counted in its activity, so a test on a manual clock
 /// advances one frame by moving the clock by that frame's delay.
@@ -128,8 +135,8 @@ package final class TileAnimationPlayer {
     package private(set) var frame = 0
     /// What the player does now.
     package private(set) var decision = AnimationDecision.hold
-    /// Whether the person asked for one playing that has not ended.
-    package private(set) var playingOnce = false
+    /// Whether the person started playback while autoplay was off.
+    package private(set) var playingManually = false
     /// The task advancing frames while the decision is play.
     private var task: Task<Void, Never>?
     /// Ends the registration with the context.
@@ -150,13 +157,14 @@ package final class TileAnimationPlayer {
         }
     }
 
-    /// Plays the animation once from its first frame: the play circle, Return on the selected message or the Play action.
-    package func playOnce() {
-        guard decision == .still else {
-            return
+    /// Starts or stops manual playback. Returns whether the visible tile handled the action.
+    package func togglePlayback() -> Bool {
+        guard let now = conditions(), now.autoplay == .off, now.visibility == .visible else {
+            return false
         }
-        playingOnce = true
+        playingManually.toggle()
         refresh()
+        return true
     }
 
     /// Decides again from the cell's conditions now, and starts, holds or stills the frames.
@@ -165,13 +173,10 @@ package final class TileAnimationPlayer {
             stop()
             return
         }
-        let next: AnimationDecision =
-            switch AnimationPolicy.decide(now) {
-            case .play: .play
-            case .hold: .hold
-            case .still: playingOnce ? AnimationPolicy.decideAsked(now) : .still
-            }
-        apply(next)
+        if now.autoplay == .on || now.visibility == .hidden {
+            playingManually = false
+        }
+        apply(playingManually ? .play : AnimationPolicy.decide(now))
     }
 
     /// Stops the frames for good: the tile shows something else, or went.
@@ -184,7 +189,6 @@ package final class TileAnimationPlayer {
 
     /// Moves to `next`.
     private func apply(_ next: AnimationDecision) {
-        let changed = next != decision
         decision = next
         switch next {
         case .play:
@@ -208,36 +212,45 @@ package final class TileAnimationPlayer {
                 show(animation.first.image)
             }
         }
-        if changed {
-            decided(next)
-        }
+        decided(next)
     }
 
-    /// Advances frames, each after the delay of the one shown, until cancelled or a once-through playing reaches the first
-    /// frame again.
+    /// Advances frames until cancelled. Rechecks clipping before decoding and again before touching the layer.
     private func run() async {
         let clock = OpenedClock.continuous(of: context.time)
-        var due = clock.now.advanced(by: delay(of: frame))
         while !Task.isCancelled {
             do throws(CancellationError) {
-                try await clock.sleep(until: due)
+                try await clock.sleep(until: clock.now.advanced(by: delay(of: frame)))
             } catch {
                 return
             }
+            guard mayAdvance() else {
+                return
+            }
             let next = (frame + 1) % animation.frameCount
-            guard let image = await animation.frame(at: next), !Task.isCancelled else {
+            let image = await animation.frame(at: next)
+            guard mayAdvance() else {
+                return
+            }
+            guard let image else {
+                task = nil
                 return
             }
             frame = next
             show(image)
-            due = due.advanced(by: delay(of: next))
-            if playingOnce, next == 0 {
-                playingOnce = false
-                task = nil
-                refresh()
-                return
-            }
         }
+    }
+
+    /// The view can be moved or its ancestors clipped between notifications.
+    private func mayAdvance() -> Bool {
+        guard !Task.isCancelled else {
+            return false
+        }
+        guard conditions()?.visibility == .visible else {
+            refresh()
+            return false
+        }
+        return true
     }
 
     /// How long frame `index` shows.

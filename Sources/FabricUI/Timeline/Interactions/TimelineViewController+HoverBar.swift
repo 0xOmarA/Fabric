@@ -602,8 +602,8 @@ extension TimelineViewController {
         let item = displayed[table.selectedRow]
         switch key {
         case .return:
-            // Return on an animated picture or sticker kept still plays it once (C42); Space still opens the viewer.
-            if let row = table.rowView(atRow: table.selectedRow, makeIfNecessary: false) as? TimelineRowView, row.mediaBox.playOnce() {
+            // Return toggles inline playback when autoplay is off. Space opens the viewer.
+            if let row = table.rowView(atRow: table.selectedRow, makeIfNecessary: false) as? TimelineRowView, row.mediaBox.togglePlayback() {
                 return true
             }
             if case .media(let media) = item.content, media.kind == .image || media.kind == .video {
