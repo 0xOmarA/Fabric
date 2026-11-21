@@ -58,6 +58,9 @@ package final class PromptSheet: FormSheetController {
 
     /// What the sheet asks.
     private let kind: PromptSheetKind
+    /// A wider measure for the shared choice sheet where it starts the Permissions form.
+    private var contentWidth: CGFloat?
+
     /// The sheet's window: what the window's sheets begin, and what renders draw.
     package private(set) lazy var window: SheetWindow = makeWindow()
 
@@ -90,11 +93,12 @@ package final class PromptSheet: FormSheetController {
     }
 
     /// A sheet asking `question` with `control` under its detail (Jump to Date…'s calendar).
-    package init(question: PromptQuestion, control: NSView) {
+    package init(question: PromptQuestion, control: NSView, width: CGFloat? = nil) {
         kind = .control(question)
         inputRule = nil
         super.init()
         self.control = control
+        contentWidth = width
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
@@ -215,7 +219,7 @@ package final class PromptSheet: FormSheetController {
         if let confirm = confirmButton, confirm.style == .green {
             confirm.ringFollowsFocus = true
         }
-        show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
+        show(FormSheetView(width: contentWidth ?? Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
         // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
         self.title = title
         if let field, inputRule != nil {

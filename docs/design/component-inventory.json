@@ -1,5 +1,13 @@
 [
   {
+    "name": "AppKitSettingsValueLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsValueLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsValueLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsValueLayout\\b"
+  },
+  {
     "name": "AppKitSettingsPersonLayout",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitSettingsPersonLayout.swift"

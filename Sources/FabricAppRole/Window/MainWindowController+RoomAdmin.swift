@@ -179,27 +179,34 @@ extension MainWindowController {
         _ permissions: RoomPermissions, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) -> [NSView] {
         let levels = permissions.facts.levels
-        var rows: [SettingsRow] = []
-        var handlers: [@MainActor () -> Void] = []
-        for line in RoomAdminWords.permissionLines(of: levels) {
-            let choices = RoomAdminWords.permissionChoices(levels: levels).filter { Self.allows(permissions, line.target, $0.level) }
-            let editable = !choices.isEmpty && Self.allows(permissions, line.target, line.level)
-            rows.append(
-                .label(
-                    label: line.title, value: RoomAdminWords.permission(line.level, levels: levels), placeholder: false, line: nil, glyph: nil,
-                    link: editable ? (FormsCopy.edit, #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
-            if editable {
-                handlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else {
-                        return
-                    }
-                    self.askLevel(
-                        of: line.target, title: line.title, detail: L10n.roomAdminPermissionDetail(), choices: choices, current: line.level, permissions: permissions, tab: tab, room: room,
-                        session: session)
-                }
-            }
+        let policies = RoomAdminWords.permissionLines(of: levels)
+        let changeable = policies.compactMap { line -> RoomAdminPermissionEdit? in
+            guard let target = line.target, Self.allows(permissions, target, line.level) else { return nil }
+            let choices = target == .action(.scalar(.usersDefault))
+                ? RoomAdminWords.defaultRoleChoices : RoomAdminWords.permissionChoices(levels: levels)
+            let allowed = choices.filter { Self.allows(permissions, target, $0.level) }
+            guard !allowed.isEmpty else { return nil }
+            return RoomAdminPermissionEdit(title: line.title, target: target, current: line.level, choices: allowed)
         }
-        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions)
+        let edit = #selector(RoomAdminActions.fire(_:))
+        let rows: [SettingsRow] = [.heading(title: L10n.roomAdminPermissionsTitle(), action: changeable.isEmpty ? nil : edit)] + policies.map { line in
+            let value: String
+            if line.explanation != nil {
+                value = FormsCopy.mixedPermission
+            } else if line.target == .action(.scalar(.usersDefault)) {
+                value = RoomAdminWords.defaultRole(line.level)
+            } else {
+                value = RoomAdminWords.permission(line.level, levels: levels)
+            }
+            return .pair(label: line.title, value: value, explanation: line.explanation)
+        }
+        let handlers: [@MainActor () -> Void] = changeable.isEmpty ? [] : [
+            { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.askWhichPermission(changeable, permissions: permissions, tab: tab, room: room, session: session)
+            }
+        ]
+        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions, headingInCard: true)
         var roleRows: [SettingsRow] = []
         var roleHandlers: [@MainActor () -> Void] = []
         // A version 12 room's creators stand above every level and are never in the list: they show first, as admins no
@@ -242,6 +249,24 @@ extension MainWindowController {
             return [permissionsCard]
         }
         return [permissionsCard, adminCard(L10n.roomAdminRolesTitle(), rows: roleRows, handlers: roleHandlers, actions: actions)]
+    }
+
+    /// The overview offers one Edit action. The first choice names which policy to edit, and the next shows its value.
+    private func askWhichPermission(
+        _ policies: [RoomAdminPermissionEdit], permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) {
+        let question = Confirmation(
+            message: L10n.roomAdminPermissionsTitle(), detail: FormsCopy.permissionPickerHelp,
+            confirmTitle: L10n.roomAdminNext(), chooserWidth: AppKitSettingsValueLayout.permissionSheetWidth)
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.chooseOption(question, options: policies.map(\.title), selected: nil, on: detailsQuestionWindow, answer: $0)
+        } answer: { [weak self, weak tab, weak session] answer in
+            guard case .chosen(let index) = answer, policies.indices.contains(index), let self, let tab, let session else { return }
+            let policy = policies[index]
+            self.askLevel(
+                of: policy.target, title: policy.title, detail: L10n.roomAdminPermissionDetail(), choices: policy.choices,
+                current: policy.current, permissions: permissions, tab: tab, room: room, session: session)
+        }
     }
 
     /// A compact role row with the room portrait and the same Creator vocabulary as Members.
@@ -752,15 +777,17 @@ extension MainWindowController {
 
     /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
     func adminCard(
-        _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false, footer: NSView? = nil
+        _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false,
+        footer: NSView? = nil, headingInCard: Bool = false
     ) -> NSView {
         let card = SettingsCardView(rows: rows, target: actions, readOnly: readOnly)
         card.setAccessibilityLabel(title)
-        let heading = FormKit.label(title, font: FabricFont.font(size: AppKitSettingsCardSection.titleSize, weight: .bold, design: .standard), ink: .bodyText)
         let buttons = Self.buttons(in: card).filter { $0.action == #selector(RoomAdminActions.fire(_:)) }
         for (button, handler) in zip(buttons, handlers) {
             button.tag = actions.add(handler)
         }
+        guard !headingInCard else { return card }
+        let heading = FormKit.label(title, font: FabricFont.font(size: AppKitSettingsCardSection.titleSize, weight: .bold, design: .standard), ink: .bodyText)
         return AppKitSettingsCardSection.make(title: heading, card: card, footer: footer)
     }
 
@@ -925,14 +952,28 @@ struct RoomAdminChoice {
     let level: Int64
 }
 
-/// One action of the Permissions card.
+/// One row of the Permissions overview.
 struct RoomAdminPermissionLine {
     /// What the action is.
     let title: String
-    /// What it sets.
-    let target: PermissionTarget
-    /// Its level now.
+    /// The directly editable policy; grouped policies come from multiple targets.
+    let target: PermissionTarget?
+    /// The current level.
     let level: Int64
+    /// The separate levels when the room has a mixed policy.
+    var explanation: String? = nil
+}
+
+/// A policy whose current and available values can be edited.
+private struct RoomAdminPermissionEdit {
+    /// The menu label.
+    let title: String
+    /// The command's target.
+    let target: PermissionTarget
+    /// The current value at the time of presentation.
+    let current: Int64
+    /// The presets the room permits.
+    let choices: [RoomAdminChoice]
 }
 
 /// The words of levels, as Slack-style roles.
@@ -940,19 +981,41 @@ enum RoomAdminWords {
     /// The actions the Permissions card lists, with their levels in `levels`.
     static func permissionLines(of levels: RoomPowerLevels) -> [RoomAdminPermissionLine] {
         var lines: [RoomAdminPermissionLine] = [
+            RoomAdminPermissionLine(title: FormsCopy.permissionDefaultRole, target: .action(.scalar(.usersDefault)), level: levels.usersDefault),
             RoomAdminPermissionLine(title: L10n.roomAdminSendMessages(), target: .action(.scalar(.eventsDefault)), level: levels.eventsDefault),
+            RoomAdminPermissionLine(title: L10n.roomAdminChangeSettings(), target: .action(.scalar(.stateDefault)), level: levels.stateDefault),
             RoomAdminPermissionLine(title: L10n.roomAdminInvite(), target: .action(.scalar(.invite)), level: levels.invite),
             RoomAdminPermissionLine(title: L10n.roomAdminRemovePeople(), target: .action(.scalar(.kick)), level: levels.kick),
             RoomAdminPermissionLine(title: L10n.roomAdminBanPeople(), target: .action(.scalar(.ban)), level: levels.ban),
             RoomAdminPermissionLine(title: L10n.roomAdminDeleteOthers(), target: .action(.scalar(.redact)), level: levels.redact),
-            RoomAdminPermissionLine(title: L10n.roomAdminChangeSettings(), target: .action(.scalar(.stateDefault)), level: levels.stateDefault),
             RoomAdminPermissionLine(title: L10n.roomAdminNotifyEveryone(), target: .action(.roomNotification), level: levels.notifications["room"] ?? 50),
         ]
+        if let name = try? EventType("m.room.name"), let photo = try? EventType("m.room.avatar") {
+            let nameLevel = levels.events[name] ?? levels.stateDefault
+            let photoLevel = levels.events[photo] ?? levels.stateDefault
+            let explanation = nameLevel == photoLevel ? nil : FormsCopy.permissionNameAndPhotoDetail(
+                name: permission(nameLevel, levels: levels), photo: permission(photoLevel, levels: levels))
+            lines.append(RoomAdminPermissionLine(title: FormsCopy.permissionNameAndPhoto, target: nil, level: nameLevel, explanation: explanation))
+        }
         if let type = try? EventType("m.room.power_levels") {
             lines.append(
                 RoomAdminPermissionLine(title: L10n.roomAdminChangePermissions(), target: .action(.event(type)), level: levels.events[type] ?? levels.stateDefault))
         }
         return lines
+    }
+
+    /// The standard default membership level before custom overrides.
+    static var defaultRoleChoices: [RoomAdminChoice] {
+        [
+            RoomAdminChoice(title: L10n.roomAdminRoleMember(), level: 0),
+            RoomAdminChoice(title: L10n.roomAdminRoleModerator(), level: 50),
+            RoomAdminChoice(title: L10n.roomAdminRoleAdmin(), level: 100),
+        ]
+    }
+
+    /// The starting role uses the literal value, including a nonstandard default.
+    static func defaultRole(_ level: Int64) -> String {
+        defaultRoleChoices.first { $0.level == level }?.title ?? L10n.roomAdminCustomLevel(level: Int(clamping: level))
     }
 
     /// Everyone, Moderators and admins, Admins only.

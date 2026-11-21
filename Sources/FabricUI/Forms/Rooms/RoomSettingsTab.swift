@@ -16,6 +16,10 @@ package enum SettingsRow {
     /// line under it, a leading glyph before the value (a room's `#` or padlock), and a trailing link ("Edit", "Copy")
     /// on the label's line.
     case label(label: String, value: String, placeholder: Bool, line: String?, glyph: DetailsValueGlyph?, link: (String, Selector)?, monospaced: Bool)
+    /// A compact policy label and trailing role, with details for a combined value.
+    case pair(label: String, value: String, explanation: String?)
+    /// A heading with the single edit action for its card.
+    case heading(title: String, action: Selector?)
     /// A checkbox row, as Slack's "Channel member suggestions": the title in 15 pt Bold, then the checkbox and its
     /// sentence in 15 pt.
     case toggle(title: String, line: String, isOn: Bool, action: Selector?)
@@ -291,6 +295,30 @@ package final class SettingsCardView: FormSurfaceView {
             view.setAccessibilityElement(true)
             view.setAccessibilityRole(.group)
             view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
+        case .pair(let label, let value, let explanation):
+            let size = AppKitSettingsValueLayout.fontSize
+            let font = FabricFont.font(size: size, weight: .regular, design: .standard)
+            let title = FormKit.label(label, font: font, ink: .bodyText)
+            let role = FormKit.label(value, font: font, ink: .metaText)
+            title.lineBreakMode = .byTruncatingTail
+            AppKitSettingsValueLayout.install(in: view, title: title, trailing: role, inset: inset)
+            title.hideFromVoiceOver()
+            role.hideFromVoiceOver()
+            view.setAccessibilityElement(true)
+            view.setAccessibilityRole(.group)
+            view.setAccessibilityLabel([label, value, explanation].compactMap { $0 }.joined(separator: ", "))
+            view.toolTip = explanation
+        case .heading(let label, let action):
+            let title = FormKit.label(label, font: DetailsType.label, ink: .bodyText)
+            title.setVoiceOverHeading()
+            let edit = action.map { selector in
+                let button = LinkButton(title: FormsCopy.edit, size: AppKitSettingsValueLayout.fontSize, weight: .bold)
+                button.target = target
+                button.action = selector
+                button.onLook = { [weak view] state in view?.showLink(state) }
+                return button
+            }
+            AppKitSettingsValueLayout.install(in: view, title: title, trailing: edit, inset: inset)
         case .toggle(let title, let line, let isOn, let action):
             let titleLabel = FormKit.label(title, font: DetailsType.label, ink: .bodyText)
             let sentence = lined(FormKit.label(line, font: DetailsType.row, ink: .bodyText, lines: 3))

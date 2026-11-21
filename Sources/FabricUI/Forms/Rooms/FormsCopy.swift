@@ -25,6 +25,19 @@ nonisolated package enum FormsCopy {
     /// The Banned People footer if its existing cursor could not be read.
     package static let moreBansUnavailable = "Fabric couldn’t load more banned people."
 
+    /// The policy presenting the starting role of a member.
+    package static let permissionDefaultRole = "Default Role"
+    /// The grouped event permissions for the room’s name and picture.
+    package static let permissionNameAndPhoto = "Change Name and Photo"
+    /// The grouped policy's role when its two event thresholds differ.
+    package static let mixedPermission = "Mixed"
+    /// The overview's first edit question.
+    package static let permissionPickerHelp = "Choose a permission to change."
+    /// Names both thresholds under a mixed policy.
+    package static func permissionNameAndPhotoDetail(name: String, photo: String) -> String {
+        "Name: \(name). Photo: \(photo)."
+    }
+
     /// While the requested listing is being written and checked against the server's answer.
     package static func changingDirectoryVisibility(_ listed: Bool) -> String {
         listed ? "Listing this conversation…" : "Removing this conversation from the directory…"

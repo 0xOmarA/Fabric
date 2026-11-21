@@ -15,7 +15,7 @@ extension SheetPrompts {
         }
         let picker = AppKitPromptPicker(
             options.map { AppKitPromptChoice(title: $0) }, selected: selected, label: question.message, font: FormKit.bodyFont)
-        let sheet = PromptSheet(question: Self.words(of: question), control: picker)
+        let sheet = PromptSheet(question: Self.words(of: question), control: picker, width: question.chooserWidth)
         _ = sheet.view
         if case .edit(let alternate) = question.optionBehavior {
             sheet.confirmButton?.isEnabled = picker.selectedIndex != selected

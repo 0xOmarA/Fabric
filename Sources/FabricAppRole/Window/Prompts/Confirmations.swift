@@ -277,11 +277,14 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let optionBehavior: OptionPromptBehavior
     /// The bounds of a native stepper beside a numeric field, when the question has one.
     package let stepperRange: ClosedRange<Int64>?
+    /// A wider measurement for a choice prompt that starts a form.
+    package let chooserWidth: CGFloat?
 
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
-        fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil
+        fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
+        chooserWidth: CGFloat? = nil
     ) {
         self.message = message
         self.detail = detail
@@ -291,6 +294,7 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         self.fieldLine = fieldLine
         self.optionBehavior = optionBehavior
         self.stepperRange = stepperRange
+        self.chooserWidth = chooserWidth
     }
 }
 
