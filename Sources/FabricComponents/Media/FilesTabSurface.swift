@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The measured Files header, footer and content field. The host supplies its controls and the current content.
-package final class FilesTabSurface: NSView {
+package final class FilesTabSurface: TabContentFocusView {
     /// Resolves the Files field role in the current appearance.
     private let fill: (NSAppearance) -> NSColor
     /// Relays the content measure after the shell's own arrangement.

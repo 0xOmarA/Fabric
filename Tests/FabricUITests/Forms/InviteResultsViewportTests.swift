@@ -44,7 +44,7 @@ struct InviteResultsViewportTests {
         model.invite(people.map(\.rawValue).joined(separator: ", "))
         await model.awaitHeld(at: hold)
         DirectoryPointerTests.apply(editor, in: window)
-        let viewport = try #require(editor.sheet?.body.arrangedSubviews.first as? AppKitFormResultsViewport)
+        let viewport = try #require(editor.sheet?.body.arrangedSubviews.first as? AppKitFormViewport)
         let pending = editor.resultRows
         let busy = DirectoryPointerTests.views(of: SlackSpinnerView.self, in: viewport)
         let queueLabels = DirectoryPointerTests.views(of: NSTextField.self, in: viewport).filter { $0.stringValue == FormsCopy.invitationQueued }

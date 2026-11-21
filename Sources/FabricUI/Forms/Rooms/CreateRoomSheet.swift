@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricAPI
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricSync
@@ -70,7 +71,7 @@ nonisolated package struct NewRoomDraft: Sendable, Equatable {
 }
 
 /// New Group or Room (and Create Space) as a stepped sheet in Slack's create-modal anatomy (DESIGN.md 3.17.2,
-/// `channel-management/005`, `006`): 520 pt wide, its height following the step; Step 1 Name and Topic, Step 2 Who can
+/// `channel-management/005`, `006`): the same fitted width and height on each step; Step 1 Name and Topic, Step 2 Who can
 /// join with the encryption switch and the space switch, Step 3 People. Return presses the step's primary button and
 /// Escape or the close × closes it, sending nothing. Anyone adds the address field to step 2, filled from the name, and
 /// an address the server refuses brings the person back to it.
@@ -251,21 +252,13 @@ package final class CreateRoomSheetController: FormSheetController {
     /// The gap from the name field's edge (the stack lays out the box's surface, not its halo room) to its help line's
     /// frame: with the line's 18.5 pt pitch its first glyphs start 7.5 pt under the edge, as Slack's help line does under
     /// its name field (`channel-management/005`, 15 px at 2x).
-    static let nameHelpGap: CGFloat = 2
-    /// The help line's pitch: Slack's two help lines sit 37 px apart at 2x (`channel-management/005`).
-    static let nameHelpLineHeight: CGFloat = 18.5
+    static let nameHelpGap = AppKitFormLayout.roomNameHelpGap
 
     /// Slack's help line under the name field: 13 pt in Slack's description ink (`prefsDescriptionText`, whose cores
     /// measure #464646 in light and #C6C7CC in dark in `channel-management/005`, `010`), two lines at most, 18.5 pt apart.
     static func nameHelp(_ text: String) -> NSTextField {
         let label = FormKit.label(text, font: FormKit.helpFont, ink: .prefsDescriptionText, lines: 2)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = nameHelpLineHeight
-        paragraph.maximumLineHeight = nameHelpLineHeight
-        paragraph.lineBreakMode = .byWordWrapping
-        label.attributedStringValue = NSAttributedString(
-            string: text,
-            attributes: [.font: FormKit.helpFont, .foregroundColor: FabricColor.color(.prefsDescriptionText), .paragraphStyle: paragraph])
+        AppKitFormLayout.applyRoomNameHelpPitch(to: label)
         return label
     }
 
@@ -285,7 +278,7 @@ package final class CreateRoomSheetController: FormSheetController {
         let body = [
             FormKit.labelled(FormsCopy.nameLabel, name, after: [help], spacing: Self.nameHelpGap), FormKit.labelled(FormsCopy.topicLabel, topic),
         ]
-        let sheet = FormSheetView(width: 520, title: sheetTitle, body: body, step: FormsCopy.step(1, of: stepCount), buttons: [next])
+        let sheet = stepSheet(body: body, step: 1, buttons: [next])
         return (sheet, name.field)
     }
 
@@ -331,8 +324,7 @@ package final class CreateRoomSheetController: FormSheetController {
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
-        return FormSheetView(
-            width: 520, title: sheetTitle, subtitle: subtitle(), body: body, spacing: 20, step: FormsCopy.step(2, of: stepCount), buttons: [back, next])
+        return stepSheet(body: body, spacing: 20, step: 2, buttons: [back, next], subtitle: subtitle())
     }
 
     /// Anyone's address ([C69]'s field): "Address" over a 36 pt field holding the local part, filled from the name until
@@ -414,9 +406,20 @@ package final class CreateRoomSheetController: FormSheetController {
         create.action = #selector(createPressedButton)
         create.keyEquivalent = "\r"
         create.isEnabled = !busy
+        return stepSheet(body: [field], step: 3, buttons: [back, create], subtitle: subtitle(), notice: notice(for: state))
+    }
+
+    /// Keeps the shared header and footer at their original positions while the current step scrolls as needed.
+    private func stepSheet(
+        body: [NSView], spacing: CGFloat = 16, step: Int, buttons: [FormButton], subtitle: NSView? = nil, notice: NSView? = nil
+    ) -> FormSheetView {
+        let viewport = AppKitFormViewport(spacing: spacing, sizing: .fillSheet, contents: .fields)
+        viewport.show(body, parentHeight: AppKitFormViewport.defaultParentHeight)
         return FormSheetView(
-            width: 520, title: sheetTitle, subtitle: subtitle(), body: [field], step: FormsCopy.step(3, of: stepCount), buttons: [back, create],
-            notice: notice(for: state))
+            width: SheetShellSize.standard.width, title: sheetTitle, subtitle: subtitle, body: [viewport],
+            step: FormsCopy.step(step, of: stepCount), buttons: buttons, notice: notice,
+            height: AppKitFormViewport.steppedSheetHeight
+        )
     }
 
     /// Whether a person chip offers Co-creator: rooms only, on a version with additional creators (3.17.2).

@@ -12,6 +12,34 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EmojiPickerFramesCompositionTests {
+    /// A reaction picker opened from the bottom of the shortest main window keeps every category clear of search.
+    @Test func reactionPickerDoesNotIntersectTheGlobalSearchField() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        window.setContentSize(NSSize(width: 760, height: 480))
+        window.layoutIfNeeded()
+        let content = try #require(window.contentView)
+        let search = open.window.toolbar.searchField
+        let searchFrame = search.convert(search.bounds, to: content)
+        let anchorY = content.isFlipped ? content.bounds.maxY - 80 : content.bounds.minY + 60
+        let anchor = NSView(frame: CGRect(x: searchFrame.midX, y: anchorY, width: 20, height: 20))
+        content.addSubview(anchor)
+
+        // Act
+        let picker = try #require(EmojiPicker.show(from: anchor, frequentlyUsed: []) { _ in })
+        let pickerFrame = picker.view.frame
+        picker.close(choosing: nil)
+        await open.close()
+
+        // Assert
+        #expect(searchFrame.width > 0 && searchFrame.height > 0)
+        #expect(searchFrame.minX < pickerFrame.maxX && pickerFrame.minX < searchFrame.maxX)
+        #expect(!searchFrame.intersects(pickerFrame))
+        #expect(pickerFrame.size == NSSize(width: 344, height: 420))
+    }
+
     /// After the grid scrolls to Travel & Places, every emoji's frame is where the grid draws it on the screen, and a
     /// click at the middle of each emoji on screen reaches the grid at that emoji.
     @Test func aClickAtEachEmojisFrameLandsOnThatEmojiAfterAScroll() async throws {

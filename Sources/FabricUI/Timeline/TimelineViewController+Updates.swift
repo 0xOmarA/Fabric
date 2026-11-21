@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStore
@@ -287,13 +288,16 @@ extension TimelineViewController {
         reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].content == .boundary(.roomStart) }))
     }
 
-    /// Runs `change` (a change of row heights) as one anchored update of `model`'s rows: the live-edge pin, the reading
-    /// anchor and the focused row's view are kept as `apply` keeps them; `held`, when on screen, is the row whose top is
-    /// kept rather than the first row's.
-    func keepingReadingPlace(of model: TimelineModel, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+    /// Runs `change` as one anchored update of the shown model's rows. The live edge, reading anchor and focus stay
+    /// with the same transcript. `held` takes precedence as the anchor when its row is visible.
+    package func keepingReadingPlace(of model: TimelineModel?, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+        guard let model else {
+            change()
+            return
+        }
         let before = captureAnchor(model: model, holding: held)
         change()
-        restore(before)
+        if self.model === model { restore(before) }
     }
 
     /// Applies the heights of `rows`, whose drawing follows something that changed (the intro's facts, the account's
@@ -396,14 +400,16 @@ extension TimelineViewController {
             let before = anchor ?? captureAnchor(model: model, holding: held)
             anchor = before
             let changed = typesetNow(rows, width: width, model: model)
-            table.noteHeightOfRows(withIndexesChanged: changed)
-            table.placeRowViews(afterUpdate: true)
-            reconfigure(rows: changed)
-            for index in changed {
-                table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+            RowHeightChange.commit {
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                table.placeRowViews(afterUpdate: true)
+                reconfigure(rows: changed)
+                for index in changed {
+                    table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+                }
+                // Project the original offset so the next pass can find the rows this pass made visible.
+                restore(before, restoringFocus: false)
             }
-            // Project the original offset so the next pass can find the rows this pass made visible.
-            restore(before, restoringFocus: false)
         }
         statistics.widthPasses = passes
         statistics.widthRowsLaidOut = laidOut

@@ -66,6 +66,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var barSince: UnreadSince?
     /// The day the bar's time is written for.
     var barToday: DayStamp?
+    /// The transcript-coloured cover that clears the resting banner's backdrop.
+    let unreadInkCover = UnreadBannerCoverView(fill: FabricColor.color(.cardBackground))
+    /// Whole preceding rows clipped within the settled unread landing.
+    private var unreadLandingRows: Range<Int>?
     /// Whether the New line is to be scrolled to as soon as an update shows it: the bar's words were clicked while the
     /// window did not hold it, and the window moves to the first unread message.
     var pendingNewLine = false
@@ -130,6 +134,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
+    /// Pending removal after the pointer leaves the row and action strip.
+    var hoverExit: Task<Void, Never>?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
@@ -199,6 +205,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
     package var displayedChanged: @MainActor () -> Void = {}
+    /// Hears that a media tile changed so mounted reply previews can read the delivered pixels.
+    package var mediaTileChanged: @MainActor (TimelineRowID) -> Void = { _ in }
     /// Hears that the shown rows were measured again at a new width, which changes the height they take while the rows
     /// stay the same (the thread card sizes its list to its rows).
     package var rowHeightsChanged: @MainActor () -> Void = {}
@@ -322,7 +330,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether rows with a repeated identity were reported for the timeline shown.
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
-    package let jumpStatus = TimelineJumpStatusView()
+    package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -350,7 +358,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
         // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
-        scrollView.contentView = TimelineClipView()
+        let clip = TimelineClipView()
+        clip.rowsHeight = { [weak table] in
+            guard let table, table.numberOfRows > 0 else { return nil }
+            return table.rowsHeight
+        }
+        scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
@@ -408,6 +421,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.requestFrame()
         }
         container.addSubview(scrollView)
+        unreadInkCover.isHidden = true
+        container.addSubview(unreadInkCover)
         container.addSubview(stickyDate)
         jumpStatus.retry.target = self
         jumpStatus.retry.action = #selector(retryJump(_:))
@@ -435,6 +450,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             model?.keepOpeningPosition()
             loopAlarm.personActed()
         }
+        placeUnreadLandingCover()
         placeStickyDate()
     }
 
@@ -578,6 +594,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.people?.releaseAll()
         environment.previews?.releaseAll()
         table.reloadData()
+        placeUnreadLandingCover()
         environment.publisher.timelineChanged(.none, in: environment.slot)
     }
 
@@ -1162,12 +1179,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let gap = NewMessagesCapsule.gapBelowHeader
         if !unreadBar.isHidden {
-            let width = max(view.bounds.width - 2 * UnreadSinceBar.sideInset, 0)
-            let height = UnreadSinceBar.height
-            unreadBar.frame = NSRect(x: UnreadSinceBar.sideInset, y: view.isFlipped ? gap : view.bounds.height - gap - height, width: width, height: height)
+            unreadBar.frame = UnreadBannerClearance.frame(
+                in: view.bounds, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
         }
         // The pills sit under the bar while it shows.
-        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + 8
+        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap
         let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
         let sizes = shown.map(\.intrinsicContentSize)
         let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
@@ -1177,6 +1193,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
             x += size.width + 8
         }
+        placeUnreadLandingCover()
         // The sticky date pill gives way to the jump pills, which sit where it would.
         placeStickyDate()
     }
@@ -1235,7 +1252,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// How far under the top of the list the New line rests when the list is opened at it or jumps to it: under the bar
     /// while the bar shows, so the bar never covers it, else at the top.
     package var newLineRest: CGFloat {
-        barSince == nil ? 0 : UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader) + 4
+        barSince == nil ? 0 : UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
     }
 
     /// Shows the bar with `since`, or takes it out of the view when nil (nothing unread, Mark as Read pressed, a thread),
@@ -1338,6 +1355,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The table gained or lost keyboard focus: the selected row holds focus while it has it.
     private func keyboardFocusChanged(_ change: RowFocus) {
+        defer { placeUnreadLandingCover() }
         loopAlarm.personActed()
         switch change {
         case .focused:
@@ -1354,6 +1372,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Hands a decoded image to its row's view, when loaded.
     private func tileArrived(_ tile: MediaTileState, for row: TimelineRowID) {
+        mediaTileChanged(row)
         guard let index = index(of: row), let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else {
             return
         }
@@ -1381,6 +1400,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if isPinnedToLiveEdge {
             hideJumpPill()
         }
+        placeUnreadLandingCover()
         placeHoverBar()
         pointerRested()
         placeStickyDate()
@@ -1445,6 +1465,42 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// Covers the transcript through the last preceding row in the resting glass band.
+    func placeUnreadLandingCover() {
+        let clip = scrollView.contentView
+        unreadLandingRows = unreadLandingRange()
+        guard let last = unreadLandingRows?.last else {
+            unreadInkCover.isHidden = true
+            return
+        }
+        let height = table.rect(ofRow: last).maxY - clip.documentVisibleRect.minY
+        let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
+        unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: height, flipped: view.isFlipped)
+        unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
+    }
+
+    /// Whether `row` lies behind the resting banner and is absent from the visible ink.
+    func isCoveredByUnreadLanding(_ row: Int) -> Bool {
+        unreadLandingRows?.contains(row) == true
+    }
+
+    /// The native rows between the viewport top and its settled New line.
+    private func unreadLandingRange() -> Range<Int>? {
+        guard !unreadBar.isHidden, !isLiveScrolling,
+            let marker = index(of: .readMarker),
+            let cover = UnreadBannerClearance.coveredBand(
+                in: scrollView.contentView.documentVisibleRect, markerTop: table.rect(ofRow: marker).minY,
+                height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader, atLiveEnd: isPinnedToLiveEdge)
+        else { return nil }
+        let rows = table.rows(in: cover)
+        guard rows.length > 0, rows.location < marker else { return nil }
+        let covered = rows.location..<min(NSMaxRange(rows), marker)
+        if let focused = focus.row.flatMap(index(of:)), covered.contains(focused) {
+            return nil
+        }
+        return covered
+    }
+
     /// The day dividers whose pills would show through or peek out above the unread bar.
     private func dividersUnderUnreadBar(in visible: NSRect) -> Set<TimelineRowID> {
         guard !unreadBar.isHidden else {
@@ -1468,13 +1524,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The words of the loaded rows that `rect` (in the table) crosses, in the table's coordinates; a day divider's own
     /// pill is the one the sticky pill stands for, so a divider's label never counts.
-    private func visibleTextFrames(near rect: NSRect) -> [NSRect] {
+    func visibleTextFrames(near rect: NSRect) -> [NSRect] {
         let rows = table.rows(in: rect)
         guard rows.length > 0 else {
             return []
         }
         return (rows.location..<(rows.location + rows.length)).flatMap { index -> [NSRect] in
-            guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]),
+            guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]), !isCoveredByUnreadLanding(index),
                 let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
             else {
                 return []
@@ -1575,6 +1631,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// Keyboard focus follows the selected row while the table is first responder.
     package func tableViewSelectionDidChange(_ notification: Notification) {
         let row = table.selectedRow
+        defer { placeUnreadLandingCover() }
         guard displayed.indices.contains(row), table.keyboardFocus == .focused else {
             if case .keyboard = focus {
                 focus = .none

@@ -140,8 +140,8 @@ package final class DraftKeeper: DraftStoring {
         waiters[key, default: []].append(body)
     }
 
-    /// Tries every held draft once more now (Quit), and returns how many the file still does not have.
-    package func saveHeld() async -> Int {
+    /// Tries every held draft once more now (Quit) and identifies the drafts the file still lacks.
+    package func saveHeld() async -> Set<DraftKey> {
         for (key, kept) in held {
             do {
                 try await store.save(kept.document, for: key)
@@ -151,7 +151,7 @@ package final class DraftKeeper: DraftStoring {
                 Log.ui.error("a held draft could not be saved at quit: \(cases: error)")
             }
         }
-        return held.count
+        return Set(held.keys)
     }
 
     /// Holds `document` for `key` as the newest hand-over, returning its number.

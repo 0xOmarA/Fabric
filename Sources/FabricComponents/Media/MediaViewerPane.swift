@@ -951,9 +951,9 @@ private final class ViewerFailureVeil: NSView {
 /// A view whose own area takes no clicks, so the arrows' row lets clicks between the arrows reach the picture and the
 /// backdrop.
 @MainActor
-final class PassThroughView: NSView {
-    /// Only the arrows take clicks.
-    override func hitTest(_ point: NSPoint) -> NSView? {
+package final class PassThroughView: NSView {
+    /// Only the installed child controls take clicks.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
     }
