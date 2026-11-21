@@ -13101,7 +13101,7 @@ These are the default composer keys. Settings › Keyboard Shortcuts changes the
 | ⇧⌘U | Add Link… (Slack's key; the box takes it while it has the keyboard, 3.29.8) |
 | ⇧⌘7, ⇧⌘8, ⇧⌘9 | Numbered List, Bulleted List, Quote |
 | ⇧⌘C, ⌥⇧⌘C | Inline Code, Code Block |
-| ⇧⌘F | Apply Markdown Formatting to the selected plain text or the plain draft, using the composer's Markdown rules |
+| ⇧⌘F | Apply Markdown Formatting to the plain text in the selection or draft, using the composer's Markdown rules |
 | ⌘V on selected text with a copied URL | Keep the selected words and link them to the copied address |
 | ⌘O | Open the active conversation's Files chooser. The files appear as attachment chips |
 | ⌃⌘Space | the system Character Viewer |

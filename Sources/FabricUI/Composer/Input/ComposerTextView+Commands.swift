@@ -51,7 +51,7 @@ extension ComposerTextView {
             return false
         }
         switch command.id {
-        case ComposerShortcuts.applyMarkdown.id: return markdownRange != nil
+        case ComposerShortcuts.applyMarkdown.id: return !markdownRuns.isEmpty
         case ComposerShortcuts.editLast.id: return string.isEmpty && keyContext().popup == .hidden
         case ComposerShortcuts.cancelEdit.id:
             return (actions as? ComposerController)?.isEditing == true
@@ -89,36 +89,56 @@ extension ComposerTextView {
         }
     }
 
-    /// A plain selection or draft eligible for Markdown interpretation. Existing rich runs and block structure are kept.
-    private var markdownRange: NSRange? {
-        guard let storage else { return nil }
+    /// Plain runs in the selection or draft. The surrounding styles, attachments and block structure stay in place.
+    private var markdownRuns: [ComposerRun] {
+        guard let storage else { return [] }
         let selection = selectedRange()
         let range = selection.length > 0 ? selection : NSRange(location: 0, length: storage.length)
-        guard range.length > 0, ComposerRuns.runs(of: storage, in: range).allSatisfy({ run in
-            if case .none = run.attachment {
-                return run.format.styles.isEmpty && run.format.link == nil && paragraph(at: run.range.location) == nil
-            }
-            return false
-        }) else { return nil }
-        return range
+        return ComposerRuns.runs(of: storage, in: range).filter {
+            $0.attachment == .none && $0.format.styles.isEmpty && $0.format.link == nil && $0.paragraph == nil
+        }
     }
 
     /// Interprets existing Markdown using the same subset as Paste as Formatted Markdown.
     private func applyDraftMarkdown() {
-        guard let range = markdownRange else { return }
-        let text = (string as NSString).substring(with: range)
+        let selection = selectedRange()
+        let runs = markdownRuns
+        let edits = runs.compactMap { run in markdownReplacement(for: run).map { (run.range, $0) } }
+        guard !edits.isEmpty else { return }
+        asUserEdit {
+            for (range, rendered) in edits.reversed() {
+                replace(range, with: rendered)
+            }
+            if selection.length > 0 {
+                let delta = edits.reduce(0) { $0 + $1.1.length - $1.0.length }
+                setSelectedRange(NSRange(location: selection.location, length: selection.length + delta))
+            } else {
+                setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+            }
+        }
+    }
+
+    /// Formats a plain run. A block marker needs a complete line, since a partial run can sit beside rich text.
+    private func markdownReplacement(for run: ComposerRun) -> NSAttributedString? {
+        let text = run.text
         let settings = ShortcutSettings(formatAsYouType: .enabled, headings: shortcutSettings.headings)
         let document = MarkdownShortcuts.document(typing: text, settings: settings)
-        guard document != MarkdownShortcuts.document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings)) else {
-            return
-        }
+        let literal = MarkdownShortcuts.document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings))
+        guard document != literal else { return nil }
+
+        let start = paragraphRange(at: run.range.location)
+        let end = NSMaxRange(run.range)
+        let last = paragraphRange(at: end)
+        let wholeLines = start.location == run.range.location && (end == last.location || end == NSMaxRange(last))
+        guard wholeLines || document.blocks.allSatisfy({ block in
+            if case .paragraph = block { return true }
+            return false
+        }) else { return nil }
+
         let formatted = NSMutableAttributedString(string: String(text.prefix(while: { $0 == "\n" })), attributes: typography.plainAttributes)
         formatted.append(ComposerSerializer.attributedString(from: document, typography: typography))
         let trailingLines = text.reversed().prefix(while: { $0 == "\n" })
         formatted.append(NSAttributedString(string: String(trailingLines), attributes: typography.plainAttributes))
-        asUserEdit {
-            replace(range, with: formatted)
-            setSelectedRange(NSRange(location: range.location + formatted.length, length: 0))
-        }
+        return formatted
     }
 }

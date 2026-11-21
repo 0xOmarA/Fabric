@@ -26,6 +26,26 @@ struct ComposerCommandKeysTests {
         #expect(keyboard.view.string == "say **hello**")
     }
 
+    /// Apply Markdown formats plain runs in a draft that already contains toolbar formatting.
+    @Test func markdownKeepsExistingRichRuns() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.shortcutSettings = .off
+        keyboard.view.applyFormat(.italic, sender: nil)
+        keyboard.type("keep")
+        keyboard.view.applyFormat(.italic, sender: nil)
+        keyboard.type(" **strong**")
+
+        // Act
+        _ = keyboard.shortcut("f", keyCode: 3, [.command, .shift])
+
+        // Assert
+        #expect(keyboard.document == RichDocument(blocks: [.paragraph([
+            .styled(.italic, [.text("keep")]), .text(" "), .styled(.bold, [.text("strong")]),
+        ])]))
+    }
+
     /// Apply Markdown cannot run while another AppKit control owns the keyboard.
     @Test func markdownShortcutLeavesAnUnfocusedComposerAlone() {
         // Arrange
