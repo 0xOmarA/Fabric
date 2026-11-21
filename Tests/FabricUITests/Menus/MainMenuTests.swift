@@ -116,7 +116,7 @@ struct MainMenuTests {
                 item("Decline Call", MenuKeyEquivalent("x", [.command, .control])), item("Bring All to Front"),
             ]
         ),
-        ("Help", [item("Fabric Help"), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
+        ("Help", [item("Fabric Help", MenuKeyEquivalent("/", [.command])), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
     ]
 
     /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.

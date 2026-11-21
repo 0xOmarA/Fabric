@@ -37,7 +37,7 @@ struct SettingsWindowTests {
         #expect(
             rows == [
                 .account(ben.key), .account(ava.key), .addAccount, .pane(.notifications), .pane(.appearance),
-                .pane(.messagesAndMedia), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.advanced),
+                .pane(.messagesAndMedia), .pane(.shortcuts), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.advanced),
             ])
         #expect(rows.map(\.height) == [32, 32, 49, 32, 32, 32, 32, 32, 32, 32, 32])
         #expect(rows.filter { $0.selectable == nil } == [.addAccount])

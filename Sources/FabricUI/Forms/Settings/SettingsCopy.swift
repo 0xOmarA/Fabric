@@ -74,6 +74,7 @@ nonisolated package enum SettingsCopy {
         case .notifications: L10n.settingsPaneNotifications()
         case .appearance: L10n.settingsPaneAppearance()
         case .messagesAndMedia: L10n.settingsPaneMessagesAndMedia()
+        case .shortcuts: L10n.shortcutsTitle()
         case .calls: L10n.settingsPaneCalls()
         case .privacyAndSecurity: L10n.settingsPanePrivacyAndSecurity()
         case .agents: L10n.settingsPaneAgents()
@@ -88,6 +89,7 @@ nonisolated package enum SettingsCopy {
         case .notifications: .bell
         case .appearance: .paintbrush
         case .messagesAndMedia: .textBubble
+        case .shortcuts: .keyboard
         case .calls: .video
         case .privacyAndSecurity: .lock
         case .agents: .point3ConnectedTrianglepathDotted

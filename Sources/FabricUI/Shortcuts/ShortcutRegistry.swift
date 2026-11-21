@@ -1,8 +1,7 @@
-package import AppKit
 package import FabricStrings
 
 /// The focus regions a shortcut can own.
-nonisolated package enum ShortcutScope: String, CaseIterable, Sendable {
+nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// Anywhere in the main window.
     case window
     /// Anywhere in the main window except an active composer.
