@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -22,7 +22,7 @@ internal import FabricStrings
 /// members.onNearEnd = { feed.loadMore() }
 /// members.show(DetailsMembersContent(addPeople: true, partial: false, groups: groups))
 /// ```
-package final class DetailsMembersView: NSView {
+package final class DetailsMembersView: DetailsMembersSurface {
     /// How close to the last loaded row a row must appear for the next page to be asked for.
     package static let pagingMargin = 20
     /// Slack's Find members field (`channel-header/041`), above the list.
@@ -42,9 +42,9 @@ package final class DetailsMembersView: NSView {
     /// One result line for a settled query with no matching members.
     package private(set) var noMatches: InlineNoticeLine?
     /// The scroll view.
-    package let scrollView = NSScrollView()
+    package let scrollView: DetailsScrollView
     /// The member table.
-    package let table = NSTableView()
+    package let table: NSTableView
     /// The rows shown.
     package private(set) var rows: [DetailsMemberListRow] = []
     /// The row whose hover is shown, if any.
@@ -90,14 +90,16 @@ package final class DetailsMembersView: NSView {
     /// An empty Members tab whose rows send `command`.
     package init(command: @escaping @MainActor (DetailsCommand) -> Void) {
         self.command = command
-        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: 400))
+        let table = NSTableView()
+        self.table = table
+        scrollView = DetailsScrollView(rows: table)
+        super.init(inset: DetailsMetrics.sideInset)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("member"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
         table.style = .plain
         table.intercellSpacing = .zero
-        table.backgroundColor = .clear
         table.selectionHighlightStyle = .none
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.usesAutomaticRowHeights = false
@@ -107,11 +109,8 @@ package final class DetailsMembersView: NSView {
         table.target = self
         table.action = #selector(rowClicked(_:))
         table.setAccessibilityLabel(L10n.memberListLabel())
-        scrollView.documentView = table
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
         scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
+        scrollView.contentInsets = NSEdgeInsets(top: MemberLookupFieldMetrics.gap, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
         scrollView.contentView.postsBoundsChangedNotifications = true
         addSubview(scrollView)
         findField.delegate = self
@@ -356,13 +355,7 @@ package final class DetailsMembersView: NSView {
     /// fills the rest from 8 pt under it.
     override package func layout() {
         super.layout()
-        let top = MemberLookupFieldMetrics.top
-        let inset = DetailsMetrics.sideInset
-        let field = CGRect(x: inset, y: top, width: max(bounds.width - 2 * inset, 0), height: MemberLookupFieldMetrics.height)
-        findField.frame = isFlipped ? field : CGRect(x: field.minX, y: bounds.height - field.maxY, width: field.width, height: field.height)
-        let listTop = layoutFeedback(in: field, top: field.maxY + MemberLookupFieldMetrics.gap)
-        let list = CGRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
-        scrollView.frame = isFlipped ? list : CGRect(x: 0, y: 0, width: list.width, height: list.height)
+        fitMembers(find: findField, results: scrollView, feedbackBottom: layoutFeedback(in:top:))
         table.tableColumns.first?.width = bounds.width
     }
 
@@ -622,29 +615,20 @@ extension DetailsMembersView {
 
 /// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
 /// 8, with Slack's outline person-plus 20 pt wide in `link`, then "Add People" in 15 pt Bold.
-final class DetailsAddPeopleCell: NSView {
-    /// The tile.
-    private let tile = NSView()
-    /// The symbol.
-    private let glyph = NSImageView()
-    /// The words.
-    private let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
+final class DetailsAddPeopleCell: DetailsMemberActionRow {
     /// The element VoiceOver reads and presses (`RowPressTarget`): a press on the cell itself answers failure out of
     /// process although it acts.
     let pressTarget = RowPressTarget()
 
     /// The row.
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
-        tile.wantsLayer = true
-        tile.layer?.cornerRadius = 8
-        tile.layer?.cornerCurve = .continuous
-        glyph.image = DetailsGlyphs.personPlus()
-        addSubview(tile)
-        tile.addSubview(glyph)
-        addSubview(words)
+        let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
+        super.init(inset: DetailsMetrics.sideInset, label: words) { native in
+            let appearance = DesignAppearance(native)
+            return (FabricColor.resolved(.mentionOtherFill, in: appearance).color, FabricColor.resolved(.link, in: appearance).color,
+                    FabricColor.resolved(.nameText, in: appearance).color)
+        }
         words.hideFromVoiceOver()
-        glyph.hideFromVoiceOver()
         pressTarget.install(in: self)
         pressTarget.read = { L10n.detailsAddPeople() }
     }
@@ -654,25 +638,6 @@ final class DetailsAddPeopleCell: NSView {
         nil
     }
 
-    /// The tile at the 24 pt inset, the words 12 pt after it.
-    override func layout() {
-        super.layout()
-        let side = DetailsMetrics.memberAvatar
-        tile.frame = CGRect(x: DetailsMetrics.sideInset, y: (bounds.height - side) / 2, width: side, height: side)
-        glyph.frame = CGRect(x: (side - 20) / 2, y: (side - 18) / 2, width: 20, height: 18)
-        words.sizeToFit()
-        words.frame = CGRect(x: tile.frame.maxX + 12, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
-        let appearance = DesignAppearance(effectiveAppearance)
-        tile.layer?.backgroundColor = FabricColor.resolved(.mentionOtherFill, in: appearance).color.cgColor
-        glyph.contentTintColor = FabricColor.resolved(.link, in: appearance).color
-        words.textColor = FabricColor.resolved(.nameText, in: appearance).color
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
 }
 
 /// A line of the Members tab: a group header in 13 pt Semibold `metaText` with its count, or the partial-list line.

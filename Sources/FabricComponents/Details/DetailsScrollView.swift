@@ -14,6 +14,13 @@ open class DetailsScrollView: NSScrollView {
         documentView = document
     }
 
+    /// The Members and Threads lists show the same field around their native table rows.
+    package convenience init(rows: NSTableView) {
+        self.init(document: rows)
+        backgroundColor = .clear
+        rows.backgroundColor = .clear
+    }
+
     /// The details host supplies its document in code.
     public required init?(coder: NSCoder) { nil }
 

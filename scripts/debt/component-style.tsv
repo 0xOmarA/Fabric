@@ -437,15 +437,11 @@ Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	size:13
 Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	varcardHeight:CGFloat=700
 Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	width:16
 Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	width:400
-Sources/FabricUI/Details/DetailsMembersView.swift	1	cornerRadius=8
 Sources/FabricUI/Details/DetailsMembersView.swift	1	height:14
-Sources/FabricUI/Details/DetailsMembersView.swift	1	height:18
-Sources/FabricUI/Details/DetailsMembersView.swift	1	height:400
 Sources/FabricUI/Details/DetailsMembersView.swift	1	height:8
 Sources/FabricUI/Details/DetailsMembersView.swift	1	letpagingMargin=20
 Sources/FabricUI/Details/DetailsMembersView.swift	1	lineWidth=1.6
 Sources/FabricUI/Details/DetailsMembersView.swift	2	width:14
-Sources/FabricUI/Details/DetailsMembersView.swift	1	width:20
 Sources/FabricUI/Details/DetailsMembersView.swift	1	width:8
 Sources/FabricUI/Details/DetailsMembersView.swift	1	y:-2
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	2	size:12.5

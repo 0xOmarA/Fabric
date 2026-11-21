@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 
 /// The profile panel's call split button (DESIGN.md 3.13.3, the Person kind): one outlined profile button, 30 pt, radius 8,

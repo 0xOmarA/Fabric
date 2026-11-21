@@ -60,9 +60,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
-    let scrollView = NSScrollView()
+    let scrollView: DetailsScrollView
     /// The table.
-    package let table = ThreadsTabTable()
+    package let table: ThreadsTabTable
     /// The line shown while the room has no thread.
     /// The empty state as Slack's `threads/040` (C38, C54): 🧵 over "Replies in threads you follow appear here.", once a
     /// read found no thread; none while the first read runs, so the tab never says the room has no threads before it
@@ -157,6 +157,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         self.clock = clock
         services = rows
         self.open = open
+        let table = ThreadsTabTable()
+        self.table = table
+        scrollView = DetailsScrollView(rows: table)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -175,12 +178,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.intercellSpacing = .zero
         table.setAccessibilityLabel(AppCopy.threadsLabel)
         table.style = .plain
-        table.backgroundColor = .clear
         table.selectionHighlightStyle = .none
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
-        scrollView.backgroundColor = .clear
-        scrollView.documentView = table
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
         }

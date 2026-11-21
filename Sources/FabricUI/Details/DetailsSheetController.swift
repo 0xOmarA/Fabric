@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 
 /// The details sheet of a room, group or space (DESIGN.md 3.13.2, C39): a window-modal sheet 560 pt wide and

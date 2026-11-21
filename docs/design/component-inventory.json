@@ -544,6 +544,22 @@
     "bypass": "\\bclass\\s+DetailsListLabel\\s*:"
   },
   {
+    "name": "DetailsMembersSurface",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMembersSurface.swift"
+    ],
+    "call": "\\b(?:DetailsMembersSurface|DetailsMembersView)\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsMembersSurface\\s*:"
+  },
+  {
+    "name": "DetailsMemberActionRow",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMemberActionRow.swift"
+    ],
+    "call": "\\b(?:DetailsMemberActionRow|DetailsAddPeopleCell)\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsMemberActionRow\\s*:"
+  },
+  {
     "name": "ComposerNoticeBand",
     "owners": [
       "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
