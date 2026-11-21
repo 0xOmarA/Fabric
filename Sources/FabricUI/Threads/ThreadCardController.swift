@@ -232,7 +232,8 @@ package final class ThreadCardController: NSViewController {
     /// A root with known replies can show at once. The editor waits for their first measured screen.
     private func prepareReplyEditor(for root: TimelineItem?, in model: TimelineModel) {
         clearReplyPreparation()
-        guard let root, let header = TimelineRowHeader.header(of: root.content), case .root(let count, _) = header.thread, count > 0 else {
+        let count = Self.expectedReplies(in: root)
+        guard count > 0 else {
             setReplyInteraction(true)
             return
         }
@@ -249,6 +250,17 @@ package final class ThreadCardController: NSViewController {
                 return
             }
             self.showReplySkeleton()
+        }
+    }
+
+    /// Counts the first screen's known or server-advertised replies without parsing the visible count label.
+    private static func expectedReplies(in root: TimelineItem?) -> Int {
+        guard let root, let header = TimelineRowHeader.header(of: root.content), case .root(let count, _) = header.thread else {
+            return 0
+        }
+        switch count {
+        case .exact(let count): return Int(clamping: count)
+        case .approximate(atLeast: let count): return max(1, Int(clamping: count))
         }
     }
 
