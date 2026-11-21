@@ -172,20 +172,22 @@ extension MainWindowController {
         if !shown.contains(where: { $0.level == current }) {
             shown.insert(RoomAdminChoice(title: L10n.roomAdminCustomLevel(level: Int(clamping: current)), level: current), at: 0)
         }
-        let selected = shown.firstIndex { $0.level == current }
+        let options = shown
+        let selected = options.firstIndex { $0.level == current }
         let question = Confirmation(
-            message: title, detail: detail, confirmTitle: FormsCopy.saveChanges, optionBehavior: .edit(alternate: shown.count))
+            message: title, detail: detail, confirmTitle: FormsCopy.saveChanges, optionBehavior: .edit(alternate: options.count))
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.chooseOption(question, options: shown.map(\.title) + [FormsCopy.customLevelOption], selected: selected, on: detailsQuestionWindow, answer: $0)
+            session.ui.chooseOption(
+                question, options: options.map(\.title) + [FormsCopy.customLevelOption], selected: selected, on: detailsQuestionWindow, answer: $0)
         } answer: { [weak self, weak tab, weak session] answer in
             guard case .chosen(let index) = answer, index != selected, let self, let tab, let session else {
                 return
             }
-            if index == shown.count {
+            if index == options.count {
                 self.askCustomLevel(
                     of: target, current: current, permissions: permissions, minimum: minimum, tab: tab, room: room, session: session)
-            } else if shown.indices.contains(index) {
-                self.finishLevelChange(of: target, to: shown[index], permissions: permissions, tab: tab, room: room, session: session)
+            } else if options.indices.contains(index) {
+                self.finishLevelChange(of: target, to: options[index], permissions: permissions, tab: tab, room: room, session: session)
             }
         }
     }

@@ -4,6 +4,7 @@ import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
+import Foundation
 import Testing
 
 /// C68 address and person prompts hold invalid input in the same field until the user corrects it.

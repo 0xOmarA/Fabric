@@ -157,7 +157,10 @@ package final class PromptSheet: FormSheetController {
             closeLabel = FormsCopy.close
             body = detail(question.detail)
             if let field {
-                body.append(fieldAccessory.map { AppKitFormLayout.inputRow(field: field, accessory: $0) } ?? field)
+                let input = fieldAccessory.map { accessory -> NSView in
+                    AppKitFormLayout.inputRow(field: field, accessory: accessory)
+                } ?? field
+                body.append(input)
             }
             if !question.fieldLine.isEmpty {
                 let line = FormKit.label(question.fieldLine, font: FormKit.helpFont, ink: .metaText, lines: 0)
