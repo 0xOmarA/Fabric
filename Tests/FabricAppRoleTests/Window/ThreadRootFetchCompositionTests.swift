@@ -49,7 +49,6 @@ struct ThreadRootFetchCompositionTests {
         window.navigate(to: .event(open.account.key, open.rooms[0], Self.reply, .thread(root: Self.root)))
         await open.scene.settle { open.scene.transport.count(.get, Self.rootPath) == 1 && card.awaitsRoot }
         await open.scene.time.advance(by: .milliseconds(149))
-        _ = await open.scene.rest()
         let showedEarly = Self.feedback(SkeletonView.self, in: card.view) != nil
         let usedRequestedCard = window.inspector.content == .thread(open.rooms[0], root: Self.root) && card.content == nil
         let hidRootActions = card.composer == nil && card.header.more.isHidden && window.threadRootMenu() == nil

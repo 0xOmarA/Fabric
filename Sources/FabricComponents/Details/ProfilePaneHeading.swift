@@ -111,9 +111,9 @@ open class ProfilePaneHeading: NSView {
         let y = centre - side / 2
         back.frame = CGRect(x: ProfilePaneHeadingMetrics.backInset, y: y, width: side, height: side)
         heading.sizeToFit()
-        let height = heading.frame.height
+        let titleHeight = heading.frame.height
         let width = max(bounds.width - leading - ProfilePaneHeadingMetrics.titleClearance, 0)
-        heading.frame = CGRect(x: leading, y: centre - height / 2, width: width, height: height)
+        heading.frame = CGRect(x: leading, y: centre - titleHeight / 2, width: width, height: titleHeight)
         glass.frame = CGRect(x: bounds.width - ProfilePaneHeadingMetrics.trailing - side, y: y, width: side, height: side)
         close.frame = CGRect(x: 0, y: 0, width: side, height: side)
         guard !contextKind.isHidden else {
