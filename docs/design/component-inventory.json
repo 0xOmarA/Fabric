@@ -771,5 +771,13 @@
     ],
     "call": "\\bSidebarEmptyFilterView\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
+  },
+  {
+    "name": "FilesActionBar",
+    "owners": [
+      "Sources/FabricComponents/Media/FilesActionBar.swift"
+    ],
+    "call": "\\b(?:(?:FilesItemBar|FilesActionBar)\\s*\\(|FileActionTreatment\\s*\\.\\s*show\\s*\\()",
+    "bypass": "\\bclass\\s+FilesBarEdge\\s*:"
   }
 ]

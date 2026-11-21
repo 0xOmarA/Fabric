@@ -755,8 +755,6 @@ Sources/FabricUI/Forms/Support/FormParts.swift	1	spacing:12
 Sources/FabricUI/Frame/AboutPanel.swift	1	height:200
 Sources/FabricUI/Frame/AboutPanel.swift	1	letwidth:CGFloat=284
 Sources/FabricUI/Frame/AboutPanel.swift	1	spacing=8
-Sources/FabricUI/Media/FilesTab/FilesItemBar.swift	1	cornerRadius=6
-Sources/FabricUI/Media/FilesTab/FilesItemBar.swift	1	lineWidth=1
 Sources/FabricUI/Media/FilesTab/FilesTabItems.swift	1	borderWidth=1
 Sources/FabricUI/Media/FilesTab/FilesTabItems.swift	1	cornerRadius=6
 Sources/FabricUI/Media/FilesTab/FilesTabItems.swift	3	cornerRadius=8
