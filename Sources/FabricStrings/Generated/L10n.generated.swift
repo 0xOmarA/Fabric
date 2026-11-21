@@ -538,6 +538,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The camera button while the camera is off.
     case callCameraOn
 
+    /// Help for a call's camera control when local capture is unavailable.
+    case callCameraUnavailable
+
     /// The screen share control while no share runs; the wording of the Conversation menu's item.
     case callShareScreen
 
@@ -7422,6 +7425,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callCameraOn:
             return L10nTemplate(segments: [
                 .literal("Turn On Camera"),
+            ])
+        case .callCameraUnavailable:
+            return L10nTemplate(segments: [
+                .literal("The camera is unavailable"),
             ])
         case .callShareScreen:
             return L10nTemplate(segments: [
@@ -18333,6 +18340,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callCameraOn(resolver: L10nResolver = .main) -> String {
         resolver.render(.callCameraOn, arguments: [])
+    }
+
+    /// Help for a call's camera control when local capture is unavailable.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraUnavailable, arguments: [])
     }
 
     /// The screen share control while no share runs; the wording of the Conversation menu's item.

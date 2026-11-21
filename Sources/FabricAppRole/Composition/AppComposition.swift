@@ -810,7 +810,7 @@ package final class AppComposition {
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
             start: start, started: started, capabilities: capabilities,
-            poster: services.poster)
+            poster: services.poster, captureAccess: parts.capture.access)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
         let session = AccountSession(

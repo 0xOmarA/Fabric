@@ -93,6 +93,8 @@ nonisolated package enum ControlAvailability: Sendable, Equatable {
 nonisolated package enum UnavailableReason: Sendable, Equatable {
     /// The answer is selected but the call has not connected, or a renegotiation is in flight.
     case notConnected
+    /// The local camera is absent or cannot be used.
+    case cameraUnavailable
     /// Either side holds the call.
     case held
     /// This side's hold or resume is waiting for the other side's answer.
@@ -112,6 +114,7 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     package var help: String {
         switch self {
         case .notConnected: CallStrings.availableOnConnect
+        case .cameraUnavailable: CallStrings.cameraUnavailable
         case .held: CallStrings.heldReason
         case .holdChanging(.holding): CallStrings.holding
         case .holdChanging(.resuming): CallStrings.resuming

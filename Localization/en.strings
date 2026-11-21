@@ -595,6 +595,9 @@
 /* The camera button while the camera is off. */
 "callCameraOn" = "Turn On Camera";
 
+/* Help for a call's camera control when local capture is unavailable. */
+"callCameraUnavailable" = "The camera is unavailable";
+
 /* The screen share control while no share runs; the wording of the Conversation menu's item. */
 "callShareScreen" = "Share My Screen";
 
