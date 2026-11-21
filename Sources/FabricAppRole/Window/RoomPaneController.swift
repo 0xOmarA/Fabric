@@ -47,6 +47,8 @@ package final class RoomPaneController: NSViewController {
     /// The content of the header's tab chosen in place of the message list (Threads, Pins or Files, DESIGN.md 3.7.3),
     /// or nil while the Messages tab shows the transcript and the composer.
     package private(set) var tabContent: NSViewController?
+    /// The window's focus destination when a conversation tab replaces the focused transcript or composer.
+    var focusTabContent: (NSViewController) -> Void = { _ in }
     /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
     /// it shows something, so no frame shows an empty tab.
     private var tabWaits = false
@@ -388,6 +390,11 @@ package final class RoomPaneController: NSViewController {
             return
         }
         if case .room = content {
+            if tabShows, let tabContent, let responder = hostWindow?.firstResponder as? NSView,
+                responder.isDescendant(of: timeline.view) || responder.isDescendant(of: composerSurface)
+            {
+                focusTabContent(tabContent)
+            }
             timeline.view.isHidden = tabShows
             composerSurface.isHidden = tabShows
         }

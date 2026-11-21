@@ -635,5 +635,37 @@
     ],
     "call": "\\b(?:LocalNoticeBand|LocalNoticeBandView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "TabContentFocusView",
+    "owners": [
+      "Sources/FabricComponents/Shell/TabContentFocusView.swift"
+    ],
+    "call": ":\\s*TabContentFocusView\\s*\\{",
+    "bypass": "\\b(?:class|struct)\\s+\\w*TabContentFocusView\\w*\\s*[:{]"
+  },
+  {
+    "name": "RowHeightChange",
+    "owners": [
+      "Sources/FabricComponents/Rows/RowHeightChange.swift"
+    ],
+    "call": "\\bRowHeightChange\\.commit\\b",
+    "bypass": "\\b(?:class|enum|struct)\\s+\\w*RowHeightChange\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchFieldViewport",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFieldViewport.swift"
+    ],
+    "call": "\\bSearchFieldViewport\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFieldViewport\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchFilterChipFace",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFilterChipFace.swift"
+    ],
+    "call": "\\bSearchFilterChipFace\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFilterChipFace\\w*\\s*[:{]"
   }
 ]
