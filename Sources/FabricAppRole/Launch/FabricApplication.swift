@@ -50,7 +50,9 @@ package final class FabricApplication: NSApplication {
             responder.keyDown(with: event)
             return
         }
-        if event.type == .keyDown, keyWindow?.takeHostedFormShortcut(event) == true { return }
+        if event.type == .keyDown, let key = keyWindow, key.sheetParent != nil, key.takeHostedFormShortcut(event) {
+            return
+        }
         super.sendEvent(event)
     }
 
