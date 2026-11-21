@@ -151,8 +151,9 @@ struct TimelineClickSelectionTests {
         let table = window.timeline.table
         window.window.makeFirstResponder(table)
         table.keyDown(with: try #require(Self.downArrow(in: window.window)))
-        let row = try #require(table.rowView(atRow: table.selectedRow, makeIfNecessary: false) as? TimelineRowView)
+        let row = try #require(table.selectedRowIndexes.first.flatMap { table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView })
         let look = row.selectionLook
+        let ringFrame = row.bounds.insetBy(dx: 2, dy: 2)
         let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: host)
         let bitmap = try PixelGrid(GalleryRenderer.bitmap(of: host))
         let background = bitmap.colour(atPoint: CGPoint(x: point.x, y: host.bounds.height - point.y))
@@ -162,7 +163,7 @@ struct TimelineClickSelectionTests {
 
         // Assert
         #expect(mode == .none)
-        #expect(look?.bar.width == 2 && look?.ring == row.bounds.insetBy(dx: 2, dy: 2))
+        #expect(look?.bar.width == 2 && look?.ring == ringFrame)
         #expect(background.deltaE(to: FabricColor.resolved(.rowHover, in: appearance).over(card)) < 1)
         #expect(FabricColor.resolved(.bodyText, in: appearance).contrast(with: background) >= 4.5)
         #expect(FabricColor.resolved(.nameText, in: appearance).contrast(with: background) >= 4.5)
