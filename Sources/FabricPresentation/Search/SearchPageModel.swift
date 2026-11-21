@@ -285,12 +285,16 @@ package final class SearchPageModel: Observable {
         }
     }
 
-    /// Reads the values `facet`'s popover offers for `typed` under the shown query and hands them to `answer`.
-    package func offer(_ facet: SearchFilterFacet, typed: String, answer: @escaping ([SearchFacetValue]) -> Void) {
+    /// Reads the values offered under the shown query, distinguishing a failed lookup from a valid empty answer.
+    package func offer(_ facet: SearchFilterFacet, typed: String, answer: @escaping (Result<[SearchFacetValue], SearchPageFailure>) -> Void) {
         let source = source
         let request = SearchPageRequest(text: storedText.text, kind: storedKind, sort: storedSort)
         tasks.spawn {
-            answer(await source.values(of: facet, typed: typed, for: request))
+            do throws(SearchPageFailure) {
+                answer(.success(try await source.values(of: facet, typed: typed, for: request)))
+            } catch {
+                answer(.failure(error))
+            }
         }
     }
 
@@ -542,9 +546,10 @@ package final class SearchPageModel: Observable {
         namesAsked = true
         let source = source
         tasks.spawn { [weak self] in
-            let values = await source.values(of: .people, typed: "", for: request) + source.values(of: .conversations, typed: "", for: request)
+            let people = (try? await source.values(of: .people, typed: "", for: request)) ?? []
+            let conversations = (try? await source.values(of: .conversations, typed: "", for: request)) ?? []
             var found: [String: String] = [:]
-            for value in values {
+            for value in people + conversations {
                 found[value.value] = value.name
             }
             self?.mutate(\.names) { self?.storedNames = found }

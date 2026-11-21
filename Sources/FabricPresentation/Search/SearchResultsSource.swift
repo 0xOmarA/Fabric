@@ -32,8 +32,8 @@ nonisolated package protocol SearchResultsSource: Sendable {
     func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount]
     /// The corrections of a term typed (T1, T2), best first; none when it is spelt as the index has it.
     func corrections(of term: String) async -> [String]
-    /// The values a filter popover offers for `typed`, its own search text: the recent ones first, then the suggestions.
-    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue]
+    /// The values a filter popover offers for `typed`, or a failure when its directory cannot be read.
+    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchFacetValue]
     /// The orders the engine answering can honour, in the sort menu's order (the seam's `abilities`): the page never
     /// offers another (the owner's report of 2026-11-18).
     func sorts() async -> [SearchPageSort]

@@ -46,6 +46,30 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     }
     /// The persistent operation title for the filters reached through More.
     private let operation = searchLabel(FabricFont.font(size: SearchPageMetrics.facetSectionFont, weight: .semibold, design: .standard))
+    /// A readable progress or empty message occupies the same line in the choice viewport.
+    private let lookupNotice = searchLabel(FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard))
+    /// Retry is present only when the visible lookup could not complete.
+    package var lookupRetry: NSButton? { failureNotice.isHidden ? nil : failureNotice.retry }
+    /// The visible lookup state, when there are no choices.
+    package var lookupStatus: String? {
+        if !failureNotice.isHidden { return failureNotice.sentence.stringValue }
+        return lookupNotice.isHidden ? nil : lookupNotice.stringValue
+    }
+    /// A failed read stays in the picker with the shared local Retry placement.
+    private lazy var failureNotice: InlineNoticeView = {
+        let sentence = SetupFormLabel(text: NSAttributedString(
+            string: L10n.searchPageUnavailable(),
+            attributes: [.font: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
+                         .foregroundColor: FabricColor.color(.metaText)]))
+        let retry = SearchOutlinedButton()
+        retry.showTitle(L10n.searchTryAgain())
+        retry.frame.size = retry.intrinsicContentSize
+        return InlineNoticeView(sentence: sentence, tint: FabricColor.color(.metaText), placement: .retry, actions: [retry]) { [weak self] in
+            guard let self else { return }
+            FormKit.window(of: self)?.makeFirstResponder(field)
+            typed(field.stringValue)
+        }
+    }()
     /// The rows shown, in order.
     package private(set) var rows: [SearchFacetRow] = []
     /// The section headers shown.
@@ -86,6 +110,12 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         field.delegate = self
         field.setVoiceOverLabel(field.placeholderString)
         addSubview(field)
+        lookupNotice.textColor = FabricColor.color(.metaText)
+        lookupNotice.setVoiceOverRole(.staticText)
+        lookupNotice.isHidden = true
+        choices.addSubview(lookupNotice)
+        failureNotice.isHidden = true
+        choices.addSubview(failureNotice)
         scroller.show(choices)
         addSubview(scroller)
         setAccessibilityElement(true)
@@ -98,9 +128,33 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         nil
     }
 
-    /// Shows `values`, recent ones first under "Recent", the rest under "Suggestions", each checked when `chosen` holds
-    /// its value.
+    /// Removes stale actions and shows progress while the current text is being looked up.
+    func showLoading() {
+        show([], chosen: [], state: .loading)
+    }
+
+    /// Keeps the typed edit and offers a local retry when the directory could not be read.
+    func showFailure() {
+        show([], chosen: [], state: .failed)
+    }
+
+    /// Shows `values`, recent ones first under "Recent", the rest under "Suggestions", each checked when `chosen` holds its value.
     package func show(_ values: [SearchFacetValue], chosen: Set<String>) {
+        show(values, chosen: chosen, state: .answered)
+    }
+
+    /// The lookup can be pending even when there are no choices.
+    private enum LookupState {
+        /// A fulfilled read with or without matches.
+        case answered
+        /// The directory is reading the current edit.
+        case loading
+        /// The directory could not read the current edit.
+        case failed
+    }
+
+    /// Updates the options and the notice as one picker state.
+    private func show(_ values: [SearchFacetValue], chosen: Set<String>, state: LookupState) {
         let previous = rows
         let window = FormKit.window(of: self)
         let focused = previous.first { $0.checkbox === window?.firstResponder }
@@ -134,7 +188,10 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         for old in previous where !rows.contains(where: { $0 === old }) {
             old.removeFromSuperview()
         }
-        frame.size.height = naturalHeight
+        lookupNotice.isHidden = !rows.isEmpty || state == .failed
+        lookupNotice.stringValue = state == .loading ? L10n.searchPageSearching() : L10n.searchPageNothing()
+        failureNotice.isHidden = state != .failed
+        frame.size.height = height(forWidth: bounds.width)
         contentChanged()
         needsLayout = true
         if let window, let focused, !rows.contains(where: { $0 === focused }) {
@@ -147,14 +204,20 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     }
 
     /// The full height before the page applies the space available beside its chip.
-    var naturalHeight: CGFloat { editorBottom + listHeight }
+    func height(forWidth width: CGFloat) -> CGFloat { editorBottom + listHeight(forWidth: width) }
 
     /// The sticky editor's height, including the optional operation label.
     var editorBottom: CGFloat { entryTop + Self.field.height + SearchPageMetrics.facetRowsTop }
 
     /// The measured document extends beyond the viewport when necessary.
-    private var listHeight: CGFloat {
-        CGFloat(headers.count) * Self.headerHeight + CGFloat(rows.count) * Self.rowHeight + SearchPageMetrics.facetBottom
+    private func listHeight(forWidth width: CGFloat) -> CGFloat {
+        let rowsHeight = if failureNotice.isHidden { CGFloat(rows.count) * Self.rowHeight } else { failureHeight(forWidth: width) }
+        return CGFloat(headers.count) * Self.headerHeight + max(rowsHeight, Self.rowHeight) + SearchPageMetrics.facetBottom
+    }
+
+    /// The local failure wraps to the actual choice viewport.
+    private func failureHeight(forWidth width: CGFloat) -> CGFloat {
+        failureNotice.height(forWidth: max(width - 2 * Self.field.side, 1))
     }
 
     /// More's secondary facet names stand just above their entry field.
@@ -171,7 +234,14 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         field.frame = CGRect(x: Self.field.side, y: entryTop, width: width, height: Self.field.height)
         scroller.frame = CGRect(x: 0, y: editorBottom, width: bounds.width, height: max(bounds.height - editorBottom, 0))
         let listWidth = scroller.contentSize.width
-        choices.frame = CGRect(x: 0, y: 0, width: listWidth, height: listHeight)
+        choices.frame = CGRect(x: 0, y: 0, width: listWidth, height: listHeight(forWidth: listWidth))
+        if !failureNotice.isHidden {
+            failureNotice.frame = CGRect(x: Self.field.side, y: 0, width: max(listWidth - 2 * Self.field.side, 0),
+                                         height: failureHeight(forWidth: listWidth))
+        }
+        let noticeHeight = lookupNotice.intrinsicContentSize.height
+        lookupNotice.frame = CGRect(x: Self.row.checkbox, y: (Self.rowHeight - noticeHeight) / 2,
+                                    width: max(listWidth - 2 * Self.row.checkbox, 0), height: noticeHeight)
         var y: CGFloat = 0
         var rowIndex = 0
         let recentCount = rows.filter(\.value.recent).count

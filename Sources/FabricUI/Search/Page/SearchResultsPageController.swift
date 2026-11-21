@@ -1103,10 +1103,13 @@ package final class SearchResultsPageController: NSViewController {
         guard popover === picker else { return }
         facetLookupSequence &+= 1
         let sequence = facetLookupSequence
-        picker.show([], chosen: [])
-        model.offer(picker.facet, typed: typed) { [weak self, weak picker] values in
+        picker.showLoading()
+        model.offer(picker.facet, typed: typed) { [weak self, weak picker] result in
             guard let self, let picker, popover === picker, sequence == facetLookupSequence else { return }
-            picker.show(values, chosen: Set(model.text.values(of: picker.modifier)))
+            switch result {
+            case .success(let values): picker.show(values, chosen: Set(model.text.values(of: picker.modifier)))
+            case .failure: picker.showFailure()
+            }
         }
     }
 
@@ -1125,9 +1128,10 @@ package final class SearchResultsPageController: NSViewController {
         let x = min(max(leading, visible.minX), visible.maxX - width)
         let spaceBelow = max(visible.maxY - anchor.maxY - gap, 0)
         let spaceAbove = max(anchor.minY - gap - visible.minY, 0)
-        let below = picker.naturalHeight <= spaceBelow || spaceBelow >= spaceAbove
+        let naturalHeight = picker.height(forWidth: width)
+        let below = naturalHeight <= spaceBelow || spaceBelow >= spaceAbove
         let available = below ? spaceBelow : spaceAbove
-        let height = min(picker.naturalHeight, available < picker.editorBottom ? visible.height : min(available, visible.height))
+        let height = min(naturalHeight, available < picker.editorBottom ? visible.height : min(available, visible.height))
         let desiredY = below ? anchor.maxY + gap : anchor.minY - gap - height
         let y = min(max(desiredY, visible.minY), visible.maxY - height)
         let frame = CGRect(x: x, y: y, width: width, height: height)
