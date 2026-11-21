@@ -138,7 +138,7 @@ extension TimelineViewController {
             return { row.revealSpoilers() }
         case .play:
             guard let row = focusedRowView, row.mediaBox.offersPlay else { return nil }
-            return { _ = row.mediaBox.playOnce() }
+            return { _ = row.mediaBox.togglePlayback() }
         case .jumpLatest:
             return { self.jumpToLatestRows(nil) }
         case .jumpUnread:
