@@ -4,6 +4,24 @@ internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
 
+/// The current identity server stays selected until the account's addresses have been read.
+nonisolated package enum IdentityAddressCheck: Sendable, Equatable {
+    /// No server change needs an address check.
+    case idle
+    /// The account's existing addresses are being read.
+    case checking
+    /// Those addresses could not be read. The current server is retained and the check can be retried.
+    case unreadable
+}
+
+/// The status of the choice while the account's addresses are being read.
+nonisolated package enum IdentityAddressCheckCopy {
+    /// The current choice is kept while gathering the facts.
+    package static let checking = "Checking which addresses people can find…"
+    /// Explains why the current server is still selected.
+    package static let unreadable = "Fabric couldn’t check which addresses people can find. Your identity server hasn’t changed."
+}
+
 /// What Server Settings' identity server section shows (DESIGN 3.24.4), read by the composition from the account's
 /// `m.identity_server` and its homeserver's discovery. The section is absent when the form's `identityServer` is nil.
 nonisolated package struct IdentityServerFacts: Sendable, Equatable {
@@ -16,13 +34,19 @@ nonisolated package struct IdentityServerFacts: Sendable, Equatable {
     /// Whether the server in use has terms the user has not accepted: Accept Terms… shows, and inviting by email waits
     /// for them.
     package var termsMissing: Bool
+    /// The check for the pending server change.
+    package var addressCheck: IdentityAddressCheck
 
     /// Facts of their parts.
-    package init(current: IdentityServerShown, suggestion: IdentityServerSuggestion?, failure: String? = nil, termsMissing: Bool = false) {
+    package init(
+        current: IdentityServerShown, suggestion: IdentityServerSuggestion?, failure: String? = nil, termsMissing: Bool = false,
+        addressCheck: IdentityAddressCheck = .idle
+    ) {
         self.current = current
         self.suggestion = suggestion
         self.failure = failure
         self.termsMissing = termsMissing
+        self.addressCheck = addressCheck
     }
 
     /// The pop-up's entries: Ask when needed (only while nothing is chosen), the server in use, the suggestion under
@@ -109,6 +133,8 @@ nonisolated package enum IdentityServerItem: Sendable, Hashable {
 nonisolated package enum IdentityServerAction: Sendable, Hashable {
     /// The user chose an item of the pop-up.
     case choose(IdentityServerItem)
+    /// Checks the old server's addresses again before applying the selected change.
+    case retryAddressCheck
     /// The sheet's Use with the typed address.
     case use(String)
     /// The sheet's Cancel or close ×; Cancel stops a check that runs.
@@ -181,6 +207,22 @@ struct IdentityServerSection: View {
             ) {
                 IdentityServerPopUp(entries: facts.entries, checked: facts.checked) { model.perform(.identityServer(.choose($0))) }
                     .accessibilityLabel(L10n.identityServerTitle())
+            }
+            switch facts.addressCheck {
+            case .idle:
+                EmptyView()
+            case .checking:
+                FormFeedbackLine(.progress) {
+                    SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
+                } words: {
+                    PrefsText(IdentityAddressCheckCopy.checking, role: .prefsHelp, colour: .fixed(.metaText))
+                } action: {
+                    EmptyView()
+                }
+            case .unreadable:
+                PrefsStatusLine(IdentityAddressCheckCopy.unreadable, button: PrefsButton(AccountFormCopy.tryAgain) {
+                    model.perform(.identityServer(.retryAddressCheck))
+                })
             }
             if facts.termsMissing {
                 PrefsText(L10n.identityServerTermsMissing(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 8)
