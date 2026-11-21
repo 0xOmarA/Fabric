@@ -55,9 +55,8 @@ struct VerificationSheetView: View {
                 }
             }
         } footer: {
-            if model.state.pending == nil {
-                buttons
-            }
+            Group { buttons }
+                .disabled(model.state.pending != nil)
         }
         .task(id: model.state.subject?.peer) {
             if let peer = model.state.subject?.peer, let resolve {

@@ -103,7 +103,7 @@ struct VerificationStepsAccessibilityTests {
             let element = node.element
             let words = [element.title, element.label, element.value]
             names.formUnion(words)
-            if element.role == "AXButton", words.contains(VerificationCopy.cancel) {
+            if element.role == "AXButton", element.enabled, words.contains(VerificationCopy.cancel) {
                 cancelCount += 1
             }
             return true
