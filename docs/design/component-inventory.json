@@ -445,5 +445,13 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "RightCardPlacement",
+    "owners": [
+      "Sources/FabricComponents/Shell/RightCardPlacement.swift"
+    ],
+    "call": "\\bRightCardPlacement\\s*\\(",
+    "bypass": "\\b(?:struct|enum)\\s+\\w*RightCardPlacement\\b"
   }
 ]
