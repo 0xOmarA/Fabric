@@ -188,7 +188,7 @@ nonisolated package enum TextColour: Sendable, Hashable {
 /// ```
 nonisolated package enum FabricFont {
     /// The measured text styles in the toolbar search results popover.
-    nonisolated enum SearchPopover {
+    @MainActor enum SearchPopover {
         /// The regular suggestion title.
         static let title = FabricFont.font(size: 13.5, weight: .regular, design: .standard)
         /// The title of a person or an emphasized query.
@@ -210,7 +210,7 @@ nonisolated package enum FabricFont {
     }
 
     /// The conversation header's privacy badge.
-    static let headerPrivacyBadge = font(size: 11.5, weight: .semibold, design: .standard)
+    @MainActor static let headerPrivacyBadge = font(size: 11.5, weight: .semibold, design: .standard)
 
     /// The font of `role` at `scale` and `list`.
     package static func font(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> NSFont {
