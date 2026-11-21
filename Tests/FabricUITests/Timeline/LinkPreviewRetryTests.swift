@@ -113,4 +113,68 @@ struct LinkPreviewRetryTests {
         #expect(gaps == expected)
         scene.close()
     }
+    /// A three-link row keeps its card and reading anchor as one link resolves
+    /// and the other returns no card. Only the previously failed links are retried.
+    @Test func retryKeepsTheShownCardAndOnlyReadsTheFailedLinks() async throws {
+        // Arrange
+        let kept = "https://example.com/kept"
+        let recovers = "https://example.com/recovers"
+        let empty = "https://example.com/empty"
+        let message = ListsMessage(
+            "$m18", in: LinkPreviewTimelineTests.room, body: "\(kept) \(recovers) \(empty)", at: 1_700_000_118_000)
+        let messages = LinkPreviewTimelineTests.messages(18, links: []) + [message] + LinkPreviewTimelineTests.messages(70, from: 19, links: [])
+        let scene = try await PreviewScene.make(messages, answers: [
+            kept: Self.preview(kept), recovers: Self.preview(recovers),
+        ]) { source in
+            source.fail(recovers, times: 1, with: .unavailable(.network(.serverUnavailable(status: 502))))
+            source.fail(empty, times: 1, with: .unavailable(.network(.serverUnavailable(status: 502))))
+        }
+        defer { scene.source.release(); scene.close() }
+        let timeline = scene.window.timeline
+        let row = TimelineRowID.item(.event(try EventId("$m18")))
+        let index = try #require(timeline.index(of: row))
+        scene.scroll(toY: timeline.table.rect(ofRow: index).minY)
+        await scene.previews.untilSettled()
+        try #require(scene.previews.retriesWaiting == 1)
+        await scene.time.continuous.sleepers(atLeast: 1)
+        let shown = scene.previews.cards(for: row).map { $0.url.text }
+        let shownHeight = timeline.table.rect(ofRow: index).height
+        let updates = timeline.statistics.previewUpdates
+        let reader = try #require(timeline.index(of: .item(.event(try EventId("$m20")))))
+        scene.scroll(toY: timeline.table.rect(ofRow: reader).minY + 1)
+        let before = scene.reading()
+        scene.source.holding = true
+
+        // Act
+        await scene.time.continuous.advance(by: .seconds(2))
+        await scene.previews.untilRetries(atMost: 0)
+        await scene.window.run { scene.source.asked.count >= 4 }
+        let held = scene.previews.cards(for: row).map { $0.url.text }
+        let heldHeight = timeline.table.rect(ofRow: index).height
+        let heldUpdates = timeline.statistics.previewUpdates
+        scene.source.release()
+        await scene.previews.untilSettled()
+        scene.window.layout()
+        let after = scene.reading()
+
+        // Assert
+        #expect(shown == [kept])
+        #expect(held == shown)
+        #expect(heldHeight == shownHeight)
+        #expect(heldUpdates == updates)
+        #expect(scene.source.asked == [kept, recovers, empty, recovers, empty])
+        #expect(scene.previews.cards(for: row).map { $0.url.text } == [kept, recovers])
+        #expect(timeline.statistics.previewUpdates == updates + 1)
+        #expect(before.row == after.row)
+        #expect(abs(before.offset - after.offset) < 0.5)
+    }
+
+    /// A fetch with visible preview content for the requested link.
+    private static func preview(_ text: String) -> LinkPreviewOutcome {
+        guard let url = try? PreviewURL(text),
+            let preview = LinkPreview(url: url, body: Data(#"{"og:title":"Page with content"}"#.utf8))
+        else { return .unavailable(.empty) }
+        return .preview(preview)
+    }
+
 }
