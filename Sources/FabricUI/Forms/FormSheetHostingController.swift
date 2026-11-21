@@ -27,7 +27,7 @@ package class FormSheetHostingController<Content: View>: NSHostingController<Con
     /// Keeps the AppKit window's title and its accessibility name in step with the form.
     func nameSheet(_ name: String) {
         title = name
-        if isViewLoaded, let window = view.window ?? FormKit.window(of: view) {
+        if isViewLoaded, let window = FormKit.window(of: view) {
             window.title = name
             SheetWindow.name(window, name)
         }
