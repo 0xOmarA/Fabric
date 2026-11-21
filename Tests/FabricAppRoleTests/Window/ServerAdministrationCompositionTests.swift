@@ -105,7 +105,8 @@ struct ServerAdministrationCompositionTests {
         let requestCountAfterFailure = open.scene.transport.requests(.get, Self.capabilitiesPath).count
         let readBeforeRetry = open.scene.transport.requests(.get, Self.lockPath)
         let fieldsBeforeRetry = [sheet.content.lock, sheet.content.suspend]
-        let retry = try #require(MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { ($0 as? FormWeatherLine)?.button }.first)
+        let retryButtons = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { ($0 as? FormWeatherLine)?.button }
+        let retry = try #require(retryButtons.first)
         open.scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.granting)
         retry.performClick(nil)
         await open.scene.settle { sheet.content.lock == .shown(isOn: false) }
