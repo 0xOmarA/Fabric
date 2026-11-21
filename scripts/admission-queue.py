@@ -53,6 +53,10 @@ class Blocked(RuntimeError):
     """The worker must stop modifying refs until the operational problem is resolved."""
 
 
+class Stopped(BaseException):
+    """An operator asked the worker to stop without judging the candidate."""
+
+
 class GateWaiting(RuntimeError):
     """The hand-in stays eligible for a later check."""
 
@@ -124,6 +128,15 @@ def stop(*_):
     STOP = True
 
 
+def interruptible_sleep(seconds):
+    deadline = time.monotonic() + seconds
+    while not STOP:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(0.5, remaining))
+
+
 class Queue:
     def __init__(self, args, lock):
         self.repo, self.scratch, self.state = args.repo, args.scratch, args.state
@@ -146,6 +159,7 @@ class Queue:
         self.signers = self.find_signers()
         self.revisions = {}
         self.active = set()
+        self.stages = {}
         self.held = []
         self.waiting = 0
         self.current = None
@@ -471,18 +485,80 @@ class Queue:
         return None
 
     def start_stage(self, stage, candidate, folder, *args, scratch=None):
+        scratch = scratch or self.scratch
         log = folder / f"{stage}.log"
+        started = time.time()
         with log.open("w", encoding="utf-8") as output:
-            return subprocess.Popen(
-                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, scratch or self.scratch,
+            process = subprocess.Popen(
+                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, scratch,
                  candidate, folder, self.tools, *args), stdout=output, stderr=subprocess.STDOUT,
                 pass_fds=(self.lock,), start_new_session=True)
+        self.stages[process] = (candidate, scratch, started)
+        return process
+
+    def stage_jobs(self, candidate, scratch, started):
+        for path in (self.repo / ".tools/testq/state/jobs").glob("*.json"):
+            try:
+                job = load(path, {})
+            except ValueError:
+                continue
+            if (job.get("cwd") != str(scratch) or job.get("submitted", job.get("started", 0)) < started
+                    or job.get("status") not in ("waiting", "running", "cancelling")):
+                continue
+            label = job.get("label", "")
+            owner = label.partition(":")[0]
+            check = owner.removeprefix("merge check ")
+            if (owner == f"admission {candidate}"
+                    or (check != owner and len(check) >= 7 and candidate.startswith(check))
+                    or (self.args.check_only and label.startswith("OWNER speed act "))):
+                yield path.stem, job["status"]
+
+    def stop_stage(self, process):
+        candidate, scratch, started = self.stages.pop(process)
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait(timeout=1)
+        jobs = dict(self.stage_jobs(candidate, scratch, started))
+        cancel = [job for job, status in jobs.items() if status != "cancelling"]
+        if cancel:
+            try:
+                subprocess.run((*self.limiter, "cancel", *cancel), check=True, timeout=2)
+            except (OSError, subprocess.SubprocessError) as error:
+                self.event("shutdown pending", f"limiter could not cancel {' '.join(cancel)}: {error}")
+                return
+        deadline = time.monotonic() + 3
+        while jobs and time.monotonic() < deadline:
+            time.sleep(0.1)
+            jobs = dict(self.stage_jobs(candidate, scratch, started))
+        if jobs:
+            self.event("shutdown pending", f"limiter is still cancelling {' '.join(jobs)}")
+
+    def shutdown(self):
+        for process in list(self.stages):
+            self.stop_stage(process)
+        if STOP and self.audit and self.audit.running:
+            self.audit.running = None
+            self.audit.save(active=None, last_start=0)
+            self.write_status()
 
     def stage(self, stage, candidate, folder, *args, scratch=None):
-        with self.start_stage(stage, candidate, folder, *args, scratch=scratch) as process:
+        if STOP:
+            raise Stopped()
+        process = self.start_stage(stage, candidate, folder, *args, scratch=scratch)
+        try:
             next_refresh = time.monotonic() + self.args.poll
             cancelled_for_assertion = False
-            while True:
+            while not STOP:
                 try:
                     code = process.wait(timeout=min(self.args.poll, 1))
                     self.report_first_assertion(candidate, folder)
@@ -500,6 +576,13 @@ class Queue:
                         else:
                             self.pending()
                         next_refresh = time.monotonic() + self.args.poll
+            if STOP:
+                raise Stopped()
+        finally:
+            if STOP or process.poll() is None:
+                self.stop_stage(process)
+            else:
+                self.stages.pop(process)
         return code, (folder / f"{stage}.log").read_text(errors="replace")
 
     def quiet_command(self, *args):
@@ -536,7 +619,7 @@ class Queue:
         self.event("helper break", f"waiting until {datetime.fromtimestamp(deadline).astimezone():%H:%M:%S}")
         while not STOP and time.time() < deadline:
             self.pending()
-            time.sleep(max(0, min(self.args.poll, deadline - time.time())))
+            interruptible_sleep(max(0, min(self.args.poll, deadline - time.time())))
 
     def quiet_drained(self, status, wait):
         result = self.quiet_command("wait", "--max", str(wait))
@@ -1251,10 +1334,7 @@ class Queue:
             if self.args.once and not (self.audit and self.audit.running):
                 return
             self.write_status()
-            time.sleep(self.args.poll)
-        if self.audit:
-            self.audit.finish_running()
-
+            interruptible_sleep(self.args.poll)
 
 
 class DevelopAudit:
@@ -1367,11 +1447,6 @@ class DevelopAudit:
             self.running = self.q.start_stage("check", tip, folder, scratch=self.scratch)
         return self.limit()
 
-    def finish_running(self):
-        if self.running:
-            self.running.wait()
-            self.collect()
-
     def collect(self):
         if not self.running:
             return
@@ -1381,6 +1456,7 @@ class DevelopAudit:
         code = self.running.poll()
         if code is None:
             return
+        self.q.stages.pop(self.running)
         self.running = None
         self.q.verify_scratch(tip, self.scratch)
         self.require_refs(DEVELOP, self.data["tip"])
@@ -1714,6 +1790,11 @@ def main():
             else:
                 print(f"admission: {error}", file=sys.stderr)
             return 1
+        except Stopped:
+            queue.event("stopped", "queue stopped")
+        finally:
+            if queue:
+                queue.shutdown()
     return 0
 
 

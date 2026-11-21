@@ -62,10 +62,16 @@ if verb == 'submit':
         deadline = time.monotonic() + 30
         while (root / 'pause-source').exists() and time.monotonic() < deadline:
             time.sleep(0.05)
+    pause = root / 'pause-job'
+    independent = pause.exists() and pause.read_text().strip() == step
+    if independent:
+        call = [sys.executable, '-c', 'import time; time.sleep(40)']
     with (logs / (id + '.log')).open('wb') as log:
         child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
+                                 start_new_session=independent,
                                  env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
-        fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label)
+        fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label,
+                      independent=independent, stage_group=os.getpgrp())
         metadata = jobs / (id + '.json')
         metadata.write_text(json.dumps(fields))
         status = child.wait()
@@ -78,6 +84,9 @@ elif verb == 'cancel':
             with (root / 'cancelled').open('a') as output:
                 print(id, file=output)
             os.kill(record['child_pid'], signal.SIGTERM)
+            if record['independent']:
+                (jobs / (id + '.json')).write_text(json.dumps(
+                    {**record, 'status': 'cancelled', 'exit': -15, 'ended': time.time()}))
 elif verb in ('wait', 'status', 'log'):
     id = args[-1] if verb == 'wait' else args[0]
     record = json.loads((jobs / (id + '.json')).read_text())
@@ -1023,6 +1032,87 @@ exit 1
         checked = self.repo / ".git/history-rewrite/checked-range"
         self.assertEqual(checked.read_text().splitlines(), ["check-range", f"{self.base}..{head}"])
         self.assertFalse(list(self.state.glob("run-*")))
+
+    def assert_term_stops_stage(self, label, *options, checkout=None):
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir(exist_ok=True)
+        pause = limiter / "pause-job"
+        pause.write_text(label)
+        checkout = str(checkout or self.scratch)
+        command = (PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
+                   "--once", "--poll", "0.05", *options)
+        running = {}
+
+        def active_job():
+            for path in (limiter / "jobs").glob("*.json"):
+                try:
+                    row = json.loads(path.read_text())
+                except ValueError:
+                    continue
+                if row["cwd"] == checkout and row["independent"] and row["status"] == "running":
+                    running["path"] = path
+                    return True
+            return False
+
+        with subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT) as worker:
+            try:
+                self.wait_for_fixture(active_job, f"{label} never got a running job")
+                submitted = time.monotonic()
+                worker.terminate()
+                output, _ = worker.communicate(timeout=8)
+                self.assertLess(time.monotonic() - submitted, 6, output)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+                    if "path" in running:
+                        job = json.loads(running["path"].read_text())
+                        for group in (job["stage_group"], job["child_pid"]):
+                            try:
+                                os.killpg(group, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+        self.assertEqual(worker.returncode, 0, output)
+        self.assertIn("stopped: queue stopped", output)
+        self.assertEqual(json.loads(running["path"].read_text())["status"], "cancelled")
+        self.assertEqual((limiter / "cancelled").read_text().splitlines(), [running["path"].stem])
+        with (self.repo / ".build/admission-queue.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        pause.unlink()
+
+    def test_sigterm_stops_preflight_jobs_and_releases_the_lock(self):
+        head = self.submit("ready", "Sources/guide.txt", "first\n")
+        self.assert_term_stops_stage("source")
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+
+    def test_sigterm_stops_a_selected_test_and_releases_the_lock(self):
+        self.selector_setup()
+        head = self.submit("ready", "Sources/Math/Answer.swift", "// changed\n")
+        self.assert_term_stops_stage("selected-unit", "--fast-selector")
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertEqual(self.gate_logs(), "")
+
+    def test_sigterm_stops_whole_check_jobs_and_releases_the_lock(self):
+        head = self.submit("ready", "Sources/guide.txt", "first\n")
+        self.assert_term_stops_stage("unit")
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+
+    def test_sigterm_stops_a_whole_audit_and_allows_a_restart(self):
+        self.follower_setup()
+        head = self.submit("ready", "Sources/Math/Answer.swift", "// changed\n")
+        self.assert_term_stops_stage("unit", "--fast-selector", "--follow-develop",
+                                     "--audit-scratch", self.audit_scratch, checkout=self.audit_scratch)
+        landed = self.remote_ref("develop")
+        self.assertEqual(self.git("merge-base", head, landed), head)
+        self.assertEqual(self.remote_ref("green"), self.base)
+        self.assertIsNone(self.audit_state()["active"])
+        self.follow()
+        self.assertEqual(self.remote_ref("green"), landed)
 
     def test_console_only_failure_is_located_in_the_exact_candidate(self):
         self.selector_setup()
