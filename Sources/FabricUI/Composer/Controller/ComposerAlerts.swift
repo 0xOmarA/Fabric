@@ -57,8 +57,9 @@ package final class ComposerAlerts: ComposerPrompting {
     }
 
     /// The unknown-command question.
-    package static func unknownCommandAlert(_ name: String) -> NSAlert {
-        alert(title: L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText(), command: ComposerShortcuts.sendUnknownCommand)
+    package static func unknownCommandAlert(_ name: String, bindings: ShortcutBindings = .shared) -> NSAlert {
+        alert(title: L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText(),
+              command: ComposerShortcuts.sendUnknownCommand, bindings: bindings)
     }
 
     /// The send-as-file question.
@@ -74,21 +75,28 @@ package final class ComposerAlerts: ComposerPrompting {
     }
 
     /// An alert with a confirming and a cancelling button.
-    private static func alert(title: String, confirm: String, command: ShortcutCommand) -> NSAlert {
+    private static func alert(title: String, confirm: String, command: ShortcutCommand, bindings: ShortcutBindings = .shared) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = title
         let confirmButton = alert.addButton(withTitle: confirm)
         let cancelButton = alert.addButton(withTitle: L10n.composerCancel())
-        assign(command, to: confirmButton)
-        assign(ComposerShortcuts.cancelPrompt, to: cancelButton)
+        assign(command, to: confirmButton, bindings: bindings)
+        assign(ComposerShortcuts.cancelPrompt, to: cancelButton, bindings: bindings)
         return alert
     }
 
-    /// Gives this prompt button its assigned shortcut when the sheet is made.
-    private static func assign(_ command: ShortcutCommand, to button: NSButton) {
-        guard let key = ShortcutBindings.shared.keys(for: command).first else { return }
-        button.keyEquivalent = key.key
-        button.keyEquivalentModifierMask = key.modifiers.mask
+    /// Follows the assignment while the button lives and restores AppKit's default when it is cleared.
+    private static func assign(_ command: ShortcutCommand, to button: NSButton, bindings: ShortcutBindings) {
+        let defaultKey = button.keyEquivalent
+        let defaultModifiers = button.keyEquivalentModifierMask
+        let update: @MainActor () -> Void = { [weak button, weak bindings] in
+            guard let button, let bindings else { return }
+            let key = bindings.keys(for: command).first
+            button.keyEquivalent = key?.key ?? defaultKey
+            button.keyEquivalentModifierMask = key?.modifiers.mask ?? defaultModifiers
+        }
+        update()
+        bindings.observe(button, update: update)
     }
 
     /// Shows `alert` as a sheet, holding focus for it, and hands its response to `completion`.

@@ -116,6 +116,34 @@ struct ComposerCommandKeysTests {
         #expect(tookResetKey && !keyboard.view.formatsCoveringSelection().contains(.bold))
     }
 
+    /// The open format palette reads the same current assignment as the main menu.
+    @Test func formatPaletteUpdatesItsTooltipWhenKeysChange() throws {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(bindings: bindings)
+        defer { keyboard.close() }
+        let event = try #require(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: keyboard.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+        let selector = #selector(ComposerTextView.toggleComposerBold(_:))
+        let palette = try #require(keyboard.view.menu(for: event)?.items.first {
+            $0.identifier == ComposerTextView.formatPaletteIdentifier
+        }?.submenu)
+        let bold = try #require(palette.items.first { $0.action == selector })
+        let command = ComposerShortcuts.command(for: .bold)
+        let custom = MenuKeyEquivalent("b", [.control, .option, .command])
+
+        // Act
+        let assignment = bindings.set([custom], for: command)
+        let newHint = bold.toolTip
+        _ = bindings.set([], for: command)
+
+        // Assert
+        #expect(assignment == .available)
+        #expect(newHint == "\(bold.title) \(custom.display)")
+        #expect(bold.toolTip == bold.title)
+    }
+
     /// Rebinding send leaves native Return as a newline and sends on the assigned chord.
     @Test func rebindingReturnLeavesItAsTextEditing() {
         // Arrange

@@ -122,13 +122,13 @@ def send_and_read(t: Row, app: kit.App, alice: matrix.User, room: str, seen: set
     return event.get("content", {})
 
 
-def open_room(t: Row) -> Tuple[kit.App, matrix.User, str, set]:
+def open_room(t: Row, extra_env: Optional[Dict[str, str]] = None) -> Tuple[kit.App, matrix.User, str, set]:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     name = f"Formats {secrets.token_hex(2)}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env=extra_env)
     steps.sign_in(t, app, server, alice)
     app.wait_for(f"the conversation list to hold “{name}”", 60, role="AXCell", label=name)
     app.select(f"role=AXCell;label={name}")
@@ -202,7 +202,9 @@ def c10(t: Row) -> None:
 
 @row("C11", "Slack's format keys format what is typed after them in the message box and turn off again", unlocked=True)
 def c11(t: Row) -> None:
-    app, alice, room, seen = open_room(t)
+    attachment = t.folder / "shortcut-upload.txt"
+    attachment.write_text("A file chosen through the Upload a File shortcut.\n", encoding="utf-8")
+    app, alice, room, seen = open_room(t, t.choose_files(attachment))
     formats = [("cmd+b", "bold", r"<(strong|b)>bold</\1>", "Bold"), ("cmd+i", "slanted", r"<(em|i)>slanted</\1>", "Italic"),
                ("cmd+u", "under", r"<u>under</u>", None), ("shift+cmd+x", "struck", r"<(del|s|strike)>struck</\1>", None),
                ("shift+cmd+c", "coded", r"<code>coded</code>", "Monaco")]
@@ -241,6 +243,11 @@ def c11(t: Row) -> None:
         problems.append(f"a format stayed on after its key was pressed again: “plain” is formatted ({body!r})")
     if problems:
         raise Fail(" | ".join(problems))
+
+    t.note("the upload key: " + keys(app, "cmd+o").strip().replace("\n", " "))
+    t.wait("Command-O to stage the chooser's file as an attachment chip",
+           lambda: app.find(role="AXGroup", label=attachment.name), 15)
+    t.note(f"Command-O staged {attachment.name} in the composer")
 
 
 @row("C12", "Settings' Correct spelling automatically turns off and stays off after a relaunch", unlocked=True)
