@@ -50,8 +50,7 @@ struct MenuReachabilityTests {
         "Jump to Date…": "the scene's server does not advertise v1.6",
         "Forget Conversation…": "a joined conversation",
         "Remove from List…": "a joined conversation",
-        "Space 2": "one space", "Space 3": "one space", "Space 4": "one space", "Space 5": "one space",
-    ]
+    ].merging(Dictionary(uniqueKeysWithValues: SpaceSlot.allCases.dropFirst().map { ("Space \($0.rawValue)", "one space") })) { first, _ in first }
 
     /// With a one-to-one conversation shown beside nine favourites, a space, a Low Priority conversation, an own message
     /// and a step back in the history, from the composer, the transcript, the list and the rail: every Fabric item of the
