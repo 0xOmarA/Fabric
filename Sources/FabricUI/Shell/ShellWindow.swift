@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// The main window (DESIGN.md 3.3.1): full-size content under a transparent titlebar, a hidden title, the compact

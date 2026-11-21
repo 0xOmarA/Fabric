@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import CoreImage
 import AVFoundation
 import FabricAPI
