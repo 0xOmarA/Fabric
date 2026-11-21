@@ -18,6 +18,7 @@ suite RailPreviewRenders
 suite SearchRenders
 suite SearchPageRenders
 suite DetailsRenders
+suite ProfileVariantRenders
 suite PeopleReplicaRenders
 suite PinsTabRenders
 suite ThreadsTabRenders
