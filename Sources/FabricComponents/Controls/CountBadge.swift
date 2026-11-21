@@ -14,6 +14,11 @@ nonisolated package enum CountBadgeStyle: Equatable {
     case settingsDot
     /// The fixed paper-plane badge flush with the invited participant's tile (huddles/037).
     case callInvitation
+    /// The call stage's spoken status or elapsed time (DESIGN 3.25.4).
+    case callStatus
+
+    /// The padding on either side of the call status text.
+    private static let callStatusPadding: CGFloat = 10
 
     /// The radius of the invitation's rounded bottom-right corner in its y-up tile.
     package static let invitationRadius: CGFloat = 4
@@ -29,6 +34,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
         case .settingsCount: 18
         case .settingsDot: 8
         case .callInvitation: 26
+        case .callStatus: 24
         }
     }
 
@@ -37,6 +43,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
         switch self {
         case .notification(_, let width, _): width
         case .hidden, .iconOnly, .settingsCount, .settingsDot, .callInvitation: height
+        case .callStatus: 2 * padding
         }
     }
 
@@ -46,6 +53,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
         case .notification(_, _, let padding): padding
         case .iconOnly: 2.5
         case .settingsCount: 5
+        case .callStatus: Self.callStatusPadding
         case .hidden, .settingsDot, .callInvitation: 0
         }
     }
@@ -121,6 +129,8 @@ open class CountBadgeView: NSView {
     package let digitsLabel = NSTextField(labelWithString: "")
     /// The passive leading image.
     package let symbol = BadgeSymbolView()
+    /// The native line break mode restored when a badge stops showing call status.
+    private static let ordinaryLineBreak = NSTextField(labelWithString: "").lineBreakMode
     /// The current measured style.
     private var badgeStyle: CountBadgeStyle
     /// The leading symbol and its measured ink, if present.
@@ -142,7 +152,7 @@ open class CountBadgeView: NSView {
         digitsLabel.cell?.setAccessibilityElement(false)
         digitsLabel.setAccessibilityElement(false)
         addSubview(digitsLabel)
-        setAccessibilityElement(false)
+        updateAccessibility()
         isHidden = true
     }
 
@@ -152,6 +162,7 @@ open class CountBadgeView: NSView {
     }
 
     /// Replaces the mark's display data. A nil string and glyph hide the badge, except for the security dot and call invitation.
+    /// The call stage assigns its status capsule's frame after measuring the text.
     package func show(
         style: CountBadgeStyle, digits: CountBadgeText? = nil, glyph: CountBadgeGlyph? = nil,
         colours: (@MainActor (NSAppearance) -> CountBadgeColours)? = nil
@@ -164,12 +175,26 @@ open class CountBadgeView: NSView {
         digitFont = digits?.font
         digitsLabel.attributedStringValue = (style.hidesDigits ? nil : digits?.attributed) ?? NSAttributedString(string: "")
         digitsLabel.isHidden = style.usesOpticalBaseline || digitsLabel.stringValue.isEmpty
+        digitsLabel.lineBreakMode = style == .callStatus ? .byTruncatingTail : Self.ordinaryLineBreak
+        updateAccessibility()
         updateSymbol(glyph)
         isHidden = style == .hidden || (!style.drawsWithoutContents && (digits?.attributed.length ?? 0) == 0 && glyph == nil)
-        setFrameSize(fittingSize)
+        if style != .callStatus {
+            setFrameSize(fittingSize)
+        }
         needsLayout = true
         needsDisplay = true
         applyColours()
+    }
+
+    /// The call status speaks its title. A passive badge delegates its meaning to the enclosing row or tile.
+    private func updateAccessibility() {
+        let speaksStatus = badgeStyle == .callStatus
+        setAccessibilityElement(speaksStatus)
+        if speaksStatus {
+            setAccessibilityRole(.staticText)
+        }
+        setAccessibilityLabel(speaksStatus ? digitsLabel.stringValue : nil)
     }
 
     /// Attaches only a visible symbol. Text and dot badges keep their nonvibrant hierarchy on reuse.
@@ -214,8 +239,11 @@ open class CountBadgeView: NSView {
 
     /// The original line-field width in Settings or the measured ink width in the list and rail.
     private var measuredWidth: CGFloat {
-        badgeStyle.usesOpticalBaseline ? digitsLabel.intrinsicContentSize.width + 2 * badgeStyle.padding :
-            (contentWidth + 2 * badgeStyle.padding).rounded(.up)
+        switch badgeStyle {
+        case .settingsCount: digitsLabel.intrinsicContentSize.width + 2 * badgeStyle.padding
+        case .callStatus: ceil(digitsLabel.fittingSize.width) + 2 * badgeStyle.padding
+        default: (contentWidth + 2 * badgeStyle.padding).rounded(.up)
+        }
     }
 
     /// The count text's width excluding the native field's line-fragment padding.
@@ -236,6 +264,25 @@ open class CountBadgeView: NSView {
     /// Positions both visible pieces about the mark's centre.
     override public func layout() {
         super.layout()
+        if badgeStyle == .callStatus {
+            layoutStatus()
+        } else {
+            layoutBadge()
+        }
+        layer?.cornerRadius = badgeStyle == .callInvitation ? 0 : bounds.height / 2
+        applyColours()
+    }
+
+    /// Uses the status capsule's assigned width so a long label truncates inside both padding edges.
+    private func layoutStatus() {
+        let height = ceil(digitsLabel.fittingSize.height)
+        let padding = badgeStyle.padding
+        digitsLabel.frame = CGRect(
+            x: padding, y: ((bounds.height - height) / 2).rounded(), width: max(0, bounds.width - 2 * padding), height: height)
+    }
+
+    /// Keeps count and symbol placements on their measured ink centre.
+    private func layoutBadge() {
         digitsLabel.sizeToFit()
         var x = (bounds.width - contentWidth) / 2
         if badgeStyle == .callInvitation {
@@ -247,13 +294,11 @@ open class CountBadgeView: NSView {
         }
         let fieldPadding = (digitsLabel.frame.width - digitsWidth) / 2
         digitsLabel.frame.origin = CGPoint(x: x - fieldPadding, y: (bounds.height - digitsLabel.frame.height) / 2)
-        layer?.cornerRadius = badgeStyle == .callInvitation ? 0 : bounds.height / 2
-        applyColours()
     }
 
-    /// The surrounding row or tile receives clicks in the badge's frame.
+    /// The spoken status uses its native label's hit area. Passive marks pass clicks to the row or tile.
     override public func hitTest(_ point: NSPoint) -> NSView? {
-        nil
+        badgeStyle == .callStatus ? super.hitTest(point) : nil
     }
 
     /// A change of appearance refreshes the selected role colours as well as the backing layer.

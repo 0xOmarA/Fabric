@@ -180,6 +180,34 @@ struct CountBadgeTests {
         #expect(passive && badge.isHidden && badge.symbol.superview == nil)
     }
 
+    /// A long call status stays inside its capsule and owns its spoken name until it becomes passive.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func callStatusTruncatesAndAnnouncesTheFullTitle(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let badge = CountBadgeView(style: .callStatus) { _ in CountBadgeColours(fill: .blue, ink: .white) }
+        let title = "A call status too wide to show"
+        let text = CountBadgeText(title, font: .systemFont(ofSize: 12))
+        let assigned = CGSize(width: 82, height: 24)
+
+        // Act
+        badge.show(style: .callStatus, digits: text)
+        let natural = badge.fittingSize
+        let bitmap = try #require(ComponentGallery.bitmap(size: assigned, appearance: appearance) { _ in badge })
+        let top = try Self.pixel(bitmap, x: bitmap.pixelsWide / 2, y: 1)
+        let left = try Self.pixel(bitmap, x: 0, y: 0)
+        let textFrame = badge.digitsLabel.frame
+        let lineBreak = badge.digitsLabel.lineBreakMode
+        let spoken = (badge.isAccessibilityElement(), badge.accessibilityRole(), badge.accessibilityLabel())
+        badge.show(style: .settingsDot)
+
+        // Assert
+        #expect(natural.height == 24 && natural.width > assigned.width)
+        #expect(textFrame.minX == 10 && textFrame.maxX == 72 && lineBreak == .byTruncatingTail)
+        #expect(top == [0, 0, 255, 255] && left.last == 0)
+        #expect(spoken.0 && spoken.1 == .staticText && spoken.2 == title)
+        #expect(!badge.isAccessibilityElement() && badge.accessibilityLabel() == nil)
+    }
+
     /// Reads one RGBA pixel without using AppKit's colour-profile conversion.
     private static func pixel(_ bitmap: NSBitmapImageRep, x: Int, y: Int) throws -> [UInt8] {
         let image = try #require(bitmap.cgImage)

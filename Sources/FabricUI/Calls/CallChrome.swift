@@ -839,61 +839,36 @@ package final class CallParticipantTile: NSView {
 
 /// The status of the call on the stage's top leading corner (DESIGN.md 3.25.4): "Calling…", the duration, "On hold",
 /// in 12 pt Semibold white with tabular digits on Slack's dark pill, where Slack's stage carries its own top-left pill.
-package final class CallStatusPill: NSView {
-    /// The words.
-    package let words = NSTextField(labelWithString: "")
-    /// The pill's height.
-    static let height: CGFloat = 24
+package final class CallStatusPill: CountBadgeView {
+    /// The measured status capsule's height.
+    static let height = CountBadgeStyle.callStatus.height
 
-    /// An empty pill.
+    /// The current status text read by the call window.
+    package var words: NSTextField { digitsLabel }
+
+    /// An empty status capsule, using the call stage's fill and text roles.
     init() {
-        super.init(frame: .zero)
-        wantsLayer = true
+        super.init(style: .callStatus) { appearance in
+            let design = DesignAppearance(appearance)
+            return CountBadgeColours(
+                fill: FabricColor.resolved(.callPill, in: design).color,
+                ink: FabricColor.resolved(.onPrimary, in: design).color)
+        }
         words.font = CallType.status
-        words.lineBreakMode = .byTruncatingTail
-        words.hideFromVoiceOver()
-        addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        paint()
     }
 
     /// Pills are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Shows `text`.
+    /// Shows the current status with the stage's tabular font.
     func show(_ text: String) {
-        words.stringValue = text
-        setAccessibilityLabel(text)
-        needsLayout = true
+        show(style: .callStatus, digits: CountBadgeText(text, font: CallType.status))
     }
 
-    /// The pill's width for its words, at most `limit`.
+    /// The capsule fits the status words inside the space the stage offers.
     func fittingWidth(limit: CGFloat) -> CGFloat {
-        min(ceil(words.fittingSize.width) + 20, limit)
-    }
-
-    /// Centres the words.
-    override package func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-        let height = ceil(words.fittingSize.height)
-        words.frame = CGRect(x: 10, y: ((bounds.height - height) / 2).rounded(), width: max(0, bounds.width - 20), height: height)
-    }
-
-    /// Resolves the colours in the new appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        paint()
-    }
-
-    /// The pill's colours.
-    private func paint() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.callPill).cgColor
-        }
-        words.textColor = FabricColor.color(.onPrimary)
+        min(fittingSize.width, limit)
     }
 }
