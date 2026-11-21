@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricAccount
+internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricUI
@@ -12,7 +13,7 @@ extension MainWindowController {
         func register(
             _ command: ShortcutCommand,
             inRegion: @escaping (MainWindowController) -> Bool = { _ in true },
-            enabled: @escaping (MainWindowController) -> Bool = { $0.canPerform(.home) },
+            enabled: ((MainWindowController) -> Bool)? = nil,
             perform: @escaping (MainWindowController) -> Void
         ) {
             dispatcher.register(command, isInScope: { [weak self, weak window] in
@@ -26,7 +27,8 @@ extension MainWindowController {
                 default: return true
                 }
             }, isEnabled: { [weak self] in
-                self.map(enabled) ?? false
+                guard let self else { return false }
+                return enabled?(self) ?? self.canPerform(.home)
             }, perform: { [weak self] in
                 if let self { perform(self) }
             })
