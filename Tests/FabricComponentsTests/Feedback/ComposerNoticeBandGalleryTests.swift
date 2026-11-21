@@ -9,7 +9,7 @@ struct ComposerNoticeBandGalleryTests {
     enum Variant: CaseIterable, Sendable {
         /// A one-line validation problem.
         case validation
-        /// A validation problem that wraps.
+        /// A validation problem with two sentences on separate lines.
         case wrappedValidation
         /// A changed identity with a review link.
         case review
@@ -22,7 +22,7 @@ struct ComposerNoticeBandGalleryTests {
         var text: String {
             switch self {
             case .validation: "The message is empty."
-            case .wrappedValidation: "This message cannot be sent. Remove a file and try sending the remaining files again."
+            case .wrappedValidation: "This message cannot be sent.\nRemove a file and try again."
             case .review: "Identity changed. Verify this person before sending again or choose Send Anyway."
             case .passive: "The server is still looking up devices."
             case .dismissible: "Someone has a device they haven't verified."
