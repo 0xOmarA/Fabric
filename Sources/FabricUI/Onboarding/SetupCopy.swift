@@ -417,6 +417,10 @@ nonisolated package enum SetupCopy {
     package static let useRecoveryKey = "Use Recovery Key"
     /// Verify This Mac's leading footer button.
     package static let skipForNow = "Skip for Now"
+    /// Status while the account records that the recovery key has been saved.
+    package static let recordingSavedKey = "Recording that you saved the recovery key…"
+    /// Why the confirmation did not start while another security action runs.
+    package static let securityActionInProgress = "Another security action is in progress. Try again when it finishes."
     /// Keep Your Messages Safe's title.
     package static let keepSafeTitle = "Keep your messages safe"
     /// Keep Your Messages Safe's body.
