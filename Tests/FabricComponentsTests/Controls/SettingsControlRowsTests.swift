@@ -6,31 +6,6 @@ import Testing
 /// Measured Settings layouts show the real controls when the surrounding row changes.
 @MainActor
 struct SettingsControlRowsTests {
-    /// A note adds its own height when visible and an editor stays aligned in either case.
-    @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
-    func editorRowsHoldTheirLabelEditorAndNote(appearance: ComponentGalleryAppearance, hasNote: Bool) throws {
-        // Arrange
-        let row = SettingsEditorRow(width: 100) {
-            Color.red.frame(width: 40, height: 12)
-        } entry: {
-            Color.blue.frame(width: 80, height: 36)
-        } notes: {
-            if hasNote {
-                SettingsFieldNote { Color.green.frame(width: 50, height: 9) }
-            }
-        }
-        let host = NSHostingView(rootView: row.fixedSize())
-        let expectedHeight: CGFloat = hasNote ? 77 : 64
-
-        // Act
-        let size = host.fittingSize
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-
-        // Assert
-        #expect(size == CGSize(width: 100, height: expectedHeight))
-        #expect(bitmap.pixelsWide == 200 && bitmap.pixelsHigh == Int(expectedHeight * 2))
-    }
-
     /// Buttons fit in their 8 pt group and standalone actions and banners take their own row spacing.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func actionAndBannerRowsHaveTheirMeasuredSpacing(appearance: ComponentGalleryAppearance) throws {
@@ -65,8 +40,8 @@ struct SettingsControlRowsTests {
 
         // Assert
         #expect(actionSize == CGSize(width: 44, height: 18))
-        #expect(questionSize == CGSize(width: 44, height: 28))
-        #expect(overall == CGSize(width: 80, height: 92) && bitmap.pixelsHigh == 184)
+        #expect(questionSize == CGSize(width: 44, height: 22))
+        #expect(overall == CGSize(width: 80, height: 86) && bitmap.pixelsHigh == 172)
     }
 
     /// The visible error mark reserves one measured slot beside the note.

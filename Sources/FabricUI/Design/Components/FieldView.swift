@@ -134,6 +134,20 @@ package final class FieldView: NSView, FieldDrawer {
         nil
     }
 
+    /// Rechecks individual control reach before the first laid-out frame of an overlay or its removal.
+    override package func layout() {
+        super.layout()
+        if let window = FormKit.window(of: self) {
+            PointerHover.refresh(in: window)
+        }
+    }
+
+    /// The next layout will see the hierarchy after this view leaves.
+    override package func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        needsLayout = true
+    }
+
     // MARK: NSDraggingDestination
 
     /// A drag came over the field.
@@ -233,6 +247,7 @@ package final class FieldView: NSView, FieldDrawer {
     override package func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         cover?.added(subview)
+        needsLayout = true
     }
 
     /// The painter for the current bounds and conditions.

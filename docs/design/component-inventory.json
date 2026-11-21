@@ -35,27 +35,13 @@
     "name": "ActionButton",
     "owners": [
       "Sources/FabricComponents/Controls/ActionButton.swift",
+      "Sources/FabricComponents/Controls/ButtonBackground.swift",
       "Sources/FabricComponents/Controls/ContentButton.swift",
       "Sources/FabricUI/Design/Components/Buttons.swift",
       "Sources/FabricUI/Shell/KeyStopButton.swift"
     ],
-    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
-    "callers": {
-      "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,
-      "Sources/FabricUI/Design/Components/Notices.swift": 4,
-      "Sources/FabricUI/Design/Components/Sheets.swift": 1,
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 2,
-      "Sources/FabricUI/Details/DetailsCardView.swift": 1,
-      "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
-      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
-      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
-      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
-      "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
-      "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
-      "Sources/FabricUI/Shell/SideCardController.swift": 1,
-      "Sources/FabricUI/Timeline/TimelineRowView.swift": 4
-    }
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ButtonBackground(?:View)?|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ButtonBackgroundView|\\w*ContentButtonView)\\s*[:{]"
   },
   {
     "name": "StatusLine",
@@ -119,12 +105,7 @@
       "Sources/FabricUI/Details/DetailsControls.swift"
     ],
     "call": "\\b(?:CommandMenu|CommandSelectView|DetailsSelectBox|MenuPickerView|PrefsSelectButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CommandSelectView|\\w*MenuPickerView)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
-      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
-      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CommandSelectView|\\w*MenuPickerView)\\s*[:{]"
   },
   {
     "name": "InteractionTreatment",
@@ -132,11 +113,7 @@
       "Sources/FabricComponents/Controls/InteractionTreatment.swift"
     ],
     "call": "\\bInteractionTreatmentLayer\\s*(?:\\(|\\.\\s*placeFace\\s*\\()",
-    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]",
-    "callers": {
-      "Sources/FabricComponents/Controls/ContentButton.swift": 1,
-      "Sources/FabricComponents/Controls/Select.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]"
   },
   {
     "name": "TextFieldEditor",
@@ -144,10 +121,7 @@
       "Sources/FabricComponents/Controls/TextField.swift"
     ],
     "call": "\\b(?:TextFieldEditor|TextFieldChrome)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesControls.swift": 4
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]"
   },
   {
     "name": "ProgressArc",
@@ -237,20 +211,8 @@
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",
       "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
     ],
-    "call": "\\b(?:LabeledFormRow|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
-      "Sources/FabricUI/Design/Components/SettingsFormRows.swift": 2,
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
-      "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
-      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
-      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 6,
-      "Sources/FabricUI/Forms/Settings/AgentStepsSection.swift": 1,
-      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
-      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
-      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1
-    }
+    "call": "\\b(?:LabeledFormRow|LabeledSheetField|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LabeledSheetField|\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[<:{]"
   },
   {
     "name": "LinkButton",
@@ -259,20 +221,7 @@
       "Sources/FabricUI/Design/Components/LinkButton.swift"
     ],
     "call": "(?:\\b|(?<=in)|(?<=return))(?:LinkButtonPresentation|ContentLinkButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift": 1,
-      "Sources/FabricUI/Design/Components/LinkButton.swift": 1,
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
-      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
-      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
-      "Sources/FabricUI/Onboarding/SetupParts.swift": 2,
-      "Sources/FabricUI/Onboarding/SetupRows.swift": 2,
-      "Sources/FabricUI/Search/Page/SearchResultsPageController.swift": 1,
-      "Sources/FabricUI/Search/SearchResultRows.swift": 1,
-      "Sources/FabricUI/Search/SearchSuggestionsView.swift": 1,
-      "Sources/FabricUI/Threads/ThreadCardHeader.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]"
   },
   {
     "name": "AppKitFormSheet",
@@ -381,7 +330,55 @@
     "owners": [
       "Sources/FabricComponents/Controls/SettingsControlRows.swift"
     ],
-    "call": "\\b(?:SettingsEditorRow|SettingsBannerPlacement|SettingsActionGroup)\\s*(?:\\(|\\{)",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsEditorRow|SettingsBannerPlacement|SettingsActionGroup)\\s*[<{:]"
+    "call": "\\b(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*[<{:]"
+  },
+  {
+    "name": "RowSwipeActionsView",
+    "owners": [
+      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
+    ],
+    "call": "\\bRowSwipeActionsView\\s*\\(",
+    "bypass": "\\bNSTableViewRowAction\\s*\\("
+  },
+  {
+    "name": "ComposerNoticeBand",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
+    ],
+    "call": "\\bComposerNoticeBand\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "TranscriptNoticeLayout",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptNoticeLayout.swift"
+    ],
+    "call": "\\bTranscriptNoticeLayout\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TranscriptNoticeLayout|HistoryKeysLayout)\\s*[:{]|\\bfunc\\s+(?:historyKeysLayout|linkedLine)\\s*\\("
+  },
+  {
+    "name": "MenuCardViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/MenuCardViewport.swift"
+    ],
+    "call": "\\bMenuCardViewport\\s*(?:\\(|\\.fittedSize\\s*\\()",
+    "bypass": "\\bstruct\\s+\\w*MenuCardViewport\\b"
+  },
+  {
+    "name": "ReachableHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/ReachableHover.swift"
+    ],
+    "call": "\\bReachableHover\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ReachableHover\\s*[:{]"
+  },
+  {
+    "name": "SetupPageLayout",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"
+    ],
+    "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
   }
 ]

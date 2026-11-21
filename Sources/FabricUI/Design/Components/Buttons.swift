@@ -1,16 +1,6 @@
 package import AppKit
 package import FabricComponents
 
-/// Placement of button titles beside text.
-extension NSButton {
-    /// The title's first baseline measured down from the top of the button.
-    var contentTitleBaselineFromTop: CGFloat {
-        let titleRect = cell?.titleRect(forBounds: bounds) ?? bounds
-        let top = isFlipped ? titleRect.minY - bounds.minY : bounds.maxY - titleRect.maxY
-        return top + firstBaselineOffsetFromTop
-    }
-}
-
 /// The buttons Fabric draws in sheets, cards and other content (DESIGN.md C67), on borderless `NSButton`s with the
 /// system font. Glass buttons are only where 2.9.2 puts glass; these are content and never glass.
 nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
