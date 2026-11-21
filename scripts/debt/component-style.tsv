@@ -137,9 +137,7 @@ Sources/FabricUI/Frame/AboutPanel.swift	1	height:200
 Sources/FabricUI/Frame/AboutPanel.swift	1	letwidth:CGFloat=284
 Sources/FabricUI/Frame/AboutPanel.swift	1	spacing=8
 Sources/FabricUI/RoomList/HeldConversationsStrip.swift	1	size:13
-Sources/FabricUI/RoomList/RoomListDrag.swift	1	letlineHeight:CGFloat=2
 Sources/FabricUI/RoomList/RoomListViewController.swift	1	width=-1
-Sources/FabricUI/RoomList/SidebarHeaderViews.swift	1	letside:CGFloat=10
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	height:100
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	height:16
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	2	height:18

@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 internal import FabricJSON
 internal import FabricPresentation
@@ -138,8 +139,6 @@ package final class SidebarDropFeedback {
     package let target = SidebarDropLayerView()
     /// The insertion line.
     package let line = SidebarDropLayerView()
-    /// The line's thickness.
-    package static let lineHeight: CGFloat = 2
 
     /// Hidden feedback.
     package init() {
@@ -164,7 +163,7 @@ package final class SidebarDropFeedback {
             return
         }
         line.fill = FabricColor.resolved(ThemeColourRole.listTextUnread, in: appearance).color
-        line.frame = NSRect(x: section.minX + 8, y: lineY - Self.lineHeight / 2, width: max(section.width - 16, 0), height: Self.lineHeight)
+        line.frame = SidebarDropLayerView.insertionFrame(in: section, at: lineY, inset: FabricMetric[.listRowInset])
         line.isHidden = false
     }
 
@@ -172,37 +171,5 @@ package final class SidebarDropFeedback {
     package func hide() {
         target.isHidden = true
         line.isHidden = true
-    }
-}
-
-/// A view that is one colour, drawn by its layer.
-@MainActor
-package final class SidebarDropLayerView: NSView {
-    /// The colour.
-    package var fill: NSColor = .clear {
-        didSet {
-            layer?.backgroundColor = fill.cgColor
-        }
-    }
-
-    /// A layer-backed view.
-    package init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Never takes the pointer: the rows under it stay the drop's and the click's.
-    package override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// Not an element for VoiceOver: the drop look is decoration.
-    package override func isAccessibilityElement() -> Bool {
-        false
     }
 }

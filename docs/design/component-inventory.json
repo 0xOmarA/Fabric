@@ -2668,5 +2668,37 @@
     ],
     "call": "\\b(?:FloatingCardSurface|FloatingCardView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*FloatingCardSurface\\w*|CardEdgeOverlay)\\s*[:{]"
+  },
+  {
+    "name": "GroupCountGlyph",
+    "owners": [
+      "Sources/FabricComponents/Rows/GroupCountGlyph.swift"
+    ],
+    "call": "\\bGroupCountGlyph\\s*\\(",
+    "bypass": "\\bclass\\s+GroupCountGlyph\\b"
+  },
+  {
+    "name": "SectionCaretView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bSectionCaretView\\s*\\(",
+    "bypass": "\\bclass\\s+SectionCaretView\\b"
+  },
+  {
+    "name": "SidebarDropLayerView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bSidebarDropLayerView\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarDropLayerView\\b"
+  },
+  {
+    "name": "RowLabel",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bRowLabel\\s*\\(",
+    "bypass": "\\bclass\\s+RowLabel\\b"
   }
 ]
