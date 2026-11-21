@@ -420,9 +420,6 @@ Sources/FabricUI/Search/SearchFieldController.swift	1	letrowInset:CGFloat=12
 Sources/FabricUI/Search/SearchFieldController.swift	2	size:12.5
 Sources/FabricUI/Search/SearchFieldController.swift	2	size:13.5
 Sources/FabricUI/Search/SearchPanelView.swift	1	height:100
-Sources/FabricUI/Search/SearchTokenField.swift	1	letpadding:CGFloat=2
-Sources/FabricUI/Search/SearchTokenField.swift	1	letradius:CGFloat=3
-Sources/FabricUI/Search/SearchTokenField.swift	1	letsidePadding:CGFloat=2
 Sources/FabricUI/Shell/ContentPaneSlots.swift	1	height:600
 Sources/FabricUI/Shell/ContentPaneSlots.swift	1	width:800
 Sources/FabricUI/Shell/ConversationHeaderView.swift	1	borderWidth=1

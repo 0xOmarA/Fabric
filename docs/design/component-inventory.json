@@ -1588,5 +1588,37 @@
     ],
     "call": "\\bListPaneView\\s*\\(",
     "bypass": "\\bclass\\s+ListPaneView\\b"
+  },
+  {
+    "name": "ToolbarSearchField",
+    "owners": [
+      "Sources/FabricComponents/Search/ToolbarSearchField.swift"
+    ],
+    "call": "\\b(?:ToolbarSearchField|BandSearchField)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ToolbarSearchField\\s*[:<{]"
+  },
+  {
+    "name": "SearchTokenFieldEditor",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchTokenFieldEditor.swift"
+    ],
+    "call": "\\bSearchTokenFieldEditor\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchTokenFieldEditor\\s*[:<{]"
+  },
+  {
+    "name": "ConversationCardSlotsController",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationCardSlotsController.swift"
+    ],
+    "call": "\\b(?:ConversationCardSlotsController|ConversationCardController)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ConversationCardSlotsController\\s*[:<{]"
+  },
+  {
+    "name": "ConversationCardContent",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationCardContent.swift"
+    ],
+    "call": "\\bConversationCardContent\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ConversationCardContent\\s*[:<{]"
   }
 ]
