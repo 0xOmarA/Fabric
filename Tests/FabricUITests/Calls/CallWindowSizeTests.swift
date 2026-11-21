@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricUI
 import FabricVoIP
@@ -129,8 +130,8 @@ struct CallWindowSizeTests {
         small.forEach { $0.layoutSubtreeIfNeeded() }
         let invited = try #require(calling.callViewController.tile(.peer))
         let badge = (
-            shown: !invited.badge.isHidden, frame: invited.badge.frame, radius: invited.badge.radius, shape: invited.badge.shape,
-            ink: GlyphInk.size(of: invited.badgeGlyph.image), glyphFrame: invited.badgeGlyph.frame
+            shown: !invited.badge.isHidden, frame: invited.badge.frame, shape: try #require(invited.badge.invitationOutline),
+            ink: GlyphInk.size(of: invited.badge.symbol.image), glyphFrame: invited.badge.symbol.frame
         )
         let veil = invited.invitedDim.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.deviceRGB) }
         let unmarked = [calling.callViewController.tile(.me), video.callViewController.tile(.peer)].map { tile in
@@ -145,7 +146,7 @@ struct CallWindowSizeTests {
         #expect(small.map(\.frame.size) == [CGSize(width: 78, height: 78), CGSize(width: 78, height: 78)])
         #expect(small.map(\.showsPill) == [false, false])
         #expect(badge.shown && badge.frame == CGRect(x: 0, y: 78 - 26, width: 26, height: 26))
-        #expect(badge.radius == 4)
+        #expect(CountBadgeStyle.invitationRadius == 4)
         #expect(!badge.shape.contains(CGPoint(x: 25.5, y: 0.5)) && badge.shape.contains(CGPoint(x: 25.5, y: 25.5)) && badge.shape.contains(CGPoint(x: 0.5, y: 0.5)))
         #expect((14...16.5).contains(badge.ink.width) && (14...16.5).contains(badge.ink.height), "\(badge.ink)")
         #expect(badge.glyphFrame == CGRect(x: 0, y: 0, width: 26, height: 26))

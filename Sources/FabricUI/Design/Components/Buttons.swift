@@ -222,7 +222,7 @@ nonisolated package enum ContentButtonState: CaseIterable, Hashable, Sendable {
 /// A system push button tinted through `bezelColor` with a colour role (C38's full page: the one `primaryGreen` push
 /// button [D44]). The role is kept, so the bezel re-resolves when the appearance changes and the render sidecar can
 /// record which role tints it: offscreen the system does not draw the tint (2.9.11), so the sidecar is where it shows.
-package final class TintedPushButton: NSButton {
+package final class TintedPushButton: TintedPushButtonView {
     /// The role the bezel takes.
     package let bezelRole: ColourRole
     /// The display options' contrast: the bezel takes the role's increased-contrast value under Increase Contrast
@@ -230,7 +230,7 @@ package final class TintedPushButton: NSButton {
     package var contrast: ContrastSetting {
         didSet {
             if contrast != oldValue {
-                applyTint()
+                refreshTint(Self.palette(bezelRole, contrast: contrast))
             }
         }
     }
@@ -239,12 +239,7 @@ package final class TintedPushButton: NSButton {
     package init(title: String, size: NSControl.ControlSize, bezelRole: ColourRole, contrast: ContrastSetting = .standard) {
         self.bezelRole = bezelRole
         self.contrast = contrast
-        super.init(frame: .zero)
-        self.title = title
-        bezelStyle = .push
-        controlSize = size
-        applyTint()
-        sizeToFit()
+        super.init(title: title, size: size, tint: Self.palette(bezelRole, contrast: contrast))
         pointerHand.install(on: self)
     }
 
@@ -256,19 +251,13 @@ package final class TintedPushButton: NSButton {
         nil
     }
 
-    /// Re-resolves the bezel colour.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyTint()
-    }
-
     /// The appearance the bezel's colour resolves in.
     package var designAppearance: DesignAppearance {
         DesignAppearance(effectiveAppearance, contrast: contrast)
     }
 
-    /// Sets the bezel colour from the role in the current appearance and contrast.
-    private func applyTint() {
-        bezelColor = FabricColor.resolved(bezelRole, in: designAppearance).color
+    /// Resolves a bezel role and contrast for the native button.
+    private static func palette(_ role: ColourRole, contrast: ContrastSetting) -> (NSAppearance) -> NSColor {
+        { appearance in FabricColor.resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color }
     }
 }
