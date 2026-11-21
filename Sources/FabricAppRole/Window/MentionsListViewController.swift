@@ -37,6 +37,15 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     private let keptPictures: KeptPictures?
     /// The kit's heading, field and viewport.
     private var pane: MentionsListPane?
+    /// The current keyboard target in this pane, including the empty state.
+    package var keyboardTarget: NSView {
+        if showsEmptyState, let pane {
+            return pane
+        }
+        return table
+    }
+    /// Lets the window keep its list registration current as the empty state changes.
+    package var keyboardTargetChanged: ((NSView) -> Void)?
     /// The rows.
     package let table = MentionsTable()
     /// The empty state and whether it currently replaces the table.
@@ -307,8 +316,17 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         guard empty != showsEmptyState else { return }
         let state = empty ? SidebarActivityState.empty(
             title: L10n.mentionsEmptyTitle(), body: L10n.mentionsEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance)) : nil
+        let window = pane.flatMap { FormKit.window(of: $0) }
+        let heldKeyboard = window?.firstResponder === keyboardTarget
+        if empty, heldKeyboard, let pane {
+            window?.makeFirstResponder(pane)
+        }
         emptyState = state
         pane?.show(state)
+        keyboardTargetChanged?(keyboardTarget)
+        if !empty, heldKeyboard {
+            window?.makeFirstResponder(keyboardTarget)
+        }
     }
 
     /// Changes the existing footer's native row height without resetting the table's selection or scroll position.

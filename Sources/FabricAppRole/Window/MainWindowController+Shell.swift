@@ -1075,6 +1075,7 @@ extension MainWindowController: MenuBarFacts {
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()
+            focus.focus(.roomList)
             openFirstHomeIfNeeded(in: session)
             return
         }
@@ -1089,6 +1090,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         followListScope()
+        focus.focus(.roomList)
     }
 
     /// The answers of keys whose item is hidden or disabled (3.29.5): ⌥⌘M for a guest with a joined conversation shown
