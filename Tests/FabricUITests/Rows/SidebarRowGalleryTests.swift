@@ -1,7 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
-import FabricUI
+@testable import FabricUI
 import Testing
 
 /// The live sidebar row at each shipped pitch and appearance, including native Mentions selection.
@@ -140,6 +140,40 @@ struct SidebarRowGalleryTests {
         #expect(inside.deltaE(to: plate) < 1)
         #expect(gutter.deltaE(to: isCompact ? wash : plate) < 1)
         #expect(focus.deltaE(to: state.hasFocus ? ring : plate) < 1)
+    }
+
+    /// The open Home and DM row have a shifted title and separate solid action surfaces in every appearance.
+    @Test(arguments: [Variant.homeMedium, Variant.dmOneLine], DesignAppearance.allCases)
+    func swipeStateKeepsTitleOutOfBothActions(_ variant: Variant, _ appearance: DesignAppearance) throws {
+        // Arrange
+        let item = try SidebarSamples.person("A long conversation name that reaches the trailing action slot", preview: variant.preview)
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: variant.height))
+        let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
+        port.appearance = NSAppearance(named: appearance.name)
+        port.addSubview(row)
+        row.configure(item, density: variant.density, listSize: variant.size, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
+        port.layoutSubtreeIfNeeded()
+        let before = row.partFrames.name
+
+        // Act
+        row.installSwipe(actions: [RowSwipe(.hideAlerts) {}, RowSwipe(.leave) {}], edge: .trailing) { _ in }
+        row.revealSwipe(at: row.swipeWidth)
+        port.layoutSubtreeIfNeeded()
+        let shown = try #require(row.swipeActionsView)
+        let frames = shown.buttons.map { row.convert($0.bounds, from: $0) }
+        let alerts = try #require(frames.first)
+        let leave = try #require(frames.last)
+        let pixels = try PixelGrid(GalleryRenderer.bitmap(of: port))
+        let firstInk = pixels.colour(atPoint: CGPoint(x: alerts.midX, y: 1))
+        let lastInk = pixels.colour(atPoint: CGPoint(x: leave.midX, y: 1))
+
+        // Assert
+        #expect(frames.count == 2 && alerts.maxX == leave.minX)
+        #expect(alerts.height == variant.height && leave.height == variant.height)
+        #expect(before.intersects(alerts))
+        #expect(!frames.contains { row.partFrames.name.intersects($0) })
+        #expect(leave.maxX == row.bounds.maxX && alerts.minX > row.bounds.minX)
+        #expect(firstInk.deltaE(to: lastInk) > 5)
     }
 
     /// Relaying a late picture to the wrong event, truncating the portrait or skipping the accessible open action fails.
