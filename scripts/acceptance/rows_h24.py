@@ -1,0 +1,73 @@
+"""H24. Search shortcuts move focus, scope the query, and select a result in the app's own window."""
+
+from __future__ import annotations
+
+import secrets
+
+import backends
+import kit
+import rows_h as search
+import rows_h22 as find
+import steps
+from kit import Row, row
+
+
+def keys(app: kit.App, target: str, *tokens: str) -> str:
+    """Give the test window a responder and deliver keys inside its process."""
+    return app.ax("keys", target, *tokens, backend=backends.IN_APP).stdout
+
+
+@row("H24", "Slack search keys reach the toolbar and the search results", unlocked=True)
+def h24(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    tag = secrets.token_hex(2)
+    word = f"shortcutfind{tag}"
+    name = f"Shortcut room {tag}"
+    room = bob.create_room(name, invite=[alice.user_id])
+    alice.join(room)
+    said = {label: f"{word} {label}" for label in ("apple", "berry", "cherry")}
+    for message in said.values():
+        bob.send_text(room, message)
+    app = t.launch(agent=False)
+    search.ready(t, app, server, alice)
+    app.wait_for("the shortcut room in the sidebar", 60, role="AXCell", label=name)
+    app.select(f"role=AXCell;label={name}")
+    steps.wait_open(t, app, name, 30)
+    steps.wait_transcript_shows(t, app, name, said["cherry"], 30)
+
+    keys(app, find.BOX, "cmd+g", "text:opened")
+    t.wait("Command-G to focus the field and accept an unscoped query", lambda: query(app) == "opened", 10)
+    t.note("Command-G started account-wide search")
+
+    keys(app, search.SEARCH_FIELD, "escape", "escape", "text:returned")
+    t.wait("Escape to restore the composer and accept text", lambda: (app.find(role="AXTextArea", label="Message") or {}).get("value") == "returned", 10)
+    t.note("Escape restored the composer")
+    keys(app, find.BOX, "cmd+f", f"text:{word}")
+    scoped = t.wait("Command-F to scope the query and accept text", lambda: scoped_query(app, word), 10)
+    t.check(name in scoped, "Command-F adds the displayed room")
+    keys(app, search.SEARCH_FIELD, "return")
+    order = t.wait("all three matches to appear", lambda: ordered_results(app, said), 30)
+
+    for token, wanted in (("cmd+g", order[0]), ("cmd+g", order[1]), ("shift+cmd+g", order[0]), ("shift+cmd+g", order[-1])):
+        keys(app, search.SEARCH_FIELD, token)
+        t.wait(f"{token} to select {wanted}", lambda: find.selected_cards(app, said) == [wanted], 10)
+        t.note(f"{token} selected {wanted}")
+
+
+def scoped_query(app: kit.App, word: str) -> str | None:
+    """Read the query after Command-F, including its conversation filter."""
+    value = query(app)
+    return value if value.startswith("in:") and word in value else None
+
+
+def query(app: kit.App) -> str:
+    """The current value of the toolbar search field."""
+    field = app.find(role="AXTextField", label="fabric.toolbar.search") or {}
+    return field.get("value") or ""
+
+
+def ordered_results(app: kit.App, messages: dict[str, str]) -> list[str] | None:
+    """Read the three search results in their displayed order."""
+    order = find.card_rooms(app.tree(), messages)
+    return order if len(order) == len(messages) else None

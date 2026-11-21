@@ -40,7 +40,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuNewGroupOrRoom command.
     package static let newGroupOrRoom = ShortcutCommand(
-        "window.newGroupOrRoom", title: .key(.menuNewGroupOrRoom), keys: [MenuKeyEquivalent("n", [.command, .shift])],
+        "window.newGroupOrRoom", title: .key(.menuNewGroupOrRoom), keys: [],
         action: .fabric(.newGroupOrRoom, tag: 0), trace: .feature("Room creation"))
 
     /// menuCreateSpace command.
@@ -107,31 +107,6 @@ nonisolated package enum WindowShortcuts {
     package static let selectAll = ShortcutCommand(
         "window.selectAll", title: .key(.menuSelectAll), keys: [MenuKeyEquivalent("a", [.command])],
         action: .responderChain("selectAll:", tag: 0))
-
-    /// menuSearch command.
-    package static let search = ShortcutCommand(
-        "window.search", title: .key(.menuSearch), keys: [MenuKeyEquivalent("f", [.command])],
-        action: .fabric(.searchConversations, tag: 0), trace: .feature("Search (local and server)"))
-
-    /// menuFindInConversation command.
-    package static let findInConversation = ShortcutCommand(
-        "window.findInConversation", title: .key(.menuFindInConversation), keys: [MenuKeyEquivalent("f", [.command, .option])],
-        action: .fabric(.findInConversation, tag: 0), trace: .feature("Search (local and server)"))
-
-    /// menuFindNext command.
-    package static let findNext = ShortcutCommand(
-        "window.findNext", title: .key(.menuFindNext), keys: [MenuKeyEquivalent("g", [.command])],
-        action: .responderChain("performTextFinderAction:", tag: NSTextFinder.Action.nextMatch.rawValue))
-
-    /// menuFindPrevious command.
-    package static let findPrevious = ShortcutCommand(
-        "window.findPrevious", title: .key(.menuFindPrevious), keys: [MenuKeyEquivalent("g", [.command, .shift])],
-        action: .responderChain("performTextFinderAction:", tag: NSTextFinder.Action.previousMatch.rawValue))
-
-    /// menuUseSelectionForFind command.
-    package static let useSelectionForFind = ShortcutCommand(
-        "window.useSelectionForFind", title: .key(.menuUseSelectionForFind), keys: [],
-        action: .responderChain("performTextFinderAction:", tag: NSTextFinder.Action.setSearchString.rawValue))
 
     /// menuShowSpelling command.
     package static let showSpelling = ShortcutCommand(
@@ -460,8 +435,8 @@ nonisolated package enum WindowShortcuts {
     /// The window's menu commands in declaration order.
     package static let commands: [ShortcutCommand] = [
         about, settings, hideFabric, hideOthers, showAll, quit, newMessage, newGroupOrRoom, createSpace, browsePublicRooms,
-        openLink, closeWindow, undo, redo, cut, copy, paste, pasteAndMatchStyle, pasteAsMarkdown, delete, selectAll, search,
-        findInConversation, findNext, findPrevious, useSelectionForFind, showSpelling, checkDocument, checkSpellingWhileTyping,
+        openLink, closeWindow, undo, redo, cut, copy, paste, pasteAndMatchStyle, pasteAsMarkdown, delete, selectAll,
+        showSpelling, checkDocument, checkSpellingWhileTyping,
         checkGrammar, correctSpelling, showSubstitutions, smartCopyPaste, smartQuotes, smartDashes, smartLinks, textReplacement,
         startSpeaking, stopSpeaking, emojiAndSymbols, showSidebar, showDetails, messagesScope, unreadFilter, peopleFilter,
         mentionsFilter, threads, showJoinsAndLeaves, bigger, smaller, actualSize, enterFullScreen, replyEllipsis,

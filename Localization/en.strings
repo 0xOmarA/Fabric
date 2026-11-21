@@ -7058,3 +7058,18 @@
 "timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
 /* Explanation when a verified sender changes identity. */
 "timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";
+
+/* The configurable command that starts, joins, or leaves the displayed conversation's call. */
+"shortcutToggleConversationCall" = "Start, Join, or Leave Call";
+
+/* The configurable command that toggles the microphone in a call. */
+"shortcutToggleMicrophone" = "Toggle Microphone";
+
+/* The configurable command that toggles the camera in a call. */
+"shortcutToggleCamera" = "Toggle Camera";
+
+/* The configurable command that toggles screen sharing in a call. */
+"shortcutToggleScreenShare" = "Toggle Screen Sharing";
+
+/* Configurable shortcut to open the focused Files tab item. */
+"shortcutOpenSelectedFile" = "Open Selected File";

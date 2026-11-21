@@ -531,6 +531,17 @@ package final class SearchPanelDriver {
         return true
     }
 
+    /// Removes the conversation filter while keeping any other filters and the search words.
+    package func removeConversationScope() {
+        let query = queryInField().text
+        let unscoped = SearchFilterText(query).removingAll(.in).text
+        guard query != unscoped else {
+            return
+        }
+        let text = unscoped.trimmingCharacters(in: .whitespaces)
+        write(SearchFieldEdit(text: text, caret: (text as NSString).length))
+    }
+
     /// Carries out `action`.
     private func perform(_ action: SearchPanelAction) {
         switch action {

@@ -1,5 +1,16 @@
 package import AppKit
 
+/// The window whose registered commands the menu bar can invoke.
+@MainActor
+package protocol ShortcutWindowDispatching: AnyObject {
+    /// The commands supplied by this window.
+    var shortcuts: ShortcutDispatcher { get }
+    /// Whether an input method has unfinished text.
+    var isComposing: Bool { get }
+    /// Whether a sheet is taking input.
+    var isUnderSheet: Bool { get }
+}
+
 /// Routes a registered command through one availability check for both key and menu invocations.
 @MainActor
 package final class ShortcutDispatcher {

@@ -6564,6 +6564,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Explanation when a verified sender changes identity.
     case timelineUndecryptableSenderIdentityChanged
 
+    /// The configurable command that starts, joins, or leaves the displayed conversation's call.
+    case shortcutToggleConversationCall
+
+    /// The configurable command that toggles the microphone in a call.
+    case shortcutToggleMicrophone
+
+    /// The configurable command that toggles the camera in a call.
+    case shortcutToggleCamera
+
+    /// The configurable command that toggles screen sharing in a call.
+    case shortcutToggleScreenShare
+
+    /// Configurable shortcut to open the focused Files tab item.
+    case shortcutOpenSelectedFile
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16144,6 +16159,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableSenderIdentityChanged:
             return L10nTemplate(segments: [
                 .literal("You verified this person's identity before it changed. Verify them again to read their messages."),
+            ])
+        case .shortcutToggleConversationCall:
+            return L10nTemplate(segments: [
+                .literal("Start, Join, or Leave Call"),
+            ])
+        case .shortcutToggleMicrophone:
+            return L10nTemplate(segments: [
+                .literal("Toggle Microphone"),
+            ])
+        case .shortcutToggleCamera:
+            return L10nTemplate(segments: [
+                .literal("Toggle Camera"),
+            ])
+        case .shortcutToggleScreenShare:
+            return L10nTemplate(segments: [
+                .literal("Toggle Screen Sharing"),
+            ])
+        case .shortcutOpenSelectedFile:
+            return L10nTemplate(segments: [
+                .literal("Open Selected File"),
             ])
         }
     }
@@ -34751,5 +34786,45 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableSenderIdentityChanged, arguments: [])
+    }
+
+    /// The configurable command that starts, joins, or leaves the displayed conversation's call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleConversationCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleConversationCall, arguments: [])
+    }
+
+    /// The configurable command that toggles the microphone in a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleMicrophone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleMicrophone, arguments: [])
+    }
+
+    /// The configurable command that toggles the camera in a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleCamera(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleCamera, arguments: [])
+    }
+
+    /// The configurable command that toggles screen sharing in a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleScreenShare(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleScreenShare, arguments: [])
+    }
+
+    /// Configurable shortcut to open the focused Files tab item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSelectedFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSelectedFile, arguments: [])
     }
 }

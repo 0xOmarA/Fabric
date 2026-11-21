@@ -1,4 +1,3 @@
-package import AppKit
 package import FabricStrings
 
 /// The focus regions a shortcut can own.
@@ -17,8 +16,14 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Sendable {
     case thread
     /// Search results or the search field.
     case search
+    /// Anywhere in the main window before a results page opens.
+    case windowOutsideSearchResults
+    /// The main window while a search results page is open.
+    case searchResults
     /// A call.
     case call
+    /// The conversation's Files tab.
+    case files
     /// A sheet.
     case sheet
 
@@ -27,6 +32,10 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Sendable {
         if self == other { return true }
         if self == .sheet || other == .sheet { return false }
         if self == .window || other == .window { return true }
+        if self == .windowOutsideSearchResults || other == .windowOutsideSearchResults {
+            return self != .searchResults && other != .searchResults
+        }
+        if self == .searchResults || other == .searchResults { return true }
         if self == .windowOutsideComposer || other == .windowOutsideComposer {
             return self != .composer && other != .composer
         }

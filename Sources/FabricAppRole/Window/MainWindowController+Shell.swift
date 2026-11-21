@@ -594,9 +594,9 @@ extension MainWindowController: MenuBarFacts {
             return copy
         }
         let offersDetails = Self.offersDetails(conversation: self.conversation)
-        func own(_ title: String, _ action: Selector, target: AnyObject, _ key: String, _ symbol: SymbolName) -> NSMenuItem {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-            item.keyEquivalentModifierMask = [.command, .option]
+        func own(_ title: String, _ action: Selector, target: AnyObject, _ key: MenuKeyEquivalent?, _ symbol: SymbolName) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key?.key ?? "")
+            item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
             item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
             item.target = target
             item.isHidden = !offersDetails
@@ -613,11 +613,13 @@ extension MainWindowController: MenuBarFacts {
         let leaving = [FabricMenuAction.leaveConversation, .forgetConversation, .removeFromList].compactMap(borrowed)
         leaving.forEach { $0.drawsAsDestructive() }
         let groups: [[NSMenuItem]] = [
-            [own(L10n.headerConversationDetails(), #selector(MainWindowController.openConversationDetails(_:)), target: self, "i", .infoCircle)],
+            [own(L10n.headerConversationDetails(), #selector(MainWindowController.openConversationDetails(_:)), target: self, ShortcutBindings.shared.keys(for: WindowShortcuts.showDetails).first, .infoCircle)],
             [borrowed(.togglePin), borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
             [
                 borrowed(.copyConversationLink),
-                own(L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router, "f", .magnifyingglass),
+                own(
+                    L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router,
+                    ShortcutBindings.shared.keys(for: SearchCallFileShortcuts.findInConversation).first, .magnifyingglass),
                 borrowed(.jumpToDate),
             ].compactMap(\.self),
             [borrowed(.verifyPerson)].compactMap(\.self),

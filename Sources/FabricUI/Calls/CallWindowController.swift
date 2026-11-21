@@ -64,6 +64,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         panel.contentViewController = callViewController
         super.init(window: panel)
         panel.delegate = self
+        callViewController.installShortcuts(in: panel.shortcuts)
         callViewController.closeWindow = { [weak panel] in panel?.performClose(nil) }
         fit()
         callViewController.sizeChanged = { [weak self] in
@@ -207,12 +208,37 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
 /// takes its dark form, so the window stays dark when the system's appearance is light, and Increase Contrast still
 /// reaches it. Its controller saves its frames itself, so it notes when the run's placement moved it
 /// (`PlacedFrameKeeping`), and the controller saves none from then on.
-class CallPanel: NSPanel, PlacedFrameKeeping {
+class CallPanel: NSPanel, PlacedFrameKeeping, ShortcutWindowDispatching {
     /// The panel's style: titled, closable, miniaturizable and resizable, its content under the title bar.
     static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
 
     /// Whether the run's placement moved the panel (`WindowScreenPlacement`).
     var wasPlaced = false
+
+    /// This panel's call controls.
+    let shortcuts = ShortcutDispatcher()
+
+    /// Whether the focused input method is composing text.
+    var isComposing: Bool {
+        (firstResponder as? any NSTextInputClient)?.hasMarkedText() == true
+    }
+
+    /// Whether a sheet is taking the call panel's keyboard input.
+    var isUnderSheet: Bool {
+        attachedSheet != nil
+    }
+
+    /// Gives the call controls the first chance to answer configured key equivalents.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isComposing {
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        let answer = shortcuts.handle(
+            event, textHasFocus: firstResponder is any NSTextInputClient,
+            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet)
+        return answer == .handled || super.performKeyEquivalent(with: event)
+    }
 
     /// The appearance, always a dark one.
     override var appearance: NSAppearance? {

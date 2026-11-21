@@ -126,11 +126,11 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         tagsMenu = NSMenu(title: resolver.render(.menuTags, arguments: []))
         super.init()
         tagsMenu.delegate = self
-        NotificationCenter.default.addObserver(self, selector: #selector(updateShortcutKeys), name: ShortcutBindings.didChange, object: bindings)
+        NotificationCenter.default.addObserver(self, selector: #selector(shortcutBindingsChanged), name: ShortcutBindings.didChange, object: bindings)
     }
 
     /// Refreshes the key equivalents without replacing the observed menu or its items.
-    @objc private func updateShortcutKeys() {
+    @objc private func shortcutBindingsChanged() {
         updateShortcutKeys(in: menu)
     }
 
@@ -148,7 +148,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
 
     /// Whether the relevant window can perform this shortcut from its menu.
     package func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        guard let id = item.representedObject as? String, let window = NSApp.keyWindow as? ShellWindow,
+        guard let id = item.representedObject as? String, let window = NSApp.keyWindow as? any ShortcutWindowDispatching,
               !window.isComposing, !window.isUnderSheet else { return false }
         return window.shortcuts.canPerform(id)
     }
@@ -156,7 +156,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     /// Forwards a menu press through the same availability check as its key.
     @objc func performShortcut(_ item: NSMenuItem) {
         guard validateMenuItem(item), let id = item.representedObject as? String,
-              let window = NSApp.keyWindow as? ShellWindow else { return }
+              let window = NSApp.keyWindow as? any ShortcutWindowDispatching else { return }
         window.shortcuts.perform(id)
     }
 

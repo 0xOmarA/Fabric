@@ -571,6 +571,35 @@ package final class CallViewController: NSViewController {
         sizeChanged()
     }
 
+    /// The single-control commands usable from the call panel and from the conversation window.
+    package static let shortcutControls: [(ShortcutCommand, CallControl)] = [
+        (SearchCallFileShortcuts.toggleMicrophone, .microphone),
+        (SearchCallFileShortcuts.toggleCamera, .camera),
+        (SearchCallFileShortcuts.toggleScreenShare, .screenShare),
+        (SearchCallFileShortcuts.endCall, .hangUp),
+        (SearchCallFileShortcuts.callMore, .more),
+        (SearchCallFileShortcuts.closeCall, .close),
+        (SearchCallFileShortcuts.callBack, .callBack),
+    ]
+
+    /// Reads the same availability as the button and presses the same action.
+    package func registerShortcut(_ command: ShortcutCommand, control: CallControl, in shortcuts: ShortcutDispatcher) {
+        shortcuts.register(
+            command, isEnabled: { [weak self] in self?.content.state(of: control)?.isEnabled == true },
+            perform: { [weak self] in self?.perform(control) })
+    }
+
+    /// Registers the panel's controls, including the Slack binding for leaving.
+    package func installShortcuts(in shortcuts: ShortcutDispatcher) {
+        for (command, control) in Self.shortcutControls {
+            registerShortcut(command, control: control, in: shortcuts)
+        }
+        registerShortcut(SearchCallFileShortcuts.toggleCall, control: .hangUp, in: shortcuts)
+        shortcuts.register(
+            SearchCallFileShortcuts.callKeypad, isEnabled: { [weak self] in self?.offersKeypad == true },
+            perform: { [weak self] in self?.showKeypad() })
+    }
+
     /// Asks for what a press of `control` means in the current content.
     package func perform(_ control: CallControl) {
         let facts = content.facts

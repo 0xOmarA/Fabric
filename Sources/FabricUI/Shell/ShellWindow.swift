@@ -20,7 +20,7 @@ internal import FabricStrings
 /// window.regionKeys = { direction in controller.cycleRegions(direction) }
 /// window.keyViewRegions = { [[rail], [listPane], [card, composer.textView, composerBox]] }
 /// ```
-package final class ShellWindow: NSWindow {
+package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// Scoped commands installed by the window's action owners.
     package let shortcuts = ShortcutDispatcher()
 

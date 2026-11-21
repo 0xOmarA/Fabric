@@ -64,12 +64,12 @@ nonisolated package enum MenuLayout {
                 MenuSpec(
                     title: .menuFind, role: .find,
                     entries: [
-                        .item(WindowShortcuts.search.menuItem),
+                        .item(SearchCallFileShortcuts.search.menuItem),
                         .item(
-                            WindowShortcuts.findInConversation.menuItem),
-                        .item(WindowShortcuts.findNext.menuItem),
-                        .item(WindowShortcuts.findPrevious.menuItem),
-                        .item(WindowShortcuts.useSelectionForFind.menuItem),
+                            SearchCallFileShortcuts.findInConversation.menuItem),
+                        .item(SearchCallFileShortcuts.findNext.menuItem),
+                        .item(SearchCallFileShortcuts.findPrevious.menuItem),
+                        .item(SearchCallFileShortcuts.useSelectionForFind.menuItem),
                     ])),
             .submenu(
                 MenuSpec(

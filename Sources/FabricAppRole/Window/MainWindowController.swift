@@ -527,7 +527,7 @@ package final class MainWindowController: NSWindowController {
             guard let self else {
                 return .notHandled
             }
-            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
+            return self.handleSearchShortcut(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
@@ -535,6 +535,7 @@ package final class MainWindowController: NSWindowController {
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []
         }
+        installCallShortcuts(in: window.shortcuts)
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,

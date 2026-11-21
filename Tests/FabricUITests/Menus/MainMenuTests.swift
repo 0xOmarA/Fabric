@@ -5,7 +5,7 @@ import Testing
 
 /// The menu bar (DESIGN.md 3.29, ES 1.8.8 as CR-W14-6 changes it, DESKTOP-04), enumerated: the menus, titles, keys and
 /// order of 3.29's table, every Fabric item on a `FabricMenuActions` selector and a row of 1.5's feature trace,
-/// shortcuts unique and never reserved, the text system's standard shortcuts on their standard actions except ⌘F and ⌘E,
+/// shortcuts unique in overlapping scopes and never reserved, and the text system's actions where the app uses them,
 /// and every item without a registered responder disabled rather than missing.
 @MainActor
 @Suite(.serialized)
@@ -47,7 +47,7 @@ struct MainMenuTests {
         (
             "File",
             [
-                item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…", MenuKeyEquivalent("n", [.command, .shift])),
+                item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…"),
                 item("Create Space…"), item("Browse Public Rooms…", MenuKeyEquivalent("j", [.command])),
                 item("Open Link…", MenuKeyEquivalent("o", [.command])), item("Close Window", MenuKeyEquivalent("w", [.command])),
             ]
@@ -60,7 +60,7 @@ struct MainMenuTests {
                 item("Paste", MenuKeyEquivalent("v", [.command])),
                 item("Paste and Match Style", MenuKeyEquivalent("v", [.command, .option, .shift])), item("Paste as Formatted Markdown"),
                 item("Delete"), item("Select All", MenuKeyEquivalent("a", [.command])), item("Find"),
-                item("Search", MenuKeyEquivalent("f", [.command])), item("Find in Conversation", MenuKeyEquivalent("f", [.command, .option])),
+                item("Search", MenuKeyEquivalent("g", [.command])), item("Find in Conversation", MenuKeyEquivalent("f", [.command])),
                 item("Find Next", MenuKeyEquivalent("g", [.command])), item("Find Previous", MenuKeyEquivalent("g", [.command, .shift])),
                 item("Use Selection for Find"), item("Spelling and Grammar"), item("Substitutions"), item("Speech"),
                 item("Emoji & Symbols", MenuKeyEquivalent(" ", [.command, .control])),
@@ -121,7 +121,8 @@ struct MainMenuTests {
 
     /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.
     static func compared(_ menu: NSMenu) -> [Expected] {
-        menu.items.filter { !$0.isSeparatorItem }.flatMap { item -> [Expected] in
+        let registered = Set(ShortcutRegistry.registered.map(\.id))
+        return menu.items.filter { !$0.isSeparatorItem && !registered.contains($0.representedObject as? String ?? "") }.flatMap { item -> [Expected] in
             let own = Expected(title: item.title, key: MenuKeyEquivalent(of: item)?.description)
             guard let submenu = item.submenu, item.title == "Find" else {
                 return [own]
@@ -183,8 +184,8 @@ struct MainMenuTests {
         }
     }
 
-    /// No two items share a key equivalent but the one pair DESIGN.md 3.29.8 names (⇧⌘U: Add Link… in the message box,
-    /// Mark as Read or Unread elsewhere), and no item uses a reserved shortcut except the one system action it stands for.
+    /// Only disjoint contexts share a key: Add Link and Mark Read, and account search and stepping search results.
+    /// The system's own shortcuts keep their usual selectors.
     @Test func keyEquivalentsAreUniqueAndNeverReserved() {
         // Arrange
         let items = Self.items(of: MainMenuBuilder.build().menu)
@@ -192,7 +193,13 @@ struct MainMenuTests {
         // Act
         let shortcuts = items.compactMap { item in MenuKeyEquivalent(of: item).map { (shortcut: $0, action: item.action.map(NSStringFromSelector)) } }
         let grouped = Dictionary(grouping: shortcuts, by: \.shortcut)
-        let duplicates = grouped.filter { $0.value.count > 1 && $0.key != ReservedShortcuts.sharedWithTheMessageBox }.keys.map(\.description).sorted()
+        let agreedSearchActions = [NSStringFromSelector(FabricMenuAction.searchConversations.selector), "performTextFinderAction:"].sorted()
+        let duplicates = grouped.filter { key, bindings in
+            if key == MenuKeyEquivalent("g", [.command]), bindings.compactMap(\.action).sorted() == agreedSearchActions {
+                return SearchCallFileShortcuts.search.scope.overlaps(SearchCallFileShortcuts.findNext.scope)
+            }
+            return bindings.count > 1 && key != ReservedShortcuts.sharedWithTheMessageBox
+        }.keys.map(\.description).sorted()
         let shared = (grouped[ReservedShortcuts.sharedWithTheMessageBox] ?? []).compactMap(\.action).sorted()
         let misused = ReservedShortcuts.all.flatMap { entry in
             (grouped[entry.shortcut] ?? []).filter { $0.action != entry.allowedAction }.map { "\(entry.shortcut) → \($0.action ?? "none")" }
@@ -205,16 +212,17 @@ struct MainMenuTests {
         #expect(shortcuts.count > 60)
     }
 
-    /// ⌘G and ⌘Z are bound to the text system's standard actions with the standard tags, and ⌘B, ⌘I and ⌘U to the message
-    /// box's own toggles of the same styles (the owner's report of 2026-11-18); ⌘F is Search and ⌘E Edit Last Message, the
-    /// two exceptions of CR-W14-6.
+    /// Find result stepping and undo keep their text-system selectors and tags. The composer owns its format toggles.
+    /// Conversation search and Edit Last Message use their Fabric actions.
     @Test func textSystemShortcutsKeepTheirStandardActionsExceptSearchAndEdit() {
         // Arrange
         let items = Self.items(of: MainMenuBuilder.build().menu)
 
         // Act
         let wrong = ReservedShortcuts.textSystem.compactMap { binding -> String? in
-            let bound = items.filter { MenuKeyEquivalent(of: $0) == binding.shortcut }
+            let bound = items.filter {
+                MenuKeyEquivalent(of: $0) == binding.shortcut && $0.representedObject as? String != SearchCallFileShortcuts.search.id
+            }
             guard bound.count == 1, let item = bound.first, item.action.map(NSStringFromSelector) == binding.action, item.tag == binding.tag else {
                 return binding.shortcut.description
             }
@@ -225,7 +233,7 @@ struct MainMenuTests {
 
         // Assert
         #expect(wrong == [])
-        #expect(commandF == FabricMenuAction.searchConversations.selector)
+        #expect(commandF == FabricMenuAction.findInConversation.selector)
         #expect(commandE == FabricMenuAction.editLastMessage.selector)
     }
 

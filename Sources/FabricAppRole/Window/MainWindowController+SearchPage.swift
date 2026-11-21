@@ -68,21 +68,32 @@ extension MainWindowController {
         return page
     }
 
-    /// ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous): while the results page is open they choose the next and
-    /// the previous result from anywhere in the window (S20, O11), the composer and the transcript included, so the
-    /// window answers them before a focused text view can take them; with the page closed they go to the menus as before.
-    func stepSearchResults(_ event: NSEvent) -> KeyEquivalentAnswer {
-        guard let search, search.isOpen, event.type == .keyDown,
-            event.charactersIgnoringModifiers?.lowercased() == "g"
-        else {
+    /// Answers search keys and their aliases before focused text or the menu bar handles them.
+    func handleSearchShortcut(_ event: NSEvent) -> KeyEquivalentAnswer {
+        guard event.type == .keyDown, (window as? ShellWindow)?.isUnderSheet != true else {
             return .notHandled
         }
-        switch event.modifierFlags.intersection([.command, .option, .control, .shift]) {
-        case [.command]: search.page.step(1, wrapping: true)
-        case [.command, .shift]: search.page.step(-1, wrapping: true)
-        default: return .notHandled
+        if matchesSearchShortcut(SearchCallFileShortcuts.findInConversation, event: event) {
+            perform(.findInConversation)
+        } else if let search, search.isOpen {
+            if matchesSearchShortcut(SearchCallFileShortcuts.findNext, event: event) {
+                search.page.step(1, wrapping: true)
+            } else if matchesSearchShortcut(SearchCallFileShortcuts.findPrevious, event: event) {
+                search.page.step(-1, wrapping: true)
+            } else {
+                return .notHandled
+            }
+        } else if matchesSearchShortcut(SearchCallFileShortcuts.search, event: event) {
+            perform(.search)
+        } else {
+            return .notHandled
         }
         return .handled
+    }
+
+    /// Checks the user's current keys for one search action.
+    private func matchesSearchShortcut(_ command: ShortcutCommand, event: NSEvent) -> Bool {
+        ShortcutBindings.shared.keys(for: command).contains { $0.matches(event) }
     }
 
     /// The step Find Next or Find Previous (Edit › Find, `sender`'s tag the text finder's action) takes through the results
