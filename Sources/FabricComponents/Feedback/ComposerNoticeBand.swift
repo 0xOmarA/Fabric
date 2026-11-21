@@ -85,6 +85,9 @@ package final class ComposerNoticeBand: NSView {
         glyph.setAccessibilityElement(false)
         glyph.cell?.setAccessibilityElement(false)
         sentence.font = font
+        if kind == .trust {
+            sentence.cell?.truncatesLastVisibleLine = true
+        }
         setVoiceOverRole(.staticText)
         addSubview(rule)
         addSubview(glyph)
@@ -117,7 +120,6 @@ package final class ComposerNoticeBand: NSView {
         sentence.cell?.setAccessibilityHelp(help)
         sentence.maximumNumberOfLines = kind == .validation ? 2 : dismissible ? 1 : 3
         sentence.lineBreakMode = kind == .trust && !dismissible ? .byWordWrapping : .byTruncatingTail
-        sentence.cell?.truncatesLastVisibleLine = kind == .trust
         review?.isHidden = actionTitle == nil
         if let actionTitle, review?.title != actionTitle {
             review?.title = actionTitle

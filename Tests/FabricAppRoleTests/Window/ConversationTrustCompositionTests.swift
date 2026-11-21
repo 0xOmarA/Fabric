@@ -40,7 +40,7 @@ struct ConversationTrustCompositionTests {
         guard let copy = ComposerTrustCopy(trust) else {
             return row.isHidden && !surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
         }
-        return !row.isHidden && row.shown == copy && surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
+        return !row.isHidden && surface(open).trustCopy == copy && surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
     }
 
     /// The trust statement of the window's first room, read from the store now.
