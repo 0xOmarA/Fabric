@@ -45,6 +45,8 @@ publishes a new preferred size on the existing controller. The app supplies cont
 `AppKitConfirmationLayout` fits the C68 Delete Message confirmation from its measured question, preview and
 actions. It shares the C67 close size and distance above the actions, while keeping its 520 pt measure, 12 pt
 action gap and capped preview. Drawing, control placement and VoiceOver all read the same preview frames.
+The layout also draws the card and question. Its destructive action uses the shared native button face and the
+C68 focus halo. The host keeps the modal key cycle and the confirmation callback.
 
 ## Message action preview
 

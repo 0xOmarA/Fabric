@@ -1737,5 +1737,13 @@
     ],
     "call": "\\bAppKitSettingsNavigationCell\\s*\\(",
     "bypass": "\\bclass\\s+(?:AppKitSettingsNavigationCell|SettingsGlyphView|SettingsPlusTile)\\b"
+  },
+  {
+    "name": "AppKitConfirmationButton",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\b(?:AppKitConfirmationButton|SlackModalButton)\\s*\\(",
+    "bypass": "\\bclass\\s+AppKitConfirmationButton\\b"
   }
 ]

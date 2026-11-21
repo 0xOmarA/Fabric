@@ -269,7 +269,7 @@ open class ContentButtonView: ActionButtonView {
     }
 
     /// Changes the palette in place when contrast or control context changes.
-    package func setColours(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
+    package final func setColours(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
         palette.colours = colours
         applyLook()
     }
