@@ -35,8 +35,7 @@ def navigation_shortcuts(t: kit.Row) -> None:
 
     focused = press_keys(app, message_box(second), "cmd+k", "text:orchard")
     t.check("keyboard: SearchTokenFieldEditor" in focused, "Command-K gave keyboard focus to the switcher")
-    search = app.find(subrole="AXSearchField")
-    t.check(bool(search and search.get("value") == "orchard"), "the switcher received the next typed characters")
+    t.wait("the switcher received the next typed characters", lambda: search_value(app) == "orchard", 10)
 
     press_keys(app, message_box(second), "cmd+[")
     steps.wait_open(t, app, first)
@@ -46,14 +45,14 @@ def navigation_shortcuts(t: kit.Row) -> None:
     t.note("Command-Right Bracket returned to the next conversation")
 
     press_keys(app, message_box(second), "cmd+shift+k")
-    t.wait("the DMs rail tab selected", lambda: rail_tab_selected(app, "DMs"), 10)
+    app.wait_for("the DMs view", role="AXStaticText", label="Direct messages")
     t.note("Command-Shift-K opened DMs")
     press_keys(app, message_box(second), "cmd+shift+m")
-    app.wait_for("the account's Mentions list", role="AXTable", label="Mentions")
+    app.wait_for("the account's empty Mentions view", role="AXStaticText", label="No Mentions")
     t.note("Command-Shift-M opened Mentions")
 
 
-def rail_tab_selected(app: kit.App, name: str) -> bool:
-    """Reads the selected state from the rail's radio button."""
-    tile = app.find(role="AXRadioButton", exact=name)
-    return bool(tile and (tile.get("selected") or str(tile.get("value")) == "1"))
+def search_value(app: kit.App) -> str:
+    """Reads the toolbar field while its own editor has the keyboard."""
+    field = app.find(role="AXTextField", label="fabric.toolbar.search")
+    return (field or {}).get("value", "")
