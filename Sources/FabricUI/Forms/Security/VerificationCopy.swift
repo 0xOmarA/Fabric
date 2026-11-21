@@ -64,6 +64,25 @@ nonisolated package enum VerificationCopy {
         }
     }
 
+    /// The instruction for the method currently visible in the sheet.
+    static func instruction(of step: VerificationStep, subject: VerificationSubject?, camera: VerificationCamera, showsNumbers: Bool) -> String {
+        let name = subject?.displayName ?? "the other device"
+        switch step {
+        case .comparing(let comparison):
+            let numeric = comparison.symbols.isEmpty || (showsNumbers && !comparison.numbers.isEmpty)
+            return "Check that these \(numeric ? "numbers" : "symbols") are the same on \(name)'s screen."
+        case .choosingMethod where camera == .scanning:
+            return "Point this Mac's camera at the code on \(name)'s screen."
+        case .choosingMethod(let choices) where choices.shownCode != nil:
+            if case .person = subject?.peer {
+                return "Scan this code with \(name)'s device."
+            }
+            return "Scan this code with your other device."
+        default:
+            return text(of: step, subject: subject)
+        }
+    }
+
     /// How a flow ended.
     package static func end(_ result: VerificationResult) -> String {
         switch result {

@@ -1,5 +1,6 @@
 import AppKit
 import FabricAPI
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricProtocol
@@ -63,7 +64,7 @@ struct RoomFormBehaviourTests {
         // Act
         _ = key(#selector(NSResponder.deleteBackward(_:)))
         let afterFirst = field.tokens.map(\.name)
-        let selectedEdge = field.chips.last?.edge
+        let selectedEdge = field.chips.last?.selectionInk
         _ = key(#selector(NSResponder.deleteBackward(_:)))
         let afterSecond = field.tokens.map(\.name)
         field.text = "@carol:example.org,"
@@ -78,7 +79,7 @@ struct RoomFormBehaviourTests {
 
         // Assert
         #expect(afterFirst == ["Ava", "Bob"])
-        #expect(selectedEdge == .link)
+        #expect(selectedEdge == FabricColor.color(.link))
         #expect(afterSecond == ["Ava"])
         #expect(afterComma == [Self.ava, Self.carol])
         #expect(tabbed)

@@ -35,6 +35,33 @@ struct CompactListRowGalleryTests {
         #expect(right.title.maxX + left.title.minX == bounds.width)
     }
 
+    /// The pointer's face is visible both over a keyboard selection and on an otherwise idle recipient.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func holdingARecipientPreservesTheKeyboardSelection(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let row = CompactListRowView(variant: .recipient)
+        let size = CGSize(width: 144, height: CompactListRowVariant.recipient.height)
+        let blue = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        let shade = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.25)
+
+        // Act
+        row.pressedFill = shade
+        let pressed = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+        row.selection = blue
+        let heldSelection = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+        row.pressedFill = nil
+        let released = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+        let face = try #require(pressed.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB))
+        let mixed = try #require(heldSelection.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB))
+        let selection = try #require(released.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB))
+
+        // Assert
+        #expect(size.height == 32)
+        #expect(abs(face.alphaComponent - 0.25) < 0.02 && face.redComponent > 0.9)
+        #expect(mixed.redComponent > 0.15 && mixed.blueComponent > 0.5)
+        #expect(selection.redComponent < 0.02 && selection.blueComponent > 0.9)
+    }
+
     /// A passive label is spoken once. An option keeps text decoration separate from its own action.
     @Test(arguments: CompactListRowGalleryTests.variants, ComponentGalleryAppearance.allCases)
     func passiveAndChosenRowsShowTheirTextWithoutSharingAnAction(

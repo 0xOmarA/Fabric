@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStore
@@ -396,14 +397,16 @@ extension TimelineViewController {
             let before = anchor ?? captureAnchor(model: model, holding: held)
             anchor = before
             let changed = typesetNow(rows, width: width, model: model)
-            table.noteHeightOfRows(withIndexesChanged: changed)
-            table.placeRowViews(afterUpdate: true)
-            reconfigure(rows: changed)
-            for index in changed {
-                table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+            RowHeightChange.commit {
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                table.placeRowViews(afterUpdate: true)
+                reconfigure(rows: changed)
+                for index in changed {
+                    table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+                }
+                // Project the original offset so the next pass can find the rows this pass made visible.
+                restore(before, restoringFocus: false)
             }
-            // Project the original offset so the next pass can find the rows this pass made visible.
-            restore(before, restoringFocus: false)
         }
         statistics.widthPasses = passes
         statistics.widthRowsLaidOut = laidOut
