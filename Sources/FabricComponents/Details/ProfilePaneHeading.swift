@@ -43,7 +43,7 @@ open class ProfilePaneHeading: NSView {
     /// The conversation's decorative kind.
     private let contextKind: NSImageView
     /// The rule under the conversation context.
-    package let contextRule = CALayer()
+    package let contextRule = NSView()
 
     /// Installs the title and available navigation actions.
     package init(heading: NSTextField, back: NSButton, close: NSButton, contextLink: NSButton, contextLabel: NSTextField, contextKind: NSImageView) {
@@ -65,7 +65,9 @@ open class ProfilePaneHeading: NSView {
         addSubview(contextKind)
         addSubview(contextLink)
         addSubview(contextLabel)
-        layer?.addSublayer(contextRule)
+        contextRule.wantsLayer = true
+        contextRule.setAccessibilityElement(false)
+        addSubview(contextRule)
         showContext(nil, kind: nil, canLink: false)
     }
 
@@ -129,10 +131,7 @@ open class ProfilePaneHeading: NSView {
             let size = contextLink.intrinsicContentSize
             contextLink.frame = CGRect(x: start, y: contextCentre - size.height / 2, width: min(size.width, available), height: size.height)
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         let rule = ProfilePaneHeadingMetrics.rule
         contextRule.frame = CGRect(x: 0, y: height - rule, width: bounds.width, height: rule)
-        CATransaction.commit()
     }
 }

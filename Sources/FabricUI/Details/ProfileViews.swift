@@ -428,7 +428,7 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
         back.contentTintColor = close.contentTintColor
         conversationLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
         conversationKind.contentTintColor = conversationLabel.textColor
-        contextRule.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        contextRule.layer?.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
     }
 
     /// Colours follow the appearance.
