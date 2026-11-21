@@ -100,7 +100,7 @@ package struct OwnDeviceRequestLineView: View {
     /// The device glyph in `listMeta`.
     private var glyph: some View {
         let ink = FabricColor.color(.theme(.listMeta), contrast: contrast)
-        let use = SymbolUse(DeviceListCard.symbolName(line.glyph), Self.glyphSize, rendering: .hierarchical)
+        let use = SymbolUse(DeviceRowLabel.symbolName(line.glyph), Self.glyphSize, rendering: .hierarchical)
         return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
 

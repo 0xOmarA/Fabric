@@ -59,6 +59,13 @@ server and the other section-named selects omit the row label. A read-only value
 and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
 accessibility names and text colours.
 
+## Settings list cards
+
+`FormListCard` fits the Settings list, its inset dividers and the available action below it. An empty list fits the
+empty well without a frame. `FormListCardRow` keeps the label and optional removal action within the row measure.
+The Devices tab uses that card with `DeviceRowLayout` for its tile, name, last-seen line and verification seal.
+Device selection, keyboard navigation and server capability checks stay with the live Devices pane.
+
 ## Person picture
 
 | Contract | Implementation |

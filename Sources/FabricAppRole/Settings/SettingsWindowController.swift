@@ -487,7 +487,7 @@ package final class SettingsPanes {
                         guard parts.screenReader.state == .running, let view = parts.settingsWindow()?.contentView else { return }
                         parts.poster.announce(words, priority: .medium, from: view)
                     })
-                return SettingsPaneViews.devices(accountSettings.sessions, open: parts.openURL, signInCode: code)
+                return SettingsPaneViews.devices(accountSettings.sessions, signInCode: code, open: parts.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
         case .notifications:

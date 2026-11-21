@@ -251,7 +251,9 @@
   },
   {
     "name": "SecretCodeCard",
-    "owners": ["Sources/FabricComponents/Forms/SecretCodeCard.swift"],
+    "owners": [
+      "Sources/FabricComponents/Forms/SecretCodeCard.swift"
+    ],
     "call": "\\bSecretCodeCard\\s*\\(",
     "bypass": "struct\\s+\\w+(?:SecretCodeCard|SignInCodeCard)\\s*[:{]"
   },
@@ -364,5 +366,23 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "FormListCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormListCard.swift",
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+    ],
+    "call": "\\b(?:PrefsListCard|FormListCard|FormListCardRow)\\s*\\(",
+    "bypass": "\\bstruct\\s+(?:\\w*FormListCard|PrefsListCard|DeviceListCard)\\s*[<:{]"
+  },
+  {
+    "name": "DeviceRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceRowLayout.swift",
+      "Sources/FabricUI/Forms/Security/DeviceRowLabel.swift"
+    ],
+    "call": "\\b(?:DeviceRowLayout|DeviceRowLabel)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*DeviceRowLabel\\s*[<:{]"
   }
 ]

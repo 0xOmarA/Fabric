@@ -233,7 +233,7 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceListCard.separatorInset) { id in
+        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceRowMetrics.separatorInset) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
             }
@@ -256,7 +256,7 @@ struct SessionsView: View {
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
         return DeviceRowLabel(content)
-            .frame(minHeight: DeviceListCard.rowHeight)
+            .frame(minHeight: DeviceRowMetrics.height)
             .prefsCardRow(chosen: isChosen)
             .onTapGesture { chosen = session.id }
             .accessibilityElement(children: .combine)

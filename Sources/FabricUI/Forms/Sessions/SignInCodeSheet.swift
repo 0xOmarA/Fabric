@@ -32,8 +32,8 @@ struct DeviceSignInCodeAction: View {
 
     /// The standard Settings action, at its natural width.
     var body: some View {
-        Button(DeviceListCopy.getSignInCode, action: open).buttonStyle(PrefsButtonStyle()).fixedSize()
-            .accessibilityLabel(DeviceListCopy.getSignInCode)
+        Button(SignInCodeWords.open, action: open).buttonStyle(PrefsButtonStyle()).fixedSize()
+            .accessibilityLabel(SignInCodeWords.open)
     }
 }
 
@@ -141,6 +141,8 @@ package struct SignInCodeSheet: View {
 
 /// Text for the account that is producing a code, independently of the sign-in page that consumes it.
 nonisolated package enum SignInCodeWords {
+    /// The eligible Devices pane action.
+    package static let open = "Get Sign-In Code…"
     /// The sheet's title.
     package static let title = "Sign-In Code"
     /// The instruction under the one-time token.
