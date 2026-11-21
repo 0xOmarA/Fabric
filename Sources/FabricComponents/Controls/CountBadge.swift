@@ -107,7 +107,7 @@ open class CountBadgeView: NSView {
     /// The digits' native sizing field. The Settings variant uses it for measurement and draws the glyphs optically.
     package let digitsLabel = NSTextField(labelWithString: "")
     /// The passive leading image.
-    package let symbol = BadgeSymbolView()
+    package let symbol = DecorativeImageView()
     /// The current measured style.
     private var badgeStyle: CountBadgeStyle
     /// The leading symbol and its measured ink, if present.
@@ -282,29 +282,5 @@ open class CountBadgeView: NSView {
         layer?.addSublayer(mark)
         dot = mark
         return mark
-    }
-}
-
-/// The mark's glyph has no accessible name. Its enclosing control announces the meaning of the mark.
-package final class BadgeSymbolView: NSImageView {
-    /// An image whose AppKit cell is also hidden from accessibility.
-    override package init(frame: NSRect) {
-        super.init(frame: frame)
-        cell?.setAccessibilityElement(false)
-    }
-
-    /// Marks are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The row or tile is the only accessibility element.
-    override package func isAccessibilityElement() -> Bool {
-        false
-    }
-
-    /// The system glyph name is decorative.
-    override package func accessibilityLabel() -> String? {
-        nil
     }
 }
