@@ -557,6 +557,7 @@ extension TimelineViewController {
         if let showsSeenBy {
             showsSeenBy(sheet)
         } else {
+            sheet.fit(to: FormKit.window(of: view))
             presentSheet(sheet)
         }
     }

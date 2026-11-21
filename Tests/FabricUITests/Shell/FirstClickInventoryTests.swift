@@ -121,7 +121,7 @@ struct FirstClickInventoryTests {
         "RowFixButton": "decides by its act: a failed message's Review Devices…, Learn More, Contact Administrator… and Dismiss take it; Try Again, Send as File and any act not yet decided (Send Now) refuse",
         "RowLabel": "a conversation list row's label",
         "SearchOutlinedButton": "a search result's button",
-        "SeenByTableView": "the Seen by sheet's list: a person opens their profile card on this Mac and reaches nobody",
+        "ReceiptReaderTable": "the Seen by sheet's list: a person opens their profile card on this Mac and reaches nobody",
         "SenderTargetView": "a sender's name or avatar, opening their profile",
         "SettingsPaneRowView": "a Settings pane list row, choosing the pane",
         "AppKitSettingsNavigationTable": "AppKit tracking for the Settings pane list",

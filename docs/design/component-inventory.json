@@ -2759,5 +2759,13 @@
     ],
     "call": "\\b(?:RowAccessibilityTarget|RowPressTarget)\\s*\\(",
     "bypass": "\\bclass\\s+(?:PressableView|RowPressTarget)\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "ReceiptReaderList",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReceiptReaderList.swift"
+    ],
+    "call": "\\b(?:ReceiptReaderList\\.(?:table|viewport|Cell))\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SeenByTableView|SeenByRowView)\\b"
   }
 ]
