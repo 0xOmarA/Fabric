@@ -44,6 +44,8 @@ package final class ShellRootController: NSViewController {
     /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
     /// layout changes, so the toolbar's search field starts there and takes its share, as Slack's does.
     package var contentLeadingChanged: (_ leading: CGFloat, _ windowWidth: CGFloat) -> Void = { _, _ in }
+    /// Moves the divider between the list pane and conversation.
+    private let listWidthTransition = ListWidthTransition()
     /// The docked call bar along the window's foot, under the rail, the list pane and the cards, while a call's window
     /// is hidden (DESIGN.md 3.25.2, Slack's docked huddle bar): the rail and the split view stop above it.
     package var dockBar: NSView? {
@@ -98,6 +100,16 @@ package final class ShellRootController: NSViewController {
         rightCard = CardHostController(content: right, options: options, identifier: ShellIdentifier.rightCard)
         split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
         super.init(nibName: nil, bundle: nil)
+        split.listWidthPresentation = { [weak self] apply in
+            guard let self else {
+                apply()
+                return
+            }
+            self.listWidthTransition.perform(
+                reduced: self.options.options.motion == .reduced, duration: MotionToken.standard.seconds, host: self.field,
+                list: self.listPane.view, conversation: self.conversationCard.card, conversationFill: self.conversationCard.card.contentView,
+                apply: apply)
+        }
         rail.attach(field: field, options: options)
         split.layoutChanged = { [weak self] in
             self?.placeCards()

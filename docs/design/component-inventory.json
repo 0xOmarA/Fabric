@@ -723,5 +723,13 @@
     ],
     "call": "\\bReactionPickerPlacement\\s*\\.frame\\s*\\(",
     "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionPickerPlacement\\b"
+  },
+  {
+    "name": "ListWidthTransition",
+    "owners": [
+      "Sources/FabricComponents/Shell/ListWidthTransition.swift"
+    ],
+    "call": "\\bListWidthTransition\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ListWidthTransition\\s*[:{]"
   }
 ]
