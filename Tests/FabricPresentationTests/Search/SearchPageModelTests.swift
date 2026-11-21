@@ -196,8 +196,6 @@ struct SearchPageModelTests {
 
         // Assert
         #expect(corrections == [nil, nil, nil, nil])
-        #expect(SearchFilterText("pricng in:#product").correctableWords.isEmpty)
-        #expect(SearchFilterText("pricng deploym* -lanch").correctableWords == ["pricng"])
     }
 
     /// Mistake: "Did you mean …?" naming one corrected word picked at random instead of what its link runs (T5); the

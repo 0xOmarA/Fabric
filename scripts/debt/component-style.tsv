@@ -667,12 +667,6 @@ Sources/FabricUI/Forms/Banners/HealthLinesView.swift	1	width:13
 Sources/FabricUI/Forms/Banners/HealthLinesView.swift	3	width:260
 Sources/FabricUI/Forms/Banners/HealthLinesView.swift	7	x:42
 Sources/FabricUI/Forms/Banners/HealthLinesView.swift	2	y:7
-Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift	1	letcloseSide:CGFloat=28
-Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift	1	letgap:CGFloat=6
-Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift	1	letheight:CGFloat=48
-Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift	1	size:14
-Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift	1	size:15
-Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift	1	width:1_000
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	height:10
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	height:24
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	letwidth:CGFloat=480
