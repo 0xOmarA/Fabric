@@ -1839,5 +1839,53 @@
     ],
     "call": "\\bSettingsNavigationElement\\s*\\(",
     "bypass": "\\bclass\\s+(?:SettingsNavigationElement|SettingsRowElement)\\b"
+  },
+  {
+    "name": "HeaderButtonOutline",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\b(?:HeaderButtonOutline|HeaderButtonBox)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderButtonOutline\\s*[:<{]"
+  },
+  {
+    "name": "HeaderGlyphControl",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\b(?:HeaderGlyphControl|HeaderGlyphButton)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderGlyphControl\\s*[:<{]"
+  },
+  {
+    "name": "HeaderFocusControl",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\b(?:HeaderFocusControl|HeaderTitleButton|HeaderShapedButton)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderFocusControl\\s*[:<{]"
+  },
+  {
+    "name": "HeaderPrivacyBadge",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderControls.swift"
+    ],
+    "call": "\\bHeaderPrivacyBadge\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderPrivacyBadge\\s*[:<{]"
+  },
+  {
+    "name": "HeaderUnderline",
+    "owners": [
+      "Sources/FabricComponents/Shell/HeaderUnderline.swift"
+    ],
+    "call": "\\bHeaderUnderline\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*HeaderUnderline\\s*[:<{]"
+  },
+  {
+    "name": "ConversationHeaderChrome",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationHeaderChrome.swift"
+    ],
+    "call": "\\bConversationHeaderChrome\\s*(?:\\(|\\.label\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*ConversationHeaderChrome\\s*[:<{]"
   }
 ]
