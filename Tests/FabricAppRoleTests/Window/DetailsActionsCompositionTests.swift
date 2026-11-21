@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricNet
