@@ -154,7 +154,9 @@ struct MessagesAndMediaPane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
     /// The chosen account's activity section.
-    let activity: ActivityLinesPlacement
+    let activity: ActivityLinesSectionChoice
+    /// The picker shared with the other account-specific Settings panes.
+    let accountPicker: AnyView?
 
     /// The pane.
     var body: some View {
@@ -197,26 +199,20 @@ struct MessagesAndMediaPane: View {
             case .noAccount:
                 PrefsSectionDivider()
                 PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-            case .account(let section, let picker):
+            case .account(let contents):
                 PrefsSectionDivider()
-                if let picker {
-                    picker.padding(.bottom, 16)
+                if let accountPicker {
+                    accountPicker.padding(.bottom, 16)
                 }
-                ActivityLinesSection(model: section)
+                switch contents {
+                case .waiting(let message):
+                    PrefsText(message, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                case .ready(let section):
+                    ActivityLinesSection(model: section)
+                }
             }
         }
     }
-}
-
-/// Where Messages & media's activity section stands (DESIGN 3.8.8.4).
-@MainActor
-enum ActivityLinesPlacement {
-    /// The window does not offer the section (`InterfaceParts.activityLinesOffered`): nothing is drawn.
-    case notOffered
-    /// No account is signed in: the section's place says to sign in.
-    case noAccount
-    /// The chosen account's section, with the Account pop-up when two or more accounts are signed in.
-    case account(ActivityLinesSettingsModel, picker: AnyView?)
 }
 
 /// Settings › Calls (3.24.10): the camera of the next call and the capture permissions, read without asking. A pinned

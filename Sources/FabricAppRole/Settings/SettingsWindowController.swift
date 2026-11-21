@@ -499,10 +499,15 @@ package final class SettingsPanes {
             guard window.activityLinesOffered else {
                 return SettingsPaneViews.messagesAndMedia(local, activity: .notOffered, settings: settings)
             }
-            guard let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key) else {
+            guard let account = settings.chosenAccount else {
                 return SettingsPaneViews.messagesAndMedia(local, activity: .noAccount, settings: settings)
             }
-            return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
+            let contents: ActivityLinesSectionChoice.AccountContents = switch paneState(of: account.key) {
+            case .opening: .waiting(SettingsCopy.accountLoading)
+            case .unavailable: .waiting(SettingsCopy.accountUnavailable)
+            case .ready(let models): .ready(models.activityLines)
+            }
+            return SettingsPaneViews.messagesAndMedia(local, activity: .account(contents), settings: settings)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:

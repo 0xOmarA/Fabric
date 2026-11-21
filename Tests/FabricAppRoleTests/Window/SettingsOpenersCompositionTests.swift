@@ -10,6 +10,7 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
+import SwiftUI
 import Testing
 
 /// Who and what Settings opens on, over the production composition (DESIGN.md 3.24): the opener's account or the main
@@ -182,6 +183,44 @@ struct SettingsOpenersCompositionTests {
         #expect(Self.models(ready)?.session === session)
         #expect(Self.isUnavailable(benAfter))
         #expect(opens.sorted { $0.rawValue < $1.rawValue } == [open.account.key, Self.ben].sorted { $0.rawValue < $1.rawValue })
+    }
+
+    /// The real pane shows the selected account opening and then unavailable if its session cannot open.
+    @Test func messagesAndMediaUsesTheSelectedAccountsSessionStatus() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in
+            scene.parts.activityLinesOffered = true
+        }
+        let calls = SettingsCalls()
+        open.window.processParts = Self.parts(parts, listing: listing) { key in
+            calls.opened.append(key)
+            return nil
+        }
+        open.window.openSettings(.appearance)
+        let controller = try #require(open.window.settings)
+        await open.scene.settle { controller.model.accounts.count == 2 }
+        controller.model.chooseAccount(Self.ben)
+
+        // Act
+        let openingView = NSHostingView(rootView: controller.panes.view(for: .messagesAndMedia))
+        openingView.frame.size = openingView.fittingSize
+        openingView.layoutSubtreeIfNeeded()
+        let opening = ActivityLinesCompositionTests.accessibleWords(of: openingView)
+        await open.scene.settle { Self.isUnavailable(controller.panes.paneState(of: Self.ben)) }
+        let refusedView = NSHostingView(rootView: controller.panes.view(for: .messagesAndMedia))
+        refusedView.frame.size = refusedView.fittingSize
+        refusedView.layoutSubtreeIfNeeded()
+        let refused = ActivityLinesCompositionTests.accessibleWords(of: refusedView)
+        let selection = controller.model.chosenAccount?.key
+        await open.close()
+
+        // Assert
+        #expect(opening.contains(SettingsCopy.accountLoading), "\(opening)")
+        #expect(refused.contains(SettingsCopy.accountUnavailable), "\(refused)")
+        #expect(!opening.contains(SettingsCopy.signInFirst))
+        #expect(!refused.contains(SettingsCopy.signInFirst))
+        #expect(selection == Self.ben)
+        #expect(calls.opened == [Self.ben])
     }
 
     /// Storage reads every listed account's store, also one whose panes were never built, when Settings opens straight on
