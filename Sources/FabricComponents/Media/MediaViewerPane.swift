@@ -41,6 +41,8 @@ open class MediaViewerPane: NSView {
 
     /// The picture.
     package let picture = MediaViewerPictureView()
+    /// Provides the coordinate space AppKit uses for hit testing.
+    private weak var host: NSView?
     /// The native playback view installed by the host, when its item is ready.
     private var playbackView: NSView?
     /// The sender's picture.
@@ -203,6 +205,14 @@ open class MediaViewerPane: NSView {
         nil
     }
 
+    /// Installs the overlay over its host's contents and retains its coordinate space weakly.
+    package func install(in host: NSView) {
+        self.host = host
+        frame = host.bounds
+        autoresizingMask = [.width, .height]
+        host.addSubview(self, positioned: .above, relativeTo: nil)
+    }
+
     /// Top-left origin, as the field.
     override public var isFlipped: Bool {
         true
@@ -255,7 +265,7 @@ open class MediaViewerPane: NSView {
 
     /// The view at a window-coordinate point in this overlay.
     private func viewerHit(at point: CGPoint) -> NSView? {
-        hitTest(superview?.convert(point, from: nil) ?? point)
+        hitTest(host?.convert(point, from: nil) ?? point)
     }
 
     /// Chooses the cursor for the visible pan area or for the control under the release.
@@ -734,7 +744,7 @@ open class MediaViewerPane: NSView {
         spinner.style = .spinning
         spinner.controlSize = .regular
         spinner.isDisplayedWhenStopped = false
-        Self.label(spinner, loadingTitle)
+        spinner.setAccessibilityLabel(loadingTitle)
         progressBar.setAccessibilityLabel(loadingTitle)
         addSubview(picture)
         // A layer of its own from the start, so the original replacing the preview crossfades whether or not the

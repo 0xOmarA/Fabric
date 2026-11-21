@@ -219,10 +219,8 @@ package final class MediaViewer {
             guard screenReader.state == .running else { return }
             poster.announce(text, priority: .medium, from: anchor)
         }
-        viewer.view.frame = content.bounds
-        viewer.view.autoresizingMask = [.width, .height]
         viewer.fade(content, unless: source.reducesMotion)
-        content.addSubview(viewer.view, positioned: .above, relativeTo: nil)
+        viewer.view.install(in: content)
         viewer.isShown = true
         shown[ObjectIdentifier(window)] = viewer
         viewer.view.onCommand = { [weak viewer] command in viewer?.perform(command) }
