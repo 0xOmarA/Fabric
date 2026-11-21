@@ -521,31 +521,30 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return
         }
         if case .range(let range) = selection {
-            NSColor.selectedTextBackgroundColor.setFill()
             for rect in prepared.selectionRects(for: range) {
-                rect.cgRect.fill()
+                MessageBodyInk.Decoration.plain.draw(in: rect.cgRect, fill: .selectedTextBackgroundColor)
             }
         }
         let highlighted = keywordRanges
         if !highlighted.isEmpty {
-            FabricColor.color(.mentionSelfFill).setFill()
+            let fill = FabricColor.color(.mentionSelfFill)
             for range in highlighted {
                 for rect in prepared.selectionRects(for: range) {
-                    NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
+                    MessageBodyInk.Decoration.inlinePlate.draw(in: rect.cgRect, fill: fill)
                 }
             }
         }
         let marked = matchedRanges
         if !marked.isEmpty {
-            FabricColor.color(.searchMatchFill).setFill()
+            let fill = FabricColor.color(.searchMatchFill)
             for range in marked {
                 for rect in prepared.selectionRects(for: range) {
-                    NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
+                    MessageBodyInk.Decoration.inlinePlate.draw(in: rect.cgRect, fill: fill)
                 }
             }
         }
         for decoration in prepared.decorations where TextDecorationStyle.isBehindText(decoration.kind) {
-            draw(decoration)
+            draw(decoration, in: context)
         }
         // Every run takes the context's fill (`kCTForegroundColorFromContextAttributeName`), so Core Text never sets a
         // colour of its own and none leaks from a link into the words after it. Plain runs draw in the body text role,
@@ -571,118 +570,50 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             }
         }
         for line in prepared.lines where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
-            let segments = line.inkSegments
-            guard segments.count > 1 else {
-                draw(line, ink: segments.first.map { colour(of: $0, in: line) } ?? ink, clip: nil, in: context)
-                continue
+            let segments = line.inkSegments.map { segment in
+                MessageBodyInk.Segment(start: segment.start, colour: colour(of: segment, in: line))
             }
-            // Each stretch is clipped from its start to the next one's, so no glyph is drawn twice; the first and last
-            // reach past the line's ends, so a glyph's overhang there is never cut.
-            let reach = bounds.width + 100
-            for (index, segment) in segments.enumerated() {
-                let minX = index == 0 ? bounds.minX - reach : line.origin.x + segment.start
-                let maxX = index == segments.count - 1 ? bounds.maxX + reach : line.origin.x + segments[index + 1].start
-                let clip = CGRect(x: minX, y: bounds.minY - reach, width: max(maxX - minX, 0), height: bounds.height + 2 * reach)
-                draw(line, ink: colour(of: segment, in: line), clip: clip, in: context)
-            }
+            let baseline = CGPoint(x: line.origin.x, y: line.origin.y)
+            MessageBodyInk.draw(line.line, baseline: baseline, segments: segments, fallback: ink, bounds: bounds, in: context)
         }
         // A formula without a colour of its own takes the body's ink, as the words around it do.
-        context.saveGState()
-        context.setFillColor(ink)
-        context.setStrokeColor(ink)
-        prepared.drawMaths(in: context)
-        context.restoreGState()
+        MessageBodyInk.drawMaths(with: ink, in: context) { prepared.drawMaths(in: context) }
         for decoration in prepared.decorations where !TextDecorationStyle.isBehindText(decoration.kind) {
-            draw(decoration)
+            draw(decoration, in: context)
         }
         // The hovered link's underline, in the link's ink (C41).
         let underlines = underlineFrames
         if !underlines.isEmpty {
-            FabricColor.color(.link).setFill()
-            underlines.forEach { $0.fill() }
+            let fill = FabricColor.color(.link)
+            underlines.forEach { MessageBodyInk.Decoration.plain.draw(in: $0, fill: fill) }
         }
-    }
-
-    /// Draws `line` with `CTLineDraw` in `ink`, inside `clip` when given. The view is flipped, so the context is flipped
-    /// back about the line's origin and the text matrix stays the identity Core Text expects (its headers warn that a
-    /// flipped text matrix may misplace diacritics).
-    private func draw(_ line: PreparedLine, ink: CGColor, clip: CGRect?, in context: CGContext) {
-        context.saveGState()
-        if let clip {
-            context.clip(to: clip)
-        }
-        // Core Text strokes underlines in the context's stroke colour, so it takes the run's ink too.
-        context.setFillColor(ink)
-        context.setStrokeColor(ink)
-        context.translateBy(x: line.origin.x, y: line.origin.y)
-        context.scaleBy(x: 1, y: -1)
-        context.textMatrix = .identity
-        context.textPosition = .zero
-        CTLineDraw(line.line, context)
-        context.restoreGState()
     }
 
     /// Draws one decoration in its system colour, skipping revealed spoilers; an inline image that has arrived is
     /// drawn instead of its placeholder.
-    private func draw(_ decoration: TextDecoration) {
+    private func draw(_ decoration: TextDecoration, in context: CGContext) {
         if case .spoiler(let spoiler) = decoration.kind, revealed.contains(spoiler) {
             return
         }
         if case .inlineImage(let image) = decoration.kind, let decoded = inline.images[image.source] {
             for rect in decoration.rects {
-                draw(decoded, in: rect.cgRect)
+                MessageBodyInk.drawInlineImage(decoded, in: rect.cgRect, context: context)
             }
             return
         }
-        TextDecorationStyle.color(of: decoration.kind, ownMention: ownMention).setFill()
-        for rect in decoration.rects {
+        let fill = TextDecorationStyle.color(of: decoration.kind, ownMention: ownMention)
+        let plate: MessageBodyInk.Decoration =
             switch decoration.kind {
-            case .codeBlock:
-                // Slack's code box (`rich-content/009`): a 4 pt radius, its fill and a 1 pt edge; the text layout insets
-                // the code inside it.
-                let box = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-                box.fill()
-                FabricColor.color(.codeBlockEdge).setStroke()
-                box.lineWidth = 1
-                box.stroke()
-            case .inlineCode:
-                /// Half the border width, keeping the stroke inside the reserved rectangle.
-                let inset = InlineCodeLayout.border / 2
-                guard rect.width > InlineCodeLayout.border else { continue }
-                /// The rounded path down the middle of the chip's border.
-                let chip = NSBezierPath(
-                    roundedRect: rect.cgRect.insetBy(dx: inset, dy: inset), xRadius: InlineCodeLayout.radius, yRadius: InlineCodeLayout.radius)
-                chip.fill()
-                FabricColor.color(.inlineCodeEdge).setStroke()
-                chip.lineWidth = InlineCodeLayout.border
-                chip.stroke()
-            case .pill:
-                InlineMentionPill.fill(in: rect.cgRect)
-            case .highlight, .spoiler, .inlineImage:
-                NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
-            case .quoteBar:
-                NSBezierPath(roundedRect: rect.cgRect, xRadius: rect.cgRect.width / 2, yRadius: rect.cgRect.width / 2).fill()
-            case .strikethrough, .rule:
-                rect.cgRect.fill()
+            case .codeBlock: .codeBlock(edge: FabricColor.color(.codeBlockEdge))
+            case .inlineCode: .inlineCode(edge: FabricColor.color(.inlineCodeEdge), width: InlineCodeLayout.border, radius: InlineCodeLayout.radius)
+            case .pill: .mention
+            case .highlight, .spoiler, .inlineImage: .inlinePlate
+            case .quoteBar: .quote
+            case .strikethrough, .rule: .plain
             }
+        for rect in decoration.rects {
+            plate.draw(in: rect.cgRect, fill: fill)
         }
-    }
-
-    /// Draws `image` aspect-fit and centred in `slot`, clipped to the placeholder's rounded rectangle. The view is
-    /// flipped and Core Graphics draws images bottom-up, so the image is flipped back about its own frame.
-    private func draw(_ image: CGImage, in slot: CGRect) {
-        guard let context = NSGraphicsContext.current?.cgContext, image.width > 0, image.height > 0 else {
-            return
-        }
-        let fit = min(slot.width / CGFloat(image.width), slot.height / CGFloat(image.height))
-        let size = CGSize(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)
-        let frame = CGRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height)
-        context.saveGState()
-        NSBezierPath(roundedRect: slot, xRadius: 3, yRadius: 3).addClip()
-        context.translateBy(x: 0, y: frame.minY + frame.maxY)
-        context.scaleBy(x: 1, y: -1)
-        context.draw(image, in: frame)
-        context.restoreGState()
     }
 
     /// Asks `inlineImages` for each distinct inline image of the shown text, at the largest slot it fills, and places a
@@ -829,7 +760,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// The text Look Up is handed for `range`: its plain text with no attribute of Core Text's, which AppKit's text system
     /// cannot read (a `CTParagraphStyle` under the paragraph style key ended the app on Copy, owner 2026-11-14).
     package func lookUpText(of prepared: PreparedText, range: FabricTextLayout.TextRange) -> NSAttributedString {
-        NSAttributedString(string: prepared.text(in: range))
+        .init(string: prepared.text(in: range))
     }
 
     /// The text Look Up is handed for the current selection, if there is one (tests).
