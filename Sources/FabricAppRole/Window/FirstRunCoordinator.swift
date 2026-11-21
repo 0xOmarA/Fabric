@@ -9,10 +9,10 @@ internal import os
 
 /// First run after a sign-in on this Mac (DESIGN 3.23; `end_to_end_encryption.md`: clients "SHOULD encourage users to
 /// cross-sign their devices ... when logging in a new device" and "SHOULD encourage users to set up their Secret
-/// Storage"): once the account's security overview says where it stands, the window shows the pages that apply as a
-/// sheet after the current first sign-in progress page. An account that has an identity gets Verify This Mac (another device, or its recovery key); one without
-/// recovery gets Keep Your Messages Safe, whose Set Up Recovery makes the recovery key and shows it; every account gets Get
-/// Notified and Done. Each button runs the account's own security action, the one Settings › Privacy & Security runs,
+/// Storage"): when the account's security overview is ready, the window shows the applicable steps in the existing
+/// sign-in surface, or in a sheet after Add Account. An account with an identity gets Verify This Mac, using another
+/// device or its recovery key. An account without recovery gets Keep Your Messages Safe to create and show its key.
+/// Every account gets Get Notified and Done. Each button runs the account's own security action, the one Settings › Privacy & Security runs,
 /// so a key entered here cross-signs this Mac, takes the backup key from secret storage and restores history exactly as
 /// it does there. The recovery key passes through here only to the page, the pasteboard and the file the user chooses,
 /// and never reaches a log.
@@ -198,6 +198,18 @@ package final class FirstRunCoordinator: FirstRunHandling {
         if securityReadFailed {
             made.securityOverviewFailed()
         }
+        if let inline {
+            guard window.signInPage === inline,
+                let presentation = session.ui.own(.firstRun, close: { [weak self] in self?.close() })
+            else {
+                close()
+                return
+            }
+            controller = made
+            self.presentation = presentation
+            inline.show(made, back: nil, advances: true, motion: window.parts.displayOptions.options.motion)
+            return
+        }
         let holder = SheetWindow(contentViewController: made)
         // A sheet on the account's window, registered with its scope: it ends with the account (a sign-out, a removal)
         // as the account's other sheets do, and is laid out off screen where the window is.
@@ -209,9 +221,6 @@ package final class FirstRunCoordinator: FirstRunHandling {
         sheet = holder
         parent = window.window
         self.presentation = presentation
-        if let inline {
-            window.finishFirstRun(in: inline)
-        }
     }
 
     /// Hands the end of the action this first run waits for to its page.
@@ -353,6 +362,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
         controller?.forgetSecrets()
         controller = nil
         if let inline {
+            inline.removeForm()
             window?.finishFirstRun(in: inline)
         }
         if let window, window.firstRun === self {
