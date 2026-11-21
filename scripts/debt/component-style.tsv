@@ -236,17 +236,7 @@ Sources/FabricUI/Onboarding/SetupRows.swift	1	letstepSkipGap:CGFloat=55
 Sources/FabricUI/Onboarding/SetupRows.swift	1	x:16
 Sources/FabricUI/Onboarding/SetupRows.swift	1	y:14
 Sources/FabricUI/Onboarding/SetupStageController.swift	1	letwidth:CGFloat=520
-Sources/FabricUI/RoomList/HeldConversationsStrip.swift	1	letgap:CGFloat=8
-Sources/FabricUI/RoomList/HeldConversationsStrip.swift	1	letinset:CGFloat=16
-Sources/FabricUI/RoomList/HeldConversationsStrip.swift	1	letrowHeight:CGFloat=28
 Sources/FabricUI/RoomList/HeldConversationsStrip.swift	1	size:13
-Sources/FabricUI/RoomList/MemberListViewController.swift	1	height:16
-Sources/FabricUI/RoomList/MemberListViewController.swift	2	height:18
-Sources/FabricUI/RoomList/MemberListViewController.swift	1	letrowHeight:CGFloat=32
-Sources/FabricUI/RoomList/MemberListViewController.swift	1	width:72
-Sources/FabricUI/RoomList/MemberListViewController.swift	2	x:12
-Sources/FabricUI/RoomList/MemberListViewController.swift	1	y:3
-Sources/FabricUI/RoomList/MemberListViewController.swift	2	y:7
 Sources/FabricUI/RoomList/RoomListDrag.swift	1	letlineHeight:CGFloat=2
 Sources/FabricUI/RoomList/RoomListViewController.swift	1	width=-1
 Sources/FabricUI/RoomList/SidebarHeaderViews.swift	1	letside:CGFloat=10

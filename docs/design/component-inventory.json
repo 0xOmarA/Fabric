@@ -1984,5 +1984,45 @@
     ],
     "call": "\\b(?:KeyFocusRingView|FormFocusOutlineView)\\s*\\(",
     "bypass": "\\bclass\\s+\\w*FormFocusOutlineView\\w*\\s*:"
+  },
+  {
+    "name": "TrailingListRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/TrailingListRowLayout.swift"
+    ],
+    "call": "\\bTrailingListRowLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+TrailingListRowLayout\\b"
+  },
+  {
+    "name": "MemberRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
+    ],
+    "call": "\\bMemberRowLayout\\.(?:summary|drawRosterPlate)\\s*\\(",
+    "bypass": "\\benum\\s+MemberRowLayout\\b"
+  },
+  {
+    "name": "MemberListPane",
+    "owners": [
+      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
+    ],
+    "call": "\\bMemberListPane\\s*\\(",
+    "bypass": "\\bclass\\s+MemberListPane\\b"
+  },
+  {
+    "name": "SidebarActionRow",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
+    ],
+    "call": "\\bSidebarActionRow\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarActionRow\\b"
+  },
+  {
+    "name": "SidebarHeldRows",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
+    ],
+    "call": "\\bSidebarHeldRows\\s*\\(|\\bSidebarHeldRows\\.visibleHeight\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarHeldRows\\b"
   }
 ]

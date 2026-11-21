@@ -347,9 +347,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func frameList() {
         let bounds = view.bounds
         let stripTop = bounds.height - header.height - headerRuleHeight
-        heldStrip.frame = NSRect(x: 0, y: stripTop - heldStrip.height, width: bounds.width, height: heldStrip.height)
-        let top = stripTop - heldStrip.height
         let reserve = footerHeight > 0 ? SidebarFooterEdge.reserve : 0
+        // Keep a section heading and at least one conversation in view below the held items.
+        let liveHeight = 2 * rowDensity.rowHeight(environment.listSize)
+        let heldHeight = SidebarHeldRows.visibleHeight(
+            requested: heldStrip.height, available: stripTop - footerHeight - reserve, liveList: liveHeight)
+        heldStrip.frame = NSRect(x: 0, y: stripTop - heldHeight, width: bounds.width, height: heldHeight)
+        let top = stripTop - heldHeight
         let height = max(top - footerHeight - reserve, 0)
         let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: height) : nil
         let visibleHeight = SidebarFooterEdge.initialHeight(height, section: pair)
