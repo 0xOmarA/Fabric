@@ -507,6 +507,8 @@ struct DetailsActionsCompositionTests {
         // Arrange
         let open = try await Self.launchWithDirectChat()
         let window = open.window
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let offeredWithNone = [window.canPerform(.toggleInspector), window.canPerform(.roomInfo)]
 
         // Act

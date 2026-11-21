@@ -60,6 +60,8 @@ struct WindowFocusOrderTests {
     @Test func f6PassesOverRegionsThatAreNotDrawn() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let window = try #require(open.window.window)
         window.makeFirstResponder(open.session.list.table)
 
