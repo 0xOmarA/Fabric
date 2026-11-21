@@ -479,8 +479,9 @@ package final class SetupPageView: NSView {
 
     /// Shows the keyboard assignments for the current sign-in options.
     private func showOptionKeys(in menu: NSMenu) {
+        let visible = Set(menu.items.map(ObjectIdentifier.init))
         for command in SearchCallFileShortcuts.setupCommands {
-            for item in shortcutMenuItems[command.id] ?? [] where item.menu === menu {
+            for item in shortcutMenuItems[command.id] ?? [] where visible.contains(ObjectIdentifier(item)) {
                 ShortcutBindings.shared.showKey(for: command, in: item)
             }
         }
