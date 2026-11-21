@@ -557,6 +557,25 @@
     "bypass": "\\bclass\\s+(?:FlippedContainerView|FlippedClearView|CoverHolder)\\s*[:{]"
   },
   {
+    "name": "RailColumn",
+    "owners": [
+      "Sources/FabricComponents/Shell/WindowFieldRail.swift",
+      "Sources/FabricUI/Shell/RailView.swift",
+      "Sources/FabricUI/Shell/SpacesRailViewController.swift"
+    ],
+    "call": "\\b(?:RailColumn|RailViewport|RailScrollView|RailView|SpacesRailViewController)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:RailColumn|RailViewport|RailSpaceRegion|RailSpaceScrollView|RailSpaceClipView|RailSpaceDocument|RailEdgeFade)\\s*[:{]"
+  },
+  {
+    "name": "RailTileDecoration",
+    "owners": [
+      "Sources/FabricComponents/Controls/RailTileDecoration.swift",
+      "Sources/FabricUI/Shell/RailView.swift"
+    ],
+    "call": "\\b(?:RailTileDecoration|RailTileButton)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:RailTileDecoration|RailTileButton)\\s*[:{]"
+  },
+  {
     "name": "RightCardPlacement",
     "owners": [
       "Sources/FabricComponents/Shell/RightCardPlacement.swift"

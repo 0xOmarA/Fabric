@@ -1,0 +1,347 @@
+package import AppKit
+
+extension ActionButtonView {
+    /// The painted C31 states of an existing native rail button.
+    @MainActor
+    package final class RailTileDecoration {
+        /// The visual ingredients of a rail button, independent of its navigation or account identity.
+        nonisolated package enum Kind: Equatable, Sendable {
+            /// A selector with a glyph and selected fill.
+            case tab
+            /// A monogram with a hover or menu ring.
+            case account
+            /// A photo or monogram with a selected plate and optional mark.
+            case space
+            /// A circle with a mark that turns while its menu is open.
+            case create
+            /// An avatar with the same ring as the account monogram.
+            case profile
+        }
+
+        /// The host's rail role measurements.
+        package struct Measure {
+            /// The tile's own corner radius.
+            package let radius: CGFloat
+            /// The selected space's surrounding tab radius.
+            package let selectedRadius: CGFloat
+            /// The additional space around a selected space.
+            package let selectedOutset: CGFloat
+            /// The stroke around a hovered account or profile.
+            package let ringWidth: CGFloat
+            /// The outer radius of that ring.
+            package let ringRadius: CGFloat
+
+            /// Supplies the same rail measures the shell uses to place controls.
+            package init(radius: CGFloat, selectedRadius: CGFloat, selectedOutset: CGFloat, ringWidth: CGFloat, ringRadius: CGFloat) {
+                self.radius = radius
+                self.selectedRadius = selectedRadius
+                self.selectedOutset = selectedOutset
+                self.ringWidth = ringWidth
+                self.ringRadius = ringRadius
+            }
+        }
+
+        /// Tokens resolved against the tile's appearance.
+        package struct Colours {
+            /// The glyph and keyboard focus stroke.
+            package let glyph: NSColor
+            /// The chosen tab or space plate.
+            package let selected: NSColor
+            /// The hovered or pressed overlay and the account ring.
+            package let hover: NSColor
+            /// The monogram backing.
+            package let account: NSColor
+            /// The monogram's text.
+            package let initials: NSColor
+            /// The unread mark.
+            package let dot: NSColor
+            /// The create control's circle.
+            package let create: NSColor
+            /// The optional increased-contrast selected border.
+            package let selectedEdge: CGColor?
+
+            /// Supplies the current rail roles.
+            package init(glyph: NSColor, selected: NSColor, hover: NSColor, account: NSColor, initials: NSColor,
+                         dot: NSColor, create: NSColor, selectedEdge: CGColor?) {
+                self.glyph = glyph
+                self.selected = selected
+                self.hover = hover
+                self.account = account
+                self.initials = initials
+                self.dot = dot
+                self.create = create
+                self.selectedEdge = selectedEdge
+            }
+        }
+
+        /// Transient flags reported by native tracking and the host.
+        package struct State {
+            /// Marks the selected rail destination.
+            package let selected: Bool
+            /// Tracks the button highlight while AppKit holds it.
+            package let pressed: Bool
+            /// Tracks the current hit-tested hover.
+            package let hovered: Bool
+            /// Holds the ring while the item's menu is open.
+            package let menuOpen: Bool
+            /// Draws the rail focus ring.
+            package let focused: Bool
+            /// Gives space tiles their unread mark.
+            package let unread: Bool
+            /// A photo replaces the space's monogram backing.
+            package let photo: Bool
+
+            /// Gives the painter the current button state in one update.
+            package init(selected: Bool = false, pressed: Bool = false, hovered: Bool = false, menuOpen: Bool = false,
+                         focused: Bool = false, unread: Bool = false, photo: Bool = false) {
+                self.selected = selected
+                self.pressed = pressed
+                self.hovered = hovered
+                self.menuOpen = menuOpen
+                self.focused = focused
+                self.unread = unread
+                self.photo = photo
+            }
+        }
+
+        /// The native owner retains the interaction and the backing layer.
+        private unowned let button: NSButton
+        /// The type and token geometry of the tile.
+        private let kind: Kind
+        /// The outline measures.
+        private let measure: Measure
+        /// The optional monogram and a space's photo layer.
+        package let initials = NSTextField(labelWithString: "")
+        /// Photo or monogram fill for a space.
+        private let face = CALayer()
+        /// The hover ring or chosen space plate.
+        private let ring = CAShapeLayer()
+        /// The press or hover fill above a tile.
+        private let cover = CAShapeLayer()
+        /// The keyboard halo.
+        private let focus = CAShapeLayer()
+        /// The unread mark.
+        private let dot = CAShapeLayer()
+        /// The create mark.
+        private let plus = CALayer()
+
+        /// Diameter of the unread space mark.
+        package static let dotSide: CGFloat = 7
+        /// Centre offset from the tile's top trailing corner.
+        package static let dotOffset = CGPoint(x: 1.25, y: 1.75)
+        /// Size of the account-role type when a space uses two initials.
+        package static let twoInitialsSize: CGFloat = 15
+        /// Size of the account-role type when a space uses three initials.
+        package static let threeInitialsSize: CGFloat = 12
+        /// The focus ring stroke.
+        package static let focusWidth: CGFloat = 2
+        /// Room between the tile and the outer rings.
+        private static let ringGap: CGFloat = 2
+        /// The key by which the latest turn replaces a previous one.
+        private static let turnKey = "turn"
+
+        /// Mounts the decoration around the supplied native button and any existing avatar.
+        package init(button: NSButton, kind: Kind, measure: Measure, font: NSFont) {
+            self.button = button
+            self.kind = kind
+            self.measure = measure
+            button.wantsLayer = true
+            button.layer?.cornerRadius = measure.radius
+            button.layer?.cornerCurve = kind == .create ? .circular : .continuous
+            button.layer?.masksToBounds = false
+            if kind == .space {
+                face.frame = button.bounds
+                face.cornerRadius = measure.radius
+                face.cornerCurve = .continuous
+                face.masksToBounds = true
+                face.contentsGravity = .resizeAspectFill
+                button.layer?.addSublayer(face)
+            }
+            if kind == .account || kind == .space {
+                initials.font = font
+                initials.alignment = .center
+                initials.setAccessibilityElement(false)
+                initials.cell?.setAccessibilityElement(false)
+                button.addSubview(initials)
+            }
+            ring.fillColor = nil
+            ring.lineWidth = measure.ringWidth
+            if kind == .space {
+                button.layer?.insertSublayer(ring, at: 0)
+            } else {
+                button.layer?.addSublayer(ring)
+            }
+            dot.isHidden = true
+            button.layer?.addSublayer(dot)
+            cover.isHidden = true
+            button.layer?.addSublayer(cover)
+            if kind == .create {
+                plus.contentsGravity = .center
+                button.layer?.addSublayer(plus)
+            }
+            focus.fillColor = nil
+            focus.lineWidth = Self.focusWidth
+            focus.isHidden = true
+            button.layer?.addSublayer(focus)
+            button.focusRingType = .none
+        }
+
+        /// Uses the native glyph and supplies the layers for the current state in one paint pass.
+        package func paint(_ state: State, colours: Colours, image: NSImage? = nil) {
+            let layer = button.layer
+            button.image = kind == .tab ? image : nil
+            button.contentTintColor = kind == .tab ? colours.glyph : nil
+            switch kind {
+            case .tab:
+                layer?.backgroundColor = state.selected || state.pressed ? colours.selected.cgColor : state.hovered ? colours.hover.cgColor : nil
+            case .account:
+                layer?.backgroundColor = colours.account.cgColor
+                initials.textColor = colours.initials
+            case .space:
+                face.backgroundColor = state.photo ? nil : colours.account.cgColor
+                initials.textColor = colours.initials
+            case .create:
+                layer?.backgroundColor = colours.create.cgColor
+                plus.contents = Self.tinted(image, colours.glyph)
+                plus.contentsScale = layer?.contentsScale ?? 2
+            case .profile:
+                break
+            }
+            ring.strokeColor = (kind == .account || kind == .profile) && (state.hovered || state.menuOpen) ? colours.hover.cgColor : nil
+            ring.fillColor = kind == .space && state.selected ? colours.selected.cgColor : nil
+            dot.fillColor = colours.dot.cgColor
+            dot.isHidden = !state.unread
+            cover.fillColor = colours.hover.cgColor
+            cover.isHidden = !(kind == .create && state.hovered || kind == .space && state.pressed)
+            focus.strokeColor = colours.glyph.cgColor
+            focus.isHidden = !state.focused
+            let edge = kind == .tab && state.selected ? colours.selectedEdge : nil
+            layer?.borderWidth = edge == nil ? 0 : 1
+            layer?.borderColor = edge
+        }
+
+        /// Replaces the space picture, or clears it when the monogram returns.
+        package func setPhoto(_ image: CGImage?) {
+            face.contents = image
+        }
+
+        /// Places the overlay, outlines, mark and monogram within the native button's current bounds.
+        package func place(unread: Bool) {
+            let bounds = button.bounds
+            if unread {
+                dot.frame = bounds
+                let mark = CGMutablePath()
+                mark.addEllipse(in: dotFrame)
+                dot.path = mark
+            }
+            initials.sizeToFit()
+            initials.frame = CGRect(x: 0, y: ((bounds.height - initials.frame.height) / 2).rounded(),
+                                    width: bounds.width, height: initials.frame.height)
+            face.frame = bounds
+            cover.frame = bounds
+            cover.path = outline(bounds)
+            plus.bounds = bounds
+            plus.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            let focusOutset = Self.ringGap + Self.focusWidth / 2
+            focus.frame = bounds
+            focus.path = outline(bounds.insetBy(dx: -focusOutset, dy: -focusOutset), outset: focusOutset)
+            if kind == .space {
+                let outset = measure.selectedOutset
+                ring.lineWidth = 0
+                ring.path = Self.rounded(bounds.insetBy(dx: -outset, dy: -outset), radius: measure.selectedRadius)
+            } else {
+                let halfStroke = measure.ringWidth / 2
+                let outset = Self.ringGap + halfStroke
+                ring.lineWidth = measure.ringWidth
+                ring.path = Self.rounded(bounds.insetBy(dx: -outset, dy: -outset), radius: measure.ringRadius - halfStroke)
+            }
+        }
+
+        /// The unread mark's frame in the button's own coordinate system.
+        package var dotFrame: CGRect {
+            let bounds = button.bounds
+            let offset = Self.dotOffset
+            let x = bounds.maxX + offset.x
+            let y = button.isFlipped ? bounds.minY - offset.y : bounds.maxY + offset.y
+            let side = Self.dotSide
+            return CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
+        }
+
+        /// A mark pill centres 2 pt inward from the button's top trailing corner.
+        package func badgeFrame(size: CGSize) -> CGRect {
+            let bounds = button.bounds
+            let top = button.isFlipped ? bounds.minY + 2 - size.height / 2 : bounds.maxY - 2 - size.height / 2
+            return CGRect(x: bounds.maxX - 2 - size.width / 2, y: top, width: size.width, height: size.height).integral
+        }
+
+        /// Turns the create glyph for an opened or closed menu, with zero duration for Reduce Motion.
+        package func turn(menuOpen: Bool, duration: TimeInterval) {
+            guard kind == .create else { return }
+            let angle: CGFloat = menuOpen ? -.pi / 4 : 0
+            let from = plus.affineTransform()
+            plus.removeAnimation(forKey: Self.turnKey)
+            plus.setAffineTransform(CGAffineTransform(rotationAngle: angle))
+            guard duration > 0 else { return }
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            turn.fromValue = atan2(from.b, from.a)
+            turn.toValue = angle
+            turn.duration = duration
+            turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            plus.add(turn, forKey: Self.turnKey)
+        }
+
+        /// The current create animation, available to presentation checks.
+        package var plusTurn: CAAnimation? { plus.animation(forKey: Self.turnKey) }
+        /// The final angle of the create glyph.
+        package var plusAngle: CGFloat {
+            let transform = plus.affineTransform()
+            return atan2(transform.b, transform.a)
+        }
+        /// The displayed cover colour, absent when the cover is hidden.
+        package var coverFill: CGColor? { cover.isHidden ? nil : cover.fillColor }
+        /// The visible hover ring stroke.
+        package var ringStroke: CGColor? { ring.strokeColor }
+        /// The monogram's displayed fill.
+        package var faceFill: CGColor? { face.backgroundColor }
+        /// The selected plate, when a space shows it.
+        package var plateBounds: CGRect? { ring.fillColor == nil ? nil : ring.path?.boundingBoxOfPath }
+        /// The focus outline visible around the tile.
+        package var drawnFocusRing: (colour: CGColor?, bounds: CGRect)? {
+            guard !focus.isHidden, let path = focus.path else { return nil }
+            return (focus.strokeColor, path.boundingBoxOfPath.insetBy(dx: -focus.lineWidth / 2, dy: -focus.lineWidth / 2))
+        }
+
+        /// Reports the current selected plate from its actual painted colour.
+        package func drawsChosen(_ colour: CGColor) -> Bool {
+            if kind == .tab { return button.layer?.backgroundColor == colour }
+            return kind == .space && ring.fillColor == colour
+        }
+
+        /// A circle or rounded tile outline, with concentric radius outsets for the focus ring.
+        private func outline(_ rect: CGRect, outset: CGFloat = 0) -> CGPath {
+            guard kind == .create else { return Self.rounded(rect, radius: measure.radius + outset) }
+            let path = CGMutablePath()
+            path.addEllipse(in: rect)
+            return path
+        }
+
+        /// Draws a clamped circular-corner shape in the supplied coordinates.
+        private static func rounded(_ rect: CGRect, radius: CGFloat) -> CGPath {
+            let path = CGMutablePath()
+            let clamped = max(0, min(radius, min(rect.width, rect.height) / 2))
+            path.addRoundedRect(in: rect, cornerWidth: clamped, cornerHeight: clamped)
+            return path
+        }
+
+        /// Resolves the create mark into the backing layer's ink.
+        private static func tinted(_ image: NSImage?, _ colour: NSColor) -> NSImage? {
+            guard let image else { return nil }
+            return NSImage(size: image.size, flipped: false) { rect in
+                image.draw(in: rect)
+                colour.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+        }
+    }
+}
