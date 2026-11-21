@@ -164,7 +164,7 @@ struct MessageMenuCardTests {
         let edit = menu.addItem(withTitle: "Edit message", action: nil, keyEquivalent: "")
         let delete = menu.addItem(withTitle: "Delete message", action: nil, keyEquivalent: "")
         let card = try #require(MenuCard.show(menu, from: composer.view))
-        let up = try Self.key(126, "\u{F700}", in: window)
+        let up = try Self.key(126, "\u{F700}", in: window, modifiers: [.numericPad, .function])
         let escape = try Self.key(53, "\u{1b}", in: window)
 
         // Act
@@ -293,11 +293,11 @@ struct MessageMenuCardTests {
                 eventNumber: 0, clickCount: 0, pressure: 0))
     }
 
-    /// A key-down of `code` typing `text`, no modifiers.
-    static func key(_ code: UInt16, _ text: String, in window: NSWindow) throws -> NSEvent {
+    /// A key-down of `code` typing `text` in the fixture's window.
+    static func key(_ code: UInt16, _ text: String, in window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try #require(
             NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text,
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text,
                 charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
     }
 }
