@@ -41,16 +41,13 @@ nonisolated package enum TimelineRowMetrics {
     /// The name row to the body.
     package static let headerToBody: CGFloat = 0
     /// A one-line body drawn by the row itself (a decryption state, a location, a poll's question).
-    package static let noticeHeight: CGFloat = 22
+    package static let noticeHeight = TranscriptNoticeLayout.bodyLineHeight
     /// Space above the file name line over media.
     package static let fileNameAbove: CGFloat = 2
     /// The file name line over media.
     package static let fileNameHeight: CGFloat = 18
     /// Space above media.
     package static let mediaAbove: CGFloat = 4
-    /// Space between an unreadable message's line and the line under the newest message from before this Mac
-    /// (`TimelineRowContext.historyKeys`), whose lines are each one body line tall.
-    package static let historyKeysAbove: CGFloat = 4
     /// Space above a failed message's line.
     package static let failureAbove: CGFloat = 4
     /// A failed message's line.
@@ -218,7 +215,7 @@ nonisolated package enum TimelineRowMetrics {
             let text: CGFloat = media == .file ? 0 : CGFloat(textHeight)
             return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, blocks: blocks)
         case .notice:
-            let history = historyKeys.map { historyKeysAbove + CGFloat(TimelineRowLines.historyKeysLayout($0, width: textWidth).lineCount) * noticeHeight } ?? 0
+            let history = historyKeys.map { TranscriptNoticeLayout.historyGap + TimelineRowLines.historyLayout($0, width: textWidth).height } ?? 0
             return eventHeight(of: item, body: noticeHeight + history, blocks: blocks)
         case .roomChange:
             return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks)
