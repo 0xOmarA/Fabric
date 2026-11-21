@@ -1429,7 +1429,7 @@ enum PrivacyBadgeStyle {
     static func make() -> HeaderPrivacyBadge {
         HeaderPrivacyBadge(
             title: L10n.headerNotEncrypted(), hint: L10n.headerNotEncryptedTooltip(),
-            font: FabricFont.font(size: 11.5, weight: .semibold, design: .standard),
+            font: FabricFont.headerPrivacyBadge,
             image: FabricSymbol.image(SymbolUse(.shieldSlash, 10.5)), material: palette(contrast: .standard))
     }
 
