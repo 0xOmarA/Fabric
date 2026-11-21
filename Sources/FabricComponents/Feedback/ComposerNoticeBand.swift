@@ -1,0 +1,248 @@
+package import AppKit
+
+/// The measured warning band above the message field (DESIGN.md 3.11.8 and 3.14.6).
+package final class ComposerNoticeBand: NSView {
+    /// The existing line policies for editing feedback and conversation trust.
+    package enum Kind {
+        /// A validation sentence occupies one or two rows of text.
+        case validation
+        /// A trust explanation uses two or three lines, or one when closable.
+        case trust
+    }
+
+    /// The colour roles of the surrounding composer.
+    package struct Look {
+        /// The toolbar's fill, if the appearance has one.
+        package let fill: NSColor
+        /// The rule separating the notice from the field below.
+        package let rule: NSColor
+        /// The warning symbol.
+        package let glyph: NSColor
+        /// The composer's text ink.
+        package let text: NSColor
+
+        /// The resolved roles used by this band.
+        package init(fill: NSColor, rule: NSColor, glyph: NSColor, text: NSColor) {
+            self.fill = fill
+            self.rule = rule
+            self.glyph = glyph
+            self.text = text
+        }
+    }
+
+    /// The composer context band's measured sizes in points.
+    nonisolated private enum Metrics {
+        /// Side of the warning symbol's box.
+        static let glyphSide: CGFloat = 16
+        /// Space from the symbol to the sentence and from the link to the close control.
+        static let glyphGap: CGFloat = 8
+        /// Space reserved between the sentence and its link.
+        static let linkGap: CGFloat = 12
+        /// Side of the close target.
+        static let closeSide: CGFloat = 24
+        /// The composer edge at the foot of the band.
+        static let ruleThickness: CGFloat = 1
+        /// Height for the first line, including its surrounding band.
+        static let firstLineBand: CGFloat = 36
+        /// Height added per additional line.
+        static let extraLine: CGFloat = 16
+        /// The boundary between a one-line and two-line validation sentence.
+        static let validationWrap: CGFloat = 20
+        /// The boundary between a two-line and three-line trust sentence.
+        static let trustWrap: CGFloat = 36
+    }
+
+    /// The warning symbol sits in a 16 pt slot.
+    package static let glyphSize: CGFloat = 13
+    /// The warning symbol is decorative and precedes the sentence.
+    package let glyph = NSImageView()
+    /// The visible sentence and its VoiceOver label.
+    package let sentence = NSTextField(wrappingLabelWithString: "")
+    /// The toolbar edge, drawn above the band's fill.
+    package let rule = NSView()
+    /// The relevant line policy for this host.
+    private let kind: Kind
+    /// The measured composer text inset, shared with the field.
+    private let inset: CGFloat
+    /// The actual native control the composer can offer.
+    private let review: NSButton?
+    /// The optional separately focusable close control.
+    private let close: NSButton?
+    /// Reads the dynamic colour roles.
+    private let look: () -> Look
+    /// Help supplied by the host, independent of any visible truncation.
+    private var help: String?
+
+    /// Creates a band with the caller's symbol, font, and available native controls.
+    package init(kind: Kind, inset: CGFloat, image: NSImage?, font: NSFont, look: @escaping () -> Look, review: NSButton? = nil, close: NSButton? = nil) {
+        self.kind = kind
+        self.inset = inset
+        self.review = review
+        self.close = close
+        self.look = look
+        super.init(frame: .zero)
+        wantsLayer = true
+        rule.wantsLayer = true
+        glyph.image = image
+        glyph.setAccessibilityElement(false)
+        glyph.cell?.setAccessibilityElement(false)
+        sentence.font = font
+        if kind == .trust {
+            sentence.cell?.truncatesLastVisibleLine = true
+        }
+        setVoiceOverRole(.staticText)
+        addSubview(rule)
+        addSubview(glyph)
+        addSubview(sentence)
+        if let review {
+            addSubview(review)
+        }
+        if let close {
+            addSubview(close)
+        }
+        refreshInk()
+        show("")
+    }
+
+    /// Views are built in code.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Matches the composer's coordinate system.
+    override package var isFlipped: Bool { true }
+
+    /// Updates the sentence, its optional help, and which controls are reachable.
+    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false) {
+        sentence.stringValue = text
+        sentence.setAccessibilityLabel(text)
+        sentence.cell?.setAccessibilityLabel(text)
+        self.help = help
+        sentence.toolTip = help
+        sentence.setAccessibilityHelp(help)
+        sentence.cell?.setAccessibilityHelp(help)
+        sentence.maximumNumberOfLines = kind == .validation ? 2 : dismissible ? 1 : 3
+        sentence.lineBreakMode = kind == .trust && !dismissible ? .byWordWrapping : .byTruncatingTail
+        review?.isHidden = actionTitle == nil
+        if let actionTitle, review?.title != actionTitle {
+            review?.title = actionTitle
+        }
+        close?.isHidden = !dismissible
+        needsLayout = true
+    }
+
+    /// The height used by the composer's fill stack.
+    nonisolated package static func height(lines: Int) -> CGFloat {
+        Metrics.firstLineBand + CGFloat(max(lines - 1, 0)) * Metrics.extraLine
+    }
+
+    /// The number of lines reserved at the band's current available width.
+    package func lines(forWidth width: CGFloat) -> Int {
+        let textWidth = max(availableTextWidth(in: width), 1)
+        switch kind {
+        case .validation:
+            return sentenceHeight(at: textWidth, rounding: false) > Metrics.validationWrap ? 2 : 1
+        case .trust:
+            if close?.isHidden == false {
+                return 1
+            }
+            return sentenceHeight(at: textWidth, rounding: true) > Metrics.trustWrap ? 3 : 2
+        }
+    }
+
+    /// Resolves dynamic colour roles for the layer-backed band and its edge.
+    override package var wantsUpdateLayer: Bool { true }
+
+    /// Refreshes all ink after the appearance changes.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshInk()
+        needsDisplay = true
+    }
+
+    /// Resolves the outer layer colours against this view's appearance.
+    override package func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let palette = look()
+            layer?.backgroundColor = palette.fill.cgColor
+            rule.layer?.backgroundColor = palette.rule.cgColor
+        }
+    }
+
+    /// Places the sentence and its native controls from the leading edge.
+    override package func layout() {
+        super.layout()
+        let inner = max(bounds.height - Metrics.ruleThickness, 0)
+        let width = max(availableTextWidth(in: bounds.width), kind == .validation ? 0 : 1)
+        let measured = sentenceHeight(at: max(width, 1), rounding: true)
+        let height = kind == .validation ? min(measured, Metrics.validationWrap + Metrics.extraLine, inner) : measured
+        let textTop = ((inner - height) / 2).rounded()
+        let glyphTop = kind == .validation ? textTop + max(min(height, Metrics.validationWrap) - Metrics.glyphSide, 0) / 2 : (inner - Metrics.glyphSide) / 2
+        if kind == .validation {
+            sentence.toolTip = help ?? (measured > height ? sentence.stringValue : nil)
+        }
+        rule.frame = CGRect(x: 0, y: inner, width: bounds.width, height: Metrics.ruleThickness)
+        glyph.frame = placed(CGRect(x: inset, y: glyphTop, width: Metrics.glyphSide, height: Metrics.glyphSide))
+        sentence.frame = placed(CGRect(x: textLeading, y: textTop, width: width, height: height))
+        if let close, !close.isHidden {
+            close.frame = placed(CGRect(
+                x: bounds.width - inset - Metrics.closeSide, y: ((inner - Metrics.closeSide) / 2).rounded(),
+                width: Metrics.closeSide, height: Metrics.closeSide))
+        }
+        if let review, !review.isHidden {
+            let link = review.intrinsicContentSize
+            review.frame = placed(CGRect(x: bounds.width - inset - closingWidth - link.width, y: 0, width: link.width, height: link.height))
+            review.frame.origin.y = sentence.frame.minY + sentence.firstBaselineOffsetFromTop - review.contentTitleBaselineFromTop
+        }
+    }
+
+    /// Gives the label's role to the control and its VoiceOver cell.
+    private func setVoiceOverRole(_ role: NSAccessibility.Role) {
+        sentence.setAccessibilityRole(role)
+        sentence.cell?.setAccessibilityRole(role)
+    }
+
+    /// Sets the native controls' ink. Dynamic colours resolve inside the controls as well.
+    private func refreshInk() {
+        let palette = look()
+        glyph.contentTintColor = palette.glyph
+        sentence.textColor = palette.text
+    }
+
+    /// The sentence begins just after the warning mark.
+    private var textLeading: CGFloat { inset + Metrics.glyphSide + Metrics.glyphGap }
+
+    /// The close control and its preceding separation can both collapse.
+    private var closingWidth: CGFloat { close?.isHidden == false ? Metrics.closeSide + Metrics.glyphGap : 0 }
+
+    /// Space between the symbol and the trailing controls.
+    private func availableTextWidth(in width: CGFloat) -> CGFloat {
+        let link = review.flatMap { $0.isHidden ? nil : $0.intrinsicContentSize.width + Metrics.linkGap } ?? 0
+        return width - textLeading - inset - link - closingWidth
+    }
+
+    /// Uses each band's existing native text measurement.
+    private func sentenceHeight(at width: CGFloat, rounding: Bool) -> CGFloat {
+        let height: CGFloat
+        switch kind {
+        case .validation:
+            let measured = NSMutableAttributedString(attributedString: sentence.attributedStringValue)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byWordWrapping
+            measured.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: measured.length))
+            height = measured.boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height
+        case .trust:
+            height = sentence.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        }
+        return rounding ? height.rounded(.up) : height
+    }
+
+    /// Reflects a placement in a right-to-left composer.
+    private func placed(_ frame: CGRect) -> CGRect {
+        guard userInterfaceLayoutDirection == .rightToLeft else {
+            return frame
+        }
+        return CGRect(x: bounds.minX + bounds.maxX - frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
+    }
+}

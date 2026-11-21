@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import Foundation
 internal import FabricComponents
 
@@ -21,8 +22,8 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
         switch self {
-        case .trust(let lines): ComposerFeedbackBand.height(lines: lines, most: 3)
-        case .notice(let lines): ComposerFeedbackBand.height(lines: lines, most: ComposerFeedbackBand.maximumNoticeLines)
+        case .trust(let lines): ComposerNoticeBand.height(lines: min(lines, 3))
+        case .notice(let lines): ComposerNoticeBand.height(lines: min(lines, 2))
         case .reply: ComposerReplyMetrics.height
         case .formatting: ComposerLayout.formattingBarHeight
         case .poll(let fields, let viewport):

@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import AVKit
+package import FabricComponents
 internal import FabricMedia
 package import FabricCore
 package import FabricPresentation
@@ -134,9 +135,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Send.
     package let sendButton = ComposerSendButton()
     /// The notice row.
-    package let noticeRow = ComposerNoticeRow()
+    package let noticeRow = ComposerNoticeBand(
+        kind: .validation, inset: ComposerLayout.textInset, image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize)),
+        font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .warningGlyph) })
     /// The trust row: what the conversation says about the trust of the people in it, while it says anything.
-    package let trustRow = ComposerTrustRow()
+    package let trustRow: ComposerNoticeBand
+    /// The native link whose action is selected from the current trust statement.
+    package let trustReview: ContentLinkButton
+    /// Dismisses the line about devices their owners have not verified.
+    package let trustClose: ComposerSymbolButton
     /// Review Devices… on the trust row was chosen: the host shows the first person whose identity changed.
     package var reviewDevices: (() -> Void)?
     /// The trust row's close control on the line about devices their owners have not verified, with the devices
@@ -214,7 +221,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The originals the reply row has named, by event, kept while they are reply targets (a few at most).
     private var knownReplies: [EventId: ComposerReplyPreview] = [:]
     /// The trust row's words, while the conversation says anything about trust.
-    private var trustCopy: ComposerTrustCopy?
+    package private(set) var trustCopy: ComposerTrustCopy?
     /// The placeholder fitted to the text area's width, for the subject and purpose it was fitted for.
     private var fittedPlaceholder: (subject: ComposerSubject, purpose: ComposerPurpose, width: CGFloat, value: ComposerPlaceholder)?
     /// The Return key setting the hint shows, whether it shows the moderation reason's line instead, and its width.
@@ -225,6 +232,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// An empty composer surface following `formatting`, the app's formatting bar choice unless a test gives its own.
     package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.formatting = formatting
+        let review = ContentLinkButton(title: L10n.timelineFixReviewDevices(), font: FabricFont.font(.composerFillQuote))
+        let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.composerTrustClose())
+        trustReview = review
+        trustClose = close
+        trustRow = ComposerNoticeBand(
+            kind: .trust, inset: ComposerLayout.textInset, image: FabricSymbol.image(SymbolUse(.exclamationmarkShield, ComposerNoticeBand.glyphSize)),
+            font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .metaText) }, review: review, close: close)
         super.init(frame: CGRect(origin: .zero, size: ComposerFieldMetrics.initialSize))
         identifier = NSUserInterfaceItemIdentifier("fabric.design.bottom-accessory")
         buildContent()
@@ -232,6 +246,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formatting.observe(self) { [weak self] in
             self?.refresh()
         }
+    }
+
+    /// Supplies the glass and warning colour roles of a composer band.
+    private static func noticeLook(glyph: ColourRole) -> ComposerNoticeBand.Look {
+        ComposerNoticeBand.Look(
+            fill: FabricColor.color(.composerBand), rule: FabricColor.color(.composerEdge),
+            glyph: FabricColor.color(glyph), text: FabricColor.color(.composerText))
     }
 
     /// Views are built in code only.
@@ -274,17 +295,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         pollRow.optionChosen = { [weak self] option in self?.composer?.choosePollOption(option) }
         pollRow.returnPressed = { [weak self] in self?.sendClicked(nil) }
         pollRow.escapePressed = { [weak self] in self?.composer?.cancelPoll() }
-        trustRow.review.target = self
-        trustRow.review.action = #selector(reviewTrust(_:))
-        trustRow.close.target = self
-        trustRow.close.action = #selector(closeTrust(_:))
+        trustReview.target = self
+        trustReview.action = #selector(reviewTrust(_:))
+        trustClose.target = self
+        trustClose.action = #selector(closeTrust(_:))
         fieldChrome.install(
             in: self,
             accessories: [
                 trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton,
                 formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, sendButton,
             ],
-            acceptsBackgroundHit: { $0 is ComposerFillView },
+            acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
             clicked: { [weak self] in self?.focusTextAtEnd() })
     }
 
@@ -387,12 +408,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// it says anything, nothing while it is quiet.
     package func showTrust(_ trust: ConversationTrust) {
         let copy = ComposerTrustCopy(trust)
-        guard copy != trustRow.shown || (copy == nil) != trustRow.isHidden else {
+        guard copy != trustCopy || (copy == nil) != trustRow.isHidden else {
             return
         }
         trustCopy = copy
         if let copy {
-            trustRow.show(copy)
+            let action = copy.offersReview
+                ? L10n.timelineFixReviewDevices()
+                : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
+            trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable)
         }
         refresh()
     }
@@ -1160,7 +1184,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The trust row's link: Show People… while it lists people with devices they have not verified, Review Devices…
     /// otherwise.
     @objc private func reviewTrust(_ sender: Any?) {
-        if let people = trustRow.shown?.showsPeople, !people.isEmpty {
+        if let people = trustCopy?.showsPeople, !people.isEmpty {
             showPeople?(people)
         } else {
             reviewDevices?()
@@ -1170,7 +1194,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The trust row's close control: the line about devices their owners have not verified goes at once, and the host
     /// remembers what it covered.
     @objc private func closeTrust(_ sender: Any?) {
-        guard let copy = trustRow.shown, copy.closable else {
+        guard let copy = trustCopy, copy.closable else {
             return
         }
         showTrust(.quiet)

@@ -350,26 +350,25 @@ struct ComposerFieldGalleryTests {
     func longNoticeStaysInsideItsBandAndKeepsTheRecoveryText(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let message = "Fabric couldn't save this message on this Mac, so it wasn't sent. Free some space and press Return again."
-        let sentence = NSTextField(wrappingLabelWithString: message)
-        sentence.font = .systemFont(ofSize: 13)
-        sentence.maximumNumberOfLines = ComposerFeedbackBand.maximumNoticeLines
-        let glyph = NSView()
+        let notice = ComposerNoticeBand(kind: .validation, inset: 13, image: nil, font: .systemFont(ofSize: 13)) {
+            ComposerNoticeBand.Look(fill: .white, rule: .gray, glyph: .orange, text: .black)
+        }
+        notice.show(message)
         let width: CGFloat = 144
-        let lines = ComposerFeedbackBand.noticeLines(sentence.attributedStringValue, width: width)
-        let height = ComposerFeedbackBand.height(lines: lines, most: ComposerFeedbackBand.maximumNoticeLines)
+        let lines = notice.lines(forWidth: width)
+        let height = ComposerNoticeBand.height(lines: lines)
         let host = NSView(frame: CGRect(x: 0, y: 0, width: width, height: height))
-        host.addSubview(glyph)
-        host.addSubview(sentence)
+        notice.frame = host.bounds
+        host.addSubview(notice)
 
         // Act
-        ComposerFeedbackBand.placeNotice(in: host.bounds, glyph: glyph, sentence: sentence, direction: .leftToRight)
         let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
         // Assert
         #expect(lines == 2 && rendered.pixelsHigh == 104)
-        #expect(host.bounds.contains(sentence.frame))
-        #expect(sentence.frame.minY < glyph.frame.midY && glyph.frame.midY < sentence.frame.midY)
-        #expect(sentence.toolTip == message)
+        #expect(notice.bounds.contains(notice.sentence.frame))
+        #expect(notice.sentence.frame.minY < notice.glyph.frame.midY && notice.glyph.frame.midY < notice.sentence.frame.midY)
+        #expect(notice.sentence.toolTip == message)
     }
 
 }

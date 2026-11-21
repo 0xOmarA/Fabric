@@ -3,53 +3,6 @@ package import FabricComponents
 internal import FabricCore
 internal import FabricStrings
 
-/// The notice row (DESIGN.md 3.11.8): a context band at the top of the message box, as Slack attaches its context rows,
-/// with `exclamationmark.triangle.fill` in `warningGlyph`, then one or two sentences in 13 pt `composerText`. Never red,
-/// never a banner outside the composer.
-package final class ComposerNoticeRow: ComposerBandView {
-    /// The triangle.
-    private let glyph = NSImageView()
-    /// The sentence.
-    package let sentence = NSTextField(wrappingLabelWithString: "")
-
-    /// An empty notice row.
-    package init() {
-        super.init(ruled: true)
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerFeedbackBand.glyphSide))
-        glyph.contentTintColor = FabricColor.color(.warningGlyph)
-        sentence.font = FabricFont.font(.composerFillQuote)
-        sentence.textColor = FabricColor.color(.composerText)
-        sentence.maximumNumberOfLines = ComposerFeedbackBand.maximumNoticeLines
-        sentence.lineBreakMode = .byTruncatingTail
-        sentence.setVoiceOverRole(.staticText)
-        addSubview(glyph)
-        addSubview(sentence)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `text`.
-    package func show(_ text: String) {
-        sentence.stringValue = text
-        sentence.setVoiceOverLabel(text)
-        needsLayout = true
-    }
-
-    /// How many lines the sentence takes at the row's `width`: one or two.
-    package func lines(forWidth width: CGFloat) -> Int {
-        ComposerFeedbackBand.noticeLines(sentence.attributedStringValue, width: width)
-    }
-
-    /// Places the glyph and sentence above the shared rule.
-    override package func layout() {
-        super.layout()
-        ComposerFeedbackBand.placeNotice(in: bounds, glyph: glyph, sentence: sentence, direction: userInterfaceLayoutDirection)
-    }
-}
-
 /// The reply row (DESIGN.md 3.11.8): a context band at the top of the message box with `arrowshape.turn.up.left`,
 /// "Replying to Ava Chen" (the name bold) over a one-line quote, and a 24 pt ✕ cell labelled "Cancel Reply". Slack has no
 /// rich replies; the row takes the place and look of the context rows Slack attaches to its box.

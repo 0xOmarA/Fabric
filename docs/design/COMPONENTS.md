@@ -143,7 +143,7 @@ left below the fixed header. Choices retain their 32 pt height and 6 pt pitch ga
 puts the rest in the native overflow menus. The 32 pt poll choice uses a 1 pt C69 outline while the native field editor
 has focus.
 
-`ComposerFeedbackBand` fits warnings and trust text beside their glyph and optional actions. Wrapped warnings keep
+`ComposerNoticeBand` fits warnings and trust text beside their glyph and optional actions. Wrapped warnings keep
 their first line aligned with the glyph and expose the complete explanation when it is truncated.
 `ComposerUploadProgress` holds the percentage and finishing state in one measured column, and
 `ComposerStandingBarLayout` sizes the replacement caption and its native actions.
