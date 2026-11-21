@@ -801,22 +801,19 @@ Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:4
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:6
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	4	spacing:8
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	1	spacing:12
-Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	3	spacing:6
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	2	spacing:8
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	height:210
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:10
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:8
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	width:280
 Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	cornerRadius:6
-Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	cornerRadius:8
 Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	padding(12
-Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:16
-Sources/FabricUI/Forms/Settings/AccountForm.swift	2	spacing:6
+Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:8
-Sources/FabricUI/Forms/Settings/AddContactSheet.swift	2	spacing:6
+Sources/FabricUI/Forms/Settings/AddContactSheet.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	height:1
 Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	lettableHeight:CGFloat=340
 Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	spacing:8
@@ -834,7 +831,7 @@ Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	height:28
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:10
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	3	spacing:4
-Sources/FabricUI/Forms/Settings/PrivacyPane.swift	4	spacing:6
+Sources/FabricUI/Forms/Settings/PrivacyPane.swift	3	spacing:6
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	2	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	width:28
 Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	height:16
@@ -1422,7 +1419,6 @@ Sources/FabricUI/Timeline/TimelineHoverBar.swift	1	width:1
 Sources/FabricUI/Timeline/TimelineJumpStatus.swift	1	x:16
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	height:1
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:14
-Sources/FabricUI/Timeline/TimelineRowLines.swift	2	height:16
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:17
 Sources/FabricUI/Timeline/TimelineRowLines.swift	6	height:18
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:19
@@ -1446,7 +1442,7 @@ Sources/FabricUI/Timeline/TimelineRowLines.swift	1	radius:4
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	radius:6
 Sources/FabricUI/Timeline/TimelineRowLines.swift	7	radius:8
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	size:11
-Sources/FabricUI/Timeline/TimelineRowLines.swift	3	size:13
+Sources/FabricUI/Timeline/TimelineRowLines.swift	1	size:13
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	size:15
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	size:16
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	size:17
@@ -1455,7 +1451,7 @@ Sources/FabricUI/Timeline/TimelineRowLines.swift	1	size:9
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	width:12
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	width:14
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	width:15
-Sources/FabricUI/Timeline/TimelineRowLines.swift	3	width:16
+Sources/FabricUI/Timeline/TimelineRowLines.swift	1	width:16
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	width:20
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	width:40
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	y:0.5
@@ -1479,7 +1475,6 @@ Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letintroButtonHeight:CGFloa
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letintroHeight:CGFloat=210
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letintroSentenceGap:CGFloat=14
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letleadingInset:CGFloat=20
-Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letnoticeHeight:CGFloat=22
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letreadMarkerHeight:CGFloat=1
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letrunBottom:CGFloat=4
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letrunTop:CGFloat=4
