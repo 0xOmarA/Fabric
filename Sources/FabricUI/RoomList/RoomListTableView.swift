@@ -21,6 +21,11 @@ package final class RoomListTableView: NSTableView {
     /// Update, the list's action that puts it in its current order; nil offers none. Answered through the getter, which
     /// is what an outside client (VoiceOver) asks: a list set on the table never reached one (lint L44).
     package var onUpdateOrder: (() -> Void)?
+    /// The list's precise gesture handler, absent on tables without swipe commands.
+    var onRowSwipe: ((CGFloat, CGFloat, NSEvent.Phase, Int) -> Bool)?
+    /// Closes any action strip before ordinary scrolling.
+    var onOrdinaryScroll: () -> Void = {}
+
     /// The context menu of the row at an index (DESIGN.md 3.4.5): a secondary click, a Control-click or a two-finger
     /// click on a row opens it; nil where the row has none.
     package var rowMenu: (Int) -> NSMenu? = { _ in nil }
@@ -69,6 +74,22 @@ package final class RoomListTableView: NSTableView {
             return nil
         }
         return rowMenu(row)
+    }
+
+    /// Horizontal trackpad input slides the row. Vertical input and ordinary wheels still scroll normally.
+    package override func scrollWheel(with event: NSEvent) {
+        if event.hasPreciseScrollingDeltas, let onRowSwipe {
+            let eventPoint = event.locationInWindow
+            let windowPoint = event.windowNumber == 0 ? FormKit.window(of: self)?.convertPoint(fromScreen: eventPoint) ?? eventPoint : eventPoint
+            let point = convert(windowPoint, from: nil)
+            if event.momentumPhase.isEmpty {
+                if onRowSwipe(event.scrollingDeltaX, event.scrollingDeltaY, event.phase, row(at: point)) { return }
+            } else if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
+                return
+            }
+        }
+        if event.scrollingDeltaY != 0 { onOrdinaryScroll() }
+        super.scrollWheel(with: event)
     }
 
     /// A drag left the table: its drop look goes.

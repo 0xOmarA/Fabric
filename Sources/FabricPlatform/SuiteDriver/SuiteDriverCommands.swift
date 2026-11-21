@@ -18,6 +18,7 @@ internal import Foundation
 /// | `press-pick <pid> <query> <item>[/<item>...]` | in-app only: for a control that builds its menu when pressed (`MenuBuiltAtPress`): waits for the menu the press builds, then presses the element after the answer; the app's pop-up call hands that menu over before it shows, and the item, found by its titles in the menu as the app validated it, is performed as a person's pick is; the menu never shows |
 /// | `pressed-menu <pid>` | in-app only: what the last `press-pick` led to: one JSON line (control, item, the menu's titles) once the item was performed; status 3 while no menu came yet; 4 when the item was missing or disabled, no menu came within 5 s, or a menu began tracking past the catch |
 /// | `keys <pid> <query> <key>...` | in-app only: the element's view (the text view it is, the control whose cell it is) takes its window's keyboard, then each key is pressed in order, handed to that window in process (`SuiteKeys`), never posted to the session: `text:<characters>` types each character; `[shift+][cmd+][opt+][ctrl+]<key>` presses one key (return, tab, backspace, escape, space, left, right, up, down, or one character), a key with Command as a key equivalent (the window's views, then the copy's own menu bar item, no menu shown); one line per key with what took it, then the first responder; 4 at the first key equivalent nothing takes, 64 on a key it cannot read |
+/// | `row-input <pid> <query> <inspect\|swipe\|click> [distance or title]` | in-app only: a conversation row’s window-local title and action frames, or the wheel phases or native button release that change them. No input is posted and the window stays in the background. |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `marks <pid> <query>` | in-app only: the text of every text field among the element's view and its descendants, one JSON line each with its runs drawn with a background colour (a search result's marks): start, length and text (`SuiteDrawnState.marks`) |
 /// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box, and each descendant view's class, screen frame from the top left, whether it is hidden, and its layer's background and border |
@@ -125,6 +126,8 @@ package enum SuiteDriverCommands {
                 return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
             }
             return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: target.view, in: target.window), then: nil)
+        case "row-input":
+            return rowInput(rest, application: application)
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
@@ -709,6 +712,48 @@ package enum SuiteDriverCommands {
         return later("menu", current, "AXPress")
     }
 
+    // MARK: In-window row input
+
+    /// Delivers or inspects a swipe in the suite copy's own background window.
+    static func rowInput(_ args: [String], application: NSApplication) -> Outcome {
+        guard let query = args.first, let operation = args.dropFirst().first else { return usage("row-input") }
+        guard let node = find(Query(query), in: application) else {
+            return Outcome(answer: noMatch(query, application), then: nil)
+        }
+        guard let bounds = node.element.frame, !bounds.isEmpty else {
+            return Outcome(answer: .failed(3, "the selected row has no frame"), then: nil)
+        }
+        let centre = NSPoint(x: bounds.midX, y: bounds.midY)
+        guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(centre) }) else {
+            return Outcome(answer: .failed(2, "no background window contains the row"), then: nil)
+        }
+        let point = window.convertPoint(fromScreen: centre)
+        guard let (view, row) = swipeRowView(at: point, in: window) else {
+            return Outcome(answer: .failed(3, "the row does not take swipe input"), then: nil)
+        }
+        switch operation {
+        case "swipe":
+            guard let distance = args.dropFirst(2).first.flatMap(Int32.init), distance != 0,
+                  swipeRow(at: point, in: window, distance: distance) else { return usage("row-input") }
+        case "inspect":
+            break
+        case "click":
+            guard let title = args.dropFirst(2).first, let button = row.suiteSwipeButtons.first(where: { $0.title == title }) else {
+                return Outcome(answer: .failed(3, "the exposed row has no matching button"), then: nil)
+            }
+            let buttonPoint = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            guard window.contentView?.hitTest(buttonPoint) === button, button.isEnabled else {
+                return Outcome(answer: .failed(4, "the button cannot receive the click"), then: nil)
+            }
+            return Outcome(answer: .done(json(swipeRowLook(view, row, in: window)) + "\n"), then: {
+                _ = clickRowButton(at: buttonPoint, in: window)
+            })
+        default:
+            return usage("row-input")
+        }
+        return Outcome(answer: .done(json(swipeRowLook(view, row, in: window)) + "\n"), then: nil)
+    }
+
     // MARK: First clicks
 
     /// The `first-click` command: what a click at a point of the element `query` matches meets in its window.
@@ -794,13 +839,7 @@ package enum SuiteDriverCommands {
         let local = content.convert(point, from: nil)
         let hit = content.subviews.reversed().lazy.compactMap { $0.hitTest(local) }.first
             ?? (content.bounds.contains(local) ? content : nil)
-        // The views from the content view down to the hit, found from the top (a view's superview is unowned(unsafe)).
-        var path: [NSView] = []
-        var current: NSView? = hit.map { _ in content }
-        while let view = current {
-            path.append(view)
-            current = view === hit ? nil : view.subviews.first { $0 === hit || hit?.isDescendant(of: $0) == true }
-        }
+        let path = hit.map { viewPath(from: content, to: $0) } ?? []
         var chain: [[String: Any]] = []
         for view in path.reversed() {
             let box = view.convert(view.bounds, to: nil)
@@ -817,6 +856,17 @@ package enum SuiteDriverCommands {
             "delivered": window.isKeyWindow || takes,
         ]
         return [summary] + chain
+    }
+
+    /// Finds a descendant's path from the window's content down through retained subviews.
+    static func viewPath(from root: NSView, to hit: NSView) -> [NSView] {
+        var path: [NSView] = []
+        var current: NSView? = root
+        while let view = current {
+            path.append(view)
+            current = view === hit ? nil : view.subviews.first { $0 === hit || hit.isDescendant(of: $0) }
+        }
+        return path
     }
 
     // MARK: Windows
