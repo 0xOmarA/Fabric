@@ -187,7 +187,8 @@ nonisolated package enum SetupPages {
         return SetupPage(
             header: .serverTile(server), title: SetupCopy.signInCodeTitle,
             body: .text(SetupCopy.runs(SetupCopy.signInCodeBody(server.name), emphasising: server.name)), parts: parts,
-            footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitSignInCode, isEnabled: !busy)), isBusy: busy)
+            footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .submitSignInCode, isEnabled: !busy)),
+            isBusy: busy, reservedStatusLine: SetupCopy.signInCodeRefused)
     }
 
     /// Continue as Guest…'s page (3.22.11).
