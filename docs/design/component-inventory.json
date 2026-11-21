@@ -472,5 +472,32 @@
     ],
     "call": "\\b(?:InlineNoticeView|InlineNoticeField)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*InlineNoticeView|\\w*InlineNoticeField|InlineErrorLineView)\\s*[:{<]|\\bRefusalTriangle\\.image\\s*\\("
+  },
+  {
+    "name": "DecorativeGlyph",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\bDecorativeImageView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:BadgeSymbolView|DecorativeImageView)\\s*[:{]"
+  },
+  {
+    "name": "TypingMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\b(?:TypingIndicatorView|TypingDotsView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:TypingIndicatorView|TypingDotsView)\\s*[:{]"
+  },
+  {
+    "name": "VideoPlayMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
   }
 ]
