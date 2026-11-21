@@ -257,6 +257,9 @@ has a 660 pt column starting 77 pt from the leading edge where it fits. Both kee
 space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
 overlay scroller. The host supplies the rows and owns editing, focus, and actions.
 
+The step layout can reserve the measured row for a pending operation. The empty row is silent and has no children.
+A short notice can appear or clear without moving the field or actions, and a longer refusal can take the space it needs.
+
 `SetupWindowChrome` supplies the native launch window. `SetupPageHost` fits the same page in an embedded
 container or in a sheet. On a short registration page, Continue and Back stay visible while the fields scroll.
 `SetupPageTransition` crossfades sign-in and registration pages and moves them 8 pt in the navigation direction
@@ -276,6 +279,17 @@ device-grant placements. The latter fits a narrower form and includes a spoken c
 The face uses 12 pt corners in sign-in and 8 pt in first run. Focus and refusal use their own edge and halo colours.
 The field's suffix stays on the same line and gives up space at half the available width. Native fields keep editing
 and input limits. The region menu keeps the system picker and aligns its title and chevron with the editor face.
+
+## Setup quiet actions
+
+`SetupQuietActionPlate` uses one rounded outline for the hover, press and focus surfaces. On a setup page its 10 pt
+horizontal and 4 pt vertical extension are included in the native hit target.
+
+## Setup actions
+
+`SetupButtonFace` draws the 44 pt primary and provider actions with the measured hover, press and disabled treatments.
+The primary retains its fill and renders a progress arc during its own request. Setup checkboxes share the kit's
+13 pt choice mark.
 
 ## Media viewer
 
