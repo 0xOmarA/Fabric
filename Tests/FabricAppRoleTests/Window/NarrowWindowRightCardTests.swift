@@ -19,6 +19,92 @@ struct NarrowWindowRightCardTests {
     /// The thread's root.
     nonisolated static let root = ThreadCardCompositionTests.root
 
+    /// Thread replaces the conversation at the exact minimum without changing its outer window.
+    @Test(arguments: [false, true])
+    func openingAndClosingThreadKeepsTheMinimumWindow(dark: Bool) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let controller = open.window
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.setContentSize(NSSize(width: 472, height: 480))
+        window.layoutIfNeeded()
+        let before = window.frame
+        var resizes: [NSRect] = []
+        let observation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+            resizes.append(window.frame)
+        }
+
+        // Act
+        let root = try #require(controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
+        controller.timeline.table.selectRowIndexes(IndexSet(integer: root), byExtendingSelection: false)
+        await open.scene.settled { controller.perform(.replyInThread) }
+        await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
+        window.layoutIfNeeded()
+        let during = window.frame
+        let stacked = controller.split.rightCardStacked && controller.split.conversationItem.isCollapsed && controller.split.listItem.isCollapsed
+        let cardWidth = controller.shell.rightCard.card.frame.width
+        controller.closeThread()
+        await open.scene.settle { !controller.split.isRightCardShown }
+        window.layoutIfNeeded()
+        let after = window.frame
+        let home = !controller.split.conversationItem.isCollapsed && controller.split.listItem.isCollapsed
+        let reported = resizes
+        withExtendedLifetime(observation) {}
+        await open.close()
+
+        // Assert
+        #expect(before.size == CGSize(width: 472, height: 480))
+        #expect(during == before && after == before)
+        #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
+        #expect(stacked && abs(cardWidth - 400) < 1 && home)
+    }
+
+    /// Leaving a stacked profile for an invite keeps the same window and shows the invitation inside it.
+    @Test(arguments: [false, true])
+    func selectingAnInvitationAfterAProfileKeepsTheWindow(dark: Bool) async throws {
+        // Arrange
+        let invite = try RoomId("!invited:example.org")
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.invite(to: invite, name: "Invitation", in: account.key)
+        }
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let controller = open.window
+        let window = try #require(controller.window)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.setContentSize(NSSize(width: 1680, height: 1050))
+        window.layoutIfNeeded()
+        controller.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 420, y: 300))
+        await open.commandsSettled()
+        try #require(controller.details.card).press(.viewProfile)
+        await open.scene.settle { controller.details.panel != nil && controller.split.isRightCardShown }
+        window.setContentSize(NSSize(width: 760, height: 480))
+        window.layoutIfNeeded()
+        let before = window.frame
+        let startedStacked = controller.split.rightCardStacked
+        var resizes: [NSRect] = []
+        let observation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+            resizes.append(window.frame)
+        }
+
+        // Act
+        await open.scene.settled { open.session.open(invite, origin: .pointer) }
+        await open.scene.settle { controller.header.content?.conversation == invite.rawValue && !controller.split.isRightCardShown }
+        window.layoutIfNeeded()
+        let after = window.frame
+        let invitationIsShown = open.session.shownRoom == invite && !controller.split.conversationItem.isCollapsed
+        let reported = resizes
+        withExtendedLifetime(observation) {}
+        await open.close()
+
+        // Assert
+        #expect(before.size == CGSize(width: 760, height: 480) && startedStacked)
+        #expect(after == before)
+        #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
+        #expect(invitationIsShown)
+    }
+
     /// Reply in Thread on the selected root shows the thread at every width.
     @Test func replyInThreadShowsTheThreadAtEveryWidth() async throws {
         // Arrange

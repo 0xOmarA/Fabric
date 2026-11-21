@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 package import FabricCore

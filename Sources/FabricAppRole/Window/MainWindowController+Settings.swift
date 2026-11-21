@@ -404,6 +404,11 @@ extension MainWindowController {
         session.calls.coordinator.ringAnchor = { [weak self] in
             self?.ringAnchor() ?? .screen
         }
+        session.calls.coordinator.placeRingsInScene = { [weak self] in
+            guard let self else { return false }
+            self.placeRingMirrors()
+            return true
+        }
         session.settings.openPage = { [weak self] url in
             self?.openExternal(url)
         }
