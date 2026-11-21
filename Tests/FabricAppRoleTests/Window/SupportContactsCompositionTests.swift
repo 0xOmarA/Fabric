@@ -72,7 +72,7 @@ struct SupportContactsCompositionTests {
         case .switchAccount:
             try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
         }
-        open.scene.transport.answer(.get, path, status: 200, body: document)
+        open.scene.transport.answerOnce(.get, path, status: 200, body: document)
         _ = await open.scene.rest()
         let stale = open.scene.prompts.alerts
         let inScope = window.session?.surface.key
@@ -82,6 +82,7 @@ struct SupportContactsCompositionTests {
         case .switchAccount:
             try await WindowAccountSwitchTests.choose(account, in: open)
         }
+        open.scene.transport.answerOnce(.get, path, status: 200, body: document)
         await open.scene.settle { open.scene.prompts.alerts.count == 1 }
         window.windowHealth.refresh()
         _ = await open.scene.rest()
