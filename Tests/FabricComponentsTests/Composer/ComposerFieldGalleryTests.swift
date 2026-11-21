@@ -554,6 +554,30 @@ struct ComposerFieldGalleryTests {
         #expect(frames.explanation.maxY == card.bounds.maxY && frames.document.height == 160)
     }
 
+    /// The emoji chooser fits the search, category underline and six native tone actions.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func emojiChooserKeepsTheGridAndTheToneTargets(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 376, height: 420)
+        let toggle = ActionButtonView(frame: .zero)
+        let font = NSFont.systemFont(ofSize: 13)
+        let view = NSView()
+        view.addSubview(toggle)
+
+        // Act
+        ComposerPickerText.showTone("✋", glyphFont: font, title: "Skin Tone", titleFont: font, ink: .labelColor, in: toggle)
+        let frames = ComposerEmojiFrames(
+            size: size, stripHeight: 41, footerHeight: 52, underline: 2, categories: 8, selected: 7, toneWidth: 90, tones: 6)
+        toggle.frame = frames.tone
+        let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+
+        // Assert
+        #expect(image.pixelsWide == 752 && toggle.accessibilityLabel() == "Skin Tone")
+        #expect(frames.tabs.last?.minX == frames.activeTab.minX && frames.activeTab.height == 2)
+        #expect(frames.searchBox.height == 36 && frames.grid.minY == frames.searchBox.maxY + 10 && frames.grid.maxY == frames.footer.minY)
+        #expect(frames.toneChoices.count == 6 && frames.toneChoices.allSatisfy { $0.width == 34 && $0.height == 36 })
+    }
+
 }
 
 /// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.

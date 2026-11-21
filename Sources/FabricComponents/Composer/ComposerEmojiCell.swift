@@ -8,6 +8,21 @@ package enum ComposerEmojiCell {
     private static let radius: CGFloat = 8
     /// The keyboard focus outline has two points of contrast.
     private static let focusWidth: CGFloat = 2
+    /// The section heading aligns with the grid's first glyph.
+    private static let headingInset = CGPoint(x: 2, y: 8)
+
+    /// Places one section label before the grid's emoji.
+    package static func drawHeading(_ title: String, in frame: CGRect, font: NSFont, ink: NSColor) {
+        let text = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: ink])
+        text.draw(at: CGPoint(x: frame.minX + headingInset.x, y: frame.minY + headingInset.y))
+    }
+
+    /// Draws a Unicode glyph with the same plate used by custom and sticker pictures.
+    package static func drawGlyph(
+        _ glyph: String, font: NSFont, in frame: CGRect, state: InteractionState, hoverInk: NSColor, pressInk: NSColor, focusInk: NSColor
+    ) {
+        draw(NSAttributedString(string: glyph, attributes: [.font: font]), in: frame, state: state, hoverInk: hoverInk, pressInk: pressInk, focusInk: focusInk)
+    }
 
     /// Draws the glyph, pointer plate and keyboard outline independently within the measured cell.
     package static func draw(

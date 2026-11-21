@@ -313,7 +313,7 @@ package final class StickerPickerView: ComposerPickerCard {
     /// The pack strip scrolls horizontally when there are many packs.
     private let packTabs = ComposerPackTabs()
     /// The underline under the active tab.
-    package let tabUnderline = EmojiTabUnderline()
+    package let tabUnderline = ComposerSurfacePlate(radius: 0) { (FabricColor.color(ThemeColourRole.tabUnderline), nil) }
     /// The hairline under the strip.
     private let stripRule = ComposerFillView(fill: .hairline, radius: 0)
     /// The search field's box.

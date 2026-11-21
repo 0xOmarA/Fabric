@@ -95,4 +95,33 @@ package enum ComposerPickerText {
         button.cell?.setAccessibilityRole(.disclosureTriangle)
         button.cell?.setAccessibilityHelp(help)
     }
+
+    /// The native tone choice shares the platform's button tracking and accessible activation.
+    package static func toneChoice(_ title: String, font: NSFont, name: String, target: AnyObject, action: Selector) -> NSButton {
+        let button = ActionButtonView(frame: .zero)
+        button.title = title
+        button.font = font
+        button.target = target
+        button.action = action
+        button.isBordered = false
+        button.setAccessibilityLabel(name)
+        button.cell?.setAccessibilityLabel(name)
+        return button
+    }
+
+    /// Places a decorative hand beside the toggle's own native title.
+    package static func showTone(_ glyph: String, glyphFont: NSFont, title: String, titleFont: NSFont, ink: NSColor, in button: NSButton) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: glyphFont]
+        let text = NSAttributedString(string: glyph, attributes: attributes)
+        let size = text.size()
+        let space = NSAttributedString(string: " ", attributes: attributes).size().width
+        button.image = NSImage(size: CGSize(width: (size.width + space).rounded(.up), height: size.height.rounded(.up)), flipped: false) { _ in
+            text.draw(at: .zero)
+            return true
+        }
+        button.imagePosition = .imageLeading
+        button.attributedTitle = NSAttributedString(string: title, attributes: [.font: titleFont, .foregroundColor: ink])
+        button.setAccessibilityLabel(title)
+        button.cell?.setAccessibilityLabel(title)
+    }
 }

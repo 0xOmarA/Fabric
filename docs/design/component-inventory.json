@@ -443,7 +443,7 @@
     "owners": [
       "Sources/FabricComponents/Composer/ComposerEmojiCell.swift"
     ],
-    "call": "\\bComposerEmojiCell\\.draw\\s*\\(",
+    "call": "\\bComposerEmojiCell\\.(?:draw|drawGlyph|drawHeading|drawPlate)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerEmojiCell\\b"
   },
   {
@@ -643,5 +643,13 @@
     ],
     "call": "\\bComposerStickerFrames\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerStickerFrames\\b"
+  },
+  {
+    "name": "ComposerEmojiFrames",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerEmojiFrames.swift"
+    ],
+    "call": "\\bComposerEmojiFrames\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerEmojiFrames\\b"
   }
 ]
