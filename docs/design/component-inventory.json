@@ -372,5 +372,57 @@
     ],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "RoomStatusStrip",
+    "owners": [
+      "Sources/FabricComponents/Feedback/RoomStatusStrip.swift"
+    ],
+    "call": "\\b(?:RoomStatusStrip(?:\\.Control)?|RoomStandingBar)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*RoomStatusStrip\\s*[:{]"
+  },
+  {
+    "name": "ChoiceMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/ChoiceMark.swift",
+      "Sources/FabricUI/Design/Components/Controls/ChoiceMark+Fabric.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*[:{]"
+  },
+  {
+    "name": "NativeTintedButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/TintedPushButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift"
+    ],
+    "call": "\\bTintedPushButton(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*TintedPushButton(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "FormFeedbackLine",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
+    ],
+    "call": "\\bFormFeedbackLine\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFeedbackLine\\b"
+  },
+  {
+    "name": "MessageTargetPreviewView",
+    "owners": [
+      "Sources/FabricComponents/Forms/MessageTargetPreviewView.swift"
+    ],
+    "call": "\\bMessageTargetPreviewView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageTargetPreviewView\\b"
+  },
+  {
+    "name": "AppKitConfirmationLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\bAppKitConfirmationLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AppKitConfirmationLayout\\s*[:{]"
   }
 ]

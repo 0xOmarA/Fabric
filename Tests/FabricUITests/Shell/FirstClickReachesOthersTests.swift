@@ -688,7 +688,8 @@ struct FirstClickReachesOthersTests {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let model = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
-        let controller = FormHosting.report(model, close: {})
+        let subject = ReportSubject(target: model.target, server: try ServerName("example.org"), name: "Plans")
+        let controller = FormHosting.report(model, subject: subject, close: {})
         let window = InactiveWindowClick.window(controller)
         let host = controller.view
         window.setContentSize(host.fittingSize)
