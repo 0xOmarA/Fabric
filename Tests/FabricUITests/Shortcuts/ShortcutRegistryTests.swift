@@ -108,6 +108,28 @@ struct ShortcutRegistryTests {
         #expect(reset == initial && !settings.hasOverride(for: command))
     }
 
+    /// A shifted key matches its recorded base character only when its key code explains the delivered character.
+    @Test func shiftedKeyCodeMustExplainTheDeliveredCharacter() throws {
+        // Arrange
+        let window = window(dispatching: ShortcutDispatcher(commands: []))
+        let modifiers: MenuModifiers = [.command, .shift]
+        let code: UInt16 = 41
+        let sample = try event(MenuKeyEquivalent(":", modifiers), in: window, keyCode: code)
+        let base = try #require(sample.characters(byApplyingModifiers: []))
+        let shifted = try #require(sample.characters(byApplyingModifiers: [.shift]))
+        let key = MenuKeyEquivalent(base.lowercased(), modifiers)
+        let layoutEvent = try event(MenuKeyEquivalent(shifted.lowercased(), modifiers), in: window, keyCode: code)
+        let unrelatedEvent = try event(MenuKeyEquivalent("ꟻ", modifiers), in: window, keyCode: code)
+
+        // Act
+        let samePhysicalKey = key.matches(layoutEvent)
+        let unrelatedCharacter = key.matches(unrelatedEvent)
+
+        // Assert
+        #expect(samePhysicalKey)
+        #expect(!unrelatedCharacter)
+    }
+
     /// A message key leaves ordinary text entry and an active input method alone.
     @Test
     func messageKeysDoNotRunWhileTyping() throws {
@@ -277,10 +299,10 @@ struct ShortcutRegistryTests {
     }
 
     /// A key event made in the test process.
-    private func event(_ key: MenuKeyEquivalent, in window: NSWindow) throws -> NSEvent {
+    private func event(_ key: MenuKeyEquivalent, in window: NSWindow, keyCode: UInt16 = 0) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
-            isARepeat: false, keyCode: 0))
+            isARepeat: false, keyCode: keyCode))
     }
 }

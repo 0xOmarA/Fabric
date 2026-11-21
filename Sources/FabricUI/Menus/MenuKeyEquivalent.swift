@@ -31,9 +31,14 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         guard MenuModifiers(event.modifierFlags) == modifiers else { return false }
         if key == "\t", event.keyCode == 48 { return true }
         let ignoring = event.charactersIgnoringModifiers?.lowercased()
+        if ignoring == key { return true }
+        guard modifiers.contains(.shift), let ignoring else { return false }
         // Shift can turn a number into punctuation. These are the Mac number-row positions.
         let digits: [UInt16: String] = [29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"]
-        return ignoring == key || (modifiers.contains(.shift) && digits[event.keyCode] == key)
+        if digits[event.keyCode] == key { return true }
+        // The recorder stores the base character. Use the key code only when it accounts for the character AppKit delivered.
+        guard event.characters(byApplyingModifiers: [.shift])?.lowercased() == ignoring else { return false }
+        return event.characters(byApplyingModifiers: [])?.lowercased() == key
     }
 
     /// The shortcut as menus print it, for test failures.
