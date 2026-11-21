@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricStrings
 package import FabricPresentation
 internal import FabricVoIP
+internal import FabricSearch
 
 /// Search, call and file shortcut declarations.
 nonisolated package enum SearchCallFileShortcuts {
@@ -333,6 +334,43 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("search.resultMoreFilters", title: .shortcutMoreResultFilters, keys: [], scope: .searchResults, menu: .find), .more),
     ]
 
+    /// Date choices of the results More menu.
+    static let searchResultDates: [(ShortcutCommand, SearchDatePreset)] = [
+        (ShortcutCommand("search.date.anyTime", title: .searchPageMoreAnyTime, keys: [], scope: .searchResults, menu: .find), .anyTime),
+        (ShortcutCommand("search.date.today", title: .searchPageMoreToday, keys: [], scope: .searchResults, menu: .find), .today),
+        (ShortcutCommand("search.date.yesterday", title: .searchPageMoreYesterday, keys: [], scope: .searchResults, menu: .find), .yesterday),
+        (ShortcutCommand("search.date.last30Days", title: .searchPageMoreLast30Days, keys: [], scope: .searchResults, menu: .find), .last30Days),
+        (ShortcutCommand("search.date.thisYear", title: .searchPageMoreThisYear, keys: [], scope: .searchResults, menu: .find), .thisYear),
+    ]
+
+    /// Checkboxes of the results More menu and their stored filter values.
+    static let searchResultMoreChoices: [(ShortcutCommand, SearchModifier, String)] = [
+        (ShortcutCommand("search.has.file", title: .searchPageMoreHasFile, keys: [], scope: .searchResults, menu: .find), .has, "file"),
+        (ShortcutCommand("search.has.image", title: .searchPageMoreHasImage, keys: [], scope: .searchResults, menu: .find), .has, "image"),
+        (ShortcutCommand("search.has.video", title: .searchPageMoreHasVideo, keys: [], scope: .searchResults, menu: .find), .has, "video"),
+        (ShortcutCommand("search.has.audio", title: .searchPageMoreHasAudio, keys: [], scope: .searchResults, menu: .find), .has, "audio"),
+        (ShortcutCommand("search.has.poll", title: .searchPageMoreHasPoll, keys: [], scope: .searchResults, menu: .find), .has, "poll"),
+        (ShortcutCommand("search.has.location", title: .searchPageMoreHasLocation, keys: [], scope: .searchResults, menu: .find), .has, "location"),
+        (ShortcutCommand("search.has.pin", title: .searchPageMoreHasPin, keys: [], scope: .searchResults, menu: .find), .has, "pin"),
+        (ShortcutCommand("search.has.reaction", title: .searchPageMoreHasReaction, keys: [], scope: .searchResults, menu: .find), .has, "reaction"),
+        (ShortcutCommand("search.type.images", title: .searchPageMoreTypeImages, keys: [], scope: .searchResults, menu: .find), .type, "images"),
+        (ShortcutCommand("search.type.videos", title: .searchPageMoreTypeVideos, keys: [], scope: .searchResults, menu: .find), .type, "videos"),
+        (ShortcutCommand("search.type.audio", title: .searchPageMoreTypeAudio, keys: [], scope: .searchResults, menu: .find), .type, "audio"),
+        (ShortcutCommand("search.type.documents", title: .searchPageMoreTypeDocuments, keys: [], scope: .searchResults, menu: .find), .type, "documents"),
+        (ShortcutCommand("search.type.pdfs", title: .searchPageMoreTypePdfs, keys: [], scope: .searchResults, menu: .find), .type, "pdfs"),
+        (ShortcutCommand("search.type.spreadsheets", title: .searchPageMoreTypeSpreadsheets, keys: [], scope: .searchResults, menu: .find), .type, "spreadsheets"),
+        (ShortcutCommand("search.type.presentations", title: .searchPageMoreTypePresentations, keys: [], scope: .searchResults, menu: .find), .type, "presentations"),
+        (ShortcutCommand("search.type.archives", title: .searchPageMoreTypeArchives, keys: [], scope: .searchResults, menu: .find), .type, "archives"),
+        (ShortcutCommand("search.type.code", title: .searchPageMoreTypeCode, keys: [], scope: .searchResults, menu: .find), .type, "code"),
+        (ShortcutCommand("search.directOnly", title: .searchPageMoreDirectOnly, keys: [], scope: .searchResults, menu: .find), .is, "dm"),
+    ]
+
+    /// The people popovers attached to the results More menu.
+    static let searchResultPeopleFilters: [(ShortcutCommand, SearchModifier)] = [
+        (ShortcutCommand("search.filterWith", title: .searchPageMoreWith, keys: [], scope: .searchResults, menu: .find), .with),
+        (ShortcutCommand("search.filterMentions", title: .searchPageMoreMentions, keys: [], scope: .searchResults, menu: .find), .mentions),
+    ]
+
     /// Result categories.
     static let searchCategories: [(ShortcutCommand, SearchResultKind)] = [
         (ShortcutCommand("search.messages", title: .searchTabMessages, keys: [], scope: .searchResults, menu: .find), .messages),
@@ -427,7 +465,8 @@ nonisolated package enum SearchCallFileShortcuts {
         fileSegments.map(\.0), fileFilters.map(\.0), fileActions.map(\.0), settingsPanes.map(\.0), accountSettingsTabs.map(\.0),
         accountSettingsActions.map(\.0), localSettings.map(\.0), notificationSettingsActions.map(\.0), privacySettingsActions.map(\.0), setupCommands,
         searchFieldCommands.map(\.0), searchChips.map(\.0), searchSorts.map(\.0), searchCategories.map(\.0), searchResultChips.map(\.0),
-        viewerControls.map(\.0), viewerArrows.map(\.0), callTones.map(\.0),
+        viewerControls.map(\.0), viewerArrows.map(\.0), callTones.map(\.0), searchResultDates.map(\.0),
+        searchResultMoreChoices.map(\.0), searchResultPeopleFilters.map(\.0),
     ].flatMap { $0 }
 }
 
