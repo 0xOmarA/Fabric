@@ -138,6 +138,13 @@ tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification 
 exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
 device-grant placements. The latter fits a narrower form and includes a spoken code description.
 
+## Setup fields and region menu
+
+`SetupFieldBoxView` and `SetupSelectBoxView` share the 46 pt editor face, 4 pt exterior halo and 12 pt text inset.
+The face uses 12 pt corners in sign-in and 8 pt in first run. Focus and refusal use their own edge and halo colours.
+The field's suffix stays on the same line and gives up space at half the available width. Native fields keep editing
+and input limits. The region menu keeps the system picker and aligns its title and chevron with the editor face.
+
 ## Gallery, lint and inventory
 
 - Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
