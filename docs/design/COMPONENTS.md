@@ -59,6 +59,13 @@ using the composer's C55 40 percent growth target when the fixed controls fit.
 `ComposerCompletionPlate` draws a held mention candidate across its full 32 pt row while retaining the keyboard
 selection. A pointer release on the same row accepts the candidate. Releasing outside cancels the press.
 
+## Native composer editor
+
+`ComposerNativeEditor` sets up the TextKit 2 storage and layout used by the conversation and inline editors. The host
+supplies its typing font and spelling policy. `ComposerDocumentMark` draws the inline and block code edges, quote bar,
+and list marker within TextKit's layout. `ComposerMentionGlyph` draws the indivisible native attachment capsule at the
+same baseline used before the move.
+
 ## Settings sections and labeled rows
 
 `FormSection` takes a heading, an optional description, and the available rows. A section with no rows takes no
