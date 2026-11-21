@@ -3,7 +3,7 @@ package import FabricComponents
 package import FabricCore
 internal import FabricStrings
 
-/// What a delete confirmation shows of the message it deletes: Slack's bordered preview card (`message-actions/036`).
+/// The sender and excerpt of a message shown in a report or delete confirmation (C68).
 nonisolated package struct MessagePreview: Sendable, Equatable {
     /// The sender's name as the row shows it.
     package let sender: String
@@ -20,6 +20,36 @@ nonisolated package struct MessagePreview: Sendable, Equatable {
         self.senderID = senderID
         self.time = time
         self.text = text
+    }
+}
+
+/// Binds the C68 preview to the app's portrait, type and colour roles.
+@MainActor
+enum MessagePreviewCard {
+    /// An account-bound decorative picture, or the sender's stable fallback.
+    static func portrait() -> AvatarView {
+        let avatar = AvatarView(side: MessageTargetPreviewView.portraitSide, surface: .card)
+        avatar.hideFromVoiceOver()
+        return avatar
+    }
+
+    /// The same visible words are used by both reports and delete confirmations.
+    static func content(_ preview: MessagePreview) -> MessageTargetPreviewContent {
+        MessageTargetPreviewContent(sender: preview.sender, time: preview.time, text: preview.text)
+    }
+
+    /// Creates the fitted preview from the message and a portrait supplied by the calling account.
+    static func make(_ preview: MessagePreview, portrait: AvatarView) -> MessageTargetPreviewView {
+        let size = MessageTargetPreviewView.bodySize
+        return MessageTargetPreviewView(
+            content(preview), portrait: portrait,
+            fonts: (
+                FabricFont.font(size: size, weight: .bold, design: .standard),
+                FabricFont.font(size: MessageTargetPreviewView.timeSize, weight: .regular, design: .standard),
+                FabricFont.font(size: size, weight: .regular, design: .standard)
+            ),
+            colours: { (FabricColor.color(.bodyText), FabricColor.color(.metaText), FabricColor.color(.hairline)) }
+        )
     }
 }
 
@@ -175,17 +205,20 @@ package final class DeleteMessageCardView: NSView {
     /// ✕.
     package let closeButton = ModalCloseButton()
     /// The sender's avatar in the preview.
-    private let avatar = AvatarView(side: AppKitConfirmationLayout.portraitSide, surface: .card)
+    private let avatar: AvatarView
+    /// The preview draws and speaks the message's visible content.
+    private let previewCard: MessageTargetPreviewView
     /// Hears the answer.
     var onAnswer: (Bool) -> Void = { _ in }
     /// The question, as VoiceOver reads it.
     package private(set) var sentenceElement: NSAccessibilityElement?
-    /// The message the question is about, as VoiceOver reads it: its sender, time and text.
-    package private(set) var previewElement: NSAccessibilityElement?
 
     /// A card for `preview`.
     package init(preview: MessagePreview) {
         self.preview = preview
+        let portrait = MessagePreviewCard.portrait()
+        avatar = portrait
+        previewCard = MessagePreviewCard.make(preview, portrait: portrait)
         deleteButton = SlackModalButton(title: L10n.deleteModalConfirm(), style: .destructive)
         cancelButton = SlackModalButton(title: L10n.deleteModalCancel(), style: .outlined)
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
@@ -211,7 +244,7 @@ package final class DeleteMessageCardView: NSView {
         closeButton.setVoiceOverLabel(L10n.deleteModalClose())
         closeButton.toolTip = L10n.deleteModalClose()
         showSender(in: nil, from: nil)
-        for view in [deleteButton, cancelButton, closeButton, avatar] as [NSView] {
+        for view in [deleteButton, cancelButton, closeButton, previewCard] as [NSView] {
             addSubview(view)
         }
         setAccessibilityElement(true)
@@ -220,7 +253,6 @@ package final class DeleteMessageCardView: NSView {
         setAccessibilityLabel(L10n.deleteModalTitle())
         setAccessibilityModal(true)
         sentenceElement = CardTextElement(text: L10n.deleteModalSentence(), card: self) { $0.parts.sentence }
-        previewElement = CardTextElement(text: [preview.sender, preview.time, preview.text].joined(separator: ", "), card: self) { $0.parts.preview }
         setFrameSize(fittingSize)
     }
 
@@ -245,17 +277,12 @@ package final class DeleteMessageCardView: NSView {
     static var titleFont: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
     /// The body's font.
     static var bodyFont: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
-    /// The preview's name font.
-    static var nameFont: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
-    /// The preview's time font.
-    static var timeFont: NSFont { FabricFont.font(size: 12, weight: .regular, design: .standard) }
-
     /// The measured geometry used by drawing, controls and VoiceOver.
     package var parts: AppKitConfirmationLayout {
         AppKitConfirmationLayout(
             titleInkHeight: ceil(Self.titleFont.ascender - Self.titleFont.descender),
             questionHeight: Self.textHeight(L10n.deleteModalSentence(), width: AppKitConfirmationLayout.contentWidth),
-            messageHeight: Self.textHeight(preview.text, width: AppKitConfirmationLayout.messageWidth),
+            previewHeight: previewCard.measuredHeight(for: AppKitConfirmationLayout.contentWidth),
             cancellation: cancelButton.intrinsicContentSize, confirmation: deleteButton.intrinsicContentSize
         )
     }
@@ -279,10 +306,10 @@ package final class DeleteMessageCardView: NSView {
         deleteButton.frame = parts.delete
         cancelButton.frame = parts.cancel
         closeButton.frame = parts.close
-        avatar.frame = parts.portrait
+        previewCard.frame = parts.preview
     }
 
-    /// Draws the card, the title, the sentence and the preview.
+    /// Draws the card, title and question.
     package override func draw(_ dirtyRect: NSRect) {
         let parts = self.parts
         let radius = AppKitConfirmationLayout.radius
@@ -293,20 +320,6 @@ package final class DeleteMessageCardView: NSView {
         NSAttributedString(string: L10n.deleteModalTitle(), attributes: [.font: Self.titleFont, .foregroundColor: body]).draw(in: parts.title)
         NSAttributedString(string: L10n.deleteModalSentence(), attributes: [.font: Self.bodyFont, .foregroundColor: body]).draw(
             with: parts.sentence, options: [.usesLineFragmentOrigin])
-        let box = NSBezierPath(roundedRect: parts.preview.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
-        FabricColor.color(.hairline).setStroke()
-        box.lineWidth = 1
-        box.stroke()
-        let name = NSAttributedString(string: preview.sender, attributes: [.font: Self.nameFont, .foregroundColor: body])
-        let nameSize = name.size()
-        name.draw(at: parts.byline)
-        let time = NSAttributedString(string: preview.time, attributes: [.font: Self.timeFont, .foregroundColor: FabricColor.color(.metaText)])
-        time.draw(at: parts.timeOrigin(nameSize: nameSize, timeHeight: time.size().height))
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        NSAttributedString(string: preview.text, attributes: [.font: Self.bodyFont, .foregroundColor: body, .paragraphStyle: paragraph]).draw(
-            with: parts.message,
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
     /// The card takes its own clicks, so a click on it never reaches the scrim.
@@ -357,7 +370,7 @@ package final class DeleteMessageCardView: NSView {
     /// The card's texts and parts for VoiceOver, in the order they are drawn: ✕ beside the title, the question, the
     /// message it is about, Cancel and Delete.
     package override func accessibilityChildren() -> [Any]? {
-        [closeButton] + [sentenceElement, previewElement].compactMap(\.self) + [cancelButton, deleteButton]
+        [closeButton] + [sentenceElement].compactMap(\.self) + [previewCard, cancelButton, deleteButton]
     }
 }
 

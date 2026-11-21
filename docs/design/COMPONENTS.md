@@ -42,6 +42,13 @@ publishes a new preferred size on the existing controller. The app supplies cont
 actions. It shares the C67 close size and distance above the actions, while keeping its 520 pt measure, 12 pt
 action gap and capped preview. Drawing, control placement and VoiceOver all read the same preview frames.
 
+## Message action preview
+
+`MessageTargetPreviewView` takes the visible sender, time and excerpt, a decorative account-bound portrait,
+and the app's typography and colour roles. Report Message and Delete use its border, measured portrait and
+66 pt excerpt cap at their own widths. The view names the complete excerpt once for VoiceOver. Report Room
+and Report Person keep the same C67 shell and name their respective target and receiving server.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
