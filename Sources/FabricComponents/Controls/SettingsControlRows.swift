@@ -1,3 +1,4 @@
+package import AppKit
 package import SwiftUI
 
 /// The C69 spacing between Settings controls and their labels and notes.
@@ -92,15 +93,27 @@ package struct SettingsFieldNote<Content: View>: View {
     /// The explanatory text and optional leading mark.
     private let content: Content
 
-    /// Keeps the supplied note content and its original accessible labels.
-    package init(@ViewBuilder content: () -> Content) {
+    /// The decorative mark for an error or warning.
+    private let glyph: NSImage?
+    /// The mark's role colour in this placement.
+    private let ink: Color?
+
+    /// Keeps the supplied note label and the optional decorative glyph together.
+    package init(glyph: NSImage? = nil, ink: Color? = nil, @ViewBuilder content: () -> Content) {
+        self.glyph = glyph
+        self.ink = ink
         self.content = content()
     }
 
     /// The note sits just below the preceding line.
     package var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SettingsControlRowMetrics.entryGap) { content }
-            .padding(.top, SettingsControlRowMetrics.noteGap)
+        HStack(alignment: .firstTextBaseline, spacing: SettingsControlRowMetrics.entryGap) {
+            if let glyph, let ink {
+                Image(nsImage: glyph).renderingMode(.template).foregroundStyle(ink).accessibilityHidden(true)
+            }
+            content
+        }
+        .padding(.top, SettingsControlRowMetrics.noteGap)
     }
 }
 

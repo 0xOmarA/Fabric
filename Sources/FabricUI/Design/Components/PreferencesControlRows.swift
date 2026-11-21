@@ -276,9 +276,7 @@ package struct PrefsFieldRow: View {
                 PrefsEmptyQuestionLine(question: emptyQuestion, confirm: write, cancel: { asking = false })
             }
             if let error = notes.error {
-                SettingsFieldNote {
-                    Image(nsImage: Self.errorGlyph()).renderingMode(.template)
-                        .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+                SettingsFieldNote(glyph: Self.errorGlyph(), ink: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))) {
                     PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
             }
