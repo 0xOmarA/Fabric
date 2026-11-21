@@ -58,28 +58,37 @@ package final class ComposerAlerts: ComposerPrompting {
 
     /// The unknown-command question.
     package static func unknownCommandAlert(_ name: String) -> NSAlert {
-        alert(title: L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText())
+        alert(title: L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText(), command: ComposerShortcuts.sendUnknownCommand)
     }
 
     /// The send-as-file question.
     package static func sendAsFileAlert() -> NSAlert {
-        alert(title: L10n.composerSendAsFileTitle(), confirm: L10n.composerSendAsFile())
+        alert(title: L10n.composerSendAsFileTitle(), confirm: L10n.composerSendAsFile(), command: ComposerShortcuts.sendLongPaste)
     }
 
     /// The link question with `field` for the address.
     package static func linkAlert(field: NSTextField) -> NSAlert {
-        let alert = alert(title: L10n.composerLinkTitle(), confirm: L10n.composerLinkApply())
+        let alert = alert(title: L10n.composerLinkTitle(), confirm: L10n.composerLinkApply(), command: ComposerShortcuts.applyLink)
         alert.accessoryView = field
         return alert
     }
 
     /// An alert with a confirming and a cancelling button.
-    private static func alert(title: String, confirm: String) -> NSAlert {
+    private static func alert(title: String, confirm: String, command: ShortcutCommand) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = title
-        alert.addButton(withTitle: confirm)
-        alert.addButton(withTitle: L10n.composerCancel())
+        let confirmButton = alert.addButton(withTitle: confirm)
+        let cancelButton = alert.addButton(withTitle: L10n.composerCancel())
+        assign(command, to: confirmButton)
+        assign(ComposerShortcuts.cancelPrompt, to: cancelButton)
         return alert
+    }
+
+    /// Gives this prompt button its assigned shortcut when the sheet is made.
+    private static func assign(_ command: ShortcutCommand, to button: NSButton) {
+        guard let key = ShortcutBindings.shared.keys(for: command).first else { return }
+        button.keyEquivalent = key.key
+        button.keyEquivalentModifierMask = key.modifiers.mask
     }
 
     /// Shows `alert` as a sheet, holding focus for it, and hands its response to `completion`.

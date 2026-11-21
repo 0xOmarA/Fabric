@@ -9,6 +9,7 @@ package import FabricRichText
 extension ComposerTextView {
     /// Does what `format`'s Format menu item does, as a formatting cell of a message box or an edit in place does.
     package func applyFormat(_ format: ComposerFormat, sender: Any?) {
+        guard isEditable, !hasMarkedText() else { return }
         switch format {
         case .bold: toggleComposerBold(sender)
         case .italic: toggleComposerItalic(sender)

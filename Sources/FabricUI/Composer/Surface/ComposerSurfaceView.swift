@@ -1004,7 +1004,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package func action(for command: ComposerControlCommand) -> (() -> Void)? {
         guard let composer, replacement == nil, !composer.textView.hasMarkedText(), !isHiddenOrHasHiddenAncestor else { return nil }
         if composer.pollDraft != nil {
-            return command == .cancelPoll ? { [weak self] in self?.cancelPoll(nil) } : nil
+            return pollAction(for: command)
         }
         switch command {
         case .toggleFormatting: return { [weak self] in self?.toggleFormatting(nil) }
@@ -1037,7 +1037,27 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return { [weak self] in self?.reviewTrust(nil) }
         case .dismissTrust:
             return trustRow.shown?.closable == true ? { [weak self] in self?.closeTrust(nil) } : nil
-        case .cancelPoll: return nil
+        case .cancelPoll, .pollOptions, .pollDisclosed, .pollUndisclosed, .pollMultipleAnswers, .removePollChoice, .sendPoll: return nil
+        }
+    }
+
+    /// The controls available while the poll editor replaces the message box.
+    private func pollAction(for command: ComposerControlCommand) -> (() -> Void)? {
+        switch command {
+        case .cancelPoll: return { [weak self] in self?.cancelPoll(nil) }
+        case .pollOptions: return { [weak self] in self?.pollRow.options.performClick(nil) }
+        case .pollDisclosed: return { [weak self] in self?.pollRow.optionChosen(.disclosed) }
+        case .pollUndisclosed: return { [weak self] in self?.pollRow.optionChosen(.undisclosed) }
+        case .pollMultipleAnswers: return { [weak self] in self?.pollRow.optionChosen(.multipleAnswers) }
+        case .sendPoll:
+            return composer?.pollToStart != nil ? { [weak self] in self?.composer?.send() } : nil
+        case .removePollChoice:
+            let focus = composer?.window?.firstResponder
+            let control = (focus as? NSTextView)?.delegate
+            let focusedTag = (focus as? NSButton)?.tag ?? (control as? NSTextField)?.tag
+            guard let focusedTag, pollRow.removeButtons.contains(where: { $0.tag == focusedTag && !$0.isHidden }) else { return nil }
+            return { [weak self] in self?.pollRow.choiceRemoved(focusedTag) }
+        default: return nil
         }
     }
 

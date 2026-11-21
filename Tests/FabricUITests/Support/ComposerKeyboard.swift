@@ -23,9 +23,11 @@ final class ComposerKeyboard {
     let undo = EventUndoManager()
     /// Hands the undo manager to the view.
     private let undoSource: KeyboardUndoSource
+    /// The live menu using the keyboard's local assignments.
+    private let menuBar: FabricMenuBar
 
     /// A composer 480 pt wide in light appearance, holding the keyboard focus of its window.
-    init(returnSetting: ReturnKeySetting = .returnSends) {
+    init(returnSetting: ReturnKeySetting = .returnSends, bindings: ShortcutBindings = ShortcutBindings()) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         view = ComposerTextView(typography: .standard)
@@ -34,6 +36,8 @@ final class ComposerKeyboard {
         // The message box draws no background of its own (`ComposerSurfaceView.bind`), so the marks are what is drawn.
         view.drawsBackground = false
         undoSource = KeyboardUndoSource(undo: undo)
+        menuBar = MainMenuBuilder.build(bindings: bindings)
+        view.shortcutBindings = bindings
         view.delegate = undoSource
         view.actions = actions
         view.returnSetting = returnSetting
@@ -98,9 +102,6 @@ final class ComposerKeyboard {
         }
     }
 
-    /// The menu bar the app builds, which the key equivalents reach after the window.
-    private static let menuBar = MainMenuBuilder.build().menu
-
     /// A key equivalent: `character` on the key `keyCode` with `modifiers` (Command among them), handled as the
     /// application handles one for its key window: the window's views first (`performKeyEquivalent`), then the first
     /// enabled item of the menu bar the app builds with that key, whose action goes to the window's first responder, the
@@ -120,7 +121,7 @@ final class ComposerKeyboard {
         }
         let wanted = MenuKeyEquivalent(character, MenuModifiers(modifiers))
         let responder = window.firstResponder
-        for item in Self.items(of: Self.menuBar) where MenuKeyEquivalent(of: item) == wanted {
+        for item in Self.items(of: menuBar.menu) where MenuKeyEquivalent(of: item) == wanted {
             guard let action = item.action, let responder, responder.responds(to: action),
                 (responder as? any NSMenuItemValidation)?.validateMenuItem(item) ?? true
             else {

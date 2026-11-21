@@ -31,6 +31,9 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         guard MenuModifiers(event.modifierFlags) == modifiers else { return false }
         let typed = event.characters(byApplyingModifiers: [])?.lowercased()
         let ignoring = event.charactersIgnoringModifiers?.lowercased()
+        if key == "\r", typed == "\u{03}" || ignoring == "\u{03}" {
+            return true
+        }
         // Shift can turn a number into punctuation. These are the Mac number-row positions.
         let digits: [UInt16: String] = [29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"]
         return typed == key || ignoring == key || digits[event.keyCode] == key

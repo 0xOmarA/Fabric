@@ -127,9 +127,13 @@ package final class ComposerTextView: NSTextView {
 
     /// Decides a command with `ComposerKeyRules` and carries it out.
     override package func doCommand(by selector: Selector) {
+        guard isEditable else {
+            super.doCommand(by: selector)
+            return
+        }
         let event = interpretedEvent ?? NSApp.currentEvent
         let key = ComposerKey(selector, modifiers: event?.modifierFlags ?? [])
-        if case .returnKey(.unsupported) = key, let event, MenuModifiers(event.modifierFlags) == [.command, .shift], !hasMarkedText() {
+        if case .returnKey(.unsupported) = key, let event, ComposerShortcuts.unsupportedSnippetKey.matches(event), !hasMarkedText() {
             return
         }
         if let event, !hasMarkedText(), let command = contextualShortcut(for: key), !shortcutBindings.keys(for: command).contains(where: { $0.matches(event) }) {

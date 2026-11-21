@@ -3,11 +3,38 @@ internal import FabricStrings
 
 /// Shortcut commands dispatched by the focused composer.
 nonisolated package enum ComposerShortcuts {
+    /// Slack's Create Snippet chord, which owns no Fabric action.
+    package static let unsupportedSnippetKey = MenuKeyEquivalent("\r", [.command, .shift])
+
     /// Commands for composing, including the Format menu.
     package static let commands = ComposerFormat.allCases.map(command) + [
         upload, selectUp, selectDown, newLine, send, sendWithCommand, editLast, applyMarkdown,
         cancelEdit, cancelReply, indent, outdent, previousSuggestion, nextSuggestion, acceptSuggestion, dismissSuggestions,
-    ] + ComposerControlCommand.allCases.map(\.shortcut)
+    ] + ComposerControlCommand.allCases.map(\.shortcut) + pickerCommands + sheetCommands + [WindowShortcuts.pasteAsMarkdown]
+
+    /// Parameterized category and tone commands share implementation with picker buttons.
+    package static let pickerCommands = ComposerPickerCommand.allCases.map(\.shortcut) + EmojiSection.allCases.map(\.shortcut) + EmojiSkinTone.allCases.map(\.shortcut)
+
+    /// Composer commands available only while their sheet is open.
+    package static let sheetCommands = [applyLink, sendUnknownCommand, sendLongPaste, cancelPrompt, removeManagedPack, finishManagePacks]
+
+    /// Apply the link sheet's address.
+    package static let applyLink = sheetCommand("applyLink", .composerLinkApply)
+    /// Confirm sending the unrecognized command as literal text.
+    package static let sendUnknownCommand = sheetCommand("sendUnknownCommand", .composerSendAsText)
+    /// Confirm sending a long paste as a file.
+    package static let sendLongPaste = sheetCommand("sendLongPaste", .composerSendAsFile)
+    /// Cancel the displayed composer prompt.
+    package static let cancelPrompt = sheetCommand("cancelPrompt", .composerCancel)
+    /// Remove the focused Manage Packs reference.
+    package static let removeManagedPack = sheetCommand("removeManagedPack", .composerShortcutRemoveStickerPack)
+    /// Close the Manage Packs sheet.
+    package static let finishManagePacks = sheetCommand("finishManagePacks", .composerShortcutCloseStickerPacks)
+
+    /// A sheet-specific command, independent of the text editor.
+    private static func sheetCommand(_ id: String, _ title: L10nKey) -> ShortcutCommand {
+        ShortcutCommand("composer.\(id)", title: title, keys: [], scope: .sheet, menu: .format)
+    }
 
     /// Choose files for the active conversation.
     package static let upload = ShortcutCommand(
@@ -21,7 +48,9 @@ nonisolated package enum ComposerShortcuts {
     package static let selectDown = editingCommand("selectDown", .composerSelectDown, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.shift]), row: 64)
 
     /// Insert a newline or follow the alternate Return preference.
-    package static let newLine = editingCommand("newLine", .composerInsertNewLine, MenuKeyEquivalent("\r", [.shift]), row: 65)
+    package static let newLine = ShortcutCommand(
+        "composer.newLine", title: .composerInsertNewLine, keys: [MenuKeyEquivalent("\r", [.shift]), MenuKeyEquivalent("\r", [.option])],
+        scope: .composer, slackRows: [65], menu: .format)
 
     /// Send through the composer's Return preference.
     package static let send = editingCommand("send", .composerSend, MenuKeyEquivalent("\r", []), row: 102)
@@ -79,9 +108,9 @@ nonisolated package enum ComposerShortcuts {
         if key.key == "\r" {
             if key.modifiers.isEmpty { return L10n.composerKeyReturn() }
             if key.modifiers == .shift { return L10n.composerKeyShiftReturn() }
-            return key.description.dropLast() + L10n.composerKeyReturn()
+            return String(key.description.dropLast()) + L10n.composerKeyReturn()
         }
-        return key.description.uppercased()
+        return key.display
     }
 
     /// The command for a format control.
@@ -171,6 +200,18 @@ nonisolated package enum ComposerControlCommand: String, CaseIterable, Sendable 
     case dismissTrust
     /// Leave the poll editor.
     case cancelPoll
+    /// Open the poll's Options menu.
+    case pollOptions
+    /// Show votes while the poll is open.
+    case pollDisclosed
+    /// Show votes after the poll closes.
+    case pollUndisclosed
+    /// Toggle multiple poll answers.
+    case pollMultipleAnswers
+    /// Remove the focused poll choice.
+    case removePollChoice
+    /// Send the ready poll.
+    case sendPoll
 
     /// This control's assignable command.
     package var shortcut: ShortcutCommand {
@@ -196,6 +237,140 @@ nonisolated package enum ComposerControlCommand: String, CaseIterable, Sendable 
         case .showPeople: .composerTrustShowPeople
         case .dismissTrust: .composerTrustClose
         case .cancelPoll: .pollEditorCancel
+        case .pollOptions: .pollEditorOptions
+        case .pollDisclosed: .pollEditorDisclosed
+        case .pollUndisclosed: .pollEditorUndisclosed
+        case .pollMultipleAnswers: .pollEditorMultipleAnswers
+        case .removePollChoice: .pollEditorRemoveChoice
+        case .sendPoll: .composerShortcutSendPoll
         }
+    }
+}
+
+/// Commands whose destination is a composer picker.
+nonisolated package enum ComposerPickerCommand: String, CaseIterable, Sendable {
+    /// Focus emoji search.
+    case searchEmoji
+    /// Move emoji selection up.
+    case emojiUp
+    /// Move emoji selection down.
+    case emojiDown
+    /// Move emoji selection left.
+    case emojiLeft
+    /// Move emoji selection right.
+    case emojiRight
+    /// Insert the highlighted emoji.
+    case chooseEmoji
+    /// Show emoji skin tones.
+    case emojiTones
+    /// Close the emoji picker.
+    case closeEmoji
+    /// Focus sticker search.
+    case searchStickers
+    /// Open recent stickers.
+    case recentStickers
+    /// Open the next sticker pack.
+    case nextStickerPack
+    /// Open the previous sticker pack.
+    case previousStickerPack
+    /// Move sticker selection up.
+    case stickerUp
+    /// Move sticker selection down.
+    case stickerDown
+    /// Move sticker selection left.
+    case stickerLeft
+    /// Move sticker selection right.
+    case stickerRight
+    /// Send the highlighted sticker.
+    case chooseSticker
+    /// Toggle the current pack's use in all conversations.
+    case useStickerPackEverywhere
+    /// Manage the available sticker packs.
+    case manageStickerPacks
+    /// Toggle the sticker encryption details.
+    case stickerEncryptionDetails
+    /// Close the sticker picker.
+    case closeStickers
+
+    /// The registered action with a stable identifier and no default keys.
+    package var shortcut: ShortcutCommand {
+        ShortcutCommand("composer.\(rawValue)", title: title, keys: [], scope: .composer, menu: .format)
+    }
+
+    /// The visible action name.
+    private var title: L10nKey {
+        switch self {
+        case .searchEmoji: .emojiPickerSearch
+        case .emojiUp: .composerShortcutEmojiUp
+        case .emojiDown: .composerShortcutEmojiDown
+        case .emojiLeft: .composerShortcutEmojiLeft
+        case .emojiRight: .composerShortcutEmojiRight
+        case .chooseEmoji: .composerShortcutChooseEmoji
+        case .emojiTones: .emojiPickerSkinTone
+        case .closeEmoji: .composerShortcutCloseEmoji
+        case .searchStickers: .stickerPickerSearch
+        case .recentStickers: .stickerPickerRecents
+        case .nextStickerPack: .composerShortcutNextStickerPack
+        case .previousStickerPack: .composerShortcutPreviousStickerPack
+        case .stickerUp: .composerShortcutStickerUp
+        case .stickerDown: .composerShortcutStickerDown
+        case .stickerLeft: .composerShortcutStickerLeft
+        case .stickerRight: .composerShortcutStickerRight
+        case .chooseSticker: .composerShortcutChooseSticker
+        case .useStickerPackEverywhere: .stickerPickerUseEverywhere
+        case .manageStickerPacks: .stickerPickerManagePacks
+        case .stickerEncryptionDetails: .stickerPickerUnencryptedHelp
+        case .closeStickers: .composerShortcutCloseStickers
+        }
+    }
+}
+
+extension EmojiSection {
+    /// The assignable keyboard command for this category tab.
+    package var shortcut: ShortcutCommand {
+        let title: L10nKey
+        switch self {
+        case .smileysAndPeople: title = .emojiSectionSmileysPeople
+        case .nature: title = .emojiSectionNature
+        case .foodAndDrink: title = .emojiSectionFoodDrink
+        case .travelAndPlaces: title = .emojiSectionTravelPlaces
+        case .activity: title = .emojiSectionActivity
+        case .objects: title = .emojiSectionObjects
+        case .symbols: title = .emojiSectionSymbols
+        case .flags: title = .emojiSectionFlags
+        }
+        return ShortcutCommand("composer.emojiCategory.\(self)", title: title, keys: [], scope: .composer, menu: .format)
+    }
+}
+
+extension EmojiSkinTone {
+    /// The assignable keyboard command for this skin tone.
+    package var shortcut: ShortcutCommand {
+        let title: L10nKey
+        switch self {
+        case .none: title = .emojiToneDefault
+        case .light: title = .emojiToneLight
+        case .mediumLight: title = .emojiToneMediumLight
+        case .medium: title = .emojiToneMedium
+        case .mediumDark: title = .emojiToneMediumDark
+        case .dark: title = .emojiToneDark
+        }
+        return ShortcutCommand("composer.emojiTone.\(self)", title: title, keys: [], scope: .composer, menu: .format)
+    }
+}
+
+
+extension MenuKeyEquivalent {
+    /// Typing, cursor movement and editing chords the composer leaves with AppKit.
+    var isNativeTextEditingKey: Bool {
+        if self == MenuKeyEquivalent(" ", [.control, .command]) || self == ComposerShortcuts.unsupportedSnippetKey { return true }
+        let printable = key.unicodeScalars.count == 1 && key.unicodeScalars.allSatisfy { !$0.properties.isWhitespace && $0.value >= 0x20 && $0.value < 0xF700 }
+        if printable && (modifiers == .shift || modifiers == .option || modifiers == [.shift, .option]) { return true }
+        let arrows = [NSUpArrowFunctionKey, NSDownArrowFunctionKey, NSLeftArrowFunctionKey, NSRightArrowFunctionKey]
+            .compactMap { UnicodeScalar(UInt32($0)) }.map(String.init)
+        if arrows.contains(key) && (modifiers.contains(.shift) || modifiers.contains(.option) || modifiers.contains(.command)) { return true }
+        if modifiers == .control && ["a", "b", "d", "e", "f", "h", "k", "n", "o", "p", "t", "u", "v", "y"].contains(key) { return true }
+        if modifiers == .command && ["a", "c", "v", "x", "z"].contains(key) { return true }
+        return key == "z" && modifiers == [.command, .shift]
     }
 }

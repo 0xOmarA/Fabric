@@ -426,9 +426,8 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     /// The cell's name and key, its tooltip and VoiceOver label.
     @MainActor
     package var label: String {
-        let keys = ShortcutBindings.shared.keys(for: ComposerShortcuts.command(for: self))
-        guard let key = keys.first else { return commandName }
-        return "\(commandName) \(key.description.uppercased())"
+        let key = ComposerShortcuts.keyName(for: ComposerShortcuts.command(for: self))
+        return key.isEmpty ? commandName : L10n.actionsTooltipWithKeys(action: commandName, keys: key)
     }
 
     /// The format's localized name, with the old built-in key suffix removed.

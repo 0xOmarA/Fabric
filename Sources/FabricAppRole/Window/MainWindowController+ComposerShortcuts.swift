@@ -22,11 +22,33 @@ extension MainWindowController {
                 self?.focusedComposerControl?.action(for: control)?()
             })
         }
+        for command in ComposerShortcuts.pickerCommands {
+            window.shortcuts.register(command, isInScope: { [weak self] in
+                self?.emojiPickerForShortcuts != nil || self?.stickerPicker?.ownsKeyboard == true
+            }, isEnabled: { [weak self] in
+                self?.pickerAction(for: command) != nil
+            }, perform: { [weak self] in
+                self?.pickerAction(for: command)?()
+            })
+        }
         window.shortcuts.register(ComposerShortcuts.upload, isEnabled: { [weak self] in
             self?.attachmentSurface?.canChooseAttachments == true
         }, perform: { [weak self] in
             self?.attachmentSurface?.chooseAttachments()
         })
+    }
+
+    /// The open picker from a visible composer or editor.
+    private var emojiPickerForShortcuts: EmojiPickerController? {
+        let composers = [pane.composer, threadCard.composer, pane.inlineEditor?.composer, threadCard.inlineEditor?.composer]
+        return composers.compactMap { $0?.emojiPicker }.first { $0.isShown }
+    }
+
+    /// The active picker's existing action.
+    private func pickerAction(for command: ShortcutCommand) -> (() -> Void)? {
+        if let picker = emojiPickerForShortcuts { return picker.action(for: command) }
+        if let picker = stickerPicker, picker.ownsKeyboard { return picker.action(for: command) }
+        return nil
     }
 
     /// The visible composer surface or inline editor owning the keyboard.
@@ -59,5 +81,7 @@ private protocol ComposerShortcutControl: AnyObject {
     func action(for command: ComposerControlCommand) -> (() -> Void)?
 }
 
+/// Supplies the main and thread composer controls to the window.
 extension ComposerSurfaceView: ComposerShortcutControl {}
+/// Supplies the in-place edit's controls to the window.
 extension InlineEditorView: ComposerShortcutControl {}

@@ -95,7 +95,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuPasteAsMarkdown command.
     package static let pasteAsMarkdown = ShortcutCommand(
-        "window.pasteAsMarkdown", title: .key(.menuPasteAsMarkdown), keys: [],
+        "window.pasteAsMarkdown", title: .key(.menuPasteAsMarkdown), keys: [], scope: .composer,
         action: .fabric(.pasteAsFormattedMarkdown, tag: 0), trace: .feature("Text, emote, notice messages"))
 
     /// menuDelete command.
@@ -460,7 +460,7 @@ nonisolated package enum WindowShortcuts {
     /// The window's menu commands in declaration order.
     package static let commands: [ShortcutCommand] = [
         about, settings, hideFabric, hideOthers, showAll, quit, newMessage, newGroupOrRoom, createSpace, browsePublicRooms,
-        openLink, closeWindow, undo, redo, cut, copy, paste, pasteAndMatchStyle, pasteAsMarkdown, delete, selectAll, search,
+        openLink, closeWindow, undo, redo, cut, copy, paste, pasteAndMatchStyle, delete, selectAll, search,
         findInConversation, findNext, findPrevious, useSelectionForFind, showSpelling, checkDocument, checkSpellingWhileTyping,
         checkGrammar, correctSpelling, showSubstitutions, smartCopyPaste, smartQuotes, smartDashes, smartLinks, textReplacement,
         startSpeaking, stopSpeaking, emojiAndSymbols, showSidebar, showDetails, messagesScope, unreadFilter, peopleFilter,

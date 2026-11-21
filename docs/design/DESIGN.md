@@ -13089,7 +13089,7 @@ window for New message, two rows with chips, the reply row and the notice row; `
 
 #### 3.11.12 Keyboard, VoiceOver and motion
 
-Keyboard (ES rules 1 to 3 unchanged; while text is marked by an input method no command runs, ES C103):
+These are the default composer keys. Settings › Keyboard Shortcuts changes the assignment and updates the Format menu and toolbar hints immediately. While an input method has marked text, it takes the keys (ES C103).
 
 | Key | Does |
 |-----|------|
@@ -13101,6 +13101,9 @@ Keyboard (ES rules 1 to 3 unchanged; while text is marked by an input method no 
 | ⇧⌘U | Add Link… (Slack's key; the box takes it while it has the keyboard, 3.29.8) |
 | ⇧⌘7, ⇧⌘8, ⇧⌘9 | Numbered List, Bulleted List, Quote |
 | ⇧⌘C, ⌥⇧⌘C | Inline Code, Code Block |
+| ⇧⌘F | Apply Markdown Formatting to the selected plain text or the plain draft, using the composer's Markdown rules |
+| ⌘V on selected text with a copied URL | Keep the selected words and link them to the copied address |
+| ⌘O | Open the active conversation's Files chooser. The files appear as attachment chips |
 | ⌃⌘Space | the system Character Viewer |
 | Tab, ⇧Tab | to the next or previous key view (the + circle, the tools, Send); ⌥Tab inserts a tab character. In a list item they nest it under the item before it and bring it back one level (only where the list can carry it: under an item at least as deep, at most four levels), and otherwise do nothing and keep the keyboard in the box; in a code block Tab inserts a tab |
 | the new-line key (⇧Return or ⌥Return; Return with the setting swapped) | in a list, the next item at the same level, numbered on; on an empty item, out of the list to a plain line (an empty nested item moves out one level first); in a quote, its next line; on its empty last line, out of the quote |
@@ -21140,7 +21143,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Menu | Items and keys |
 |------|----------------|
 | Fabric | About Fabric \| Settings… ⌘, \| Services › \| Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All \| Quit Fabric ⌘Q |
-| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link… ⌘O \| Close Window ⌘W |
+| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link…, Upload File… ⌘O \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⇧⌘U, Inline Code ⇧⌘C \| Quote ⇧⌘9, Bulleted List ⇧⌘8, Numbered List ⇧⌘7, Code Block ⌥⇧⌘C; each the message box's own action, checked while its format is on at the selection |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
@@ -21238,7 +21241,8 @@ Changed from revision 2, each for the reason given:
   `viewMenuKeysChooseViewsScopesAndFilters` (3.5); `largestTextStepNeverClips` (3.0).
 - File's items have the gates of the surfaces they open (3.16, 3.17) and are disabled while the account is locked
   [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4), but Open Link…, which creates
-  nothing. Open Link… ⌘O opens a [C68] sheet "Open a link" with one field: whatever is typed or pasted into it is read at
+  nothing. Upload File… shares the composer's Files chooser and stages selected files for Send. Open Link… opens a
+  [C68] sheet "Open a link" with one field. Whatever is typed or pasted into it is read at
   once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
   "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
   field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes

@@ -39,10 +39,10 @@ extension ComposerTextView {
 
     /// Paste and Match Style: the plain text, literally.
     override package func pasteAsPlainText(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else {
+        guard isEditable, !hasMarkedText(), let text = NSPasteboard.general.string(forType: .string) else {
             return
         }
-        replace(selectedRange(), withPlain: text)
+        pasteText(text, linkingSelection: false)
     }
 
     /// Rich paste is the composer's ordinary paste.
@@ -53,7 +53,7 @@ extension ComposerTextView {
     /// Paste as Formatted Markdown (Edit menu): the plain text typed through the shortcut subset, inserted visibly
     /// so the user sees the result before sending.
     @objc package func pasteAsFormattedMarkdown(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else {
+        guard isEditable, !hasMarkedText(), let text = NSPasteboard.general.string(forType: .string) else {
             return
         }
         insert(MarkdownShortcuts.document(typing: text, settings: .standard))
@@ -71,17 +71,22 @@ extension ComposerTextView {
             actions?.composer(self, needsParsing: html)
         case .rtf(let rtf):
             insert(ComposerSerializer.document(from: Self.attributedText(rtf: rtf)))
-        case .plain(let text) where text.utf8.count > ComposerLimits.pasteAsFileThreshold:
-            actions?.composer(self, offersToSendAsFile: text)
         case .plain(let text):
-            let selection = selectedRange()
-            if selection.length > 0, let url = try? LinkURL(text) {
-                applyLink(url, to: selection)
-            } else {
-                replace(selection, withPlain: text)
-            }
+            pasteText(text, linkingSelection: true)
         case .nothing:
             break
+        }
+    }
+
+    /// Inserts a plain paste or offers a large one as a file. Ordinary Paste can link selected text.
+    private func pasteText(_ text: String, linkingSelection: Bool) {
+        let selection = selectedRange()
+        if text.utf8.count > ComposerLimits.pasteAsFileThreshold {
+            actions?.composer(self, offersToSendAsFile: text)
+        } else if linkingSelection, selection.length > 0, let url = try? LinkURL(text) {
+            applyLink(url, to: selection)
+        } else {
+            replace(selection, withPlain: text)
         }
     }
 
@@ -143,6 +148,10 @@ package enum ComposerPasteboard {
         let types = pasteboard.types ?? []
         if !types.contains(.string), let image = image(on: pasteboard, types: types) {
             return .attachments([image])
+        }
+        if let url = pasteboard.string(forType: .URL), (try? LinkURL(url)) != nil {
+            let plain = pasteboard.string(forType: .string)
+            if plain == nil || plain == url { return .plain(url) }
         }
         if let html = pasteboard.string(forType: .composerDocument) ?? pasteboard.string(forType: .html) {
             return .html(html)

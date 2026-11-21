@@ -97,7 +97,8 @@ package final class ManagePacksViewController: NSViewController {
         footer.orientation = .horizontal
         footer.alignment = .centerY
         footer.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
-        let column = NSStackView(views: [heading, sentence, list, empty, footer])
+        let column = ManagePacksShortcutColumn(views: [heading, sentence, list, empty, footer])
+        column.performShortcut = { [weak self] command in self?.performShortcut(command) == true }
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = 12
@@ -123,6 +124,20 @@ package final class ManagePacksViewController: NSViewController {
         }
         empty.isHidden = !packs.isEmpty
         list.isHidden = packs.isEmpty
+    }
+
+    /// Runs the sheet's actions on the same controls as a click.
+    private func performShortcut(_ command: ShortcutCommand) -> Bool {
+        switch command.id {
+        case ComposerShortcuts.finishManagePacks.id:
+            finish(nil)
+            return true
+        case ComposerShortcuts.removeManagedPack.id:
+            guard let focused = view.window?.firstResponder as? NSButton, rows.contains(where: { $0.remove === focused }) else { return false }
+            removePressed(focused)
+            return true
+        default: return false
+        }
     }
 
     /// Remove: the row goes, and the pack's reference is removed without asking.
@@ -237,5 +252,23 @@ package final class ManagedPackRow: NSView {
         let textWidth = max(remove.frame.minX - 40 - 8, 0)
         name.frame = CGRect(x: 40, y: bounds.height / 2, width: textWidth, height: 18)
         room.frame = CGRect(x: 40, y: bounds.height / 2 - 16, width: textWidth, height: 15)
+    }
+}
+
+
+/// Delivers assigned commands in the sheet's own AppKit window.
+private final class ManagePacksShortcutColumn: NSStackView {
+    /// The sheet controller's command action.
+    var performShortcut: (ShortcutCommand) -> Bool = { _ in false }
+
+    /// Resolves the current keys at each press.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let commands = [ComposerShortcuts.removeManagedPack, ComposerShortcuts.finishManagePacks]
+        if let command = commands.first(where: { command in
+            ShortcutBindings.shared.keys(for: command).contains { $0.matches(event) }
+        }), performShortcut(command) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }

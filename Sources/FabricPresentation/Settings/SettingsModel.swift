@@ -370,7 +370,7 @@ nonisolated package struct SettingsBadges: Sendable, Equatable {
         switch kind {
         case .agents: pendingAgentRequests > 0 ? .count(pendingAgentRequests) : nil
         case .privacyAndSecurity: macUnverified ? .dot : nil
-        case .notifications, .appearance, .messagesAndMedia, .calls, .storage, .advanced: nil
+        case .notifications, .appearance, .messagesAndMedia, .calls, .storage, .advanced, .shortcuts: nil
         }
     }
 }

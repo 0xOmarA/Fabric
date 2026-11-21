@@ -7167,3 +7167,54 @@
 
 /* Keyboard shortcut settings and help. */
 "shortcutsUnsupported" = "Unavailable";
+
+/* Name of the keyboard command that sends a poll. */
+"composerShortcutSendPoll" = "Send Poll";
+
+/* Name of the Move Emoji Selection Up keyboard command. */
+"composerShortcutEmojiUp" = "Move Emoji Selection Up";
+
+/* Name of the Move Emoji Selection Down keyboard command. */
+"composerShortcutEmojiDown" = "Move Emoji Selection Down";
+
+/* Name of the Move Emoji Selection Left keyboard command. */
+"composerShortcutEmojiLeft" = "Move Emoji Selection Left";
+
+/* Name of the Move Emoji Selection Right keyboard command. */
+"composerShortcutEmojiRight" = "Move Emoji Selection Right";
+
+/* Name of the Insert Selected Emoji keyboard command. */
+"composerShortcutChooseEmoji" = "Insert Selected Emoji";
+
+/* Name of the Close Emoji Picker keyboard command. */
+"composerShortcutCloseEmoji" = "Close Emoji Picker";
+
+/* Name of the Next Sticker Pack keyboard command. */
+"composerShortcutNextStickerPack" = "Next Sticker Pack";
+
+/* Name of the Previous Sticker Pack keyboard command. */
+"composerShortcutPreviousStickerPack" = "Previous Sticker Pack";
+
+/* Name of the Move Sticker Selection Up keyboard command. */
+"composerShortcutStickerUp" = "Move Sticker Selection Up";
+
+/* Name of the Move Sticker Selection Down keyboard command. */
+"composerShortcutStickerDown" = "Move Sticker Selection Down";
+
+/* Name of the Move Sticker Selection Left keyboard command. */
+"composerShortcutStickerLeft" = "Move Sticker Selection Left";
+
+/* Name of the Move Sticker Selection Right keyboard command. */
+"composerShortcutStickerRight" = "Move Sticker Selection Right";
+
+/* Name of the Send Selected Sticker keyboard command. */
+"composerShortcutChooseSticker" = "Send Selected Sticker";
+
+/* Name of the Close Sticker Picker keyboard command. */
+"composerShortcutCloseStickers" = "Close Sticker Picker";
+
+/* Name of the command that removes the focused sticker pack from the Manage Packs sheet. */
+"composerShortcutRemoveStickerPack" = "Remove Focused Sticker Pack";
+
+/* Name of the command that closes the Manage Packs sheet. */
+"composerShortcutCloseStickerPacks" = "Close Manage Packs";

@@ -6,7 +6,7 @@ extension ComposerTextView {
     func contextualShortcut(for key: ComposerKey) -> ShortcutCommand? {
         switch key {
         case .returnKey(.plain) where keyContext().popup == .hidden: ComposerShortcuts.send
-        case .returnKey(.shift): ComposerShortcuts.newLine
+        case .returnKey(.shift), .returnKey(.option): ComposerShortcuts.newLine
         case .returnKey(.command): ComposerShortcuts.sendWithCommand
         case .up where keyContext().popup == .hidden && string.isEmpty: ComposerShortcuts.editLast
         default: nil
@@ -104,7 +104,10 @@ extension ComposerTextView {
         guard document != MarkdownShortcuts.document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings)) else {
             return
         }
-        let formatted = ComposerSerializer.attributedString(from: document, typography: typography)
+        let formatted = NSMutableAttributedString(string: String(text.prefix(while: { $0 == "\n" })), attributes: typography.plainAttributes)
+        formatted.append(ComposerSerializer.attributedString(from: document, typography: typography))
+        let trailingLines = text.reversed().prefix(while: { $0 == "\n" })
+        formatted.append(NSAttributedString(string: String(trailingLines), attributes: typography.plainAttributes))
         asUserEdit {
             replace(range, with: formatted)
             setSelectedRange(NSRange(location: range.location + formatted.length, length: 0))

@@ -62,6 +62,95 @@ struct ComposerCommandKeysTests {
         #expect(keyboard.view.string == "**hello**")
     }
 
+    /// The command, built menu, and shortcut panel follow a changed or cleared format assignment.
+    @Test func customBoldKeyFollowsTheMenuAndPanel() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(bindings: bindings)
+        defer { keyboard.close() }
+        let menu = MainMenuBuilder.build(bindings: bindings)
+        let command = ComposerShortcuts.command(for: .bold)
+        let custom = MenuKeyEquivalent("b", [.control, .option, .command])
+
+        // Act
+        let assignment = bindings.set([custom], for: command)
+        let row = ShortcutCatalog.panelRows(bindings: bindings).first { $0.id == "slack.66" }
+        let item = menu.menu(.format)?.items.first { ($0.representedObject as? String) == command.id }
+        let assignedMenuKey = item.flatMap(MenuKeyEquivalent.init(of:))
+        let tookOldKey = keyboard.shortcut("b", keyCode: 11, [.command])
+        let tookNewKey = keyboard.shortcut("b", keyCode: 11, custom.modifiers.mask)
+        let bold = keyboard.view.formatsCoveringSelection().contains(.bold)
+        _ = bindings.set([], for: command)
+        let tookClearedKey = keyboard.shortcut("b", keyCode: 11, custom.modifiers.mask)
+        bindings.restoreDefaults()
+        let tookResetKey = keyboard.shortcut("b", keyCode: 11, [.command])
+
+        // Assert
+        #expect(assignment == .available)
+        #expect(row?.keys == custom.display)
+        #expect(assignedMenuKey == custom)
+        #expect(!tookOldKey)
+        #expect(tookNewKey && bold)
+        #expect(!tookClearedKey)
+        #expect(tookResetKey && !keyboard.view.formatsCoveringSelection().contains(.bold))
+    }
+
+    /// Rebinding send leaves native Return as a newline and sends on the assigned chord.
+    @Test func rebindingReturnLeavesItAsTextEditing() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(bindings: bindings)
+        defer { keyboard.close() }
+        keyboard.type("draft")
+        let key = MenuKeyEquivalent("d", [.control, .option, .command])
+
+        // Act
+        let assignment = bindings.set([key], for: ComposerShortcuts.send)
+        keyboard.press(.returnKey)
+        let sentByReturn = keyboard.actions.sends
+        let handled = keyboard.shortcut("d", keyCode: 2, key.modifiers.mask)
+
+        // Assert
+        #expect(assignment == .available)
+        #expect(sentByReturn.isEmpty)
+        #expect(handled)
+        #expect(keyboard.actions.sends == ["draft\n"])
+    }
+
+    /// Composer assignments leave typing and native editing strokes to AppKit.
+    @Test func bindingRejectsTypingAndNativeEditingKeys() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let command = ComposerShortcuts.applyMarkdown
+
+        // Act
+        let bareKey = bindings.check([MenuKeyEquivalent("n", [])], for: command)
+        let accentedLetter = bindings.check([MenuKeyEquivalent("e", [.option])], for: command)
+        let extendSelection = bindings.check([MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.shift])], for: command)
+
+        // Assert
+        #expect(bareKey == .modifierRequired)
+        #expect(accentedLetter == .reserved)
+        #expect(extendSelection == .reserved)
+    }
+
+    /// A rejected single-letter binding leaves that letter available for ordinary typing.
+    @Test func bareLetterTypesInsteadOfRunningACommand() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(bindings: bindings)
+        defer { keyboard.close() }
+        let command = ComposerShortcuts.command(for: .bold)
+
+        // Act
+        let assignment = bindings.set([MenuKeyEquivalent("b", [])], for: command)
+        keyboard.type("b")
+
+        // Assert
+        #expect(assignment == .modifierRequired)
+        #expect(keyboard.document == RichDocument(blocks: [.paragraph([.text("b")])]))
+    }
+
     /// The unimplemented Slack snippet chord must never send a draft.
     @Test func snippetShortcutDoesNotSend() {
         // Arrange

@@ -64,7 +64,9 @@ package final class ShortcutBindings {
     /// Checks the scope, macOS reservations and other current assignments.
     package func check(_ keys: [MenuKeyEquivalent], for command: ShortcutCommand) -> ShortcutBindingCheck {
         if keys.contains(where: { key in
-            ReservedShortcuts.all.contains { $0.shortcut == key } && !command.defaultKeys.contains(key)
+            !command.defaultKeys.contains(key) && (
+                ReservedShortcuts.all.contains { $0.shortcut == key } || (command.scope.overlaps(.composer) && key.isNativeTextEditingKey)
+            )
         }) {
             return .reserved
         }

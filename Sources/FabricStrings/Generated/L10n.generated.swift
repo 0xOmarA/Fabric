@@ -6681,6 +6681,57 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsUnsupported
 
+    /// Name of the keyboard command that sends a poll.
+    case composerShortcutSendPoll
+
+    /// Name of the Move Emoji Selection Up keyboard command.
+    case composerShortcutEmojiUp
+
+    /// Name of the Move Emoji Selection Down keyboard command.
+    case composerShortcutEmojiDown
+
+    /// Name of the Move Emoji Selection Left keyboard command.
+    case composerShortcutEmojiLeft
+
+    /// Name of the Move Emoji Selection Right keyboard command.
+    case composerShortcutEmojiRight
+
+    /// Name of the Insert Selected Emoji keyboard command.
+    case composerShortcutChooseEmoji
+
+    /// Name of the Close Emoji Picker keyboard command.
+    case composerShortcutCloseEmoji
+
+    /// Name of the Next Sticker Pack keyboard command.
+    case composerShortcutNextStickerPack
+
+    /// Name of the Previous Sticker Pack keyboard command.
+    case composerShortcutPreviousStickerPack
+
+    /// Name of the Move Sticker Selection Up keyboard command.
+    case composerShortcutStickerUp
+
+    /// Name of the Move Sticker Selection Down keyboard command.
+    case composerShortcutStickerDown
+
+    /// Name of the Move Sticker Selection Left keyboard command.
+    case composerShortcutStickerLeft
+
+    /// Name of the Move Sticker Selection Right keyboard command.
+    case composerShortcutStickerRight
+
+    /// Name of the Send Selected Sticker keyboard command.
+    case composerShortcutChooseSticker
+
+    /// Name of the Close Sticker Picker keyboard command.
+    case composerShortcutCloseStickers
+
+    /// Name of the command that removes the focused sticker pack from the Manage Packs sheet.
+    case composerShortcutRemoveStickerPack
+
+    /// Name of the command that closes the Manage Packs sheet.
+    case composerShortcutCloseStickerPacks
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16421,6 +16472,74 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsUnsupported:
             return L10nTemplate(segments: [
                 .literal("Unavailable"),
+            ])
+        case .composerShortcutSendPoll:
+            return L10nTemplate(segments: [
+                .literal("Send Poll"),
+            ])
+        case .composerShortcutEmojiUp:
+            return L10nTemplate(segments: [
+                .literal("Move Emoji Selection Up"),
+            ])
+        case .composerShortcutEmojiDown:
+            return L10nTemplate(segments: [
+                .literal("Move Emoji Selection Down"),
+            ])
+        case .composerShortcutEmojiLeft:
+            return L10nTemplate(segments: [
+                .literal("Move Emoji Selection Left"),
+            ])
+        case .composerShortcutEmojiRight:
+            return L10nTemplate(segments: [
+                .literal("Move Emoji Selection Right"),
+            ])
+        case .composerShortcutChooseEmoji:
+            return L10nTemplate(segments: [
+                .literal("Insert Selected Emoji"),
+            ])
+        case .composerShortcutCloseEmoji:
+            return L10nTemplate(segments: [
+                .literal("Close Emoji Picker"),
+            ])
+        case .composerShortcutNextStickerPack:
+            return L10nTemplate(segments: [
+                .literal("Next Sticker Pack"),
+            ])
+        case .composerShortcutPreviousStickerPack:
+            return L10nTemplate(segments: [
+                .literal("Previous Sticker Pack"),
+            ])
+        case .composerShortcutStickerUp:
+            return L10nTemplate(segments: [
+                .literal("Move Sticker Selection Up"),
+            ])
+        case .composerShortcutStickerDown:
+            return L10nTemplate(segments: [
+                .literal("Move Sticker Selection Down"),
+            ])
+        case .composerShortcutStickerLeft:
+            return L10nTemplate(segments: [
+                .literal("Move Sticker Selection Left"),
+            ])
+        case .composerShortcutStickerRight:
+            return L10nTemplate(segments: [
+                .literal("Move Sticker Selection Right"),
+            ])
+        case .composerShortcutChooseSticker:
+            return L10nTemplate(segments: [
+                .literal("Send Selected Sticker"),
+            ])
+        case .composerShortcutCloseStickers:
+            return L10nTemplate(segments: [
+                .literal("Close Sticker Picker"),
+            ])
+        case .composerShortcutRemoveStickerPack:
+            return L10nTemplate(segments: [
+                .literal("Remove Focused Sticker Pack"),
+            ])
+        case .composerShortcutCloseStickerPacks:
+            return L10nTemplate(segments: [
+                .literal("Close Manage Packs"),
             ])
         }
     }
@@ -35343,5 +35462,141 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsUnsupported, arguments: [])
+    }
+
+    /// Name of the keyboard command that sends a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutSendPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutSendPoll, arguments: [])
+    }
+
+    /// Name of the Move Emoji Selection Up keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutEmojiUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutEmojiUp, arguments: [])
+    }
+
+    /// Name of the Move Emoji Selection Down keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutEmojiDown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutEmojiDown, arguments: [])
+    }
+
+    /// Name of the Move Emoji Selection Left keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutEmojiLeft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutEmojiLeft, arguments: [])
+    }
+
+    /// Name of the Move Emoji Selection Right keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutEmojiRight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutEmojiRight, arguments: [])
+    }
+
+    /// Name of the Insert Selected Emoji keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutChooseEmoji(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutChooseEmoji, arguments: [])
+    }
+
+    /// Name of the Close Emoji Picker keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutCloseEmoji(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutCloseEmoji, arguments: [])
+    }
+
+    /// Name of the Next Sticker Pack keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutNextStickerPack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutNextStickerPack, arguments: [])
+    }
+
+    /// Name of the Previous Sticker Pack keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutPreviousStickerPack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutPreviousStickerPack, arguments: [])
+    }
+
+    /// Name of the Move Sticker Selection Up keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutStickerUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutStickerUp, arguments: [])
+    }
+
+    /// Name of the Move Sticker Selection Down keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutStickerDown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutStickerDown, arguments: [])
+    }
+
+    /// Name of the Move Sticker Selection Left keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutStickerLeft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutStickerLeft, arguments: [])
+    }
+
+    /// Name of the Move Sticker Selection Right keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutStickerRight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutStickerRight, arguments: [])
+    }
+
+    /// Name of the Send Selected Sticker keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutChooseSticker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutChooseSticker, arguments: [])
+    }
+
+    /// Name of the Close Sticker Picker keyboard command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutCloseStickers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutCloseStickers, arguments: [])
+    }
+
+    /// Name of the command that removes the focused sticker pack from the Manage Packs sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutRemoveStickerPack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutRemoveStickerPack, arguments: [])
+    }
+
+    /// Name of the command that closes the Manage Packs sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerShortcutCloseStickerPacks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerShortcutCloseStickerPacks, arguments: [])
     }
 }
