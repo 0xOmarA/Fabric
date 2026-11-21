@@ -1073,11 +1073,11 @@ package final class SearchResultsPageController: NSViewController {
     /// unless More's With… or Mentions… asks for `with:` or `mentions:`), or closes it when it is open there.
     package func openFacet(_ facet: SearchFilterFacet, writing written: SearchModifier? = nil, under chip: NSView) {
         let modifier = written ?? (facet == .people ? .from : .in)
-        let wasOpen = popover.map { ($0.facet, $0.modifier) }
-        closePopover()
-        guard wasOpen?.0 != facet || wasOpen?.1 != modifier else {
+        if popover?.facet == facet, popover?.modifier == modifier {
+            dismissFacetByEscape()
             return
         }
+        closePopover()
         let shown = SearchFacetPopover(facet: facet, modifier: modifier, avatars: avatars)
         shown.typed = { [weak self, weak shown] text in
             guard let shown else { return }
@@ -1093,6 +1093,8 @@ package final class SearchResultsPageController: NSViewController {
         popover = shown
         facetOpener = chip
         positionFacet()
+        shown.layoutSubtreeIfNeeded()
+        FormKit.window(of: shown)?.makeFirstResponder(shown.field)
         offerValues(in: shown, typed: "")
     }
 

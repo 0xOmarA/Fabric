@@ -101,7 +101,9 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     /// Shows `values`, recent ones first under "Recent", the rest under "Suggestions", each checked when `chosen` holds
     /// its value.
     package func show(_ values: [SearchFacetValue], chosen: Set<String>) {
-        rows.forEach { $0.removeFromSuperview() }
+        let previous = rows
+        let window = FormKit.window(of: self)
+        let focused = previous.first { $0.checkbox === window?.firstResponder }
         headers.forEach { $0.removeFromSuperview() }
         rows = []
         headers = []
@@ -115,15 +117,33 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             choices.addSubview(header)
             headers.append(header)
             for value in group.prefix(Self.mostRows - rows.count) {
-                let row = SearchFacetRow(value: value, checked: chosen.contains(value.value), avatars: avatars)
-                row.toggled = { [weak self] value, on in self?.checked(value, on) }
-                choices.addSubview(row)
+                let row: SearchFacetRow
+                if let existing = previous.first(where: { candidate in
+                    candidate.value == value && !rows.contains(where: { $0 === candidate })
+                }) {
+                    existing.checkbox.state = chosen.contains(value.value) ? .on : .off
+                    row = existing
+                } else {
+                    row = SearchFacetRow(value: value, checked: chosen.contains(value.value), avatars: avatars)
+                    row.toggled = { [weak self] value, on in self?.checked(value, on) }
+                    choices.addSubview(row)
+                }
                 rows.append(row)
             }
+        }
+        for old in previous where !rows.contains(where: { $0 === old }) {
+            old.removeFromSuperview()
         }
         frame.size.height = naturalHeight
         contentChanged()
         needsLayout = true
+        if let window, let focused, !rows.contains(where: { $0 === focused }) {
+            layoutSubtreeIfNeeded()
+            let replacement = rows.first { $0.value.value == focused.value.value }
+            if replacement.map({ window.makeFirstResponder($0.checkbox) }) != true {
+                window.makeFirstResponder(field)
+            }
+        }
     }
 
     /// The full height before the page applies the space available beside its chip.
@@ -175,6 +195,11 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     /// The field's text changed: the values are asked for again.
     package func controlTextDidChange(_ obj: Notification) {
         typed(field.stringValue)
+    }
+
+    /// Escape from a choice dismisses the picker just as Escape in its editor does.
+    override package func cancelOperation(_ sender: Any?) {
+        cancelled()
     }
 
     /// The field editor hands Escape back to its own picker.

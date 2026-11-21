@@ -103,6 +103,8 @@ extension MainWindowController {
                 parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
             } else if item === split.rightCardItem {
                 parts += Self.composerParts(text: threadCard.composer?.textView, box: threadCard.composerSurface)
+            } else if let search, item === search.presenter.item, let picker = search.page.popover {
+                parts.insert(picker, at: 0)
             }
             regions.append(parts)
         }

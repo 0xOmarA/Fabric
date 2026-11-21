@@ -548,6 +548,39 @@ struct SearchPageWindowTests {
         #expect(submitted.closed && submitted.query == "another query")
     }
 
+    /// The active picker takes Tab first and keeps the same choice focused across repeated answers.
+    @Test func aFacetKeepsItsKeyboardFocusThroughRefreshAndDismissal() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let window = try #require(open.window.window as? ShellWindow)
+        window.keyboardNavigation = { true }
+        let page = try await Self.usePage(in: open, query: "message")
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        let picker = try #require(page.popover)
+        await page.model.settled()
+        let enteredEditor = window.firstResponder === picker.field.currentEditor()
+        let value = SearchFacetValue(value: AppScene.alice.rawValue, name: "Alice", mark: .person(AppScene.alice), recent: true)
+        picker.show([value], chosen: [])
+        window.layoutIfNeeded()
+        let row = try #require(picker.rows.first)
+
+        // Act
+        window.selectKeyView(following: picker.field)
+        let tabReachedChoice = window.firstResponder === row.checkbox
+        picker.show([value], chosen: [value.value])
+        let choiceKeptFocus = picker.rows.first === row && window.firstResponder === row.checkbox && row.checkbox.state == .on
+        picker.show([], chosen: [])
+        let removedChoiceReturnedToEditor = window.firstResponder === picker.field.currentEditor()
+        let dismissed = page.dismissFacetByEscape()
+        let openerRegainedFocus = window.firstResponder === chip
+        await open.close()
+
+        // Assert
+        #expect(enteredEditor && tabReachedChoice && choiceKeptFocus)
+        #expect(removedChoiceReturnedToEditor && dismissed && openerRegainedFocus)
+    }
+
     /// A pending older edit may neither leave its actions enabled nor replace the already displayed newer answer.
     @Test(arguments: [SearchFilterFacet.people, .conversations])
     func aLateFacetReplyCannotReplaceChoicesForTheCurrentEdit(facet: SearchFilterFacet) async throws {
