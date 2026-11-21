@@ -89,9 +89,11 @@ extension MainWindowController {
             return
         }
         let model = ReportModel(target: target, reporter: session.surface.admin.reporter, time: parts.time)
-        present(.report(model), titled: RoomCopy.reportTitle, in: session.ui, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
-        // The form does not name what it reports: it belongs to the conversation of its message, or to the details it was
-        // opened from, and closes when the window leaves them.
+        let subject = reportSubject(target, in: session)
+        present(
+            .report(model), titled: subject.title, in: session.ui,
+            controller: FormHosting.report(model, subject: subject, avatars: session.avatars) { [weak self] in self?.closeForm() })
+        // The report belongs to its conversation or to the details from which it was opened.
         switch target {
         case .event(let room, _):
             keepForm(about: room, of: session.surface.key, details: false)
@@ -101,6 +103,34 @@ extension MainWindowController {
             if let room = details.room, details.account == session.surface.key {
                 keepForm(about: room, of: session.surface.key, details: true)
             }
+        }
+    }
+
+    /// Names the target from the window that offered the report and the account that will submit it.
+    private func reportSubject(_ target: ReportTarget, in session: AccountSession) -> ReportSubject {
+        let server = session.surface.account.userId.server
+        switch target {
+        case .event(_, let event):
+            return ReportSubject(target: target, server: server, preview: deletePreview(of: event))
+        case .room(let room):
+            return ReportSubject(target: target, server: server, name: inviteTitle(of: room, in: session)?.name)
+        case .user(let user):
+            let profile = details.personPage?.content
+            let panel = details.panelPerson
+            let member = details.feed?.shown?.groups.lazy.flatMap(\.members).first { $0.id == user }
+            let name: String?
+            if let profile, profile.userID == user.rawValue {
+                name = profile.name
+            } else if let panel, panel.user == user {
+                name = panel.name
+            } else if let inspected = inspector.shown as? UserProfileController, inspected.user == user {
+                name = inspected.nameField.stringValue
+            } else if let peer = details.facts?.peer, peer.user == user {
+                name = member?.name ?? peer.name
+            } else {
+                name = member?.name
+            }
+            return ReportSubject(target: target, server: server, name: name)
         }
     }
 

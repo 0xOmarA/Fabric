@@ -69,6 +69,52 @@ struct ChoiceMarkTests {
         #expect(!button.isEnabled)
     }
 
+    /// The Details heading and sentence keep their measured alignment with the 14 pt checkbox.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func detailsLabelsKeepTheirOffsetFromTheCheckbox(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let mark = ChoiceMarkView(variant: .details, isOn: true, label: "Allow replies", palette: appearance.choicePalette)
+        let size = CGSize(width: 150, height: 22)
+        let container = NSView(frame: CGRect(origin: .zero, size: size))
+        let label = NSTextField(labelWithString: "Allow replies")
+
+        // Act
+        let leading = DetailsChoiceMetrics.headingTextInset
+        mark.frame.origin = CGPoint(x: leading, y: 4)
+        label.frame = CGRect(x: leading + DetailsChoiceMetrics.sentenceIndent, y: 0, width: 110, height: size.height)
+        container.addSubview(mark)
+        container.addSubview(label)
+        let gallery = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in container })
+
+        // Assert
+        #expect(mark.frame.minX == 2 && mark.frame.width == 14)
+        #expect(label.frame.minX == 27 && gallery.pixelsWide == 300)
+    }
+
+    /// Holding the Details choice changes its 14 pt fill. Dragging off restores the same value and exact pixels.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func heldDetailsChoiceShowsAVisibleStepUntilCancelled(appearance: ComponentGalleryAppearance, checked: Bool) throws {
+        // Arrange
+        let palette = ChoiceMarkPalette(on: .blue, off: .cyan, edge: .black, ink: .white) { _ in
+            NSColor.red.withAlphaComponent(0.35)
+        }
+        let choice = ChoiceMarkView(variant: .details, isOn: checked, label: "Allow replies", palette: palette)
+        let cell = try #require(choice.cell)
+        let size = choice.bounds.size
+
+        // Act
+        let rest = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+        cell.highlight(true, withFrame: choice.bounds, in: choice)
+        let held = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+        cell.highlight(false, withFrame: choice.bounds, in: choice)
+        let cancelled = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+
+        // Assert
+        #expect(size == CGSize(width: 14, height: 14) && choice.isChecked == checked)
+        #expect(held.colour(x: 14, y: 5).redComponent > rest.colour(x: 14, y: 5).redComponent + 0.2)
+        #expect(Self.matches(cancelled.colour(x: 14, y: 5), rest.colour(x: 14, y: 5)))
+    }
+
     /// Allows for pixel quantization and colour-space conversion.
     private static func matches(_ pixel: NSColor, _ expected: NSColor) -> Bool {
         guard let expected = expected.usingColorSpace(.sRGB) else {

@@ -1,0 +1,61 @@
+package import SwiftUI
+
+/// The compact mark and text in a form's refusal or pending state.
+nonisolated package enum FormFeedbackStyle: Equatable, Sendable {
+    /// A 13 pt weather mark before the refusal.
+    case refusal
+    /// A compact shared progress sign beside the pending sentence.
+    case progress
+
+    /// The size of the progress sign used by a form's adjacent status copy.
+    package static let progressSide: CGFloat = 14
+
+    /// Distance between the explanatory copy and its mark.
+    fileprivate var markGap: CGFloat { self == .refusal ? 6 : 8 }
+
+    /// Moves a remedy below the explanation when the row wraps.
+    package static let remedyGap: CGFloat = 8
+}
+
+/// A form's pending or refused line with the remedy kept after its explanatory words.
+package struct FormFeedbackLine<Mark: View, Words: View, Action: View>: View {
+    /// The line's measured placement.
+    private let style: FormFeedbackStyle
+    /// A decorative warning glyph or shared progress sign.
+    private let mark: Mark
+    /// The text that describes the state.
+    private let words: Words
+    /// The remedy, when available.
+    private let action: Action
+
+    /// Supplies a styled mark, explanation and the available action.
+    package init(_ style: FormFeedbackStyle, @ViewBuilder mark: () -> Mark, @ViewBuilder words: () -> Words, @ViewBuilder action: () -> Action) {
+        self.style = style
+        self.mark = mark()
+        self.words = words()
+        self.action = action()
+    }
+
+    /// Shifts the remedy below the explanation only when the horizontal arrangement cannot fit.
+    package var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: FormFeedbackStyle.remedyGap) {
+                line
+                action
+            }
+            VStack(alignment: .leading, spacing: FormFeedbackStyle.remedyGap) {
+                line
+                action
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Keeps the mark decorative and the text visible against the line's full width.
+    private var line: some View {
+        HStack(alignment: style == .refusal ? .firstTextBaseline : .top, spacing: style.markGap) {
+            mark.accessibilityHidden(true)
+            words
+        }
+    }
+}
