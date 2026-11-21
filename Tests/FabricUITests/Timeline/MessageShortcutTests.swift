@@ -30,6 +30,12 @@ struct MessageShortcutTests {
         }
     }
 
+    /// A non-text responder that stays in the window's key view loop.
+    private final class OtherFocus: NSView {
+        /// The focus test can move the keyboard here on every Mac.
+        override var acceptsFirstResponder: Bool { true }
+    }
+
     /// The focused-message keys backed by existing menu actions.
     nonisolated static let messageKeys: [Press] = [
         Press("e", 14, .edit),
@@ -152,9 +158,9 @@ struct MessageShortcutTests {
         // Arrange
         let window = try await Self.transcript()
         _ = try Self.focus("$mine", in: window)
-        let button = NSButton(title: "Elsewhere", target: nil, action: nil)
-        window.window.contentView?.addSubview(button)
-        try #require(window.window.makeFirstResponder(button))
+        let control = OtherFocus(frame: .zero)
+        window.window.contentView?.addSubview(control)
+        try #require(window.window.makeFirstResponder(control))
 
         // Act
         try Self.send(Press("e", 14, .edit), to: window.window)
@@ -172,14 +178,14 @@ struct MessageShortcutTests {
         let command = MessageShortcuts.edit
         let bindings = ShortcutBindings()
         let menu = MainMenuBuilder.build(bindings: bindings)
-        let item = try #require(menu.menu(.conversation)?.items.first { $0.representedObject as? String == command.id })
+        let item = { menu.menu(.conversation)?.items.first { $0.representedObject as? String == command.id } }
         let custom = MenuKeyEquivalent("y", [.command, .control, .option])
 
         // Act
         let changed = bindings.set([custom], for: command)
-        let newKey = MenuKeyEquivalent(of: item)
+        let newKey = item().flatMap(MenuKeyEquivalent.init(of:))
         let cleared = bindings.set([], for: command)
-        let noKey = MenuKeyEquivalent(of: item)
+        let noKey = item().flatMap(MenuKeyEquivalent.init(of:))
 
         // Assert
         #expect(changed == .available && cleared == .available)
