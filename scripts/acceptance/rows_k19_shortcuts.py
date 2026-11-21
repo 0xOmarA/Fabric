@@ -21,6 +21,13 @@ def open_preferences(t: Row, app: kit.App, chord: str) -> None:
     steps.select_settings_row(t, app, "Keyboard Shortcuts")
 
 
+def no_settings_key(t: Row, app: kit.App, chord: str) -> None:
+    """After reassignment, the former equivalent no longer opens Settings."""
+    result = app.ax("keys", composer.BOX, chord, check=False, backend=backends.IN_APP)
+    t.check("Fabric › Settings" not in result.stdout and not settings.settings_window(app),
+            f"{chord} no longer opens Settings")
+
+
 def assignment(t: Row, app: kit.App, keys: str) -> str:
     """Read the recorder by its command name and current key as exposed to Accessibility."""
     expected = f"{COMMAND} {keys}"
@@ -57,6 +64,7 @@ def k19(t: Row) -> None:
     t.check("taken by the window's views" in key.stdout, "the Settings recorder takes the new combination")
     assignment(t, app, CUSTOM)
     settings.close_settings(t, app)
+    no_settings_key(t, app, "cmd+,")
 
     open_preferences(t, app, "opt+cmd+y")
     assignment(t, app, CUSTOM)
@@ -71,6 +79,7 @@ def k19(t: Row) -> None:
     app.press("role=AXButton;exact=Restore Defaults")
     assignment(t, app, DEFAULT)
     settings.close_settings(t, app)
+    no_settings_key(t, app, "opt+cmd+y")
 
     open_preferences(t, app, "cmd+,")
     assignment(t, app, DEFAULT)
