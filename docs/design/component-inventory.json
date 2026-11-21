@@ -375,5 +375,14 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "NativeTintedButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/TintedPushButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift"
+    ],
+    "call": "\\bTintedPushButton(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*TintedPushButton(?:View)?\\s*[:{]"
   }
 ]
