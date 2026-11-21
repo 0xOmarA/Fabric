@@ -1,4 +1,4 @@
-public import AppKit
+package import AppKit
 
 /// A control's hover state and its fill transition when reach changes.
 @MainActor

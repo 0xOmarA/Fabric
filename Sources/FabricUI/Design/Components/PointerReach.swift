@@ -1,5 +1,5 @@
 package import AppKit
-package import FabricComponents
+internal import FabricComponents
 internal import FabricPresentation
 
 /// Where the window's own hit test lands at a point: what a click there would reach.
@@ -162,7 +162,10 @@ package final class PointerHover: NSResponder {
 
     /// A content change in a window invalidates the point beneath its current pointer.
     package static func refresh(in window: NSWindow) {
-        let point: CGPoint? = if window.isVisible, window.attachedSheet == nil,
+        guard window.isVisible else {
+            return
+        }
+        let point: CGPoint? = if window.attachedSheet == nil,
             NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
         {
             window.mouseLocationOutsideOfEventStream
