@@ -1,6 +1,5 @@
 package import AppKit
 internal import FabricUI
-internal import SwiftUI
 
 /// Help › Fabric Help: the window listing the current assignments from the shortcut registry.
 ///
@@ -19,7 +18,7 @@ package final class HelpWindowController: NSWindowController {
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 560), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = AppCopy.helpTitle
         window.isReleasedWhenClosed = false
-        window.contentViewController = NSHostingController(rootView: ShortcutHelpView())
+        window.contentViewController = ShortcutHelpView.controller()
         super.init(window: window)
     }
 

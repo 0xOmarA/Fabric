@@ -12,7 +12,6 @@ internal import FabricWork
 internal import os
 package import FabricPresentation
 package import FabricUI
-internal import SwiftUI
 internal import FabricVoIP
 
 /// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the pane
@@ -561,7 +560,7 @@ package final class SettingsPanes {
             }
             return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
         case .shortcuts:
-            return AnyView(ShortcutSettingsView())
+            return SettingsPaneViews.keyboardShortcuts()
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:

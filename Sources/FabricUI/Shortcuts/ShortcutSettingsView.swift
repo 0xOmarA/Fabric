@@ -21,7 +21,9 @@ package struct ShortcutSettingsView: View {
         VStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
             TextField(L10n.shortcutsSearch(), text: $query)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(L10n.shortcutsSearch())
             Button(L10n.shortcutsRestoreDefaults()) { prompt = .restore(bindings.changedCount) }
+                .accessibilityLabel(L10n.shortcutsRestoreDefaults())
                 .disabled(bindings.changedCount == 0)
             ForEach(ShortcutScope.allCases.filter { $0 != .windowOutsideComposer }, id: \.self) { scope in
                 let commands = visibleCommands(in: scope)
@@ -38,12 +40,15 @@ package struct ShortcutSettingsView: View {
             switch choice {
             case .restore:
                 Button(L10n.shortcutsRestoreConfirm(), role: .destructive) { bindings.restoreDefaults() }
+                    .accessibilityLabel(L10n.shortcutsRestoreConfirm())
             case .move(let command, let keys, _):
                 Button(L10n.shortcutsMove()) { bindings.set(keys, for: command, movingConflicts: true) }
+                    .accessibilityLabel(L10n.shortcutsMove())
             case .invalid:
                 EmptyView()
             }
             Button(L10n.shortcutsCancel(), role: .cancel) {}
+                .accessibilityLabel(L10n.shortcutsCancel())
         } message: { choice in
             Text(choice.message)
         }
