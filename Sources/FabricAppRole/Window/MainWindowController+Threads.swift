@@ -145,7 +145,7 @@ extension MainWindowController {
                 if flash {
                     self.timeline.flashSearchResult(event, marks: [])
                 }
-                self.openThreadOncePlaced(model: model, readers: readers, account: account)
+                self.openThreadOncePlaced(model: model, readers: readers, account: account, navigation: ticket)
             }
         }
     }
@@ -154,10 +154,15 @@ extension MainWindowController {
     private func showThreadEvent(
         _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, flash: Bool
     ) {
-        show(room, of: account, anchor: .around(root), thread: .main, record: record, navigation: navigation) { [weak self] _ in
-            self?.openThread(
-                root, in: TimelineKey(account: account, room: room, thread: .main), jump: ThreadCardJump(event: event, flash: flash),
-                navigation: navigation)
+        let key = TimelineKey(account: account, room: room, thread: .main)
+        let jump = ThreadCardJump(event: event, flash: flash, focusConversation: true)
+        if let session, session.surface.key == account, session.shownRoom == room, timeline.model?.room == room, isSignedIn(account) {
+            parts.recording.record(.navigated(record))
+            openThread(root, in: key, jump: jump, navigation: navigation)
+        } else {
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: record, navigation: navigation) { [weak self] _ in
+                self?.openThread(root, in: key, jump: jump, navigation: navigation)
+            }
         }
     }
 
@@ -168,8 +173,8 @@ extension MainWindowController {
 
     /// Once the conversation's `model` placed the event it is focused on (DC 7.5 fetched it), opens the event's thread
     /// when it is a thread reply, which the conversation would hide; stops when the focus failed or the window moved on.
-    private func openThreadOncePlaced(model: TimelineModel, readers: ReaderPool, account: AccountKey) {
-        guard timeline.model === model else {
+    private func openThreadOncePlaced(model: TimelineModel, readers: ReaderPool, account: AccountKey, navigation: Int) {
+        guard timeline.model === model, isLatestNavigation(navigation) else {
             return
         }
         switch model.focus {
@@ -179,19 +184,20 @@ extension MainWindowController {
             } onChange: { [weak self] in
                 MainActor.assumeIsolated {
                     self?.tasks.onNextTurn { [weak self] in
-                        self?.openThreadOncePlaced(model: model, readers: readers, account: account)
+                        self?.openThreadOncePlaced(model: model, readers: readers, account: account, navigation: navigation)
                     }
                 }
             }
         case .placed(let event):
             tasks.spawn { [weak self] in
                 guard case .thread(let root) = await Self.placement(of: event, readers: readers), let self, self.timeline.model === model,
-                    let session = self.session, session.surface.key == account
+                    self.session?.surface.key == account, self.isLatestNavigation(navigation)
                 else {
                     return
                 }
-                session.show(model.room, anchor: .around(root), thread: .main)
-                self.openThreadEvent(event, root: root, in: TimelineKey(account: account, room: model.room, thread: .main))
+                self.openThread(
+                    root, in: TimelineKey(account: account, room: model.room, thread: .main),
+                    jump: ThreadCardJump(event: event, flash: false, focusConversation: true), navigation: navigation)
             }
         case .none, .notFound, .forbidden, .unavailable, .storeFailed:
             return
@@ -292,7 +298,7 @@ extension MainWindowController {
         let root = opening.root
         let room = opening.conversation.room
         tasks.spawn { [weak self, weak opening] in
-            let result = await events.fetch(root, in: room)
+            let result = attempt == 1 ? await events.fetch(root, in: room) : await events.retry(root, in: room)
             guard let self, let opening, self.isCurrent(opening), opening.attempt == attempt else { return }
             self.receiveThreadRoot(result, for: opening)
         }
@@ -454,6 +460,9 @@ extension MainWindowController {
     private func applyThreadJump(_ jump: ThreadCardJump?, root: EventId) {
         guard let jump else {
             return
+        }
+        if jump.focusConversation {
+            timeline.model?.focus(on: root)
         }
         if jump.event != root {
             threadCard.timeline.showOriginal(jump.event)
@@ -661,4 +670,13 @@ struct ThreadCardJump {
     let event: EventId
     /// Whether navigation also flashes the message.
     let flash: Bool
+    /// Whether to centre the adjoining transcript at the root after the root is available.
+    let focusConversation: Bool
+
+    /// A destination in a thread, optionally linked from the adjoining transcript.
+    init(event: EventId, flash: Bool, focusConversation: Bool = false) {
+        self.event = event
+        self.flash = flash
+        self.focusConversation = focusConversation
+    }
 }
