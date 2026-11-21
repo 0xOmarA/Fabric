@@ -1,5 +1,13 @@
 [
   {
+    "name": "ReferenceTextView",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceWindowContent.swift"
+    ],
+    "call": "\\b(?:ReferenceTextView|ReferenceWindow\\.make)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceTextView\\s*[:{]"
+  },
+  {
     "name": "SetupNotice",
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupNoticeLayout.swift"
