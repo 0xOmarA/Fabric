@@ -112,7 +112,7 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
                 layout: .step, header: .none, kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.loginItemsBody),
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep),
-                    trailing: SetupFooterButton(SetupCopy.continueButton, action: .allowBackgroundItem)))
+                    trailing: SetupFooterButton(SetupCopy.allowBackgroundActivity, action: .allowBackgroundItem)))
         case .done:
             return SetupPage(
                 layout: .step, header: .none, title: SetupCopy.doneTitle,

@@ -450,6 +450,8 @@ nonisolated package enum SetupCopy {
     package static let notNow = "Not Now"
     /// Get Notified's primary.
     package static let turnOnNotifications = "Turn On Notifications"
+    /// The primary action for the Login Items handoff within Get Notified.
+    package static let allowBackgroundActivity = "Allow Background Activity"
     /// Done's title.
     package static let doneTitle = "You're signed in"
     /// Done's body, the Matrix ID emphasised.

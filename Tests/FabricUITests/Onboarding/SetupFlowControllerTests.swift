@@ -15,6 +15,20 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SetupFlowControllerTests {
+    /// An accountless first page has no dismissal and leaves the empty sign-in available on Escape.
+    @Test func accountlessEntryHasNoEscapeAction() {
+        // Arrange
+        let flow = SetupFlowHarness(ScriptedSignInBackend.Script())
+
+        // Act
+        flow.controller.cancelOperation(nil)
+
+        // Assert
+        #expect(flow.controller.model.state == .askingServer(nil))
+        #expect(flow.controller.pageView.page.footer.leading == nil)
+        #expect(flow.backend.calls.isEmpty)
+    }
+
     /// The account every sign-in creates.
     nonisolated static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// A server offering the password method and Forgot Password? by email.
