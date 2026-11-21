@@ -1,5 +1,6 @@
 """Run a stage to completion while holding the admission queue's inherited lock."""
 
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from admission_assertions import FirstAssertion
 from shadow_selector import filter_for
 
 
@@ -22,15 +24,17 @@ def run(*args, capture=False, env=None):
 
 
 class Limiter:
-    def __init__(self, repo, checkout, candidate):
+    def __init__(self, repo, checkout, candidate, *, rehearsal=False):
         self.command = (PYTHON, str(repo / ".tools/testq/q"))
         self.checkout = str(checkout)
         self.candidate = candidate
+        self.rehearsal = rehearsal
 
     def job(self, kind, name, *command):
+        scheduling = ("--class", "test", "--label", f"OWNER speed act {name}") if self.rehearsal else (
+            "--class", kind, "--priority", "11", "--label", f"admission {self.candidate}: {name}")
         output = run(
-            *self.command, "submit", "--class", kind, "--priority", "11",
-            "--label", f"admission {self.candidate}: {name}", "--cwd", self.checkout,
+            *self.command, "submit", *scheduling, "--cwd", self.checkout,
             "--group", str(Path(self.checkout) / ".build/b"), "--", *command, capture=True,
         )
         job = output.strip().rsplit("\n", 1)[-1]
@@ -64,6 +68,28 @@ def retry_suites(limiter, suites):
         raise CheckFailed("one or more retry suites failed")
 
 
+def runner_inputs_changed(checkout, base, candidate):
+    command = ("git", "-C", str(checkout), "diff", "--quiet", "--no-renames", base, candidate,
+               "--", "scripts/acceptance/", "scripts/lib/")
+    result = subprocess.run(command)
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+    return result.returncode == 1
+
+
+def build_and_lint(limiter):
+    # Static lint uses a separate scratch directory for its package dump.
+    # Graph rules depend on the completed build and run immediately afterward.
+    limiter.job("build", "selected-build", "/bin/sh", "-c", """
+        FABRIC_SCRATCH_PATH=$PWD/.build/admission-lint scripts/lint.sh --skip-rules L6,L49 &
+        lint=$!
+        build_status=0
+        scripts/prebuild.sh --scratch-path .build/b || build_status=$?
+        wait "$lint" || exit $?
+        exit "$build_status"
+    """)
+
+
 def main():
     stage, root, worktree, candidate, directory, tools, *extra = sys.argv[1:]
     env = {key: value for key, value in os.environ.items()
@@ -72,13 +98,22 @@ def main():
     os.environ.clear()
     os.environ.update(env)
     repo, checkout, out = Path(root), Path(worktree), Path(directory)
-    limiter = Limiter(repo, checkout, candidate)
+    rehearsal = "--rehearsal" in extra
+    if rehearsal:
+        extra.remove("--rehearsal")
+    limiter = Limiter(repo, checkout, candidate, rehearsal=rehearsal)
+    monitor = FirstAssertion(repo, checkout, candidate, out) if stage in {"check", "selected", "retry"} else nullcontext()
+    with monitor:
+        run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
+
+
+def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter):
     if stage == "preflight":
         limiter.job("test", "source", "scripts/check-source.sh")
-        limiter.job("test", "runner", PYTHON, "-I", "-B", "-m", "unittest",
-                    "discover", "-s", "scripts/acceptance", "-t", "scripts/acceptance", "-p", "test_*.py")
-        limiter.job("lint", "lint", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
-                    "scripts/lint.sh", "--skip-rules", "L6,L49")
+        base = extra[0] if extra else None
+        if base is None or runner_inputs_changed(checkout, base, candidate):
+            limiter.job("test", "runner", PYTHON, "-I", "-B", "-m", "unittest",
+                        "discover", "-s", "scripts/acceptance", "-t", "scripts/acceptance", "-p", "test_*.py")
     elif stage == "check":
         checked = Path(tools) / "checked-merge.sh"
         run("/bin/zsh", str(checked), candidate, str(checkout),
@@ -92,7 +127,7 @@ def main():
                     "dump-package", str(targets), str(out / "manifest.json"))
     elif stage == "selected":
         selection = json.loads((out / "selection.json").read_text())["selection"]
-        limiter.job("build", "selected-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+        build_and_lint(limiter)
         limiter.job("lint", "selected-graphs", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
                     "scripts/lint.sh", "--rules", "L6,L49", "--symbol-graphs", str(checkout / ".build/symbolgraphs"))
         for suite, filters in selection["filters"].items():
@@ -116,6 +151,20 @@ def main():
                 retry_suites(limiter, [suite])
             finally:
                 run(*command, "quiet", "off", "--by", owner)
+    elif stage == "audit-tests":
+        (plan,) = extra
+        limiter.job("build", "audit-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+        failed = False
+        for suite, identities in json.loads(plan).items():
+            alternatives = "|".join(re.escape(identity) for identity in identities)
+            pattern = rf"^(?:{alternatives})(?:/[^/]+:[0-9]+:[0-9]+)?$"
+            try:
+                limiter.job("test", f"audit-{suite}", "scripts/test.sh", suite, "--prebuilt-only",
+                            "--scratch-path", ".build/b", "--", "--filter", pattern)
+            except CheckFailed:
+                failed = True
+        if failed:
+            raise CheckFailed("one or more audit tests failed")
     else:
         raise ValueError(f"unknown stage {stage}")
 

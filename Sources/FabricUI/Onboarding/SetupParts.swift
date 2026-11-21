@@ -1,5 +1,5 @@
 package import AppKit
-package import FabricComponents
+internal import FabricComponents
 internal import FabricMedia
 
 /// The setup window's type (DESIGN 3.22.2, 3.23), measured on Slack's sign-in page (`states/002`, 2x): `setupTitle` and
@@ -344,21 +344,21 @@ package final class SetupMethodButton: SetupPointerButton {
     /// The title's sizes, largest first: Slack's 18 pt, down to 14 pt in a narrow page.
     static let titleSizes: [CGFloat] = [18, 17, 16, 15, 14]
     /// What the button offers.
-    let method: SetupMethod
+    private(set) var method: SetupMethod
     /// The display options' contrast.
-    let contrast: ContrastSetting
+    private(set) var contrast: ContrastSetting
     /// The title's size, the same for every method button of the page.
-    let titleSize: CGFloat
+    private(set) var titleSize: CGFloat
     /// Whether the image shows: dropped only when it and the title do not fit together at the smallest size.
-    let showsImage: Bool
+    private(set) var showsImage: Bool
     /// Whether the title wraps onto more than one line, because it does not fit the width on its own.
-    let wraps: Bool
+    private(set) var wraps: Bool
     /// The height the button takes: 36 pt, or what its wrapped lines need.
-    let fittedHeight: CGFloat
+    private(set) var fittedHeight: CGFloat
     /// The corner radius drawn: 12 pt, or a step button's 8 pt.
-    let cornerRadius: CGFloat
+    private(set) var cornerRadius: CGFloat
     /// The outlined form's edge drawn: 2 pt, or a step button's 1 pt.
-    let edgeLine: CGFloat
+    private(set) var edgeLine: CGFloat
     /// The `controlEdge`, inside the bounds.
     private let edge = InsideEdgeLayer()
 
@@ -373,19 +373,43 @@ package final class SetupMethodButton: SetupPointerButton {
         self.titleSize = titleSize
         self.cornerRadius = cornerRadius
         self.edgeLine = edgeLine
-        let room = width - 2 * Self.inset
-        showsImage = method.image != .none && Self.contentWidth(of: method, size: titleSize, image: true) <= room
-        wraps = Self.contentWidth(of: method, size: titleSize, image: showsImage) > room
-        fittedHeight = wraps ? max(Self.height, Self.titleHeight(of: method, size: titleSize, width: room) + 2 * Self.wrappedPadding) : Self.height
+        showsImage = false
+        wraps = false
+        fittedHeight = Self.height
         super.init(frame: .zero)
         isBordered = false
         bezelStyle = .regularSquare
         setButtonType(.momentaryChange)
         wantsLayer = true
         layer?.addSublayer(edge)
+        imageHugsTitle = true
+        fit(to: width)
+        updateTitle()
+    }
+
+    /// Updates the presentation of a retained control without changing its action or AppKit identity.
+    func show(method: SetupMethod, contrast: ContrastSetting, titleSize: CGFloat, width: CGFloat, cornerRadius: CGFloat, edgeLine: CGFloat) {
+        self.method = method
+        self.contrast = contrast
+        self.titleSize = titleSize
+        self.cornerRadius = cornerRadius
+        self.edgeLine = edgeLine
+        fit(to: width)
+        updateTitle()
+    }
+
+    /// Fits the current image and words to the available line.
+    private func fit(to width: CGFloat) {
+        let room = width - 2 * Self.inset
+        showsImage = method.image != .none && Self.contentWidth(of: method, size: titleSize, image: true) <= room
+        wraps = Self.contentWidth(of: method, size: titleSize, image: showsImage) > room
+        fittedHeight = wraps ? max(Self.height, Self.titleHeight(of: method, size: titleSize, width: room) + 2 * Self.wrappedPadding) : Self.height
+    }
+
+    /// Keeps the visible title, image and spoken name in the same state.
+    private func updateTitle() {
         title = method.title
         imagePosition = showsImage ? .imageLeading : .noImage
-        imageHugsTitle = true
         setVoiceOverLabel(method.title)
         applyLook()
     }
@@ -1176,9 +1200,9 @@ package final class SetupPrimaryButton: SetupPointerButton {
         return black == 0 ? fill : SRGBValue.black(alpha: black).over(fill)
     }
     /// The display options' contrast.
-    let contrast: ContrastSetting
+    private(set) var contrast: ContrastSetting
     /// The display options' motion, which the spinner follows.
-    let motion: MotionSetting
+    private(set) var motion: MotionSetting
     /// The corner radius drawn: 12 pt, or a step's 8 pt.
     var cornerRadius: CGFloat = SetupPrimaryButton.radius {
         didSet { applyLook() }
@@ -1206,6 +1230,24 @@ package final class SetupPrimaryButton: SetupPointerButton {
         setButtonType(.momentaryChange)
         wantsLayer = true
         keyEquivalent = "\r"
+        setVoiceOverLabel(title)
+        applyLook()
+    }
+
+    /// Applies the measured corner radius for the current page arrangement.
+    func configurePlacement(isStep: Bool) {
+        cornerRadius = isStep ? Self.step.radius : Self.radius
+    }
+
+    /// Updates the current title and appearance while preserving the native responder.
+    func show(title: String, contrast: ContrastSetting, motion: MotionSetting) {
+        if self.contrast != contrast || self.motion != motion {
+            spinner?.removeFromSuperview()
+            spinner = nil
+        }
+        self.contrast = contrast
+        self.motion = motion
+        self.title = title
         setVoiceOverLabel(title)
         applyLook()
     }
@@ -1388,7 +1430,7 @@ final class SetupPrimaryButtonCell: SetupPointerButtonCell {
 /// edge, pointing up at the field it concerns. The view is the plate with the pointer's 10 pt above it.
 package final class SetupCalloutPlate: NSView {
     /// The pointer's height above the plate.
-    static let pointerHeight: CGFloat = 10
+    static let pointerHeight = SetupPageMetrics.calloutPointerHeight
     /// The pointer's width at its base.
     static let pointerWidth: CGFloat = 20
     /// The pointer's centre from the plate's leading edge.
@@ -1465,7 +1507,7 @@ package final class SetupQuietButton: SetupPointerButton {
     /// button shows a light grey rounded plate round its words while hovered.
     static let plate = (x: CGFloat(10), y: CGFloat(4), radius: CGFloat(6))
     /// The display options' contrast.
-    let contrast: ContrastSetting
+    private(set) var contrast: ContrastSetting
     /// The plate, a view of its own just behind the button in the button's superview, so it reaches past the
     /// button's edges and lies under its title.
     package let plateView = SetupQuietPlate()
@@ -1476,11 +1518,18 @@ package final class SetupQuietButton: SetupPointerButton {
     init(title: String, font: NSFont = SetupText.quietButtonFont, contrast: ContrastSetting = .standard) {
         self.contrast = contrast
         super.init(frame: .zero)
-        self.title = title
         isBordered = false
         bezelStyle = .inline
         setButtonType(.momentaryChange)
         keyEquivalent = "\u{1b}"
+        show(title: title, font: font, contrast: contrast)
+    }
+
+    /// Updates the quiet action's words and size without replacing its native responder.
+    func show(title: String, font: NSFont, contrast: ContrastSetting) {
+        self.title = title
+        self.contrast = contrast
+        plateView.fill = plateFill
         attributedTitle = SetupText.plain(title, font: font, colour: .metaText, alignment: .center)
         setVoiceOverLabel(title)
         sizeToFit()

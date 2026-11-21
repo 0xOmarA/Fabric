@@ -39,7 +39,7 @@ struct GeometryAuditRowPitchTests {
             railTile: 1, railTileRadius: 1, railTabPitch: 1, railSpacePitch: 1, railSpaceTile: 1, railSpaceTileRadius: 1, listWidth: 0...10_000,
             listHeader: 1, selectionInset: 1, selectionRadius: 1, sectionLabel: 1, cardRadius: 1, cardRadiusEdge: 1, readableMeasure: 1,
             hoverBar: 1, hoverCell: 1, hoverBarRise: 1, hoverBarInset: 1, reactionPill: 1, reactionGap: 1, repliesBar: 1, dateDivider: 1,
-            newLine: 1, composerSideInset: 1, composerBottom: 1, composerRows: [1], composerSend: 1, typingStrip: 1, rightCardWidth: 0...10_000,
+            newLine: 1, composerSideInset: 1, composerBottom: 1, composerRows: [1], composerSend: 1, typingStrip: 1, rightCardMinimum: 0,
             searchResultsWidth: 0...10_000))
 
     /// One shown view of the fixture.

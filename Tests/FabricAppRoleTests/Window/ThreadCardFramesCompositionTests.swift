@@ -40,19 +40,27 @@ struct ThreadCardFramesCompositionTests {
         return views
     }
 
-    /// The root with three replies, opened and closed: the card's rows only grow while it opens (measured before the
-    /// fix: the card's header over 0 rows, then 4 rows), it goes in one frame, and every message row on screen keeps
-    /// its view.
-    @Test func openingAndClosingTheThreadCardShowsItWholeOrNotAtAll() async throws {
+    /// The root with three replies opens and closes at both the default and a remembered wide width. The card's rows
+    /// only grow while it opens, it goes in one frame, and every message row on screen keeps its view.
+    @Test(arguments: [CGFloat(400), 650])
+    func openingAndClosingTheThreadCardShowsItWholeOrNotAtAll(width: CGFloat) async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3, laterMessages: 6)
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
+        let nsWindow = try #require(window.window)
+        nsWindow.setContentSize(NSSize(width: 1440, height: 900))
+        nsWindow.layoutIfNeeded()
+        window.split.preferredRightCardWidth = width
         let account = try #require(window.session?.surface.key)
         var frames: [String] = []
+        var widths: [CGFloat] = []
         let record = {
             let now = Self.frame(of: window)
+            if window.split.isRightCardShown {
+                widths.append(window.shell.rightCard.card.frame.width)
+            }
             if frames.last != now {
                 frames.append(now)
             }
@@ -82,6 +90,7 @@ struct ThreadCardFramesCompositionTests {
 
         // Assert
         #expect(opening.first.map { $0 > 0 } == true, "the card's first frame shows rows: \(frames)")
+        #expect(!widths.isEmpty && widths.allSatisfy { abs($0 - width) < 0.5 }, "the card's open widths: \(widths)")
         #expect(zip(opening, opening.dropFirst()).allSatisfy { $0 <= $1 }, "the card's rows only grow while it opens: \(frames)")
         #expect(frames.last == frames.first, "closed in one frame, as it was: \(frames)")
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") }, "\(frames)")
