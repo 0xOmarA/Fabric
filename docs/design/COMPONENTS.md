@@ -15,7 +15,11 @@ Extract one family at a time from `FabricUI`. Each family owns its local compone
 | Feedback | `FabricFeedback` | `FabricFeedbackTests` |
 | Sheets, forms and Settings | `FabricForms` | `FabricFormsTests` |
 | Message anatomy and transcript overlays | `FabricMessages` | `FabricMessagesTests` |
-| Search and shell | `FabricSearchShell` | `FabricSearchShellTests` |
+| Search and window frame | `FabricSearchShell` | `FabricSearchShellTests` |
+| Composer | `FabricComposer` | `FabricComposerTests` |
+| Details and thread panel | `FabricDetailsThread` | `FabricDetailsThreadTests` |
+| Sign-in and onboarding | `FabricSignIn` | `FabricSignInTests` |
+| Calls and media viewer | `FabricCallsViewer` | `FabricCallsViewerTests` |
 
 These are the destination targets. Today shared components and any family components already in the kit use `FabricComponentsTests`. Move each screen's local tests and fixtures when its implementation moves. Fixtures can inject data, appearance, callbacks, and controlled asynchronous results. Keep tests that assemble multiple families, exercise an account session, or require a real window under the composition gate.
 
@@ -28,7 +32,7 @@ An implementation edit should compile one family and link one test bundle in the
 - Add a rule in `scripts/lint/rules/L<n>.pm` and document it in section 1.7 of `docs/architecture/00-backbone.md`. Add `bad-*` and `good-*` roots under `Tests/FabricToolingTests/Fixtures/lint/L<n>/`. The fixture runner discovers both by folder name. Set the rule's `bases` to the source folders it can inspect so lint's zero-files guard also works on smaller fixture repositories.
 - For a component migration, record the owner files, entry-point pattern, and bypass pattern in `docs/design/component-inventory.json`. The test finds callers in the current source tree, so moving a file or adding a call needs no inventory edit. Remove migrated literals from `scripts/debt/component-style.tsv`.
 
-Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory tests check the merged counts against the source.
+Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory test finds live callers in the merged source.
 
 ## AppKit form layout
 
@@ -52,6 +56,12 @@ Declare every reachable state, including the precedence of combined states. A pa
 space. The whole row stack starts 12 pt after the heading or description, even when it has several children.
 The description starts 4 pt after the heading. `FormSectionBreak` takes the hairline colour between sections
 and reserves 24 pt on each side. Within a section it reserves a 24 pt gap.
+
+`LabeledFormRow` also fits editable fields in Settings and sheets. It places the control 6 pt below its label,
+an inline confirmation 6 pt below the control, then validation and help at 4 pt from the previous visible slot.
+Settings keeps a 10 pt bottom inset. A sheet gets its distance to the next row from the sheet body. The caller
+supplies the native control and manages draft state and enabled actions. The sheet adapter gives a secure field
+the same spoken name as its visible label and preserves its content type and input limit.
 
 `LabeledFormRow` takes a measured select or read-only value style, the optional visible label, the control or
 value, and optional help. A select's label sits 6 pt above the control and its help 4 pt below. Settings' identity
@@ -100,14 +110,18 @@ These are the contracts for subsequent landings. A row or shell owns its arrange
 
 | Owner | Contracts and starting points | First complete change |
 | --- | --- | --- |
-| Rows and lists | Navigation row, DM preview row, activity row, passive people row, choice/result row, and virtualized list spacing. Start with `RoomList/RoomListRowView.swift`, `Window/MentionsListViewController.swift`, `Details/DetailsMembersView.swift`. Preserve current density and scroller gutters. | Home, DM and Mentions on their measured geometry. |
+| Rows and lists | Navigation row, DM preview row, activity row, passive people row, choice/result row, and virtualized list spacing. Start with `RoomList/RoomListRowView.swift` and `Window/MentionsListViewController.swift`. Preserve current density and scroller gutters. | Home, DM and Mentions on their measured geometry. |
 | Controls and marks | Icon and text button, link, choice/switch, select, field, command model, tab/segment strip, count, unread and status marks. Start with `Design/Components/Buttons.swift`, `Marks.swift`, `FieldView.swift`, `PreferencesControls.swift`, `PreferencesControlRows.swift`. Controls owns these files even where Forms consumes them. | Prepare the measured choice mark in Preferences and Details. Notification marks require the Forms call and painter deletion in `SettingsPaneList.swift` in the same landing. |
 | Feedback | Account reminder and status, feedback line, empty/failed/blocked content, skeleton, spinner and progress. Start with `Design/Components/ContentStates.swift`, `Notices.swift`, `SlackSpinner.swift`, `Forms/Banners/`, and `Window/Health/`. Keep copy, fitting and action availability consistent within each measured placement. | Account reminder. Keep account priority and persistence with WindowHealth. |
 | Sheets, forms and Settings | Sheet and popover host, fitted body, footer, section, form row, Settings navigation and menu presenters. Start with `Forms/Rooms/FormKit.swift`, `Forms/FormHosting.swift`, `Design/Components/PreferencesRows.swift`, `Sheets.swift`, `CardPopover.swift`, `MenuCard.swift`. Forms owns edits in `FormKit.swift`. | AppKit content fitting, including in-place changes to Prompt and Add People. |
-| Message anatomy and transcript overlays | Message and editor text, header, reply context/summary, reaction, date pill, unread line and bar, viewport menu and jump controls, media/file tile and link preview. Start with `Timeline/`, `Threads/`, `Composer/`, `Media/`, and `Window/Inspector/`. Use one measured layout for the row and preserve viewport anchors through changes. | Inline and sticky date pill. |
-| Search and shell | Search field and suggestion panel, result navigation and cards, toolbar band, rail and shell card. Start with `Search/`, `Shell/`, `Window/InterfaceParts.swift` and search routing. Keep results, selection, capability checks and editor state on the shipped path when deleting earlier generations. | Move every suggestion caller onto the ordered panel. |
+| Message anatomy and transcript overlays | Message text, header, inline reply context and summary, reaction, date pill, unread line and bar, viewport menu and jump controls, message picture and file tiles, and link preview. Start with `Timeline/` and the window adapters for inline media. Use one measured layout for the row and preserve viewport anchors through changes. | Inline and sticky date pill. |
+| Search and window frame | Search field and suggestion panel, result navigation and cards, toolbar band, rail and shell card. Start with `Search/`, `Shell/`, `Window/InterfaceParts.swift` and search routing. Keep results, selection, capability checks and editor state on the shipped path when deleting earlier generations. | Move every suggestion caller onto the ordered panel. |
+| Composer | Editor and sending states, attachments pending send, mention and other suggestions, and compose controls. Start with `Composer/` and `Compose/`. | Use a shared surface and gallery states for the shipped composer. |
+| Details and thread panel | Room and profile details, member list composition, and thread panel content. Start with `Details/`, `Threads/` and `Window/Inspector/`. | Use shared rows and controls throughout the panes. |
+| Sign-in and onboarding | Sign-in, first-run flow and their status and refusal surfaces. Start with `Auth/` and `Onboarding/`. | Use shared form, action and feedback parts in the shipped flow. |
+| Calls and media viewer | Call controls and windows, the full media viewer, and app menus. Start with `Calls/`, `Media/` and `Menus/`. | Use shared controls and gallery states in the call and viewer chrome. |
 
-Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, SearchShell owns its frame and route, and Feedback owns its footer contract. Messages owns reply summary and attachment contracts, and SearchShell edits the search card that consumes them. Settings row files remain with Forms and use the row and mark APIs.
+Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, Search and Frame owns its frame and route, and Feedback owns its footer contract. Messages owns the inline reply summary and message picture tile. Search and Frame edits the search card that consumes message previews and owns the thread panel divider. Details and Thread owns the panel content and member list composition and uses the shared person row. Forms owns Settings row files and uses the row and mark APIs.
 
 ## Settings choice rows
 
@@ -152,3 +166,53 @@ and input limits. The region menu keeps the system picker and aligns its title a
 - L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
+
+
+A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
+
+A critic finding changes the visual result on purpose. Pin the corrected state in the gallery and put its finding id in the hand-in. Keep the id in the signed merge body so the keeper can verify it from develop.
+
+## How far the kit reaches
+
+On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
+
+| Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
+| --- | ---: | ---: | ---: | ---: |
+| forms | 59 | 59 | 57 | 116 |
+| search-and-frame | 8 | 27 | 31 | 58 |
+| message | 5 | 20 | 31 | 51 |
+| composer | 1 | 32 | 13 | 45 |
+| calls-and-viewer | 0 | 17 | 27 | 44 |
+| details-and-thread | 1 | 17 | 24 | 41 |
+| controls | 13 | 9 | 17 | 26 |
+| rows | 0 | 13 | 13 | 26 |
+| sign-in | 0 | 10 | 16 | 26 |
+| feedback | 8 | 8 | 6 | 14 |
+| unowned | 0 | 7 | 7 | 14 |
+| **Total** | 95 | 219 | 242 | 461 |
+
+A type counts as catalogued when its code, extensions or inherited implementation use a registered entry point and the scan finds no local drawing or visual literal in the app modules. An owner declaration counts when its type is a registered entry point. Mixed views still count as remaining work. They go under tokens only when the scan finds shared tokens and no local style literal, or under by itself otherwise. The by-itself column also includes types whose only rendering evidence is native defaults. The ranking uses the two columns outside the catalogue.
+
+```sh
+/usr/bin/python3 scripts/component-coverage.py
+/usr/bin/python3 scripts/component-coverage.py --summary
+```
+
+The full output gives the qualified name, family, category, matched evidence and source location for each declaration. It retains catalogue evidence on mixed rows so the next migration can preserve the parts already shared. The scan is lexical and follows local inheritance, type aliases and extensions. Inspect indirect composition and run the relevant gallery cases before calling a mixed surface complete. Update the module and native base lists when adding a UI module or a new framework view type.
+
+### Views with no family assignment
+
+- `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
+- `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
+- `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
+- `FabricUI.AvatarView` · by itself · `Sources/FabricUI/Design/Components/Avatar.swift:262`
+- `FabricUI.CountTileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:606`
+- `FabricUI.ExampleMessageRow` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:801`
+- `FabricUI.FacepileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:682`
+- `FabricUI.GalleryCellBackground` · by itself · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:511`
+- `FabricUI.GallerySheetView` · tokens only · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:477`
+- `FabricUI.MemberStackView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:543`
+- `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
+- `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
+- `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
+- `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`

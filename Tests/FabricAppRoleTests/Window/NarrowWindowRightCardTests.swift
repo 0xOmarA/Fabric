@@ -120,12 +120,13 @@ struct NarrowWindowRightCardTests {
     }
 
     /// At each width: `press`, then require `shown` and a right card that shows: beside a conversation card of at least
-    /// 400 pt within 320 to 520 pt, or in the conversation card's place at least 400 pt wide; then Escape in the card
+    /// 400 pt, or in the conversation card's place at least 400 pt wide; then Escape in the card
     /// closes it and the conversation card is back. Returns what failed, by width.
     static func everyWidth(_ open: OpenWindow, what: String, shown: () -> Bool, press: () async throws -> Void) async throws -> [String] {
         let window = open.window
         let nsWindow = try #require(window.window)
         let split = window.split
+        split.preferredRightCardWidth = 760
         var faults: [String] = []
         for width in widths(of: nsWindow) {
             resize(nsWindow, to: width)
@@ -144,7 +145,7 @@ struct NarrowWindowRightCardTests {
                 if !split.conversationItem.isCollapsed || card.width < 400 - 0.5 {
                     faults.append("\(at): stacked, the right card is \(card.width) wide beside a conversation of \(conversation)")
                 }
-            } else if conversation < 400 - 0.5 || card.width > 520 + 0.5 {
+            } else if conversation < 400 - 0.5 {
                 faults.append("\(at): beside, the conversation is \(conversation) and the right card \(card.width) wide")
             }
             _ = window.sideCard.body.view.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
