@@ -103,7 +103,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The empty state's title and sentence, the error's sentence.
     package let emptyTitle = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
     /// The empty state's sentence.
-    package let emptyHint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard), lines: 3)
+    package let emptyHint = ContentStateView.makeLabel(NSAttributedString(), lines: 3)
     /// The outline `exclamationmark.triangle` before the error's sentence.
     package let emptyGlyph = DecorativeImageView()
     /// An unresolved filter's closest matches, each a link that writes it in the filter's place (S7).
@@ -204,8 +204,6 @@ package final class SearchResultsPageController: NSViewController {
         correctionAction.action = #selector(correctionPressed(_:))
         emptyTitle.textColor = FabricColor.color(.nameText)
         emptyTitle.alignment = .center
-        emptyHint.textColor = FabricColor.color(.bodyText)
-        emptyHint.alignment = .center
         emptyButton.target = self
         emptyButton.action = #selector(emptyButtonPressed(_:))
         emptyGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
@@ -563,8 +561,10 @@ package final class SearchResultsPageController: NSViewController {
         }
         if let empty {
             emptyTitle.stringValue = empty.title
-            emptyHint.stringValue = empty.hint
-            emptyButton.title = empty.button ?? ""
+            emptyHint.attributedStringValue = stateText(
+                empty.hint, role: .fullPageBody, colour: .fixed(.bodyText),
+                appearance: DesignAppearance(view.effectiveAppearance, contrast: displayOptions.options.contrast), alignment: .center)
+            emptyButton.showTitle(empty.button ?? "")
             if failed {
                 // 3.6.8.6: 13 pt `metaText` after an outline triangle; never red.
                 emptyTitle.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
@@ -1357,14 +1357,15 @@ package final class SearchPageDocumentView: NSView {
                 y += height + 6
             }
             if !page.emptyHint.isHidden {
-                page.emptyHint.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 66)
-                y += 66
+                let height = page.emptyHint.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+                page.emptyHint.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: height)
+                y += height
             }
             if !page.emptyButton.isHidden {
-                y += 12
+                y += SearchPageControlMetrics.emptyActionGap
                 let size = page.emptyButton.intrinsicContentSize
-                page.emptyButton.frame = CGRect(x: left + (column - size.width) / 2, y: y, width: size.width, height: 28)
-                y += 28
+                page.emptyButton.frame = CGRect(x: left + (column - size.width) / 2, y: y, width: size.width, height: size.height)
+                y += size.height
             }
         }
         y += 24
@@ -1373,86 +1374,6 @@ package final class SearchPageDocumentView: NSView {
         if frame.size != CGSize(width: width, height: height) {
             setFrameSize(CGSize(width: width, height: height))
         }
-    }
-}
-
-/// A link-coloured button of the page: Clear Filters (13 pt Semibold) and the sort's name with its chevron (12.5 pt).
-package final class SearchPageLink: NSButton {
-    /// The words.
-    private var words = ""
-    /// The size.
-    private var size: CGFloat = 13
-    /// Whether the chevron follows.
-    private var chevron = false
-    /// The link's own name for VoiceOver, which the words it shows never replace (the sort control is "Sorted by",
-    /// its value the order shown); none names it by its words, as a plain link.
-    package var spokenName: String? {
-        didSet {
-            setVoiceOverLabel(spokenName ?? (words.isEmpty ? nil : words))
-        }
-    }
-
-    /// A link.
-    package init() {
-        super.init(frame: .zero)
-        isBordered = false
-        title = ""
-    }
-
-    /// Links are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `words` at `size`, with a chevron or not.
-    package func show(_ words: String, size: CGFloat, chevron: Bool) {
-        self.words = words
-        self.size = size
-        self.chevron = chevron
-        if spokenName == nil, !chevron {
-            setVoiceOverLabel(words)
-        }
-        invalidateIntrinsicContentSize()
-        needsDisplay = true
-    }
-
-    /// The words shown.
-    package var shownWords: String {
-        words
-    }
-
-    /// The words' attributes.
-    private var attributes: [NSAttributedString.Key: Any] {
-        [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)]
-    }
-
-    /// The words and the chevron.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(width: ceil((words as NSString).size(withAttributes: attributes).width + (chevron ? 5 + 9 : 0)), height: 17)
-    }
-
-    /// Draws the words and the chevron.
-    override package func draw(_ dirtyRect: NSRect) {
-        let size = (words as NSString).size(withAttributes: attributes)
-        (words as NSString).draw(at: CGPoint(x: 0, y: (bounds.height - size.height) / 2), withAttributes: attributes)
-        if chevron, let image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold), hierarchicalColour: FabricColor.color(.link)) {
-            image.draw(in: CGRect(x: size.width + 5, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
-        }
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The click that only brings Fabric forward does nothing.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// The pointing hand.
-    override package func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
     }
 }
 
@@ -1475,22 +1396,41 @@ package final class SearchArcSpinner: NSView {
     }
 }
 
-/// A skeleton card while results load (C38): a 28 pt rounded block and 8 pt bars at 210 and 420 pt, no shimmer.
+/// C38's search placeholder composed from the result plate and the shared static skeleton.
 package final class SearchPageSkeletonCard: NSView {
     /// Its height.
-    static let height: CGFloat = 72
+    static let height = SearchPageMetrics.loadingCardHeight
 
-    /// Draws the block and the bars.
-    override package func draw(_ dirtyRect: NSRect) {
-        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: SearchPageMetrics.cardRadius, yRadius: SearchPageMetrics.cardRadius)
-        FabricColor.color(.resultCard).setFill()
-        card.fill()
-        FabricColor.color(.resultCardEdge).setStroke()
-        card.stroke()
-        FabricColor.color(.skeleton).setFill()
-        NSBezierPath(roundedRect: CGRect(x: 16, y: 14, width: 28, height: 28), xRadius: 6, yRadius: 6).fill()
-        NSBezierPath(roundedRect: CGRect(x: 54, y: 18, width: min(210, bounds.width - 70), height: 8), xRadius: 4, yRadius: 4).fill()
-        NSBezierPath(roundedRect: CGRect(x: 54, y: 36, width: min(420, bounds.width - 70), height: 8), xRadius: 4, yRadius: 4).fill()
+    /// The same plate as the loaded result.
+    private let plate = searchResultPlate()
+    /// The same placeholder layers as the other loading lists.
+    private let skeleton = SkeletonPlaceholderView(shapes: [], fade: .none, label: "", frame: .zero) { appearance in
+        FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
+    }
+
+    /// Builds the passive result placeholder.
+    init() {
+        super.init(frame: .zero)
+        addSubview(plate)
+        addSubview(skeleton)
+        skeleton.setAccessibilityElement(false)
+    }
+
+    /// Loading cards are installed by the page.
+    required init?(coder: NSCoder) { nil }
+
+    /// Narrows the lines with their plate while retaining their original maximum measure.
+    override package func layout() {
+        super.layout()
+        plate.frame = bounds
+        skeleton.frame = bounds
+        let avatar = SearchPageMetrics.loadingAvatar
+        let lines = SearchPageMetrics.loadingLines
+        let available = max(0, bounds.width - lines.x - lines.trailing)
+        let bars = zip(lines.ys, lines.widths).map { y, width in
+            SkeletonPlaceholderShape(frame: CGRect(x: lines.x, y: y, width: min(width, available), height: lines.height), radius: lines.radius)
+        }
+        skeleton.show([SkeletonPlaceholderShape(frame: avatar.frame, radius: avatar.radius)] + bars, fade: .none, cornerCurve: .circular)
     }
 
     /// Top-left coordinates.
