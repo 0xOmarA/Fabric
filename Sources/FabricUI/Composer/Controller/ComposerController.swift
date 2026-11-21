@@ -421,6 +421,7 @@ extension ComposerController: ComposerTextViewActions {
     /// A committed change: a waiting restore, the notice goes (the user edited the text it refers to, DESIGN.md 3.11.8),
     /// autocomplete, composing signals and the draft save.
     package func composerDidCommitChange(_ view: ComposerTextView) {
+        host?.composerDidEditText(self)
         changedByPerson = true
         applyPendingRestore()
         if notice != nil {
