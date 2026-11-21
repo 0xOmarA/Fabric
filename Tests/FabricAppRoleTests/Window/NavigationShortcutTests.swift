@@ -1,4 +1,6 @@
 import AppKit
+import FabricAPI
+import FabricPresentation
 import FabricAppRole
 import FabricTestScratchTesting
 import FabricUI
