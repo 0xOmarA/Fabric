@@ -205,6 +205,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
+    /// Where View Source last opened, applied only on that display.
+    var lastSourcePosition: (display: CGRect, origin: CGPoint)?
     /// The quit question's model while it asks.
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).

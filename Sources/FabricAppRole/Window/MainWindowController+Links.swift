@@ -806,18 +806,35 @@ extension MainWindowController {
     /// leaves, whichever comes first: a closed window is let go at once, with the event's text; once the account left
     /// nothing opens.
     private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
-        let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
+        let positioned = positionSource(controller)
+        let shown = ui.open(controller, as: .sourceWindow, usesDefaultPlacement: !positioned) { [weak self, weak controller] in
             self?.sources.removeAll { $0 === controller }
         }
         guard let shown else {
             return
         }
         controller.closed = { [weak self, weak controller, weak shown] in
+            if let self, let source = controller?.window, let display = source.screen?.visibleFrame {
+                self.lastSourcePosition = (display, source.frame.origin)
+            }
             shown?.end()
             self?.sources.removeAll { $0 === controller }
         }
         sources.append(controller)
         statistics.sourcesShown += 1
+    }
+
+    /// Positions the source on the invoking conversation's display before it orders forward.
+    private func positionSource(_ controller: SourceWindowController) -> Bool {
+        guard let window, let source = controller.window, let display = window.screen?.visibleFrame ?? parts.screen.targetVisibleFrame else {
+            return false
+        }
+        let openOnDisplay = sources.reversed().compactMap(\.window).first { $0.screen?.visibleFrame == display }
+        let previous = openOnDisplay?.frame.origin ?? lastSourcePosition.flatMap { $0.display == display ? $0.origin : nil }
+        let frame = SourceWindowPlacement.frame(size: source.frame.size, near: window.frame, display: display, previous: previous)
+        source.setFrame(frame, display: false)
+        lastSourcePosition = (display, frame.origin)
+        return true
     }
 }
 
