@@ -326,7 +326,9 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             let height: CGFloat
             if let item = Self.item(of: pin), let width {
                 let text = textHeight(of: item, width: width)
-                let rowHeight = TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: rows.locale)
+                let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: rows.locale)
+                card.row.setMeasurement(measurement)
+                let rowHeight = measurement.height
                 card.row.frame = CGRect(x: Self.padding, y: Self.padding, width: rowWidth, height: rowHeight)
                 card.row.userInterfaceLayoutDirection = view.userInterfaceLayoutDirection
                 height = rowHeight + 2 * Self.padding

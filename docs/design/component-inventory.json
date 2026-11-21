@@ -346,5 +346,18 @@
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 3,
       "Sources/FabricUI/RoomList/RoomListRowView.swift": 1
     }
+  },
+  {
+    "name": "ReactionLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionLayout.swift",
+      "Sources/FabricComponents/Messages/ReactionPillFace.swift"
+    ],
+    "call": "\\b(?:(?:ReactionLayout|ReactionPillView)\\s*\\(|ReactionPillFace\\s*\\.\\s*drawAddBackground\\s*\\()",
+    "bypass": "\\bfunc\\s+(?:reactionsHeight|pillFrames|pillWidth)\\s*\\(",
+    "callers": {
+      "Sources/FabricUI/Timeline/Interactions/ReactionPillsView.swift": 2,
+      "Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift": 1
+    }
   }
 ]
