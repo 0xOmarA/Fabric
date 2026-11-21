@@ -45,10 +45,22 @@ package enum ReactionPillFace {
         palette.edge.setStroke()
         shape.lineWidth = pressed ? pressedEdge : (hoveredOwn ? hoveredOwnEdge : edge)
         shape.stroke()
-        let emoji = NSAttributedString(string: pill.label.emoji, attributes: [.font: pill.emojiFont])
+        drawKey(of: pill, ink: palette.count)
         let count = NSAttributedString(string: pill.label.count, attributes: [.font: pill.countFont, .foregroundColor: palette.count])
-        emoji.draw(at: pill.emojiOrigin)
         count.draw(at: pill.countOrigin)
+    }
+
+    /// Paints the normal emoji at its native advance and ellipsizes a long key in its measured slot.
+    private static func drawKey(of pill: ReactionLayout.Pill, ink: NSColor) {
+        if let clip = pill.emojiClip {
+            guard clip.width > 0 else { return }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            NSAttributedString(string: pill.label.emoji, attributes: [.font: pill.emojiFont, .foregroundColor: ink, .paragraphStyle: paragraph])
+                .draw(with: clip, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        } else {
+            NSAttributedString(string: pill.label.emoji, attributes: [.font: pill.emojiFont, .foregroundColor: ink]).draw(at: pill.emojiOrigin)
+        }
     }
 
     /// Draws the same capsule around the Add Reaction control's native symbol.
