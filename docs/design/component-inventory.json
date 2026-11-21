@@ -42,9 +42,6 @@
       "Sources/FabricComponents/Search/SearchSuggestionsSurface.swift"
     ],
     "call": "\\bSearchSuggestionsSurface\\s*\\(",
-    "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b",
-    "callers": {
-      "Sources/FabricUI/Search/SearchPanelView.swift": 1
-    }
+    "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   }
 ]
