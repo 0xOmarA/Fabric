@@ -26,6 +26,8 @@ struct CallWindowRenders {
         var callBack = false
         /// The duration the status line reads.
         var connectedFor: Duration? = .seconds(724)
+        /// An optional measured content size for an offscreen resize state.
+        var contentSize: CGSize?
     }
 
     /// Every state of 3.25.12's list that the call window draws.
@@ -38,6 +40,11 @@ struct CallWindowRenders {
             Shown(name: "video-controls-hidden", facts: facts(.connected(.good), streams: video), controls: false),
             Shown(name: "video-muted", facts: facts(.connected(.good), microphone: .muted, camera: .muted, streams: video)),
             Shown(name: "sharing-with-camera", facts: facts(.connected(.good), streams: with(video) { $0.sharing = true })),
+            Shown(
+                name: "sharing-with-camera-minimum", facts: facts(.connected(.good), streams: with(video) {
+                    $0.sharing = true
+                    $0.remoteScreen = true
+                }), contentSize: CallWindowLayout.videoMinimum),
             Shown(
                 name: "voice-sharing",
                 facts: facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered, sharing: true))),
@@ -83,6 +90,9 @@ struct CallWindowRenders {
         for shown in Self.states {
             let controller = Self.window(for: shown)
             let window = try #require(controller.window)
+            if let contentSize = shown.contentSize {
+                window.setContentSize(contentSize)
+            }
             let size = window.frame.size
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(

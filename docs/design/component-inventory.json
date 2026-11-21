@@ -50,7 +50,7 @@
       "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
       "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
       "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
-      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
+      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 1,
       "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
       "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
       "Sources/FabricUI/Shell/SideCardController.swift": 1,
@@ -375,5 +375,24 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "MediaViewer",
+    "owners": [
+      "Sources/FabricComponents/Media/MediaViewerPane.swift",
+      "Sources/FabricComponents/Media/MediaViewerContent.swift",
+      "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
+    ],
+    "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
+  },
+  {
+    "name": "RingInvitation",
+    "owners": [
+      "Sources/FabricComponents/Calls/RingInvitationCard.swift"
+    ],
+    "call": "\\b(?:class\\s+RingMirrorView:\\s*RingInvitationCard|RingMirrorView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
   }
 ]

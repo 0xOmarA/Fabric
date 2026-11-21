@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import AVKit
 internal import FabricCallMedia
 package import FabricCore
@@ -139,15 +140,17 @@ package final class MediaViewer {
     private var openFile: OpenedFile?
     /// The view of a shown video, with the system's controls.
     private(set) var playerView: AVPlayerView?
-    /// The player of a shown video.
+    /// The player of the current video, including while readiness is pending.
     private var video: (any MediaViewerPlayer)?
+    /// Whether this load is still waiting on the player's readiness.
+    private var awaitsVideo = false
     /// Whether a video plays now (nil without a video).
     package var videoPlays: Bool? {
-        video?.isPlaying
+        playerView == nil ? nil : video?.isPlaying
     }
     /// Whether a shown video's sound is on (nil without a video): not muted, at the file's own volume.
     package var videoSoundOn: Bool? {
-        video?.soundOn
+        playerView == nil ? nil : video?.soundOn
     }
     /// Whether the viewer still shows.
     package private(set) var isShown = false
@@ -211,9 +214,11 @@ package final class MediaViewer {
         let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.fader = fader
-        viewer.view.fader = fader
-        viewer.view.poster = poster
-        viewer.view.screenReader = screenReader
+        viewer.view.fadeOriginal = fader.fade
+        viewer.view.announce = { text, anchor in
+            guard screenReader.state == .running else { return }
+            poster.announce(text, priority: .medium, from: anchor)
+        }
         viewer.view.frame = content.bounds
         viewer.view.autoresizingMask = [.width, .height]
         viewer.fade(content, unless: source.reducesMotion)
@@ -231,6 +236,7 @@ package final class MediaViewer {
         viewer.retitleClose()
         viewer.showCurrent()
         window.makeFirstResponder(viewer.view)
+        window.recalculateKeyViewLoop()
         AccessibilityNotificationIsland.post(.created, for: viewer.view)
         poster.moveScreenReader(to: viewer.view.picture.imageView)
         viewer.view.announcePlace(paging: false)
@@ -331,6 +337,10 @@ package final class MediaViewer {
     /// ↓ pan; ⌘+, ⌘−, ⌘0 and ⌘9 zoom; Space plays and pauses a video. Other keys without ⌘ stay with the viewer; menu
     /// shortcuts still reach the menus.
     package func key(_ event: NSEvent) -> Bool {
+        if let direction = ShellWindow.tabDirection(of: event) ?? ShellWindow.regionDirection(of: event) {
+            moveFocus(direction)
+            return true
+        }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let characters = event.charactersIgnoringModifiers ?? ""
         if modifiers.contains(.command) {
@@ -350,27 +360,40 @@ package final class MediaViewer {
             close()
         case NSLeftArrowFunctionKey:
             if overfills && !modifiers.contains(.option) {
-                view.picture.pan(by: CGVector(dx: -40, dy: 0))
+                view.picture.pan(by: CGVector(dx: -MediaViewerMetrics.keyboardPan, dy: 0))
             } else {
                 perform(.previous)
             }
         case NSRightArrowFunctionKey:
             if overfills && !modifiers.contains(.option) {
-                view.picture.pan(by: CGVector(dx: 40, dy: 0))
+                view.picture.pan(by: CGVector(dx: MediaViewerMetrics.keyboardPan, dy: 0))
             } else {
                 perform(.next)
             }
         case NSUpArrowFunctionKey:
-            view.picture.pan(by: CGVector(dx: 0, dy: -40))
+            view.picture.pan(by: CGVector(dx: 0, dy: -MediaViewerMetrics.keyboardPan))
         case NSDownArrowFunctionKey:
-            view.picture.pan(by: CGVector(dx: 0, dy: 40))
+            view.picture.pan(by: CGVector(dx: 0, dy: MediaViewerMetrics.keyboardPan))
         case 0x20:
+            if let button = window?.firstResponder as? NSButton, button.isDescendant(of: view) {
+                return false
+            }
             togglePlayback()
         default:
-            // Tab and Shift-Tab move among the viewer's controls; nothing else reaches the window behind.
-            return characters != "\t" && characters != "\u{19}"
+            return true
         }
         return true
+    }
+
+    /// Keeps Tab and Shift-Tab within the visible and enabled viewer controls.
+    private func moveFocus(_ direction: FocusDirection) {
+        guard let window else { return }
+        let buttons = view.keyButtons.filter(\.canBecomeKeyView)
+        guard !buttons.isEmpty else { return }
+        let ordered = direction == .forward ? buttons : Array(buttons.reversed())
+        let index = ordered.firstIndex { $0 === window.firstResponder }
+        let next = index.flatMap { ordered.dropFirst($0 + 1).first } ?? ordered.first
+        if let next { window.makeFirstResponder(next) }
     }
 
     // MARK: Showing a picture
@@ -382,12 +405,17 @@ package final class MediaViewer {
         lateView?.cancel()
         lateView = nil
         source?.showing(item)
-        view.transparency = source?.reducesTransparency == true ? .reduced : .standard
-        view.contrast = source?.increasesContrast == true ? .increased : .standard
-        view.shareButton.isHidden = source?.shareItem(for: item) == nil
+        view.reducesTransparency = source?.reducesTransparency == true
+        view.reducesMotion = source?.reducesMotion == true
+        view.picture.zoomDuration = view.reducesMotion ? 0 : MotionToken.quick.seconds
+        view.increasesContrast = source?.increasesContrast == true
+        var actions: Set<MediaViewerCommand> = []
+        if source?.offers(.save) == true { actions.insert(.save) }
+        if source?.offers(.copy) == true { actions.insert(.copy) }
+        if source?.shareItem(for: item) != nil { actions.insert(.share) }
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
-            hasNext: sequence.hasNext, avatars: avatars, room: room)
+            hasNext: sequence.hasNext, avatars: avatars, room: room, actions: actions)
         if !view.showsPicture {
             // No row or tile draws it (a picture the viewer paged to): a viewer-size picture is asked for while the
             // original comes, and shown unless the original came first.
@@ -442,9 +470,9 @@ package final class MediaViewer {
 
     /// The original arrived, or did not; `onArrival` runs once it is shown, said or let go (a picture once decoded).
     private func arrived(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem, generation load: Int) {
-        var decoding = false
+        var preparingOriginal = false
         defer {
-            if !decoding {
+            if !preparingOriginal {
                 onArrival()
             }
         }
@@ -466,15 +494,20 @@ package final class MediaViewer {
                     file.close()
                     self?.decodedOriginal(decoded, animated: moving, generation: load)
                 }
-                decoding = true
+                preparingOriginal = true
             case .video:
                 guard let url = file.url else {
                     file.close()
                     view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
                     return
                 }
+                guard let source else {
+                    file.close()
+                    return
+                }
                 openFile = file
-                play(url)
+                preparingOriginal = true
+                prepareVideo(source.player(for: url), generation: load)
             }
         }
     }
@@ -502,33 +535,47 @@ package final class MediaViewer {
         case .success(let picture):
             view.showOriginal(animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
         case .failure(.tooManyPixels):
-            view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false))
+            view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false), saveWithoutPreview: true)
         case .failure:
             view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
         }
     }
 
-    /// Plays the video at `url` in place, with its sound, unless a call is connected.
-    private func play(_ url: URL) {
-        guard let source else {
+    /// Keeps the preview and loading indicator until the player can open the original.
+    private func prepareVideo(_ player: any MediaViewerPlayer, generation load: Int) {
+        video = player
+        awaitsVideo = true
+        view.update(.loading(.finishing))
+        player.watchReadiness { [weak self] ready in
+            self?.videoReadinessChanged(ready, generation: load)
+        }
+    }
+
+    /// Shows the ready player or reports an unreadable video for the current load.
+    private func videoReadinessChanged(_ ready: Bool, generation load: Int) {
+        guard generation == load, isShown, awaitsVideo, let player = video else { return }
+        awaitsVideo = false
+        player.stopWatchingReadiness()
+        defer { onArrival() }
+        guard ready else {
+            releasePlayer()
+            view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
             return
         }
         let shown = AVPlayerView(frame: view.shownPictureFrame())
         shown.controlsStyle = .floating
-        let player = source.player(for: url)
         shown.player = player.avPlayer
         view.addSubview(shown, positioned: .above, relativeTo: view.picture)
         playerView = shown
-        video = player
         view.update(.shown)
-        if source.speakersAllowed, MediaViewerPlayback.start(callConnected: source.callConnected) == .plays {
+        if let source, source.speakersAllowed, MediaViewerPlayback.start(callConnected: source.callConnected) == .plays {
             player.play()
         }
     }
 
     /// Space on a video.
     private func togglePlayback() {
-        guard let video else {
+        guard playerView != nil, let video else {
             return
         }
         if video.isPlaying {
@@ -540,6 +587,8 @@ package final class MediaViewer {
 
     /// Stops the video, if one plays, and lets its player and file go.
     private func releasePlayer() {
+        awaitsVideo = false
+        video?.stopWatchingReadiness()
         video?.pause()
         video = nil
         playerView?.player = nil
@@ -616,7 +665,7 @@ package final class MediaViewer {
         let entries: [(String, MediaViewerAction, Bool)] = [
             (MediaStrings.viewerShowInConversation, .showInConversation, true),
             (item.kind == .video ? MediaStrings.viewerOpenInQuickTime : MediaStrings.viewerOpenInPreview, .openInApp, loaded),
-            (MediaStrings.viewerSave, .save, loaded),
+            (MediaStrings.viewerSave, .save, view.saveButton.isEnabled),
             (MediaStrings.viewerCopy, .copy, loaded && item.kind == .image),
         ]
         for (index, entry) in entries.enumerated() where !(entry.1 == .copy && item.kind != .image) && (source?.offers(entry.1) ?? false) {
@@ -688,6 +737,7 @@ package final class MediaViewer {
             if Self.shown[ObjectIdentifier(window)] === self {
                 Self.shown[ObjectIdentifier(window)] = nil
             }
+            window.recalculateKeyViewLoop()
             let gone = (previousResponder as? NSView).map { responder in window.contentView.map { !responder.isDescendant(of: $0) } ?? true } ?? false
             window.makeFirstResponder(gone ? nil : previousResponder)
             if !gone, let element = previousResponder as? NSView {
@@ -709,10 +759,22 @@ package protocol MediaViewerPlayer: AnyObject {
     var isPlaying: Bool { get }
     /// Whether its sound is on: not muted, at the file's own volume.
     var soundOn: Bool { get }
+    /// Reports when this item can play, or when opening it fails.
+    func watchReadiness(_ answer: @escaping @MainActor @Sendable (Bool) -> Void)
+    /// Stops watching an item that was replaced or closed.
+    func stopWatchingReadiness()
     /// Starts playing.
     func play()
     /// Pauses.
     func pause()
+}
+
+extension MediaViewerPlayer {
+    /// A player with no native loading phase reports readiness immediately.
+    package func watchReadiness(_ answer: @escaping @MainActor @Sendable (Bool) -> Void) { answer(true) }
+
+    /// An immediately ready player has no observation to cancel.
+    package func stopWatchingReadiness() {}
 }
 
 /// The system's player of a video file, with the file's own sound.
@@ -720,6 +782,8 @@ package protocol MediaViewerPlayer: AnyObject {
 final class SystemVideoPlayer: MediaViewerPlayer {
     /// The player.
     let player: AVPlayer
+    /// The readiness observation for the current item, before it appears in the viewer.
+    private var readiness: NSKeyValueObservation?
 
     /// A player of the file at `url`.
     init(url: URL) {
@@ -739,6 +803,26 @@ final class SystemVideoPlayer: MediaViewerPlayer {
     /// Whether it is not muted and its volume is up.
     var soundOn: Bool {
         !player.isMuted && player.volume > 0
+    }
+
+    /// Observes the item, including an already-ready or already-failed initial state.
+    func watchReadiness(_ answer: @escaping @MainActor @Sendable (Bool) -> Void) {
+        guard let item = player.currentItem else {
+            answer(false)
+            return
+        }
+        readiness = item.observe(\.status, options: [.initial, .new]) { item, _ in
+            let status = item.status
+            guard status == .readyToPlay || status == .failed else { return }
+            let ready = status == .readyToPlay
+            DispatchQueue.main.async { answer(ready) }
+        }
+    }
+
+    /// Discards readiness when the viewer moves on.
+    func stopWatchingReadiness() {
+        readiness?.invalidate()
+        readiness = nil
     }
 
     /// Plays.

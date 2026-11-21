@@ -206,6 +206,35 @@ struct CallWindowLookTests {
         #expect(mirrors[0].frame.size == CGSize(width: 244, height: 124))
     }
 
+    /// A long caller and account both keep an identifying prefix alongside the call kind.
+    @Test func ringMirrorKeepsTheCallKindAndAccountWhenNamesAreLong() throws {
+        // Arrange
+        let facts = CallFacts.test(.incoming, media: .voice, session: nil)
+        let account = UserText("Work " + String(repeating: "ABCDEFGHIJKLMNOPQRSTUVWXYZ ", count: 3))
+        let caller = UserText("Aster " + String(repeating: "abcdefghijklmnopqrstuvwxyz ", count: 4))
+        let card = RingMirrorContent(facts, account: account)
+
+        // Act
+        let mirrors = [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua].map { appearance in
+            let mirror = RingMirrorPanel(content: card, name: caller, face: .person("@aster:example.org")) { _ in }.row
+            mirror.appearance = NSAppearance(named: appearance)
+            mirror.layoutSubtreeIfNeeded()
+            return mirror
+        }
+
+        // Assert
+        for mirror in mirrors {
+            let text = mirror.sentence.stringValue
+            #expect(text.hasPrefix("\u{2068}A"))
+            #expect(text.contains(" is inviting you to a voice call"))
+            #expect(text.contains(" · W"))
+            #expect(text.contains("…"))
+            #expect(!text.contains(caller.revealForDisplay()))
+            #expect(mirror.sentence.frame.maxY == 112)
+            #expect(mirror.sentence.frame.minY > (mirror.button(for: .answer)?.frame.maxY ?? 0))
+        }
+    }
+
     /// The ring mirror's sentence hangs past the inline avatar as Slack's invitation does (`huddles/049`, `huddles/050`):
     /// "Ben Ortiz is inviting you to a voice call" wraps onto a second line in the 244 pt card, and both lines start 26 pt
     /// in, past the 20 pt avatar and its 6 pt gap, so the second line never starts under the avatar.

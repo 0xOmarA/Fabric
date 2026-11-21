@@ -116,6 +116,12 @@ package final class ShellWindow: NSWindow {
             super.recalculateKeyViewLoop()
             return
         }
+        if let viewer = MediaViewer.showing(in: self) {
+            let stops = viewer.view.keyButtons
+            KeyViewLoop.link(stops, replacing: linkedStops.compactMap(\.view))
+            linkedStops = stops.map(WeakKeyView.init)
+            return
+        }
         let items = toolbar?.items.compactMap(\.view) ?? []
         let chain = KeyViewLoop.chain(toolbar: items, regions: keyViewRegions(), rest: content)
         KeyViewLoop.link(chain, replacing: linkedStops.compactMap(\.view))

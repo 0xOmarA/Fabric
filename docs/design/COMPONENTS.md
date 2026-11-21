@@ -117,6 +117,22 @@ Settings rows place single-line choices on a 26 pt pitch. Inline choices let the
 A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
 The native mark retains the keyboard stop and spoken state.
 
+## Media viewer
+
+`MediaViewerPane` owns C71's picture viewport, glass controls, progress and failure layout. Its host supplies the sender
+picture, resolved design roles, the localized item and the available commands. It keeps the fitted image and preview
+on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
+Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
+account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+
+## Incoming call card
+
+`RingInvitationCard` arranges the caller picture, two-line invitation and authorized response buttons in the 244 × 124 pt
+card from §3.25.3. When long identities compete for space, it measures the localized sentence at its actual width and
+shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
+to answer gets a single response in the trailing position.
+
 ## Gallery, lint and inventory
 
 - Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.

@@ -65,6 +65,35 @@ struct MediaViewerRenders {
             outputs += try await Self.render("failed", in: scene, into: folder)
             await scene.operate("scene.closeFailed") { MediaViewer.showing(in: nsWindow)?.close() }
 
+            let white = NSImage(size: CGSize(width: 720, height: 480), flipped: false) {
+                NSColor.white.setFill()
+                $0.fill()
+                return true
+            }
+            let brightPreview = try #require(white.cgImage(forProposedRect: nil, context: nil, hints: nil))
+            let bright = RenderViewerSource(preview: brightPreview)
+            await scene.operate("scene.openBrightFailure") {
+                MediaViewer.show(sequence, in: nsWindow, source: bright)
+            }
+            try await scene.settle("the bright preview shown") {
+                MediaViewer.showing(in: nsWindow)?.view.showsPicture == true
+            }
+            let brightViewer = try #require(MediaViewer.showing(in: nsWindow))
+            await scene.operate("scene.failBrightPreview") {
+                brightViewer.view.update(.failed(reason: Self.permanentReason, canRetry: false))
+            }
+            for contrast in [DesignContrast.standard, .high] {
+                for appearance in RenderSet.a.appearances {
+                    brightViewer.view.increasesContrast = contrast == .high
+                    let key = try RenderKey(surface: "c71", state: "failed-bright-permanent", appearance: appearance, contrast: contrast, size: .small)
+                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                }
+            }
+            await scene.operate("scene.closeBrightFailure") {
+                brightViewer.close()
+                bright.answer(.failure(.interrupted))
+            }
+
             let video = try #require(Self.video(of: sequence.current))
             await scene.operate("scene.openVideo") {
                 if let sequence = MediaViewerSequence(items: [video], index: 0) {
@@ -81,7 +110,7 @@ struct MediaViewerRenders {
 
         // Assert
         let outputs = run.value
-        #expect(outputs.count == 5 * RenderSet.a.appearances.count)
+        #expect(outputs.count == 7 * RenderSet.a.appearances.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             let views = output.sidecar.views
@@ -92,11 +121,19 @@ struct MediaViewerRenders {
             if output.sidecar.render.state == "failed" {
                 #expect(words.contains(MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation), "\(output.sidecar.render)")
             }
+            if output.sidecar.render.state == "failed-bright-permanent" {
+                #expect(words.contains("original size."))
+                #expect(!words.contains("Try Again"))
+                #expect(output.sidecar.render.size == .small)
+            }
             if output.sidecar.render.state == "fitted" {
                 #expect(words.contains("header-capsules.png"), "\(output.sidecar.render)")
             }
         }
     }
+
+    /// The permanent explanation wraps at the narrow window's 420 pt measure.
+    private static let permanentReason = "This picture is too large to show here. Save it to open it in another app, where you can see it at its original size."
 
     /// Renders the window in each appearance of set A as `c71`'s `state`.
     static func render(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
