@@ -22,6 +22,9 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         }
     }
 
+    /// The recipient name's measured font size.
+    package static let recipientTitleSize: CGFloat = 15
+
     /// The shared picture size across these compact people and suggestion rows.
     package static let pictureSide: CGFloat = 20
     /// The completion row's leading and trailing gutters.

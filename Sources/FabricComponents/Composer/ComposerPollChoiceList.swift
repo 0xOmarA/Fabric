@@ -14,6 +14,8 @@ package final class ComposerPollChoiceList: NSScrollView {
     nonisolated package static let footerHeight: CGFloat = fieldGap + ComposerFieldMetrics.edge
     /// The measured Remove and Cancel targets.
     private static let toolSide = ComposerReplyMetrics.closeSide
+    /// The choice text keeps the component’s measured inset.
+    fileprivate static let choiceTextInset: CGFloat = 8
     /// The clear space between a choice and its Remove button.
     private static let removeGap: CGFloat = 4
 
@@ -117,6 +119,8 @@ package enum ComposerPollHeader {
 
 /// The poll's 32 pt native field uses an inside focus outline and keeps AppKit's editor.
 package final class ComposerPollChoiceField: NSTextField {
+    /// The ink in the full field behind the native line.
+    private let fill: NSColor
     /// The theme's C69 focus ink.
     private let focusInk: NSColor
     /// The native field editor is editing this choice.
@@ -126,14 +130,14 @@ package final class ComposerPollChoiceField: NSTextField {
 
     /// The variant keeps the same editing and accessibility behaviour as a native text field.
     package init(fill: NSColor, focusInk: NSColor) {
+        self.fill = fill
         self.focusInk = focusInk
         super.init(frame: .zero)
         cell = ComposerPollChoiceCell(textCell: "")
         isEditable = true
         isSelectable = true
         isBordered = false
-        drawsBackground = true
-        backgroundColor = fill
+        drawsBackground = false
         focusRingType = .none
         wantsLayer = true
         layer?.cornerRadius = ComposerPollChoiceList.fieldRadius
@@ -163,6 +167,7 @@ package final class ComposerPollChoiceField: NSTextField {
     private func refreshOutline() {
         let state = InteractionState(isEnabled: isEnabled, isFocused: showsFocus)
         effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = fill.cgColor
             layer?.borderColor = state.drawsFocus ? focusInk.cgColor : nil
             layer?.borderWidth = state.drawsFocus ? ComposerFieldMetrics.edge : 0
         }
@@ -171,11 +176,12 @@ package final class ComposerPollChoiceField: NSTextField {
 
 /// The native choice editor, placeholder and text use the same one-line rectangle.
 private final class ComposerPollChoiceCell: NSTextFieldCell {
-    /// Centres the font's full line inside the field without moving its leading edge.
+    /// Centres and insets the font’s full line in every editing state.
     func lineFrame(in bounds: CGRect) -> CGRect {
         guard let font else { return bounds }
         let height = min((font.ascender - font.descender + font.leading).rounded(.up), bounds.height)
-        return CGRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
+        let inset = min(ComposerPollChoiceList.choiceTextInset, bounds.width / 2)
+        return CGRect(x: bounds.minX + inset, y: bounds.midY - height / 2, width: bounds.width - 2 * inset, height: height)
     }
 
     /// Draws the entered answer or its native placeholder on the shared line.

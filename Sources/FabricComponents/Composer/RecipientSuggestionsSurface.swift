@@ -14,8 +14,6 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
     package static let rowInset = overhang + TextFieldChromeVariant.inset
     /// Text wraps inside the panel's measured row columns.
     package static let noticeWidth = NewMessageHeader.suggestionsWidth - 2 * rowInset
-    /// The recipient's title uses the chooser's strongest label.
-    package static let titleSize: CGFloat = 15
     /// The progress arc's measured square.
     package static let progressSide: CGFloat = 16
     /// Directory search occupies one compact progress row.

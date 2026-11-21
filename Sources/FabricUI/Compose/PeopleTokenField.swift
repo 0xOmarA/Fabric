@@ -698,7 +698,7 @@ package final class SuggestionRowView: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         avatar.show(.defaultAvatar(userID: suggestion.user))
         body.title.stringValue = suggestion.name ?? suggestion.user.rawValue
-        body.title.font = FabricFont.font(size: RecipientSuggestionsSurface.titleSize, weight: .bold, design: .standard)
+        body.title.font = FabricFont.font(size: CompactListRowVariant.recipientTitleSize, weight: .bold, design: .standard)
         body.title.textColor = FabricColor.color(isHighlighted ? .onPrimary : .bodyText)
         body.detail.stringValue = suggestion.user.rawValue
         body.detail.font = FormKit.metaFont

@@ -611,7 +611,7 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         }
         let glyph = FabricFont.font(size: EmojiGridLayout.metric(6), weight: .regular, design: .standard)
         let hoverInk = FabricColor.color(.pickerCellHover)
-        let pressedInk = FabricColor.color(.glassFill)
+        let pressedInk = FabricColor.color(.suggestionPressed)
         let focusInk = FabricColor.color(.link)
         for (index, item) in layout.items.enumerated() where item.frame.intersects(dirtyRect) {
             ComposerEmojiCell.drawGlyph(
@@ -674,7 +674,8 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
 
     /// Finds the measured cell at a native pointer event.
     private func index(at event: NSEvent) -> Int? {
-        layout.index(at: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        return visibleRect.contains(point) ? layout.index(at: point) : nil
     }
 
     /// The cells, as buttons VoiceOver reads by the emoji's names and presses to choose them.

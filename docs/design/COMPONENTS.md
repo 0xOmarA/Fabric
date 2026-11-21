@@ -61,15 +61,6 @@ AppKit callers attach the kit view directly and update it with new inputs as cel
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
 
-## Composer poll choices
-
-`ComposerPollChoiceList` keeps the option menu and Cancel above a bounded viewport of native answer fields. It displays
-up to twenty choices at the 32 pt height and 6 pt gap from DESIGN C44. The question and Send stay below the choices,
-using the composer's C55 40 percent growth target when the fixed controls fit.
-
-`ComposerCompletionPlate` draws a held mention candidate across its full 32 pt row while retaining the keyboard
-selection. A pointer release on the same row accepts the candidate. Releasing outside cancels the press.
-
 ## Settings sections and labeled rows
 
 `FormSection` takes a heading, an optional description, and the available rows. A section with no rows takes no
@@ -177,7 +168,8 @@ native target and takes its ready state from the editor.
 
 `ComposerReplyContent` fits a loaded 28 pt thumbnail and its media-kind label inside the 48 pt reply band. The room and
 thread hosts project pixels from their existing timeline tile. `ComposerPollChoiceList` clips the choices to the space
-left below the fixed header. Choices retain their 32 pt height and 6 pt pitch gap while the viewport scrolls.
+left below the fixed menu and Cancel. Choices retain their 32 pt height and 6 pt gap while the viewport scrolls.
+The question and Send stay below it. A full-height choice centres its native line with an 8 pt inset.
 `AttachmentRemoveControl` preserves the full 20 pt native hit target when the pointer moves into either 6 pt overhang.
 
 `ComposerIconAction` paints the group of native tools and selected format buttons, including the underline on Format.
@@ -196,6 +188,7 @@ uses this same band and its local Try Again action.
 `ConversationDropSurface` supplies the target highlight and the optional group-drop confirmation.
 
 `ComposerCompletionPlate` and `ComposerEmojiCell` keep pointer hover separate from keyboard selection.
+Mention, emoji and recipient rows show their held face until release. Releasing outside preserves the query or draft.
 `ComposerPackImageView` presents emoji, sticker and pack art. `ComposerPackTabs` reveals the selected pack inside
 its scrolling rail. `ComposerStickerPlacement` keeps the sticker grid and disclosure inside the invoking pane.
 
@@ -216,6 +209,7 @@ places saved or unavailable packs beside their Remove actions in a bounded list.
 the shared C67 title, close control and primary Done action.
 
 `ComposerNativeEditor` installs the TextKit 2 storage and native controls for both editor placements.
+Each host supplies its typing font and spelling policy.
 `ComposerAccessoryText` fits the placeholder and Return hint, `ComposerInlineNotice` places edit failures beneath
 the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above the scrolling fields.
 
