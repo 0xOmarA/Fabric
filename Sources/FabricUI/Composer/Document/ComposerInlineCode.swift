@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricRichText
 
 /// Matches the message chip's dimensions. These attributes are for TextKit's layout copy only, so they never
@@ -12,9 +13,7 @@ final class ComposerInlineCode: NSObject, NSTextContentStorageDelegate {
     /// The inset below the code, inside the border.
     static let bottomPadding: CGFloat = 1
     /// The thickness of the chip's edge.
-    static let border: CGFloat = 1
-    /// The radius of the chip's corners.
-    static let radius: CGFloat = 3
+    static let border = ComposerDocumentMark.inlineBorder
 
     /// One point of clearance beyond the border keeps a neighbouring insertion point clear.
     static let edgeAdvance = horizontalPadding + border + 1

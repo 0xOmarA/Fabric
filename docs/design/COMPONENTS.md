@@ -159,3 +159,6 @@ its scrolling rail. `ComposerStickerPlacement` keeps the sticker grid and disclo
 `NewMessageHeader` places the title, To label, recipient entry and notice. `NewMessageOverlayView` routes hits to
 the heading and entry while letting the conversation receive its own clicks. `PeopleTokenLayout` wraps the recipient
 tokens and leaves a full native input line after them.
+
+`ComposerDocumentMark` draws quote bars, code blocks, inline code and list marks using TextKit's existing frames.
+`ComposerMentionGlyph` supplies the mention attachment's image and baseline without touching selection or coding.

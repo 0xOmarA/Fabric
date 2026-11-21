@@ -562,5 +562,21 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "ComposerDocumentMark",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerDocumentMark.swift"
+    ],
+    "call": "\\bComposerDocumentMark\\.(?:codeBlock|inlineCode|quote|marker)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerDocumentMark\\b"
+  },
+  {
+    "name": "ComposerMentionGlyph",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerDocumentMark.swift"
+    ],
+    "call": "\\bComposerMentionGlyph\\.render\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:ComposerMentionGlyph|PillDrawing)\\b"
   }
 ]

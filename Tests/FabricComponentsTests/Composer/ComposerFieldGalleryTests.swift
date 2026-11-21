@@ -371,8 +371,46 @@ struct ComposerFieldGalleryTests {
         #expect(notice.sentence.toolTip == message)
     }
 
+    /// Decorations and indivisible mention glyphs have ink inside their measured bounds.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func documentMarksAndMentionKeepTheirMeasuredShape(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 13)
+        let label = "Ava Chen"
+        let size = CGSize(width: 120, height: 40)
+        let marks = ComposerDocumentMarkSample(frame: CGRect(origin: .zero, size: size))
+        let glyph = ComposerMentionGlyph.render(label, font: font, ink: .white, fill: .blue)
+
+        // Act
+        let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in marks })
+        let quote = try #require(image.colorAt(x: 13, y: 40))
+        let code = try #require(image.colorAt(x: 65, y: 40))
+        let inline = try #require(image.colorAt(x: 135, y: 40))
+        let markerPixels = (186..<226).contains { x in
+            (10..<70).contains { y in image.colorAt(x: x, y: y)?.alphaComponent ?? 0 > 0 }
+        }
+
+        // Assert
+        #expect(quote.alphaComponent == 1 && code.alphaComponent == 1 && inline.alphaComponent == 1)
+        #expect(markerPixels)
+        #expect(glyph.image.size == glyph.bounds.size)
+        #expect(glyph.bounds.width == (label as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 10)
+        #expect(glyph.bounds.minY == font.descender - 1)
+    }
+
 }
 
+/// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.
+@MainActor
+private final class ComposerDocumentMarkSample: NSView {
+    /// Uses the same marks as the TextKit host.
+    override func draw(_ dirtyRect: NSRect) {
+        ComposerDocumentMark.quote(in: CGRect(x: 5, y: 5, width: 3, height: 30), ink: .purple)
+        ComposerDocumentMark.codeBlock(in: CGRect(x: 18, y: 5, width: 30, height: 30), fill: .gray, edge: .black)
+        ComposerDocumentMark.inlineCode(in: CGRect(x: 55, y: 10, width: 25, height: 20), fill: .blue, edge: .black)
+        ComposerDocumentMark.marker("1.", in: CGRect(x: 93, y: 5, width: 20, height: 30), font: .systemFont(ofSize: 13), ink: .labelColor)
+    }
+}
 
 /// Draws the production emoji cell on a transparent sample without joining a window.
 @MainActor

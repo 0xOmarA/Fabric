@@ -6,6 +6,8 @@ package final class ComposerPollChoiceList: NSScrollView {
     nonisolated package static let headerHeight: CGFloat = 36
     /// A choice keeps its full height even when only a few fit.
     nonisolated package static let fieldHeight: CGFloat = 32
+    /// The rounded corners of each poll choice.
+    nonisolated package static let fieldRadius: CGFloat = 6
     /// The separation between choices.
     nonisolated package static let fieldGap: CGFloat = 6
     /// Space after the choice viewport, including the separator under the poll.
