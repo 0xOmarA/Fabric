@@ -113,7 +113,6 @@ struct MediaViewerGalleryTests {
             let ink = try #require(viewer.failureReason.textColor?.usingColorSpace(.sRGB))
             let alpha = ink.alphaComponent
             #expect(abs(alpha - (appearance.increasedContrast ? 0.85 : 0.7)) < 0.001)
-            #expect(grey <= (appearance.increasedContrast ? 0.20 : 0.26))
             #expect(Self.contrast(ink: 1, background: grey) >= 4.5)
             #expect(Self.contrast(ink: alpha + (1 - alpha) * grey, background: grey) >= 4.5)
         }

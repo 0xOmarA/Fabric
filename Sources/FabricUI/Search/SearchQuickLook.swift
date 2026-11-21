@@ -1,6 +1,6 @@
 package import AppKit
-internal import FabricComponents
-internal import FabricCore
+package import FabricComponents
+package import FabricCore
 internal import FabricPresentation
 package import FabricRuntime
 package import QuickLookUI
