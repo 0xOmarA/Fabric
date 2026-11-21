@@ -11,11 +11,11 @@ import FabricProtocol
 import FabricTestScratch
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricUI
 import Foundation
 import Testing
 
 @testable import FabricPresentation
+@testable import FabricUI
 
 /// The media viewer (DESIGN.md C71) inside the production main window over the design corpus: Ben's image in Design
 /// Review opened from its row, fitted once its original arrives and zoomed to actual size; then, over a source the render
@@ -109,7 +109,8 @@ struct MediaViewerRenders {
             outputs += try await Self.render("video-loading", in: scene, into: folder)
             let sample = DesignRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/Media/viewer-still.mp4")
             videoSource.answer(.success(OpenedFile(kind: .video, title: video.fileName, plaintext: .cacheFile(sample))))
-            try await scene.settle("a silent, paused system player ready") { MediaViewer.showing(in: nsWindow)?.videoPlays == false }
+            try #require(await videoSource.videoReadiness() == true)
+            #expect(MediaViewer.showing(in: nsWindow)?.videoPlays == false)
             outputs += try await Self.render("video", in: scene, into: folder)
             await scene.operate("scene.closeVideo") {
                 MediaViewer.showing(in: nsWindow)?.close()
@@ -121,7 +122,8 @@ struct MediaViewerRenders {
             }
             try await scene.settle("the unreadable video requested") { failedVideo.isWaiting }
             failedVideo.answer(.success(OpenedFile(kind: .video, title: video.fileName, plaintext: .cacheFile(unreadableMovie))))
-            try await scene.settle("the system player reported failure") { MediaViewer.showing(in: nsWindow)?.view.phase.isFailure == true }
+            try #require(await failedVideo.videoReadiness() == false)
+            #expect(MediaViewer.showing(in: nsWindow)?.view.phase.isFailure == true)
             outputs += try await Self.render("video-failed", in: scene, into: folder)
             await scene.operate("scene.closeUnreadableVideo") {
                 MediaViewer.showing(in: nsWindow)?.close()
@@ -213,6 +215,8 @@ final class RenderViewerSource: MediaViewerSource {
     /// The waiting request: parked as a server holds an exchange (`DesignWire.parkedExchange`), so the scene rests while
     /// it waits, as it does for a held download.
     private var waiting: (progress: @MainActor (MediaViewerProgress) -> Void, answer: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>)?
+    /// The real player's readiness event, observed separately from the scene's injected clock.
+    private let playerEvents = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
     /// Whether the original request can be answered.
     var isWaiting: Bool { waiting != nil }
@@ -246,6 +250,17 @@ final class RenderViewerSource: MediaViewerSource {
         waiting = nil
     }
 
+    /// Uses the native player and reports its result after the viewer handled the readiness callback.
+    func player(for url: URL) -> any MediaViewerPlayer {
+        ObservedPlayer(url: url, readiness: playerEvents.continuation)
+    }
+
+    /// Waits for AVFoundation rather than advancing the scene's manual clock.
+    func videoReadiness() async -> Bool? {
+        var events = playerEvents.stream.makeAsyncIterator()
+        return await events.next()
+    }
+
     /// Nothing is done.
     func perform(_ action: MediaViewerAction, on item: MediaViewerItem, from control: NSView) {}
 
@@ -263,6 +278,44 @@ final class RenderViewerSource: MediaViewerSource {
     var speakersAllowed: Bool {
         false
     }
+}
+
+/// Reports the native player's readiness to the render while preserving its real loading and failure paths.
+@MainActor
+private final class ObservedPlayer: MediaViewerPlayer {
+    /// AVFoundation reads the actual fixture.
+    private let system: SystemVideoPlayer
+    /// The render's one readiness event.
+    private let readiness: AsyncStream<Bool>.Continuation
+
+    /// A real player, with one observer for the render.
+    init(url: URL, readiness: AsyncStream<Bool>.Continuation) {
+        system = SystemVideoPlayer(url: url)
+        self.readiness = readiness
+    }
+
+    /// Native controls display AVFoundation's player.
+    var avPlayer: AVPlayer? { system.avPlayer }
+    /// Reports whether the native asset plays.
+    var isPlaying: Bool { system.isPlaying }
+    /// Reports whether its volume is up.
+    var soundOn: Bool { system.soundOn }
+
+    /// Delivers the real result to the production viewer, then wakes the render.
+    func watchReadiness(_ answer: @escaping @MainActor @Sendable (Bool) -> Void) {
+        system.watchReadiness { [readiness] ready in
+            answer(ready)
+            readiness.yield(ready)
+            readiness.finish()
+        }
+    }
+
+    /// Discards the native observer when closing or paging away.
+    func stopWatchingReadiness() { system.stopWatchingReadiness() }
+    /// Forwards Play.
+    func play() { system.play() }
+    /// Forwards Pause.
+    func pause() { system.pause() }
 }
 
 extension MediaViewerPhase {
