@@ -354,16 +354,12 @@ struct PrefsSecureField: NSViewRepresentable {
         if secure {
             let secret = AccessibleSecureField()
             secret.entryLimit = limit
-            secret.font = Self.secretFont
             field = secret
         } else {
             field = AccessibleTextField()
-            field.font = FabricFont.font(.prefsBody)
         }
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.textColor = FabricColor.color(.bodyText)
+        context.coordinator.configureChrome(
+            for: field, font: secure ? Self.secretFont : FabricFont.font(.prefsBody), ink: FabricColor.color(.bodyText))
         field.contentType = content
         field.cell?.isScrollable = true
         context.coordinator.install(on: field, label: label, value: text, sendsCommands: false)
@@ -438,22 +434,13 @@ package struct PrefsTextField: NSViewRepresentable {
     /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
     /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
     package func makeNSView(context: Context) -> AccessibleTextField {
-        let field: AccessibleTextField
-        if takesFocus {
-            field = InitiallyFocusedPrefsField()
-        } else {
-            field = lines == nil ? SetupTextInput() : AccessibleTextField()
-        }
+        let field = takesFocus || lines == nil ? SetupTextInput() : AccessibleTextField()
+        field.requestsInitialEditorFocus = takesFocus
         field.isEditable = true
         field.isSelectable = true
-        field.isBordered = false
         field.isBezeled = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = Self.font
-        field.textColor = FabricColor.color(.bodyText)
-        field.placeholderAttributedString = NSAttributedString(
-            string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.placeholder)])
+        context.coordinator.configureChrome(
+            for: field, font: Self.font, ink: FabricColor.color(.bodyText), placeholder: (placeholder, FabricColor.color(.placeholder)))
         if lines != nil {
             field.usesSingleLineMode = false
             field.cell?.wraps = true
@@ -490,15 +477,6 @@ package struct PrefsTextField: NSViewRepresentable {
     /// Hands current values and commands to the reusable native editor.
     private var callbacks: TextFieldCallbacks {
         TextFieldCallbacks(changed: { text = $0 }, focusChanged: { focused?.wrappedValue = $0 }, submit: submit, cancel: exit)
-    }
-}
-
-/// The one-line field in a Settings sheet that has a single entry. It takes focus when the sheet's content is hosted.
-private final class InitiallyFocusedPrefsField: SetupTextInput {
-    /// Focuses the field once it has a window.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        FormKit.window(of: self)?.makeFirstResponder(self)
     }
 }
 
