@@ -56,6 +56,9 @@ open class SpaceGroupDisclosure: NSView {
         focusRing.frame = bounds
     }
 
+    /// Whether the disclosure's keyboard focus ring is visible.
+    package var showsKeyboardFocus: Bool { !focusRing.isHidden }
+
     /// A group with an activation action is a keyboard stop.
     override public var acceptsFirstResponder: Bool { onClick != nil }
 
