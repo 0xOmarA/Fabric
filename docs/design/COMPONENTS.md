@@ -141,10 +141,11 @@ left below the fixed header. Choices retain their 32 pt height and 6 pt pitch ga
 `ComposerIconAction` paints the group of native tools and selected format buttons, including the underline on Format.
 `ComposerActionStrip` arranges their measured frames and rules in either direction. It fits the available commands and
 puts the rest in the native overflow menus. The 32 pt poll choice uses a 1 pt C69 outline while the native field editor
-has focus.
+has focus. The Add action can show the shared progress arc while its originating composer reads a location.
 
 `ComposerNoticeBand` fits warnings and trust text beside their glyph and optional actions. Wrapped warnings keep
-their first line aligned with the glyph and expose the complete explanation when it is truncated.
+their first line aligned with the glyph and expose the complete explanation when it is truncated. A failed draft read
+uses this same band and its local Try Again action.
 `ComposerUploadProgress` holds the percentage and finishing state in one measured column, and
 `ComposerStandingBarLayout` sizes the replacement caption and its native actions.
 
@@ -169,7 +170,8 @@ mention and emoji results, and `ComposerCompletionFooter` wraps the encryption e
 
 `ComposerPickerCard`, `ComposerPickerText`, `ComposerStickerFrames` and `ComposerEmojiFrames` supply the measured
 picker parts. `ComposerPickerPopover` puts the emoji chooser in the native popover, and `ComposerPackManagement`
-places saved or unavailable packs beside their Remove actions.
+places saved or unavailable packs beside their Remove actions in a bounded list. The 420 pt Manage Packs modal uses
+the shared C67 title, close control and primary Done action.
 
 `ComposerNativeEditor` installs the TextKit 2 storage and native controls for both editor placements.
 `ComposerAccessoryText` fits the placeholder and Return hint, `ComposerInlineNotice` places edit failures beneath
