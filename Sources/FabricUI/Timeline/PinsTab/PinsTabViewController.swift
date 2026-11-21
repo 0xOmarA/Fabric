@@ -28,18 +28,8 @@ package import FabricAPI
 /// pane.showTabContent(tab)
 /// ```
 package final class PinsTabViewController: NSViewController, FrameClient, TabContentWait {
-    /// The widest the cards' column grows.
-    package static let columnWidth: CGFloat = 820
-    /// The column's side insets.
-    package static let sideInset: CGFloat = 20
-    /// The space between cards, and above the first and below the last.
-    package static let gap: CGFloat = 8
-    /// A card's padding around its row.
-    package static let padding: CGFloat = 12
-    /// A card's corner radius.
-    package static let radius: CGFloat = 10
-    /// A skeleton card's height.
-    static let skeletonHeight: CGFloat = 64
+    /// The inset around a message row.
+    package static let padding = PinnedMessagesLayout.padding
     /// The most lines of a pinned message's text a card shows (DESIGN.md 3.13.7: one to three lines of the body); the
     /// rest is read by going to the message.
     package static let lineLimit = 3
@@ -60,10 +50,14 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     private let copyLink: (EventId) -> Void
     /// The loading wait and the text layout jobs.
     private let tasks = ModelTasks()
+    /// The shared field, scroller and state overlay.
+    private let pane = PinnedMessagesPane(listLabel: L10n.pinsTabList()) { native in
+        FabricColor.resolved(.tabField, in: DesignAppearance(native)).color
+    }
     /// The scroll view around the cards.
-    private let scroll = NSScrollView()
+    private var scroll: NSScrollView { pane.scroll }
     /// The cards' document view.
-    private let list = PinsListView()
+    private var list: NSView { pane.document }
     /// The cards by pinned event.
     private var cards: [EventId: PinCardView] = [:]
     /// The observation of the cards scrolling, which re-aims the one hover look under a still pointer.
@@ -106,18 +100,8 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
 
     /// Builds the scroll view and starts following the model.
     override package func loadView() {
-        let root = PinsTabView(frame: NSRect(x: 0, y: 0, width: 720, height: 520))
-        root.owner = self
-        root.setAccessibilityElement(false)
-        scroll.documentView = list
-        scroll.hasVerticalScroller = true
-        scroll.drawsBackground = false
-        scroll.backgroundColor = .clear
-        list.setAccessibilityElement(true)
-        list.setAccessibilityRole(.list)
-        list.setAccessibilityLabel(L10n.pinsTabList())
-        root.addSubview(scroll)
-        view = root
+        pane.onLayout = { [weak self] bounds in self?.layoutParts(in: bounds) }
+        view = pane
         scroll.contentView.postsBoundsChangedNotifications = true
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
@@ -306,46 +290,37 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
 
     /// The cards' width in a tab `width` wide.
     func columnWidth(in width: CGFloat) -> CGFloat {
-        max(min(width - 2 * Self.sideInset, Self.columnWidth), 0)
+        PinnedMessagesLayout.columnWidth(in: width)
     }
 
     /// Places the scroll view, the state and the cards, top to bottom in the list's order, at the leading side.
     func layoutParts(in bounds: CGRect) {
-        scroll.frame = bounds
-        stateView?.frame = bounds
-        let column = columnWidth(in: bounds.width)
-        let rowWidth = max(column - 2 * Self.padding, 0)
         let width = layoutWidth
-        let rightToLeft = view.userInterfaceLayoutDirection == .rightToLeft
-        let x = rightToLeft ? bounds.width - Self.sideInset - column : Self.sideInset
-        var y = Self.gap * 2
+        let direction = view.userInterfaceLayoutDirection
+        var layout = PinnedMessagesLayout(width: bounds.width, rightToLeft: direction == .rightToLeft)
         var frames: [RowFrame] = []
         for pin in shownPins {
             guard let card = cards[pin.event] else {
                 continue
             }
-            let height: CGFloat
+            let messageHeight: CGFloat?
             if let item = Self.item(of: pin), let width {
                 let text = textHeight(of: item, width: width)
                 let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: rows.locale)
                 card.row.setMeasurement(measurement)
-                let rowHeight = measurement.height
-                card.row.frame = CGRect(x: Self.padding, y: Self.padding, width: rowWidth, height: rowHeight)
-                card.row.userInterfaceLayoutDirection = view.userInterfaceLayoutDirection
-                height = rowHeight + 2 * Self.padding
+                card.row.frame = layout.messageFrame(height: measurement.height)
+                card.row.userInterfaceLayoutDirection = direction
+                messageHeight = measurement.height
             } else {
-                height = Self.skeletonHeight
+                messageHeight = nil
             }
             card.isHidden = Self.item(of: pin) == nil && !loadingShown
-            card.frame = CGRect(x: x, y: y, width: column, height: height)
-            if !card.isHidden {
-                y = card.frame.maxY + Self.gap
-            }
+            card.frame = layout.append(messageHeight: messageHeight, visible: !card.isHidden)
             if let item = Self.item(of: pin) {
                 frames.append(RowFrame(item: item, rect: card.frame))
             }
         }
-        list.frame = CGRect(x: 0, y: 0, width: max(scroll.contentSize.width, 0), height: max(y + Self.gap, scroll.contentSize.height))
+        list.frame = layout.documentFrame(viewport: scroll.contentSize)
         rows.media.viewportChanged(frames: frames, viewport: list.bounds)
         startTextLayout()
     }
@@ -390,8 +365,6 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             return
         }
         shownState = state
-        stateView?.removeFromSuperview()
-        stateView = nil
         let appearance = DesignAppearance(view.effectiveAppearance)
         let shown: NSView?
         switch state {
@@ -412,24 +385,21 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             let retry = StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model.refresh() }
             shown = TextStateView(title: L10n.pinsTabReadFailed(), body: L10n.pinsTabReadFailedBody(), actions: [retry], appearance: appearance)
         }
-        scroll.isHidden = shown != nil
-        if let shown {
-            view.addSubview(shown)
-            stateView = shown
-        }
+        pane.showState(shown)
+        stateView = shown
         mayShowSomething?()
     }
 
     /// Three skeleton cards' contents: an avatar and two bars each.
     private func skeletonShapes() -> [SkeletonShape] {
-        let x = Self.sideInset + Self.padding
-        return (0..<3).flatMap { index -> [SkeletonShape] in
-            let top = Self.gap * 2 + CGFloat(index) * (Self.skeletonHeight + Self.gap) + Self.padding
-            return [
-                .block(origin: CGPoint(x: x, y: top), side: TimelineRowMetrics.avatarSide),
-                .bar(origin: CGPoint(x: x + 48, y: top + 6), width: 160), .bar(origin: CGPoint(x: x + 48, y: top + 22), width: 260),
-            ]
-        }
+        (0..<PinnedMessagesLayout.loadingCardCount).flatMap { Self.placeholderShapes(inListAt: $0) }
+    }
+
+    /// Supplies the shared placeholder geometry with the transcript's picture and bar styles.
+    static func placeholderShapes(inListAt index: Int? = nil) -> [SkeletonShape] {
+        let shapes = PinnedMessagesLayout.skeleton(inListAt: index)
+        return [.block(origin: shapes.picture, side: TimelineRowMetrics.avatarSide)]
+            + shapes.bars.map { .bar(origin: $0.origin, width: $0.width) }
     }
 
     /// Shows skeletons once the loading wait passed (C38: nothing for 150 ms).
@@ -558,50 +528,40 @@ package final class PinCardView: KeyViewLeaf {
         didSet { needsDisplay = true }
     }
     /// The row drawn inside.
-    package let row = TimelineRowView()
-    /// The view around the row, out of what VoiceOver reads: the card's element reads the row.
-    private let holder = PinRowHolder()
+    package let row: TimelineRowView
+    /// The card's passive message face.
+    private let face: PinnedMessageCard
     /// The element VoiceOver reads and presses.
     package let target = RowPressTarget()
-    /// The skeleton of a pin still resolving.
-    private var skeleton: SkeletonView?
     /// Whether the card shows a skeleton in place of its row.
     var showsSkeleton = false {
         didSet {
             guard showsSkeleton != oldValue else {
                 return
             }
-            skeleton?.removeFromSuperview()
-            skeleton = nil
-            if showsSkeleton {
-                skeleton = makeSkeleton()
-            }
+            face.placeholder = showsSkeleton ? makeSkeleton() : nil
         }
     }
 
     /// A skeleton of an avatar and two bars over the card, under its element, out of what VoiceOver reads.
     private func makeSkeleton() -> SkeletonView {
-        let inset = PinsTabViewController.padding
-        let shapes: [SkeletonShape] = [
-            .block(origin: CGPoint(x: inset, y: inset), side: TimelineRowMetrics.avatarSide),
-            .bar(origin: CGPoint(x: inset + 48, y: 18), width: 160), .bar(origin: CGPoint(x: inset + 48, y: 34), width: 240),
-        ]
-        let shown = SkeletonView(shapes: shapes, surface: .card, frame: bounds)
+        let shown = SkeletonView(shapes: PinsTabViewController.placeholderShapes(), surface: .card, frame: bounds)
         shown.hideFromVoiceOver(because: .loading)
-        addSubview(shown, positioned: .below, relativeTo: target)
         return shown
     }
 
     /// A card with its row, its edge and its element.
     init() {
+        let row = TimelineRowView()
+        self.row = row
+        face = PinnedMessageCard(message: row) { native in
+            let appearance = DesignAppearance(native)
+            return (FabricColor.resolved(.resultCard, in: appearance).color,
+                    FabricColor.resolved(.resultCardEdge, in: appearance).color)
+        }
         super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = PinsTabViewController.radius
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        holder.addSubview(row)
-        addSubview(holder)
-        holder.hideFromVoiceOver(because: .readByItsCard)
+        addSubview(face)
+        face.hideFromVoiceOver(because: .readByItsCard)
         target.install(in: self)
         target.role = .button
         target.read = { [weak self] in self?.row.accessibilityLabel() }
@@ -640,24 +600,10 @@ package final class PinCardView: KeyViewLeaf {
         true
     }
 
-    /// The card's layer draws its own colours.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// The card's fill and edge in the current appearance.
-    override package func updateLayer() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.resultCard).cgColor
-            layer?.borderColor = FabricColor.color(.resultCardEdge).cgColor
-        }
-    }
-
-    /// The row and the skeleton fill the card.
+    /// The message face and its accessible target fill the card.
     override package func layout() {
         super.layout()
-        holder.frame = bounds
-        skeleton?.frame = bounds
+        face.frame = bounds
         target.frame = bounds
     }
 
@@ -706,7 +652,7 @@ package final class PinCardView: KeyViewLeaf {
 
     /// The focus ring follows the card's rounded edge.
     override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: PinsTabViewController.radius, yRadius: PinsTabViewController.radius).fill()
+        PinnedMessageCard.drawFocusMask(in: bounds)
     }
 
     /// The focus ring's extent: the card.
@@ -727,19 +673,6 @@ package final class PinCardView: KeyViewLeaf {
     }
 }
 
-/// The view around a card's row: none of the row's parts is read on its own, as the card's element reads the row.
-private final class PinRowHolder: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Nothing inside is read.
-    override func accessibilityChildren() -> [Any]? {
-        []
-    }
-}
-
 /// A menu item's action.
 private final class PinMenuTarget: NSObject {
     /// What the item does.
@@ -753,41 +686,5 @@ private final class PinMenuTarget: NSObject {
     /// Performs the item's action.
     @objc func choose(_ sender: NSMenuItem) {
         perform()
-    }
-}
-
-/// The cards' document view: top-left coordinates.
-private final class PinsListView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-}
-
-/// The tab's root view: top-left coordinates, and the controller places the parts.
-private final class PinsTabView: TabContentFocusView {
-    /// The controller.
-    weak var owner: PinsTabViewController?
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// The header tabs' grey field the white cards lie on (`tabField`, Slack's Pins tab, `states/071`).
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.tabField).setFill()
-        dirtyRect.fill()
-    }
-
-    /// The field is opaque.
-    override var isOpaque: Bool {
-        true
-    }
-
-    /// Places the parts.
-    override func layout() {
-        super.layout()
-        owner?.layoutParts(in: bounds)
     }
 }
