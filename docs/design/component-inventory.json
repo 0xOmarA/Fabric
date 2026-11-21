@@ -1823,5 +1823,21 @@
     ],
     "call": "\\b(?:FlippedContainerView|FlippedClearView)\\s*\\(",
     "bypass": "\\bclass\\s+(?:FlippedContainerView|FlippedClearView|CoverHolder)\\s*[:{]"
+  },
+  {
+    "name": "AppKitSettingsNavigationTable",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsNavigationTable.swift"
+    ],
+    "call": "\\b(?:AppKitSettingsNavigationTable\\s*\\(|AppKitSettingsNavigationTable\\b|SettingsPaneTable\\s*\\(|table\\.makeScrollView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*AppKitSettingsNavigationTable\\b"
+  },
+  {
+    "name": "SettingsNavigationElement",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsNavigationTable.swift"
+    ],
+    "call": "\\bSettingsNavigationElement\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SettingsNavigationElement|SettingsRowElement)\\b"
   }
 ]

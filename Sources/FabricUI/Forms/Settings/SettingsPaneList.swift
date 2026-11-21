@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricAccount
 package import FabricCore
 package import FabricPresentation
@@ -58,10 +58,10 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
 nonisolated package enum SettingsListMetrics {
     /// The list's width: Slack's selection ends 221 pt from the modal's leading edge, and the content column, on the
     /// same surface with no divider, starts there.
-    package static let width: CGFloat = 221
+    package static let width = AppKitSettingsNavigationTable.railWidth
     /// The space between the modal header's hairline and the first row: Slack's first selection starts 16 pt under it,
     /// and a row's selection sits 2 pt inside the row.
-    package static let top: CGFloat = 14
+    package static let top = AppKitSettingsNavigationTable.topInset
     /// A row's height: Slack's 32 pt pitch.
     package static let rowHeight = SettingsRowPlate.Variant.navigationHeight
     /// The band under Add Account… that holds the hairline between the accounts and the panes: 8 pt, the 1 pt line, 8 pt.
@@ -97,7 +97,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     /// Opens the sign-in window.
     private let addAccount: () -> Void
     /// The table.
-    package let table = SettingsPaneTable()
+    package let table = SettingsPaneTable(frame: .zero)
     /// The rows shown.
     package private(set) var rows: [SettingsListRow] = []
     /// The accounts the rows show.
@@ -136,36 +136,15 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         nil
     }
 
-    /// The scroll view and the table, both clear over the window's surface.
+    /// Connects the shared rail's native table to the Settings model, actions and accessible name.
     override package func loadView() {
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: SettingsListMetrics.width, height: 400))
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.scrollerStyle = .overlay
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: SettingsListMetrics.top, left: 0, bottom: 8, right: 0)
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("pane"))
-        column.resizingMask = .autoresizingMask
-        column.width = SettingsListMetrics.width
-        table.addTableColumn(column)
-        table.headerView = nil
-        table.style = .plain
-        table.backgroundColor = .clear
-        table.intercellSpacing = .zero
-        table.gridStyleMask = []
-        table.selectionHighlightStyle = .none
-        table.allowsEmptySelection = true
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        table.focusRingType = .none
         table.dataSource = self
         table.delegate = self
         table.target = self
         table.action = #selector(clicked(_:))
         table.setAccessibilityLabel(SettingsCopy.paneList)
         table.pressAddAccount = { [weak self] in self?.addAccount() }
-        scroll.documentView = table
-        view = scroll
+        view = table.makeScrollView()
     }
 
     /// Draws `next` as the accounts' photos: each account row whose photo changed is drawn again, keeping the selection;
@@ -346,7 +325,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
 /// "Settings sections", with one row per account, Add Account… and each pane. Its Accessibility children are AppKit's
 /// own: an assistive application never gets the table's row views, only AppKit's element for each row, and a table
 /// that answers its row views as children lists none from outside.
-package final class SettingsPaneTable: NSTableView {
+package final class SettingsPaneTable: AppKitSettingsNavigationTable {
     /// The rows, so the keyboard and VoiceOver know which can be chosen. While the keyboard rests on Add Account…, it
     /// stays on Add Account… when the rows change (an account signs in or out above it), so the ring and Return never
     /// land on whichever row now holds its old place.
@@ -498,7 +477,7 @@ package final class SettingsPaneTable: NSTableView {
         return true
     }
 
-    /// The element that reads row `index` to an assistive application (`SettingsRowElement`), once AppKit has loaded
+    /// The element that reads row `index` to an assistive application (`SettingsNavigationElement`), once AppKit has loaded
     /// the row.
     package func element(ofRow index: Int) -> NSView? {
         (view(atColumn: 0, row: index, makeIfNecessary: false) as? SettingsRowCell)?.element
@@ -508,9 +487,9 @@ package final class SettingsPaneTable: NSTableView {
 /// A row view that draws the chosen row as a rounded `prefsNavSelected` fill from 16 pt in to the list's trailing
 /// edge, the unemphasised system fill while the window is not key, `prefsNavHover` and the pointing hand under the
 /// pointer on a row a click acts on, and the keyboard focus ring inside the chosen row's fill. It says what the row
-/// reads, whether it is chosen and what a press does; its cell's element (`SettingsRowElement`) answers an assistive
+/// reads, whether it is chosen and what a press does; its cell's element (`SettingsNavigationElement`) answers an assistive
 /// application with it, since AppKit never shows a row view to one.
-final class SettingsPaneRowView: NSTableRowView {
+final class SettingsPaneRowView: NSTableRowView, SettingsNavigationReadingDelegate {
     /// Whether the pointer is over the row.
     private var hovering = false {
         didSet { needsDisplay = true }
@@ -628,7 +607,7 @@ final class SettingsPaneRowView: NSTableRowView {
 
     /// What an assistive application reads the row as: a list row it chooses (account, pane), a command it presses (Add
     /// Account…) or a line of text (accounts unreadable, a notice); a row view not yet given a row is not read.
-    var reading: SettingsRowReading {
+    var reading: SettingsNavigationReading {
         switch row {
         case .account?, .pane?: .choice
         case .addAccount?: .command
@@ -727,98 +706,10 @@ final class SettingsPaneRowView: NSTableRowView {
 
 }
 
-/// How an assistive application reads a row of the pane list.
-enum SettingsRowReading: Equatable {
-    /// A row it chooses: an account or a pane. Read as a list cell with its selected state; a press chooses it.
-    case choice
-    /// A command it presses: Add Account….
-    case command
-    /// A line it reads: the accounts cannot be read.
-    case text
-    /// Not read: a row view not yet given its row.
-    case none
-}
-
-/// A row of the pane list as an assistive application gets it. AppKit never shows a table's row views to one: it
-/// answers with an element of its own for each row and, inside it, one for each column's cell, which copies nothing
-/// from a cell view that is no element and lists its element subview as its one child. So the row's cell holds this
-/// view, the row's one element: its name, its selected state and its press, all answered by the row view it lies in
-/// (`SettingsPaneRowView`). It draws nothing and takes no clicks.
-final class SettingsRowElement: NSView {
-    /// The row view this element answers for, set by the row view when the table places the cell in it.
-    weak var row: SettingsPaneRowView?
-    /// Controls of the row an assistive application reaches inside it: a sign-out notice's button (its cell). Every
-    /// other row is read whole and has none.
-    var controls: [Any] = []
-
-    /// An element; the cell gives it its frame.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(true)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Framed from the top, as the cell is.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Clicks, hover and drags reach the cell and row view under it.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// The row is read only while it says something.
-    override func isAccessibilityElement() -> Bool {
-        (row?.reading ?? .none) != .none
-    }
-
-    /// A list cell for an account or pane, a button for Add Account…, text for the line under accounts.
-    override func accessibilityRole() -> NSAccessibility.Role? {
-        switch row?.reading ?? .none {
-        case .choice: .cell
-        case .command: .button
-        case .text: .staticText
-        case .none: nil
-        }
-    }
-
-    /// The row's name: the account's name and address, Add Account…, or the pane's name and badge.
-    override func accessibilityLabel() -> String? {
-        row?.spoken
-    }
-
-    /// Whether the row is the chosen account or pane.
-    override func isAccessibilitySelected() -> Bool {
-        row?.reading == .choice && row?.isSelected == true
-    }
-
-    /// An assistive application choosing the row chooses its pane, as a press does.
-    override func setAccessibilitySelected(_ accessibilitySelected: Bool) {
-        if accessibilitySelected, row?.isSelected == false {
-            _ = row?.press()
-        }
-    }
-
-    /// Choosing an account or pane row, or opening sign-in for Add Account….
-    override func accessibilityPerformPress() -> Bool {
-        row?.press() ?? false
-    }
-
-    /// The row is read whole, its name saying everything its cell shows, except for the controls it holds.
-    override func accessibilityChildren() -> [Any]? {
-        controls
-    }
-}
-
 /// Adapts the library's navigation content to AppKit's table and the Settings model's accessibility element.
 final class SettingsRowCell: NSTableCellView {
     /// The row's accessible element, which describes the content or exposes its nested action.
-    let element = SettingsRowElement()
+    let element = SettingsNavigationElement()
     /// The library supplies all visible layout and state.
     private let contentView: AppKitSettingsNavigationCell
     /// The model pushes the row's current selection.
