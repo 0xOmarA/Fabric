@@ -21,7 +21,7 @@ package final class HelpWindowController: NSWindowController {
         let size = ReferenceWindow.helpSize
         let content = ReferenceTextView(
             text: ([AppCopy.helpIntroduction, ""] + lines).joined(separator: "\n"),
-            title: title, font: NSFont.userFont(ofSize: 0) ?? .systemFont(ofSize: NSFont.systemFontSize), size: size)
+            title: title, font: FabricFont.referenceText, size: size)
         let window = ReferenceWindow.make(title: title, content: content, size: size)
         super.init(window: window)
     }

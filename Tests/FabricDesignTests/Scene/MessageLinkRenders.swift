@@ -64,9 +64,7 @@ struct MessageLinkRenders {
         // Act
         for wide in [false, true] {
             let sourceWidth = wide ? 600 : 120
-            let body = Data(
-                #"{"og:title":"Fabric window sketch","og:site_name":"Example","og:image":"mxc://example.org/sketch","og:image:width":\#(sourceWidth),"og:image:height":80}"#.utf8)
-            let preview = try #require(LinkPreview(url: url, body: body))
+            let preview = try #require(LinkPreview(url: url, body: Self.previewBody(width: sourceWidth)))
             let picture = try #require(Self.previewSketch(width: sourceWidth))
             let (window, row, _) = try Self.window(
                 showing: item, dark: appearance == .dark, names: TimelineMentionNames(),
@@ -86,6 +84,12 @@ struct MessageLinkRenders {
         // Assert
         #expect(imageFrames.first?.size == CGSize(width: 80, height: 80))
         #expect(imageFrames.last?.size == CGSize(width: 216, height: 113))
+    }
+
+    /// The link metadata with a thumbnail or a panorama for the same preview.
+    private static func previewBody(width: Int) -> Data {
+        Data(
+            #"{"og:title":"Fabric window sketch","og:site_name":"Example","og:image":"mxc://example.org/sketch","og:image:width":\#(width),"og:image:height":80}"#.utf8)
     }
 
     /// Three visible bands let a narrow capture show the image's actual crop.

@@ -251,6 +251,11 @@ nonisolated package enum FabricFont {
         Typeface.emoji(size: size) as NSFont
     }
 
+    /// The native default text font for the keyboard command reference window.
+    package static var referenceText: NSFont {
+        NSFont.userFont(ofSize: 0) ?? .systemFont(ofSize: NSFont.systemFontSize)
+    }
+
     /// A secure field's bullets on the sign-in and first-run pages: the system font, whose bullets AppKit's secure cell
     /// and secure field editor draw on the line's centre (Lato's sit off it; measured at 2x, `SetupFieldCentringTests`),
     /// at 16 pt, the size of Lato's 18 pt bullets.
