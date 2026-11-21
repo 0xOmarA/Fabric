@@ -1291,6 +1291,8 @@ class Queue:
                                       "full check was red or had missing job evidence")
                         if code == 0:
                             reason = "full check had missing job evidence"
+        except Stopped:
+            reason = "rehearsal stopped"
         except (Refused, GateWaiting, Blocked, OSError, ValueError) as error:
             reason = str(error)
         jobs = {}
