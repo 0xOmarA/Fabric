@@ -237,7 +237,11 @@ package struct SearchAnalyzer: SearchAnalyzing {
         {
             return AnalyzedTerm(alternatives: elements[0], parts: [])
         }
-        return AnalyzedTerm(alternatives: [], parts: elements)
+        let wholeCompound = !beginning && segments.units.contains { unit in
+            guard case .compound(_, let range) = unit else { return false }
+            return range == typed.startIndex..<typed.endIndex
+        }
+        return AnalyzedTerm(alternatives: [], parts: elements, wholeCompound: wholeCompound)
     }
 
     /// One alternative: the token to look for, whether its beginning is enough, and the grade it earns.
