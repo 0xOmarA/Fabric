@@ -6729,6 +6729,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsDefault
 
+    /// Keyboard shortcut settings. A reassigned or cleared key with its original value.
+    case shortcutsCustomizedDefault
+
     /// Keyboard shortcut settings and help.
     case shortcutsRecord
 
@@ -17313,6 +17316,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsDefault:
             return L10nTemplate(segments: [
                 .literal("Default: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .shortcutsCustomizedDefault:
+            return L10nTemplate(segments: [
+                .literal("Customized · Default "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .shortcutsRecord:
@@ -37409,6 +37417,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsDefault(keys: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsDefault, arguments: [.plain(keys)])
+    }
+
+    /// Keyboard shortcut settings. A reassigned or cleared key with its original value.
+    ///
+    /// - Parameters:
+    ///   - keys: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsCustomizedDefault(keys: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsCustomizedDefault, arguments: [.plain(keys)])
     }
 
     /// Keyboard shortcut settings and help.

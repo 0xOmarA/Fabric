@@ -85,6 +85,8 @@ package struct ShortcutSettingsView: View {
         switch scope {
         case .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs: .window
         case .sidebarDivider: .sidebar
+        case .searchResults: .search
+        case .callWindow: .call
         default: scope
         }
     }
@@ -94,9 +96,11 @@ package struct ShortcutSettingsView: View {
         let keys = bindings.keys(for: command)
         let name = ShortcutCatalog.title(command)
         let pointer = bindings.pointerGesture(for: command)
-        return LabeledFormRow(
-            style: .value, label: Text(name), help: Text(L10n.shortcutsDefault(keys: ShortcutCatalog.keyLabels(command.defaultKeys, pointer: command.pointerDefault)))
-        ) {
+        let defaults = ShortcutCatalog.keyLabels(command.defaultKeys, pointer: command.pointerDefault)
+        let help = bindings.hasOverride(for: command)
+            ? L10n.shortcutsCustomizedDefault(keys: defaults)
+            : L10n.shortcutsDefault(keys: defaults)
+        return LabeledFormRow(style: .value, label: Text(name), help: Text(help)) {
             HStack {
                 ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys, pointer: pointer), commandID: command.id, commandName: name) { key in
                     propose([key], for: command)

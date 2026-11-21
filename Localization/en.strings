@@ -7213,6 +7213,10 @@
 /* @args keys:text */
 "shortcutsDefault" = "Default: %1$@";
 
+/* Keyboard shortcut settings. A reassigned or cleared key with its original value. */
+/* @args keys:text */
+"shortcutsCustomizedDefault" = "Customized · Default %1$@";
+
 /* Keyboard shortcut settings and help. */
 "shortcutsRecord" = "Press the new shortcut";
 
