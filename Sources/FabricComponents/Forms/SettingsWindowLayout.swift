@@ -11,8 +11,6 @@ nonisolated package enum SettingsWindowMetrics {
     package static let minimumHeight: CGFloat = 480
     /// Modal header height before the separator.
     package static var modalHeader: CGFloat { FormTitleBarStyle.settingsHeight }
-    /// The modal title's leading inset.
-    package static var modalTitleInset: CGFloat { FormTitleBarStyle.settingsTitleInset }
     /// The close target's centre from the trailing edge.
     package static var closeCentre: CGFloat { FormTitleBarStyle.settingsCloseCentre }
     /// The close target's side.
