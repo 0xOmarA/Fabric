@@ -41,6 +41,10 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package let table = MentionsTable()
     /// The empty state and whether it currently replaces the table.
     private var emptyState: ContentStateView?
+    /// The local first-read refusal, until that store read succeeds.
+    private var initialReadFailure: InlineNoticeView?
+    /// The local retry, distinct from the server history footer's retry.
+    package var localReadRetry: NSButton? { initialReadFailure?.retry }
     /// The last viewport width used for the footer's measured row.
     private var footerWidth: CGFloat = 0
     /// The Mentions footer's status font.
@@ -130,6 +134,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         history = .readable
         loaded = false
         askedForMore = false
+        showInitialReadFailure(false)
         showEmptyState(false)
         table.reloadData()
         requestFrame()
@@ -154,6 +159,11 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             case .loading, .failed: nil
             }
         apply(output?.items ?? [], older: older, history: output?.history ?? history, loaded: output != nil)
+        if case .failed = content {
+            showInitialReadFailure(true)
+        } else {
+            showInitialReadFailure(false)
+        }
     }
 
     /// Applies a page from the list model and subscribes the senders it shows.
@@ -308,7 +318,29 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         let state = empty ? SidebarActivityState.empty(
             title: L10n.mentionsEmptyTitle(), body: L10n.mentionsEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance)) : nil
         emptyState = state
-        pane?.show(state)
+        updateListReplacement()
+    }
+
+    /// Reports the local read independently of the older-page footer.
+    private func showInitialReadFailure(_ failed: Bool) {
+        guard failed != (initialReadFailure != nil) else { return }
+        if failed {
+            initialReadFailure = makeInlineRetryNotice(sentence: L10n.mentionsLocalReadFailed(), retry: .tryAgain { [weak self] in
+                self?.model?.retryLocalRead()
+            }, appearance: DesignAppearance(view.effectiveAppearance))
+        } else {
+            initialReadFailure = nil
+        }
+        updateListReplacement()
+    }
+
+    /// Shows the first-read refusal or the successful empty state inside the same pane.
+    private func updateListReplacement() {
+        if let initialReadFailure {
+            pane?.showInitialFailure(initialReadFailure)
+        } else {
+            pane?.show(emptyState)
+        }
     }
 
     /// Changes the existing footer's native row height without resetting the table's selection or scroll position.

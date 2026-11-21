@@ -1393,6 +1393,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
     case mentionsOlderNone
 
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    case mentionsLocalReadFailed
+
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
     case mentionsOlderEncryptedUnread
 
@@ -8591,6 +8594,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderNone:
             return L10nTemplate(segments: [
                 .literal("No older mentions."),
+            ])
+        case .mentionsLocalReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Mentions couldn't be read on this Mac."),
             ])
         case .mentionsOlderEncryptedUnread:
             return L10nTemplate(segments: [
@@ -20643,6 +20650,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsLocalReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsLocalReadFailed, arguments: [])
     }
 
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
