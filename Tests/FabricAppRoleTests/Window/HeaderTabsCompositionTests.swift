@@ -63,6 +63,38 @@ struct HeaderTabsCompositionTests {
         #expect(tabAfter == .messages)
     }
 
+    /// The selected conversation takes focus before the editor leaves, in accordance with Keyboard Navigation.
+    @Test(arguments: [HeaderTab.threads, .pins, .files], [false, true])
+    func openingATabFromTheComposerKeepsFocusInTheConversation(tab: HeaderTab, keyboardNavigation: Bool) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        await open.scene.settle { controller.shownFacts?.room == open.rooms[0] }
+        let window = try #require(controller.window as? ShellWindow)
+        window.keyboardNavigation = { keyboardNavigation }
+        let composer = try #require(controller.pane.composer?.textView)
+        let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
+        let button = controller.header.tabs[index]
+        let expectedFocus: NSView = keyboardNavigation ? button : controller.pane.body
+        try #require(window.makeFirstResponder(composer))
+        try #require(controller.searchField.driver.panel.isHidden)
+
+        // Act
+        let activated = button.accessibilityPerformPress()
+        let focusedAtOnce = window.firstResponder === expectedFocus
+        await open.scene.settle { controller.pane.composerSurface.isHiddenOrHasHiddenAncestor }
+        let focusedAfterLayout = window.firstResponder === expectedFocus
+        let searchIsClosed = controller.searchField.driver.panel.isHidden
+        let selected = controller.shownTab
+        await open.close()
+
+        // Assert
+        #expect(activated && selected == tab)
+        #expect(focusedAtOnce && focusedAfterLayout)
+        #expect(searchIsClosed)
+    }
+
     /// View › Threads is in the window's View menu, enabled with a joined room shown, reaches the window's menu router
     /// from the transcript, and chooses the header's Threads tab: the header selects it and the list shows.
     @Test func viewThreadsMenuItemChoosesTheThreadsTab() async throws {

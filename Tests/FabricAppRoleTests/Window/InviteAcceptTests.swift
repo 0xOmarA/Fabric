@@ -19,6 +19,34 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct InviteAcceptTests {
+    /// A pointer selection keeps the sidebar focused when the invitation has no visible editor.
+    @Test func selectingAnInvitationKeepsFocusOutOfSearch() async throws {
+        // Arrange
+        let invited = try RoomId("!sidebar-invite:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Members only", in: account.key)
+        }
+        await open.waitUntilOwned()
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        try #require(window.makeFirstResponder(composer))
+        try #require(open.window.searchField.driver.panel.isHidden)
+
+        // Act
+        open.session.open(invited, origin: .pointer)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
+        let onInvitation = open.session.shownRoom == invited
+        let focusStaysInList = window.firstResponder === open.session.list.table
+        let searchIsClosed = open.window.searchField.driver.panel.isHidden && !open.window.searchField.focused
+        await open.close()
+
+        // Assert
+        #expect(onInvitation)
+        #expect(focusStaysInList)
+        #expect(searchIsClosed)
+    }
+
     /// Every way the inbox refuses a write is logged and said once in the storage sentence, and the press gets no value;
     /// a recorded write is said nothing and gives its value.
     @Test(arguments: [

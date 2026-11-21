@@ -58,6 +58,7 @@ extension MainWindowController {
     /// Shows the content of `tab`, which the header has just selected. Each tab is its own case, so a tab's content is
     /// connected without touching another's.
     private func showTab(_ tab: HeaderTab) {
+        keepFocusOnTabWhenReplacingContent(tab)
         switch tab {
         case .messages:
             pane.showTabContent(nil)
@@ -68,6 +69,20 @@ extension MainWindowController {
         case .files:
             showFilesTab()
         }
+    }
+
+    /// Gives the selected tab or its content focus before AppKit removes the old responder.
+    private func keepFocusOnTabWhenReplacingContent(_ tab: HeaderTab) {
+        guard let window, let responder = window.firstResponder as? NSView else {
+            return
+        }
+        let inOldTab = pane.tabContent.map { responder.isDescendant(of: $0.view) } ?? false
+        let inMessages = tab != .messages && (responder.isDescendant(of: timeline.view) || responder.isDescendant(of: pane.composerSurface))
+        guard inOldTab || inMessages, let index = HeaderTab.allCases.firstIndex(of: tab) else {
+            return
+        }
+        let button = header.tabs[index]
+        window.makeFirstResponder(button.canBecomeKeyView ? button : pane.body)
     }
 
     /// Shows the Messages tab again: another conversation, or a destination in the same one, is shown (3.7.3).

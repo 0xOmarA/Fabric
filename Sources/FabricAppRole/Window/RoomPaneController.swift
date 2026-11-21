@@ -184,6 +184,7 @@ package final class RoomPaneController: NSViewController {
     /// Builds the views: the body, and in it the timeline, the composer area and the status line.
     package override func loadView() {
         let container = NSView()
+        body.acceptsContentFocus = true
         body.autoresizingMask = [.width, .height]
         container.addSubview(body)
         timeline.table.target = self
