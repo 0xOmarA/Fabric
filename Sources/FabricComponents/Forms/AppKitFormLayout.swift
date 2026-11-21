@@ -194,6 +194,23 @@ package enum AppKitFormLayout {
         return line
     }
 
+    /// Places the progress sign in the existing primary action while preserving its spoken title.
+    package static func installPendingIndicator(_ indicator: NSView, in action: NSButton, label: String) {
+        action.title = ""
+        action.setAccessibilityLabel(label)
+        action.cell?.setAccessibilityLabel(label)
+        action.toolTip = label
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        action.addSubview(indicator)
+        let side = FormFeedbackStyle.progressSide
+        NSLayoutConstraint.activate([
+            indicator.widthAnchor.constraint(equalToConstant: side),
+            indicator.heightAnchor.constraint(equalToConstant: side),
+            indicator.centerXAnchor.constraint(equalTo: action.centerXAnchor),
+            indicator.centerYAnchor.constraint(equalTo: action.centerYAnchor),
+        ])
+    }
+
     /// Publishes a fitting size only when the current body asks for a different one.
     package static func publishSize(of sheet: NSView, to controller: NSViewController) {
         let size = sheet.fittingSize
