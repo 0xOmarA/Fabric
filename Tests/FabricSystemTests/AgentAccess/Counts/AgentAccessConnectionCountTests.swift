@@ -303,9 +303,12 @@ struct ConnectedIdleRun: Sendable {
         let identities = (0..<4).map { "claude-idle-\($0)" }
         for identity in identities {
             let client = try await Self.connect(identity, port: port)
-            _ = try await client.callTool("get_operation", arguments: ["operation": .string("op_" + String(repeating: "A", count: 22))])
+            let refused = ToolCallAnswer(try await client.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
             try await client.disconnect()
             await client.stop()
+            try #require(
+                refused == ToolCallAnswer(isError: true, leadingCode: "client_not_approved"),
+                "Request from \(identity): \(refused.leadingCode)")
         }
         try await rig.time.settle()
         let app = try await rig.launch(.app)

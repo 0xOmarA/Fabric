@@ -262,6 +262,10 @@ package actor AgentStoreRequests {
     /// and a refresh both move, and `UnapprovedCalls`' `writtenAt`), so the one dropped past the bound is the one whose
     /// row the store's own cap drops first.
     private var recordedOrder: [ClientKey] = []
+    /// Whether a record, refresh or re-sign is using the request store.
+    private var writing = false
+    /// Mutations waiting for the current write, in arrival order.
+    private var writeWaiters: [TrackedResumer<Void, Never>] = []
 
     /// Requests in `store`, signed under `accounts`' keys.
     package init(store: AgentStatusStore, accounts: @escaping @Sendable () async -> [AccessKeyring]) {
@@ -274,6 +278,8 @@ package actor AgentStoreRequests {
     /// or refreshed dropped first.
     @discardableResult
     package func record(_ fields: AccessRequestFields) async -> Bool {
+        await beginWrite()
+        defer { endWrite() }
         let key = fields.identity.key
         recordedOrder.removeAll { $0 == key }
         if measured[key] == nil, measured.count >= AccessLimits.accessRequests, !recordedOrder.isEmpty {
@@ -296,10 +302,11 @@ package actor AgentStoreRequests {
     }
 
     /// Marks `client`'s row the most recently seen, and its measured fields the most recently recorded, so the client
-    /// dropped past the bound is the one whose row the store drops; whether a row was there to mark. The order moves before the write, as `record`'s
-    /// does, so a record that runs while this write waits drops the same client the store's write order does.
+    /// dropped past the bound is the one whose row the store drops. Returns whether a row was there to mark.
     @discardableResult
     package func touch(_ client: ClientKey) async -> Bool {
+        await beginWrite()
+        defer { endWrite() }
         if measured[client] != nil {
             recordedOrder.removeAll { $0 == client }
             recordedOrder.append(client)
@@ -313,10 +320,32 @@ package actor AgentStoreRequests {
     }
 
     /// An account was added (4.3): every row is signed anew for the accounts registered now when this process measured
-    /// it or it verifies under `previous`, and deleted otherwise, in one transaction.
+    /// it or it verifies under `previous`, and deleted otherwise, in one transaction. The keys are loaded before
+    /// reading the rows so a request can be recorded while the keys load, then be included in the rewrite.
     package func accountsChanged(previous: [AccessKeyring]) async throws(StoreFailure) {
+        let current = await accounts()
+        await beginWrite()
+        defer { endWrite() }
         let rows = try await store.accessRequests()
-        let kept = AccessRequestReader.resigned(rows, measured: measured, previous: previous, accounts: await accounts())
+        let kept = AccessRequestReader.resigned(rows, measured: measured, previous: previous, accounts: current)
         try await store.replaceAccessRequests(with: kept)
+    }
+
+    /// Waits for exclusive access across the store's suspending reads and writes.
+    private func beginWrite() async {
+        guard writing else {
+            writing = true
+            return
+        }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in writeWaiters.append(resumer) }
+    }
+
+    /// Hands the write to the next mutation, or makes the store available.
+    private func endWrite() {
+        guard !writeWaiters.isEmpty else {
+            writing = false
+            return
+        }
+        writeWaiters.removeFirst().resume(returning: ())
     }
 }
