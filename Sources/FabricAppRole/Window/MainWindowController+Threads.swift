@@ -155,7 +155,9 @@ extension MainWindowController {
         _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, flash: Bool
     ) {
         show(room, of: account, anchor: .around(root), thread: .main, record: record, navigation: navigation) { [weak self] _ in
-            self?.openThreadEvent(event, root: root, in: TimelineKey(account: account, room: room, thread: .main), flash: flash)
+            self?.openThread(
+                root, in: TimelineKey(account: account, room: room, thread: .main), jump: ThreadCardJump(event: event, flash: flash),
+                navigation: navigation)
         }
     }
 
@@ -226,7 +228,7 @@ extension MainWindowController {
         openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation)
     }
 
-    /// Prepares a thread while the right card stays as it is until the destination can draw.
+    /// Opens stored threads immediately and gives an unresolved root its own right-card state.
     private func openThread(
         _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
         navigation: Int? = nil
@@ -241,7 +243,7 @@ extension MainWindowController {
             parts.recording.record(.navigated(.room(timeline.account, timeline.room)))
         }
         threadCardOpening = nil
-        if place == nil, case .thread(let room, let shown) = inspector.content, room == timeline.room, shown == root, split.isRightCardShown {
+        if place == nil, let current = threadCard.content, current.room == timeline.room, current.root == root, split.isRightCardShown {
             threadCard.focusComposer()
             applyThreadJump(jump, root: root)
             return
@@ -256,24 +258,108 @@ extension MainWindowController {
             return
         }
         waitForThreadRoot(thread.model)
-        if heldRoot == nil {
-            let events = session.surface.events
-            let room = timeline.room
-            tasks.spawn {
-                _ = await events.fetch(root, in: room)
+        if heldRoot == nil, threadCardOpening === opening {
+            let focusWasInCard = focusedRegion == .rightCard
+            saveThreadDraft()
+            yieldProfilePanel()
+            threadCard.showRootPending()
+            inspector.show(.thread(timeline.room, root: root), controller: threadCard)
+            sideCard.slots.fill(.header, with: threadCard.headerSlot)
+            self.timeline.openThreadRoot = nil
+            if !split.isRightCardShown {
+                split.showRightCard(true)
             }
+            if focusWasInCard {
+                window?.makeFirstResponder(threadCard.header.close)
+            }
+            fetchThreadRoot(opening, in: session)
         }
+    }
+
+    /// Runs the root read and shows its placeholder only when the same attempt is still unresolved after 150 ms.
+    private func fetchThreadRoot(_ opening: ThreadCardOpening, in session: AccountSession) {
+        opening.attempt += 1
+        opening.readAfterFetch = nil
+        let attempt = opening.attempt
+        let clock = OpenedClock.continuous(of: parts.time)
+        tasks.spawn { [weak self, weak opening] in
+            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil,
+                let self, let opening, self.isCurrent(opening), opening.attempt == attempt, !opening.didFail
+            else { return }
+            self.threadCard.showRootLoading()
+        }
+        let events = session.surface.events
+        let root = opening.root
+        let room = opening.conversation.room
+        tasks.spawn { [weak self, weak opening] in
+            let result = await events.fetch(root, in: room)
+            guard let self, let opening, self.isCurrent(opening), opening.attempt == attempt else { return }
+            self.receiveThreadRoot(result, for: opening)
+        }
+    }
+
+    /// Rejects responses after a new request, account switch, card close, or later navigation.
+    private func isCurrent(_ opening: ThreadCardOpening) -> Bool {
+        threadCardOpening === opening && lockedSlots.state == .active && session?.surface.key == opening.conversation.account
+            && session?.shownRoom == opening.conversation.room && opening.navigation.map(isLatestNavigation) != false
+    }
+
+    /// Gives each fetch outcome one meaning. A stored event still has to be turned into a root by the live query.
+    private func receiveThreadRoot(_ result: EventLoad, for opening: ThreadCardOpening) {
+        if case .read(let item?) = opening.model.threadRoot, let session, opening.place == nil {
+            showThread(opening, rootItem: item, session: session)
+            return
+        }
+        switch result {
+        case .stored:
+            opening.readAfterFetch = opening.model.windowReads
+            opening.model.refresh()
+        case .notFound:
+            showThreadRootFailure(opening, sentence: AppCopy.threadRootNotFound, canRetry: false)
+        case .forbidden:
+            showThreadRootFailure(opening, sentence: AppCopy.threadRootForbidden, canRetry: false)
+        case .unavailable(let failure):
+            let retry = switch failure {
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverTransient, .storageTransient: true
+            default: false
+            }
+            showThreadRootFailure(opening, sentence: AppCopy.threadRootUnavailable, canRetry: retry)
+        case .storeFailed(let failure):
+            showThreadRootStoreFailure(opening, failure: failure)
+        }
+    }
+
+    /// A failed Mac read is separate from the server's answer about the message.
+    private func showThreadRootStoreFailure(_ opening: ThreadCardOpening, failure: StoreFailure) {
+        showThreadRootFailure(
+            opening, sentence: AppCopy.threadRootStoreUnavailable, canRetry: failure.failureClass(under: .salvageReadOnly) == .storageTransient)
+    }
+
+    /// Leaves the requested thread's header and a single failure line in the right card.
+    private func showThreadRootFailure(_ opening: ThreadCardOpening, sentence: String, canRetry: Bool) {
+        opening.didFail = true
+        opening.readAfterFetch = nil
+        let retry: StateAction? = canRetry ? .tryAgain { [weak self, weak opening] in
+            guard let self, let opening, let session = self.session, self.isCurrent(opening), opening.didFail else { return }
+            opening.didFail = false
+            let heldFocus = self.focusedRegion == .rightCard
+            self.threadCard.showRootPending()
+            if heldFocus {
+                self.window?.makeFirstResponder(self.threadCard.header.close)
+            }
+            self.fetchThreadRoot(opening, in: session)
+        } : nil
+        threadCard.showRootFailure(sentence: sentence + ".", retry: retry)
     }
 
     /// Rechecks the pending thread when the store publishes its root. An older request cannot replace a later one.
     private func waitForThreadRoot(_ model: TimelineModel) {
-        guard lockedSlots.state == .active, let opening = threadCardOpening, opening.model === model, !opening.preparingPlace,
-            let session, session.surface.key == opening.conversation.account, session.shownRoom == opening.conversation.room
+        guard let opening = threadCardOpening, opening.model === model, !opening.preparingPlace, isCurrent(opening), let session
         else {
             return
         }
-        let root = withObservationTracking {
-            model.threadRoot
+        let content = withObservationTracking {
+            model.content
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self, weak model] in
@@ -283,7 +369,17 @@ extension MainWindowController {
                 }
             }
         }
-        guard case .read(let item?) = root else {
+        guard case .read(let item?) = model.threadRoot else {
+            if let reads = opening.readAfterFetch, model.windowReads > reads {
+                switch content {
+                case .failed(let failure), .failedKeeping(_, let failure):
+                    showThreadRootStoreFailure(opening, failure: failure)
+                case .loaded:
+                    showThreadRootFailure(opening, sentence: AppCopy.threadRootHidden, canRetry: false)
+                case .loading:
+                    break
+                }
+            }
             return
         }
         guard let place = opening.place else {
@@ -493,7 +589,7 @@ extension MainWindowController {
     /// The thread card's timeline keeps the card, so it closes when the card shows another thread or closes, and its
     /// items act only while the thread they were opened for shows.
     private func showThreadRootMenu(from anchor: NSView) {
-        guard case .thread(_, let root) = inspector.content else {
+        guard let root = threadCard.content?.root, case .thread = inspector.content else {
             return
         }
         threadCard.timeline.openMessageMenuCard(of: .item(.event(root)), from: anchor)
@@ -502,7 +598,7 @@ extension MainWindowController {
     /// The message menu of the open thread's root, built from the root's item whether or not its row is scrolled into
     /// the card; nil while no thread is open.
     package func threadRootMenu() -> NSMenu? {
-        guard case .thread(_, let root) = inspector.content else {
+        guard let root = threadCard.content?.root, case .thread = inspector.content else {
             return nil
         }
         return threadCard.timeline.messageMenu(of: .item(.event(root)))
@@ -537,6 +633,12 @@ final class ThreadCardOpening {
     let navigation: Int?
     /// Whether the saved viewport's layout has started.
     var preparingPlace = false
+    /// Identifies the current request, including an explicit retry.
+    var attempt = 0
+    /// The number of timeline reads before the fetched root was ready for a refreshed read.
+    var readAfterFetch: UInt64?
+    /// Whether this attempt has ended in a visible failure.
+    var didFail = false
 
     /// A thread to show once its destination is ready.
     init(

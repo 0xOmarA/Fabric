@@ -175,3 +175,6 @@ The full output gives the qualified name, family, category, matched evidence and
 
 `ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
 mark disappear together when the title and action targets leave too little room.
+
+`ThreadPanelState` keeps the right card's title and Close area visible during a read. The
+body reserves the same first position for its delayed skeleton or a single reason and retry.

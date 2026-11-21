@@ -142,7 +142,7 @@ extension MainWindowController {
             if let headerStop {
                 targets[.rightCard] = headerStop
             } else if case .thread = inspector.content {
-                targets[.rightCard] = drawn(threadCard.timeline.table)
+                targets[.rightCard] = drawn(threadCard.awaitsRoot ? threadCard.header.close : threadCard.timeline.table)
             } else {
                 targets[.rightCard] = Self.firstKeyView(in: shell.rightCard.view).flatMap(drawn)
             }
