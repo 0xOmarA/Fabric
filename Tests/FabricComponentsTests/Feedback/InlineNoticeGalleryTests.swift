@@ -42,9 +42,11 @@ struct InlineNoticeGalleryTests {
         let descender: CGFloat = -3
         let sentence = NSTextField(wrappingLabelWithString: sample == .search ? "No matching members." : "Check the server and try again.")
         sentence.font = .systemFont(ofSize: 13)
-        let button = NSButton(title: sample == .search ? "Clear Search" : "Try Again", target: nil, action: nil)
+        let colours = DetailsGalleryPictures.palette(appearance)
+        sentence.textColor = colours.ink
+        let button = DetailsGalleryPictures.button(sample == .search ? "Clear Search" : "Try Again", ink: colours.ink)
         button.setFrameSize(CGSize(width: 95, height: 22))
-        let secondary = NSButton(title: "Change Server", target: nil, action: nil)
+        let secondary = DetailsGalleryPictures.button("Change Server", ink: colours.ink)
         secondary.setFrameSize(button.frame.size)
         let actions: [NSButton] = switch sample {
         case .refusal, .passive: []
@@ -59,7 +61,10 @@ struct InlineNoticeGalleryTests {
         let height = notice.height(forWidth: sample.width)
 
         // Act
-        let pixels = try #require(ComponentGallery.bitmap(size: CGSize(width: sample.width, height: height), appearance: appearance) { _ in notice })
+        let size = CGSize(width: sample.width, height: height)
+        let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            DetailsGalleryPictures.card(notice, size: size, appearance: appearance)
+        })
         try DetailsGalleryPictures.write(pixels, named: "inline-notice-\(sample)", appearance: appearance)
         if let retry = notice.retry, let action = retry.action {
             _ = retry.sendAction(action, to: retry.target)

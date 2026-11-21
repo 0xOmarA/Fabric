@@ -10,15 +10,20 @@ struct ProfilePaneHeadingGalleryTests {
     func profileTitleKeepsRoomForItsAvailableNavigation(pushed: Bool, appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let title = NSTextField(labelWithString: "")
-        let back = NSButton()
-        let close = NSButton()
+        let colours = DetailsGalleryPictures.palette(appearance)
+        title.textColor = colours.ink
+        let back = DetailsGalleryPictures.button("‹", ink: colours.ink)
+        let close = DetailsGalleryPictures.button("×", ink: colours.ink)
         let header = ProfilePaneHeading(
             heading: title, back: back, close: close, contextLink: NSButton(), contextLabel: NSTextField(labelWithString: ""), contextKind: NSImageView())
         let size = CGSize(width: 370, height: 44)
 
         // Act
         header.showTitle(pushed ? "Shared conversations" : "Profile", canGoBack: pushed)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in header })
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            DetailsGalleryPictures.card(header, size: size, appearance: appearance)
+        })
+        try DetailsGalleryPictures.write(bitmap, named: "profile-title-\(pushed ? "pushed" : "root")", appearance: appearance)
         let closeTarget = close.convert(close.bounds, to: header)
 
         // Assert
@@ -35,18 +40,27 @@ struct ProfilePaneHeadingGalleryTests {
     func conversationContextKeepsItsRuleAndAvailableLink(canLink: Bool, appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let title = NSTextField(labelWithString: "")
-        let link = NSButton()
+        let colours = DetailsGalleryPictures.palette(appearance)
+        title.textColor = colours.ink
+        let link = DetailsGalleryPictures.button("", ink: colours.ink)
         let label = NSTextField(labelWithString: "")
+        label.textColor = colours.ink
         let glyph = NSImageView()
-        let header = ProfilePaneHeading(heading: title, back: NSButton(), close: NSButton(), contextLink: link, contextLabel: label, contextKind: glyph)
+        let close = DetailsGalleryPictures.button("×", ink: colours.ink)
+        let header = ProfilePaneHeading(heading: title, back: NSButton(), close: close, contextLink: link, contextLabel: label, contextKind: glyph)
         let room = "A conversation title long enough to be clipped at the minimum width of the profile panel"
         let image = NSImage(systemSymbolName: "bubble.left", accessibilityDescription: nil)
-        header.contextRule.layer?.backgroundColor = NSColor.systemTeal.cgColor
+        header.setRuleColour(colours.rule)
+        glyph.contentTintColor = colours.ink
 
         // Act
         header.showTitle("Profile", canGoBack: false)
         header.showContext(room, kind: image, canLink: canLink)
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: header.height), appearance: appearance) { _ in header })
+        let size = CGSize(width: 320, height: header.height)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            DetailsGalleryPictures.card(header, size: size, appearance: appearance)
+        })
+        try DetailsGalleryPictures.write(bitmap, named: "profile-context-\(canLink ? "link" : "label")", appearance: appearance)
         let name: NSView = canLink ? link : label
 
         // Assert

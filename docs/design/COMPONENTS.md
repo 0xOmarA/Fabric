@@ -328,6 +328,90 @@ read. The opener owns temporary plaintext, selection checks and retry eligibilit
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
 
+## Conversation details
+
+`ConversationDetailsHeader` arranges the title, identity, optional encryption badge, actions and
+sections. Its 61 pt title row grows by 28 pt when actions are available and by 44 pt when the section
+tabs are present. A pushed page gives the leading slot to Back and omits the action row and tabs.
+The sheet supplies localized text, gated actions and the current selection.
+
+`DetailsSection` fits the rows at the available width. Conversation and profile cards share the
+same 9 pt radius, 1 pt rules and optional caption. The rows keep their own measurement and hit testing.
+
+`ProfileIdentityLines` uses a 4 pt gap between visible identity fields on the profile panel and the
+pushed person page. It centres the 8 pt presence mark and 12 pt clock in the same column.
+
+## Profile panes and actions
+
+`ProfilePopover` fits the 72 pt picture, selectable name and user ID into the 340 pt card.
+Optional status and time lines take a 26 pt pitch. The footer fits one or two available actions.
+
+`PillAction` fits a title, icon and optional menu chevron in one native button. The details
+header and profile popover use the 28 pt compact face. The full profile uses the 30 pt face.
+A split segment shares its edge with the neighboring menu control. Press takes precedence
+over hover. The action's reach comes from what the caller can do.
+
+The Threads tab, Members tab and Shared Conversations use the kit's static skeleton and the
+inline weather line. The caller determines whether the read can be repeated before offering
+Try Again.
+
+`ProfilePaneHeading` fits the title and available Back action into a 44 pt row. Its 28 pt Close
+target sits in native glass. A profile opened from a conversation adds a 34 pt context row and
+rule. The room name links to its composer when reachable and remains readable otherwise.
+
+`DetailsCardDocument` gives About and pushed cards one scroll layout with a 16 pt first
+inset and gap and 24 pt below the final item. `DetailsPaneSurface` resolves the card fill
+for the sheet and profile and adds the sheet's body tint under the active title only.
+
+`DetailsSectionTab` shows a native section tab with an optional count, request dot or
+upgrade mark. The sheet supplies the labels and current selection. `InlineCopyConfirmation`
+fits the copy confirmation beside its link in the sheet. It has no pointer or keyboard target.
+
+`DetailsRowFace` measures the same native controls it places in each details row. The kit owns
+the row's height, label lines and optional control slots. The room or account supplies row data,
+edit policy and commands. `FragmentLinkControl` follows the measured fragments of a wrapped
+topic link and leaves the surrounding words selectable.
+
+`DetailsDisclosureMark` fits a 15 pt navigation symbol beside the Shared Conversations
+disclosure. The row keeps its trailing count and accessible action when the count updates.
+
+`ProfileDocument` shares the photo, identity, actions and section placement between the pane and
+the pushed person page. The leading-aligned portrait takes up to 240 pt, with the panel's
+20 pt inset common to the photo, identity and actions. The first bordered card sits 20 pt below the actions and each later
+card starts 12 pt after the previous one. `ProfileSplitAction` uses a 24 pt menu slot in the 30 pt profile call
+face. A direct Join or Show Call fills both slots. `MemberLookupField` uses the native search
+editor and cancel action inside the measured 36 pt field.
+
+`DetailsGlyphs` owns the custom template artwork shared by the sheet, its settings and profiles.
+
+The shared room row uses the 28 pt `CompactListRowVariant` and a 20 pt tile. An unresolved summary
+takes the same slot with the static skeleton. `DetailsSection` keeps existing room controls mounted
+as later pages arrive. `InlineNoticeView` gives the Members tab a 13 pt no-results line with one
+clear action and is also the layout for C69's weather line.
+
+`DetailsScrollView` fits the profile, person page and card pages to their native clip widths.
+`DetailsSelectableLabel` permits pointer selection and keeps read-only text out of the key loop.
+`DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
+`DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
+`DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`ProfileIdentityName` fits the verified seal and presence mark into the name's text.
+`DetailsValueText` gives public and private room names their measured inline prefix.
+
+## Thread panel header
+
+`ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
+lock collapse together before they crowd the 28 pt native menu and close targets. The header
+takes its side insets from the adjoining conversation's header.
+
+`ThreadPanelState` fits the static transcript placeholder and inline read failure below that
+heading at the transcript's margins. The first 150 ms are clear. The header keeps Close
+available and waits for the root before offering the root link or its menu.
+
+`ThreadReplyPlacement` fits the measured transcript and editor. When the root announces
+existing replies, the editor and its drop target wait for the first prepared screen. After
+the shared 150 ms delay, the loading surface can fill the spare space beneath the root. The
+editor first appears with the measured 10 pt gap.
+
 ## Composer field and context
 
 `ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
