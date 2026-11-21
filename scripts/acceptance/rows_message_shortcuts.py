@@ -38,13 +38,8 @@ def b60(t: Row) -> None:
                                lambda candidate: candidate.get("content", {}).get("body") == words)["event_id"]
     steps.wait_transcript_shows(t, app, t.room_name, words)
 
-    def transcript() -> str:
-        table = steps.conversation(app).table
-        if table is None:
-            raise kit.Fail("the open room has no message list")
-        return f"path={table}"
-
-    keys(app, transcript(), "end", "e")
+    transcript = f"role=AXTable;exact={steps.TRANSCRIPT}"
+    keys(app, transcript, "end", "e")
     t.wait("the focused message's inline editor", lambda: editor(app, words), 15)
     app.press("role=AXButton;exact=Cancel")
     t.check(steps.transcript_shows(app, t.room_name, words), "E opened the selected message for editing")
@@ -54,23 +49,25 @@ def b60(t: Row) -> None:
     app.press("role=AXButton;exact=Cancel")
     t.check(steps.transcript_shows(app, t.room_name, words), "Up in the empty composer opened the last sent message")
 
-    keys(app, transcript(), "end", "t")
+    keys(app, transcript, "end", "t")
     t.wait("the selected message in its thread card", lambda: threads.card_shows(app, words), 15)
     t.check(steps.conversation(app).is_of(t.room_name), "T opened the selected message's thread in the same conversation")
 
-    def thread_transcript() -> str | None:
+    def thread_transcript() -> int | None:
         tree = app.tree()
         card = threads.thread_card_in(tree)
         if card is None:
             return None
-        return next((node["path"] for node in tree if node["role"] == "AXTable"
-                     and node["path"].startswith(card["path"] + "/")), None)
+        tables = [node for node in tree if node["role"] == "AXTable"
+                  and steps.TRANSCRIPT in (node.get("title"), node.get("description"))]
+        return next((ordinal for ordinal, node in enumerate(tables, start=1)
+                     if node["path"].startswith(card["path"] + "/")), None)
 
     thread_table = t.wait("the thread's message list", thread_transcript, 15)
-    keys(app, f"path={thread_table}", "escape")
+    keys(app, f"{transcript};nth={thread_table}", "escape")
     t.wait("Escape to close the thread", lambda: threads.thread_card(app) is None, 15)
 
-    keys(app, transcript(), "end", "backspace")
+    keys(app, transcript, "end", "backspace")
     t.wait("the message deletion confirmation", lambda: app.find(role="AXButton", exact="Delete"), 15)
     t.check(not messages.redacted(bob, t.room, event), "Delete opened the confirmation before redacting the message")
     app.press("role=AXButton;exact=Cancel")
