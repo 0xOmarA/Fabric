@@ -2344,5 +2344,29 @@
     ],
     "call": "\\bInlineEditCover\\s*\\(",
     "bypass": "\\bclass\\s+InlineEditCover\\b"
+  },
+  {
+    "name": "SearchFilterDividerView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFilterDividerView.swift"
+    ],
+    "call": "\\b(?:SearchFilterDividerView|SearchFilterDivider)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFilterDividerView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultsDocumentView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultsDocumentView.swift"
+    ],
+    "call": "\\b(?:SearchResultsDocumentView|SearchPageDocumentView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultsDocumentView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultLinkContent",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultLinkContent.swift"
+    ],
+    "call": "\\bSearchResultLinkContent\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultLinkContent\\w*\\s*[:{]"
   }
 ]

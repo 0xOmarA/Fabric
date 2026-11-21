@@ -174,11 +174,7 @@ Sources/FabricUI/Search/Page/SearchFacetPopover.swift	2	height:18
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	letheaderHeight:CGFloat=26
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	letrowHeight:CGFloat=30
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	letwidth:CGFloat=270
-Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	size:12
-Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	size:13
-Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	size:13.5
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	width:18
-Sources/FabricUI/Search/Page/SearchFilterChip.swift	1	width:1
 Sources/FabricUI/Search/Page/SearchPageCardView.swift	2	height:13
 Sources/FabricUI/Search/Page/SearchPageCardView.swift	7	height:16
 Sources/FabricUI/Search/Page/SearchPageCardView.swift	1	height:18
@@ -195,8 +191,7 @@ Sources/FabricUI/Search/Page/SearchResultsPageController.swift	2	height:14
 Sources/FabricUI/Search/Page/SearchResultsPageController.swift	3	height:24
 Sources/FabricUI/Search/Page/SearchResultsPageController.swift	1	height:34
 Sources/FabricUI/Search/Page/SearchResultsPageController.swift	1	height:46
-Sources/FabricUI/Search/Page/SearchResultsPageController.swift	1	lineWidth=1.5
-Sources/FabricUI/Search/Page/SearchResultsPageController.swift	7	size:12.5
+Sources/FabricUI/Search/Page/SearchResultsPageController.swift	5	size:12.5
 Sources/FabricUI/Search/Page/SearchResultsPageController.swift	4	size:13
 Sources/FabricUI/Search/Page/SearchResultsPageController.swift	3	size:13.5
 Sources/FabricUI/Search/Page/SearchResultsPageController.swift	1	size:14
