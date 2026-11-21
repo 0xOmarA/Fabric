@@ -1,4 +1,3 @@
-package import AppKit
 package import FabricStrings
 
 /// The focus regions a shortcut can own.

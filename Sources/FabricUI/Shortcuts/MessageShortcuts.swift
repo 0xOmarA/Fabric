@@ -1,5 +1,4 @@
-package import AppKit
-package import FabricStrings
+internal import FabricStrings
 
 /// Commands of the focused message, the transcript, and the open conversation.
 nonisolated package enum MessageShortcuts {

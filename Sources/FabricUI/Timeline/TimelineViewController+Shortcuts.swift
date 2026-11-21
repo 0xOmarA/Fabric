@@ -1,6 +1,6 @@
-package import AppKit
+internal import AppKit
 package import FabricCore
-package import FabricPresentation
+internal import FabricPresentation
 
 /// Resolves shortcuts against the same message and permission context as the row menu.
 extension TimelineViewController {
