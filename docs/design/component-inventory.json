@@ -478,5 +478,29 @@
     ],
     "call": "\\b(?:FormChoiceRow|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch))\\s*\\(",
     "bypass": "\\bclass\\s+(?:FormRadioMark|\\w+FormChoiceRow|\\w+FormSwitchRow)\\s*:"
+  },
+  {
+    "name": "SettingsAccountIdentity",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsAccountIdentity.swift"
+    ],
+    "call": "\\bSettingsAccountIdentity\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SettingsAccountIdentity\\b"
+  },
+  {
+    "name": "FormTitleBar",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormTitleBar.swift"
+    ],
+    "call": "\\bFormTitleBar\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormTitleBar\\s*[<:{]"
+  },
+  {
+    "name": "SettingsWindowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsWindowLayout.swift"
+    ],
+    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.install(?:Columns|Title))\\s*\\(",
+    "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
   }
 ]

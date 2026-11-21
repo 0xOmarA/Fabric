@@ -80,6 +80,9 @@ server and the other section-named selects omit the row label. A read-only value
 and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
 accessibility names and text colours.
 
+The Settings account header reserves the width of a complete account ID or the shortened `@…:server`
+form before fitting the display name. The name and ID stay in one 40 pt row, and VoiceOver reads the complete ID.
+
 ## Person picture
 
 | Contract | Implementation |
@@ -114,6 +117,17 @@ Verification uses 16 pt between the title, subject and sentence, 20 pt from the 
 The shell takes the natural height of its current content. Validation, waiting and result states can grow or shrink
 the same sheet. A caller with scrolling content supplies the bounded viewport. AppKit-hosted SwiftUI sheets publish
 their current preferred size through a single host. The shell names the sheet window for accessibility.
+
+## Settings window
+
+`FormTitleBar` arranges the heading and the existing close control for both a fitted SwiftUI sheet and the
+Settings window. Settings keeps its 76 pt title and 1 pt separator, and its close target stays centred 38 pt
+from the trailing edge. Sheet titles keep their own padding and fit their content.
+
+`SettingsWindowLayout` pins that title above the Settings navigation and pane. `SettingsPaneLayout` keeps the
+account header and authorization notice above the scroll view and gives notices and sections the same 496 pt
+measure. The app supplies the selected pane, enabled actions and account identity. A change of pane or account
+restarts the scroll view and its local form state.
 
 ## Family catalogue and ownership
 

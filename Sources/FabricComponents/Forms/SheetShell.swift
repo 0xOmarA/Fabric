@@ -37,9 +37,9 @@ nonisolated package enum SheetShellMetrics {
     /// The content inset at each edge.
     package static let padding: CGFloat = 24
     /// The dialog's close hit target.
-    package static let closeTarget: CGFloat = 28
+    package static var closeTarget: CGFloat { FormTitleBarStyle.closeTarget }
     /// The dialog's close target inset from the outside edge.
-    package static let closeInset: CGFloat = 22
+    package static var closeInset: CGFloat { FormTitleBarStyle.sheetCloseInset }
     /// Space separating dialog title and close, body entries, or footer actions.
     fileprivate static let dialogSpacing: CGFloat = 12
     /// The gap between the dialog's heading and its content.
@@ -136,11 +136,10 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
     /// One heading, with room for the close control in a dialog.
     @ViewBuilder private var header: some View {
         if size.usesDialogChrome {
-            HStack(spacing: SheetShellMetrics.dialogSpacing) {
-                heading.accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
+            FormTitleBar(style: .sheet) {
+                heading
+            } close: {
                 close
-                    .padding(.trailing, SheetShellMetrics.closeInset - SheetShellMetrics.padding)
             }
         }
     }
