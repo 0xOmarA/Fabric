@@ -41,6 +41,8 @@ struct ShortcutDocumentationTests {
         #expect(sourceIDs == Set(1...126))
         #expect(answered.subtracting(sourceIDs).isEmpty)
         #expect(answered.intersection(unavailable).isEmpty)
+        let missing = sourceIDs.subtracting(unavailable).subtracting(answered).sorted()
+        #expect(missing.isEmpty, "Supported Slack rows without a command: \(missing)")
         #expect(clashes.isEmpty, "Conflicting defaults: \(clashes)")
     }
 

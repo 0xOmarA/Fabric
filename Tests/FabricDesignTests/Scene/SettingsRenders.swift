@@ -15,7 +15,7 @@ import Testing
 
 /// The Settings window (DESIGN.md 3.24) rendered through `DesignScene` after Noor signs in: every pane of the list and
 /// each of her account's three tabs, in light and dark, at the window's 780 by 640 pt. Each render draws the pane list
-/// with the account row and the nine panes, the pane's header and its sections.
+/// with the account row and the eight panes, the pane's header and its sections.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsRenders {
@@ -104,7 +104,7 @@ struct SettingsRenders {
         }
 
         // Assert
-        #expect(run.value.count == 30)
+        #expect(run.value.count == 28)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.width == 780, "\(render.output.sidecar.render)")
