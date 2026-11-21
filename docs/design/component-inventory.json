@@ -372,5 +372,13 @@
     ],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "RoomStatusStrip",
+    "owners": [
+      "Sources/FabricComponents/Feedback/RoomStatusStrip.swift"
+    ],
+    "call": "\\b(?:RoomStatusStrip(?:\\.Control)?|RoomStandingBar)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*RoomStatusStrip\\s*[:{]"
   }
 ]

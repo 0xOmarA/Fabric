@@ -78,18 +78,24 @@ struct InviteAcceptTests {
         // Arrange
         var presses = 0
         var end: (@MainActor () -> Void)?
-        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { ended in presses += 1; end = ended }, decline: {}))
-        let invited = StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline])
+        var declined = 0
+        var blocked = 0
+        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { ended in presses += 1; end = ended }, decline: { declined += 1 }, block: { blocked += 1 }))
+        let invited = StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline, .block])
         bar.show(invited)
 
         // Act
         bar.accept(nil)
         bar.accept(nil)
-        let pressed = (line: bar.line.stringValue, accept: bar.acceptButton.isEnabled, decline: bar.declineButton.isEnabled, voiceOver: bar.accessibilityLabel())
+        bar.decline(nil)
+        bar.block(nil)
+        let pressed = (line: bar.line.stringValue, accept: bar.acceptButton.isEnabled, decline: bar.declineButton.isEnabled,
+                       block: bar.blockButton.isEnabled, voiceOver: bar.accessibilityLabel())
         bar.show(invited)
         let reshown = bar.line.stringValue
         end?()
-        let ended = (line: bar.line.stringValue, accept: bar.acceptButton.isEnabled, accepting: bar.isAccepting)
+        let ended = (line: bar.line.stringValue, accept: bar.acceptButton.isEnabled, decline: bar.declineButton.isEnabled,
+                     block: bar.blockButton.isEnabled, accepting: bar.isAccepting)
         bar.accept(nil)
         bar.show(StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
         let refused = (line: bar.line.stringValue, accepting: bar.isAccepting)
@@ -97,10 +103,11 @@ struct InviteAcceptTests {
         // Assert
         #expect(presses == 2)
         #expect(pressed.line == L10n.timelineWaitingJoin())
-        #expect(!pressed.accept && pressed.decline)
+        #expect(!pressed.accept && !pressed.decline && !pressed.block)
+        #expect(declined == 0 && blocked == 0)
         #expect(pressed.voiceOver == L10n.timelineWaitingJoin())
         #expect(reshown == L10n.timelineWaitingJoin())
-        #expect(ended.line == AppCopy.invitedLine && ended.accept && !ended.accepting)
+        #expect(ended.line == AppCopy.invitedLine && ended.accept && ended.decline && ended.block && !ended.accepting)
         #expect(refused.line == "This room doesn't allow guests." && !refused.accepting)
     }
 

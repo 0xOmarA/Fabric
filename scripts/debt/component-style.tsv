@@ -76,12 +76,8 @@ Sources/FabricAppRole/Window/Prompts/Confirmations.swift	1	width:260
 Sources/FabricAppRole/Window/RoomPaneController.swift	2	height:40
 Sources/FabricAppRole/Window/RoomPaneController.swift	1	letcomposerHeight:CGFloat=44
 Sources/FabricAppRole/Window/RoomPaneController.swift	2	x:24
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	height:1_000
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	letgap:CGFloat=8
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	letinset:CGFloat=12
 Sources/FabricAppRole/Window/RoomStandingBar.swift	1	size:13
-Sources/FabricAppRole/Window/RoomStandingBar.swift	4	size:14
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	width:400
+Sources/FabricAppRole/Window/RoomStandingBar.swift	3	size:14
 Sources/FabricAppRole/Window/SessionSidebar.swift	1	height:600
 Sources/FabricAppRole/Window/SessionSidebar.swift	1	width:260
 Sources/FabricAppRole/Window/SourceWindow.swift	2	height:480
