@@ -1,5 +1,21 @@
 [
   {
+    "name": "SetupPageHost",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupWindowChrome.swift"
+    ],
+    "call": "\\b(?:SetupWindowChrome\\.window|SetupPageHost\\.(?:install|container|fill|sheetSize))\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:SetupPageHost|SetupWindowChrome)\\s*[:{]"
+  },
+  {
+    "name": "SetupPageTransition",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
+    ],
+    "call": "\\bSetupPageTransition\\.(?:begin|slide)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
+  },
+  {
     "name": "ServerTile",
     "owners": ["Sources/FabricComponents/Onboarding/ServerTileView.swift"],
     "call": "\\b(?:ServerTileView|SetupTileView)\\s*\\(",

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 package import FabricPresentation
@@ -159,7 +160,7 @@ package final class SetupReauthenticationController: NSViewController {
 
     /// The page view is the controller's view, as tall as its page.
     override package func loadView() {
-        view = pageView
+        SetupPageHost.install(pageView, in: self)
         refresh()
         SetupSheetSize.fit(pageView, width: SetupStageController.width, in: self)
     }
