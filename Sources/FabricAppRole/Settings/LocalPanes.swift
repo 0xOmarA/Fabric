@@ -1376,6 +1376,9 @@ nonisolated package struct ReadOrder: Sendable, Equatable {
         return started
     }
 
+    /// Whether no newer request has started.
+    package func isLatest(_ read: Int) -> Bool { read == started }
+
     /// Whether read `read`'s answer may be shown: no later read's answer was shown. Admitting it makes it the newest.
     package mutating func admits(_ read: Int) -> Bool {
         guard read > admitted else {

@@ -143,12 +143,22 @@ nonisolated package struct AgentActivityFacts: Sendable, Hashable {
     package var apps: [AgentActivityApp]
     /// The rows.
     package var rows: AgentActivityRows
+    /// Whether Show More is retrieving a page for these entries.
+    package var loadingMore = false
+    /// Whether adding a page failed; the currently displayed entries and cursor remain usable.
+    package var failedMore = false
 
     /// Facts of their parts.
     package init(filter: String?, apps: [AgentActivityApp], rows: AgentActivityRows) {
         self.filter = filter
         self.apps = apps
         self.rows = rows
+    }
+
+    /// The cursor of the visible filter's current page, only while that page can be extended.
+    package var cursorForMore: Int64? {
+        guard !loadingMore, case .listed(let entries, more: true) = rows else { return nil }
+        return entries.last?.id
     }
 
     /// The rows listed, none while they are read or cannot be.
@@ -241,11 +251,6 @@ package struct AgentActivitySheet: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The widths of the columns before Result, in order (Time, App, Account, Action, Conversation).
-    static let columns: [CGFloat] = [100, 88, 128, 104, 92]
-    /// The most the table grows before it scrolls.
-    static let tableHeight: CGFloat = 340
-
     /// The sheet of `model`'s activity facts.
     package init(model: AgentsPaneModel) {
         self.model = model
@@ -254,6 +259,7 @@ package struct AgentActivitySheet: View {
     /// The sheet.
     package var body: some View {
         let facts = model.facts.activity ?? AgentActivityFacts(filter: nil, apps: [], rows: .reading)
+        let apps = filterOptions(facts)
         FormSheet(
             AgentActivityCopy.title, size: .wideTable,
             leading: AnyView(
@@ -261,7 +267,7 @@ package struct AgentActivitySheet: View {
                     .accessibilityLabel(AgentsCopy.clearHistory).disabled(facts.entries.allSatisfy(\.isReset))),
             close: { model.perform(.closeActivity) }
         ) {
-            PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + facts.apps.map(\.name), selection: filter(facts))
+            PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + apps.map(\.name), selection: filter(facts.filter, apps: apps))
             table(facts)
             if model.facts.changeFailed {
                 PrefsStatusLine(AgentsCopy.changeFailed)
@@ -273,13 +279,25 @@ package struct AgentActivitySheet: View {
         .agentsConfirmation(model) { $0 == .clearHistory }
     }
 
-    /// The App pop-up's binding: All Apps first, then each app.
-    private func filter(_ facts: AgentActivityFacts) -> Binding<Int> {
+    /// The current filter stays named while its app list is still arriving or the selected app was removed.
+    private func filterOptions(_ facts: AgentActivityFacts) -> [AgentActivityApp] {
+        guard let selected = facts.filter, !facts.apps.contains(where: { $0.id == selected }) else { return facts.apps }
+        let knownName: String?
+        if case .listed(let known) = model.facts.apps {
+            knownName = known.first(where: { $0.id == selected })?.name
+        } else {
+            knownName = nil
+        }
+        return facts.apps + [AgentActivityApp(id: selected, name: knownName ?? AgentActivityCopy.removedApp)]
+    }
+
+    /// The App pop-up's binding: All Apps first, then the currently available identities.
+    private func filter(_ selected: String?, apps: [AgentActivityApp]) -> Binding<Int> {
         Binding(get: {
-            facts.filter.flatMap { id in facts.apps.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+            selected.flatMap { id in apps.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
         }, set: { index in
-            let chosen = index == 0 ? nil : facts.apps[safe: index - 1]?.id
-            if chosen != facts.filter {
+            let chosen = index == 0 ? nil : apps[safe: index - 1]?.id
+            if chosen != selected {
                 model.perform(.filterActivity(chosen))
             }
         })
@@ -296,25 +314,18 @@ package struct AgentActivitySheet: View {
             if entries.isEmpty {
                 PrefsEmptyWell(AgentActivityCopy.empty)
             } else {
-                VStack(alignment: .leading, spacing: 0) {
+                FormActivityTable(entries: entries, rule: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)), showsFooter: more) {
                     header
-                    hairline
-                    ScrollView {
-                        // Every listed row is built, not only those on screen: a lazy stack gives Accessibility only the
-                        // rows in view, so VoiceOver's list and an outside reader saw the newest dozen of a page. A page
-                        // holds at most `AgentActivityReader.pageSize` rows until Show More.
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(entries) { entry in
-                                row(entry)
-                                hairline
-                            }
-                            if more {
-                                Button(AgentActivityCopy.showMore) { model.perform(.moreActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                                    .accessibilityLabel(AgentActivityCopy.showMore).padding(.vertical, 10)
-                            }
-                        }
+                } row: { entry in
+                    row(entry)
+                } footer: {
+                    Button(AgentActivityCopy.showMore) { model.perform(.moreActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                        .accessibilityLabel(AgentActivityCopy.showMore).disabled(facts.loadingMore)
+                    if facts.loadingMore {
+                        PrefsStatusLine(AgentActivityCopy.reading)
+                    } else if facts.failedMore {
+                        PrefsStatusLine(AgentActivityCopy.unreadable)
                     }
-                    .frame(maxHeight: Self.tableHeight)
                 }
             }
         }
@@ -323,7 +334,7 @@ package struct AgentActivitySheet: View {
     /// The column headings; VoiceOver reads them in each row instead.
     private var header: some View {
         cells([AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action, AgentActivityCopy.conversation, AgentActivityCopy.result], role: .prefsLabel, colour: .bodyText)
-            .padding(.bottom, 6).accessibilityHidden(true)
+            .accessibilityHidden(true)
     }
 
     /// One row: the reset line across the table, or one cell per column.
@@ -337,25 +348,15 @@ package struct AgentActivitySheet: View {
                     role: .prefsDescription, colour: .prefsDescriptionText)
             }
         }
-        .padding(.vertical, 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AgentActivityCopy.spoken(entry, locale: locale))
     }
 
     /// One line of cells at the columns' widths, Result taking the rest.
     private func cells(_ texts: [String], role: TextRole, colour: ColourRole) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            ForEach(Array(texts.enumerated()), id: \.offset) { index, text in
-                PrefsText(text, role: role, colour: .fixed(colour)).lineLimit(2)
-                    .frame(width: Self.columns[safe: index], alignment: .leading)
-                    .frame(maxWidth: index < Self.columns.count ? nil : .infinity, alignment: .leading)
-            }
+        FormActivityCells(texts: texts) { text in
+            PrefsText(text, role: role, colour: .fixed(colour))
         }
-    }
-
-    /// A hairline between rows.
-    private var hairline: some View {
-        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))).frame(height: 1)
     }
 }
 

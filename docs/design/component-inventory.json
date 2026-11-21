@@ -518,5 +518,13 @@
     ],
     "call": "\\bAcknowledgementList\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*AcknowledgementList\\b"
+  },
+  {
+    "name": "FormActivityTable",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActivityTable.swift"
+    ],
+    "call": "\\b(?:FormActivityCells|FormActivityTable)\\s*\\(",
+    "bypass": "(?:class|struct)\\s+\\w+ActivityTable\\s*[:{]"
   }
 ]

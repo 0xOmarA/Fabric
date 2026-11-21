@@ -542,6 +542,49 @@ struct SettingsPaneListLookTests {
         #expect(table.numberOfRows == 10)
     }
 
+    /// A scheduled press follows the account or pane when the list's indices shift and ignores a removed account.
+    @Test(arguments: DesignAppearance.allCases)
+    func accessiblePressKeepsItsIdentityAcrossASettingsListReload(appearance: DesignAppearance) throws {
+        // Arrange
+        let model = Self.model(accounts: [ava, ben, otherAva], choosing: .appearance)
+        let hosted = Hosted(model: model, appearance: appearance)
+        defer { hosted.window.close() }
+        let list = hosted.columns.list
+        var answered: [@MainActor () -> Void] = []
+        list.table.afterAnswering = { answered.append($0) }
+
+        // Act
+        let benRow = try hosted.row(.account(ben.key))
+        let benElement = try #require(list.table.element(ofRow: benRow))
+        let acceptedBen = benElement.accessibilityPerformPress()
+        model.showAccounts([ben, otherAva])
+        (try #require(answered.first))()
+        answered.removeFirst()
+        let afterShift = model.pane.row
+        model.select(.appearance)
+        list.refresh()
+        let otherRow = try hosted.row(.account(otherAva.key))
+        let otherElement = try #require(list.table.element(ofRow: otherRow))
+        otherElement.setAccessibilitySelected(true)
+        model.showAccounts([ben])
+        (try #require(answered.first))()
+        answered.removeFirst()
+        let afterRemoval = model.pane.row
+        let callsRow = try hosted.row(.pane(.calls))
+        let callsElement = try #require(list.table.element(ofRow: callsRow))
+        let acceptedCalls = callsElement.accessibilityPerformPress()
+        model.showAccounts([ava, ben])
+        (try #require(answered.first))()
+        answered.removeFirst()
+        let afterCallsMoved = model.pane.row
+
+        // Assert
+        #expect(acceptedBen && afterShift == .account(ben.key))
+        #expect(afterRemoval == .pane(.appearance))
+        #expect(acceptedCalls && afterCallsMoved == .pane(.calls))
+        #expect(answered.isEmpty)
+    }
+
     /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in
     /// order; exactly the chosen row reads as selected, and pressing Add Account… opens sign-in
     /// and keeps the selection.
