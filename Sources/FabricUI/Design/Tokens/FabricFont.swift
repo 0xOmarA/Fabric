@@ -187,6 +187,31 @@ nonisolated package enum TextColour: Sendable, Hashable {
 /// text.font = FabricFont.font(.messageBody, scale: settings.transcriptScale)
 /// ```
 nonisolated package enum FabricFont {
+    /// The measured text styles in the toolbar search results popover.
+    nonisolated enum SearchPopover {
+        /// The regular suggestion title.
+        static let title = FabricFont.font(size: 13.5, weight: .regular, design: .standard)
+        /// The title of a person or an emphasized query.
+        static let highlight = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
+        /// The message sender's title.
+        static let sender = FabricFont.font(size: 13.5, weight: .bold, design: .standard)
+        /// The result context and filter syntax.
+        static let subtitle = FabricFont.font(size: 12, weight: .regular, design: .standard)
+        /// The message preview's timestamp and the keyboard hint label.
+        static let time = FabricFont.font(size: 11.5, weight: .regular, design: .standard)
+        /// The message excerpt.
+        static let body = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        /// The section label and its action.
+        static let header = FabricFont.font(size: 12, weight: .semibold, design: .standard)
+        /// The quick-filter label.
+        static let chip = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+        /// The symbol in a keyboard hint.
+        static let key = FabricFont.font(size: 11, weight: .semibold, design: .standard)
+    }
+
+    /// The conversation header's privacy badge.
+    static let headerPrivacyBadge = font(size: 11.5, weight: .semibold, design: .standard)
+
     /// The font of `role` at `scale` and `list`.
     package static func font(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> NSFont {
         let style = role.style
