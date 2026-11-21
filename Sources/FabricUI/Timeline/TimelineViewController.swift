@@ -100,6 +100,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
     package let stickyDate: DatePillView = TimelineDatePill.makeView()
+    /// Applies an existing date jump in the window that owns this transcript.
+    package var onDatePillJump: (DatePillJump, TimelineModel) -> Void = { _, _ in }
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
@@ -423,6 +425,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         container.addSubview(scrollView)
         unreadInkCover.isHidden = true
         container.addSubview(unreadInkCover)
+        stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
         container.addSubview(stickyDate)
         jumpStatus.retry.target = self
         jumpStatus.retry.action = #selector(retryJump(_:))
