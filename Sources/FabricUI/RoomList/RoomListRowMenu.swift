@@ -1,18 +1,8 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
-/// A row's swipe actions (DESIGN.md 3.4.5, `outlineView(_:rowActionsForRow:edge:)`): the leading edge's Mark as Read
-/// or Mark as Unread, as the menu item flips, and the trailing edge's Hide Alerts or Show Alerts and Leave. Each
-/// follows its menu item's fact, so the window builds them from the same facts as the row's menu; a held, knocked or
-/// invited row has none.
-///
-/// The list offers a swipe only while its window is the key window: a swipe over Fabric's window while another app is
-/// active reveals nothing and acts on nothing, so no receipt or leave starts from a gesture over a window the person
-/// has not brought forward (`RoomListViewController.swipeActions(forRow:edge:)`).
-///
-/// ```swift
-/// RowSwipe(.markRead) { markRead(room) }.rowAction()
-/// ```
+/// A supported conversation command shared by the row's swipe strip and context menu (DESIGN.md 3.4.5).
 @MainActor
 package struct RowSwipe {
     /// Which action.
@@ -26,21 +16,10 @@ package struct RowSwipe {
         self.perform = perform
     }
 
-    /// The table's row action: the title, the symbol and the colour of 3.4.5, Leave in the destructive style.
-    package func rowAction() -> NSTableViewRowAction {
-        let perform = perform
-        let action = NSTableViewRowAction(style: kind.destructive ? .destructive : .regular, title: kind.title) { _, _ in
-            MainActor.assumeIsolated {
-                perform()
-            }
-        }
-        if let symbol = kind.symbol {
-            action.image = FabricSymbol.image(SymbolUse(symbol, 15, .medium))
-        }
-        if let colour = kind.colour {
-            action.backgroundColor = colour
-        }
-        return action
+    /// The kit action, invoking the host's live command lookup on release.
+    func buttonAction(perform: @escaping @MainActor () -> Void) -> RowSwipeActionsView.Action {
+        let image = kind.symbol.flatMap { FabricSymbol.image(SymbolUse($0, 15, .medium)) }
+        return .init(title: kind.title, image: image, fill: kind.colour, ink: RowSwipeKind.titleInk, perform: perform)
     }
 }
 
@@ -74,6 +53,11 @@ nonisolated package enum RowSwipeKind: Sendable, Hashable, CaseIterable {
         case .showAlerts: L10n.menuShowAlerts()
         case .leave: L10n.menuLeaveRoom()
         }
+    }
+
+    /// The matching context item keeps its existing confirmation wording for Leave.
+    package var menuTitle: String {
+        self == .leave ? L10n.menuLeaveConversation() : title
     }
 
     /// Its symbol; Leave shows its word alone.
