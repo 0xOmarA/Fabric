@@ -309,6 +309,13 @@ card from §3.25.3. When long identities compete for space, it measures the loca
 shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
 to answer gets a single response in the trailing position.
 
+## File cards
+
+Photo and video tiles and the document row share opening, context menus and VoiceOver actions. Document rows
+reserve their action measure at rest and while the bar is visible, keeping the filename and metadata in place.
+A filename can use two lines when it exceeds the available measure. The host supplies each file's thumbnail,
+actions and opening command.
+
 ## Files action bar
 
 The Files action bar arranges the current file's native controls on a shared glass surface. Its measured outline
