@@ -86,6 +86,11 @@ package protocol WindowPrompting: AnyObject {
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
         validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt
+    /// Asks for exactly one member of the room before opening the role question.
+    @discardableResult
+    func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -206,6 +211,15 @@ extension WindowPrompting {
                 answer(result)
             }
         }
+    }
+
+    /// A presenter without a member picker does not select a room member.
+    @discardableResult
+    package func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt {
+        answer(nil)
+        return .gone
     }
 
     /// Opens no link (askers that draw no field).

@@ -25,6 +25,15 @@ nonisolated package enum FormsCopy {
     /// The Banned People footer if its existing cursor could not be read.
     package static let moreBansUnavailable = "Fabric couldn’t load more banned people."
 
+    /// The member-only field looks up names and Matrix IDs.
+    package static let findRoleMember = "Find a room member"
+    /// The eligible roster is being read for this field.
+    package static let readingRoleMembers = "Looking for eligible members…"
+    /// The known roster has no match for the typed text.
+    package static let noEligibleRoleMember = "No eligible room members match."
+    /// A room's roster could not be read.
+    package static let roleMemberReadFailed = "Fabric couldn’t read the room members."
+
     /// The policy presenting the starting role of a member.
     package static let permissionDefaultRole = "Default Role"
     /// The grouped event permissions for the room’s name and picture.

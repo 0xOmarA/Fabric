@@ -61,6 +61,9 @@ package final class PromptSheet: FormSheetController {
     /// A wider measure for the shared choice sheet where it starts the Permissions form.
     private var contentWidth: CGFloat?
 
+    /// The first keyboard stop in a form that supplies its own field.
+    private weak var controlFocus: NSView?
+
     /// The sheet's window: what the window's sheets begin, and what renders draw.
     package private(set) lazy var window: SheetWindow = makeWindow()
 
@@ -93,11 +96,12 @@ package final class PromptSheet: FormSheetController {
     }
 
     /// A sheet asking `question` with `control` under its detail (Jump to Date…'s calendar).
-    package init(question: PromptQuestion, control: NSView, width: CGFloat? = nil) {
+    package init(question: PromptQuestion, control: NSView, width: CGFloat? = nil, focus: NSView? = nil) {
         kind = .control(question)
         inputRule = nil
         super.init()
         self.control = control
+        controlFocus = focus
         contentWidth = width
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
@@ -237,7 +241,7 @@ package final class PromptSheet: FormSheetController {
 
     /// What takes the keyboard when the sheet shows: the field asked for, else the green primary button.
     private var openingResponder: NSView? {
-        firstField ?? confirmButton.flatMap { $0.style == .green ? $0 : nil }
+        firstField ?? controlFocus ?? confirmButton.flatMap { $0.style == .green ? $0 : nil }
     }
 
     /// The field that takes the focus when the sheet shows.

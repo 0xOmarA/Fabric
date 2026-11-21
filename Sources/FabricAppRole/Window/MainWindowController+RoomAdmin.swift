@@ -218,7 +218,7 @@ extension MainWindowController {
         for (user, level) in people {
             let name = memberName(of: user)
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { Self.allows(permissions, .user(user), $0.level) }
-            let editable = user != session.surface.account.userId && !choices.isEmpty && Self.allows(permissions, .user(user), level)
+            let editable = choices.contains { $0.level != level } && Self.allows(permissions, .user(user), level)
             roleRows.append(settingsRole(user, role: RoomAdminWords.role(level, levels: levels), editable: editable, room: room, session: session))
             if editable {
                 roleHandlers.append { [weak self, weak tab, weak session] in
@@ -368,28 +368,64 @@ extension MainWindowController {
         }
     }
 
-    /// Asks for the person to give a role, then for the role.
+    /// Chooses one joined person without an elevated role, then asks which level they should receive.
     private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
+        let picker = RoomRoleMemberPicker(photos: SuggestionPhotoSource(images: session.avatars))
+        let account = session.surface.account.userId
+        let readers = session.surface.readers
+        picker.search = { [weak self, weak session, weak picker] text, revision in
+            guard let session else { return }
+            session.ui.spawn { [weak self, weak session, weak picker] _ in
+                let people = await Self.roleMemberMatches(text, room: room, account: account, readers: readers)
+                guard let self, let session, self.session === session, self.details.room == room else { return }
+                picker?.show(people, revision: revision)
+            }
+        }
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(
-                question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow,
-                validating: { (try? UserId($0)) == nil ? L10n.roomAdminNotAPerson() : nil }, answer: $0)
-        } answer: { [weak self] answer in
-            guard case .confirmed(let text) = answer, let self else {
-                return
-            }
-            guard let user = try? UserId(text) else {
-                return
-            }
+            session.ui.chooseRoleMember(question, picker: picker, on: detailsQuestionWindow, answer: $0)
+        } answer: { [weak self, weak tab, weak session] member in
+            guard let member, let self, let tab, let session, levels.usersDefault < RoomPermissions.roomMaximum else { return }
+            let user = member.user
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
-            guard levels.usersDefault < RoomPermissions.roomMaximum else {
-                return
-            }
+            let name = UserText(member.name ?? user.rawValue)
             self.askLevel(
-                of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(self.memberName(of: user))), detail: L10n.roomAdminRoleDetail(),
+                of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: name), detail: L10n.roomAdminRoleDetail(),
                 choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, permissions: permissions,
                 minimum: levels.usersDefault + 1, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// Searches the same local member index as the Members tab and gates each result with the room's current powers.
+    nonisolated static func roleMemberMatches(
+        _ text: String, room: RoomId, account: UserId, readers: ReaderPool
+    ) async -> [PersonSuggestion]? {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> [PersonSuggestion]? in
+                guard case .known(let permissions) = try RoomPermissions.read(of: room, for: account, in: snapshot) else { return nil }
+                let baseline = permissions.facts.levels.usersDefault
+                guard baseline < RoomPermissions.roomMaximum, let grant = try? PowerLevel(baseline + 1), grant.value <= permissions.grantCeiling else {
+                    return []
+                }
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let typed = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
+                let parameters = MemberListParameters(room: room, rows: PageRows(clamping: Int.max), filter: MemberFilter(typed))
+                let people = try MemberListDefinition().read(parameters, in: snapshot).members
+                let eligible = people.lazy.filter { person in
+                    guard person.membership == .join, person.id != account, (permissions.explicitUsers[person.id] ?? baseline) <= baseline,
+                        case .edit = permissions.setting(.user(person.id), to: grant)
+                    else { return false }
+                    return true
+                }
+                return Array(eligible.prefix(RoomRoleMemberPicker.resultLimit).map { person in
+                    let name: String? = if case .named(let name) = person.label { name.revealForDisplay() } else { nil }
+                    let photo: MxcUri? = if case .media(let photo) = person.avatar { photo } else { nil }
+                    return PersonSuggestion(user: person.id, name: name, showsUserID: true, photo: photo)
+                })
+            }.value
+        } catch {
+            Log.ui.error("room members for a role could not be read: \(cases: error)")
+            return nil
         }
     }
 

@@ -91,6 +91,40 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         #expect(offered?.question.chooserWidth == 520 && offered?.options.contains(L10n.roomAdminSendMessages()) == true)
     }
 
+    /// A room search offers joined members who can receive a new role and retains full IDs for look-alikes.
+    @Test func roleSearchUsesTheCurrentRoomAndEligibility() async throws {
+        // Arrange
+        let me = AppScene.me
+        let alex = try UserId("@alex:example.org")
+        let other = try UserId("@alex:example.net")
+        let invited = try UserId("@invite:example.org")
+        let elevated = try UserId("@already:example.org")
+        let levels = SceneState(
+            type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":100,"@already:example.org":50}}"#)
+        let scene = [
+            levels, Self.namedMember(alex, called: "Sam"), Self.namedMember(other, called: "Sam"),
+            Self.namedMember(invited, called: "Sam", membership: "invite"), Self.namedMember(elevated, called: "Sam"),
+        ]
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: scene])
+        let room = try #require(open.rooms.first)
+        let readers = open.session.surface.readers
+
+        // Act
+        let names = await MainWindowController.roleMemberMatches("Sam", room: room, account: me, readers: readers)
+        let exact = await MainWindowController.roleMemberMatches(other.rawValue, room: room, account: me, readers: readers)
+        await open.close()
+
+        // Assert
+        #expect(Set(names?.map(\.user) ?? []) == [alex, other])
+        #expect(names?.allSatisfy { $0.name == "Sam" && $0.showsUserID } == true)
+        #expect(exact?.map(\.user) == [other])
+    }
+
+    /// A member's saved name and state in the test room.
+    private static func namedMember(_ id: UserId, called name: String, membership: String = "join") -> SceneState {
+        SceneState(type: "m.room.member", content: #"{"membership":"\#(membership)","displayname":"\#(name)"}"#, sender: id, stateKey: id.rawValue)
+    }
+
     /// Block a Server…'s name question and its confirmation, an allowed server's Remove, and Remove Policy Server… each
     /// ask on the details sheet while it is open.
     @Test func theServerListAndPolicyQuestionsAskOnTheDetails() async throws {

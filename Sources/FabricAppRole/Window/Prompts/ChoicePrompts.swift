@@ -37,6 +37,27 @@ extension SheetPrompts {
         }
     }
 
+    /// Shows the room's member picker and advances only a member selected from its results.
+    @discardableResult
+    package func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt {
+        guard let window else {
+            answer(nil)
+            return .gone
+        }
+        let sheet = PromptSheet(question: Self.words(of: question), control: picker.view, focus: picker.field.tokens.input)
+        _ = sheet.view
+        sheet.confirmButton?.isEnabled = false
+        picker.onChange = { [weak sheet] in sheet?.confirmButton?.isEnabled = $0 }
+        picker.onNext = { [weak sheet] in sheet?.confirmButton?.performClick(nil) }
+        picker.open()
+        return begin(sheet, on: window) { response in
+            picker.close()
+            answer(response == .alertFirstButtonReturn ? picker.member : nil)
+        }
+    }
+
     /// A question with one text field under its detail, `initial` typed in it and `placeholder` while empty (a room
     /// address); Return confirms. Without a window nothing is asked.
     @discardableResult

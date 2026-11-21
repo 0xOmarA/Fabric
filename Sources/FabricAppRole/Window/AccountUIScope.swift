@@ -450,6 +450,18 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks for one eligible member within the account's question lifetime.
+    @discardableResult
+    package func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt? {
+        ask(.question) { [prompts] answered in
+            prompts.chooseRoleMember(question, picker: picker, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Asks on `window` for a link to open for the account (File › Open Link…); as `confirm`.
     package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) {
         ask(.question) { [prompts] answered in

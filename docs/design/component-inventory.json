@@ -1,5 +1,13 @@
 [
   {
+    "name": "RoomRoleMemberPicker",
+    "owners": [
+      "Sources/FabricUI/Forms/Rooms/RoomRoleMemberPicker.swift"
+    ],
+    "call": "\\bRoomRoleMemberPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RoomRoleMemberPicker\\b"
+  },
+  {
     "name": "AppKitSettingsValueLayout",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitSettingsValueLayout.swift"
