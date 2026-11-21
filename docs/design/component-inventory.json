@@ -697,10 +697,11 @@
   {
     "name": "RightCardPlacement",
     "owners": [
-      "Sources/FabricComponents/Shell/RightCardPlacement.swift"
+      "Sources/FabricComponents/Shell/RightCardPlacement.swift",
+      "Sources/FabricUI/Shell/MainSplitViewController.swift"
     ],
-    "call": "\\bRightCardPlacement\\s*\\(",
-    "bypass": "\\b(?:struct|enum)\\s+\\w*RightCardPlacement\\b"
+    "call": "\\b(?:RightCardPlacement(?:\\.ClearSplitView)?|MainSplitViewController)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:\\w*RightCardPlacement|ShellSplitView|ClearSplitView)\\b"
   },
   {
     "name": "FocusedTextInput",
@@ -2454,5 +2455,23 @@
     ],
     "call": "\\bSecretCodeCard\\s*\\(",
     "bypass": "struct\\s+\\w+(?:SecretCodeCard|SignInCodeCard)\\s*[:{]"
+  },
+  {
+    "name": "ShellPlacement",
+    "owners": [
+      "Sources/FabricComponents/Shell/ShellPlacement.swift",
+      "Sources/FabricUI/Shell/ShellRootController.swift"
+    ],
+    "call": "\\b(?:ShellPlacement|ShellRootController)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ShellPlacement|ShellRootController)\\s*[:{]"
+  },
+  {
+    "name": "ToolbarBand",
+    "owners": [
+      "Sources/FabricComponents/Shell/ToolbarBand.swift",
+      "Sources/FabricUI/Shell/ToolbarBand.swift"
+    ],
+    "call": "\\b(?:ToolbarBand|ToolbarBandView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:ToolbarBand|ToolbarBandView)\\s*[:{]"
   }
 ]

@@ -295,11 +295,9 @@ Sources/FabricUI/Shell/ToolbarBand.swift	1	letglyphInset:CGFloat=7.5
 Sources/FabricUI/Shell/ToolbarBand.swift	1	letradius:CGFloat=6
 Sources/FabricUI/Shell/ToolbarBand.swift	1	lettextInset:CGFloat=29
 Sources/FabricUI/Shell/ToolbarBand.swift	1	size:13
-Sources/FabricUI/Shell/ToolbarBand.swift	1	varcontentLeading:CGFloat=332
 Sources/FabricUI/Shell/ToolbarBand.swift	1	width:16
 Sources/FabricUI/Shell/ToolbarBand.swift	1	width:28
 Sources/FabricUI/Shell/ToolbarBand.swift	1	width:400
-Sources/FabricUI/Shell/ToolbarBand.swift	1	width:800
 Sources/FabricUI/Shell/ToolbarBand.swift	1	withAlphaComponent(0.7
 Sources/FabricUI/Shell/ToolbarBand.swift	1	withAlphaComponent(1
 Sources/FabricUI/Timeline/InlineImages.swift	1	letlargestSide:CGFloat=16_384
