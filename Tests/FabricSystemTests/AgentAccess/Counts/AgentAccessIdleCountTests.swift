@@ -122,6 +122,9 @@ struct IdleAgentRun: Sendable {
                 owned = signedIn.key
             }
             try await rig.time.settle()
+            if let owned {
+                try await Self.warmKeyRequestRetries(for: owned, on: agent, in: rig)
+            }
             try await rig.time.advance(by: Self.idle)
             let mark = requests.sent(by: agent.name).count
             let warmedCensus = MemberResidue.census(of: agent)
@@ -141,6 +144,20 @@ struct IdleAgentRun: Sendable {
                 census: census, rows: rows, plan: plan, statements: Set(runs.stop().keys),
                 idleStatements: Set(idleStatements.keys), warmedCensus: warmedCensus)
         }
+    }
+
+    /// Gives the account's key-request loop a decryption change after the homeserver clock is known. Its first
+    /// startup tick can run before or after that clock is learned, so both runs warm the empty retry query explicitly.
+    private static func warmKeyRequestRetries(for account: AccountKey, on agent: RigHost, in rig: HostRig) async throws {
+        let owner = try #require(await agent.member.runtime.coordinator.runtime(of: account))
+        let known = agent.member.environment.runtime.serverClocks.now(on: account).map { _ in true }
+        try #require(known == .known(true), "The idle fixture needs a homeserver clock")
+        rig.time.stimulus()
+        let version = try await owner.readers.read { _ in () }.version
+        owner.feed.publish(CommitRecord(
+            commitSeq: version.commitSeq, generation: version.generation, origin: .otherProcess,
+            changes: DirtySet([.decryption: [.account]])))
+        try await rig.time.settle()
     }
 }
 

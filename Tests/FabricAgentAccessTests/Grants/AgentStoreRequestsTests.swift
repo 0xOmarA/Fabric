@@ -110,6 +110,43 @@ struct AgentStoreRequestsTests {
         #expect(rows.allSatisfy { $0.verifiedAccounts(among: Self.keys([Self.alice])) == [Self.alice] })
     }
 
+    /// A first request recorded while an account change loads signing keys remains available for approval.
+    @Test func requestRecordedWhileSigningKeysLoadRemainsVerifiable() async throws {
+        // Arrange
+        let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "resign-race")), profile: .host)
+        let current = Self.keys([Self.alice])
+        let loading = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let released = TrackedStream<Void>.makeStream()
+        let holdFirstLookup = Mutex(true)
+        let sink = AgentStoreRequests(store: store) {
+            let shouldHold = holdFirstLookup.withLock { hold in
+                defer { hold = false }
+                return hold
+            }
+            if shouldHold {
+                loading.continuation.yield(())
+                var release = released.stream.makeAsyncIterator()
+                _ = await release.next()
+            }
+            return current
+        }
+        let fields = Self.fields("pending-request")
+
+        // Act
+        async let changed: Void = sink.accountsChanged(previous: [])
+        var lookup = loading.stream.makeAsyncIterator()
+        _ = await lookup.next()
+        let recorded = await sink.record(fields)
+        released.continuation.finish()
+        try await changed
+        let rows = try await store.accessRequests()
+
+        // Assert
+        #expect(recorded)
+        #expect(rows.map(\.fields) == [fields])
+        #expect(rows.first?.verifiedAccounts(among: current) == [Self.alice])
+    }
+
     /// Adding an account (4.3): a row measured here is rewritten from memory although the file was edited, a row an
     /// earlier process wrote that verifies under the earlier account is kept, and each is signed for both accounts; a
     /// row from a time with no account (no MAC) and a row whose MAC does not verify are deleted.
