@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The call window's two sizes, as Slack's huddle has its large window and its mini window (`huddles/013`,
 /// `huddles/037`): the large window opens for a call with video, the small one for a voice call, and the title's
@@ -29,81 +30,81 @@ nonisolated package enum CallWindowSize: Sendable, Equatable {
 /// ```
 nonisolated package struct CallWindowLayout: Sendable, Equatable {
     /// The large window's first size.
-    package static let videoSize = CGSize(width: 960, height: 600)
+    package static let videoSize = CallWindowMetrics.videoSize
     /// The small window's size.
-    package static let audioSize = CGSize(width: 388, height: 270)
+    package static let audioSize = CallWindowMetrics.audioSize
     /// The large window's smallest size.
-    package static let videoMinimum = CGSize(width: 480, height: 300)
+    package static let videoMinimum = CallWindowMetrics.videoMinimum
     /// The large window's title band.
-    package static let titleBand: CGFloat = 36
+    package static let titleBand = CallWindowMetrics.titleBand
     /// The small window's title band.
-    package static let smallTitleBand: CGFloat = 30
+    package static let smallTitleBand = CallWindowMetrics.smallTitleBand
     /// The large window's control band.
-    package static let controlBand: CGFloat = 60
+    package static let controlBand = CallWindowMetrics.controlBand
     /// A large window control's side: Slack's 47 pt rounded square (`huddles/013`: y 846 to 892).
-    package static let control: CGFloat = 47
+    package static let control = CallWindowMetrics.control
     /// A large window control's corner radius.
-    package static let controlRadius: CGFloat = 8
+    package static let controlRadius = CallWindowMetrics.controlRadius
     /// A split control's width: Slack's microphone and camera splits are 77 pt (`huddles/013`: x 514 to 590).
-    package static let splitControl: CGFloat = 77
+    package static let splitControl = CallWindowMetrics.splitControl
     /// A split control's main segment, before its divider: Slack's divider stands 42 pt in (`huddles/013`: x 556).
-    package static let splitMain: CGFloat = 42
+    package static let splitMain = CallWindowMetrics.splitMain
     /// The space between the large window's controls: Slack's squares stand on a 56 pt pitch.
-    package static let controlGap: CGFloat = 9
+    package static let controlGap = CallWindowMetrics.controlGap
     /// The large window's row above its bottom edge: Slack's squares end 4 pt above the window's foot.
-    package static let rowBottom: CGFloat = 4
+    package static let rowBottom = CallWindowMetrics.rowBottom
     /// The distance of Leave from the large window's trailing edge, and the space kept between the controls and Leave.
-    package static let edge: CGFloat = 16
+    package static let edge = CallWindowMetrics.edge
     /// A small window control's side: Slack's mini window's 40 pt rounded square (`huddles/031`: y 308 to 348).
-    package static let smallControl: CGFloat = 40
+    package static let smallControl = CallWindowMetrics.smallControl
     /// A small window split's width: Slack's mini microphone and camera splits are 64 pt (`huddles/031`: x 1118 to 1182).
-    package static let smallSplitControl: CGFloat = 64
+    package static let smallSplitControl = CallWindowMetrics.smallSplitControl
     /// A small window split's main segment, before its divider (`huddles/031`: the divider 35 pt in).
-    package static let smallSplitMain: CGFloat = 35
+    package static let smallSplitMain = CallWindowMetrics.smallSplitMain
     /// The space between the small window's controls, and before Leave.
-    package static let smallGap: CGFloat = 8
+    package static let smallGap = CallWindowMetrics.smallGap
     /// The small window's Leave (`huddles/031`: 80 x 40 pt, radius 8).
-    package static let smallLeave = CGSize(width: 80, height: 40)
+    package static let smallLeave = CallWindowMetrics.smallLeave
     /// The small window's row above its bottom edge (`huddles/031`: 8 pt).
-    package static let smallRowBottom: CGFloat = 8
+    package static let smallRowBottom = CallWindowMetrics.smallRowBottom
     /// The space between the small window's stage and its row (`huddles/031`: 11 pt).
-    package static let smallStageGap: CGFloat = 11
+    package static let smallStageGap = CallWindowMetrics.smallStageGap
     /// The small window's stage inset from the sides (`huddles/031`: 8 pt).
-    package static let stageInset: CGFloat = 8
+    package static let stageInset = CallWindowMetrics.stageInset
     /// The space between the large window's tiles.
-    package static let tileGap: CGFloat = 18
+    package static let tileGap = CallWindowMetrics.tileGap
     /// The space between the small window's tiles.
-    package static let smallTileGap: CGFloat = 8
+    package static let smallTileGap = CallWindowMetrics.smallTileGap
     /// The small window's tile.
-    package static let smallTile: CGFloat = 78
+    package static let smallTile = CallWindowMetrics.smallTile
     /// The large tiles' share of the stage's height.
-    package static let tileShare: CGFloat = 0.66
+    package static let tileShare = CallWindowMetrics.tileShare
     /// The large stage's top row, which the status pill sits in and the tiles are centred below (`huddles/013`: 40 pt).
-    package static let tileTopRow: CGFloat = 40
+    package static let tileTopRow = CallWindowMetrics.tileTopRow
     /// The large tiles' least margin to the stage's sides.
-    package static let tileMargin: CGFloat = 24
+    package static let tileMargin = CallWindowMetrics.tileMargin
     /// A large tile's corner radius.
-    package static let tileRadius: CGFloat = 10
+    package static let tileRadius = CallWindowMetrics.tileRadius
     /// A small tile's corner radius.
-    package static let smallTileRadius: CGFloat = 6
+    package static let smallTileRadius = CallWindowMetrics.smallTileRadius
     /// The least side of a tile that draws its name pill.
-    package static let pillTile: CGFloat = 120
+    package static let pillTile = CallWindowMetrics.pillTile
     /// The name pill's height (`huddles/013`: 32.5 pt).
-    package static let pillHeight: CGFloat = 32.5
+    package static let pillHeight = CallWindowMetrics.pillHeight
     /// The name pill's inset from the tile's bottom leading corner (`huddles/013`: 9 pt).
-    package static let pillInset: CGFloat = 9
+    package static let pillInset = CallWindowMetrics.pillInset
     /// The inset of the status pill from the stage's top leading corner.
-    package static let statusInset: CGFloat = 10
+    package static let statusInset = CallWindowMetrics.statusInset
     /// The small tile of a screen share: the peer's camera beside its screen, this side's camera and share preview.
-    package static let tileSize = CGSize(width: 200, height: 125)
+    package static let tileSize = CallWindowMetrics.tileSize
     /// The space between stacked small tiles.
-    package static let stackGap: CGFloat = 8
+    package static let stackGap = CallWindowMetrics.stackGap
     /// The ended window's avatar.
-    package static let avatar: CGFloat = 64
+    package static let avatar = CallWindowMetrics.avatar
     /// The ended window's buttons: 32 pt tall, 8 pt apart.
-    package static let endedHeight: CGFloat = 32
+    package static let endedHeight = CallWindowMetrics.endedHeight
     /// The space between the ended window's buttons.
-    package static let endedGap: CGFloat = 8
+    package static let endedGap = CallWindowMetrics.endedGap
 
     /// The title band; zero while it is hidden.
     package let titleBand: CGRect
@@ -181,7 +182,7 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
         case .large:
             side = max(0, min((stage.width - 2 * tileMargin - gaps) / CGFloat(count), stage.height * tileShare).rounded(.down))
         case .small:
-            side = max(0, min(smallTile, (stage.width - 16 - gaps) / CGFloat(count), stage.height - 16).rounded(.down))
+            side = max(0, min(smallTile, (stage.width - 2 * stageInset - gaps) / CGFloat(count), stage.height - 2 * stageInset).rounded(.down))
         }
         let total = side * CGFloat(count) + gaps
         let x = (stage.midX - total / 2).rounded()
@@ -191,11 +192,9 @@ nonisolated package struct CallWindowLayout: Sendable, Equatable {
         return (0..<count).map { CGRect(x: x + CGFloat($0) * (side + gap), y: y, width: side, height: side) }
     }
 
-    /// The small tiles of a screen share stacked upward from the stage's bottom leading corner, 16 pt in, 8 pt apart.
+    /// The shared stage takes the available height into account before arranging the previews.
     package static func stackedTiles(count: Int, in stage: CGRect) -> [CGRect] {
-        (0..<count).map { index in
-            CGRect(x: stage.minX + edge, y: stage.minY + edge + CGFloat(index) * (tileSize.height + stackGap), width: tileSize.width, height: tileSize.height)
-        }
+        CallWindowMetrics.stackedTiles(count: count, in: stage)
     }
 
     /// The peer's camera tile at the stage's top trailing corner, 16 pt in, during its screen share.

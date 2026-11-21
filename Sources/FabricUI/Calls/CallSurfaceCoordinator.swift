@@ -186,6 +186,8 @@ package final class CallSurfaceCoordinator {
     package var screen: () -> CGRect? = { nil }
     /// Where the ring mirror sits now: the foot of the main window's list pane, or the screen's corner (3.25.3).
     package var ringAnchor: () -> RingMirrorAnchor
+    /// The app's common ring stack when the coordinator is attached to its main window.
+    package var placeRingsInScene: () -> Bool = { false }
     /// Asks the app for the facts of a room whose call the coordinator starts following.
     package var needsRoomFacts: (RoomId) -> Void = { _ in }
     /// Told after every change of what the surfaces show, each second of a connected call's duration included.
@@ -430,7 +432,7 @@ package final class CallSurfaceCoordinator {
                 }
             return InCallItemContent(room: call.room, label: label, peer: labels(in: call.room).name(of: call.counterpart, in: call.room))
         }
-        let ringing = sorted.first { $0.isRinging && isReady($0.room) && roomFacts[$0.room]?.answering != false }
+        let ringing = sorted.first { $0.isRinging && roomFacts[$0.room]?.answering == true }
         return ringing.map { call in
             InCallItemContent(room: call.room, label: .join, peer: labels(in: call.room).name(of: call.counterpart, in: call.room))
         }
@@ -524,11 +526,17 @@ package final class CallSurfaceCoordinator {
             rings[room]?.dismiss()
             rings[room] = nil
         }
+        var arrived: [(RingMirrorContent, UserText, RingMirrorPanel)] = []
         for room in shownRings {
-            guard let ringing = facts[room], isReady(room) else {
-                continue
+            guard let ringing = facts[room], isReady(room) else { continue }
+            let content = RingMirrorContent(ringing, account: roomFacts[room]?.account, response: response(for: room))
+            if let (panel, name) = ring(content) {
+                arrived.append((content, name, panel))
             }
-            ring(RingMirrorContent(ringing, account: roomFacts[room]?.account, response: response(for: room)))
+        }
+        if !placeRingsInScene() { placeRings() }
+        for (content, name, panel) in arrived {
+            announce(content, name: name, from: panel)
         }
         changed()
     }
@@ -571,14 +579,14 @@ package final class CallSurfaceCoordinator {
     }
 
     /// Opens the ring panel of a call, or shows its new content in the panel already open.
-    private func ring(_ content: RingMirrorContent) {
+    private func ring(_ content: RingMirrorContent) -> (RingMirrorPanel, UserText)? {
         let room = content.facts.room
         let labels = labels(in: room)
         let name = labels.name(of: content.facts.counterpart, in: room)
         let face = labels.avatar(of: content.facts.counterpart, in: room)
         if let open = rings[room] {
             open.apply(content, name: name, face: face)
-            return
+            return nil
         }
         let actions = dependencies.actions
         let tasks = tasks
@@ -590,9 +598,7 @@ package final class CallSurfaceCoordinator {
             }
         }
         rings[room] = panel
-        panel.place(ringAnchor(), display: dependencies.display)
-        panel.present(dependencies.display)
-        announce(content, name: name, from: panel)
+        return (panel, name)
     }
 
     /// Tells VoiceOver once that a call rings, who calls and how ("Voice call from Ava Chen", 3.25.3), at high priority
@@ -607,19 +613,20 @@ package final class CallSurfaceCoordinator {
         dependencies.poster.announce(content.kind.announcement(name), priority: .high, from: element)
     }
 
-    /// Places every open ring mirror again (3.25.3): where `ringAnchor` says now, or at `anchor`. The main window calls it
-    /// when it is minimised, brought back, closed or moved to another Space, and when its footer lines come or go, so a
-    /// mirror never leaves with a hidden window and always sits 8 pt above the lines.
-    package func placeRings(at anchor: RingMirrorAnchor? = nil) {
-        // With no ring open nothing is read: the anchor lays the shell out, and the footer reports every frame change.
-        guard !rings.isEmpty else {
-            return
-        }
+    /// Places this account's cards in room order, with the preferred room first, and returns the next unoccupied slot.
+    @discardableResult
+    package func placeRings(at anchor: RingMirrorAnchor? = nil, startingAt slot: Int = 0, preferredRoom: RoomId? = nil) -> Int {
+        guard !rings.isEmpty else { return slot }
         let anchor = anchor ?? ringAnchor()
-        for panel in rings.values {
-            panel.place(anchor, display: dependencies.display)
+        let ordered = ringRooms
+        let preferred = preferredRoom.flatMap { rings[$0] == nil ? nil : $0 }
+        let rooms = preferred.map { room in [room] + ordered.filter { $0 != room } } ?? ordered
+        for (index, room) in rooms.enumerated() {
+            guard let panel = rings[room] else { continue }
+            panel.place(anchor, slot: slot + index, display: dependencies.display)
             panel.present(dependencies.display)
         }
+        return slot + rooms.count
     }
 
     /// Takes a window away when the plan no longer has it; its close is not the user's.

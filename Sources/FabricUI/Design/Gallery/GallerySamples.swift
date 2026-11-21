@@ -469,7 +469,7 @@ package enum GallerySamples {
     package static func inlineErrorCells(appearance: DesignAppearance) -> [GalleryCell] {
         let frameWidth: CGFloat = 420
         func line(_ name: String, retry: Bool, width: CGFloat) -> GalleryCell {
-            let view = InlineErrorLineView(sentence: "Fabric couldn't load the members.", retry: retry ? StateAction(title: "Try Again") {} : nil, appearance: appearance)
+            let view = makeInlineRetryNotice(sentence: "Fabric couldn't load the members.", retry: retry ? StateAction(title: "Try Again") {} : nil, appearance: appearance)
             view.setFrameSize(NSSize(width: width, height: 60))
             view.layoutSubtreeIfNeeded()
             view.setFrameSize(NSSize(width: width, height: view.contentHeight))

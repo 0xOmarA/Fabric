@@ -209,9 +209,12 @@ nonisolated package enum AuthCopy {
     }
 
     /// Title and instruction of one interactive stage, drawn in `form` (an account operation's sheet when not given).
-    package static func stage(_ request: UIAStageRequest, form: SetupStageForm? = nil) -> String {
+    package static func stage(_ request: UIAStageRequest, form: SetupStageForm? = nil, flow: StageFlow? = nil) -> String {
         switch request.step {
-        case .collectPassword: "Enter your password to continue."
+        case .collectPassword(.user(let account)) where flow == .deactivateAccount:
+            "Enter the password for \(account) to deactivate it."
+        case .collectPassword:
+            "Enter your password to continue."
         case .acceptTerms: "Read and accept the terms to continue."
         case .collectRegistrationToken: "Enter the registration token the server's administrator gave you."
         case .collectEmailAddress: "Enter the email address to verify."
@@ -309,6 +312,11 @@ nonisolated package enum AuthCopy {
     package static let reauthTitle = "Sign in again"
     /// Explanation on the re-authentication sheet.
     package static let reauthExplanation = "The server ended this session. Your messages and keys stay on this Mac; sign in again as the same user."
+    /// Reassures the person whose account is being reauthenticated and names its full Matrix ID.
+    package static func reauthExplanation(for account: String) -> String {
+        "The server ended this session. Your messages and keys stay on this Mac. Sign in again as \(account)."
+    }
+
     /// Result when the session resumed.
     package static let reauthResumed = "You are signed in again."
     /// Result when the device was replaced.

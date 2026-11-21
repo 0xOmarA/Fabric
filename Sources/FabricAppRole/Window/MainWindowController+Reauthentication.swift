@@ -33,7 +33,9 @@ extension MainWindowController {
             }
             switch prepared {
             case .ready(let model):
-                let controller = FormHosting.reauthentication(model, options: self.parts.displayOptions) { [weak self, weak model] in
+                let controller = FormHosting.reauthentication(
+                    model, options: self.parts.displayOptions, account: surface.account.userId.rawValue
+                ) { [weak self, weak model] in
                     guard let self, case .reauthentication(let shown) = self.form?.kind, shown === model else {
                         return
                     }

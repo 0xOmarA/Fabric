@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricMedia
 import FabricPresentation
@@ -75,7 +76,7 @@ struct HandedFileNameTests {
         let cell = GalleryItem()
         cell.configure(entry, files: rig.repository, limit: 0, onOpen: { _ in })
         let series = try #require(QuickLookSeries(entries: [entry], index: 0))
-        let preview = try #require(QuickLookSeriesWindowController(series: series, open: { _ in nil }, onClose: { _ in }))
+        let preview = try #require(QuickLookSeriesWindowController(series: series, open: { _ in .failure(.interrupted) }, onClose: { _ in }))
         let previewTitle = preview.window?.title
         preview.window?.close()
 
