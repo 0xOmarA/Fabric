@@ -9,6 +9,7 @@ struct AppKitPromptPickerGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func duplicateChoicesShowTheCompleteSelectedIdentity(appearance: ComponentGalleryAppearance) throws {
         // Arrange
+        _ = NSApplication.shared
         let alias = "#plans:one.example.org"
         let longID = "!" + String(repeating: "opaque", count: 18) + ":two.example.org"
         let choices = [AppKitPromptChoice(title: "Plans", identity: alias), AppKitPromptChoice(title: "Plans", identity: longID),
@@ -20,17 +21,17 @@ struct AppKitPromptPickerGalleryTests {
 
         // Act
         let first = caption.stringValue
-        picker.menu.selectItem(withTitle: "Plans · " + longID)
-        NSApplication.shared.sendAction(try #require(picker.menu.action), to: picker.menu.target, from: picker.menu)
+        picker.popUp.selectItem(withTitle: "Plans · " + longID)
+        NSApplication.shared.sendAction(try #require(picker.popUp.action), to: picker.popUp.target, from: picker.popUp)
         let second = caption.stringValue
         let shown = !caption.isHidden
-        picker.menu.selectItem(withTitle: "Announcements")
-        NSApplication.shared.sendAction(try #require(picker.menu.action), to: picker.menu.target, from: picker.menu)
+        picker.popUp.selectItem(withTitle: "Announcements")
+        NSApplication.shared.sendAction(try #require(picker.popUp.action), to: picker.popUp.target, from: picker.popUp)
 
         // Assert
         #expect(first == alias)
         #expect(second == longID && shown)
-        #expect(picker.menu.itemTitles == ["Plans · " + alias, "Plans · " + longID, "Announcements"])
+        #expect(picker.popUp.itemTitles == ["Plans · " + alias, "Plans · " + longID, "Announcements"])
         #expect(caption.isHidden && caption.stringValue.isEmpty)
     }
 
@@ -44,7 +45,7 @@ struct AppKitPromptPickerGalleryTests {
 
         // Assert
         #expect(picker.selectedIndex == 1)
-        #expect(picker.menu.itemTitles == ["Read", "Write"])
+        #expect(picker.popUp.itemTitles == ["Read", "Write"])
         #expect(picker.fittingSize == CGSize(width: 260, height: 26))
     }
 }

@@ -29,7 +29,7 @@ package final class AppKitPromptPicker: NSStackView {
     private static let captionGap: CGFloat = 4
 
     /// The native menu and its current selection.
-    package let menu: NSPopUpButton
+    package let popUp: NSPopUpButton
     /// A change made through the native menu, including keyboard and accessibility selection.
     package var onSelection: ((Int) -> Void)?
     /// The full text of the selected identity, when it distinguishes the choices.
@@ -41,31 +41,31 @@ package final class AppKitPromptPicker: NSStackView {
     package init(_ choices: [AppKitPromptChoice], selected: Int? = nil, label: String, font: NSFont, caption: NSTextField? = nil) {
         self.choices = choices
         self.caption = caption
-        menu = NSPopUpButton(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.height), pullsDown: false)
+        popUp = NSPopUpButton(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.height), pullsDown: false)
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
         spacing = Self.captionGap
         translatesAutoresizingMaskIntoConstraints = false
-        menu.translatesAutoresizingMaskIntoConstraints = false
-        menu.font = font
-        menu.setAccessibilityLabel(label)
+        popUp.translatesAutoresizingMaskIntoConstraints = false
+        popUp.font = font
+        popUp.setAccessibilityLabel(label)
         for choice in choices {
-            menu.menu?.addItem(NSMenuItem(title: choice.menuTitle, action: nil, keyEquivalent: ""))
+            popUp.menu?.addItem(NSMenuItem(title: choice.menuTitle, action: nil, keyEquivalent: ""))
         }
-        menu.target = self
-        menu.action = #selector(selectionChanged)
-        addArrangedSubview(menu)
-        menu.heightAnchor.constraint(equalToConstant: Self.height).isActive = true
+        popUp.target = self
+        popUp.action = #selector(selectionChanged)
+        addArrangedSubview(popUp)
+        popUp.heightAnchor.constraint(equalToConstant: Self.height).isActive = true
         if let caption, choices.contains(where: { $0.identity != nil }) {
             addArrangedSubview(caption)
-            menu.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+            popUp.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
             caption.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
         } else {
-            menu.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
+            popUp.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
         }
         if let selected, choices.indices.contains(selected) {
-            menu.selectItem(at: selected)
+            popUp.selectItem(at: selected)
         }
         selectionChanged()
     }
@@ -74,7 +74,7 @@ package final class AppKitPromptPicker: NSStackView {
     package required init?(coder: NSCoder) { nil }
 
     /// The selected option's index, used only with the same displayed choices.
-    package var selectedIndex: Int { menu.indexOfSelectedItem }
+    package var selectedIndex: Int { popUp.indexOfSelectedItem }
 
     /// Reports the complete distinguishing value beside the current choice.
     @objc private func selectionChanged() {
@@ -82,7 +82,7 @@ package final class AppKitPromptPicker: NSStackView {
         let identity = choices.indices.contains(index) ? choices[index].identity : nil
         caption?.stringValue = identity ?? ""
         caption?.isHidden = identity == nil
-        menu.toolTip = identity
+        popUp.toolTip = identity
         onSelection?(index)
     }
 }

@@ -125,18 +125,18 @@ struct PromptSheetTests {
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         let picker = try #require(sheet.control as? AppKitPromptPicker)
         let confirm = try #require(sheet.confirmButton)
-        let action = try #require(picker.menu.action)
+        let action = try #require(picker.popUp.action)
 
         // Act
-        let current = picker.menu.selectedItem?.title
+        let current = picker.popUp.selectedItem?.title
         let before = confirm.isEnabled
         confirm.performClick(nil)
         let first = answers
-        picker.menu.selectItem(withTitle: "Moderators")
-        NSApplication.shared.sendAction(action, to: picker.menu.target, from: picker.menu)
+        picker.popUp.selectItem(withTitle: "Moderators")
+        NSApplication.shared.sendAction(action, to: picker.popUp.target, from: picker.popUp)
         let changed = confirm.isEnabled
-        picker.menu.selectItem(withTitle: FormsCopy.customLevelOption)
-        NSApplication.shared.sendAction(action, to: picker.menu.target, from: picker.menu)
+        picker.popUp.selectItem(withTitle: FormsCopy.customLevelOption)
+        NSApplication.shared.sendAction(action, to: picker.popUp.target, from: picker.popUp)
 
         // Assert
         #expect(current == L10n.roomAdminCustomLevel(level: 75))
