@@ -10,7 +10,7 @@ struct AccessibleNativeFieldTests {
     func editableFieldsDeliverClientTextAndApplySecureLimits(appearance: ComponentGalleryAppearance, secure: Bool) throws {
         // Arrange
         let size = CGSize(width: 160, height: 30)
-        let field: NSTextField = secure ? AccessibleSecureFieldView() : AccessibleTextField()
+        let field: NSTextField = secure ? AccessibleSecureFieldView() : AccessibleTextFieldView()
         var values: [String] = []
         var refused: [RefusedEntry] = []
         let editor = TextFieldEditor(TextFieldCallbacks(changed: { values.append($0) }, focusChanged: { _ in }))
@@ -41,8 +41,8 @@ struct AccessibleNativeFieldTests {
                                       backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 80))
-        let ordinary = AccessibleTextField()
-        let requested = AccessibleTextField()
+        let ordinary = AccessibleTextFieldView()
+        let requested = AccessibleTextFieldView()
         requested.requestsInitialEditorFocus = true
         window.contentView = root
 
@@ -50,7 +50,7 @@ struct AccessibleNativeFieldTests {
         root.addSubview(ordinary)
         root.addSubview(requested)
         root.layoutSubtreeIfNeeded()
-        let requestedViews = window.focusRequests.compactMap { $0 as? AccessibleTextField }
+        let requestedViews = window.focusRequests.compactMap { $0 as? AccessibleTextFieldView }
         window.close()
 
         // Assert

@@ -44,6 +44,7 @@ struct FirstClickInventoryTests {
         "AccessibleSecureField": "a password field: the click puts the caret in it",
         "AccessibleSecureFieldView": "a native password field: the click puts the caret in it",
         "AccessibleTextField": "a text field: the click puts the caret in it",
+        "AccessibleTextFieldView": "a native text field: the click puts the caret in it",
         "ActionButtonView": "decides by the action's reach: local actions may take it and actions others see refuse",
         "AddReactionPill": "opens the emoji picker",
         "BandGlyphButton": "the toolbar band's back, forward and history",

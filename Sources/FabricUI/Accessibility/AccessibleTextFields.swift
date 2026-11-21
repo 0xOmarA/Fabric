@@ -3,8 +3,25 @@ package import FabricComponents
 internal import FabricCore
 internal import FabricStrings
 
-/// The kit's plain editor and accessibility cell under their existing names.
-package typealias AccessibleTextField = FabricComponents.AccessibleTextField
+/// The app's existing plain editor entry point uses the kit's accessibility behavior.
+package class AccessibleTextField: AccessibleTextFieldView {
+    /// Whether the field has a native confirm action.
+    override package var confirms: Bool { super.confirms }
+
+    /// Routes a confirm to the shared native editor.
+    override package func accessibilityPerformConfirm() -> Bool { super.accessibilityPerformConfirm() }
+
+    /// Routes the cell's legacy accessibility request to the shared editor.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
+    nonisolated override package func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        super.accessibilityPerformAction(action)
+    }
+
+    /// Exposes confirm to the same clients as the kit field.
+    override package func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        super.isAccessibilitySelectorAllowed(selector)
+    }
+}
 
 /// The kit's native cell under its existing name.
 package typealias AccessibleTextFieldCell = FabricComponents.AccessibleTextFieldCell

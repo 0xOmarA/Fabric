@@ -7,10 +7,10 @@ public import AppKit
 /// process reaches the field's cell, not the field (`AccessibleTextFieldCell`), which hands its typing to the field.
 ///
 /// ```swift
-/// let field = AccessibleTextField(string: "")
+/// let field = AccessibleTextFieldView(string: "")
 /// field.delegate = form   // hears controlTextDidChange for typed and Accessibility-set text alike
 /// ```
-open class AccessibleTextField: NSTextField {
+open class AccessibleTextFieldView: NSTextField {
     /// Whether this placement requests focus each time it attaches to a window.
     package var requestsInitialEditorFocus = false
     /// The window supplied by AppKit before the editor attaches.
@@ -81,7 +81,7 @@ open class AccessibleTextField: NSTextField {
     /// does (`accessibilityPerformConfirm`); every other request goes on as AppKit's. Deprecated with AppKit's method,
     /// which it overrides.
     @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
-    nonisolated override public func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+    nonisolated override open func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         let confirmed = action == .confirm && MainActor.assumeIsolated { confirms && accessibilityPerformConfirm() }
         if !confirmed {
             super.accessibilityPerformAction(action)
@@ -89,7 +89,7 @@ open class AccessibleTextField: NSTextField {
     }
 
     /// Confirm is offered while the field has a Return of its own.
-    override public func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+    override open func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         selector == #selector(accessibilityPerformConfirm) ? confirms || super.isAccessibilitySelectorAllowed(selector) : super.isAccessibilitySelectorAllowed(selector)
     }
 }
@@ -253,7 +253,7 @@ open class SecureEntryCell: NSSecureTextFieldCell {
     }
 }
 
-/// The cell of `AccessibleTextField` (and of the fields built on it: the set-up pages', the forms', the Settings
+/// The cell of `AccessibleTextFieldView` (and of the fields built on it: the set-up pages', the forms', the Settings
 /// fields', the reaction picker's search): the element an assistive application out of process gets for the field.
 /// AppKit's cell takes a value a client sets into its own string without the field's editing path, so the form never
 /// heard of it (measured: a value set while the field was not being edited left the form's text empty). This cell hands
@@ -295,11 +295,11 @@ open class AccessibleTextFieldCell: NSTextFieldCell {
     }
 
     /// A client's Confirm, which an assistive application out of process sends the cell: what Return does in the field,
-    /// where it has one (`AccessibleTextField.accessibilityPerformConfirm`); anything else as AppKit does.
+    /// where it has one (`AccessibleTextFieldView.accessibilityPerformConfirm`); anything else as AppKit does.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
     nonisolated override public func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         let confirmed = action == .confirm && MainActor.assumeIsolated { () -> Bool in
-            guard let field = field as? AccessibleTextField, field.confirms else {
+            guard let field = field as? AccessibleTextFieldView, field.confirms else {
                 return false
             }
             return field.accessibilityPerformConfirm()
@@ -313,7 +313,7 @@ open class AccessibleTextFieldCell: NSTextFieldCell {
     @available(macOS, deprecated: 10.10, message: "AppKit asks an AppKit cell for a client through this method")
     nonisolated override public func accessibilityActionNames() -> [NSAccessibility.Action] {
         let names = super.accessibilityActionNames()
-        let offers = MainActor.assumeIsolated { (field as? AccessibleTextField)?.confirms == true }
+        let offers = MainActor.assumeIsolated { (field as? AccessibleTextFieldView)?.confirms == true }
         return offers && !names.contains(.confirm) ? names + [.confirm] : names
     }
 }
@@ -474,7 +474,7 @@ package struct ExportedKeysText: Sendable, Equatable, CustomReflectable {
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
-/// How a field takes a text set through Accessibility (`AccessibleTextField`, `AccessibleSecureFieldView`).
+/// How a field takes a text set through Accessibility (`AccessibleTextFieldView`, `AccessibleSecureFieldView`).
 extension NSTextField {
     /// Takes `accessibilityValue`, when it is a text, as an edit: into the field editor while the field is being edited
     /// and reported as the field editor reports a typed change, otherwise as the field's value, reported to the delegate

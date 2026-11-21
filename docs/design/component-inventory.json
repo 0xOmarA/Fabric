@@ -357,8 +357,8 @@
       "Sources/FabricComponents/Controls/AccessibleTextFields.swift",
       "Sources/FabricUI/Accessibility/AccessibleTextFields.swift"
     ],
-    "call": "\\b(?:AccessibleTextField|AccessibleSecureField|AccessibleSecureFieldView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:AccessibleTextField|AccessibleSecureField|AccessibleSecureFieldView)\\s*[:{]"
+    "call": "\\b(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*[:{]"
   },
   {
     "name": "ComposerNoticeBand",
