@@ -316,6 +316,38 @@ struct DetailsSheetTests {
         #expect(profile.localTime.font?.pointSize == 13)
     }
 
+    /// The narrow body fits long names, IDs and status text across a presence and time update.
+    @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
+    func narrowProfileKeepsItsActionsDuringAnIdentityUpdate(offersMessage: Bool, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let width: CGFloat = 320
+        let name = "Marina Alexandra Marina Alexandra Marina Alexandra"
+        let user = "@marina.profile.with.a.long.user.id:example.org"
+        let status = "Away from this conversation for the morning and back later in the afternoon."
+        let content = ProfileContent(
+            context: nil, photo: .person(user), name: name, userID: user, isVerified: false, presence: .online, status: status,
+            localTime: ProfileLocalTime(time: "4:25 PM"), buttons: offersMessage ? [.message, .overflow] : [.overflow],
+            cards: [DetailsCard(rows: [.disclosure(DetailsDisclosureRow(title: "Shared conversations", command: .sharedConversations))])])
+        let profile = ProfileBodyView(content: content, inset: 14) { _ in }
+        let size = CGSize(width: width, height: profile.height(forWidth: width))
+
+        // Act
+        let before = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
+        let actions = profile.buttons.map(ObjectIdentifier.init)
+        let card = profile.cardViews.first
+        let next = content.with(presence: .away, status: status, localTime: ProfileLocalTime(time: "4:26 PM"))
+        profile.show(next)
+        let after = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
+
+        // Assert
+        #expect(before.pixelsWide == 640 && after.pixelsWide == 640)
+        #expect(profile.buttons.count == (offersMessage ? 2 : 1))
+        #expect(profile.buttons.map(ObjectIdentifier.init) == actions && profile.cardViews.first === card)
+        #expect(profile.name.frame.maxX <= width && profile.userID.frame.maxX <= width)
+        #expect(profile.status.frame.height > profile.presence.frame.height)
+        #expect(profile.localTime.stringValue.contains("4:26 PM"))
+    }
+
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the
     /// panel laying out again, a change of scroller style or a narrower scroll view, so its cards keep equal side insets
     /// and its photo stays centred.
