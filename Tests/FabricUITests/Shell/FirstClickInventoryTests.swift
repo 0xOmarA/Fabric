@@ -84,7 +84,6 @@ struct FirstClickInventoryTests {
         "HeaderShapedButton": "decides: the header's call button and its chevron refuse, the facepile takes it and opens the members",
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
-        "HeaderFirstClickButton": "the thread card's ⋮ and close",
         "HealthLineDismissButton": "a footer line's close ✕, hiding the line for this person only",
         "HealthLineLink": "a footer line's link",
         "HealthPlateButton": "the footer's \"N more…\", opening the card of every line",

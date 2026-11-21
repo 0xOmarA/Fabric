@@ -417,6 +417,14 @@
     "bypass": "\\bclass\\s+ProfilePopover\\s*:"
   },
   {
+    "name": "ThreadPanelHeader",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadPanelHeader.swift"
+    ],
+    "call": "\\blayoutHeader\\s*\\(titleInkEnd:",
+    "bypass": "\\bclass\\s+ThreadPanelHeader\\s*:"
+  },
+  {
     "name": "ProfilePaneHeading",
     "owners": [
       "Sources/FabricComponents/Details/ProfilePaneHeading.swift"

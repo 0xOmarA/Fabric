@@ -1137,10 +1137,6 @@ Sources/FabricUI/Shell/ToolbarBand.swift	1	width:400
 Sources/FabricUI/Shell/ToolbarBand.swift	1	width:800
 Sources/FabricUI/Shell/ToolbarBand.swift	1	withAlphaComponent(0.7
 Sources/FabricUI/Shell/ToolbarBand.swift	1	withAlphaComponent(1
-Sources/FabricUI/Threads/ThreadCardHeader.swift	1	height:11
-Sources/FabricUI/Threads/ThreadCardHeader.swift	1	letbuttonGap:CGFloat=8
-Sources/FabricUI/Threads/ThreadCardHeader.swift	1	width:400
-Sources/FabricUI/Threads/ThreadCardHeader.swift	1	width:9.5
 Sources/FabricUI/Timeline/InlineImages.swift	1	letlargestSide:CGFloat=16_384
 Sources/FabricUI/Timeline/Interactions/EmojiPicker.swift	2	height:1
 Sources/FabricUI/Timeline/Interactions/EmojiPicker.swift	1	height:20

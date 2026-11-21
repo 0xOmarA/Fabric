@@ -175,3 +175,9 @@ face. A direct Join or Show Call fills both slots. `MemberLookupField` uses the 
 editor and cancel action inside the measured 36 pt field.
 
 `DetailsGlyphs` owns the custom template artwork shared by the sheet, its settings and profiles.
+
+## Thread panel header
+
+`ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
+lock collapse together before they crowd the 28 pt native menu and close targets. The header
+takes its side insets from the adjoining conversation's header.
