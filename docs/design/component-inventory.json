@@ -352,6 +352,14 @@
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
   },
   {
+    "name": "FocusedTextInput",
+    "owners": [
+      "Sources/FabricComponents/Controls/FocusedTextInput.swift"
+    ],
+    "call": "\\bFocusedTextInput\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*FocusedTextInput\\s*[<{:]"
+  },
+  {
     "name": "ComposerNoticeBand",
     "owners": [
       "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
