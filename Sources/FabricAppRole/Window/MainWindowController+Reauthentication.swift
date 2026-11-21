@@ -26,9 +26,10 @@ extension MainWindowController {
         }
         let surface = session.surface
         let prepare = reauthenticationPreparation
+        let revision = accountPresentationRevision
         session.ui.spawn { [weak self] ui in
             let prepared = await prepare(surface, reauthentication)
-            guard let self else {
+            guard let self, self.accountPresentationRevision == revision, self.session?.ui === ui else {
                 return
             }
             switch prepared {

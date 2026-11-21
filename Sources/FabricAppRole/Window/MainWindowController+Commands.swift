@@ -664,7 +664,8 @@ extension MainWindowController: MenuCommandHandling {
     /// of the account's sheets and ends when the account leaves. Once the account left, nothing opens and the form shown
     /// before stays.
     func present(
-        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil
+        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil,
+        onClose: (() -> Void)? = nil
     ) {
         if ui.isLive {
             // A password or sign-in sheet another form replaces is answered Cancel first: closing it alone left its
@@ -680,13 +681,14 @@ extension MainWindowController: MenuCommandHandling {
         let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.form?.window === sheet {
                 self?.form = nil
+                onClose?()
                 self?.presentHeldStage()
             }
         }
         guard let presentation else {
             return
         }
-        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation)
+        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation, onClose: onClose)
         statistics.formsPresented += 1
     }
 
@@ -811,6 +813,8 @@ package struct PresentedForm {
     package let account: AccountKey
     /// Its registration with the account's scope, which closes it when the account leaves.
     let presentation: AccountPresentation
+    /// Releases a flow owned by the composition when this sheet goes away.
+    let onClose: (() -> Void)?
 
     /// The window the sheet is on; the same as `parent`.
     package var sheetParent: NSWindow? { parent }
@@ -848,6 +852,8 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+    /// Adding an account while keeping the initiating account's conversation mounted.
+    case addAccount(SignInModel)
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     case activityLines(ConversationActivityModel, room: RoomId)
     /// The packs the account uses in all conversations (DESIGN.md C57 "Manage Packs…").
@@ -866,7 +872,7 @@ package enum PresentedFormKind {
         case .createRoom: AppCopy.quitLosesNewRoom
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
-        case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
+        case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
         case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption, .serverSupport: nil
         }
     }
@@ -875,7 +881,7 @@ package enum PresentedFormKind {
     /// People, Report): another sheet waits for it instead of closing it (S-B1).
     var holdsTypedText: Bool {
         switch self {
-        case .createRoom, .invite, .report: true
+        case .createRoom, .invite, .report, .addAccount: true
         case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
         }
     }
@@ -884,7 +890,7 @@ package enum PresentedFormKind {
     /// page asks for (`FormHosting.dialogWindow`).
     var isSignInPage: Bool {
         switch self {
-        case .authentication, .reauthentication:
+        case .authentication, .reauthentication, .addAccount:
             true
         default:
             false

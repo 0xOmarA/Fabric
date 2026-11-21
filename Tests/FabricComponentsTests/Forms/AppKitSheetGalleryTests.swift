@@ -27,6 +27,33 @@ struct AppKitSheetGalleryTests {
         #expect(signLayout.midY == sentenceLayout.midY)
     }
 
+    /// The native editable rectangle reserves the whole line contract and the same inset at either edge.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func multilineFieldsReserveEveryLineBeforeFirstFocus(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let native = try #require(NSAppearance(named: appearance.appearance))
+        let box = NSView()
+        box.appearance = native
+        let field = NSView()
+        field.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(field)
+        NSLayoutConstraint.activate([
+            box.widthAnchor.constraint(equalToConstant: 372),
+            field.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
+            field.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
+        ])
+
+        // Act
+        AppKitFormLayout.installMultilineHeight(in: box, field: field, lines: 3)
+        box.setFrameSize(box.fittingSize)
+        box.layoutSubtreeIfNeeded()
+        let editable = field.frame
+
+        // Assert
+        #expect(box.bounds.size == CGSize(width: 372, height: 92))
+        #expect(editable == CGRect(x: 12, y: 10, width: 348, height: 72))
+    }
+
     /// The close target follows the title and the footer follows the final body or refusal at either height.
     @Test(arguments: [420.0, 440.0, 480.0, 520.0], ComponentGalleryAppearance.allCases)
     func nativeSheetsKeepTheirInsetsAndActionOrder(available: Double, appearance: ComponentGalleryAppearance) throws {

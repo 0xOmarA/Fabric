@@ -80,6 +80,9 @@ server and the other section-named selects omit the row label. A read-only value
 and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
 accessibility names and text colours.
 
+The Settings account header reserves the width of a complete account ID or the shortened `@…:server`
+form before fitting the display name. The name and ID stay in one 40 pt row, and VoiceOver reads the complete ID.
+
 ## Person picture
 
 | Contract | Implementation |
@@ -97,15 +100,15 @@ Room monograms and presence/count marks have separate semantic roles. `AvatarVie
 ## SwiftUI sheet
 
 `SheetShell` takes a title, a measured size, the current body, and actions in reading order. The app adapter supplies the
-dialog title style, close control, and card surface. Verification supplies its native heading and phase actions.
+dialog title style, close control, and card surface. Verification names its subject and supplies the actions permitted by the current phase.
 The dialog preserves the 24 pt edge inset, 20 pt header-to-body gap, 24 pt body-to-footer gap, and 12 pt action
 spacing. Resend and progress sit at the leading edge. Cancel precedes the primary action at the trailing edge.
-Verification uses 14 pt vertical gaps and divides its actions across the footer.
+Verification uses 16 pt between the title, subject and sentence, 20 pt from the sentence to step content, and trailing actions. The title keeps Cancel reachable while the sheet waits.
 
 | Width | Use |
 | --- | --- |
 | 420 pt | Contact, photo, discovery, and identity forms |
-| 440 pt | Verification |
+| 560 pt | Verification |
 | 460 pt | Room report |
 | 480 pt | Export Logs with a native window title and trailing Close |
 | 520 pt | Password, account departure, privacy and recovery, theme, device rename, agent approval, and conversation activity |
@@ -114,6 +117,17 @@ Verification uses 14 pt vertical gaps and divides its actions across the footer.
 The shell takes the natural height of its current content. Validation, waiting and result states can grow or shrink
 the same sheet. A caller with scrolling content supplies the bounded viewport. AppKit-hosted SwiftUI sheets publish
 their current preferred size through a single host. The shell names the sheet window for accessibility.
+
+## Settings window
+
+`FormTitleBar` arranges the heading and the existing close control for both a fitted SwiftUI sheet and the
+Settings window. Settings keeps its 76 pt title and 1 pt separator, and its close target stays centred 38 pt
+from the trailing edge. Sheet titles keep their own padding and fit their content.
+
+`SettingsWindowLayout` pins that title above the Settings navigation and pane. `SettingsPaneLayout` keeps the
+account header and authorization notice above the scroll view and gives notices and sections the same 496 pt
+measure. The app supplies the selected pane, enabled actions and account identity. A change of pane or account
+restarts the scroll view and its local form state.
 
 ## Family catalogue and ownership
 
@@ -162,6 +176,13 @@ with standard motion. Reduce Motion uses the quick crossfade.
 tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification and the device grant use one
 exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
 device-grant placements. The latter fits a narrower form and includes a spoken code description.
+
+## Setup fields and region menu
+
+`SetupFieldBoxView` and `SetupSelectBoxView` share the 46 pt editor face, 4 pt exterior halo and 12 pt text inset.
+The face uses 12 pt corners in sign-in and 8 pt in first run. Focus and refusal use their own edge and halo colours.
+The field's suffix stays on the same line and gives up space at half the available width. Native fields keep editing
+and input limits. The region menu keeps the system picker and aligns its title and chevron with the editor face.
 
 ## Media viewer
 

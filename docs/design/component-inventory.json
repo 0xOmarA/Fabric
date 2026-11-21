@@ -675,5 +675,101 @@
     ],
     "call": "\\b(?:LocalNoticeBand|LocalNoticeBandView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "SetupEditorLine",
+    "owners": [
+      "Sources/FabricComponents/Design/SetupEditorMetrics.swift"
+    ],
+    "call": "\\b(?:SetupEditorLine\\.(?:draw|selectTitle)\\s*\\(|Setup(?:Secure)?InputCell\\.self\\b)",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupEditorLine\\s*[:{]"
+  },
+  {
+    "name": "SetupFieldBox",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupFieldBoxView.swift"
+    ],
+    "call": "\\b(?:SetupFieldBoxView|SetupFieldBox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFieldBoxView\\s*[:{]"
+  },
+  {
+    "name": "SetupRegionSelect",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupSelectBoxView.swift"
+    ],
+    "call": "\\b(?:SetupSelectBoxView(?:\\.configureMenu)?|SetupSelectBox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
+  },
+  {
+    "name": "VerificationContent",
+    "owners": [
+      "Sources/FabricComponents/Forms/VerificationContent.swift"
+    ],
+    "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
+  },
+  {
+    "name": "AppKitFormResultsViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
+    ],
+    "call": "\\bAppKitFormResultsViewport\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitFormResultsViewport\\b"
+  },
+  {
+    "name": "InviteResultRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
+    ],
+    "call": "\\bInviteResultRowLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*InviteResultRowLayout\\b"
+  },
+  {
+    "name": "SettingsAccountIdentity",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsAccountIdentity.swift"
+    ],
+    "call": "\\bSettingsAccountIdentity\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SettingsAccountIdentity\\b"
+  },
+  {
+    "name": "FormTitleBar",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormTitleBar.swift"
+    ],
+    "call": "\\bFormTitleBar\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormTitleBar\\s*[<:{]"
+  },
+  {
+    "name": "SettingsWindowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsWindowLayout.swift"
+    ],
+    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.install(?:Columns|Title))\\s*\\(",
+    "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
+  },
+  {
+    "name": "SidebarInvitationText",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarInvitationText.swift"
+    ],
+    "call": "\\bSidebarInvitationText\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarInvitationText\\w*\\b"
+  },
+  {
+    "name": "SidebarFooterEdge",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarFooterEdge.swift"
+    ],
+    "call": "\\bSidebarFooterEdge\\s*(?:\\{|\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarFooterEdge\\w*\\b"
+  },
+  {
+    "name": "SidebarEmptyFilterView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarEmptyFilterView.swift"
+    ],
+    "call": "\\bSidebarEmptyFilterView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
   }
 ]
