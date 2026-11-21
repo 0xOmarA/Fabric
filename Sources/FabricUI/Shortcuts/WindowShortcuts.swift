@@ -462,11 +462,6 @@ nonisolated package enum WindowShortcuts {
             action: .fabric(.goToPinned, tag: place.rawValue), trace: .feature("Favourites and low priority"))
     }
 
-    /// Brings every standard window forward.
-    package static let bringAllToFront = ShortcutCommand(
-        "window.bringAllToFront", title: .key(.menuBringAllToFront), keys: [],
-        action: .application("arrangeInFront:"))
-
     /// The window's menu commands in declaration order.
     package static let commands: [ShortcutCommand] = [
         about, settings, hideFabric, hideOthers, showAll, quit, newMessage, newGroupOrRoom, createSpace, browsePublicRooms,

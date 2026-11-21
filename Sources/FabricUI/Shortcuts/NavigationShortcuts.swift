@@ -234,7 +234,7 @@ nonisolated package enum NavigationShortcuts {
     }
 
     /// Moves the focusable sidebar divider in the indicated direction.
-    package static let sidebarResize: [(CGFloat, ShortcutCommand)] = [
+    package static let sidebarResize: [(Int, ShortcutCommand)] = [
         (-1, ShortcutCommand(
             "navigation.narrowSidebar", title: .shortcutNarrowSidebar, keys: [MenuKeyEquivalent(MenuKeyEquivalent.leftArrow, [])],
             scope: .sidebarDivider, slackRows: [5], menu: .view)),
