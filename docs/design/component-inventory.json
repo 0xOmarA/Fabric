@@ -366,5 +366,13 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "ControlHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/HoverRegion.swift"
+    ],
+    "call": "\\b(?:ControlHoverRegion|ControlHoverView)\\s*\\(|\\.prefsPointer\\b",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ControlHoverRegion|ControlHoverView|PrefsHoverRegion|PrefsHoverView)\\s*[:{]"
   }
 ]
