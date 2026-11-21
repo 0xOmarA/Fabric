@@ -6,7 +6,7 @@ package final class FlippedFormDocument: NSView {
     override package var isFlipped: Bool { true }
 }
 
-/// AppKit geometry shared by the space browser and its confirmation card.
+/// AppKit geometry for the space browser, public directory and room preview.
 @MainActor
 package enum SpaceBrowserLayout {
     /// The browser fills its containing card up to each edge.
@@ -50,14 +50,33 @@ package enum SpaceBrowserLayout {
     package static func install(
         in root: NSView, header: NSView, column: NSStackView, band: NSView, rule: NSView, action: NSView, windowSize: CGSize?
     ) -> NSScrollView {
+        let scroll = install(in: root, header: header, column: column, band: band)
+        band.addSubview(rule)
+        band.addSubview(action)
+        NSLayoutConstraint.activate([
+            rule.topAnchor.constraint(equalTo: band.topAnchor),
+            rule.leadingAnchor.constraint(equalTo: band.leadingAnchor),
+            rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
+            action.centerYAnchor.constraint(equalTo: band.centerYAnchor),
+            action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+        ])
+        if let windowSize {
+            root.widthAnchor.constraint(equalToConstant: windowSize.width).isActive = true
+            root.heightAnchor.constraint(equalToConstant: windowSize.height).isActive = true
+        }
+        return scroll
+    }
+
+    /// Pins a caller-supplied header and action band around a readable-width scrolling column.
+    package static func install(in root: NSView, header: NSView, column: NSStackView, band: NSView) -> NSScrollView {
         let scroll = scroller()
         let document = FlippedFormDocument()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
-        band.addSubview(rule)
-        band.addSubview(action)
         for part in [header, scroll, band] { root.addSubview(part) }
+        let width = column.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -2 * pageInset)
+        width.priority = .defaultHigh
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: root.topAnchor),
             header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -70,11 +89,6 @@ package enum SpaceBrowserLayout {
             band.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             band.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             band.heightAnchor.constraint(equalToConstant: bandHeight),
-            rule.topAnchor.constraint(equalTo: band.topAnchor),
-            rule.leadingAnchor.constraint(equalTo: band.leadingAnchor),
-            rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
-            action.centerYAnchor.constraint(equalTo: band.centerYAnchor),
-            action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
@@ -83,14 +97,8 @@ package enum SpaceBrowserLayout {
             column.centerXAnchor.constraint(equalTo: document.centerXAnchor),
             column.widthAnchor.constraint(lessThanOrEqualToConstant: listMeasure),
             column.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: pageInset),
+            width,
         ])
-        let width = column.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -2 * pageInset)
-        width.priority = .defaultHigh
-        width.isActive = true
-        if let windowSize {
-            root.widthAnchor.constraint(equalToConstant: windowSize.width).isActive = true
-            root.heightAnchor.constraint(equalToConstant: windowSize.height).isActive = true
-        }
         return scroll
     }
 
