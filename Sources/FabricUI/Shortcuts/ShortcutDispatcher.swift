@@ -32,7 +32,7 @@ package final class ShortcutDispatcher {
     private let bindings: ShortcutBindings
 
     /// Creates a dispatcher with the app registry.
-    package init(commands: [ShortcutCommand] = ShortcutRegistry.registered, bindings: ShortcutBindings = .shared) {
+    package init(commands: [ShortcutCommand] = ShortcutRegistry.commands, bindings: ShortcutBindings = .shared) {
         self.commands = commands
         self.bindings = bindings
     }

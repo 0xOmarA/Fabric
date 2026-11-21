@@ -220,7 +220,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuBigger command.
     package static let bigger = ShortcutCommand(
-        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command])], slackRows: [115],
+        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command]), MenuKeyEquivalent("=", [.command])], slackRows: [115],
         action: .fabric(.makeTextBigger, tag: 0), trace: .feature("Message text size"))
 
     /// menuSmaller command.
@@ -230,7 +230,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuActualSize command.
     package static let actualSize = ShortcutCommand(
-        "window.actualSize", title: .key(.menuActualSize), keys: [], slackRows: [114],
+        "window.actualSize", title: .key(.menuActualSize), keys: [MenuKeyEquivalent("0", [.command])], slackRows: [114],
         action: .fabric(.makeTextActualSize, tag: 0), trace: .feature("Message text size"))
 
     /// menuEnterFullScreen command.
@@ -320,7 +320,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuFirstUnpinned command.
     package static let firstUnpinned = ShortcutCommand(
-        "window.firstUnpinned", title: .key(.menuFirstUnpinned), keys: [MenuKeyEquivalent("1", [.command, .option])],
+        "window.firstUnpinned", title: .key(.menuFirstUnpinned), keys: [],
         action: .fabric(.goToFirstUnpinned, tag: 0), trace: .feature("Favourites and low priority"))
 
     /// menuJumpToLatest command.
@@ -380,7 +380,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuFabricWindow command.
     package static let fabricWindow = ShortcutCommand(
-        "window.fabricWindow", title: .key(.menuFabricWindow), keys: [MenuKeyEquivalent("0", [.command])],
+        "window.fabricWindow", title: .key(.menuFabricWindow), keys: [],
         action: .fabric(.showMainWindow, tag: 0), trace: .windowAndNavigation)
 
     /// menuCallWindow command.
@@ -390,12 +390,12 @@ nonisolated package enum WindowShortcuts {
 
     /// menuAnswerCall command.
     package static let answerCall = ShortcutCommand(
-        "window.answerCall", title: .key(.menuAnswerCall), keys: [MenuKeyEquivalent("a", [.command, .control])],
+        "window.answerCall", title: .key(.menuAnswerCall), keys: [],
         action: .fabric(.answerCall, tag: 0), trace: .feature("Calls (voice and video)"))
 
     /// menuDeclineCall command.
     package static let declineCall = ShortcutCommand(
-        "window.declineCall", title: .key(.menuDeclineCall), keys: [MenuKeyEquivalent("x", [.command, .control])],
+        "window.declineCall", title: .key(.menuDeclineCall), keys: [],
         action: .fabric(.declineCall, tag: 0), trace: .feature("Calls (voice and video)"))
 
     /// menuFabricHelp command.

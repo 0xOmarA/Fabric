@@ -17,7 +17,7 @@ package final class SetupWindowController: NSWindowController {
     /// A window showing `page`, with `appIcon` as step 1's header, drawn with the display settings `options`.
     package init(page: SetupPage, appIcon: NSImage?, options: DisplayOptionsSource) {
         pageView = SetupPageView(page: page, appIcon: appIcon, options: options)
-        let window = NSWindow(
+        let window = SetupShortcutWindow(
             contentRect: NSRect(origin: .zero, size: SetupPageView.contentSize), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: true)
         window.titlebarAppearsTransparent = true
@@ -47,5 +47,45 @@ package final class SetupWindowController: NSWindowController {
     package func show(_ page: SetupPage) {
         pageView.show(page)
         window?.title = page.title
+    }
+}
+
+
+/// The separate setup window, which also answers configurable shortcuts for its current page.
+private final class SetupShortcutWindow: NSWindow, ShortcutWindowDispatching {
+    /// Commands supplied by the setup page.
+    let shortcuts = ShortcutDispatcher()
+
+    /// Whether an input method owns the current keys.
+    var isComposing: Bool {
+        (firstResponder as? any NSTextInputClient)?.hasMarkedText() == true
+    }
+
+    /// Whether a sheet has the keyboard.
+    var isUnderSheet: Bool {
+        attachedSheet != nil
+    }
+
+    /// Offers this window's events to the current setup controls.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isComposing {
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        return handlesShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
+    /// Also handles configured keys that AppKit sends straight to the window.
+    override func sendEvent(_ event: NSEvent) {
+        if !handlesShortcut(event) {
+            super.sendEvent(event)
+        }
+    }
+
+    /// Routes a shortcut with the actual focus and sheet state.
+    private func handlesShortcut(_ event: NSEvent) -> Bool {
+        shortcuts.handle(
+            event, textHasFocus: firstResponder is any NSTextInputClient,
+            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet) == .handled
     }
 }

@@ -64,8 +64,11 @@ extension ShortcutScope {
         case .composer: L10n.shortcutsScopeComposer()
         case .thread: L10n.shortcutsScopeThread()
         case .search, .searchResults: L10n.shortcutsScopeSearch()
+        case .viewer: L10n.shortcutViewerScope()
         case .files: L10n.headerTabFiles()
         case .call: L10n.shortcutsScopeCall()
+        case .setup: L10n.shortcutSetupScope()
+        case .settings: L10n.menuSettings()
         case .sheet: L10n.shortcutsScopeSheet()
         }
     }

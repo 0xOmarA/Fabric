@@ -74,6 +74,39 @@ struct SearchCallShortcutTests {
         #expect(stayed)
     }
 
+    /// A rebound search command takes a Control chord, and the menu drops its previous equivalent.
+    @Test func conversationSearchUsesItsChangedBinding() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        let command = SearchCallFileShortcuts.findInConversation
+        let bindings = ShortcutBindings.shared
+        let initial = bindings.keys(for: command)
+        defer { bindings.set(initial, for: command) }
+        let changed = MenuKeyEquivalent("f", [.control, .option, .shift])
+        let original = try #require(initial.first)
+        let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
+        window.makeFirstResponder(composer)
+
+        // Act
+        let choice = bindings.set([changed], for: command)
+        _ = try Self.press(original, in: open.window)
+        let focusAfterOld = window.firstResponder === composer
+        window.sendEvent(event)
+        let scope = open.window.searchField.field.stringValue
+        let entries = MenuSweep(window: open.window).entries(from: window.firstResponder)
+        let menuKeys = entries.filter { !$0.hidden && $0.item.representedObject as? String == command.id }.compactMap { MenuKeyEquivalent(of: $0.item) }
+        await open.close()
+
+        // Assert
+        #expect(choice == .available)
+        #expect(focusAfterOld)
+        #expect(scope.hasPrefix("in:"))
+        #expect(menuKeys == [changed])
+    }
+
     /// A room where the call button is unavailable refuses the call shortcut.
     @Test func callShortcutDoesNothingInAGroupRoom() async throws {
         // Arrange

@@ -6663,6 +6663,144 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsUnsupported
 
+    /// Shortcut group for the in-window picture or video viewer.
+    case shortcutViewerScope
+
+    /// Viewer command to open the current original in the system app for its file type.
+    case shortcutOpenMediaInApp
+
+    /// Viewer command to play or pause video.
+    case shortcutVideoPlayPause
+
+    /// Viewer command to look left, or page to the previous file when fitted.
+    case shortcutViewerMoveLeft
+
+    /// Viewer command to look right, or page to the next file when fitted.
+    case shortcutViewerMoveRight
+
+    /// Viewer command to look upward.
+    case shortcutViewerMoveUp
+
+    /// Viewer command to look downward.
+    case shortcutViewerMoveDown
+
+    /// Shortcut group for account sign-in and first-run setup.
+    case shortcutSetupScope
+
+    /// Configurable command for continue to sign-in options in account setup.
+    case shortcutSetupSubmitServer
+
+    /// Configurable command for use server anyway in account setup.
+    case shortcutSetupUseServerAnyway
+
+    /// Configurable command for change server in account setup.
+    case shortcutSetupChangeServer
+
+    /// Configurable command for sign in with password in account setup.
+    case shortcutSetupSignInWithPassword
+
+    /// Configurable command for continue with server sign-in in account setup.
+    case shortcutSetupContinueWithOAuth
+
+    /// Configurable command for sign in with the selected provider in account setup.
+    case shortcutSetupSingleSignOn
+
+    /// Configurable command for sign in with another device in account setup.
+    case shortcutSetupSignInWithAnotherDevice
+
+    /// Configurable command for forgot password in account setup.
+    case shortcutSetupForgotPassword
+
+    /// Configurable command for create account in account setup.
+    case shortcutSetupCreateAccount
+
+    /// Configurable command for use a sign-in code in account setup.
+    case shortcutSetupOpenSignInCode
+
+    /// Configurable command for submit sign-in code in account setup.
+    case shortcutSetupSubmitSignInCode
+
+    /// Configurable command for open guest sign-in in account setup.
+    case shortcutSetupOpenGuest
+
+    /// Configurable command for continue as guest in account setup.
+    case shortcutSetupContinueAsGuest
+
+    /// Configurable command for submit registration in account setup.
+    case shortcutSetupRegister
+
+    /// Configurable command for go back in setup in account setup.
+    case shortcutSetupBack
+
+    /// Configurable command for cancel setup in account setup.
+    case shortcutSetupCancel
+
+    /// Configurable command for retry setup in account setup.
+    case shortcutSetupTryAgain
+
+    /// Configurable command for choose phone region in account setup.
+    case shortcutSetupChooseRegion
+
+    /// Configurable command for open setup information in account setup.
+    case shortcutSetupLearnMore
+
+    /// Configurable command for send password reset request in account setup.
+    case shortcutSetupRequestReset
+
+    /// Configurable command for submit password reset code in account setup.
+    case shortcutSetupSubmitResetCode
+
+    /// Configurable command for reset password in account setup.
+    case shortcutSetupResetPassword
+
+    /// Configurable command for resend setup code in account setup.
+    case shortcutSetupResend
+
+    /// Configurable command for toggle sign-out on other devices in account setup.
+    case shortcutSetupToggleSignOutOthers
+
+    /// Configurable command for sign in after password reset in account setup.
+    case shortcutSetupSignInAfterReset
+
+    /// Configurable command for skip setup step in account setup.
+    case shortcutSetupSkipStep
+
+    /// Configurable command for verify with another device in account setup.
+    case shortcutSetupVerifyWithAnotherDevice
+
+    /// Configurable command for verify with recovery key in account setup.
+    case shortcutSetupVerifyWithRecoveryKey
+
+    /// Configurable command for copy recovery key in account setup.
+    case shortcutSetupCopyRecoveryKey
+
+    /// Configurable command for save recovery key in account setup.
+    case shortcutSetupSaveRecoveryKey
+
+    /// Configurable command for confirm recovery key was saved in account setup.
+    case shortcutSetupKeyWasSaved
+
+    /// Configurable command for submit recovery key in account setup.
+    case shortcutSetupSubmitRecoveryKey
+
+    /// Configurable command for make recovery key in account setup.
+    case shortcutSetupMakeRecoveryKey
+
+    /// Configurable command for turn on notifications in account setup.
+    case shortcutSetupTurnOnNotifications
+
+    /// Configurable command for allow background delivery in account setup.
+    case shortcutSetupAllowBackgroundItem
+
+    /// Configurable command for finish setup in account setup.
+    case shortcutSetupFinish
+
+    /// Configurable command for submit authentication step in account setup.
+    case shortcutSetupSubmitStage
+
+    /// Configurable command for toggle the focused agreement in account setup.
+    case shortcutSetupToggleAgreement
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16379,6 +16517,190 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsUnsupported:
             return L10nTemplate(segments: [
                 .literal("Unavailable"),
+            ])
+        case .shortcutViewerScope:
+            return L10nTemplate(segments: [
+                .literal("Media Viewer"),
+            ])
+        case .shortcutOpenMediaInApp:
+            return L10nTemplate(segments: [
+                .literal("Open Original in Default App"),
+            ])
+        case .shortcutVideoPlayPause:
+            return L10nTemplate(segments: [
+                .literal("Play or Pause Video"),
+            ])
+        case .shortcutViewerMoveLeft:
+            return L10nTemplate(segments: [
+                .literal("Move Left in Viewer"),
+            ])
+        case .shortcutViewerMoveRight:
+            return L10nTemplate(segments: [
+                .literal("Move Right in Viewer"),
+            ])
+        case .shortcutViewerMoveUp:
+            return L10nTemplate(segments: [
+                .literal("Move Up in Viewer"),
+            ])
+        case .shortcutViewerMoveDown:
+            return L10nTemplate(segments: [
+                .literal("Move Down in Viewer"),
+            ])
+        case .shortcutSetupScope:
+            return L10nTemplate(segments: [
+                .literal("Account Setup"),
+            ])
+        case .shortcutSetupSubmitServer:
+            return L10nTemplate(segments: [
+                .literal("Continue to Sign-in Options"),
+            ])
+        case .shortcutSetupUseServerAnyway:
+            return L10nTemplate(segments: [
+                .literal("Use Server Anyway"),
+            ])
+        case .shortcutSetupChangeServer:
+            return L10nTemplate(segments: [
+                .literal("Change Server"),
+            ])
+        case .shortcutSetupSignInWithPassword:
+            return L10nTemplate(segments: [
+                .literal("Sign In with Password"),
+            ])
+        case .shortcutSetupContinueWithOAuth:
+            return L10nTemplate(segments: [
+                .literal("Continue with Server Sign-in"),
+            ])
+        case .shortcutSetupSingleSignOn:
+            return L10nTemplate(segments: [
+                .literal("Sign In with the Selected Provider"),
+            ])
+        case .shortcutSetupSignInWithAnotherDevice:
+            return L10nTemplate(segments: [
+                .literal("Sign In with Another Device"),
+            ])
+        case .shortcutSetupForgotPassword:
+            return L10nTemplate(segments: [
+                .literal("Forgot Password"),
+            ])
+        case .shortcutSetupCreateAccount:
+            return L10nTemplate(segments: [
+                .literal("Create Account"),
+            ])
+        case .shortcutSetupOpenSignInCode:
+            return L10nTemplate(segments: [
+                .literal("Use a Sign-in Code"),
+            ])
+        case .shortcutSetupSubmitSignInCode:
+            return L10nTemplate(segments: [
+                .literal("Submit Sign-in Code"),
+            ])
+        case .shortcutSetupOpenGuest:
+            return L10nTemplate(segments: [
+                .literal("Open Guest Sign-in"),
+            ])
+        case .shortcutSetupContinueAsGuest:
+            return L10nTemplate(segments: [
+                .literal("Continue as Guest"),
+            ])
+        case .shortcutSetupRegister:
+            return L10nTemplate(segments: [
+                .literal("Submit Registration"),
+            ])
+        case .shortcutSetupBack:
+            return L10nTemplate(segments: [
+                .literal("Go Back in Setup"),
+            ])
+        case .shortcutSetupCancel:
+            return L10nTemplate(segments: [
+                .literal("Cancel Setup"),
+            ])
+        case .shortcutSetupTryAgain:
+            return L10nTemplate(segments: [
+                .literal("Retry Setup"),
+            ])
+        case .shortcutSetupChooseRegion:
+            return L10nTemplate(segments: [
+                .literal("Choose Phone Region"),
+            ])
+        case .shortcutSetupLearnMore:
+            return L10nTemplate(segments: [
+                .literal("Open Setup Information"),
+            ])
+        case .shortcutSetupRequestReset:
+            return L10nTemplate(segments: [
+                .literal("Send Password Reset Request"),
+            ])
+        case .shortcutSetupSubmitResetCode:
+            return L10nTemplate(segments: [
+                .literal("Submit Password Reset Code"),
+            ])
+        case .shortcutSetupResetPassword:
+            return L10nTemplate(segments: [
+                .literal("Reset Password"),
+            ])
+        case .shortcutSetupResend:
+            return L10nTemplate(segments: [
+                .literal("Resend Setup Code"),
+            ])
+        case .shortcutSetupToggleSignOutOthers:
+            return L10nTemplate(segments: [
+                .literal("Toggle Sign-out on Other Devices"),
+            ])
+        case .shortcutSetupSignInAfterReset:
+            return L10nTemplate(segments: [
+                .literal("Sign In after Password Reset"),
+            ])
+        case .shortcutSetupSkipStep:
+            return L10nTemplate(segments: [
+                .literal("Skip Setup Step"),
+            ])
+        case .shortcutSetupVerifyWithAnotherDevice:
+            return L10nTemplate(segments: [
+                .literal("Verify with Another Device"),
+            ])
+        case .shortcutSetupVerifyWithRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Verify with Recovery Key"),
+            ])
+        case .shortcutSetupCopyRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Copy Recovery Key"),
+            ])
+        case .shortcutSetupSaveRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Save Recovery Key"),
+            ])
+        case .shortcutSetupKeyWasSaved:
+            return L10nTemplate(segments: [
+                .literal("Confirm Recovery Key Was Saved"),
+            ])
+        case .shortcutSetupSubmitRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Submit Recovery Key"),
+            ])
+        case .shortcutSetupMakeRecoveryKey:
+            return L10nTemplate(segments: [
+                .literal("Make Recovery Key"),
+            ])
+        case .shortcutSetupTurnOnNotifications:
+            return L10nTemplate(segments: [
+                .literal("Turn On Notifications"),
+            ])
+        case .shortcutSetupAllowBackgroundItem:
+            return L10nTemplate(segments: [
+                .literal("Allow Background Delivery"),
+            ])
+        case .shortcutSetupFinish:
+            return L10nTemplate(segments: [
+                .literal("Finish Setup"),
+            ])
+        case .shortcutSetupSubmitStage:
+            return L10nTemplate(segments: [
+                .literal("Submit Authentication Step"),
+            ])
+        case .shortcutSetupToggleAgreement:
+            return L10nTemplate(segments: [
+                .literal("Toggle the Focused Agreement"),
             ])
         }
     }
@@ -35253,5 +35575,373 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsUnsupported, arguments: [])
+    }
+
+    /// Shortcut group for the in-window picture or video viewer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutViewerScope(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutViewerScope, arguments: [])
+    }
+
+    /// Viewer command to open the current original in the system app for its file type.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenMediaInApp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenMediaInApp, arguments: [])
+    }
+
+    /// Viewer command to play or pause video.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutVideoPlayPause(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutVideoPlayPause, arguments: [])
+    }
+
+    /// Viewer command to look left, or page to the previous file when fitted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutViewerMoveLeft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutViewerMoveLeft, arguments: [])
+    }
+
+    /// Viewer command to look right, or page to the next file when fitted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutViewerMoveRight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutViewerMoveRight, arguments: [])
+    }
+
+    /// Viewer command to look upward.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutViewerMoveUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutViewerMoveUp, arguments: [])
+    }
+
+    /// Viewer command to look downward.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutViewerMoveDown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutViewerMoveDown, arguments: [])
+    }
+
+    /// Shortcut group for account sign-in and first-run setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupScope(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupScope, arguments: [])
+    }
+
+    /// Configurable command for continue to sign-in options in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSubmitServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSubmitServer, arguments: [])
+    }
+
+    /// Configurable command for use server anyway in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupUseServerAnyway(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupUseServerAnyway, arguments: [])
+    }
+
+    /// Configurable command for change server in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupChangeServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupChangeServer, arguments: [])
+    }
+
+    /// Configurable command for sign in with password in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSignInWithPassword(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSignInWithPassword, arguments: [])
+    }
+
+    /// Configurable command for continue with server sign-in in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupContinueWithOAuth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupContinueWithOAuth, arguments: [])
+    }
+
+    /// Configurable command for sign in with the selected provider in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSingleSignOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSingleSignOn, arguments: [])
+    }
+
+    /// Configurable command for sign in with another device in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSignInWithAnotherDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSignInWithAnotherDevice, arguments: [])
+    }
+
+    /// Configurable command for forgot password in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupForgotPassword(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupForgotPassword, arguments: [])
+    }
+
+    /// Configurable command for create account in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupCreateAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupCreateAccount, arguments: [])
+    }
+
+    /// Configurable command for use a sign-in code in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupOpenSignInCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupOpenSignInCode, arguments: [])
+    }
+
+    /// Configurable command for submit sign-in code in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSubmitSignInCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSubmitSignInCode, arguments: [])
+    }
+
+    /// Configurable command for open guest sign-in in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupOpenGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupOpenGuest, arguments: [])
+    }
+
+    /// Configurable command for continue as guest in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupContinueAsGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupContinueAsGuest, arguments: [])
+    }
+
+    /// Configurable command for submit registration in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupRegister(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupRegister, arguments: [])
+    }
+
+    /// Configurable command for go back in setup in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupBack, arguments: [])
+    }
+
+    /// Configurable command for cancel setup in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupCancel, arguments: [])
+    }
+
+    /// Configurable command for retry setup in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupTryAgain, arguments: [])
+    }
+
+    /// Configurable command for choose phone region in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupChooseRegion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupChooseRegion, arguments: [])
+    }
+
+    /// Configurable command for open setup information in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupLearnMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupLearnMore, arguments: [])
+    }
+
+    /// Configurable command for send password reset request in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupRequestReset(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupRequestReset, arguments: [])
+    }
+
+    /// Configurable command for submit password reset code in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSubmitResetCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSubmitResetCode, arguments: [])
+    }
+
+    /// Configurable command for reset password in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupResetPassword(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupResetPassword, arguments: [])
+    }
+
+    /// Configurable command for resend setup code in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupResend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupResend, arguments: [])
+    }
+
+    /// Configurable command for toggle sign-out on other devices in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupToggleSignOutOthers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupToggleSignOutOthers, arguments: [])
+    }
+
+    /// Configurable command for sign in after password reset in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSignInAfterReset(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSignInAfterReset, arguments: [])
+    }
+
+    /// Configurable command for skip setup step in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSkipStep(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSkipStep, arguments: [])
+    }
+
+    /// Configurable command for verify with another device in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupVerifyWithAnotherDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupVerifyWithAnotherDevice, arguments: [])
+    }
+
+    /// Configurable command for verify with recovery key in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupVerifyWithRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupVerifyWithRecoveryKey, arguments: [])
+    }
+
+    /// Configurable command for copy recovery key in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupCopyRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupCopyRecoveryKey, arguments: [])
+    }
+
+    /// Configurable command for save recovery key in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSaveRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSaveRecoveryKey, arguments: [])
+    }
+
+    /// Configurable command for confirm recovery key was saved in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupKeyWasSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupKeyWasSaved, arguments: [])
+    }
+
+    /// Configurable command for submit recovery key in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSubmitRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSubmitRecoveryKey, arguments: [])
+    }
+
+    /// Configurable command for make recovery key in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupMakeRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupMakeRecoveryKey, arguments: [])
+    }
+
+    /// Configurable command for turn on notifications in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupTurnOnNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupTurnOnNotifications, arguments: [])
+    }
+
+    /// Configurable command for allow background delivery in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupAllowBackgroundItem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupAllowBackgroundItem, arguments: [])
+    }
+
+    /// Configurable command for finish setup in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupFinish(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupFinish, arguments: [])
+    }
+
+    /// Configurable command for submit authentication step in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupSubmitStage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupSubmitStage, arguments: [])
+    }
+
+    /// Configurable command for toggle the focused agreement in account setup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSetupToggleAgreement(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSetupToggleAgreement, arguments: [])
     }
 }

@@ -7159,3 +7159,141 @@
 
 /* Keyboard shortcut settings and help. */
 "shortcutsUnsupported" = "Unavailable";
+
+/* Shortcut group for the in-window picture or video viewer. */
+"shortcutViewerScope" = "Media Viewer";
+
+/* Viewer command to open the current original in the system app for its file type. */
+"shortcutOpenMediaInApp" = "Open Original in Default App";
+
+/* Viewer command to play or pause video. */
+"shortcutVideoPlayPause" = "Play or Pause Video";
+
+/* Viewer command to look left, or page to the previous file when fitted. */
+"shortcutViewerMoveLeft" = "Move Left in Viewer";
+
+/* Viewer command to look right, or page to the next file when fitted. */
+"shortcutViewerMoveRight" = "Move Right in Viewer";
+
+/* Viewer command to look upward. */
+"shortcutViewerMoveUp" = "Move Up in Viewer";
+
+/* Viewer command to look downward. */
+"shortcutViewerMoveDown" = "Move Down in Viewer";
+
+/* Shortcut group for account sign-in and first-run setup. */
+"shortcutSetupScope" = "Account Setup";
+
+/* Configurable command for continue to sign-in options in account setup. */
+"shortcutSetupSubmitServer" = "Continue to Sign-in Options";
+
+/* Configurable command for use server anyway in account setup. */
+"shortcutSetupUseServerAnyway" = "Use Server Anyway";
+
+/* Configurable command for change server in account setup. */
+"shortcutSetupChangeServer" = "Change Server";
+
+/* Configurable command for sign in with password in account setup. */
+"shortcutSetupSignInWithPassword" = "Sign In with Password";
+
+/* Configurable command for continue with server sign-in in account setup. */
+"shortcutSetupContinueWithOAuth" = "Continue with Server Sign-in";
+
+/* Configurable command for sign in with the selected provider in account setup. */
+"shortcutSetupSingleSignOn" = "Sign In with the Selected Provider";
+
+/* Configurable command for sign in with another device in account setup. */
+"shortcutSetupSignInWithAnotherDevice" = "Sign In with Another Device";
+
+/* Configurable command for forgot password in account setup. */
+"shortcutSetupForgotPassword" = "Forgot Password";
+
+/* Configurable command for create account in account setup. */
+"shortcutSetupCreateAccount" = "Create Account";
+
+/* Configurable command for use a sign-in code in account setup. */
+"shortcutSetupOpenSignInCode" = "Use a Sign-in Code";
+
+/* Configurable command for submit sign-in code in account setup. */
+"shortcutSetupSubmitSignInCode" = "Submit Sign-in Code";
+
+/* Configurable command for open guest sign-in in account setup. */
+"shortcutSetupOpenGuest" = "Open Guest Sign-in";
+
+/* Configurable command for continue as guest in account setup. */
+"shortcutSetupContinueAsGuest" = "Continue as Guest";
+
+/* Configurable command for submit registration in account setup. */
+"shortcutSetupRegister" = "Submit Registration";
+
+/* Configurable command for go back in setup in account setup. */
+"shortcutSetupBack" = "Go Back in Setup";
+
+/* Configurable command for cancel setup in account setup. */
+"shortcutSetupCancel" = "Cancel Setup";
+
+/* Configurable command for retry setup in account setup. */
+"shortcutSetupTryAgain" = "Retry Setup";
+
+/* Configurable command for choose phone region in account setup. */
+"shortcutSetupChooseRegion" = "Choose Phone Region";
+
+/* Configurable command for open setup information in account setup. */
+"shortcutSetupLearnMore" = "Open Setup Information";
+
+/* Configurable command for send password reset request in account setup. */
+"shortcutSetupRequestReset" = "Send Password Reset Request";
+
+/* Configurable command for submit password reset code in account setup. */
+"shortcutSetupSubmitResetCode" = "Submit Password Reset Code";
+
+/* Configurable command for reset password in account setup. */
+"shortcutSetupResetPassword" = "Reset Password";
+
+/* Configurable command for resend setup code in account setup. */
+"shortcutSetupResend" = "Resend Setup Code";
+
+/* Configurable command for toggle sign-out on other devices in account setup. */
+"shortcutSetupToggleSignOutOthers" = "Toggle Sign-out on Other Devices";
+
+/* Configurable command for sign in after password reset in account setup. */
+"shortcutSetupSignInAfterReset" = "Sign In after Password Reset";
+
+/* Configurable command for skip setup step in account setup. */
+"shortcutSetupSkipStep" = "Skip Setup Step";
+
+/* Configurable command for verify with another device in account setup. */
+"shortcutSetupVerifyWithAnotherDevice" = "Verify with Another Device";
+
+/* Configurable command for verify with recovery key in account setup. */
+"shortcutSetupVerifyWithRecoveryKey" = "Verify with Recovery Key";
+
+/* Configurable command for copy recovery key in account setup. */
+"shortcutSetupCopyRecoveryKey" = "Copy Recovery Key";
+
+/* Configurable command for save recovery key in account setup. */
+"shortcutSetupSaveRecoveryKey" = "Save Recovery Key";
+
+/* Configurable command for confirm recovery key was saved in account setup. */
+"shortcutSetupKeyWasSaved" = "Confirm Recovery Key Was Saved";
+
+/* Configurable command for submit recovery key in account setup. */
+"shortcutSetupSubmitRecoveryKey" = "Submit Recovery Key";
+
+/* Configurable command for make recovery key in account setup. */
+"shortcutSetupMakeRecoveryKey" = "Make Recovery Key";
+
+/* Configurable command for turn on notifications in account setup. */
+"shortcutSetupTurnOnNotifications" = "Turn On Notifications";
+
+/* Configurable command for allow background delivery in account setup. */
+"shortcutSetupAllowBackgroundItem" = "Allow Background Delivery";
+
+/* Configurable command for finish setup in account setup. */
+"shortcutSetupFinish" = "Finish Setup";
+
+/* Configurable command for submit authentication step in account setup. */
+"shortcutSetupSubmitStage" = "Submit Authentication Step";
+
+/* Configurable command for toggle the focused agreement in account setup. */
+"shortcutSetupToggleAgreement" = "Toggle the Focused Agreement";

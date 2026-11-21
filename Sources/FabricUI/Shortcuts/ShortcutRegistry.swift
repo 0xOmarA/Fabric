@@ -22,16 +22,23 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
     case searchResults
     /// A call.
     case call
+    /// The media viewer over the conversation.
+    case viewer
     /// The conversation's Files tab.
     case files
     /// A sheet.
     case sheet
+    /// The separate Settings window.
+    case settings
+    /// Sign-in, registration and first-run setup.
+    case setup
 
     /// Whether the same focus can satisfy both scopes.
     package func overlaps(_ other: Self) -> Bool {
         if self == other { return true }
-        if self == .sheet || other == .sheet { return false }
+        if self == .sheet || other == .sheet || self == .settings || other == .settings { return false }
         if self == .window || other == .window { return true }
+        if self == .viewer || other == .viewer { return self == .call || other == .call }
         if self == .windowOutsideSearchResults || other == .windowOutsideSearchResults {
             return self != .searchResults && other != .searchResults
         }
@@ -90,11 +97,12 @@ nonisolated package struct ShortcutCommand: Sendable {
     package var resolvedMenu: MenuRole {
         if let menu { return menu }
         switch scope {
-        case .window, .windowOutsideComposer, .sidebar: return .view
+        case .window, .windowOutsideComposer, .windowOutsideSearchResults, .sidebar, .viewer, .files, .settings: return .view
         case .message, .thread: return .conversation
         case .composer: return .format
-        case .search: return .find
+        case .search, .searchResults: return .find
         case .call, .sheet: return .window
+        case .setup: return .file
         }
     }
 

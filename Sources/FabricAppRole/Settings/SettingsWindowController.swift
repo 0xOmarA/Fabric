@@ -61,6 +61,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         }
         followTitle()
         window.delegate = self
+        for (command, kind) in SearchCallFileShortcuts.settingsPanes {
+            window.shortcuts.register(command, isEnabled: { true }, perform: { [weak model] in
+                model?.select(kind.pane)
+            })
+        }
+        window.shortcuts.register(SearchCallFileShortcuts.addAccountFromSettings, isEnabled: { true },
+                                  perform: { [weak panes] in panes?.addAccount() })
         // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
         let list = columns.list
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
@@ -166,11 +173,31 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
 
 /// The Settings window: a titled window whose titlebar draws no buttons (the content's modal header has Slack's
 /// close ×), so File › Close (⌘W) closes it directly rather than through the close button it no longer shows.
-final class SettingsWindow: NSWindow {
-    /// Gives the active recorder the proposed key before a menu equivalent can use it.
+final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
+    /// The commands of the Settings panes.
+    let shortcuts = ShortcutDispatcher()
+
+    /// Whether an active input method is composing text.
+    var isComposing: Bool {
+        (firstResponder as? any NSTextInputClient)?.hasMarkedText() == true
+    }
+
+    /// Whether a sheet has taken the keyboard.
+    var isUnderSheet: Bool {
+        attachedSheet != nil
+    }
+
+    /// Gives shortcut recording priority, then routes the current Settings commands.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return true }
-        return super.performKeyEquivalent(with: event)
+        if isComposing {
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        let answer = shortcuts.handle(
+            event, textHasFocus: firstResponder is any NSTextInputClient,
+            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet)
+        return answer == .handled || super.performKeyEquivalent(with: event)
     }
 
     /// Closes the window, asking its delegate first as the close button would.

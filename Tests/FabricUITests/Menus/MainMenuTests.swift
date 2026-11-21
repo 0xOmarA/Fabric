@@ -75,7 +75,7 @@ struct MainMenuTests {
                 item("Unread", MenuKeyEquivalent("7", [.command, .control])), item("People", MenuKeyEquivalent("8", [.command, .control])),
                 item("Mentions", MenuKeyEquivalent("9", [.command, .control])), item("Threads"),
                 item("Show Joins and Leaves"), item("Bigger", MenuKeyEquivalent("+", [.command])), item("Smaller", MenuKeyEquivalent("-", [.command])),
-                item("Actual Size"), item("Enter Full Screen", MenuKeyEquivalent("f", [.command, .control])),
+                item("Actual Size", MenuKeyEquivalent("0", [.command])), item("Enter Full Screen", MenuKeyEquivalent("f", [.command, .control])),
             ]
         ),
         (
@@ -90,7 +90,7 @@ struct MainMenuTests {
                 item("Next Unread", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])),
                 item("Previous Unread", MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift])),
             ] + (1...9).map { item("Go to Pinned \($0)", MenuKeyEquivalent(String($0), [.command])) } + [
-                item("First Unpinned", MenuKeyEquivalent("1", [.command, .option])),
+                item("First Unpinned"),
                 item("Jump to Latest", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command])),
                 item("Jump to First Unread", MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift])),
                 item("Jump to Date…", MenuKeyEquivalent("t", [.command, .shift])), item("Back", MenuKeyEquivalent("[", [.command])),
@@ -111,9 +111,9 @@ struct MainMenuTests {
         (
             "Window",
             [
-                item("Minimize", MenuKeyEquivalent("m", [.command])), item("Zoom"), item("Fabric", MenuKeyEquivalent("0", [.command])),
-                item("Call Window"), item("Answer Call", MenuKeyEquivalent("a", [.command, .control])),
-                item("Decline Call", MenuKeyEquivalent("x", [.command, .control])), item("Bring All to Front"),
+                item("Minimize", MenuKeyEquivalent("m", [.command])), item("Zoom"), item("Fabric"),
+                item("Call Window"), item("Answer Call"),
+                item("Decline Call"), item("Bring All to Front"),
             ]
         ),
         ("Help", [item("Fabric Help", MenuKeyEquivalent("/", [.command])), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
@@ -122,7 +122,12 @@ struct MainMenuTests {
     /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.
     static func compared(_ menu: NSMenu) -> [Expected] {
         let registered = Set(ShortcutRegistry.registered.map(\.id))
-        return menu.items.filter { !$0.isSeparatorItem && !registered.contains($0.representedObject as? String ?? "") }.flatMap { item -> [Expected] in
+        var seenCommands = Set<String>()
+        return menu.items.filter { item in
+            guard !item.isSeparatorItem else { return false }
+            guard let id = item.representedObject as? String else { return true }
+            return !registered.contains(id) && seenCommands.insert(id).inserted
+        }.flatMap { item -> [Expected] in
             let own = Expected(title: item.title, key: MenuKeyEquivalent(of: item)?.description)
             guard let submenu = item.submenu, item.title == "Find" else {
                 return [own]
@@ -144,7 +149,11 @@ struct MainMenuTests {
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
         let fabricItems = Self.items(of: bar.menu).filter { $0.action.flatMap(FabricMenuAction.init(selector:)) != nil }
         let actions = fabricItems.compactMap { $0.action.flatMap(FabricMenuAction.init(selector:)) }
-        let slots = fabricItems.compactMap { item in item.action.flatMap(FabricMenuAction.init(selector:)).map { "\($0)#\(item.tag)" } }
+        var seenCommands = Set<String>()
+        let primaryItems = fabricItems.filter { item in
+            (item.representedObject as? String).map { seenCommands.insert($0).inserted } ?? true
+        }
+        let slots = primaryItems.compactMap { item in item.action.flatMap(FabricMenuAction.init(selector:)).map { "\($0)#\(item.tag)" } }
         let untraced = Self.traces(of: MenuLayout.menus).filter { trace in
             guard case .feature(let prefix) = trace else {
                 return false
