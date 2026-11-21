@@ -263,6 +263,11 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
+members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
+`MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
+through unchanged. `DetailsInlinePresence` draws the online dot and away ring in the inline
+name shared with the profile card.
 `ProfileIdentityName` fits the verified seal and presence mark into the name's text.
 `DetailsValueText` gives public and private room names their measured inline prefix.
 
@@ -351,6 +356,9 @@ The primary retains its fill and renders a progress arc during its own request. 
 `ReferenceTextView` provides the original document as selectable, read-only native text. The View Source window
 uses `ReferenceWindow` for its 560 × 480 pt initial measure and resizable native chrome. The event and its account
 stay in the host. The gallery captures light and dark at 320 × 292 pt.
+
+`ReferenceSourceStatusView` uses the shared progress line and inline notice for the initial read, a missing event,
+and a read failure with its native Retry. The host retries only the account's local read and keeps the same window.
 
 ## Recovery key card
 
@@ -494,6 +502,9 @@ Pin each critic finding in the gallery and include its ID in the signed commit t
 Only a visible retry takes clicks. `HistoryGapWeather` reserves separate space for the history failure reason and Retry.
 `MessageOverlayTarget` gives transcript files and linked timestamps their native hit area. `PassThroughView.tooltip`
 carries the inline image and link help while leaving the message text reachable.
+`MessageBodyInk` paints the measured transcript line, formula, inline image, selection and marks. `MessageMediaTile`
+lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
+draws the native play action for a still animation.
 
 ## How far the kit reaches
 
@@ -523,18 +534,15 @@ A type counts as catalogued when its code, extensions or inherited implementatio
 
 The full output gives the qualified name, family, category, matched evidence and source location for each declaration. It retains catalogue evidence on mixed rows so the next migration can preserve the parts already shared. The scan is lexical and follows local inheritance, type aliases and extensions. Inspect indirect composition and run the relevant gallery cases before calling a mixed surface complete. Update the module and native base lists when adding a UI module or a new framework view type.
 
+The design gallery seats its captions and samples with `GallerySheetLayoutView`. Cell backdrops, colour swatches and type specimens use `AppKitFormSurface` with circular corners, and the text size gallery displays the same example as Settings.
+
 ### Views with no family assignment
 
 - `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
 - `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
 - `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
-- `FabricUI.ExampleMessageRow` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:801`
-- `FabricUI.GalleryCellBackground` · by itself · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:511`
-- `FabricUI.GallerySheetView` · tokens only · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:477`
 - `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
-- `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
-- `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
 
 ## Detached and docked calls
 

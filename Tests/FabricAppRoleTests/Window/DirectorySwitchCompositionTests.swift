@@ -99,7 +99,7 @@ struct DirectorySwitchCompositionTests {
         // Act
         let shownFirst = box.isOn
         let enabled = box.isEnabled
-        let firstClick = box.acceptsFirstMouse(for: nil)
+        let firstClick = (box as NSView).acceptsFirstMouse(for: nil)
         box.scrollToVisible(box.bounds)
         sheetWindow.layoutIfNeeded()
         let hit = sheetWindow.contentView?.hitTest(box.convert(CGPoint(x: box.bounds.midX, y: box.bounds.midY), to: nil))
@@ -312,7 +312,7 @@ struct DirectorySwitchCompositionTests {
         let column = try #require(tab.appendix.first { Self.card(L10n.roomAdminDirectoryTitle(), in: tab)?.isDescendant(of: $0) == true })
         let words = Self.words(in: column)
         let retry = Self.descendants(of: column).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminTryAgain() }
-        let retryFirstClick = retry?.acceptsFirstMouse(for: nil)
+        let retryFirstClick = (retry as NSView?)?.acceptsFirstMouse(for: nil)
         retry?.performClick(nil)
         await open.scene.settle { Self.puts(open).count == 2 }
         let puts = Self.puts(open)

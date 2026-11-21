@@ -10,10 +10,8 @@ internal import FabricComponents
 package final class GroupGlyphView: NSView {
     /// The first other member's avatar.
     package let avatar: AvatarView
-    /// The chip under the digits.
-    private let chip = CALayer()
-    /// The digits.
-    private let digits = NSTextField(labelWithString: "")
+    /// The kit renders the count above the face.
+    private let glyph: GroupCountGlyph
     /// The number shown.
     package private(set) var count: Int
     /// The slot's side.
@@ -33,15 +31,12 @@ package final class GroupGlyphView: NSView {
     package init(count: Int, side: CGFloat) {
         self.count = count
         self.side = side
-        avatar = AvatarView(side: (side * Self.avatarShare).rounded(), surface: .listPane)
+        let portrait = AvatarView(side: GroupCountGlyph.portraitSide(in: side), surface: .listPane)
+        avatar = portrait
+        glyph = GroupCountGlyph(side: side, portrait: portrait,
+                                font: FabricFont.font(size: GroupCountGlyph.digitSize(in: side), weight: .semibold, design: .monospacedDigits))
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
-        wantsLayer = true
-        addSubview(avatar)
-        chip.cornerCurve = .continuous
-        layer?.addSublayer(chip)
-        digits.alignment = .center
-        digits.hideFromVoiceOver()
-        addSubview(digits)
+        addSubview(glyph)
         setAccessibilityElement(false)
         update(count: count)
     }
@@ -56,37 +51,13 @@ package final class GroupGlyphView: NSView {
         true
     }
 
-    /// The avatar's share of the slot (14 of 20).
-    static let avatarShare: CGFloat = 0.7
-    /// The chip's share of the slot (13 of 20).
-    static let chipShare: CGFloat = 0.65
-
-    /// The chip's frame (tests read it back).
-    package var chipFrame: CGRect {
-        let chipSide = (side * Self.chipShare).rounded()
-        return CGRect(x: side - chipSide, y: side - chipSide, width: chipSide, height: chipSide)
-    }
+    /// The chip's frame, including the portion above the portrait.
+    package var chipFrame: CGRect { glyph.chipFrame }
 
     /// Shows a new count.
     package func update(count: Int) {
         self.count = count
-        digits.stringValue = CountTileView.text(for: count)
-        needsLayout = true
-    }
-
-    /// Places the avatar, the chip and the digits.
-    override package func layout() {
-        super.layout()
-        avatar.frame.origin = .zero
-        let frame = chipFrame
-        chip.frame = frame
-        chip.cornerRadius = (frame.width * 0.25).rounded()
-        let font = FabricFont.font(size: (side * 0.45).rounded(), weight: .semibold, design: .monospacedDigits)
-        digits.font = font
-        digits.sizeToFit()
-        // The digits' cap height centred on the chip, not the label's line box, whose descent would sink them.
-        let capCentre = (digits.frame.height - font.ascender + font.descender) / 2 + font.ascender - font.capHeight / 2
-        digits.frame.origin = CGPoint(x: frame.midX - digits.frame.width / 2, y: (frame.midY - capCentre).rounded())
+        glyph.setCountText(CountTileView.text(for: count))
         applyColours()
     }
 
@@ -125,19 +96,19 @@ package final class GroupGlyphView: NSView {
 
     /// The chip's colour as drawn (tests read it back).
     package var chipColour: CGColor? {
-        chip.backgroundColor
+        glyph.chipColour
     }
 
     /// The digits' colour as drawn (tests read it back).
     package var digitsColour: NSColor? {
-        digits.textColor
+        glyph.digitsColour
     }
 
     /// Paints the chip and the digits in the appearance's roles.
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
         let roles = Self.roles(in: appearance, on: row)
-        chip.backgroundColor = FabricColor.resolved(roles.chip, in: appearance).color.cgColor
-        digits.textColor = FabricColor.resolved(roles.digits, in: appearance).color
+        glyph.setPalette(chip: FabricColor.resolved(roles.chip, in: appearance).color,
+                         digits: FabricColor.resolved(roles.digits, in: appearance).color)
     }
 }

@@ -330,10 +330,10 @@ nonisolated package enum PaneCorners: Sendable, Hashable, CaseIterable {
         let radius = FabricMetric[.cardRadius]
         switch self {
         case .floating:
-            return FloatingCardView.path(
+            return FloatingCardSurface.path(
                 in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: radius, bottomTrailing: 0), flipped: true, leftToRight: leftToRight)
         case .edgeToEdge:
-            return FloatingCardView.path(
+            return FloatingCardSurface.path(
                 in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0), flipped: true, leftToRight: leftToRight)
         }
     }

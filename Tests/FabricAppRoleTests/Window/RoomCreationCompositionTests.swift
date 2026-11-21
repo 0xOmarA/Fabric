@@ -176,8 +176,7 @@ struct RoomCreationCompositionTests {
         #expect(!kinds.contains(CreateRoomKind.id.rawValue))
     }
 
-    /// File › New Room builds its form with the offer the stored server facts allow: a server listing version 12 as
-    /// stable (its default 6 has neither feature) offers co-creators and a space-members rule.
+    /// File › New Room uses the stored default version for access rules and an offered stable version for co-creators.
     @Test func newRoomFormOffersWhatTheStoredRoomVersionsAllow() async throws {
         // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
@@ -193,13 +192,13 @@ struct RoomCreationCompositionTests {
             Issue.record("New Room did not show its form")
             return
         }
-        #expect(offer == RoomCreationOffer(spaceMembers: .offered, coCreators: .offered))
+        #expect(offer == RoomCreationOffer(spaceMembers: .notOffered, coCreators: .offered))
         #expect(model.offer == offer)
     }
 
     /// Server facts the owning runtime records while the window is open move the session's offer with them: a server
     /// that creates rooms in version 6 only starts listing version 12, so the session and the next File › New Room
-    /// form offer co-creators and a space-members rule without the window being opened again. The scene's wait reads the
+    /// form offer co-creators without the window being opened again. The scene's wait reads the
     /// session's capabilities, which the same read of the stored facts updates in the main-actor turn that updates the
     /// offer, and fails once the scene comes to rest without them.
     @Test func creationOfferFollowsServerFactsRecordedWhileTheWindowIsOpen() async throws {
@@ -222,7 +221,7 @@ struct RoomCreationCompositionTests {
 
         // Assert
         #expect(before == .plainRoomsOnly)
-        #expect(after == RoomCreationOffer(spaceMembers: .offered, coCreators: .offered))
+        #expect(after == RoomCreationOffer(spaceMembers: .notOffered, coCreators: .offered))
         guard case .createRoom(let model) = form else {
             Issue.record("New Room did not show its form")
             return
