@@ -113,6 +113,7 @@ struct FirstClickInventoryTests {
         "SeenByTableView": "the Seen by sheet's list: a person opens their profile card on this Mac and reaches nobody",
         "SenderTargetView": "a sender's name or avatar, opening their profile",
         "SettingsPaneRowView": "a Settings pane list row, choosing the pane",
+        "AppKitSettingsNavigationTable": "AppKit tracking for the Settings pane list",
         "SettingsPaneTable": "the Settings pane list",
         "SetupCheckboxButton": "a set-up page's checkbox",
         "SetupFormLabel": "the shared passive label on set-up pages",
