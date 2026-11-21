@@ -48,7 +48,7 @@ struct InWindowMediaViewerTests {
         // Assert
         #expect(opened.0 && !opened.1)
         #expect(opened.2 == .loading(.waiting) && !opened.3)
-        #expect(half == .downloading(0.5))
+        #expect(half == 0.5)
         #expect(arrived.0 == .shown && arrived.1)
     }
 
