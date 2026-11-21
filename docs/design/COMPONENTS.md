@@ -320,6 +320,9 @@ The primary retains its fill and renders a progress arc during its own request. 
 uses `ReferenceWindow` for its 560 × 480 pt initial measure and resizable native chrome. The event and its account
 stay in the host. The gallery captures light and dark at 320 × 292 pt.
 
+`ReferenceSourceStatusView` uses the shared progress line and inline notice for the initial read, a missing event,
+and a read failure with its native Retry. The host retries only the account's local read and keeps the same window.
+
 ## Recovery key card
 
 `RecoveryKeyCardView` displays the already formatted key in first run and Settings. It draws four groups per line

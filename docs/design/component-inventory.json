@@ -8,6 +8,14 @@
     "bypass": "\\b(?:class|struct)\\s+ReferenceTextView\\s*[:{]"
   },
   {
+    "name": "ReferenceSourceStatus",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceSourceStatusView.swift"
+    ],
+    "call": "\\bReferenceSourceStatusView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceSourceStatusView\\s*[:{]"
+  },
+  {
     "name": "SetupNotice",
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupNoticeLayout.swift"
