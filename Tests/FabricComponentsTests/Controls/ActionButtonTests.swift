@@ -89,6 +89,40 @@ struct ActionButtonTests {
         #expect(disabled == [0, 0, 0, 255] && resumed == rest)
     }
 
+    /// The measured call title shares its fitted width and plate with the ordinary content control.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func callTitleKeepsItsPaddingAndContinuousPlate(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let leading = 16 + CallButtonMetrics.glyphGap
+        let width = ContentButtonMetrics.fittedTitleWidth(title: 29.5, leadingItem: leading, padding: CallButtonMetrics.padding)
+        let size = CGSize(width: width, height: 30)
+        let button = ActionButtonView(frame: CGRect(origin: .zero, size: size))
+        let font = NSFont.systemFont(ofSize: 14, weight: .bold)
+        let glyph = NSImage(size: CGSize(width: 16, height: 12))
+
+        // Act
+        CallButtonFace.show(on: button, title: "Join", glyph: nil, font: font, ink: .white, fill: .blue, radius: 6, pressed: false)
+        let titleWidth = CallButtonFace.fittingWidth(of: button)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let inside = try #require(bitmap.colorAt(x: 8, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+        let corner = try #require(bitmap.colorAt(x: 0, y: 0))
+        CallButtonFace.show(on: button, title: "Join", glyph: glyph, font: font, ink: .white, fill: .blue, radius: 6, pressed: true)
+        let held = try #require(button.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
+        let glyphWidth = CallButtonFace.fittingWidth(of: button)
+        let withGlyph = button.attributedTitle.string
+        button.isEnabled = false
+        CallButtonFace.show(on: button, title: "Join", glyph: glyph, font: font, ink: .white, fill: .blue, radius: 6, pressed: true)
+        let disabled = try #require(button.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
+
+        // Assert
+        #expect(width == 84 && CallButtonMetrics.titleSize == 14 && CallButtonMetrics.leaveTitleSize == 15)
+        #expect(button.layer?.cornerRadius == 6 && button.layer?.cornerCurve == .continuous)
+        #expect(inside.blueComponent > 0.95 && inside.alphaComponent == 1 && corner.alphaComponent == 0)
+        #expect(glyphWidth - titleWidth == 22 && withGlyph == " Join")
+        #expect(abs(held.blueComponent - 0.76) < 0.02 && held.alphaComponent == 1)
+        #expect(disabled.blueComponent > 0.95 && button.alphaValue == 0.5)
+    }
+
     /// Local and shared reach do not depend on the position of the button in a sheet. A hidden or disabled button
     /// cannot become a key stop.
     @Test func reachAndKeyboardAdmissionFollowTheInstalledAction() {
