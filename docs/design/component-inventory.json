@@ -497,5 +497,14 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "KeyboardFocusScope",
+    "owners": [
+      "Sources/FabricComponents/Controls/KeyboardFocusScope.swift",
+      "Sources/FabricUI/Focus/KeyViewLoop.swift"
+    ],
+    "call": "\\b(?:(?:KeyboardFocusScopeView(?:\\.includesChildren)?|KeyViewLeaf)\\s*\\(|class\\s+\\w+\\s*:\\s*KeyViewLeaf\\b)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
   }
 ]
