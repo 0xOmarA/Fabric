@@ -49,6 +49,7 @@ struct FirstClickInventoryTests {
         "AddReactionPill": "opens the emoji picker",
         "BandGlyphButton": "the toolbar band's back, forward and history",
         "BandSearchField": "the toolbar's token search field puts the caret in the query",
+        "ToolbarSearchField": "places the caret in the native token field",
         "CallControlButton": "decides by its control: the lead's exception, a live call's Mute, Camera, Share Screen, More and Leave, the incoming call's Join and Not Now and the ended window's Close take it; Call Back and any control not yet decided refuse",
         "CallFlatButton": "decides (a CallControlButton): the incoming call's Join and Not Now, Leave, and the ended window's Close take it, its Call Back refuses",
         "CallPressableButton": "inside a live call (the lead's exception): a device chevron, the size button, a keypad key, the docked bar's Show Call Window",
