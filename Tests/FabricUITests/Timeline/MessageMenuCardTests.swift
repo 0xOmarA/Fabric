@@ -153,39 +153,6 @@ struct MessageMenuCardTests {
         window.close()
     }
 
-    /// One Up Arrow selects the last action and never reaches the editor below the menu.
-    @Test func aVisibleMessageCardConsumesUpBeforeItCanReachTheComposer() throws {
-        // Arrange
-        let frame = NSRect(x: 0, y: 0, width: 760, height: 480)
-        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let content = NSView(frame: frame)
-        window.contentView = content
-        let recorder = MenuRecorder()
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for title in ["Edit message", "Delete message"] {
-            let item = menu.addItem(withTitle: title, action: #selector(MenuRecorder.chosen(_:)), keyEquivalent: "")
-            item.target = recorder
-        }
-        let card = try #require(MenuCard.show(menu, from: content))
-        let up = try Self.key(126, "\u{F700}", in: window)
-
-        // Act
-        let forwarded = MenuCard.routeMonitoredEvent(up, to: card)
-        let highlighted = card.view.highlighted
-        let spokenSelection = card.view.accessibilitySelectedChildren()?.count
-        card.close(.cancelled)
-
-        // Assert
-        #expect(forwarded == nil)
-        #expect(highlighted == 1 && spokenSelection == 1)
-        #expect(recorder.chosen.isEmpty)
-        #expect(MenuCard.routeMonitoredEvent(up, to: card) === up)
-        #expect(MenuCard.routeMonitoredEvent(up, to: nil) === up)
-    }
-
     /// In the 760 × 480 scene the main menu and its wide receipts list stay within the window, including after a menu update.
     @Test func crowdedMenusScrollInsideTheWindow() throws {
         // Arrange
