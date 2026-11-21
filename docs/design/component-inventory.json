@@ -1,5 +1,13 @@
 [
   {
+    "name": "AppKitSettingsPersonLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsPersonLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsPersonLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsPersonLayout\\b"
+  },
+  {
     "name": "AppKitSettingsCardSection",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitSettingsCardSection.swift"

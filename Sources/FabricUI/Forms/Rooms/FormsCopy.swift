@@ -18,6 +18,13 @@ nonisolated package enum FormsCopy {
     /// A supported administration section that could not be read.
     package static let adminSectionUnavailable = "Fabric couldn't read these settings."
 
+    /// The row's tone stays neutral while an unban waits for membership to change.
+    package static let unbanPending = "Unbanning…"
+    /// The Banned People footer while the next page waits.
+    package static let moreBansPending = "Loading more…"
+    /// The Banned People footer if its existing cursor could not be read.
+    package static let moreBansUnavailable = "Fabric couldn’t load more banned people."
+
     /// While the requested listing is being written and checked against the server's answer.
     package static func changingDirectoryVisibility(_ listed: Bool) -> String {
         listed ? "Listing this conversation…" : "Removing this conversation from the directory…"

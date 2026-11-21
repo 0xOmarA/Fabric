@@ -85,8 +85,8 @@ package final class WindowDetails {
     /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
     /// follow.
     var memberships: [UserId: Membership] = [:]
-    /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
-    var bannedLimit = BannedPeople.pageStep
+    /// Unbans whose command has not reached a result, including when their Settings tab is reopened.
+    var pendingUnbans: Set<RoomUnbanOperation> = []
     /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
     var adminLoads = 0
     /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
@@ -747,7 +747,6 @@ extension MainWindowController {
         details.earlierOffer = nil
         details.watch = nil
         details.settingsWatch = nil
-        details.bannedLimit = BannedPeople.pageStep
         details.personPage = nil
         details.encryptionPage = nil
         details.shared = nil

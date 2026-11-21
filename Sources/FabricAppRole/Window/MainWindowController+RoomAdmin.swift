@@ -39,7 +39,8 @@ extension MainWindowController {
         let readers = session.surface.readers
         let user = session.surface.account.userId
         let capabilities = session.capabilities.current
-        let bannedLimit = details.bannedLimit
+        let bannedLimit = presentation.bannedLimit
+        let bansRevision = presentation.bansRevision
         let clock = OpenedClock.continuous(of: parts.time)
         let grace = AppKitSettingsCardSection.loadingGrace
         session.ui.spawn { [weak self, weak tab, weak session] _ in
@@ -69,6 +70,15 @@ extension MainWindowController {
                     }
                     if let section = result.section {
                         waiting.remove(section)
+                        if case .bans(let banned) = result {
+                            guard presentation.bannedLimit == bannedLimit, presentation.bansRevision == bansRevision else { continue }
+                            if let banned {
+                                presentation.bans = banned
+                                self.showBannedPeople(presentation, in: tab, room: room, session: session)
+                                continue
+                            }
+                            if presentation.bans != nil { continue }
+                        }
                         let actions = RoomAdminActions()
                         let cards = self.adminSectionCards(result, section: section, actions: actions, tab: tab, room: room, session: session)
                         presentation.show(section, cards: cards, actions: actions)
@@ -114,8 +124,6 @@ extension MainWindowController {
             return [addressCard(addresses, actions: actions, tab: tab, room: room, session: session)]
         case .permissions(.read(.known(let permissions))):
             return permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
-        case .bans(.some(let banned)):
-            return [bannedCard(banned, actions: actions, tab: tab, room: room, session: session)]
         case .acl(let acl):
             if let card = aclCard(acl, actions: actions, tab: tab, room: room, session: session) {
                 return [card]
@@ -197,21 +205,14 @@ extension MainWindowController {
         // A version 12 room's creators stand above every level and are never in the list: they show first, as admins no
         // one can change.
         for user in permissions.elevatedCreators.users {
-            let name = memberName(of: user)
-            roleRows.append(
-                .label(
-                    label: name, value: L10n.roomAdminRoleAdmin(), placeholder: false, line: name == user.rawValue ? nil : user.rawValue, glyph: nil,
-                    link: nil, monospaced: false))
+            roleRows.append(settingsRole(user, role: L10n.detailsRoleCreator(), editable: false, room: room, session: session))
         }
         let people = permissions.explicitUsers.filter { $0.value > levels.usersDefault }.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }
         for (user, level) in people {
             let name = memberName(of: user)
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { Self.allows(permissions, .user(user), $0.level) }
             let editable = user != session.surface.account.userId && !choices.isEmpty && Self.allows(permissions, .user(user), level)
-            roleRows.append(
-                .label(
-                    label: name, value: RoomAdminWords.role(level, levels: levels), placeholder: false, line: name == user.rawValue ? nil : user.rawValue,
-                    glyph: nil, link: editable ? (L10n.roomAdminChangeRole(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
+            roleRows.append(settingsRole(user, role: RoomAdminWords.role(level, levels: levels), editable: editable, room: room, session: session))
             if editable {
                 roleHandlers.append { [weak self, weak tab, weak session] in
                     guard let self, let tab, let session else {
@@ -241,6 +242,15 @@ extension MainWindowController {
             return [permissionsCard]
         }
         return [permissionsCard, adminCard(L10n.roomAdminRolesTitle(), rows: roleRows, handlers: roleHandlers, actions: actions)]
+    }
+
+    /// A compact role row with the room portrait and the same Creator vocabulary as Members.
+    private func settingsRole(_ user: UserId, role: String, editable: Bool, room: RoomId, session: AccountSession) -> SettingsRow {
+        let name = memberName(of: user)
+        let spoken = (name == user.rawValue ? [name, role] : [name, user.rawValue, role]).joined(separator: ", ")
+        let button: (String, Selector)? = editable ? (L10n.roomAdminChangeRole(), #selector(RoomAdminActions.fire(_:))) : nil
+        return .person(SettingsPersonRow(
+            user: user.rawValue, name: UserText(name), lines: [], spoken: spoken, button: button, avatars: session.avatars, room: room, role: role))
     }
 
     /// Whether `permissions` let the account set `target` to `level`.
@@ -428,21 +438,23 @@ extension MainWindowController {
 
     /// The newest `limit` bans of `room` (3.18.8: the card pages `RoomFacts.bannedMembers`, newest ban first), and
     /// whether more follow; nil when the store cannot be read.
-    nonisolated static func bannedPeople(of room: RoomId, for user: UserId, limit: Int, readers: ReaderPool) async -> BannedPeople? {
+    nonisolated static func bannedPeople(
+        of room: RoomId, for user: UserId, from start: BannedPagePosition = .first, limit: Int, readers: ReaderPool
+    ) async -> BannedPeople? {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> BannedPeople in
                 let facts = RoomFacts(account: user)
                 var members: [BannedMember] = []
-                var position = BannedPagePosition.first
+                var position = start
                 while true {
                     let page = try facts.bannedMembers(of: room, from: position, size: BannedPageSize(clamping: limit - members.count), in: snapshot)
                     members += page.members
                     switch page.continuation {
                     case .end:
-                        return BannedPeople(members: members, more: false)
+                        return BannedPeople(members: members, next: nil)
                     case .more(let cursor):
                         guard members.count < limit else {
-                            return BannedPeople(members: members, more: true)
+                            return BannedPeople(members: members, next: cursor)
                         }
                         position = .after(cursor)
                     }
@@ -454,6 +466,64 @@ extension MainWindowController {
         }
     }
 
+    /// Replaces only Banned People, keeping the other cards and their controls in place.
+    private func showBannedPeople(_ presentation: RoomAdminCardsPresentation, in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard let banned = presentation.bans else { return }
+        let actions = RoomAdminActions()
+        let card = bannedCard(banned, actions: actions, presentation: presentation, tab: tab, room: room, session: session)
+        presentation.show(.bans, cards: [card], actions: actions)
+        tab.appendix = presentation.cards
+    }
+
+    /// Appends the next page of bans to the visible list. Only the outstanding request owns the footer.
+    private func readMoreBans(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard let presentation = tab.adminActions as? RoomAdminCardsPresentation, !presentation.bansPaging,
+            let cursor = presentation.bans?.next, self.session === session, details.room == room
+        else { return }
+        presentation.bansPaging = true
+        presentation.banPageFailed = false
+        showBannedPeople(presentation, in: tab, room: room, session: session)
+        let user = session.surface.account.userId
+        let readers = session.surface.readers
+        session.ui.spawn { [weak self, weak tab, weak session, weak presentation] _ in
+            let next = await Self.bannedPeople(of: room, for: user, from: .after(cursor), limit: BannedPeople.pageStep, readers: readers)
+            guard let self, let tab, let session, let presentation, self.session === session, self.details.room == room,
+                tab.adminActions === presentation, let current = presentation.bans
+            else { return }
+            presentation.bansPaging = false
+            if current.next == cursor, let next {
+                let visible = Set(current.members.map(\.user))
+                presentation.bans = BannedPeople(members: current.members + next.members.filter { !visible.contains($0.user) }, next: next.next)
+                presentation.bannedLimit += BannedPeople.pageStep
+            } else if current.next == cursor {
+                presentation.banPageFailed = true
+            }
+            self.showBannedPeople(presentation, in: tab, room: room, session: session)
+        }
+    }
+
+    /// All Unban inputs share this guard, including actions created before the row changed.
+    private func unbanFromSettings(_ user: UserId, in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        let operation = RoomUnbanOperation(session: ObjectIdentifier(session), room: room, user: user)
+        guard self.session === session, details.room == room, self.details.sheet?.settings === tab,
+            let presentation = tab.adminActions as? RoomAdminCardsPresentation, presentation.bans?.members.contains(where: { $0.user == user }) == true,
+            details.pendingUnbans.insert(operation).inserted
+        else { return }
+        showBannedPeople(presentation, in: tab, room: room, session: session)
+        moderate(user, .unban, reason: UserText(""), in: room) { [weak self, weak session] accepted in
+            guard let self else { return }
+            self.details.pendingUnbans.remove(operation)
+            guard let session, self.session === session, self.details.room == room,
+                let tab = self.details.sheet?.settings as? RoomSettingsTabController, let presentation = tab.adminActions as? RoomAdminCardsPresentation
+            else { return }
+            if accepted, let banned = presentation.bans {
+                presentation.bansRevision &+= 1
+                presentation.bans = BannedPeople(members: banned.members.filter { $0.user != user }, next: banned.next)
+            }
+            self.showBannedPeople(presentation, in: tab, room: room, session: session)
+        }
+    }
+
     /// Room Settings › Moderation's Banned People card (3.18.8): each banned person, newest ban first, with the ban's
     /// reason when it states one and who banned them on which day, and Unban where the room's rules let the account
     /// lift that ban now (`RoomCapabilities.unban`: the ban and kick levels, and more power than the person); Show More
@@ -461,7 +531,10 @@ extension MainWindowController {
     /// the window's one moderation path (`moderate`), which reads the rules again and says a refusal; the row leaves
     /// once the server's member event arrives (`RoomSettingsWatch`). Its handlers hold the window weakly and nothing
     /// else, as every card's do.
-    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView {
+    private func bannedCard(
+        _ banned: BannedPeople, actions: RoomAdminActions, presentation: RoomAdminCardsPresentation,
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> NSView {
         let capabilities = details.facts?.capabilities
         let now = TimeFormatter.date(of: parts.echoClock.now())
         var rows: [SettingsRow] = []
@@ -486,31 +559,42 @@ extension MainWindowController {
                 spoken = L10n.roomAdminBannedSpoken(name: name, by: UserText(by), date: spokenDay)
             }
             lines.append(L10n.roomAdminBannedBy(name: UserText(by), date: shown))
-            let mayUnban = capabilities?.unban(member.user) == .allowed
+            let operation = RoomUnbanOperation(session: ObjectIdentifier(session), room: room, user: member.user)
+            let pending = details.pendingUnbans.contains(operation)
+            let mayUnban = !pending && capabilities?.unban(member.user) == .allowed
             rows.append(
                 .person(
                     SettingsPersonRow(
                         user: member.user.rawValue, name: name, lines: lines, spoken: spoken,
                         button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil,
-                        avatars: session.avatars, room: room)))
+                        avatars: session.avatars, room: room, progress: pending ? FormsCopy.unbanPending : nil)))
             if mayUnban {
                 let person = member.user
-                handlers.append { [weak self] in
-                    self?.moderate(person, .unban, reason: UserText(""), in: room)
+                handlers.append { [weak self, weak tab, weak session] in
+                    guard let self, let tab, let session else { return }
+                    self.unbanFromSettings(person, in: tab, room: room, session: session)
                 }
             }
         }
         if banned.members.isEmpty {
             rows.append(.note(L10n.roomAdminNoOneBanned()))
         }
-        if banned.more {
-            rows.append(.action(symbol: nil, title: L10n.detailsShowMore(), action: #selector(RoomAdminActions.fire(_:))))
-            handlers.append { [weak self, weak tab] in
-                guard let self, let tab, let session = self.session, self.details.room == room else {
-                    return
-                }
-                self.details.bannedLimit += BannedPeople.pageStep
-                self.loadRoomAdmin(into: tab, room: room, session: session)
+        if presentation.bansPaging {
+            let words = FormKit.label(FormsCopy.moreBansPending, font: FormKit.metaFont, ink: .metaText)
+            rows.append(.status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words)))
+        } else if banned.next != nil {
+            let load: @MainActor () -> Void = { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.readMoreBans(in: tab, room: room, session: session)
+            }
+            if presentation.banPageFailed {
+                let refusal = FormWeatherLine(
+                    FormsCopy.moreBansUnavailable, buttonTitle: FormsCopy.tryAgain, target: actions, action: #selector(RoomAdminActions.fire(_:)))
+                rows.append(.status(refusal))
+                handlers.append(load)
+            } else {
+                rows.append(.action(symbol: nil, title: L10n.detailsShowMore(), action: #selector(RoomAdminActions.fire(_:))))
+                handlers.append(load)
             }
         }
         return adminCard(L10n.roomAdminBannedTitle(), rows: rows, handlers: handlers, actions: actions)
@@ -712,6 +796,17 @@ private final class RoomAdminCardsPresentation {
     /// The views and action target for each rendered group.
     private var groups: [RoomAdminSection: (cards: [NSView], actions: RoomAdminActions)] = [:]
 
+    /// The bans beneath Moderation and the cursor for their next page.
+    var bans: BannedPeople?
+    /// The first read after a membership update includes every page already requested.
+    var bannedLimit = BannedPeople.pageStep
+    /// Bans already confirmed to be lifted cannot return in a snapshot read before their membership update.
+    var bansRevision = 0
+    /// A second page read cannot start while the first waits.
+    var bansPaging = false
+    /// A failed page leaves the visible rows in place and changes the footer to Retry.
+    var banPageFailed = false
+
     /// The currently rendered cards in the Settings tab's established order.
     var cards: [NSView] { RoomAdminSection.allCases.flatMap { groups[$0]?.cards ?? [] } }
 
@@ -751,8 +846,18 @@ struct BannedPeople: Sendable {
     static let pageStep = 100
     /// The banned members, newest ban first.
     let members: [BannedMember]
-    /// Whether older bans follow.
-    let more: Bool
+    /// Where the next read starts, when older bans follow.
+    let next: BannedCursor?
+}
+
+/// A particular membership write, tied to the window's live session and room.
+nonisolated struct RoomUnbanOperation: Hashable {
+    /// The session that owns this work.
+    let session: ObjectIdentifier
+    /// The room being moderated.
+    let room: RoomId
+    /// The affected member.
+    let user: UserId
 }
 
 /// One choice of a level, by its words.

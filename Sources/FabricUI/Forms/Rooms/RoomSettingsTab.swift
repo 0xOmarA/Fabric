@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -42,6 +43,10 @@ package struct SettingsPersonRow {
     package let spoken: String
     /// The trailing button's title and action, when the person may be acted on.
     package let button: (title: String, action: Selector)?
+    /// The pending action sentence, when the row is waiting for its write.
+    let progress: String?
+    /// The role pill, in a compact Settings Roles row.
+    let role: String?
     /// The account whose local room state names the person.
     let avatars: (any RoomAvatarImages)?
     /// The room that the row describes.
@@ -50,7 +55,7 @@ package struct SettingsPersonRow {
     /// A row of its parts.
     package init(
         user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?,
-        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil, progress: String? = nil, role: String? = nil
     ) {
         self.user = user
         self.name = name
@@ -59,6 +64,8 @@ package struct SettingsPersonRow {
         self.button = button
         self.avatars = avatars
         self.room = room
+        self.progress = progress
+        self.role = role
     }
 }
 
@@ -76,47 +83,48 @@ package final class SettingsPersonRowView: NSView {
         user = row.user
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        let inset = DetailsMetrics.rowInset
-        let avatar = AvatarView(side: 28, surface: .card)
+        let variant: AppKitSettingsPersonLayout.Variant = row.role == nil ? .moderation : .role
+        let avatar = AvatarView(side: variant.portraitSide, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
         if let user = try? UserId(row.user) {
             avatar.show(person: user, in: row.room, from: row.avatars)
         }
-        let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
-        let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
-        let text = FormKit.column([name] + lines, spacing: 2)
-        addSubview(avatar)
-        addSubview(text)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
-            avatar.widthAnchor.constraint(equalToConstant: 28),
-            avatar.heightAnchor.constraint(equalToConstant: 28),
-            avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 12),
-            text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 8),
-        ])
+        let name = FormKit.label(
+            row.name.revealForDisplay(), font: FabricFont.font(size: variant.titleSize, weight: .semibold, design: .standard), ink: .bodyText)
+        let lines = row.lines.map {
+            FormKit.label($0, font: FabricFont.font(size: variant.detailSize, weight: .regular, design: .standard), ink: .metaText, lines: 2)
+        }
+        let text = FormKit.column([name] + lines, spacing: variant.detailGap)
         if let button, let action = row.button?.action {
             button.target = target
             button.action = action
-            // The button acts on the room for others to see (Unban): a click that only brings Fabric forward does not press it.
+            // The button acts on the room for others to see, and refuses a click that only brings Fabric forward.
             button.refusesFirstClick = true
-            addSubview(button)
-            NSLayoutConstraint.activate([
-                button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-                button.centerYAnchor.constraint(equalTo: centerYAnchor),
-                text.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
-            ])
-            button.hideFromVoiceOver()
-        } else {
-            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset).isActive = true
         }
+        let badge = row.role.map { role in
+            let font = FabricFont.font(size: AppKitSettingsPersonLayout.roleFontSize, weight: .semibold, design: .standard)
+            return AppKitSettingsPersonLayout.roleBadge(role, font: font) { native in
+                let appearance = DesignAppearance(native)
+                return CountBadgeColours(
+                    fill: FabricColor.resolved(.rowHover, in: appearance).color, ink: FabricColor.resolved(.metaText, in: appearance).color)
+            }
+        }
+        let status = row.progress.map { sentence in
+            let words = FormKit.label(sentence, font: FormKit.metaFont, ink: .metaText)
+            return AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words)
+        }
+        let accessories: [NSView?] = [button, badge, status]
+        let accessory = AppKitSettingsPersonLayout.accessoryGroup(accessories.compactMap { $0 })
+        AppKitSettingsPersonLayout.install(in: self, variant: variant, portrait: avatar, words: text, accessory: accessory, inset: DetailsMetrics.rowInset)
+        accessory?.hideTreeFromVoiceOver()
         avatar.hideFromVoiceOver()
         text.hideTreeFromVoiceOver()
+        if row.role != nil {
+            toolTip = row.user
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(row.spoken)
+        setAccessibilityLabel([row.spoken, row.progress].compactMap { $0 }.joined(separator: ", "))
     }
 
     /// Rows are never decoded from archives.
