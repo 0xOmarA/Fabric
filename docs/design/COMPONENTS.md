@@ -53,6 +53,12 @@ space. The whole row stack starts 12 pt after the heading or description, even w
 The description starts 4 pt after the heading. `FormSectionBreak` takes the hairline colour between sections
 and reserves 24 pt on each side. Within a section it reserves a 24 pt gap.
 
+`LabeledFormRow` also fits editable fields in Settings and sheets. It places the control 6 pt below its label,
+an inline confirmation 6 pt below the control, then validation and help at 4 pt from the previous visible slot.
+Settings keeps a 10 pt bottom inset. A sheet gets its distance to the next row from the sheet body. The caller
+supplies the native control and manages draft state and enabled actions. The sheet adapter gives a secure field
+the same spoken name as its visible label and preserves its content type and input limit.
+
 `LabeledFormRow` takes a measured select or read-only value style, the optional visible label, the control or
 value, and optional help. A select's label sits 6 pt above the control and its help 4 pt below. Settings' identity
 server and the other section-named selects omit the row label. A read-only value sits 2 pt below its label

@@ -279,8 +279,7 @@ struct RenameDeviceSheet: View {
     /// The sheet.
     var body: some View {
         FormSheet(SessionsCopy.renameTitle, close: close) {
-            VStack(alignment: .leading, spacing: 6) {
-                PrefsText(SessionsCopy.nameField, role: .prefsLabel, colour: .fixed(.bodyText))
+            PrefsSheetField(SessionsCopy.nameField) {
                 PrefsTextField(
                     label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $name, focused: $focused, takesFocus: true,
                     submit: { if canSave { save() } }, exit: close)

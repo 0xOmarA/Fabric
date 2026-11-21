@@ -120,7 +120,7 @@ package struct SecurityInputSheetView: View {
                 options: [PrefsRadioOption(SecurityCopy.randomKeyChoice), PrefsRadioOption(SecurityCopy.passphraseChoice)],
                 selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))
             if !randomKey {
-                field(SecurityCopy.passphraseField, $secret, content: .newPassword)
+                PrefsSheetField(SecurityCopy.passphraseField, secure: $secret, content: .newPassword)
                 repeatField
             }
         }
@@ -133,12 +133,10 @@ package struct SecurityInputSheetView: View {
             if sheet == .enterRecovery {
                 PrefsText(L10n.firstRunRecoveryBody(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
-            VStack(alignment: .leading, spacing: 6) {
-                PrefsText(SecurityCopy.recoveryKeyField, role: .prefsLabel, colour: .fixed(.bodyText))
-                PrefsSecureInput(
-                    SecurityCopy.recoveryKeyField, text: $secret, content: .password,
-                    limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry })
-            }
+            PrefsSheetField(
+                SecurityCopy.recoveryKeyField, secure: $secret, content: .password,
+                limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry }
+            )
             if let shown = Self.refusal(refused, secret: secret) {
                 PrefsText(shown, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
@@ -166,7 +164,7 @@ package struct SecurityInputSheetView: View {
     @ViewBuilder private func repairEntry(_ offer: SecurityRepairOffer) -> some View {
         recoveryEntry
         if case .reencryptUnderDefault = offer {
-            field(SecurityCopy.olderRecoveryKeyField, $older, content: .password)
+            PrefsSheetField(SecurityCopy.olderRecoveryKeyField, secure: $older, content: .password)
             PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
@@ -175,13 +173,12 @@ package struct SecurityInputSheetView: View {
     /// passphrase.
     private var transfer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                PrefsText(SecurityPaneCopy.fileLabel, role: .prefsLabel, colour: .fixed(.bodyText))
+            PrefsSheetField(SecurityPaneCopy.fileLabel) {
                 Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
                     .background(HostWindowReader(host: host))
             }
-            field(SecurityCopy.passphraseField, $secret, content: sheet == .exportKeys ? .newPassword : .password)
+            PrefsSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
             if sheet == .exportKeys {
                 repeatField
             }
@@ -190,12 +187,10 @@ package struct SecurityInputSheetView: View {
 
     /// The passphrase typed again, with the mismatch said under it while the two differ.
     private var repeatField: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            field(SecurityCopy.repeatPassphraseField, $repeated, content: .newPassword)
-            if let differs = Self.mismatch(of: sheet, secret: secret, repeated: repeated, randomKey: randomKey) {
-                PrefsErrorLine(differs, retry: nil).padding(.top, 4)
-            }
-        }
+        PrefsSheetField(
+            SecurityCopy.repeatPassphraseField, secure: $repeated, content: .newPassword,
+            validation: Self.mismatch(of: sheet, secret: secret, repeated: repeated, randomKey: randomKey).map { PrefsErrorLine($0) }
+        )
     }
 
     /// What the repeat field says under it: that the two passphrases differ, once something was typed in it, where the
@@ -214,14 +209,6 @@ package struct SecurityInputSheetView: View {
         case .setUpRecovery, .changeRecoveryKey: !randomKey
         case .exportKeys: true
         case .enterRecovery, .repair, .importKeys, .resetBackup: false
-        }
-    }
-
-    /// A labelled secure field in Slack's input chrome (C69's field row): the label in `prefsLabel`, 6 pt, the field.
-    private func field(_ label: String, _ text: Binding<String>, content: NSTextContentType) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsSecureInput(label, text: text, content: content)
         }
     }
 

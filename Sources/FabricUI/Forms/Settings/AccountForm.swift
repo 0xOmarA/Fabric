@@ -1051,8 +1051,10 @@ package struct StatusFieldRow: View {
 
     /// The row.
     package var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
+        LabeledFormRow(
+            style: .field, label: PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText)),
+            help: enabled ? nil : PrefsText(AccountFormCopy.statusNeedsOnline, role: .prefsHelp, colour: .fixed(.metaText))
+        ) {
             HStack(spacing: PrefsButtonRow.spacing) {
                 PrefsTextField(
                     label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
@@ -1070,13 +1072,8 @@ package struct StatusFieldRow: View {
                 }
             }
             .frame(width: PreferencesRows.measure, alignment: .leading)
-            .padding(.top, 6)
             .disabled(!enabled)
-            if !enabled {
-                PrefsText(AccountFormCopy.statusNeedsOnline, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
-            }
         }
-        .padding(.bottom, 10)
         .onAppear(perform: takeFocus)
         .onChange(of: settings?.focus) { _, _ in takeFocus() }
     }
@@ -1154,28 +1151,20 @@ package struct ChangePasswordSheet: View {
         let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
         if model.facts.asksCurrentPassword {
-            secure(AccountFormCopy.currentPassword, $current, content: .password)
+            PrefsSheetField(AccountFormCopy.currentPassword, secure: $current, content: .password)
         }
-        secure(AccountFormCopy.newPassword, $new, content: .newPassword)
+        PrefsSheetField(AccountFormCopy.newPassword, secure: $new, content: .newPassword)
         if case .editing(.some(let weak), _) = state {
             PrefsErrorLine(weak)
         }
         PrefsText(AccountFormCopy.passwordHelp, role: .prefsHelp, colour: .fixed(.metaText))
-        secure(AccountFormCopy.verifyPassword, $verify, content: .newPassword)
+        PrefsSheetField(AccountFormCopy.verifyPassword, secure: $verify, content: .newPassword)
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }
         PrefsCheckboxRow(AccountFormCopy.signOutOthers, isOn: $signOutOthers, placement: .inline).disabled(sending)
         if case .editing(_, .some(let other)) = state {
             PrefsErrorLine(other)
-        }
-    }
-
-    /// A secure field with its label; New and Verify are new passwords, so the system offers a strong one (3.24.2).
-    private func secure(_ label: String, _ text: Binding<String>, content: NSTextContentType) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsSecureInput(label, text: text, content: content)
         }
     }
 }

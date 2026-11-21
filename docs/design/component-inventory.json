@@ -237,20 +237,8 @@
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",
       "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
     ],
-    "call": "\\b(?:LabeledFormRow|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
-      "Sources/FabricUI/Design/Components/SettingsFormRows.swift": 2,
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
-      "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
-      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
-      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 6,
-      "Sources/FabricUI/Forms/Settings/AgentStepsSection.swift": 1,
-      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
-      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
-      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1
-    }
+    "call": "\\b(?:LabeledFormRow|PrefsSheetField|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsSheetField|\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[<:{]"
   },
   {
     "name": "LinkButton",

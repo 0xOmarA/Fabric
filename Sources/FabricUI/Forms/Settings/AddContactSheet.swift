@@ -74,7 +74,7 @@ struct AddContactSheet: View {
             addressFields(kind).disabled(true)
         case .enterCode(_, let address, let problem):
             PrefsText(AccountFormCopy.codeSent(to: address), role: .prefsBody, colour: .fixed(.bodyText))
-            labelled(AccountFormCopy.code) { PrefsTextInput(AccountFormCopy.code, text: $code) }
+            PrefsSheetField(AccountFormCopy.code) { PrefsTextInput(AccountFormCopy.code, text: $code) }
             if let problem {
                 PrefsErrorLine(problem)
             }
@@ -92,23 +92,15 @@ struct AddContactSheet: View {
     @ViewBuilder private func addressFields(_ kind: ContactKind) -> some View {
         switch kind {
         case .email:
-            labelled(AccountFormCopy.emailAddress) { PrefsTextInput(AccountFormCopy.emailAddress, text: $email) }
+            PrefsSheetField(AccountFormCopy.emailAddress) { PrefsTextInput(AccountFormCopy.emailAddress, text: $email) }
         case .phone:
-            labelled(AccountFormCopy.country) {
+            PrefsSheetField(AccountFormCopy.country) {
                 PopUpButton(items: Self.countries.map(\.name), selection: Binding(
                     get: { Self.countries.firstIndex { $0.code == country } ?? 0 },
                     set: { country = Self.countries[$0].code }))
                 .fixedSize().accessibilityLabel(AccountFormCopy.country)
             }
-            labelled(AccountFormCopy.phoneNumber) { PrefsTextInput(AccountFormCopy.phoneNumber, text: $number) }
-        }
-    }
-
-    /// `field` under its label in `prefsLabel`.
-    private func labelled(_ label: String, @ViewBuilder field: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            field()
+            PrefsSheetField(AccountFormCopy.phoneNumber) { PrefsTextInput(AccountFormCopy.phoneNumber, text: $number) }
         }
     }
 
