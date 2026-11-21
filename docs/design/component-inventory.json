@@ -352,6 +352,14 @@
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
   },
   {
+    "name": "SettingsExampleCard",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsExampleCard.swift"
+    ],
+    "call": "\\bSettingsExampleCard\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SettingsExampleCard\\s*[<{:]"
+  },
+  {
     "name": "ComposerNoticeBand",
     "owners": [
       "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
