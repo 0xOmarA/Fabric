@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -15,6 +16,9 @@ import Testing
 /// except the emoji of text sent into an encrypted room, which are counted on this Mac alone (`OwnEmojiUses`).
 @Suite(.serialized, .scratchDirectory)
 struct RecentEmojiRuntimeTests {
+    /// The proxy hold for the first send's answer in the reversed-answer scenario.
+    private static let earlierAnswerHold = "earlier emoji send"
+
     /// The document the user's other client left: the party popper used three times, the thumbs up once, then an
     /// entry no schema allows.
     static let seeded: JSONValue = [
@@ -115,17 +119,17 @@ struct RecentEmojiRuntimeTests {
             let earlier = TransactionId.generate()
             let later = TransactionId.generate()
             _ = try await scenario.proxy.addRule(
-                ProxyMatch(method: .put, path: "/send/[^/]+/\(earlier.rawValue)$"), .hold(name: "earlier emoji send", until: .release), times: 1)
+                ProxyMatch(method: .put, path: "/send/[^/]+/\(earlier.rawValue)$"), .hold(name: Self.earlierAnswerHold, until: .release), times: 1)
 
             // Act
             let first = try Self.text("🎉 🦊", in: earlierRoom, transaction: earlier)
-            _ = try await owner.submitter.submit(try Command(first, lane: .serial(.room(earlierRoom)), origin: .ui))
-            _ = try await scenario.proxy.awaitPending(.holdsNamed("earlier emoji send"), .exactly(1))
+            let submission = try await owner.submitter.submit(try Command(first, lane: .serial(.room(earlierRoom)), origin: .ui))
+            try await Self.waitForEarlierAnswer(earlier, intent: IntentID(submission.id), encrypted: encrypted, owner: owner, scenario: scenario)
             let second = try Self.text("👍 🦊", in: laterRoom, transaction: later)
             _ = try await owner.submitter.submit(try Command(second, lane: .serial(.room(laterRoom)), origin: .ui))
             _ = try await scenario.recentEmoji(of: device, onceSent: later, by: owner)
             let whileHeld = try await owner.readers.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }.value
-            _ = try await scenario.proxy.release(name: "earlier emoji send")
+            _ = try await scenario.proxy.release(name: Self.earlierAnswerHold)
             let serverUses = try await scenario.recentEmoji(of: device, onceSent: earlier, by: owner)
             let order = try await scenario.localRecentEmoji(serverUses, in: owner)
             let own = try await owner.readers.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }.value
@@ -140,6 +144,85 @@ struct RecentEmojiRuntimeTests {
             #expect(own.map(\.stayedTotal) == (encrypted ? [2, 1, 1] : [0, 0, 0]))
             #expect(serverUses.count == (encrypted ? 0 : 3))
         }
+    }
+
+    /// Waits for the first answer's hold while recording the events that led to it for the runner's hang report.
+    private static func waitForEarlierAnswer(
+        _ transaction: TransactionId, intent: IntentID, encrypted: Bool, owner: AccountRuntime, scenario: RuntimeScenario
+    ) async throws {
+        let send = "\(encrypted ? "encrypted" : "plain") emoji send \(transaction.rawValue)"
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { await recordSendCommits(send, transaction: transaction, intent: intent, owner: owner, scenario: scenario) }
+            group.addTask { await recordSendTraffic(send, transaction: transaction, proxy: scenario.proxy) }
+            defer { group.cancelAll() }
+            _ = try await PendingWaits.shared.awaiting("the \(send) to reach its answer hold") {
+                try await scenario.proxy.awaitPending(.holdsNamed(earlierAnswerHold), .exactly(1))
+            }
+        }
+    }
+
+    /// Records the outgoing row and intent as they change, including a send still waiting for import or a retry.
+    private static func recordSendCommits(
+        _ send: String, transaction: TransactionId, intent: IntentID, owner: AccountRuntime, scenario: RuntimeScenario
+    ) async {
+        let commits = owner.feed.subscribeToEveryCommit()
+        var wakeups = commits.wakeups.makeAsyncIterator()
+        var previous = ""
+        do {
+            repeat {
+                _ = commits.drain()
+                let state = try await owner.readers.read { snapshot throws(StoreFailure) in
+                    var outgoing = "absent"
+                    if case .found(let row) = try OutgoingRows.record(of: transaction, in: snapshot) {
+                        outgoing = "\(row.phase)"
+                    }
+                    var standing = "absent"
+                    if case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) {
+                        standing = "\(header.state) at \(header.step) after \(header.attempts) attempts"
+                    }
+                    return "Outgoing phase: \(outgoing). Intent: \(standing)."
+                }.value
+                if state != previous {
+                    writeHeldAnswerDiagnostic(send, "\(state)\n\(scenario.clocks.report)")
+                    previous = state
+                }
+            } while await wakeups.next() != nil
+        } catch {
+            if !Task.isCancelled {
+                writeHeldAnswerDiagnostic(send, "Could not read the store: \(error)")
+            }
+        }
+    }
+
+    /// Records the send and its encryption requests as the listener sees them, including attempts that never reach a hold.
+    private static func recordSendTraffic(_ send: String, transaction: TransactionId, proxy: FaultProxy) async {
+        var previous = ""
+        do {
+            while !Task.isCancelled {
+                let (pending, mark) = try await proxy.pendingMarked()
+                let traffic = try await proxy.log().filter { entry in
+                    entry.path.hasSuffix("/\(transaction.rawValue)") || entry.path.contains("/keys/") || entry.path.contains("/sendToDevice/")
+                }
+                let requests = traffic.map { entry in
+                    "\(entry.method) \(entry.path) \(entry.progress) status \(String(describing: entry.status)) faults \(entry.faults)"
+                }.joined(separator: "\n")
+                let record = "Proxy holds: \(pending.holds). Send and key traffic:\n\(requests)"
+                if record != previous {
+                    writeHeldAnswerDiagnostic(send, record)
+                    previous = record
+                }
+                _ = try await proxy.awaitChange(since: mark)
+            }
+        } catch {
+            if !Task.isCancelled {
+                writeHeldAnswerDiagnostic(send, "Could not read proxy traffic: \(error)")
+            }
+        }
+    }
+
+    /// Writes before the suite watchdog stops a stalled process.
+    private static func writeHeldAnswerDiagnostic(_ send: String, _ message: String) {
+        FileHandle.standardError.write(Data("Waiting for \(send): \(message)\n".utf8))
     }
 
     /// The reaction of `key` to `target`, as Room › React builds it, under `transaction`.
