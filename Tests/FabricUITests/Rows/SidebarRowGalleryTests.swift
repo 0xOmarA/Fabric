@@ -1,6 +1,8 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricPresentation
+import FabricStore
 @testable import FabricUI
 import Testing
 
@@ -142,18 +144,26 @@ struct SidebarRowGalleryTests {
         #expect(focus.deltaE(to: state.hasFocus ? ring : plate) < 1)
     }
 
-    /// The open Home and DM row have a shifted title and separate solid action surfaces in every appearance.
+    /// The open Home and DM row keep their original identity clear of the full-height action surfaces.
     @Test(arguments: [Variant.homeMedium, Variant.dmOneLine], DesignAppearance.allCases)
     func swipeStateKeepsTitleOutOfBothActions(_ variant: Variant, _ appearance: DesignAppearance) throws {
         // Arrange
-        let item = try SidebarSamples.person("A long conversation name that reaches the trailing action slot", preview: variant.preview)
+        let title = "Design notes for the long conversation that reaches the trailing action slot"
+        let item = if variant.density == .compact {
+            try SidebarSamples.item(title, access: .open)
+        } else {
+            try SidebarSamples.person(title, preview: variant.preview)
+        }
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: variant.height))
         let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
         port.addSubview(row)
         row.configure(item, density: variant.density, listSize: variant.size, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
+        row.isSelected = true
+        row.isEmphasized = true
         port.layoutSubtreeIfNeeded()
         let before = row.partFrames.name
+        let originalMark = try #require(variant.density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
 
         // Act
         row.installSwipe(actions: [RowSwipe(.hideAlerts) {}, RowSwipe(.leave) {}], edge: .trailing) { _ in }
@@ -166,14 +176,49 @@ struct SidebarRowGalleryTests {
         let pixels = try PixelGrid(GalleryRenderer.bitmap(of: port))
         let firstInk = pixels.colour(atPoint: CGPoint(x: alerts.midX, y: 1))
         let lastInk = pixels.colour(atPoint: CGPoint(x: leave.midX, y: 1))
+        let mark = try #require(variant.density == .compact ? row.partFrames.glyph : row.partFrames.avatar)
+        let prefixFont = FabricFont.font(variant.density == .compact ? .listRow : .listSection, list: variant.size)
+        let prefix = ceil("Design…".size(withAttributes: [.font: prefixFont]).width) + 4
 
         // Assert
         #expect(frames.count == 2 && alerts.maxX == leave.minX)
         #expect(alerts.height == variant.height && leave.height == variant.height)
         #expect(before.intersects(alerts))
-        #expect(!frames.contains { row.partFrames.name.intersects($0) })
+        #expect(!frames.contains { action in row.shownParts.contains { $0.frame.intersects(action) } })
+        #expect(row.bounds.contains(mark) && mark.size == originalMark.size)
+        #expect(row.partFrames.name.minX < before.minX && row.partFrames.name.width >= prefix)
         #expect(leave.maxX == row.bounds.maxX && alerts.minX > row.bounds.minX)
         #expect(firstInk.deltaE(to: lastInk) > 5)
+    }
+
+    /// An invitation's lock, room name and unread dot remain identifiable on a narrow sidebar.
+    @Test(arguments: [200, 260], DesignAppearance.allCases)
+    func compactInvitationNamesTheRoomBeforeTruncatingItsInviter(width: Int, appearance: DesignAppearance) throws {
+        // Arrange
+        let title = "Invitation to the table"
+        let address = try UserId("@long-inviter-name:community.example.org")
+        let item = RoomListItem(
+            id: try RoomId("!table:example.org"), section: .invites, title: .plain(UserText(title)), avatar: .none,
+            preview: .invitation(from: InviterName(user: address, name: nil)), badge: .none,
+            directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy)
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: width, height: 28))
+        let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
+        port.appearance = NSAppearance(named: appearance.name)
+        port.addSubview(row)
+
+        // Act
+        row.configure(item, density: .compact, locale: Locale(identifier: "en_US"), avatars: RecordingRoomAvatars())
+        port.layoutSubtreeIfNeeded()
+        _ = try GalleryRenderer.bitmap(of: port)
+
+        // Assert
+        let dot = try #require(row.shownParts.first { $0.part == "dot" })
+        let suffix = try #require(row.shownParts.first { $0.part == "suffix" })
+        #expect(row.partFrames.glyph?.width ?? 0 > 0)
+        #expect(row.partFrames.name.width >= (width == 260 ? 126 : 88))
+        #expect(suffix.frame.minX > row.partFrames.name.maxX && suffix.frame.maxX < dot.frame.minX)
+        #expect(row.toolTip?.contains(title) == true)
+        #expect(row.toolTip?.contains(address.rawValue) == true && row.spokenLabel?.contains(address.rawValue) == true)
     }
 
     /// Relaying a late picture to the wrong event, truncating the portrait or skipping the accessible open action fails.

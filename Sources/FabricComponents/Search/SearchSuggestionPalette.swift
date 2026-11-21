@@ -1,0 +1,63 @@
+package import AppKit
+
+/// Resolves the semantic colors of a search suggestion in its current appearance.
+package struct SearchSuggestionPalette {
+    /// The primary text and symbols.
+    package let body: NSColor
+    /// The sender name of a message preview.
+    package let name: NSColor
+    /// The secondary text and quiet symbols.
+    package let meta: NSColor
+    /// Action text.
+    package let link: NSColor
+    /// Borders and dividers.
+    package let edge: NSColor
+    /// Small tiles and the selected message card.
+    package let tile: NSColor
+    /// The selected chip or plain suggestion.
+    package let selection: NSColor
+    /// Foreground on the selection.
+    package let selectedInk: NSColor
+
+    /// Supplies the host theme's search roles.
+    package init(body: NSColor, name: NSColor, meta: NSColor, link: NSColor, edge: NSColor, tile: NSColor, selection: NSColor, selectedInk: NSColor) {
+        self.body = body
+        self.name = name
+        self.meta = meta
+        self.link = link
+        self.edge = edge
+        self.tile = tile
+        self.selection = selection
+        self.selectedInk = selectedInk
+    }
+}
+
+/// The desktop search suggestion's single-line label.
+func suggestionLabel(_ font: NSFont) -> NSTextField {
+    let label = NSTextField(labelWithString: "")
+    label.font = font
+    label.maximumNumberOfLines = 1
+    label.lineBreakMode = .byTruncatingTail
+    label.cell?.truncatesLastVisibleLine = true
+    label.drawsBackground = false
+    label.isSelectable = false
+    return label
+}
+
+/// A decorative symbol whose containing suggestion supplies its spoken name.
+final class SearchSuggestionGlyph: NSImageView {
+    /// Suppresses the system symbol's own accessibility element.
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        cell?.setAccessibilityElement(false)
+    }
+
+    /// Symbols are installed by the suggestion.
+    required init?(coder: NSCoder) { nil }
+
+    /// The suggestion supplies the accessibility element.
+    override func isAccessibilityElement() -> Bool { false }
+
+    /// The symbol contributes no separate spoken name.
+    override func accessibilityLabel() -> String? { nil }
+}

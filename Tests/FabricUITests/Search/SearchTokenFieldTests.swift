@@ -530,6 +530,55 @@ struct SearchTokenFieldTests {
         #expect(differing * 100 <= compared, "\(differing) of \(compared) pixels differ between idle and editing")
     }
 
+    /// A long idle filter elides inside the toolbar field and leaves its clear button and Help area unobscured.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(760), 1_680])
+    func longIdleTokenStaysInsideTheSearchTextArea(appearance: NSAppearance.Name, width: CGFloat) throws {
+        // Arrange
+        let field = BandSearchField()
+        let query = "in:#" + String(repeating: "long-room-name-", count: 16)
+        field.tokenizer = { text in
+            [SearchFieldToken(range: NSRange(location: 0, length: (text as NSString).length), kind: .conversation)]
+        }
+        let (band, window) = Self.band(field)
+        defer { window.close() }
+        let nativeAppearance = NSAppearance(named: appearance)
+        band.appearance = nativeAppearance
+        field.appearance = nativeAppearance
+        band.windowWidth = width
+        band.setFrameSize(CGSize(width: width, height: 28))
+
+        // Act
+        field.stringValue = query
+        band.layoutSubtreeIfNeeded()
+        let idle = field.idleLayout(in: field.bounds)
+        let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
+        withExtendedLifetime(idle.storage) {}
+        let area = field.convert(idle.viewport, to: band)
+        let fieldFrame = field.convert(field.bounds, to: band)
+        let grab = try #require(Self.pixels(of: band))
+        if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
+            let url = URL(fileURLWithPath: destination).appendingPathComponent("search-token-\(appearance.rawValue)-\(Int(width)).png")
+            try #require(grab.bitmap.representation(using: .png, properties: [:])).write(to: url)
+        }
+        let pixels = try PixelGrid(grab.bitmap)
+        let fill = FabricColor.resolved(.searchTokenFill, in: DesignAppearance(bestMatch: appearance))
+        let samples: [CGFloat] = [-3, 0, 3]
+        func tokenFill(at x: CGFloat) -> Bool {
+            samples.contains { delta in
+                let pixelX = Int(x * grab.scale)
+                let pixelY = Int((band.bounds.height - area.midY - delta) * grab.scale)
+                return pixels[x: pixelX, y: pixelY].deltaE(to: fill) < 2
+            }
+        }
+        let visible = stride(from: area.minX + 4, to: area.maxX - 4, by: 2).contains(where: tokenFill(at:))
+        let leaked = stride(from: area.maxX + 1, to: min(fieldFrame.maxX + 8, band.bounds.maxX), by: 1).contains(where: tokenFill(at:))
+
+        // Assert
+        #expect(truncated.length > 0 && truncated.location != NSNotFound)
+        #expect(visible && !leaked)
+        #expect(field.currentEditor() == nil && field.stringValue == query)
+    }
+
     /// A band laid out in a deferred window.
     static func band(_ field: BandSearchField) -> (ToolbarBandView, NSWindow) {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
