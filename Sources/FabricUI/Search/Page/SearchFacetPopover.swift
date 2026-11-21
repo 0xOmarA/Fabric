@@ -30,7 +30,16 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     /// The modifier its rows write.
     package let modifier: SearchModifier
     /// The search field.
-    package let field = NSTextField()
+    package let field: NSTextField = AccessibleTextFieldView(frame: .zero)
+    /// The shared rounded frame behind the filter and its rows.
+    private let plate = SearchResultPlateView(
+        radius: SearchPageMetrics.facetRadius, stroke: SearchPageMetrics.chipStroke, selectedStroke: SearchPageMetrics.chipStroke
+    ) { appearance, _ in
+        let display = DesignAppearance(appearance)
+        return .init(fill: FabricColor.resolved(.cardBackground, in: display).color, edge: FabricColor.resolved(.controlEdge, in: display).color)
+    }
+    /// The persistent operation title for the filters reached through More.
+    private let operation = searchLabel(FabricFont.font(size: SearchPageMetrics.facetSectionFont, weight: .semibold, design: .standard))
     /// The rows shown, in order.
     package private(set) var rows: [SearchFacetRow] = []
     /// The section headers shown.
@@ -52,15 +61,26 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.width, height: 100))
         wantsLayer = true
         shadow = MenuCardLayout.shadow()
+        let name: String = switch modifier {
+        case .with: L10n.searchPageMoreWith()
+        case .mentions: L10n.searchPageMoreMentions()
+        default: facet == .people ? L10n.searchPageFrom() : L10n.searchPageIn()
+        }
+        operation.stringValue = name.trimmingCharacters(in: CharacterSet(charactersIn: ".…"))
+        operation.textColor = FabricColor.color(.metaText)
+        operation.isHidden = modifier != .with && modifier != .mentions
+        operation.hideFromVoiceOver()
+        addSubview(plate)
+        addSubview(operation)
         field.placeholderString = facet == .people ? L10n.searchPageFromPlaceholder() : L10n.searchPageInPlaceholder()
-        field.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        field.font = FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard)
         field.bezelStyle = .roundedBezel
         field.delegate = self
         field.setVoiceOverLabel(field.placeholderString)
         addSubview(field)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(facet == .people ? L10n.searchPageFrom() : L10n.searchPageIn())
+        setAccessibilityLabel(operation.stringValue)
     }
 
     /// Popovers are built in code only.
@@ -78,7 +98,7 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         let recent = values.filter(\.recent)
         let rest = values.filter { !$0.recent }
         for (title, group) in [(L10n.searchPageRecent(), recent), (L10n.searchPageSuggestions(), rest)] where !group.isEmpty {
-            let header = searchLabel(FabricFont.font(size: 12, weight: .semibold, design: .standard))
+            let header = searchLabel(FabricFont.font(size: SearchPageMetrics.facetSectionFont, weight: .semibold, design: .standard))
             header.stringValue = title
             header.textColor = FabricColor.color(.metaText)
             header.setVoiceOverRole(.staticText)
@@ -97,14 +117,22 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
 
     /// The height of the field, the headers and the rows.
     private var fittingHeight: CGFloat {
-        Self.field.top + Self.field.height + 6 + CGFloat(headers.count) * Self.headerHeight + CGFloat(rows.count) * Self.rowHeight + 8
+        entryTop + Self.field.height + 6 + CGFloat(headers.count) * Self.headerHeight + CGFloat(rows.count) * Self.rowHeight + 8
+    }
+
+    /// More's secondary facet names stand just above their entry field.
+    private var entryTop: CGFloat {
+        Self.field.top + (operation.isHidden ? 0 : Self.headerHeight)
     }
 
     /// Places the field, the headers and the rows.
     override package func layout() {
         super.layout()
-        field.frame = CGRect(x: Self.field.side, y: Self.field.top, width: bounds.width - 2 * Self.field.side, height: Self.field.height)
-        var y: CGFloat = Self.field.top + Self.field.height + 6
+        plate.frame = bounds
+        let width = bounds.width - 2 * Self.field.side
+        operation.frame = CGRect(x: Self.field.side, y: Self.field.top, width: width, height: Self.headerHeight)
+        field.frame = CGRect(x: Self.field.side, y: entryTop, width: width, height: Self.field.height)
+        var y: CGFloat = entryTop + Self.field.height + 6
         var rowIndex = 0
         let recentCount = rows.filter(\.value.recent).count
         for (index, header) in headers.enumerated() {
@@ -117,15 +145,6 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             }
             rowIndex += count
         }
-    }
-
-    /// The card: `cardBackground`, radius 8, a 1 pt `controlEdge`.
-    override package func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
-        FabricColor.color(.cardBackground).setFill()
-        path.fill()
-        FabricColor.color(.controlEdge).setStroke()
-        path.stroke()
     }
 
     /// Top-left coordinates.
