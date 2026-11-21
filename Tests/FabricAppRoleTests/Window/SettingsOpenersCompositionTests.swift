@@ -10,7 +10,6 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
-import SwiftUI
 import Testing
 
 /// Who and what Settings opens on, over the production composition (DESIGN.md 3.24): the opener's account or the main
@@ -202,25 +201,22 @@ struct SettingsOpenersCompositionTests {
         controller.model.chooseAccount(Self.ben)
 
         // Act
-        let openingView = NSHostingView(rootView: controller.panes.view(for: .messagesAndMedia))
-        openingView.frame.size = openingView.fittingSize
-        openingView.layoutSubtreeIfNeeded()
-        let opening = ActivityLinesCompositionTests.accessibleWords(of: openingView)
+        let opening = controller.panes.activitySectionChoice()
         await open.scene.settle { Self.isUnavailable(controller.panes.paneState(of: Self.ben)) }
-        let refusedView = NSHostingView(rootView: controller.panes.view(for: .messagesAndMedia))
-        refusedView.frame.size = refusedView.fittingSize
-        refusedView.layoutSubtreeIfNeeded()
-        let refused = ActivityLinesCompositionTests.accessibleWords(of: refusedView)
+        let refused = controller.panes.activitySectionChoice()
         let selection = controller.model.chosenAccount?.key
         await open.close()
 
         // Assert
-        #expect(opening.contains(SettingsCopy.accountLoading), "\(opening)")
-        #expect(refused.contains(SettingsCopy.accountUnavailable), "\(refused)")
-        #expect(!opening.contains(SettingsCopy.signInFirst))
-        #expect(!refused.contains(SettingsCopy.signInFirst))
+        #expect(Self.activityWaitingLine(opening) == SettingsCopy.accountLoading)
+        #expect(Self.activityWaitingLine(refused) == SettingsCopy.accountUnavailable)
         #expect(selection == Self.ben)
         #expect(calls.opened == [Self.ben])
+    }
+
+    /// Reads a waiting line only if a real account remains selected.
+    static func activityWaitingLine(_ choice: ActivityLinesSectionChoice) -> String? {
+        if case .account(.waiting(let line)) = choice { line } else { nil }
     }
 
     /// Storage reads every listed account's store, also one whose panes were never built, when Settings opens straight on

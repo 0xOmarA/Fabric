@@ -92,7 +92,7 @@ struct ActivityLinesRenders {
         let statuses = [SettingsCopy.signInFirst, SettingsCopy.accountLoading, SettingsCopy.accountUnavailable]
         for (words, message, hasPicker) in samples {
             #expect(statuses.filter { RenderedText.contains($0, in: words) } == [message].compactMap { $0 })
-            #expect(RenderedText.contains("Account", in: words) == hasPicker)
+            #expect(words.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == "Account" } == hasPicker)
         }
     }
 
