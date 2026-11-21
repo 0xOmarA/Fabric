@@ -378,6 +378,7 @@ package final class DecorativeImageView: FabricComponents.DecorativeImageView {
 /// The playable video mark used by the existing Files and transcript hosts.
 typealias VideoPlayMark = VideoPlayMarkView
 
+/// Connects the video mark to the app's existing image, palette and placement roles.
 extension VideoPlayMarkView {
     /// Supplies the existing play asset and color roles to the production kit mark.
     convenience init(markFrame: CGRect = .zero) {
