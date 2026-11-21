@@ -144,7 +144,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         tagsMenu = NSMenu(title: resolver.render(.menuTags, arguments: []))
         super.init()
         tagsMenu.delegate = self
-        NotificationCenter.default.addObserver(self, selector: #selector(shortcutBindingsChanged(_:)), name: ShortcutBindings.didChange, object: nil)
+        bindings.observe(self) { [weak self] in self?.shortcutBindingsChanged() }
     }
 
     /// A menu item's projection of a command's primary key or an alias.
@@ -170,8 +170,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     }
 
     /// Refreshes keys without replacing the already installed menu.
-    @objc private func shortcutBindingsChanged(_ notification: Notification) {
-        guard let source = notification.object as? ShortcutBindings, source === bindings else { return }
+    private func shortcutBindingsChanged() {
         for assignment in assignments {
             update(assignment)
         }

@@ -252,12 +252,11 @@ package final class ComposerFormattingRow: ComposerBandView {
         moreRule.isHidden = true
         addSubview(moreRule)
         addSubview(more)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(updateShortcutHints), name: ShortcutBindings.didChange, object: nil)
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.updateShortcutHints() }
     }
 
     /// Updates the formatting controls' hints when assignments change.
-    @objc private func updateShortcutHints() {
+    private func updateShortcutHints() {
         for (cell, format) in zip(cells, formats) {
             cell.toolTip = format.label
         }

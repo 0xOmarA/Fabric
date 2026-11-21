@@ -1,5 +1,5 @@
 package import AppKit
-internal import Observation
+internal import SwiftUI
 
 /// The result of proposing a binding.
 nonisolated package enum ShortcutBindingCheck: Equatable, Sendable {
@@ -19,8 +19,6 @@ nonisolated package enum ShortcutBindingCheck: Equatable, Sendable {
 package final class ShortcutBindings {
     /// The live app's settings.
     package static let shared = ShortcutBindings(defaults: .standard)
-    /// Sent with this bindings object when its current keys change.
-    package static let didChange = Notification.Name("FabricShortcutBindingsDidChange")
     /// Local preferences key.
     private static let storageKey = "FabricShortcutBindings"
 
@@ -30,6 +28,16 @@ package final class ShortcutBindings {
     private let commands: [ShortcutCommand]
     /// The app's local defaults database, when persistence is requested.
     private let defaults: UserDefaults?
+    /// AppKit controls updating their key display.
+    @ObservationIgnored private var observers: [Observer] = []
+
+    /// One AppKit control that follows this binding table.
+    private struct Observer {
+        /// The control, for the lifetime of its callback.
+        weak var target: AnyObject?
+        /// Renders the assigned keys.
+        let update: @MainActor () -> Void
+    }
 
     /// Loads supported command choices from local settings.
     package init(defaults: UserDefaults? = nil, commands: [ShortcutCommand] = ShortcutRegistry.commands) {
@@ -129,10 +137,17 @@ package final class ShortcutBindings {
         changed()
     }
 
+    /// Calls `update` after a local assignment changes for as long as `target` lives.
+    package func observe(_ target: AnyObject, update: @escaping @MainActor () -> Void) {
+        observers.removeAll { $0.target == nil || $0.target === target }
+        observers.append(Observer(target: target, update: update))
+    }
+
     /// Persists a change and refreshes existing shortcut UI.
     private func changed() {
         persist()
-        NotificationCenter.default.post(name: Self.didChange, object: self)
+        observers.removeAll { $0.target == nil }
+        observers.forEach { $0.update() }
     }
 
     /// Keeps the local override table apart from the shipped defaults.
