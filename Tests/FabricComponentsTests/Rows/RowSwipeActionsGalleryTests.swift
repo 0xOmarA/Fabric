@@ -54,15 +54,15 @@ struct RowSwipeActionsGalleryTests {
             .init(title: "Hide Alerts", image: NSImage(systemSymbolName: "bell.slash.fill", accessibilityDescription: nil), fill: .systemIndigo, ink: .white) {},
             .init(title: "Leave", image: nil, fill: .systemRed, ink: .white) {},
         ])
-        let width = strip.width(in: bounds.width, titleInset: 44)
+        let width = strip.width(in: bounds.width, titleInset: 34)
         view.addSubview(glyph)
         view.addSubview(title)
         view.addSubview(strip)
 
         // Act
-        let halfway = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width / 2, travel: 8, gap: 6)
-        let opened = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width, travel: 8, gap: 6)
-        let fromLeading = RowSwipeActionsView.Reveal(in: bounds, leading: true, width: width, distance: width, travel: 8, gap: 6)
+        let halfway = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width / 2, travel: 14, gap: 2)
+        let opened = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width, travel: 14, gap: 2)
+        let fromLeading = RowSwipeActionsView.Reveal(in: bounds, leading: true, width: width, distance: width, travel: 14, gap: 2)
         glyph.frame = opened.frame(for: originalGlyph, truncates: false)
         title.frame = opened.frame(for: originalTitle, truncates: true)
         strip.frame = opened.actions
@@ -76,9 +76,9 @@ struct RowSwipeActionsGalleryTests {
         #expect(bounds.contains(glyph.frame) && glyph.frame.size == originalGlyph.size)
         #expect(title.frame.minX < originalTitle.minX && glyph.frame.maxX < title.frame.minX)
         #expect(title.frame.width >= ceil(prefix) + 4)
-        #expect(title.frame.maxX + 6 == strip.frame.minX)
+        #expect(title.frame.maxX + 2 == strip.frame.minX)
         #expect(strip.buttons.count == 2 && strip.buttons.allSatisfy {
-            $0.frame.width >= ceil($0.attributedTitle.size().width) + 8 && $0.frame.height == 28
+            $0.frame.width >= ceil($0.attributedTitle.size().width) + 4 && $0.frame.height == 28
         })
         #expect(strip.buttons.first?.image != nil || rowWidth == 200)
     }

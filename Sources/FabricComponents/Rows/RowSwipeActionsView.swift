@@ -65,11 +65,11 @@ package final class RowSwipeActionsView: NSView {
     /// A narrow strip can relax the padding and icon before it has to shorten a command.
     private static let compactButtonWidth: CGFloat = 36
     /// Exposes the first part of the conversation name, including room for its ellipsis.
-    private static let readableTitleWidth: CGFloat = 64
+    private static let readableTitleWidth: CGFloat = 72
     /// Protects a shorter prefix when several localized commands need more of the row.
     private static let minimumTitleWidth: CGFloat = 42
     /// Room for the native button cell to draw both sides of a tight text-only label.
-    private static let compactLabelPadding: CGFloat = 8
+    private static let compactLabelPadding: CGFloat = 4
 
     /// Mounts one contiguous native button per action.
     package init(actions: [Action]) {

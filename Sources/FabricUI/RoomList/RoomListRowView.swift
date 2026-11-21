@@ -122,9 +122,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     var swipeWidth: CGFloat {
         let nameX = density == .compact ? Self.compactNameX : StandardRowGeometry.textX - SidebarRowMetrics.labelPadding
         let leading = swipeEdge == .leading
-        let titleInset = nameX + (leading ? 0 : FabricMetric[.space6] - FabricMetric[.space8])
+        let titleInset = nameX + (leading ? 0 : FabricMetric[.space2] - swipeTravel)
         return swipeActionsView?.width(in: bounds.width, titleInset: titleInset) ?? 0
     }
+
+    /// A compact room's glyph stops just inside the row plate as the action edge continues its reveal.
+    private var swipeTravel: CGFloat { FabricMetric[.space12] + FabricMetric[.space2] }
 
     /// Mounts only the commands this room offers, in visual order on the exposed edge.
     func installSwipe(actions: [RowSwipe], edge: NSTableView.RowActionEdge, perform: @escaping (RowSwipeKind) -> Void) {
@@ -176,7 +179,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         guard !strip.isHidden else { return }
         let reveal = RowSwipeActionsView.Reveal(
             in: bounds, leading: swipeEdge == .leading, width: width, distance: swipeReveal,
-            travel: FabricMetric[.space8], gap: FabricMetric[.space6])
+            travel: swipeTravel, gap: FabricMetric[.space2])
         for view in placed where !view.isHidden {
             view.frame = reveal.frame(for: view.frame, truncates: view is NSTextField)
         }
