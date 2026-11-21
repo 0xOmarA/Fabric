@@ -86,15 +86,15 @@ Room monograms and presence/count marks have separate semantic roles. `AvatarVie
 ## SwiftUI sheet
 
 `SheetShell` takes a title, a measured size, the current body, and actions in reading order. The app adapter supplies the
-dialog title style, close control, and card surface. Verification supplies its native heading and phase actions.
+dialog title style, close control, and card surface. Verification names its subject and supplies the actions permitted by the current phase.
 The dialog preserves the 24 pt edge inset, 20 pt header-to-body gap, 24 pt body-to-footer gap, and 12 pt action
 spacing. Resend and progress sit at the leading edge. Cancel precedes the primary action at the trailing edge.
-Verification uses 14 pt vertical gaps and divides its actions across the footer.
+Verification uses 16 pt between the title, subject and sentence, 20 pt from the sentence to step content, and trailing actions. Its progress sign sits by the sentence while the title keeps Cancel reachable.
 
 | Width | Use |
 | --- | --- |
 | 420 pt | Contact, photo, discovery, and identity forms |
-| 440 pt | Verification |
+| 560 pt | Verification |
 | 460 pt | Room report |
 | 480 pt | Export Logs with a native window title and trailing Close |
 | 520 pt | Password, account departure, privacy and recovery, theme, device rename, agent approval, and conversation activity |

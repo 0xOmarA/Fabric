@@ -73,6 +73,62 @@ nonisolated package enum VerificationCamera: Sendable, Equatable {
     case failed(CameraScanFailure)
 }
 
+/// The peer identified by the flow before resolving any profile or device name.
+nonisolated package enum VerificationPeer: Sendable, Hashable {
+    /// Verification of someone else's Matrix identity.
+    case person(UserId)
+    /// Verification within this account. A broadcast request learns its peer device when it responds.
+    case ownDevice(DeviceId?)
+}
+
+/// The current display facts for the peer, including the typed peer that they describe.
+nonisolated package struct VerificationSubject: Sendable, Equatable {
+    /// Whom the protocol is verifying.
+    package let peer: VerificationPeer
+    /// The display name when the account can read it.
+    package let name: String?
+    /// The person's picture address, when found.
+    package let photo: MxcUri?
+    /// Whether this Mac itself needs verification.
+    package let verifyingThisMac: Bool
+
+    /// Starts with the facts the flow has and adds a name and picture when they arrive.
+    package init(peer: VerificationPeer, name: String? = nil, photo: MxcUri? = nil, verifyingThisMac: Bool = false) {
+        self.peer = peer
+        self.name = name.flatMap { $0.isEmpty ? nil : $0 }
+        self.photo = photo
+        self.verifyingThisMac = verifyingThisMac
+    }
+
+    /// The name in C67's subject row.
+    package var displayName: String {
+        if let name { return name }
+        switch peer {
+        case .person(let user): return user.rawValue
+        case .ownDevice: return "Your other device"
+        }
+    }
+
+    /// The full account or device identifier. No device ID is fabricated for a broadcast request.
+    package var identifier: String? {
+        switch peer {
+        case .person(let user): user.rawValue
+        case .ownDevice(let device): device?.rawValue
+        }
+    }
+
+    /// The named C67 window title.
+    package var title: String {
+        switch peer {
+        case .person: "Verify \(displayName)"
+        case .ownDevice where verifyingThisMac: "Verify This Mac"
+        case .ownDevice: name.map { "Verify “\($0)”" } ?? "Verify Your Other Device"
+        }
+    }
+
+
+}
+
 /// What the verification sheet shows.
 nonisolated package struct VerificationSheetState: Sendable, Equatable {
     /// The screen of the flow's phase.
@@ -83,6 +139,17 @@ nonisolated package struct VerificationSheetState: Sendable, Equatable {
     package let notice: VerificationNotice?
     /// The camera that scans the other device's code.
     package let camera: VerificationCamera
+    /// The flow's person or own device; nil in standalone fixtures without identity facts.
+    package var subject: VerificationSubject? = nil
+
+    /// A recorded command or a remote wait leaves only the title action available.
+    package var isBusy: Bool {
+        if pending != nil { return true }
+        switch step {
+        case .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .finishing: return true
+        default: return false
+        }
+    }
 }
 
 /// The model of one verification sheet (ES 1.8.11, EI 1.24): shows the screen of the flow's phase, records the user's
@@ -126,7 +193,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
     /// A sheet for `flow`; `restart`, for a request this device sent to its own devices, asks them again.
     package init(
         flow: VerificationFlowSnapshot, gateway: any VerificationActing, languages: [String], time: TimeSource,
-        restart: (@MainActor () -> Void)? = nil
+        subject: VerificationSubject? = nil, restart: (@MainActor () -> Void)? = nil
     ) {
         self.flow = flow
         self.gateway = gateway
@@ -134,7 +201,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         self.restart = restart
         clock = .continuous(of: time)
         activity = time.activity
-        super.init(VerificationSheetState(step: VerificationStep(phase: flow.phase, languages: languages), pending: nil, notice: nil, camera: .closed))
+        super.init(VerificationSheetState(step: VerificationStep(phase: flow.phase, languages: languages), pending: nil, notice: nil, camera: .closed, subject: subject))
         settles(on: tasks)
     }
 
@@ -160,7 +227,23 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         }
         move(
             to: VerificationSheetState(
-                step: step, pending: moved ? nil : state.pending, notice: moved ? nil : state.notice, camera: state.camera))
+                step: step, pending: moved ? nil : state.pending, notice: moved ? nil : state.notice, camera: state.camera, subject: state.subject))
+    }
+
+    /// The accessible window title also follows the currently known identity.
+    package var title: String { state.subject?.title ?? VerificationCopy.title }
+
+    /// A late device response replaces the unnamed broadcast target; a profile result can enrich only its current peer.
+    package func updateSubject(_ subject: VerificationSubject) {
+        var next = state
+        next.subject = subject
+        move(to: next)
+    }
+
+    /// Applies a name or photo only if it still describes the peer in the sheet.
+    func resolveSubject(_ subject: VerificationSubject) {
+        guard !Task.isCancelled, state.subject?.peer == subject.peer else { return }
+        updateSubject(subject)
     }
 
     /// Records `action`; its buttons wait until the flow moves, the recording fails or `responseWait` passes, counted from
@@ -173,7 +256,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         interaction = .acted
         attempt += 1
         let mine = attempt
-        move(to: VerificationSheetState(step: state.step, pending: action, notice: nil, camera: state.camera))
+        move(to: VerificationSheetState(step: state.step, pending: action, notice: nil, camera: state.camera, subject: state.subject))
         awaitResponse(attempt: mine)
         let gateway = gateway
         let id = flow.id
@@ -194,18 +277,18 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
 
     /// Scan Their Code: opens the camera, which the sheet's scan view shows while the step offers a scan.
     package func openCamera() {
-        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .scanning))
+        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .scanning, subject: state.subject))
     }
 
     /// The camera saw the other device's code: closes it and records the scan (`scanQR`).
     package func scanned(_ bytes: [UInt8]) {
-        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .closed))
+        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .closed, subject: state.subject))
         perform(.scanQR(bytes))
     }
 
     /// The camera could not be used: closes it, and the sheet says why.
     package func cameraFailed(_ problem: CameraScanFailure) {
-        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .failed(problem)))
+        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .failed(problem), subject: state.subject))
     }
 
     /// Starts the wait of the action `mine`, from its press, for the flow to move: `noResponse` once `responseWait` passes
@@ -230,6 +313,6 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         guard mine == attempt, state.pending != nil else {
             return
         }
-        move(to: VerificationSheetState(step: state.step, pending: nil, notice: notice, camera: state.camera))
+        move(to: VerificationSheetState(step: state.step, pending: nil, notice: notice, camera: state.camera, subject: state.subject))
     }
 }

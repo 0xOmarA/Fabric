@@ -45,22 +45,38 @@ nonisolated package enum VerificationCopy {
     }
 
     /// What the screen says.
-    package static func text(of step: VerificationStep) -> String {
+    package static func text(of step: VerificationStep, subject: VerificationSubject? = nil) -> String {
         switch step {
-        case .incomingRequest: "The other device wants to verify with you."
+        case .incomingRequest: subject.map { "\($0.displayName) wants to verify." } ?? "The other device wants to verify with you."
         case .incomingRequestWithoutSupportedMethod:
             "The other device asked to verify, but offers no method Fabric supports. You can decline, or verify from another device."
-        case .waitingForPeer: "Waiting for the other device to accept…"
+        case .waitingForPeer: "Waiting for \(subject?.displayName ?? "the other device") to accept…"
         case .choosingMethod(let choices):
             choices.canCompare || choices.canScan || choices.shownCode != nil
                 ? "Choose how to verify." : "The other device offers no way to verify that Fabric supports."
         case .negotiating: "Preparing the comparison…"
         case .comparing(let comparison):
             comparison.symbols.isEmpty ? "Check that these numbers are the same on the other device." : "Check that these symbols are the same, in the same order, on the other device."
-        case .waitingForPeerToConfirm: "Waiting for the other device to confirm…"
+        case .waitingForPeerToConfirm: "Waiting for \(subject?.displayName ?? "the other device") to confirm…"
         case .peerScanned: "The other device scanned your code. Did it show that the scan worked?"
         case .finishing: "Finishing verification…"
         case .finished(let result): end(result)
+        }
+    }
+
+    /// Names the device that should scan this Mac's code.
+    static func showInstruction(for subject: VerificationSubject?) -> String {
+        switch subject?.peer {
+        case .person: "Scan this code with \(subject?.displayName ?? "the other person")'s device."
+        case .ownDevice, nil: "Scan this code with \(subject?.name.map { "“\($0)”" } ?? "your other device")."
+        }
+    }
+
+    /// Names the screen this Mac's camera should read.
+    static func scanInstruction(for subject: VerificationSubject?) -> String {
+        switch subject?.peer {
+        case .person: "Point this Mac's camera at the code on \(subject?.displayName ?? "the other person")'s screen."
+        case .ownDevice, nil: "Point this Mac's camera at the code on \(subject?.name.map { "“\($0)”" } ?? "your other device")."
         }
     }
 
@@ -81,7 +97,7 @@ nonisolated package enum VerificationCopy {
     }
 
     /// Why the buttons are off while an answer waits for the flow to move.
-    package static let waiting = "Waiting for the other device to answer. The buttons come back when it does."
+    package static let waiting = "Waiting for the other device to answer…"
 
     /// What the sheet says beside the screen when the last action did not go through.
     package static func notice(_ notice: VerificationNotice) -> String {

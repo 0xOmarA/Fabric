@@ -61,8 +61,13 @@ package enum FormHosting {
     }
 
     /// The verification sheet, scanning with `cameras`' camera.
-    package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close), title: VerificationCopy.title)
+    package static func verification(
+        _ model: VerificationSheetModel, cameras: any QRCodeCameras, avatars: (any RoomAvatarImages)? = nil,
+        resolve: (@MainActor @Sendable (VerificationPeer) async -> VerificationSubject)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
+        FormSheetHostingController(
+            rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
+            title: model.title, drawsTitleBar: true)
     }
 
     /// Settings → Accounts → Sessions.

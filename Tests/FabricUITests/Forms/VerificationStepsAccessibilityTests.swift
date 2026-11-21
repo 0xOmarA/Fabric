@@ -75,6 +75,74 @@ struct VerificationStepsAccessibilityTests {
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
     }
 
+    /// A real pending sheet identifies its account and offers one live Cancel alongside one compact busy sign.
+    @Test func pendingVerificationKeepsItsIdentityAndTitleCancel() async throws {
+        // Arrange
+        let application = try #require(AccessibilityElement(NSApplication.shared))
+        let user = try UserId("@lake:example.org")
+        let subject = VerificationSubject(peer: .person(user), name: "Lake")
+        let model = VerificationSheetModel(
+            flow: VerificationFlowSnapshot(id: Self.flowID, phase: VerificationFirstClickTests.ready),
+            gateway: ScriptedVerificationGateway { .accepted }, languages: ["en"], time: ManualTimeSource().timeSource,
+            subject: subject)
+        let controller = FormHosting.verification(model, cameras: NoQRCameras()) {}
+        let window = SheetPointerTests.laidOut(SheetWindow(contentViewController: controller))
+        defer { window.close() }
+
+        // Act
+        model.perform(.startSas)
+        await model.settled()
+        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        let built = await Self.treesBuilt(in: window)
+        let descendants = SheetPointerTests.descendants(of: controller.view)
+        let spinners = descendants.compactMap { $0 as? SlackSpinnerView }
+        let root = try #require(AccessibilityElement(window))
+        var names: Set<String> = []
+        var cancelCount = 0
+        SuiteDriverCommands.walk([root], depth: 40) { node in
+            let element = node.element
+            let words = [element.title, element.label, element.value]
+            names.formUnion(words)
+            if element.role == "AXButton", words.contains(VerificationCopy.cancel) {
+                cancelCount += 1
+            }
+            return true
+        }
+
+        // Assert
+        #expect(built && model.state.isBusy)
+        #expect(root.title == "Verify Lake" || names.contains("Verify Lake"))
+        #expect(names.contains(user.rawValue))
+        #expect(spinners.count == 1 && spinners.first?.frame.width == 14)
+        #expect(cancelCount == 1)
+    }
+
+    /// A known own device supplies the quoted title and full device identifier; a stale lookup cannot name a new peer.
+    @Test func ownDeviceIdentityFollowsTheCurrentPeer() throws {
+        // Arrange
+        let phone = try DeviceId("PHONE7")
+        let laptop = try DeviceId("LAPTOP7")
+        let model = VerificationSheetModel(
+            flow: VerificationFlowSnapshot(id: Self.flowID, phase: VerificationFirstClickTests.ready),
+            gateway: ScriptedVerificationGateway { .accepted }, languages: ["en"], time: ManualTimeSource().timeSource,
+            subject: VerificationSubject(peer: .ownDevice(phone), name: "Work Phone"))
+        let firstTitle = model.title
+
+        // Act
+        model.updateSubject(VerificationSubject(peer: .ownDevice(laptop)))
+        model.resolveSubject(VerificationSubject(peer: .ownDevice(phone), name: "Work Phone"))
+        let unresolved = model.title
+        model.resolveSubject(VerificationSubject(peer: .ownDevice(laptop), name: "Travel Laptop", verifyingThisMac: true))
+
+        // Assert
+        #expect(firstTitle == "Verify “Work Phone”")
+        #expect(unresolved == "Verify Your Other Device")
+        #expect(model.title == "Verify This Mac")
+        #expect(model.state.subject?.identifier == "LAPTOP7")
+        #expect(model.state.subject?.displayName == "Travel Laptop")
+    }
+
     /// Whether every SwiftUI hosting view of `window` built its tree within 200 turns of the main queue.
     static func treesBuilt(in window: NSWindow) async -> Bool {
         for _ in 0..<200 {

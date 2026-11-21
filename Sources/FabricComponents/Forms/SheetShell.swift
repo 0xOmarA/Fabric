@@ -5,7 +5,7 @@ package import SwiftUI
 nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     /// Short account forms and consent.
     case compact
-    /// Verification with native title and comparison actions.
+    /// Verification with an identity row and comparison actions.
     case verification
     /// The report form with its multiline reason.
     case report
@@ -20,7 +20,7 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     package var width: CGFloat {
         switch self {
         case .compact: 420
-        case .verification: 440
+        case .verification: 560
         case .report: 460
         case .logExport: 480
         case .standard: 520
@@ -28,11 +28,11 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// The dialog draws its own title and close control. Verification and Export Logs have separate title styles.
-    fileprivate var usesDialogChrome: Bool { self != .verification && self != .logExport }
+    /// Export Logs names its native window without drawing another title row.
+    fileprivate var usesDialogChrome: Bool { self != .logExport }
 }
 
-/// Sheet chrome measured in C67 and 3.24, with the verification gaps from ES 1.8.11.
+/// Sheet chrome measured in C67, 3.14.9 and 3.24.
 nonisolated package enum SheetShellMetrics {
     /// The content inset at each edge.
     package static let padding: CGFloat = 24
@@ -46,8 +46,10 @@ nonisolated package enum SheetShellMetrics {
     fileprivate static let dialogBodyGap: CGFloat = 20
     /// The gap between the dialog's content and its actions.
     fileprivate static let dialogFooterGap: CGFloat = 24
-    /// The gap between verification's heading, content entries and actions.
-    fileprivate static let verificationSpacing: CGFloat = 14
+    /// The gap below verification's title and between its subject and step.
+    package static let verificationSubjectGap: CGFloat = 16
+    /// The gap from a verification sentence to its step content.
+    package static let verificationContentGap: CGFloat = 20
     /// The inset applied to the log-export rows in their sheet host.
     package static let exportRowInset: CGFloat = 20
     /// The trailing and bottom inset for Export Logs' only action.
@@ -74,11 +76,11 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
     private let close: Close
     /// The current form body. Scrolling content chooses its own bounded viewport.
     private let content: Content
-    /// The actions in reading order. Verification supplies its phase-specific split.
+    /// The actions in reading order.
     private let footer: Footer
     /// Progress or a utility at the leading edge of the dialog footer.
     private let leading: AnyView?
-    /// The surface colour. Verification uses the native window surface.
+    /// The surface colour of the sheet.
     private let surface: Color
 
     /// A sheet with the supplied content and controls. Keyboard shortcuts and activation belong to those controls.
@@ -106,21 +108,19 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
             if export {
                 content.frame(width: size.width).frame(minHeight: SheetShellMetrics.exportBodyHeight)
             } else {
-                VStack(alignment: .leading, spacing: dialog ? SheetShellMetrics.dialogSpacing : SheetShellMetrics.verificationSpacing) {
+                VStack(alignment: .leading, spacing: SheetShellMetrics.dialogSpacing) {
                     content
                 }
-                .padding(.top, dialog ? SheetShellMetrics.dialogBodyGap : SheetShellMetrics.verificationSpacing)
+                .padding(.top, size == .verification ? SheetShellMetrics.verificationSubjectGap : SheetShellMetrics.dialogBodyGap)
             }
             HStack(spacing: dialog ? SheetShellMetrics.dialogSpacing : nil) {
                 if dialog, let leading {
                     leading
                 }
-                if size != .verification {
-                    Spacer(minLength: 0)
-                }
+                Spacer(minLength: 0)
                 footer
             }
-            .padding(.top, footerGap)
+            .padding(.top, size == .logExport ? SheetShellMetrics.exportFooterGap : SheetShellMetrics.dialogFooterGap)
             .padding(.horizontal, export ? SheetShellMetrics.exportFooterInset : 0)
             .padding(.bottom, export ? SheetShellMetrics.exportFooterInset : 0)
         }
@@ -142,17 +142,6 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
                 close
                     .padding(.trailing, SheetShellMetrics.closeInset - SheetShellMetrics.padding)
             }
-        } else if size == .verification {
-            heading.accessibilityAddTraits(.isHeader)
-        }
-    }
-
-    /// The space between the final body entry and the actions.
-    private var footerGap: CGFloat {
-        switch size {
-        case .verification: SheetShellMetrics.verificationSpacing
-        case .logExport: SheetShellMetrics.exportFooterGap
-        default: SheetShellMetrics.dialogFooterGap
         }
     }
 }
