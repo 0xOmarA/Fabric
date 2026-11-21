@@ -1,3 +1,4 @@
+internal import AppKit
 internal import FabricComponents
 package import SwiftUI
 
@@ -7,6 +8,43 @@ package import SwiftUI
 package enum PreferencesRows {
     /// The measure of a Settings pane (3.24).
     package static var measure: CGFloat { FormSectionMetrics.measure }
+}
+
+/// A sheet control below its label. The sheet supplies navigation and the control keeps its native editing and actions.
+struct LabeledSheetField<Content: View>: View {
+    /// The field's visible label.
+    private let title: String
+    /// The styled control, including its accessible name.
+    private let content: Content
+    /// Optional validation after the field.
+    private let validation: PrefsErrorLine?
+
+    /// Lays out the supplied control and any validation in their reading order.
+    init(_ title: String, validation: PrefsErrorLine? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+        self.validation = validation
+    }
+
+    /// Lays out the kit row with the app's typography.
+    var body: some View {
+        LabeledFormRow(
+            style: .sheetField, label: PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText)),
+            confirmation: nil as EmptyView?, validation: validation, help: nil as EmptyView?
+        ) {
+            content
+        }
+    }
+}
+
+/// The same sheet row with the native secure control and its matching spoken label.
+extension LabeledSheetField where Content == PrefsSecureInput {
+    /// Keeps the secure field's content type and any existing limit and validation.
+    init(_ title: String, secure text: Binding<String>, content: NSTextContentType, limit: EntryLimit? = nil, validation: PrefsErrorLine? = nil) {
+        self.init(title, validation: validation) {
+            PrefsSecureInput(title, text: text, content: content, limit: limit)
+        }
+    }
 }
 
 /// A section (C69): the title in 15/20 Bold, an optional description 4 pt under it in 15/22 `prefsDescriptionText`, 12 pt to the

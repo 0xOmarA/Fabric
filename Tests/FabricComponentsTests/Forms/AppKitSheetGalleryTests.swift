@@ -5,6 +5,28 @@ import Testing
 /// Geometry of the AppKit form shell at each shipped width and appearance.
 @MainActor
 struct AppKitSheetGalleryTests {
+    /// The pending message has one shared busy sign next to the sentence before the footer.
+    @Test func pendingSheetProgressStaysBesideItsSentence() {
+        // Arrange
+        let sign = NSView()
+        sign.translatesAutoresizingMaskIntoConstraints = false
+        sign.widthAnchor.constraint(equalToConstant: 14).isActive = true
+        sign.heightAnchor.constraint(equalToConstant: 14).isActive = true
+        let sentence = NSTextField(labelWithString: "Saving changes…")
+
+        // Act
+        let row = AppKitFormLayout.submissionProgress(indicator: sign, sentence: sentence)
+        row.setFrameSize(row.fittingSize)
+        row.layoutSubtreeIfNeeded()
+        let signLayout = sign.alignmentRect(forFrame: sign.frame)
+        let sentenceLayout = sentence.alignmentRect(forFrame: sentence.frame)
+
+        // Assert
+        #expect(row.arrangedSubviews.first === sign && row.arrangedSubviews.last === sentence)
+        #expect(sentenceLayout.minX - signLayout.maxX == 8)
+        #expect(signLayout.midY == sentenceLayout.midY)
+    }
+
     /// The close target follows the title and the footer follows the final body or refusal at either height.
     @Test(arguments: [420.0, 440.0, 480.0, 520.0], ComponentGalleryAppearance.allCases)
     func nativeSheetsKeepTheirInsetsAndActionOrder(available: Double, appearance: ComponentGalleryAppearance) throws {
