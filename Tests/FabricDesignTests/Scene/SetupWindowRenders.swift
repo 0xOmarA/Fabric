@@ -111,6 +111,34 @@ struct SetupWindowRenders {
         }
     }
 
+    /// The two system handoffs in the last numbered step draw distinct primary labels.
+    @Test func permissionActionsSayWhatMacOSWillAsk() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
+        let pages = [
+            ("first-run-notify", plan.page(.notify)),
+            ("first-run-login-items", plan.page(.loginItems)),
+        ]
+
+        // Act
+        let outputs = try Self.render(pages, surface: "s23", into: folder)
+
+        // Assert
+        #expect(outputs.count == 4)
+        for render in outputs {
+            let background = render.state == "first-run-login-items"
+            let title = background ? "Allow Background Activity" : "Turn On Notifications"
+            let other = background ? "Turn On Notifications" : "Allow Background Activity"
+            let action: SetupAction = background ? .allowBackgroundItem : .turnOnNotifications
+            #expect(!RenderedText.frames(of: title, in: render.output.sidecar).isEmpty, render.state)
+            #expect(RenderedText.frames(of: other, in: render.output.sidecar).isEmpty, render.state)
+            #expect(!RenderedText.frames(of: "Not Now", in: render.output.sidecar).isEmpty, render.state)
+            #expect(render.page.kicker == "Step 2 of 2")
+            #expect(render.page.footer.trailing?.action == action)
+        }
+    }
+
     /// The live first-run controller's skip, recovery offer, wait and retry states in both review appearances.
     @Test func firstRunTransitionsRender() async throws {
         // Arrange

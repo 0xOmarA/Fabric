@@ -44,6 +44,12 @@ package enum SetupPageHost {
         }
     }
 
+    /// Fits the Add Account form inside its parent with room to see the existing window behind it.
+    package static func addAccountSize(in available: CGSize, width: CGFloat) -> CGSize {
+        let height = max(0, available.height - SetupPageMetrics.columnMargin)
+        return CGSize(width: min(available.width, width), height: min(SetupPageMetrics.containerSize.height, height))
+    }
+
     /// Fits the sheet to its requested width and laid-out height, excluding the native frame.
     package static func sheetSize(
         for page: NSView, width: CGFloat, measuringAt height: CGFloat, neededHeight: () -> CGFloat
