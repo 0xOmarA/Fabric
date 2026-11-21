@@ -1,5 +1,13 @@
 [
   {
+    "name": "SheetReviewRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/SheetReviewRows.swift"
+    ],
+    "call": "\\bSheetReviewRows\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SheetReviewRows\\b"
+  },
+  {
     "name": "FormFeedbackLine",
     "owners": [
       "Sources/FabricComponents/Forms/FormFeedbackLine.swift"

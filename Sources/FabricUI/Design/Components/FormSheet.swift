@@ -12,6 +12,8 @@ package struct FormSheet<Content: View, Footer: View>: View {
     private let leading: AnyView?
     /// Whether the current step permits the user to close.
     private let allowsClose: Bool
+    /// Fit of the section between the header and footer.
+    private let bodyFit: SheetBodyFit
     /// Cancels or dismisses the current state.
     private let close: () -> Void
     /// The sheet content for the current state.
@@ -23,13 +25,15 @@ package struct FormSheet<Content: View, Footer: View>: View {
 
     /// Supplies the content and allowed actions to a fitted sheet.
     package init(
-        _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, allowsClose: Bool = true, close: @escaping () -> Void,
+        _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, allowsClose: Bool = true, bodyFit: SheetBodyFit = .fitted,
+        close: @escaping () -> Void,
         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.size = size
         self.leading = leading
         self.allowsClose = allowsClose
+        self.bodyFit = bodyFit
         self.close = close
         self.content = content()
         self.footer = footer()
@@ -43,7 +47,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
 
     /// The shared shell hosted with the application's native controls.
     package var body: some View {
-        SheetShell(title, size: size, surface: colour(.cardBackground), leading: leading) {
+        SheetShell(title, size: size, surface: colour(.cardBackground), leading: leading, bodyFit: bodyFit) {
             PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText))
         } close: {
             Button(action: close) {

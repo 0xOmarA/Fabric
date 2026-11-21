@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricStrings
 package import Foundation
 package import SwiftUI
@@ -99,6 +100,8 @@ nonisolated package enum AgentsCopy {
     package static let dontAllow = "Don't Allow"
     /// Grants the access chosen.
     package static let allow = "Allow"
+    /// The one progress sentence while recording a consent decision.
+    package static let approvalSaving = "Saving your answer…"
     /// The answer could not be written.
     package static let approvalFailed = "Fabric couldn't save your answer. Try again."
 
@@ -402,6 +405,11 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     package var approval: AgentApproval?
     /// Whether the last answer on the approval sheet could not be written (the sheet stays, saying so).
     package var approvalFailed: Bool
+    /// The current approval's decision is being saved.
+    package var approvalSaving: Bool = false
+    /// The submitted choices remain visible during that write and after its failure.
+    package var submittedApproval: AgentApprovalChoice?
+
     /// Whether the last Review… found the request waiting with no catalog published by the agent, so no approval is
     /// offered (AA 4.3).
     package var agentNotStarted: Bool
@@ -421,7 +429,7 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     /// Facts of their parts.
     package init(
         access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String,
-        approval: AgentApproval? = nil, approvalFailed: Bool = false, agentNotStarted: Bool = false, confirming: AgentsConfirmation? = nil,
+        approval: AgentApproval? = nil, approvalFailed: Bool = false, submittedApproval: AgentApprovalChoice? = nil, agentNotStarted: Bool = false, confirming: AgentsConfirmation? = nil,
         changeFailed: Bool = false, activity: AgentActivityFacts? = nil, steps: [AgentPendingStep] = [], stepAnswerFailed: Bool = false
     ) {
         self.steps = steps
@@ -433,6 +441,7 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
         self.helperPath = helperPath
         self.approval = approval
         self.approvalFailed = approvalFailed
+        self.submittedApproval = submittedApproval
         self.agentNotStarted = agentNotStarted
         self.confirming = confirming
         self.changeFailed = changeFailed
@@ -769,7 +778,9 @@ struct AgentsPane: View {
                 model.perform(.deny(code))
             }
         })) { approval in
-            AgentApprovalSheet(approval: approval, failed: model.facts.approvalFailed, perform: model.perform)
+            AgentApprovalSheet(
+                approval: approval, failed: model.facts.approvalFailed, saving: model.facts.approvalSaving,
+                submitted: model.facts.submittedApproval, perform: model.perform)
         }
         .background {
             // The activity sheet and the alerts hang off a view no section dims or disables, so neither inherits a
@@ -895,26 +906,35 @@ package struct AgentApprovalSheet: View {
     let approval: AgentApproval
     /// Whether the last answer could not be written.
     let failed: Bool
+    /// Whether the current decision waits for the account's write.
+    let saving: Bool
+    /// The choices the request actually captured.
+    let submitted: AgentApprovalChoice?
     /// Carries out Allow or Don't Allow.
     let perform: (AgentsAction) -> Void
     /// What the person chose so far.
     @State private var choice: AgentApprovalChoice?
 
     /// The icon's side (C68's alert icon).
-    package static let iconSide: CGFloat = 48
+    package static let iconSide = SheetReviewRowStyle.approvalIconSide
 
     /// The sheet of `approval`, saying so when its last answer could not be written; its buttons run `perform`.
-    package init(approval: AgentApproval, failed: Bool, perform: @escaping (AgentsAction) -> Void) {
+    package init(
+        approval: AgentApproval, failed: Bool, saving: Bool = false, submitted: AgentApprovalChoice? = nil,
+        perform: @escaping (AgentsAction) -> Void
+    ) {
         self.approval = approval
         self.failed = failed
+        self.saving = saving
+        self.submitted = submitted
         self.perform = perform
     }
 
     /// The sheet.
     package var body: some View {
-        let current = choice ?? approval.initialChoice
-        FormSheet(approval.title, close: { perform(.deny(approval.code)) }) {
-            VStack(alignment: .leading, spacing: 6) {
+        let current = (saving ? submitted : nil) ?? choice ?? submitted ?? approval.initialChoice
+        FormSheet(approval.title, allowsClose: !saving, bodyFit: .settingsReview, close: { perform(.deny(approval.code)) }) {
+            SheetReviewRows(.approval) {
                 AgentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
                 ForEach(approval.lines, id: \.self) { line in
                     PrefsText(line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
@@ -974,11 +994,21 @@ package struct AgentApprovalSheet: View {
                     PrefsStatusLine(AgentsCopy.approvalFailed)
                 }
             }
+            .disabled(saving)
         } footer: {
+            if saving {
+                FormFeedbackLine(.progress) {
+                    SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
+                } words: {
+                    PrefsText(AgentsCopy.approvalSaving, role: .prefsHelp, colour: .fixed(.metaText))
+                } action: {
+                    EmptyView()
+                }
+            }
             Button(AgentsCopy.dontAllow) { perform(.deny(approval.code)) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
-                .accessibilityLabel(AgentsCopy.dontAllow)
+                .accessibilityLabel(AgentsCopy.dontAllow).disabled(saving)
             Button(AgentsCopy.allow) { perform(.allow(approval.code, current)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
-                .accessibilityLabel(AgentsCopy.allow).disabled(!current.canAllow(approval))
+                .accessibilityLabel(AgentsCopy.allow).disabled(saving || !current.canAllow(approval))
         }
     }
 

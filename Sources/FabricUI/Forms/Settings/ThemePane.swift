@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import Foundation
 internal import SwiftUI
 
@@ -149,8 +150,8 @@ struct ThemeReviewSheet: View {
     var body: some View {
         switch model.review {
         case .refused(let file, let problems):
-            FormSheet(ThemePaneCopy.refusedTitle(file), close: model.closeReview) {
-                VStack(alignment: .leading, spacing: 8) {
+            FormSheet(ThemePaneCopy.refusedTitle(file), bodyFit: .settingsReview, close: model.closeReview) {
+                SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.refusedIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
                         PrefsText(problem.description, role: .prefsHelp, colour: .fixed(.bodyText))
@@ -161,8 +162,8 @@ struct ThemeReviewSheet: View {
                     .keyboardShortcut(.defaultAction).accessibilityLabel(ThemePaneCopy.done)
             }
         case .contrast(let review):
-            FormSheet(ThemePaneCopy.contrastTitle(review.theme), close: model.closeReview) {
-                VStack(alignment: .leading, spacing: 8) {
+            FormSheet(ThemePaneCopy.contrastTitle(review.theme), bodyFit: .settingsReview, close: model.closeReview) {
+                SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.contrastIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     if review.remaining.isEmpty {
                         PrefsText(ThemePaneCopy.allPass, role: .prefsHelp, colour: .fixed(.bodyText))
