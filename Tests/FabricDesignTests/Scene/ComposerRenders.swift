@@ -89,6 +89,14 @@ struct ComposerRenders {
                 }
             }
             outputs += try await Self.renderBoth("poll-editor", in: scene, window: window, into: folder)
+            await scene.operate("scene.maximumPollChoices") {
+                guard let composer = window.pane.composer else { return }
+                for index in 2..<20 {
+                    composer.setPollChoice(index, "Option \(index + 1)")
+                }
+            }
+            try #require(window.pane.composer?.pollDraft?.choices.count == 20)
+            outputs += try await Self.renderBoth("poll-editor-maximum", size: .small, in: scene, window: window, into: folder)
             await scene.operate("scene.cancelPoll") { window.pane.composer?.cancelPoll() }
             await Self.clear(in: scene, window: window)
             await scene.operate("scene.videoFrame") {
@@ -122,7 +130,7 @@ struct ComposerRenders {
 
         // Assert
         let renders = run.value.renders
-        #expect(renders.count == 20)
+        #expect(renders.count == 22)
         for render in renders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
@@ -487,6 +495,26 @@ struct ComposerRenders {
             if !render.tinted { problems.append("Send untinted with a question and two choices") }
             for text in ["Poll", "Which day works for the crit?", "Tuesday", "Wednesday"] where !drawn.contains(where: { $0.contains(text) }) {
                 problems.append("\(text) not drawn in \(drawn)")
+            }
+        case "poll-editor-maximum":
+            let window = DesignRect(x: 0, y: 0, width: 760, height: 480)
+            let header = sidecar.views.first { $0.identifier == "fabric.part.poll-editor" && $0.visibility == .shown }
+            let choices = sidecar.views.first { $0.identifier == "fabric.part.poll-choices" && $0.visibility == .shown }
+            let send = sidecar.views.first { $0.identifier == "fabric.part.composer-send" && $0.visibility == .shown }
+            if sidecar.render.size != .small || !window.contains(shape.frame) { problems.append("poll glass is outside the minimum window") }
+            if let choices, let header, let send {
+                if !shape.frame.contains(header.frame) || !shape.frame.contains(choices.frame) || !shape.frame.contains(send.frame) {
+                    problems.append("poll header, choice viewport or Send is outside the box")
+                }
+                if choices.frame.y - header.frame.y != 36 || choices.frame.height < 32 || choices.frame.height >= 754 {
+                    problems.append("unbounded or clipped choice viewport \(choices.frame)")
+                }
+                if send.frame.y - header.frame.maxY < 22 { problems.append("no room for one full question line") }
+            } else {
+                problems.append("missing poll header, choice viewport or Send")
+            }
+            if !render.tinted || !drawn.contains(where: { $0.contains("Which day works for the crit?") }) {
+                problems.append("poll question and Send must remain available")
             }
         case "not-encrypted":
             if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }

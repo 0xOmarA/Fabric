@@ -1,3 +1,4 @@
+internal import FabricComponents
 package import AppKit
 internal import FabricStrings
 
@@ -156,8 +157,10 @@ package final class ComposerChipView: ComposerFillView {
     package let detail = NSTextField(labelWithString: "")
     /// The remove button.
     package let remove = ComposerSymbolButton(symbol: SymbolUse(.xmarkCircleFill, 20), tint: .glassSecondary, label: L10n.composerRemoveAttachment())
-    /// The pointer's tracking.
-    private var tracking: NSTrackingArea?
+    /// Keeps the chip's Remove action reachable across both overhangs.
+    private lazy var removeControl = AttachmentRemoveControl(button: remove)
+    /// The parent that supplies the coordinates AppKit passes to hit testing.
+    private weak var hitHost: NSView?
 
     /// A chip of `attachment` showing `content`, with `image` as its thumbnail when it is visual.
     package init(content: ComposerChipContent, attachment: ComposerAttachment, image: NSImage?) {
@@ -204,10 +207,9 @@ package final class ComposerChipView: ComposerFillView {
             addSubview(name)
             addSubview(detail)
         }
-        remove.alphaValue = 0
+        _ = removeControl
         remove.focusChanged = { [weak self] focused in
-            self?.removeFocused = focused
-            self?.refreshRemove()
+            self?.removeControl.focusChanged(focused)
         }
         addSubview(remove)
         setAccessibilityElement(true)
@@ -288,39 +290,45 @@ package final class ComposerChipView: ComposerFillView {
             name.frame = CGRect(x: leading - 2, y: 10, width: max(bounds.width - leading - 10, 0), height: 20)
             detail.frame = CGRect(x: leading - 2, y: 32, width: max(bounds.width - leading - 10, 0), height: 17)
         }
-        remove.frame = CGRect(x: bounds.width - 14, y: -6, width: 20, height: 20)
+        removeControl.layout(in: bounds)
     }
 
-    /// Tracks the pointer for the remove button.
+    /// Keeps the parent reference supplied by the view hierarchy.
+    override package func viewWillMove(toSuperview newSuperview: NSView?) {
+        super.viewWillMove(toSuperview: newSuperview)
+        hitHost = newSuperview
+    }
+
+    /// Gives the visible overhang its native target before the view tests its own bounds.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        let pointInChip = convert(point, from: hitHost)
+        return removeControl.hitTest(pointInChip) ?? super.hitTest(point)
+    }
+
+    /// Tracks the chip and the visible button's top and trailing overhangs.
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
+        removeControl.installTracking(on: self)
     }
 
-    /// Whether the pointer is over the chip.
-    private var pointerInside = false
-    /// Whether the remove button has the keyboard.
-    private var removeFocused = false
-
-    /// The remove button shows on hover.
+    /// The pointer entered the tracking area.
     override package func mouseEntered(with event: NSEvent) {
-        pointerInside = true
-        refreshRemove()
+        followPointer(event)
     }
 
-    /// And goes when the pointer leaves, unless it has the keyboard.
+    /// The pointer can move through either overhang before it leaves the tracking rectangle.
+    override package func mouseMoved(with event: NSEvent) {
+        followPointer(event)
+    }
+
+    /// Focus can still hold the button visible after the pointer leaves.
     override package func mouseExited(with event: NSEvent) {
-        pointerInside = false
-        refreshRemove()
+        removeControl.pointerLeft()
     }
 
-    /// The remove button shows while the chip is hovered or the button has the keyboard.
-    package func refreshRemove() {
-        remove.alphaValue = pointerInside || removeFocused ? 1 : 0
+    /// Recheck the window hit so scrolling or a view in front cannot reveal an occluded button.
+    private func followPointer(_ event: NSEvent) {
+        let location = event.locationInWindow
+        removeControl.followPointer(at: convert(location, from: nil), inside: bounds, isReachable: receivesClick(at: location))
     }
 }

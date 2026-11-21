@@ -191,7 +191,11 @@ package final class RoomPaneController: NSViewController {
         addChild(timeline)
         body.addSubview(timeline.view)
         composerSurface.replyPreview = { [weak self] event in
-            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+            self?.timeline.composerReplyPreview(to: event) ?? .waiting
+        }
+        timeline.mediaTileChanged = { [weak self] row in
+            guard case .item(.event(let event)) = row else { return }
+            self?.composerSurface.replyPreviewMayHaveChanged(event: event)
         }
         timeline.displayedChanged = { [weak self] in
             guard let self else {

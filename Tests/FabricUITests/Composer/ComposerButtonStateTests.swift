@@ -127,6 +127,58 @@ struct ComposerButtonStateTests {
         #expect(focused.alpha == 1 && focused.hit)
         #expect(after == 0)
     }
+
+    /// The chip keeps its entire 20 pt Remove target when the pointer crosses either 6 pt overhang.
+    @Test func chipRemoveKeepsItsHitTargetThroughBothOverhangs() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let attachment = ComposerAttachment.file(URL(fileURLWithPath: "/notes.txt"))
+        let chip = ComposerChipView(content: ComposerChipContent(attachment: attachment, size: { _ in 17 }), attachment: attachment, image: nil)
+        chip.frame = CGRect(origin: CGPoint(x: 40, y: 40), size: chip.content.size)
+        content.addSubview(chip)
+        chip.layoutSubtreeIfNeeded()
+        let inside = chip.convert(NSPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
+        let top = chip.convert(NSPoint(x: chip.remove.frame.midX, y: -3), to: nil)
+        let end = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: chip.remove.frame.midY), to: nil)
+        let corner = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
+        let enter = try Self.hoverEvent(.mouseEntered, at: inside)
+        let topMove = try Self.hoverEvent(.mouseMoved, at: top)
+        let endMove = try Self.hoverEvent(.mouseMoved, at: end)
+        let cornerMove = try Self.hoverEvent(.mouseMoved, at: corner)
+        let exit = try Self.hoverEvent(.mouseExited, at: .zero)
+
+        // Act
+        let hidden = content.hitTest(top) === chip.remove
+        chip.mouseEntered(with: enter)
+        chip.mouseMoved(with: topMove)
+        let atTop = chip.remove.alphaValue == 1 && content.hitTest(top) === chip.remove
+        chip.mouseMoved(with: endMove)
+        let atEnd = chip.remove.alphaValue == 1 && content.hitTest(end) === chip.remove
+        chip.mouseMoved(with: cornerMove)
+        let atCorner = chip.remove.alphaValue == 1 && content.hitTest(corner) === chip.remove
+        chip.mouseExited(with: exit)
+        let left = chip.remove.alphaValue
+        window.close()
+
+        // Assert
+        #expect(!hidden)
+        #expect(chip.remove.frame.size == CGSize(width: 20, height: 20))
+        #expect(atTop && atEnd && atCorner)
+        #expect(left == 0)
+    }
+
+    /// Supplies pointer locations without moving the mouse or ordering the test window.
+    private static func hoverEvent(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+        if type == .mouseMoved {
+            return try #require(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        }
+        return try #require(NSEvent.enterExitEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+    }
+
 }
 
 /// The pointer shapes a view showed, in order.

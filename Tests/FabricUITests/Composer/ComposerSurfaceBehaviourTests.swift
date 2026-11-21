@@ -100,7 +100,7 @@ struct ComposerSurfaceBehaviourTests {
         // Assert
         #expect(waiting == .waiting)
         #expect(surface.replyRow.preview == arrived)
-        #expect(surface.replyRow.accessibilityLabel()?.contains("Can we settle the rail order?") == true)
+        #expect(surface.replyRow.content.accessibilityLabel()?.contains("Can we settle the rail order?") == true)
     }
 
     /// A reply row that named its original keeps it once the transcript's window no longer holds the message (a reply
@@ -146,7 +146,7 @@ struct ComposerSurfaceBehaviourTests {
         ComposerSurfaceTests.lay(surface)
         let threading = (
             mode: fixture.controller.model.mode, lead: surface.placeholder.lead, rows: surface.fillRows, inThread: surface.replyRow.inThread,
-            shown: !surface.replyRow.isHidden, label: surface.replyRow.accessibilityLabel() ?? ""
+            shown: !surface.replyRow.isHidden, label: surface.replyRow.content.accessibilityLabel() ?? ""
         )
         fixture.type("kept")
         surface.replyRow.close.performClick(nil)

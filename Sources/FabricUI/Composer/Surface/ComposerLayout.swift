@@ -1,5 +1,6 @@
 internal import AppKit
 package import Foundation
+internal import FabricComponents
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
 /// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
@@ -15,18 +16,17 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The formatting bar, Slack's toolbar band (Aa on).
     case formatting
     /// The poll editor's band with `fields` choice fields (DESIGN C44).
-    case poll(fields: Int)
+    case poll(fields: Int, viewport: CGFloat? = nil)
 
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
         switch self {
         case .trust(let lines): lines > 2 ? 68 : lines > 1 ? 52 : 36
         case .notice(let lines): lines > 1 ? 52 : 36
-        case .reply: 48
+        case .reply: ComposerReplyMetrics.height
         case .formatting: ComposerLayout.formattingBarHeight
-        case .poll(let fields):
-            ComposerPollEditorRow.headerHeight + CGFloat(fields) * ComposerPollEditorRow.fieldHeight
-                + CGFloat(max(fields - 1, 0)) * ComposerPollEditorRow.fieldGap + 7
+        case .poll(let fields, let viewport):
+            ComposerPollChoiceList.headerHeight + (viewport ?? ComposerPollChoiceList.contentHeight(fields: fields)) + ComposerPollChoiceList.footerHeight
         }
     }
 
@@ -63,9 +63,9 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
 /// ```
 nonisolated package enum ComposerLayout {
     /// The box's corner radius, Slack's 8 pt.
-    package static let radius: CGFloat = 8
+    package static let radius: CGFloat = ComposerFieldMetrics.radius
     /// The box's edge.
-    package static let edgeWidth: CGFloat = 1
+    package static let edgeWidth: CGFloat = ComposerFieldMetrics.edge
     /// The box to the card's sides: in line with the messages' avatars, as Slack aligns its box.
     package static let sideInset: CGFloat = TimelineRowMetrics.leadingInset
     /// The box's bottom edge above the card's bottom edge.
@@ -77,39 +77,37 @@ nonisolated package enum ComposerLayout {
     /// The strip's bottom edge on the card's bottom edge, so it starts 4 pt under the box.
     package static let stripBottom: CGFloat = 0
     /// One line of text, the 22 pt line of `composerText`.
-    package static let lineHeight: CGFloat = 22
+    package static let lineHeight: CGFloat = ComposerFieldMetrics.lineHeight
     /// The text from the box's top edge with no band above it.
-    package static let textTop: CGFloat = 9
+    package static let textTop: CGFloat = ComposerFieldMetrics.textTop
     /// The text under the last band.
-    package static let textUnderBand: CGFloat = 8
+    package static let textUnderBand: CGFloat = ComposerFieldMetrics.textUnderBand
     /// The last text line above the tool row.
     package static let textAboveToolRow: CGFloat = 9
     /// The text from the box's leading and trailing edges.
-    package static let textInset: CGFloat = 13
+    package static let textInset: CGFloat = ComposerFieldMetrics.textInset
     /// The formatting bar's height from the box's top edge: Slack's 38 pt band under the 1 pt edge.
-    package static let formattingBarHeight: CGFloat = 39
+    package static let formattingBarHeight: CGFloat = ComposerToolbarMetrics.formattingHeight
     /// The tool row at the bottom of the box, the bottom edge included.
-    package static let toolRowHeight: CGFloat = 40
+    package static let toolRowHeight: CGFloat = ComposerToolbarMetrics.height
     /// A tool's or a formatting cell's side.
-    package static let cell: CGFloat = 28
+    package static let cell: CGFloat = ComposerToolbarMetrics.cell
     /// Between cells of one group.
-    package static let cellGap: CGFloat = 4
+    package static let cellGap: CGFloat = ComposerToolbarMetrics.gap
     /// The + circle's leading edge.
-    package static let plusLeading: CGFloat = 9
+    package static let plusLeading: CGFloat = ComposerToolbarMetrics.leading
     /// The formatting bar's first cell's leading edge.
-    package static let formattingLeading: CGFloat = 8
+    package static let formattingLeading: CGFloat = ComposerToolbarMetrics.formattingLeading
     /// A rule between groups: its width and height.
-    package static let rule = CGSize(width: 1, height: 20)
+    package static let rule = ComposerToolbarMetrics.rule
     /// The space either side of a rule in the tool row.
-    package static let toolRuleGap: CGFloat = 8
+    package static let toolRuleGap: CGFloat = ComposerToolbarMetrics.ruleGap
     /// The space either side of a rule in the formatting bar.
-    package static let formattingRuleGap: CGFloat = 6
+    package static let formattingRuleGap: CGFloat = ComposerToolbarMetrics.formattingRuleGap
     /// Send: Slack's send half of its split button.
-    package static let sendSize = CGSize(width: 32, height: 28)
+    package static let sendSize = ComposerToolbarMetrics.sendSize
     /// Send's trailing edge from the box's trailing edge.
-    package static let sendTrailing: CGFloat = 6
-    /// Send's corner radius.
-    package static let sendRadius: CGFloat = 4
+    package static let sendTrailing: CGFloat = ComposerToolbarMetrics.sendTrailing
     /// The new-line hint's words end this far inside Send's trailing edge, so their ink ends 1.5 pt inside it (Slack's).
     package static let hintInsideSend: CGFloat = 0.5
     /// The new-line hint's baseline under the box's bottom edge (Slack's).
@@ -151,7 +149,7 @@ nonisolated package enum ComposerLayout {
     /// The box's width under which the tool row folds Commands into an overflow "⋯" cell, as Slack's narrow boxes do (the
     /// thread pane's and a narrow channel's, `composer/017`, `018` and the 2026 gallery's channel at about 450 pt), while a
     /// box about 580 pt wide keeps its full row.
-    package static let toolOverflowWidth: CGFloat = 520
+    package static let toolOverflowWidth: CGFloat = ComposerToolbarMetrics.overflowWidth
 
     /// Whether a box `glassWidth` wide folds Commands into the overflow cell.
     package static func toolsOverflow(glassWidth: CGFloat) -> Bool {
@@ -170,23 +168,7 @@ nonisolated package enum ComposerLayout {
     package static func cells(
         count: Int, groupStarts: Set<Int>, leading: CGFloat, ruleGap: CGFloat, width: CGFloat = cell, gap: CGFloat = cellGap
     ) -> (cells: [CGFloat], rules: [CGFloat]) {
-        var x = leading
-        var cells: [CGFloat] = []
-        var rules: [CGFloat] = []
-        for index in 0..<count {
-            if index > 0 {
-                if groupStarts.contains(index) {
-                    let rule = x + ruleGap
-                    rules.append(rule)
-                    x = rule + Self.rule.width + ruleGap
-                } else {
-                    x += gap
-                }
-            }
-            cells.append(x)
-            x += width
-        }
-        return (cells, rules)
+        ComposerActionStrip.positions(count: count, groupStarts: groupStarts, leading: leading, ruleGap: ruleGap, width: width, gap: gap)
     }
 
     /// The height of the bands' block, from the box's top edge to the last band's bottom; zero with none.

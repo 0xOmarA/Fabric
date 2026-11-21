@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricSync
 internal import FabricStrings
 
@@ -68,11 +69,11 @@ nonisolated package struct ComposerPollDraft: Sendable, Equatable {
 /// band.
 package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate {
     /// The header's height.
-    static let headerHeight: CGFloat = 36
+    static let headerHeight = ComposerPollChoiceList.headerHeight
     /// A choice field's height.
-    static let fieldHeight: CGFloat = 32
+    static let fieldHeight = ComposerPollChoiceList.fieldHeight
     /// Between two choice fields.
-    static let fieldGap: CGFloat = 6
+    static let fieldGap = ComposerPollChoiceList.fieldGap
 
     /// "Poll".
     private let title = NSTextField(labelWithString: L10n.pollEditorTitle())
@@ -80,6 +81,8 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     package let options = NSPopUpButton(frame: .zero, pullsDown: true)
     /// The ✕ that cancels the poll.
     package let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.pollEditorCancel())
+    /// The choice viewport scrolls without moving the header or question.
+    package let choiceList = ComposerPollChoiceList()
     /// The choice fields, in order.
     package private(set) var fields: [NSTextField] = []
     /// The remove buttons, by field.
@@ -100,13 +103,14 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
 
     /// The band's height for `draft`: the header, the fields and their gaps, 6 pt under them and the rule.
     package static func height(of draft: ComposerPollDraft) -> CGFloat {
-        let count = CGFloat(draft.choices.count)
-        return headerHeight + count * fieldHeight + max(count - 1, 0) * fieldGap + 6 + 1
+        headerHeight + ComposerPollChoiceList.contentHeight(fields: draft.choices.count) + ComposerPollChoiceList.footerHeight
     }
 
     /// An empty editor.
     package init() {
         super.init(ruled: true)
+        identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-editor")
+        addSubview(choiceList)
         title.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         title.textColor = FabricColor.color(.composerText)
         options.isBordered = false
@@ -127,23 +131,17 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         self.draft = draft
         rebuildOptions()
         while fields.count < draft.choices.count {
-            let field = NSTextField(string: "")
-            field.isBordered = false
-            field.drawsBackground = true
-            field.backgroundColor = FabricColor.color(.tileFill)
-            field.focusRingType = .none
+            let field = ComposerPollChoiceField(fill: FabricColor.color(.tileFill), focusInk: FabricColor.color(.link))
             field.font = FabricFont.font(.composerFillQuote)
-            field.wantsLayer = true
-            field.layer?.cornerRadius = 6
             field.delegate = self
             field.tag = fields.count
-            addSubview(field)
+            choiceList.choices.addSubview(field)
             fields.append(field)
             let remove = ComposerSymbolButton(symbol: SymbolUse(.xmarkCircleFill, 12), tint: .composerGlyph, label: L10n.pollEditorRemoveChoice())
             remove.tag = removeButtons.count
             remove.target = self
             remove.action = #selector(removeChoice(_:))
-            addSubview(remove)
+            choiceList.choices.addSubview(remove)
             removeButtons.append(remove)
         }
         for (index, field) in fields.enumerated() {
@@ -215,6 +213,18 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         choiceChanged(field.tag, field.stringValue)
     }
 
+    /// Keyboard traversal scrolls the newly focused choice into view.
+    package func controlTextDidBeginEditing(_ notification: Notification) {
+        guard let field = notification.object as? ComposerPollChoiceField else { return }
+        field.showsFocus = true
+        choiceList.choices.scrollToVisible(field.frame)
+    }
+
+    /// Ends the previous field's focus decoration when its native editor resigns.
+    package func controlTextDidEndEditing(_ notification: Notification) {
+        (notification.object as? ComposerPollChoiceField)?.showsFocus = false
+    }
+
     /// Return in a field sends the poll when it is ready; Escape cancels it, as in the composer's text area.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
@@ -240,14 +250,16 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         options.sizeToFit()
         options.frame = CGRect(x: title.frame.maxX + 8, y: headerMid - options.frame.height / 2, width: options.frame.width, height: options.frame.height)
         close.frame = CGRect(x: bounds.width - inset - 24, y: headerMid - 12, width: 24, height: 24)
-        var y = Self.headerHeight
+        choiceList.place(width: bounds.width, bandHeight: bounds.height, fields: draft.choices.count)
+        var y: CGFloat = 0
         for (index, field) in fields.enumerated() where !field.isHidden {
             let removeRoom: CGFloat = removeButtons[index].isHidden ? 0 : 28
             field.frame = CGRect(x: inset, y: y, width: max(width - removeRoom, 0), height: Self.fieldHeight)
             removeButtons[index].frame = CGRect(x: inset + width - 24, y: y + (Self.fieldHeight - 24) / 2, width: 24, height: 24)
             y += Self.fieldHeight + Self.fieldGap
         }
-        LayoutMirror(self).apply(to: [title, options, close] + fields + removeButtons)
+        LayoutMirror(self).apply(to: [title, options, close])
+        LayoutMirror(width: bounds.width, direction: userInterfaceLayoutDirection).apply(to: fields + removeButtons)
     }
 }
 

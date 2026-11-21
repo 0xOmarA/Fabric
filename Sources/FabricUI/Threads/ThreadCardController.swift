@@ -96,12 +96,17 @@ package final class ThreadCardController: NSViewController {
         headerSlot.view = header
         headerSlot.preferredContentSize = NSSize(width: 0, height: ThreadCardHeader.height)
         composerSurface.replyPreview = { [weak self] event in
-            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+            self?.timeline.composerReplyPreview(to: event) ?? .waiting
+        }
+        timeline.mediaTileChanged = { [weak self] row in
+            guard case .item(.event(let event)) = row else { return }
+            self?.composerSurface.replyPreviewMayHaveChanged(event: event)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.view.needsLayout = true
         }
         timeline.displayedChanged = { [weak self] in
+            self?.composerSurface.replyPreviewMayHaveChanged()
             self?.view.needsLayout = true
             self?.inlineEditRowsChanged()
         }

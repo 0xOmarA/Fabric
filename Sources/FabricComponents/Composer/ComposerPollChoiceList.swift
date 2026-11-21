@@ -1,0 +1,99 @@
+package import AppKit
+
+/// A bounded list of native choice fields under the poll editor's fixed header (DESIGN C44 and C55).
+package final class ComposerPollChoiceList: NSScrollView {
+    /// The poll header stays above the list as it scrolls.
+    nonisolated package static let headerHeight: CGFloat = 36
+    /// A choice keeps its full height even when only a few fit.
+    nonisolated package static let fieldHeight: CGFloat = 32
+    /// The separation between choices.
+    nonisolated package static let fieldGap: CGFloat = 6
+    /// Space after the choice viewport, including the separator under the poll.
+    nonisolated package static let footerHeight: CGFloat = fieldGap + ComposerFieldMetrics.edge
+
+    /// The flipped document keeps choices in their spoken order.
+    package let choices = ChoiceDocument()
+
+    /// A transparent vertical viewport for native editing controls.
+    package init() {
+        super.init(frame: .zero)
+        borderType = .noBorder
+        drawsBackground = false
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        scrollerStyle = .overlay
+        documentView = choices
+        identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-choices")
+    }
+
+    /// Choice lists are assembled in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The measured height of all the choices and the gaps between them.
+    nonisolated package static func contentHeight(fields: Int) -> CGFloat {
+        CGFloat(fields) * fieldHeight + CGFloat(max(fields - 1, 0)) * fieldGap
+    }
+
+    /// Preserves one full choice when possible and keeps the whole composer inside the card.
+    nonisolated package static func viewportHeight(fields: Int, target: CGFloat, available: CGFloat) -> CGFloat {
+        min(contentHeight(fields: fields), max(target, fieldHeight), max(available, 0))
+    }
+
+    /// Fixes the viewport beneath the header while keeping every choice in the scrollable document.
+    package func place(width: CGFloat, bandHeight: CGFloat, fields: Int) {
+        frame = CGRect(x: 0, y: Self.headerHeight, width: width, height: max(bandHeight - Self.headerHeight - Self.footerHeight, 0))
+        choices.frame = CGRect(x: 0, y: 0, width: width, height: Self.contentHeight(fields: fields))
+    }
+
+    /// The native field document reads from top to bottom.
+    package final class ChoiceDocument: NSView {
+        /// Positions the first choice next to the header.
+        override package var isFlipped: Bool { true }
+    }
+}
+
+/// The poll's 32 pt native field uses an inside focus outline and keeps AppKit's editor.
+package final class ComposerPollChoiceField: NSTextField {
+    /// The theme's C69 focus ink.
+    private let focusInk: NSColor
+    /// The native field editor is editing this choice.
+    package var showsFocus = false {
+        didSet { needsDisplay = true }
+    }
+
+    /// The variant keeps the same editing and accessibility behaviour as a native text field.
+    package init(fill: NSColor, focusInk: NSColor) {
+        self.focusInk = focusInk
+        super.init(frame: .zero)
+        isEditable = true
+        isSelectable = true
+        isBordered = false
+        drawsBackground = true
+        backgroundColor = fill
+        focusRingType = .none
+        wantsLayer = true
+    }
+
+    /// The choice list creates fields in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Repaint the custom outline when appearance changes.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// AppKit draws the editor, and the layer adds its one-point outline.
+    override package var wantsUpdateLayer: Bool { true }
+
+    /// Only the active, enabled field gets an outline.
+    override package func updateLayer() {
+        super.updateLayer()
+        let state = InteractionState(isEnabled: isEnabled, isFocused: showsFocus)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.cornerRadius = ComposerPollChoiceList.fieldRadius
+            layer?.borderColor = state.drawsFocus ? focusInk.cgColor : nil
+            layer?.borderWidth = state.drawsFocus ? ComposerFieldMetrics.edge : 0
+        }
+    }
+}

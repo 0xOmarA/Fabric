@@ -86,6 +86,7 @@ struct AutocompleteTests {
         fixture.type("hi @al")
         await fixture.controller.autocompleteSettled()
         let row = try Self.suggestion(1, of: fixture)
+        row.frame = NSRect(x: 0, y: 0, width: 300, height: 32)
 
         // Act
         let pressed = row.pressTarget.accessibilityPerformPress()
@@ -107,24 +108,40 @@ struct AutocompleteTests {
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
         let row = try Self.suggestion(1, of: fixture)
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: 1))
-
         row.frame = NSRect(x: 0, y: 0, width: 300, height: 32)
         row.layoutSubtreeIfNeeded()
+        let inside = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let below = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.minY - 1), to: nil)
+        let click = try Self.pointer(.leftMouseDown, at: inside)
+        let drag = try Self.pointer(.leftMouseDragged, at: below)
+        let outsideRelease = try Self.pointer(.leftMouseUp, at: below)
+        let insideRelease = try Self.pointer(.leftMouseUp, at: inside)
 
         // Act
         let first = row.acceptsFirstMouse(for: click)
         let hit = row.hitTest(NSPoint(x: SuggestionCell.inset + SuggestionCell.picture + SuggestionCell.pictureGap + 4, y: 16))
         try #require(hit === row, "a click on the title lands on \(hit.map { String(describing: type(of: $0)) } ?? "nothing"), not the row")
         row.mouseDown(with: click)
+        let afterDown = fixture.controller.textView.string
+        row.mouseDragged(with: drag)
+        row.mouseUp(with: outsideRelease)
+        let afterCancel = fixture.controller.textView.string
+        row.mouseUp(with: insideRelease)
+        let afterUnmatchedUp = fixture.controller.textView.string
+        row.mouseDown(with: click)
+        row.mouseUp(with: insideRelease)
 
         // Assert
         #expect(first)
+        #expect(afterDown == "@al" && afterCancel == "@al" && afterUnmatchedUp == "@al")
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
         #expect(fixture.controller.popupVisibility == .hidden)
+    }
+
+    /// Builds a test-only pointer event delivered directly to the suggestion in its offscreen panel.
+    private static func pointer(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 
     /// The suggestion list hides while the app is inactive, as AppKit hides it, in every running app; a test copy whose

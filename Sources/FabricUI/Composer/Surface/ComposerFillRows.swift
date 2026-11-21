@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricCore
 internal import FabricStrings
 
@@ -63,14 +64,10 @@ package final class ComposerNoticeRow: ComposerBandView {
 /// "Replying to Ava Chen" (the name bold) over a one-line quote, and a 24 pt ✕ cell labelled "Cancel Reply". Slack has no
 /// rich replies; the row takes the place and look of the context rows Slack attaches to its box.
 package final class ComposerReplyRow: ComposerBandView {
-    /// The arrow.
-    private let glyph = NSImageView()
-    /// "Replying to Ava Chen".
-    private let title = NSTextField(labelWithString: "")
-    /// The quote.
-    private let quote = NSTextField(labelWithString: "")
-    /// The ✕.
+    /// The app-local cancel action registered with the window's key loop.
     package let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.composerCancelReply())
+    /// The shared C56 content, including the media preview.
+    package let content: ComposerReplyContent
     /// The preview shown, if any.
     package private(set) var preview: ComposerReplyPreview?
     /// Whether the row names a thread the message goes into (Reply in Thread) rather than a message replied to.
@@ -78,19 +75,11 @@ package final class ComposerReplyRow: ComposerBandView {
 
     /// An empty reply row.
     package init() {
+        content = ComposerReplyContent(
+            close: close, quoteFont: FabricFont.font(.composerFillQuote), quoteInk: FabricColor.color(.glassSecondary),
+            glyphInk: FabricColor.color(.composerGlyph))
         super.init(ruled: true)
-        glyph.image = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, 14))
-        glyph.contentTintColor = FabricColor.color(.composerGlyph)
-        title.lineBreakMode = .byTruncatingTail
-        quote.font = FabricFont.font(.composerFillQuote)
-        quote.textColor = FabricColor.color(.composerPlaceholder)
-        quote.lineBreakMode = .byTruncatingTail
-        quote.maximumNumberOfLines = 1
-        for view in [glyph, title, quote, close] as [NSView] {
-            addSubview(view)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
+        addSubview(content)
     }
 
     /// Views are built in code only.
@@ -106,45 +95,28 @@ package final class ComposerReplyRow: ComposerBandView {
         }
         self.preview = preview
         self.inThread = inThread
-        let font = FabricFont.font(.composerFillQuote)
-        let bold = FabricFont.font(size: font.pointSize, weight: .bold, design: .standard)
+        let font = FabricFont.font(size: ComposerReplyMetrics.titleSize, weight: .regular, design: .standard)
+        let nameFont = FabricFont.font(size: ComposerReplyMetrics.titleSize, weight: .semibold, design: .standard)
         let text: NSMutableAttributedString
-        glyph.image = FabricSymbol.image(SymbolUse(inThread ? .bubbleLeftAndTextBubbleRight : .arrowshapeTurnUpLeft, 14))
+        let glyph = FabricSymbol.image(SymbolUse(
+            inThread ? .bubbleLeftAndTextBubbleRight : .arrowshapeTurnUpLeft, ComposerReplyMetrics.glyphSide))
         if let sender = preview.sender {
             let sentence = inThread ? L10n.composerReplyingInThread(name: sender) : L10n.composerReplyingTo(name: sender)
-            text = NSMutableAttributedString(string: sentence, attributes: [.font: font, .foregroundColor: FabricColor.color(.composerPlaceholder)])
+            text = NSMutableAttributedString(string: sentence, attributes: [.font: font, .foregroundColor: FabricColor.color(.glassLabel)])
             let name = (sentence as NSString).range(of: sender.revealForDisplay())
             if name.location != NSNotFound {
-                text.addAttributes([.font: bold, .foregroundColor: FabricColor.color(.composerText)], range: name)
+                text.addAttribute(.font, value: nameFont, range: name)
             }
         } else {
             text = NSMutableAttributedString(string: "")
         }
-        title.attributedStringValue = text
-        quote.stringValue = preview.quote
-        setAccessibilityLabel([text.string, preview.quote].filter { !$0.isEmpty }.joined(separator: ": "))
-        needsLayout = true
+        content.show(glyph: glyph, title: text, quote: preview.quote, thumbnail: preview.thumbnail)
     }
 
-    /// The arrow at the text's inset; the title and quote 8 pt after it; the ✕ 8 pt from the trailing edge; measured from
-    /// the leading edge.
+    /// Fits the shared content inside the context band.
     override package func layout() {
         super.layout()
-        let inner = bounds.height - 1
-        glyph.frame = CGRect(x: ComposerLayout.textInset, y: (inner - 16) / 2, width: 16, height: 16)
-        close.frame = CGRect(x: bounds.width - 8 - 24, y: (inner - 24) / 2, width: 24, height: 24)
-        let leading = glyph.frame.maxX + 8
-        let width = max(close.frame.minX - 8 - leading, 0)
-        let hasTitle = !title.stringValue.isEmpty
-        title.isHidden = !hasTitle
-        if hasTitle {
-            title.frame = CGRect(x: leading, y: (inner / 2 - 17).rounded(), width: width, height: 17)
-            quote.frame = CGRect(x: leading, y: (inner / 2).rounded(), width: width, height: 17)
-        } else {
-            quote.frame = CGRect(x: leading, y: ((inner - 17) / 2).rounded(), width: width, height: 17)
-        }
-        let placed: [NSView] = hasTitle ? [glyph, close, quote, title] : [glyph, close, quote]
-        LayoutMirror(self).apply(to: placed)
+        content.frame = bounds
     }
 }
 
@@ -275,46 +247,13 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// The cells shown in the row; the rest wait in the "More Formatting" menu.
     package private(set) var shownCount: Int
 
-    /// What stands between the last shown cell and the "More Formatting" cell: in a row with rules, a rule with its gap
-    /// either side, as Slack sets its "⋯" apart; in a row without, the cells' gap.
-    private var moreLead: CGFloat {
-        style.groupStarts.isEmpty ? style.gap : 2 * style.ruleGap + ComposerLayout.rule.width
-    }
-
-    /// The style's cells from its leading edge, a rule with its gap either side between groups; the cells past the row's
-    /// width give way to the "More Formatting" cell, set apart by a rule in a row with rules. In a right-to-left language
-    /// the row runs from the right edge (DESIGN.md 3.0).
+    /// The shared strip lays out native formatting actions, separators and the overflow menu.
     override package func layout() {
         super.layout()
-        let size = style.cell
-        let places = ComposerLayout.cells(
-            count: cells.count, groupStarts: style.groupStarts, leading: style.leading, ruleGap: style.ruleGap, width: size.width, gap: style.gap)
-        let limit = bounds.width - style.leading
-        var shown = cells.count
-        if let last = places.cells.last, last + size.width > limit {
-            let fits = places.cells.lastIndex { $0 + size.width + moreLead + size.width <= limit }
-            shown = fits.map { $0 + 1 } ?? 0
-        }
-        shownCount = shown
-        let centre = bounds.height / 2 + (style.band == nil ? 0 : 0.5)
-        for (index, cell) in cells.enumerated() {
-            cell.isHidden = index >= shown
-            cell.frame = CGRect(x: places.cells[index], y: centre - size.height / 2, width: size.width, height: size.height)
-        }
-        let starts = style.groupStarts.sorted()
-        for (index, separator) in separators.enumerated() {
-            separator.isHidden = starts[index] >= shown
-            separator.frame = CGRect(
-                x: places.rules[index], y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
-        }
-        let cut = shown < cells.count
-        more.isHidden = !cut
-        moreRule.isHidden = !cut || style.groupStarts.isEmpty || shown == 0
-        let lastEnd = shown > 0 ? places.cells[shown - 1] + size.width : style.leading - moreLead
-        moreRule.frame = CGRect(
-            x: lastEnd + style.ruleGap, y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
-        more.frame = CGRect(x: cut ? lastEnd + moreLead : 0, y: centre - size.height / 2, width: size.width, height: size.height)
-        LayoutMirror(self).apply(to: (cells as [NSView]) + (separators as [NSView]) + [moreRule, more])
+        shownCount = ComposerActionStrip.placeFormatting(
+            in: bounds, buttons: cells, separators: separators, more: more, moreRule: moreRule, groups: style.groupStarts,
+            leading: style.leading, cell: style.cell, gap: style.gap, ruleGap: style.ruleGap, band: style.band != nil,
+            direction: userInterfaceLayoutDirection)
     }
 
     /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws.

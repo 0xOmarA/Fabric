@@ -124,3 +124,21 @@ The native mark retains the keyboard stop and spoken state.
 - L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
+
+## Composer field and context
+
+`ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
+takes a 1 pt inside outline. Pointer editing changes the outline role. Keyboard focus also draws a 4 pt outside halo.
+The placeholder passes clicks through and hides for text, marked text, a paragraph block or a replacement bar. Inline
+edit shares the inside outline. The host owns the editor and its text system. `ComposerSendAction` keeps the 32 × 28 pt
+native target and takes its ready state from the editor.
+
+`ComposerReplyContent` fits a loaded 28 pt thumbnail and its media-kind label inside the 48 pt reply band. The room and
+thread hosts project pixels from their existing timeline tile. `ComposerPollChoiceList` clips the choices to the space
+left below the fixed header. Choices retain their 32 pt height and 6 pt pitch gap while the viewport scrolls.
+`AttachmentRemoveControl` preserves the full 20 pt native hit target when the pointer moves into either 6 pt overhang.
+
+`ComposerIconAction` paints the group of native tools and selected format buttons, including the underline on Format.
+`ComposerActionStrip` arranges their measured frames and rules in either direction. It fits the available commands and
+puts the rest in the native overflow menus. The 32 pt poll choice uses a 1 pt C69 outline while the native field editor
+has focus.

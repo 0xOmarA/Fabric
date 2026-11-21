@@ -375,5 +375,64 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "ComposerFieldChrome",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerFieldChrome.swift",
+      "Sources/FabricUI/Design/Tokens/ComposerFieldPalette.swift"
+    ],
+    "call": "\\b(?:ComposerFieldPalette\\.conversation|ComposerFieldEdge)\\s*\\(|\\bComposerPlaceholderLabel\\.overlay\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ComposerFieldChrome|ComposerFieldEdge|ComposerEdgeView|ComposerFocusRingView|ComposerBoxContentView|ComposerPlaceholderLabel)\\b"
+  },
+  {
+    "name": "AttachmentRemoveControl",
+    "owners": [
+      "Sources/FabricComponents/Composer/AttachmentRemoveControl.swift"
+    ],
+    "call": "\\bAttachmentRemoveControl\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+AttachmentRemoveControl\\b"
+  },
+  {
+    "name": "ComposerSendAction",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerSendAction.swift",
+      "Sources/FabricUI/Composer/Surface/ComposerParts.swift"
+    ],
+    "call": "\\bComposerSendButton\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ComposerSendAction|ComposerSendButton)\\b"
+  },
+  {
+    "name": "ComposerPollChoiceList",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPollChoiceList.swift"
+    ],
+    "call": "\\bComposerPollChoiceList\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ComposerPollChoiceList\\b"
+  },
+  {
+    "name": "ComposerReplyContent",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerReplyContent.swift"
+    ],
+    "call": "\\bComposerReplyContent\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ComposerReplyContent\\b"
+  },
+  {
+    "name": "ComposerIconAction",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerIconAction.swift",
+      "Sources/FabricUI/Composer/Surface/ComposerParts.swift"
+    ],
+    "call": "\\bComposerSymbolButton\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ComposerIconAction|ComposerSymbolButton)\\b"
+  },
+  {
+    "name": "ComposerActionStrip",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerActionStrip.swift"
+    ],
+    "call": "\\bComposerActionStrip\\.place(?:Formatting|Tools)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerActionStrip\\b"
   }
 ]

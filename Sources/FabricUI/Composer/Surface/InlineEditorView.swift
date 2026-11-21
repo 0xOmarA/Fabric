@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// Slack's edit in place (DESIGN.md C61, `message-actions/033`, `messages/049`): a message box in the edited row, its
@@ -60,7 +61,7 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The box's fill.
     package let box = ComposerFillView(fill: .composerEditFill, radius: InlineEditorView.radius)
     /// The box's edge: light at rest, Slack's darker edge while the text has the focus.
-    package let edge = ComposerEdgeView()
+    package let edge = ComposerFieldEdge(colour: ComposerFieldPalette.inlineOutline)
     /// The text area.
     private let textScroll = NSScrollView()
     /// The formatting bar along the box's top: the message box's own bar, its band and its cells.
@@ -123,8 +124,6 @@ package final class InlineEditorView: ComposerFlippedView {
     private func build() {
         box.layer?.masksToBounds = true
         addSubview(box)
-        edge.radius = Self.radius
-        edge.roles = (.composerEditEdge, .composerEdgeFocused)
         textScroll.drawsBackground = false
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
@@ -276,7 +275,7 @@ package final class InlineEditorView: ComposerFlippedView {
     /// Redraws the bar for the focus and the selection, the edge for the focus, Aa's underline, Save's state and a failed
     /// save's reason.
     package func refresh() {
-        edge.focused = textFocused
+        edge.focus = textFocused ? .editing : .resting
         let reason = composer.notice?.text ?? ""
         if notice.stringValue != reason {
             notice.stringValue = reason

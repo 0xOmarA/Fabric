@@ -1,3 +1,4 @@
+package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -18,18 +19,21 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     package let sender: UserText?
     /// The one-line quote.
     package let quote: String
+    /// Already loaded pixels from the original's timeline tile.
+    package let thumbnail: CGImage?
 
     /// A preview from its parts.
-    package init(sender: UserText?, quote: String) {
+    package init(sender: UserText?, quote: String, thumbnail: CGImage? = nil) {
         self.sender = sender
         self.quote = quote
+        self.thumbnail = thumbnail
     }
 
     /// The preview of a message the transcript does not show yet.
     package static let waiting = ComposerReplyPreview(sender: nil, quote: L10n.composerReplyWaiting())
 
     /// The preview of a transcript row, or `nil` for a row that is not a message.
-    package init?(item: TimelineItem) {
+    package init?(item: TimelineItem, thumbnail: CGImage? = nil) {
         switch item.content {
         case .message(let message):
             self.init(
@@ -42,7 +46,7 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
                 case .video: L10n.composerReplyVideo()
                 case .audio, .file: Self.oneLine(media.body.revealForDisplay())
                 }
-            self.init(sender: TimelineText.sender(media.header.senderLabel), quote: quote)
+            self.init(sender: TimelineText.sender(media.header.senderLabel), quote: quote, thumbnail: thumbnail)
         case .location(let location):
             self.init(sender: TimelineText.sender(location.header.senderLabel), quote: L10n.previewLocation())
         case .poll(let poll):
@@ -79,5 +83,14 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     /// The first line of `text`.
     private static func oneLine(_ text: String) -> String {
         String(text.split(whereSeparator: \.isNewline).first ?? "")
+    }
+}
+
+extension TimelineViewController {
+    /// Projects the original and its already loaded pixels without starting a second media request.
+    package func composerReplyPreview(to event: EventId) -> ComposerReplyPreview {
+        guard let item = TimelineItem.row(.item(.event(event)), in: displayed) else { return .waiting }
+        let image = environment.media?.image(for: item.id)
+        return ComposerReplyPreview(item: item, thumbnail: image) ?? .waiting
     }
 }

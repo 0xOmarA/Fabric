@@ -171,17 +171,17 @@ struct InlineEditorTests {
 
         // Act
         window.makeFirstResponder(editor.composer.textView)
-        let focused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        let focused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.focus, state: view.textFocused)
         window.makeFirstResponder(nil)
-        let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.focus, state: view.textFocused)
         window.close()
         let alphas = [ColourRole.composerEditEdge, .composerEdgeFocused].flatMap { role in
             [DesignAppearance.light, .dark].map { FabricColor.resolved(role, in: $0).alpha }
         }
 
         // Assert
-        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .composerEdgeFocused, "\(focused)")
-        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .composerEditEdge, "\(unfocused)")
+        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .editing, "\(focused)")
+        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .resting, "\(unfocused)")
         #expect(alphas.allSatisfy { $0 == 1 }, "\(alphas)")
     }
 

@@ -186,8 +186,11 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
                     picture.image = image
                 })
         }
-        cell.onPress = { [weak self] in
-            self?.onChoose(row)
+        cell.onPress = { [weak self, weak cell] in
+            guard let self, let cell, suggestions.indices.contains(row), table.view(atColumn: 0, row: row, makeIfNecessary: false) === cell else {
+                return
+            }
+            onChoose(row)
         }
         return cell
     }
@@ -253,6 +256,14 @@ package final class SuggestionCell: NSView {
     }
     /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
     package var onPress: () -> Void = {}
+    /// Uses the same click-release contract as the transcript's actionable rows.
+    private let click = RowClickTarget()
+    /// Whether a held press still reaches this suggestion.
+    private var pointerPressed = false {
+        didSet {
+            if pointerPressed != oldValue { needsDisplay = true }
+        }
+    }
     /// The element VoiceOver reads and presses for the suggestion (`RowPressTarget`): out of process AppKit serves this
     /// cell as the row's cell, and a press on the cell itself answers failure although it acts.
     package let pressTarget = RowPressTarget()
@@ -317,9 +328,29 @@ package final class SuggestionCell: NSView {
         true
     }
 
-    /// A click accepts the suggestion, as Tab or Return does.
+    /// Holds the candidate until the matching release.
     override package func mouseDown(with event: NSEvent) {
-        onPress()
+        click.press(event, in: self)
+        pointerPressed = true
+    }
+
+    /// A press dragged off the candidate drops the pressed face.
+    override package func mouseDragged(with event: NSEvent) {
+        pointerPressed = click.pressed && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    /// A release over the same candidate accepts it, as Tab or Return does.
+    override package func mouseUp(with event: NSEvent) {
+        pointerPressed = false
+        click.release(event, in: self, perform: onPress)
+    }
+
+    /// A held press identifies an unselected candidate without moving the keyboard selection.
+    override package func draw(_ dirtyRect: NSRect) {
+        let interaction = InteractionState(isPressed: pointerPressed, selection: chosen ? .key : .unselected)
+        if interaction.plate == .pressed {
+            CompactListRowView.drawSelection(in: bounds, colour: FabricColor.color(.rowHover))
+        }
     }
 
     /// The parts draw the row; a click anywhere on it is the row's.
