@@ -75,7 +75,8 @@ struct StatusFooterGalleryTests {
         let measured = footer.contentHeight
         let hidden = accessory.isHidden
         let lastBottom = rows.last?.frame.maxY
-        let gap = rows.count == 2 ? rows[1].frame.minY - rows[0].frame.maxY : 0
+        let gap: CGFloat =
+            if rows.count == 2, let first = rows.first, let last = rows.last { last.frame.minY - first.frame.maxY } else { 0 }
         if example == .overflow {
             disclosure.performClick(nil)
         }
