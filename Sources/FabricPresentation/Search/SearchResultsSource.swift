@@ -506,13 +506,16 @@ nonisolated package struct SearchFacetValue: Sendable, Hashable {
     package let mark: SearchFacetMark
     /// Whether it is in the "Recent" section.
     package let recent: Bool
+    /// The canonical address to show when several matches share one display name.
+    package let address: String?
 
-    /// A value of these parts.
-    package init(value: String, name: String, mark: SearchFacetMark, recent: Bool) {
+    /// A value of these parts, optionally with a readable address separate from the clause.
+    package init(value: String, name: String, mark: SearchFacetMark, recent: Bool, address: String? = nil) {
         self.value = value
         self.name = name
         self.mark = mark
         self.recent = recent
+        self.address = address
     }
 }
 

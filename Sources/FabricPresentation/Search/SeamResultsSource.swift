@@ -172,7 +172,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             case .conversations:
                 let found = try await resolver.conversations(beginning: text, limit: Self.valueLimit)
                 let facts = try await readConversations(of: found.map(\.roomID))
-                return facts.map { SearchFacetValue(value: $0.room.rawValue, name: $0.name, mark: .room($0.mark), recent: false) }
+                return facts.map {
+                    SearchFacetValue(value: $0.room.rawValue, name: $0.name, mark: .room($0.mark), recent: false, address: $0.addresses.first)
+                }
             }
         } catch {
             throw .unavailable

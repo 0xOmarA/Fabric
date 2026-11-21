@@ -50,6 +50,12 @@ nonisolated package enum SearchPageMetrics {
     static let facetSectionFont: CGFloat = 12
     /// The regular text naming a choice in the facet list.
     static let facetNameFont: CGFloat = 13.5
+    /// The secondary account or room address in suggestions and facet choices.
+    static let identityFont: CGFloat = 12
+    /// Horizontal space between a choice name and its secondary address.
+    static let identityGap: CGFloat = 6
+    /// The inset after the choice name or its address.
+    static let facetTrailingInset: CGFloat = 12
     /// Clear Filters sits on the chip's optical centre line.
     package static let clearHeight: CGFloat = 18
     /// The gap before the word or phrase describing the current sort.

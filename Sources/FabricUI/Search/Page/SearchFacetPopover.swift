@@ -161,8 +161,10 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         headers.forEach { $0.removeFromSuperview() }
         rows = []
         headers = []
-        let recent = values.filter(\.recent)
-        let rest = values.filter { !$0.recent }
+        let offered = (values.filter(\.recent) + values.filter { !$0.recent }).prefix(Self.mostRows)
+        let recent = offered.prefix(while: \.recent)
+        let rest = offered.dropFirst(recent.count)
+        let collisions = Dictionary(grouping: offered, by: \.name).filter { Set($0.value.map(\.value)).count > 1 }
         for (title, group) in [(L10n.searchPageRecent(), recent), (L10n.searchPageSuggestions(), rest)] where !group.isEmpty {
             let header = searchLabel(FabricFont.font(size: SearchPageMetrics.facetSectionFont, weight: .semibold, design: .standard))
             header.stringValue = title
@@ -170,7 +172,7 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             header.setVoiceOverRole(.staticText)
             choices.addSubview(header)
             headers.append(header)
-            for value in group.prefix(Self.mostRows - rows.count) {
+            for value in group {
                 let row: SearchFacetRow
                 if let existing = previous.first(where: { candidate in
                     candidate.value == value && !rows.contains(where: { $0 === candidate })
@@ -182,6 +184,11 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
                     row.toggled = { [weak self] value, on in self?.checked(value, on) }
                     choices.addSubview(row)
                 }
+                let collisionsForName = collisions[value.name]
+                let uniqueAddress = value.address.flatMap { address in
+                    collisionsForName?.filter { ($0.address ?? $0.value) == address }.count == 1 ? address : nil
+                }
+                row.showAddress(collisionsForName == nil ? nil : uniqueAddress ?? value.value)
                 rows.append(row)
             }
         }
@@ -295,6 +302,10 @@ package final class SearchFacetRow: NSView {
     private let picture: NSView
     /// The displayed option name, separate from the checkbox's spoken name.
     private let name = searchLabel(FabricFont.font(size: SearchPageMetrics.facetNameFont, weight: .regular, design: .standard))
+    /// The secondary address only visible when the same name identifies two filter targets.
+    private let address = searchLabel(FabricFont.font(size: SearchPageMetrics.identityFont, weight: .regular, design: .standard))
+    /// The secondary address shown in the current row, if any.
+    package var shownAddress: String? { address.isHidden ? nil : address.stringValue }
     /// The entire row uses native press tracking while the checkbox remains its spoken action.
     private let press = ContentButtonView(
         .title("", FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard)),
@@ -336,6 +347,11 @@ package final class SearchFacetRow: NSView {
         addSubview(checkbox)
         addSubview(picture)
         addSubview(name)
+        address.textColor = FabricColor.color(.metaText)
+        address.lineBreakMode = .byTruncatingMiddle
+        address.hideFromVoiceOver()
+        address.isHidden = true
+        addSubview(address)
         press.target = self
         press.action = #selector(pressReleased(_:))
         press.sendAction(on: .leftMouseUp)
@@ -347,6 +363,16 @@ package final class SearchFacetRow: NSView {
     /// Rows are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Makes lookalike choices distinguishable on screen and in the same spoken checkbox.
+    func showAddress(_ identity: String?) {
+        address.isHidden = identity == nil
+        address.stringValue = identity ?? ""
+        checkbox.setVoiceOverLabel(identity.map { "\(value.name), \($0)" } ?? value.name)
+        press.toolTip = identity
+        checkbox.toolTip = identity
+        needsLayout = true
     }
 
     /// The checkbox changed.
@@ -365,7 +391,13 @@ package final class SearchFacetRow: NSView {
         let layout = SearchFacetPopover.row
         checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
         picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
-        name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: bounds.width - layout.name - 12, height: 18)
+        let textWidth = max(bounds.width - layout.name - SearchPageMetrics.facetTrailingInset, 0)
+        let gap = address.isHidden ? 0 : SearchPageMetrics.identityGap
+        let reserved = address.isHidden ? 0 : min(ceil(address.intrinsicContentSize.width), textWidth * 2 / 3)
+        let nameWidth = address.isHidden ? textWidth : min(ceil(name.intrinsicContentSize.width), max(textWidth - gap - reserved, 0))
+        name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: nameWidth, height: 18)
+        address.frame = CGRect(x: name.frame.maxX + gap, y: (bounds.height - 16) / 2,
+                               width: max(textWidth - nameWidth - gap, 0), height: 16)
         press.frame = bounds
     }
 

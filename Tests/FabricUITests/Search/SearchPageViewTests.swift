@@ -47,6 +47,34 @@ struct SearchPageViewTests {
         #expect(!picker.field.frame.intersects(body.frame))
     }
 
+    /// Equal display names have different stable visible and spoken addresses before either can be checked.
+    @Test func equalFacetNamesShowDifferentTargets() throws {
+        // Arrange
+        let persons = try ["@juniper-1:example.org", "@juniper-2:example.org"].map { try UserId($0) }
+        let people = persons.map { SearchFacetValue(value: $0.rawValue, name: "Juniper", mark: .person($0), recent: false) }
+        let rooms = (1...2).map { index in
+            SearchFacetValue(value: "!room-\(index):example.org", name: "#reading", mark: .room(.publicRoom),
+                             recent: index == 1, address: "#reading-\(index):example.org")
+        }
+        let from = SearchFacetPopover(facet: .people, modifier: .from)
+        let inside = SearchFacetPopover(facet: .conversations, modifier: .in)
+
+        // Act
+        from.show(people, chosen: [])
+        inside.show(rooms, chosen: [rooms[1].value])
+        let personAddresses = from.rows.compactMap(\.shownAddress)
+        let roomAddresses = inside.rows.compactMap(\.shownAddress)
+        let speaking = inside.rows.compactMap { $0.checkbox.accessibilityLabel() }
+        let checked = inside.rows.filter { $0.checkbox.state == .on }.map(\.value.value)
+        from.show(Array(people.prefix(1)), chosen: [])
+
+        // Assert
+        #expect(personAddresses == persons.map(\.rawValue))
+        #expect(roomAddresses == rooms.compactMap(\.address))
+        #expect(speaking == roomAddresses.map { "#reading, \($0)" })
+        #expect(checked == [rooms[1].value] && from.rows.first?.shownAddress == nil)
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange
