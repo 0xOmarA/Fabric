@@ -105,7 +105,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The quiet line after the last result when only the newest matches were ranked.
     package let rankedLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 2)
     /// The empty state's title and sentence, the error's sentence.
-    package let emptyTitle = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
+    package let emptyTitle = SetupFormLabel(text: NSAttributedString(), lines: 1)
     /// The empty state's sentence.
     package let emptyHint = ContentStateView.makeLabel(.init(), lines: 3)
     /// The outline `exclamationmark.triangle` before the error's sentence.
@@ -589,6 +589,9 @@ package final class SearchResultsPageController: NSViewController {
             showCandidates(of: unresolvedNow)
         }
         if let empty {
+            emptyTitle.maximumNumberOfLines = failed ? 0 : 1
+            emptyTitle.lineBreakMode = failed ? .byWordWrapping : .byTruncatingTail
+            emptyTitle.cell?.wraps = failed
             emptyTitle.stringValue = empty.title
             emptyHint.attributedStringValue = stateText(
                 empty.hint, role: .fullPageBody, colour: .fixed(.bodyText),
@@ -1412,16 +1415,24 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         }
         if !page.emptyTitle.isHidden {
             y += 48 - SearchPageMetrics.firstResultTop
-            let width = min(460, lineWidth)
-            page.emptyTitle.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 24)
-            if !page.emptyGlyph.isHidden {
-                // The triangle sits before the sentence, the pair centred.
-                let words = ceil(page.emptyTitle.attributedStringValue.size().width)
-                let start = left + (column - words - 19) / 2
-                page.emptyGlyph.frame = CGRect(x: start, y: y + 4, width: 14, height: 14)
-                page.emptyTitle.frame = CGRect(x: start + 19, y: y, width: words + 4, height: 24)
+            let width = min(SearchPageMetrics.stateColumn, lineWidth)
+            let titleHeight: CGFloat
+            if page.emptyGlyph.isHidden {
+                titleHeight = SearchPageMetrics.stateLine
+                page.emptyTitle.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: titleHeight)
+            } else {
+                let mark = SearchPageMetrics.failureMark
+                let markSlot = min(width, mark.side + mark.gap)
+                let label = page.emptyTitle
+                let labelWidth = min(width - markSlot, label.unwrappedWidth + 2 * label.inkInset)
+                titleHeight = max(SearchPageMetrics.stateLine, label.height(forColumnWidth: labelWidth))
+                let start = left + (column - labelWidth - markSlot) / 2
+                let rtl = userInterfaceLayoutDirection == .rightToLeft
+                page.emptyGlyph.frame = CGRect(x: rtl ? start + labelWidth + max(markSlot - mark.side, 0) : start,
+                                               y: y + mark.top, width: min(markSlot, mark.side), height: mark.side)
+                label.frame = CGRect(x: rtl ? start : start + markSlot, y: y, width: labelWidth, height: titleHeight)
             }
-            y += 30
+            y += titleHeight + SearchPageMetrics.stateGap
             if !page.candidates.isHidden {
                 let height = page.candidates.height(forWidth: width)
                 page.candidates.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: height)

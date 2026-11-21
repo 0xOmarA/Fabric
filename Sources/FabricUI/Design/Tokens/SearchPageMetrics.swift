@@ -76,6 +76,14 @@ nonisolated package enum SearchPageMetrics {
     static let coverageFont: CGFloat = 12.5
     /// The space above the first result.
     package static let firstResultTop: CGFloat = 8
+    /// The warning's outline, gap to its sentence, and offset from the first line.
+    static let failureMark = (side: CGFloat(14), gap: CGFloat(5), top: CGFloat(4))
+    /// The width of the centred empty or unavailable message column.
+    static let stateColumn: CGFloat = 460
+    /// A one-line state takes this height; a wrapping failure can take more.
+    static let stateLine: CGFloat = 24
+    /// The space below the state heading.
+    static let stateGap: CGFloat = 6
     /// The widest the page's column is: Slack's 1,310 at 0.9 (`search/022` and `search/023`, measured 2026-11-16, both
     /// windows about 1,700 wide: cards from x 297 to 1,607 in a pane from 196 to 1,708). The title, the row, the lines
     /// and the cards share the column's edges, as Slack's do.
