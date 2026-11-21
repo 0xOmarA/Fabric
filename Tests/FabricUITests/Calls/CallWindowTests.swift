@@ -202,9 +202,9 @@ struct CallWindowTests {
         let afterReset = window.performKeyEquivalent(with: newEvent)
 
         // Assert
-        #expect(assigned == .available && enabled && taken && !stale, id)
-        #expect(requests == [expected], id)
-        #expect(!afterClear && !afterReset && !bindings.hasOverride(for: command), id)
+        #expect(assigned == .available && enabled && taken && !stale, "\(id)")
+        #expect(requests == [expected], "\(id)")
+        #expect(!afterClear && !afterReset && !bindings.hasOverride(for: command), "\(id)")
     }
 
     /// Creates a key event inside the test's call panel.

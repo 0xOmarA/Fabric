@@ -51,7 +51,7 @@ struct FilesTabCompositionTests {
         // Assert
         #expect(outcomes.map(\.count) == expectedCounts)
         for outcome in outcomes {
-            #expect(outcome.assigned && outcome.taken && outcome.cleared && outcome.reset, outcome.id)
+            #expect(outcome.assigned && outcome.taken && outcome.cleared && outcome.reset, "\(outcome.id)")
         }
     }
 
