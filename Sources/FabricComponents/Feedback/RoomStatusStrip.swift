@@ -1,0 +1,152 @@
+public import AppKit
+
+/// The C60 status in the composing slot while the room requires another action.
+open class RoomStatusStrip: NSView {
+    /// A native control and the size it needs for its resolved title.
+    package struct Control {
+        /// The button supplied by the room.
+        package let button: NSButton
+        /// Measures the title in the control's current state.
+        package let size: () -> CGSize
+
+        /// Retains the native action with the measurement it owns.
+        package init(_ button: NSButton, size: @escaping () -> CGSize) {
+            self.button = button
+            self.size = size
+        }
+    }
+
+    /// The C60 caption and control metrics in points.
+    private enum Metrics {
+        /// The leading and trailing margins.
+        static let inset: CGFloat = 12
+        /// The space between adjacent controls and between the caption and the first control.
+        static let gap: CGFloat = 8
+        /// The bar with no wrapping.
+        static let singleLine: CGFloat = 44
+        /// The bar with a wrapped caption.
+        static let wrapped: CGFloat = 64
+        /// An ordinary two-line caption is capped at this height.
+        static let ordinaryCaption: CGFloat = 40
+        /// The height after which the caption needs its next line.
+        static let lineThreshold: CGFloat = 20
+        /// The initial width before the composer places the strip.
+        static let initialWidth: CGFloat = 400
+        /// The upper bound for the native attributed-string measurement.
+        static let measureLimit: CGFloat = 1_000
+    }
+
+    /// The caption's visible and spoken text.
+    package let caption = NSTextField(wrappingLabelWithString: "")
+    /// The controls in reading order.
+    private var controls: [Control] = []
+    /// The controls the current state can offer.
+    private var visibleControls: [Control] = []
+    /// The supplied styled caption, when the room includes an attribution or note.
+    private var styledCaption: NSAttributedString?
+    /// Invite notes expand to keep the full warning readable.
+    private var expandsForNotes = false
+    /// The native font at the strip's measured caption size.
+    private let captionFont: NSFont
+
+    /// The room supplies the caption's font and the correct ink for the glass.
+    package init(font: NSFont, ink: NSColor) {
+        captionFont = font
+        super.init(frame: CGRect(x: 0, y: 0, width: Metrics.initialWidth, height: Metrics.singleLine))
+        caption.font = font
+        caption.textColor = ink
+        caption.maximumNumberOfLines = 2
+        caption.lineBreakMode = .byTruncatingTail
+        setVoiceOverRole(.staticText)
+        addSubview(caption)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+    }
+
+    /// A room assembles the strip using its native controls and resolved copy.
+    public required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-down coordinates shared with the composer.
+    override public var isFlipped: Bool { true }
+
+    /// Registers the actual native controls, in reading and key order.
+    package func installControls(_ controls: [Control]) {
+        self.controls = controls
+        for control in controls {
+            control.button.isHidden = true
+            addSubview(control.button)
+        }
+    }
+
+    /// Applies the room's current explanation and only the actions it can offer.
+    package func showCaption(_ text: String, styled: NSAttributedString?, expands: Bool, actions: [NSButton]) {
+        styledCaption = styled
+        expandsForNotes = expands
+        if let styled {
+            caption.maximumNumberOfLines = 0
+            caption.lineBreakMode = .byWordWrapping
+            caption.attributedStringValue = styled
+        } else {
+            caption.maximumNumberOfLines = 2
+            caption.lineBreakMode = .byTruncatingTail
+            caption.stringValue = text
+        }
+        caption.setAccessibilityLabel(text)
+        caption.cell?.setAccessibilityLabel(text)
+        setAccessibilityLabel(text)
+        let available = Set(actions.map(ObjectIdentifier.init))
+        for control in controls {
+            control.button.isHidden = !available.contains(ObjectIdentifier(control.button))
+        }
+        visibleControls = controls.filter { !$0.button.isHidden }
+        caption.alignment = visibleControls.isEmpty ? .center : .natural
+        needsLayout = true
+    }
+
+    /// A standard caption fits 44 or 64 pt. An invitation with notes grows to contain them.
+    package func barHeight(forWidth width: CGFloat) -> CGFloat {
+        let height = captionHeight(width: captionWidth(in: width))
+        if expandsForNotes {
+            return max(Metrics.wrapped, (height + 2 * Metrics.inset).rounded(.up))
+        }
+        return height > Metrics.lineThreshold ? Metrics.wrapped : Metrics.singleLine
+    }
+
+    /// Keeps the sentence centred vertically and the controls aligned to the trailing margin.
+    override public func layout() {
+        super.layout()
+        let width = captionWidth(in: bounds.width)
+        let measured = captionHeight(width: width)
+        let height = expandsForNotes ? measured : min(measured, Metrics.ordinaryCaption)
+        caption.frame = CGRect(x: Metrics.inset, y: (bounds.height - height) / 2, width: width, height: height)
+        var trailing = bounds.width - Metrics.inset
+        for control in visibleControls.reversed() {
+            let size = control.size()
+            trailing -= size.width
+            control.button.frame = CGRect(x: trailing, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+            trailing -= Metrics.gap
+        }
+    }
+
+    /// Uses the native control and the backing cell for the caption's role.
+    private func setVoiceOverRole(_ role: NSAccessibility.Role) {
+        caption.setAccessibilityRole(role)
+        caption.cell?.setAccessibilityRole(role)
+    }
+
+    /// Measures the caption against the region left by the available controls.
+    private func captionWidth(in width: CGFloat) -> CGFloat {
+        let buttonWidth = visibleControls.reduce(0) { $0 + $1.size().width }
+        let gaps = CGFloat(visibleControls.count) * Metrics.gap
+        return max(width - 2 * Metrics.inset - buttonWidth - gaps, 1)
+    }
+
+    /// Uses the underlying font and word-wrapped paragraph measurement for both height and layout.
+    private func captionHeight(width: CGFloat) -> CGFloat {
+        let measured = styledCaption ?? NSAttributedString(string: caption.stringValue, attributes: [.font: caption.font ?? captionFont])
+        return measured.boundingRect(
+            with: CGSize(width: width, height: Metrics.measureLimit), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
+    }
+}

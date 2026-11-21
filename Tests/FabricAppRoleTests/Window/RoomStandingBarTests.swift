@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import Testing
 
 /// The bar in the composer's place ([C60]): its height follows its caption, and its buttons sit on the trailing side

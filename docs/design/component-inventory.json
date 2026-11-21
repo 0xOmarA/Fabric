@@ -188,6 +188,12 @@
     }
   },
   {
+    "name": "RoomStatusStrip",
+    "owners": ["Sources/FabricComponents/Feedback/RoomStatusStrip.swift"],
+    "call": "\\b(?:RoomStatusStrip(?:\\.Control)?|RoomStandingBar)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*RoomStatusStrip\\s*[:{]"
+  },
+  {
     "name": "ContentState",
     "owners": [
       "Sources/FabricComponents/Feedback/ContentStateView.swift",
