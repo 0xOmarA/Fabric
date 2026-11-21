@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings
@@ -50,7 +51,7 @@ struct ComposerTrustRowTests {
             return
         }
         #expect(!row.isHidden)
-        #expect(row.frame.height == surface.fillRows[0].height)
+        #expect(row.frame.height == surface.fillRows.first?.height)
         #expect(Self.plain(row.sentence.stringValue) == "Bob has a device they haven't verified")
         #expect(row.sentence.accessibilityLabel() == row.sentence.stringValue)
         #expect(row.sentence.accessibilityRole() == .staticText)
@@ -58,10 +59,10 @@ struct ComposerTrustRowTests {
         #expect(row.sentence.accessibilityHelp() == row.sentence.toolTip)
         #expect(row.sentence.maximumNumberOfLines == 1)
         #expect(row.frame.height == 36)
-        #expect(!row.review.isHidden)
-        #expect(row.review.title == "Show Devices…")
-        #expect(!row.close.isHidden)
-        #expect(row.close.frame.minX >= row.sentence.frame.maxX)
+        #expect(!surface.trustReview.isHidden)
+        #expect(surface.trustReview.title == "Show Devices…")
+        #expect(!surface.trustClose.isHidden)
+        #expect(surface.trustClose.frame.minX >= row.sentence.frame.maxX)
         #expect(row.sentence.frame.maxX <= row.bounds.maxX)
     }
 
@@ -81,41 +82,42 @@ struct ComposerTrustRowTests {
                 unsigned: [UnsignedDevicesOwner(user: Self.bob, name: UserText("Bob"), devices: 2)]))
         ComposerSurfaceTests.lay(surface)
         let row = surface.trustRow
-        _ = row.review.sendAction(row.review.action, to: row.review.target)
+        _ = surface.trustReview.sendAction(surface.trustReview.action, to: surface.trustReview.target)
 
         // Assert
         #expect(
             Self.plain(row.sentence.stringValue)
                 == "Alice's identity changed. Messages you send here wait until you verify them again or choose Send Anyway.")
-        #expect(!row.review.isHidden)
-        #expect(row.review.title == "Review Devices…")
-        #expect(row.review.accessibilityRole() == .link)
-        #expect(row.review.frame.minX >= row.sentence.frame.maxX)
+        #expect(!surface.trustReview.isHidden)
+        #expect(surface.trustReview.title == "Review Devices…")
+        #expect(surface.trustReview.accessibilityRole() == .link)
+        #expect(surface.trustReview.frame.minX >= row.sentence.frame.maxX)
         #expect(reviews == 1)
     }
 
     /// Review Devices sits on the first line of a wrapped trust notice.
     @Test func wrappedTrustNoticeAlignsItsActionWithTheFirstLine() throws {
         // Arrange
-        let row = ComposerTrustRow()
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        let row = surface.trustRow
         let person = HeldPerson(user: try UserId("@sender:example.org"), name: UserText("Sender"), verified: true)
-        let copy = try #require(ComposerTrustCopy(ConversationTrust(changed: [person], unsigned: [])))
         let width: CGFloat = 375
 
         // Act
-        row.show(copy)
+        surface.showTrust(ConversationTrust(changed: [person], unsigned: []))
         row.setFrameSize(NSSize(width: width, height: ComposerFillRow.trust(lines: row.lines(forWidth: width)).height))
         row.layout()
         let sentenceBaseline = row.sentence.frame.minY + row.sentence.firstBaselineOffsetFromTop
-        let cell = try #require(row.review.cell)
-        let title = cell.titleRect(forBounds: row.review.bounds)
-        let titleTop = row.review.isFlipped ? title.minY : row.review.bounds.maxY - title.maxY
-        let actionBaseline = row.review.frame.minY + titleTop + row.review.firstBaselineOffsetFromTop
+        let cell = try #require(surface.trustReview.cell)
+        let title = cell.titleRect(forBounds: surface.trustReview.bounds)
+        let titleTop = surface.trustReview.isFlipped ? title.minY : surface.trustReview.bounds.maxY - title.maxY
+        let actionBaseline = surface.trustReview.frame.minY + titleTop + surface.trustReview.firstBaselineOffsetFromTop
 
         // Assert
-        #expect(row.sentence.frame.height >= 2 * row.review.frame.height)
+        #expect(row.sentence.frame.height >= 2 * surface.trustReview.frame.height)
         #expect(abs(sentenceBaseline - actionBaseline) <= 0.5)
-        #expect(row.review.frame.minY >= 0 && row.review.frame.maxX <= row.bounds.maxX)
+        #expect(surface.trustReview.frame.minY >= 0 && surface.trustReview.frame.maxX <= row.bounds.maxX)
     }
 
     /// The row goes when its cause goes: a conversation that turns quiet shows no row and no band.
@@ -186,7 +188,7 @@ struct ComposerTrustRowTests {
         ComposerSurfaceTests.lay(surface)
 
         // Act
-        _ = surface.trustRow.close.sendAction(surface.trustRow.close.action, to: surface.trustRow.close.target)
+        _ = surface.trustClose.sendAction(surface.trustClose.action, to: surface.trustClose.target)
         ComposerSurfaceTests.lay(surface)
         let changed = ComposerTrustCopy(ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("alice"), verified: true)], unsigned: owners))
         let unread = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], unreadDevices: [UnreadDevicesOwner(user: Self.bob, name: UserText("bob"))]))
@@ -227,7 +229,7 @@ struct ComposerTrustRowTests {
         surface.showTrust(ConversationTrust(changed: [], unsigned: [owner]))
         ComposerSurfaceTests.lay(surface)
         record()
-        _ = surface.trustRow.close.sendAction(surface.trustRow.close.action, to: surface.trustRow.close.target)
+        _ = surface.trustClose.sendAction(surface.trustClose.action, to: surface.trustClose.target)
         ComposerSurfaceTests.lay(surface)
         record()
         surface.showTrust(ConversationTrust(changed: [], unsigned: [owner]))
@@ -256,9 +258,9 @@ struct ComposerTrustRowTests {
         surface.showTrust(ConversationTrust(changed: [], unsigned: owners))
         ComposerSurfaceTests.lay(surface)
         let row = surface.trustRow
-        let title = row.review.title
-        let hidden = row.review.isHidden
-        _ = row.review.sendAction(row.review.action, to: row.review.target)
+        let title = surface.trustReview.title
+        let hidden = surface.trustReview.isHidden
+        _ = surface.trustReview.sendAction(surface.trustReview.action, to: surface.trustReview.target)
         let two = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: Array(owners.prefix(2))))
         let changed = ComposerTrustCopy(ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("alice"), verified: false)], unsigned: owners))
 
@@ -267,9 +269,9 @@ struct ComposerTrustRowTests {
         #expect(title == "Show Devices…")
         #expect(listed == [[Self.alice, Self.bob, Self.carol]])
         #expect(reviews == 0)
-        #expect(row.review.accessibilityRole() == .link)
-        #expect(row.review.frame.minX >= row.sentence.frame.maxX)
-        #expect(row.review.frame.maxX <= row.close.frame.minX)
+        #expect(surface.trustReview.accessibilityRole() == .link)
+        #expect(surface.trustReview.frame.minX >= row.sentence.frame.maxX)
+        #expect(surface.trustReview.frame.maxX <= surface.trustClose.frame.minX)
         #expect(two?.showsPeople == [Self.alice, Self.bob])
         #expect(changed?.showsPeople == [])
         #expect(changed?.offersReview == true)
