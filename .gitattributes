@@ -6,3 +6,6 @@ scripts/task-roots.txt merge=union
 scripts/large-tables.txt merge=union
 Localization/en.strings merge=union
 scripts/acceptance/expected.txt merge=union
+
+# Component hand-ins share one JSON inventory. Register the driver once per clone.
+docs/design/component-inventory.json merge=component-inventory

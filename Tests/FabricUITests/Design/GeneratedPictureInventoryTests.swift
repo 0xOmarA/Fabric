@@ -188,15 +188,16 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Timeline/TimelineRowView.swift": [2, 1, 0, 0, 0],
     ]
 
-    /// The non-comment source of each Swift file, with whitespace removed so a line break cannot hide a call.
-    static func pictureSources() throws -> [String: String] {
+    /// Source lines outside full-line comments. Component patterns can keep whitespace for Swift token boundaries.
+    static func pictureSources(preservingWhitespace: Bool = false) throws -> [String: String] {
         let sources = root.appendingPathComponent("Sources")
         let walk = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var texts: [String: String] = [:]
         for case let url as URL in walk where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
             let code = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            texts[String(url.path.dropFirst(sources.path.count + 1))] = code.joined().filter { !$0.isWhitespace }
+            texts[String(url.path.dropFirst(sources.path.count + 1))] = preservingWhitespace
+                ? code.joined(separator: "\n") : code.joined().filter { !$0.isWhitespace }
         }
         return texts
     }
