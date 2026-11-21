@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -155,9 +156,7 @@ struct ShellPaneLimitsTests {
     /// A second defaults reader opens at the width previously written, and invalid values use the default.
     @Test func rightCardWidthIsStoredInWindowDefaults() throws {
         // Arrange
-        let domain = "WidthTest.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "right-card-width")))
         let first = DefaultsWindowPreferences(defaults: defaults)
 
         // Act
