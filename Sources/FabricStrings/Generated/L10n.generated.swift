@@ -7131,6 +7131,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard command to close the open search filter chooser.
     case shortcutCloseSearchFacet
 
+    /// Configurable command to select the previous device in Settings.
+    case shortcutPreviousSession
+
+    /// Configurable command to select the next device in Settings.
+    case shortcutNextSession
+
+    /// Configurable command to open Rename for the selected device.
+    case shortcutRenameSelectedSession
+
+    /// Configurable command to open the selected device's sign-out route.
+    case shortcutSignOutSelectedSession
+
+    /// Configurable command to dismiss the old session offer.
+    case shortcutSkipOldSession
+
+    /// Configurable command to retry loading devices.
+    case shortcutRetrySessions
+
+    /// Configurable command to stop a waiting device sign-out.
+    case shortcutStopSessionSignOut
+
+    /// Configurable command to cancel an open device sign-out confirmation.
+    case shortcutCancelSessionSignOut
+
+    /// Configurable command for the visible device sign-out confirmation button.
+    case shortcutConfirmSessionSignOut
+
+    /// Configurable command to open the other sign-in options menu.
+    case shortcutOpenOtherSignInOptions
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -17471,6 +17501,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutCloseSearchFacet:
             return L10nTemplate(segments: [
                 .literal("Close Search Filter Chooser"),
+            ])
+        case .shortcutPreviousSession:
+            return L10nTemplate(segments: [
+                .literal("Select Previous Device"),
+            ])
+        case .shortcutNextSession:
+            return L10nTemplate(segments: [
+                .literal("Select Next Device"),
+            ])
+        case .shortcutRenameSelectedSession:
+            return L10nTemplate(segments: [
+                .literal("Rename Selected Device…"),
+            ])
+        case .shortcutSignOutSelectedSession:
+            return L10nTemplate(segments: [
+                .literal("Sign Out Selected Device…"),
+            ])
+        case .shortcutSkipOldSession:
+            return L10nTemplate(segments: [
+                .literal("Dismiss Old Device Offer"),
+            ])
+        case .shortcutRetrySessions:
+            return L10nTemplate(segments: [
+                .literal("Retry Loading Devices"),
+            ])
+        case .shortcutStopSessionSignOut:
+            return L10nTemplate(segments: [
+                .literal("Stop Device Sign-Out"),
+            ])
+        case .shortcutCancelSessionSignOut:
+            return L10nTemplate(segments: [
+                .literal("Cancel Device Sign-Out"),
+            ])
+        case .shortcutConfirmSessionSignOut:
+            return L10nTemplate(segments: [
+                .literal("Confirm Device Sign-Out"),
+            ])
+        case .shortcutOpenOtherSignInOptions:
+            return L10nTemplate(segments: [
+                .literal("Show Other Sign-In Options"),
             ])
         }
     }
@@ -37593,5 +37663,85 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutCloseSearchFacet(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutCloseSearchFacet, arguments: [])
+    }
+
+    /// Configurable command to select the previous device in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPreviousSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPreviousSession, arguments: [])
+    }
+
+    /// Configurable command to select the next device in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNextSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNextSession, arguments: [])
+    }
+
+    /// Configurable command to open Rename for the selected device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRenameSelectedSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRenameSelectedSession, arguments: [])
+    }
+
+    /// Configurable command to open the selected device's sign-out route.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSignOutSelectedSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSignOutSelectedSession, arguments: [])
+    }
+
+    /// Configurable command to dismiss the old session offer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSkipOldSession(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSkipOldSession, arguments: [])
+    }
+
+    /// Configurable command to retry loading devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRetrySessions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRetrySessions, arguments: [])
+    }
+
+    /// Configurable command to stop a waiting device sign-out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutStopSessionSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutStopSessionSignOut, arguments: [])
+    }
+
+    /// Configurable command to cancel an open device sign-out confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCancelSessionSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCancelSessionSignOut, arguments: [])
+    }
+
+    /// Configurable command for the visible device sign-out confirmation button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutConfirmSessionSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutConfirmSessionSignOut, arguments: [])
+    }
+
+    /// Configurable command to open the other sign-in options menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenOtherSignInOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenOtherSignInOptions, arguments: [])
     }
 }

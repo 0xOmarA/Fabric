@@ -182,6 +182,19 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.server", title: .shortcutAccountServerSettings, keys: [], scope: .settings, menu: .view), .serverSettings),
     ]
 
+    /// Controls of the current account's Devices tab.
+    package static let sessionSettings: [(ShortcutCommand, SessionSettingsShortcut)] = [
+        (ShortcutCommand("settings.devices.previous", title: .shortcutPreviousSession, keys: [], scope: .settings, menu: .view), .previous),
+        (ShortcutCommand("settings.devices.next", title: .shortcutNextSession, keys: [], scope: .settings, menu: .view), .next),
+        (ShortcutCommand("settings.devices.rename", title: .shortcutRenameSelectedSession, keys: [], scope: .settings, menu: .view), .rename),
+        (ShortcutCommand("settings.devices.signOut", title: .shortcutSignOutSelectedSession, keys: [], scope: .settings, menu: .view), .signOut),
+        (ShortcutCommand("settings.devices.skipOld", title: .shortcutSkipOldSession, keys: [], scope: .settings, menu: .view), .skipOld),
+        (ShortcutCommand("settings.devices.retry", title: .shortcutRetrySessions, keys: [], scope: .settings, menu: .view), .retry),
+        (ShortcutCommand("settings.devices.stopSignOut", title: .shortcutStopSessionSignOut, keys: [], scope: .settings, menu: .view), .stopSignOut),
+        (ShortcutCommand("settings.devices.cancelSignOut", title: .shortcutCancelSessionSignOut, keys: [], scope: .settings, menu: .view), .cancelSignOut),
+        (ShortcutCommand("settings.devices.confirmSignOut", title: .shortcutConfirmSessionSignOut, keys: [], scope: .settings, menu: .view), .confirmSignOut),
+    ]
+
     /// Controls offered by the current Account Information form.
     package static let accountSettingsActions: [(ShortcutCommand, AccountSettingsShortcut)] = [
         (ShortcutCommand("settings.changePassword", title: .shortcutAccountChangePassword, keys: [], scope: .settings, menu: .view), .changePassword),
@@ -264,6 +277,7 @@ nonisolated package enum SearchCallFileShortcuts {
 
     /// Commands offered by the account setup or authentication page's current controls.
     static let setupCommands: [ShortcutCommand] = [
+        ShortcutCommand("setup.otherOptions", title: .shortcutOpenOtherSignInOptions, keys: [], scope: .setup, menu: .file),
         ShortcutCommand("setup.submitServer", title: .shortcutSetupSubmitServer, keys: [], scope: .setup, menu: .file),
         ShortcutCommand("setup.useServerAnyway", title: .shortcutSetupUseServerAnyway, keys: [], scope: .setup, menu: .file),
         ShortcutCommand("setup.changeServer", title: .shortcutSetupChangeServer, keys: [], scope: .setup, menu: .file),
@@ -503,7 +517,30 @@ nonisolated package enum SearchCallFileShortcuts {
         searchFieldCommands.map(\.0), searchChips.map(\.0), searchSorts.map(\.0), searchCategories.map(\.0), searchResultChips.map(\.0),
         viewerControls.map(\.0), viewerArrows.map(\.0), callTones.map(\.0), searchResultDates.map(\.0),
         searchResultMoreChoices.map(\.0), searchResultPeopleFilters.map(\.0), settingsUtilities.map(\.0), callDeviceChoices.map(\.0),
+        sessionSettings.map(\.0),
     ].flatMap { $0 }
+}
+
+/// The Devices tab's configurable actions.
+nonisolated package enum SessionSettingsShortcut: Sendable {
+    /// Selects the preceding device.
+    case previous
+    /// Selects the following device.
+    case next
+    /// Opens Rename for the selected device.
+    case rename
+    /// Asks to sign out the selected device or opens the server's account page.
+    case signOut
+    /// Dismisses the old session offer for this Mac.
+    case skipOld
+    /// Retries loading the devices.
+    case retry
+    /// Stops an ongoing sign-out that the pane says is still waiting.
+    case stopSignOut
+    /// Cancels the sign-out confirmation.
+    case cancelSignOut
+    /// Accepts the sign-out confirmation.
+    case confirmSignOut
 }
 
 /// Utilities offered by the visible Settings pane.

@@ -73,6 +73,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                 return false
             }, isEnabled: { true }, perform: { [weak model] in model?.selectTab(tab) })
         }
+        for (command, action) in SearchCallFileShortcuts.sessionSettings {
+            window.shortcuts.register(command, isInScope: { [weak model] in
+                if case .account(_, .devices)? = model?.pane { return true }
+                return false
+            }, isEnabled: { [weak panes] in panes?.deviceShortcut(action) != nil }, repetition: .singlePress,
+            perform: { [weak panes] in panes?.deviceShortcut(action)?() })
+        }
         for (command, action) in SearchCallFileShortcuts.accountSettingsActions {
             window.shortcuts.register(command, isInScope: { [weak model] in
                 if case .account(_, .accountInformation)? = model?.pane { return true }
@@ -609,6 +616,12 @@ package final class SettingsPanes {
     func accountShortcut(_ shortcut: AccountSettingsShortcut, on host: NSWindow?) -> (() -> Void)? {
         guard case .account(let key, .accountInformation) = settings.pane, let form = accounts[key]?.form else { return nil }
         return form.shortcutAction(shortcut, on: host)
+    }
+
+    /// Looks up the selected control on the open account's Devices tab.
+    func deviceShortcut(_ shortcut: SessionSettingsShortcut) -> (() -> Void)? {
+        guard case .account(let key, .devices) = settings.pane, let models = accounts[key] else { return nil }
+        return models.session.settings.sessions.shortcutAction(shortcut, open: window.openURL)
     }
 
     /// The action of the visible local preference control.
