@@ -70,6 +70,28 @@ struct SidebarViewportGalleryTests {
         heading.frame = layout.header.insetBy(dx: 16, dy: 19)
         field.addSubview(heading)
         let live = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        var retries = 0
+        let retry = NSButton(title: "Try Again", target: nil, action: nil)
+        retry.bezelStyle = .rounded
+        retry.sizeToFit()
+        let sentence = NSTextField(wrappingLabelWithString: "Conversations in this space couldn’t be loaded.")
+        sentence.font = .systemFont(ofSize: 13)
+        sentence.textColor = ink
+        let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
+        let measure = size.width - 16
+        let noticeHeight = notice.height(forWidth: measure)
+        let failureLayout = SidebarViewportLayout(in: CGRect(origin: .zero, size: size), headerHeight: layout.header.height, ruleHeight: 20,
+            heldHeight: 0, footerHeight: 37, liveListHeight: 56, noticeHeight: noticeHeight + 4)
+        notice.frame = CGRect(x: 8, y: failureLayout.notice.maxY - noticeHeight, width: measure, height: noticeHeight)
+        field.addSubview(notice)
+        scroll.frame = failureLayout.listFrame(endingIn: nil)
+        let failure = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        try RowsGalleryArtifact.write(failure, named: "sidebar-scope-failed-keeps-conversations", appearance: appearance)
+        retry.performClick(nil)
+        let selectedWhileRefused = table.selectedRow
+        let noticeHasOwnSpace = scroll.frame.maxY < notice.frame.minY
+        notice.removeFromSuperview()
+        scroll.frame = viewport
         let message = NSAttributedString(string: "No Conversations Tagged Reading", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: ink])
         let status = SidebarEmptyFilterView(heading: message, command: nil, buttonAppearance: nil)
         status.frame = viewport
@@ -81,6 +103,7 @@ struct SidebarViewportGalleryTests {
 
         // Assert
         #expect(layout.showsFooterRule && boundary.frame.maxY == viewport.minY)
+        #expect(retries == 1 && selectedWhileRefused == 1 && noticeHasOwnSpace)
         #expect(scroll.scrollerStyle == .overlay && scroll.contentSize.width == size.width)
         #expect(table.selectedRow == 1 && table.numberOfRows == 4)
         #expect(status.frame == scroll.frame && heading.frame.minY > viewport.maxY)
