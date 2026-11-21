@@ -194,4 +194,4 @@ private struct StopWalk {
 }
 
 /// A view that is one stop of the key-view loop with everything under it, as a control is: the loop never enters it.
-package typealias KeyViewLeaf = KeyboardFocusScopeView
+package class KeyViewLeaf: KeyboardFocusScopeView {}
