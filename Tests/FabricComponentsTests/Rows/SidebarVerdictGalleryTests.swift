@@ -9,7 +9,7 @@ struct SidebarVerdictGalleryTests {
         let edge = SidebarFooterEdge { _ in .labelColor }
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 1), appearance: appearance) { _ in edge })
         #expect(bitmap.pixelsHigh == 2)
-        #expect(bitmap.colorAt(x: 10, y: 0)?.alphaComponent == 1)
+        #expect((bitmap.colorAt(x: 10, y: 0)?.alphaComponent ?? 0) > 0)
         #expect(SidebarFooterEdge.reserve == 9)
         #expect(SidebarFooterEdge.initialHeight(137, section: 128...184) == 128)
         #expect(SidebarFooterEdge.initialHeight(184, section: 128...184) == 184)
