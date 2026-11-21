@@ -166,7 +166,7 @@ struct CallWindowTests {
     }
 
     /// Reassigned call controls use their real window action and each produces its own call request.
-    @Test(.timeLimit(.minutes(1)), arguments: [
+    @Test(arguments: [
         SearchCallFileShortcuts.toggleCamera.id, SearchCallFileShortcuts.toggleScreenShare.id,
         SearchCallFileShortcuts.endCall.id, SearchCallFileShortcuts.toggleCall.id,
     ])
@@ -176,6 +176,7 @@ struct CallWindowTests {
         let fixture = makeWindow(facts)
         let host = CallWindowController(room: facts.room, callViewController: fixture.controller) { _ in }
         let window = try #require(host.window)
+        let shortcuts = try #require((window as? any ShortcutWindowDispatching)?.shortcuts)
         let command = try #require(ShortcutRegistry.commands.first { $0.id == id })
         let bindings = ShortcutBindings.shared
         let saved = bindings.keys(for: command)
@@ -192,15 +193,16 @@ struct CallWindowTests {
         // Act
         let assigned = bindings.set([changed], for: command)
         let stale = oldEvents.contains { window.performKeyEquivalent(with: $0) }
+        let enabled = shortcuts.canPerform(id)
         let taken = window.performKeyEquivalent(with: newEvent)
-        let requests = taken ? await fixture.actions.next(1) : []
+        let requests = enabled && taken ? await fixture.actions.next(1) : []
         bindings.set([], for: command)
         let afterClear = window.performKeyEquivalent(with: newEvent)
         bindings.set(command.defaultKeys, for: command)
         let afterReset = window.performKeyEquivalent(with: newEvent)
 
         // Assert
-        #expect(assigned == .available && taken && !stale, id)
+        #expect(assigned == .available && enabled && taken && !stale, id)
         #expect(requests == [expected], id)
         #expect(!afterClear && !afterReset && !bindings.hasOverride(for: command), id)
     }

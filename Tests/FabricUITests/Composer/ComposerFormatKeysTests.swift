@@ -45,16 +45,14 @@ struct ComposerFormatKeysTests {
     @Test(arguments: ComposerFormat.allCases)
     func reassignmentFollowsTheFocusedComposer(_ format: ComposerFormat) throws {
         // Arrange
-        let keyboard = ComposerKeyboard()
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(bindings: bindings)
         defer { keyboard.close() }
         keyboard.type("some words")
         keyboard.select(NSRange(location: 0, length: 4))
         let command = ComposerShortcuts.command(for: format)
         let original = try #require(command.defaultKeys.first)
         let custom = MenuKeyEquivalent("j", [.control, .option, .command])
-        let bindings = ShortcutBindings.shared
-        let stored = bindings.keys(for: command)
-        defer { bindings.set(stored, for: command) }
         let before = keyboard.document
         let effect = {
             format == .link ? keyboard.actions.requests.count : (keyboard.view.formatsCoveringSelection().contains(format) ? 1 : 0)
