@@ -21,11 +21,11 @@ struct AppKitPromptPickerGalleryTests {
         // Act
         let first = caption.stringValue
         picker.menu.selectItem(withTitle: "Plans · " + longID)
-        NSApp.sendAction(try #require(picker.menu.action), to: picker.menu.target, from: picker.menu)
+        NSApplication.shared.sendAction(try #require(picker.menu.action), to: picker.menu.target, from: picker.menu)
         let second = caption.stringValue
         let shown = !caption.isHidden
         picker.menu.selectItem(withTitle: "Announcements")
-        NSApp.sendAction(try #require(picker.menu.action), to: picker.menu.target, from: picker.menu)
+        NSApplication.shared.sendAction(try #require(picker.menu.action), to: picker.menu.target, from: picker.menu)
 
         // Assert
         #expect(first == alias)
