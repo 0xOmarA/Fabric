@@ -536,6 +536,14 @@
     "bypass": "\\benum\\s+DetailsValueText\\s*\\{"
   },
   {
+    "name": "DetailsListLabel",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsListLabel.swift"
+    ],
+    "call": "\\b(?:DetailsListLabel|DetailsLineCell)\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsListLabel\\s*:"
+  },
+  {
     "name": "ComposerNoticeBand",
     "owners": [
       "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"

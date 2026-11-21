@@ -50,11 +50,15 @@ struct DetailsPlanTests {
         let loading = try #require(page.loadingRow)
         let visibleShapes = loading.shapes.filter { $0.frame.width > 0 }
         page.showLoadingRow(false)
+        page.show(partial)
+        let localOnly = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in page })
         page.show(failed)
+        let remoteFailed = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in page })
 
         // Assert
         #expect(blankBeforeDelay && waiting.isEmpty)
         #expect(bitmap.pixelsHigh == 600)
+        #expect(localOnly.pixelsHigh == 600 && remoteFailed.pixelsHigh == 600)
         #expect(visibleShapes.count == 3)
         #expect(loading.frame.minY == 16)
         #expect(partial.flatMap(\.rows) == [.note(L10n.detailsSharedOnThisMac())])

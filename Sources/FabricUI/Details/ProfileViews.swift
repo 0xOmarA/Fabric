@@ -274,32 +274,8 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
     }
 }
 
-/// The profile panel's header as a controller, for the right card's header slot.
-package final class ProfilePanelHeaderController: NSViewController {
-    /// The header.
-    private let header: ProfilePanelHeaderView
-
-    /// A slot controller of `header`, asking the slot for Slack's pane title row rather than the conversation header's
-    /// height.
-    init(header: ProfilePanelHeaderView) {
-        self.header = header
-        super.init(nibName: nil, bundle: nil)
-        preferredContentSize = CGSize(width: 0, height: DetailsMetrics.panelHeader)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header is the view.
-    override package func loadView() {
-        view = header
-    }
-}
-
-/// The profile panel (DESIGN.md 3.13.3, C30): the card in the right slot that the thread card uses, 400 pt wide, with
-/// its 78 pt header (`ProfilePanelHeaderView`) over the scrolling profile body. In the window the header fills the right
+/// The profile panel (DESIGN.md 3.13.3, C30): the card in the right slot that the thread card uses, with
+/// its 44 pt header (`ProfilePanelHeaderView`) over the scrolling profile body. In the window the header fills the right
 /// card's header slot (`headerController`) and the panel is the body; alone (`embedsHeader`) the panel draws both.
 ///
 /// ```swift
@@ -313,7 +289,12 @@ package final class ProfilePanelController: NSViewController {
     /// The header.
     package let header = ProfilePanelHeaderView()
     /// The header as a controller for the right card's header slot.
-    package private(set) lazy var headerController = ProfilePanelHeaderController(header: header)
+    package private(set) lazy var headerController: NSViewController = {
+        let controller = NSViewController()
+        controller.view = header
+        controller.preferredContentSize.height = DetailsMetrics.panelHeader
+        return controller
+    }()
     /// Whether the panel draws its header itself rather than in the right card's header slot.
     package let embedsHeader: Bool
     /// The scroll view of the body, which keeps the body as wide as its clip view through every change of width, the

@@ -131,6 +131,8 @@ enum DetailsType {
     static var count: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
     /// Subtitles, roles, presence and the context row: 13 pt.
     static var meta: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
+    /// The incomplete-members caption in DESIGN §3.13.5.
+    static var memberCoverage: NSFont { FabricFont.font(size: 12.5, weight: .regular, design: .standard) }
     /// A section's caption: 15 pt Black, as Slack's profile pane heads Contact information.
     static var caption: NSFont { FabricFont.font(size: 15, weight: .black, design: .standard) }
     /// A member's name: 15 pt Bold.

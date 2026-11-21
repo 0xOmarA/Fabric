@@ -530,13 +530,14 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
                 return self != nil
             }
             return cell
-        case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
+        case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.memberCoverage, placement: .notice)
         case .filterLine:
-            let line = DetailsLineCell(text: L10n.trustMembersFilterLine(), font: DetailsType.meta, top: 2)
+            let line = DetailsLineCell(text: L10n.trustMembersFilterLine(), font: DetailsType.meta, placement: .notice)
             line.setAccessibilityRole(.button)
             line.setAccessibilityLabel(L10n.trustMembersFilterLine())
             return line
-        case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
+        case .header(let kind, let count):
+            return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, placement: .heading)
         case .pendingInvite(let invite):
             return DetailsPendingInviteCell(invite: invite) { [weak self] in
                 self?.command(.revokeInvite(invite.id))
@@ -675,18 +676,12 @@ final class DetailsAddPeopleCell: NSView {
 }
 
 /// A line of the Members tab: a group header in 13 pt Semibold `metaText` with its count, or the partial-list line.
-final class DetailsLineCell: NSView {
-    /// The words.
-    private let words: NSTextField
-    /// The words' distance from the row's top.
-    private let top: CGFloat
-
-    /// A line of `text` in `font`, `top` from the row's top.
-    init(text: String, font: NSFont, top: CGFloat) {
-        words = detailsLabel(text, font: font)
-        self.top = top
-        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.groupHeader))
-        addSubview(words)
+final class DetailsLineCell: DetailsListLabel {
+    /// A heading or coverage notice, read through the table's accessible cell.
+    init(text: String, font: NSFont, placement: Placement) {
+        let words = detailsLabel(text, font: font)
+        super.init(label: words, placement: placement, inset: DetailsMetrics.sideInset)
+        words.textColor = FabricColor.color(.metaText)
         words.hideFromVoiceOver()
         let target = RowPressTarget()
         target.install(in: self)
@@ -699,24 +694,6 @@ final class DetailsLineCell: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// The words at the 24 pt inset.
-    override func layout() {
-        super.layout()
-        words.sizeToFit()
-        words.frame = CGRect(x: DetailsMetrics.sideInset, y: top, width: bounds.width - 2 * DetailsMetrics.sideInset, height: words.frame.height)
-        words.textColor = FabricColor.resolved(.metaText, in: DesignAppearance(effectiveAppearance)).color
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
 }
 
 /// A member row (3.13.5).

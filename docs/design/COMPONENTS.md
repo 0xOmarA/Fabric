@@ -184,6 +184,7 @@ clear action and is also the layout for C69's weather line.
 
 `DetailsScrollView` fits the profile, person page and card pages to their native clip widths.
 `DetailsSelectableLabel` permits pointer selection and keeps read-only text out of the key loop.
+`DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `ProfileIdentityName` fits the verified seal and presence mark into the name's text.
 `DetailsValueText` gives public and private room names their measured inline prefix.
 
