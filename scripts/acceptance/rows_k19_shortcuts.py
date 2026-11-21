@@ -23,10 +23,14 @@ def open_preferences(t: Row, app: kit.App, chord: str) -> None:
 
 def assignment(t: Row, app: kit.App, keys: str) -> str:
     """Read the recorder by its command name and current key as exposed to Accessibility."""
-    query = f"role=AXButton;exact={COMMAND} {keys}"
-    t.wait(f"Settings to show {keys} for the Settings command", lambda: app.find(role="AXButton", exact=f"{COMMAND} {keys}"), 20)
-    t.note(f"Settings shows {keys} for the Settings command")
-    return query
+    expected = f"{COMMAND} {keys}"
+
+    def locate() -> dict | None:
+        return next((node for node in app.tree() if expected in kit.tree_texts([node])), None)
+
+    node = t.wait(f"Settings to show {keys} for the Settings command", locate, 20)
+    t.note(f"Settings shows {keys} for the Settings command ({node['role']})")
+    return f"path={node['path']}"
 
 
 def select_room(t: Row, app: kit.App, name: str) -> None:

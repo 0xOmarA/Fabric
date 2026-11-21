@@ -43,6 +43,9 @@ package final class ShortcutRecorderButton: ActionButtonView {
     override package init(frame: NSRect) {
         super.init(frame: frame)
         bezelStyle = .rounded
+        setButtonType(.momentaryChange)
+        setAccessibilityRole(.button)
+        cell?.setAccessibilityRole(.button)
         target = self
         action = #selector(beginRecording)
     }
@@ -57,7 +60,9 @@ package final class ShortcutRecorderButton: ActionButtonView {
     func setAssignment(_ title: String, commandName: String, record: @escaping (MenuKeyEquivalent) -> Void) {
         assignment = title
         self.record = record
-        setAccessibilityLabel(commandName + " " + title)
+        let spoken = commandName + " " + title
+        setAccessibilityLabel(spoken)
+        cell?.setAccessibilityLabel(spoken)
         if !recording { self.title = title }
     }
 
