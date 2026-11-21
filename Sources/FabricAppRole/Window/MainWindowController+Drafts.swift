@@ -26,16 +26,17 @@ extension MainWindowController {
             return true
         }
         let multiple = unsaved.count > 1
-        let places = unsaved.compactMap { draft in
-            sessions.first { $0.surface.key == draft.account }.flatMap { session in
-                knownName(of: draft.room, in: session).map { name in
-                    draft.thread == .main ? name : L10n.quitDraftNotSavedThread(room: name)
-                }
-            }
-        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let names = unsaved.compactMap { draft -> String? in
+            guard let session = sessions.first(where: { $0.surface.key == draft.account }),
+                let name = knownName(of: draft.room, in: session)
+            else { return nil }
+            return draft.thread == .main ? name : L10n.quitDraftNotSavedThread(room: UserText(name))
+        }
+        let places = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let listedPlaces = UserText(ListFormatter.localizedString(byJoining: places))
         let consequence = multiple ? L10n.quitDraftsNotSavedDetail() : L10n.quitDraftNotSavedDetail()
         let detail = places.isEmpty ? consequence
-            : L10n.quitDraftNotSavedPlaces(consequence: consequence, places: ListFormatter.localizedString(byJoining: places))
+            : L10n.quitDraftNotSavedPlaces(consequence: consequence, places: listedPlaces)
         let question = Confirmation(
             message: L10n.quitDraftsNotSavedQuestion(count: unsaved.count),
             detail: detail, confirmTitle: L10n.quitDraftNotSavedConfirm(), destructive: true, defaultButton: .cancel)
