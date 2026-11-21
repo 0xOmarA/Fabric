@@ -153,7 +153,7 @@ nonisolated package enum ReservedShortcuts {
         Entry(shortcut: MenuKeyEquivalent(" ", [.command]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent(" ", [.control]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent(" ", [.control, .option]), allowedAction: nil),
-        Entry(shortcut: MenuKeyEquivalent(" ", [.control, .command]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent(" ", [.control, .command]), allowedAction: "orderFrontCharacterPalette:"),
         Entry(shortcut: MenuKeyEquivalent("\t", [.command, .shift]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent(" ", [.command, .option]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent("\u{1b}", [.command, .option]), allowedAction: nil),
