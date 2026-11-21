@@ -59,6 +59,8 @@ package final class ComposerController: NSObject {
     package weak var window: NSWindow?
     /// The notice shown, if any.
     package private(set) var notice: ComposerNotice?
+    /// The originating Add action waits for a one-off location reading.
+    package private(set) var isReadingLocation = false
     /// Whether the text changed since the draft was read, saved or sent: only then does letting go of the composer hand
     /// its text to the drafts (`keepDraftNow()`).
     var draftChanged = false
@@ -345,6 +347,20 @@ package final class ComposerController: NSObject {
     /// DESIGN.md 3.8.5). It goes as every notice does: when the user edits the text or sends.
     package func showNotice(_ notice: ComposerNotice) {
         setNotice(notice)
+    }
+
+    /// Starts one reading for this composer, suppressing a duplicate request until it finishes.
+    package func beginLocationReading() -> Bool {
+        guard !isReadingLocation else { return false }
+        isReadingLocation = true
+        stateChanged()
+        return true
+    }
+
+    /// Restores the Add icon after the account receives the location outcome.
+    package func finishLocationReading() {
+        isReadingLocation = false
+        stateChanged()
     }
 
     /// Tells the surface the composer changed.

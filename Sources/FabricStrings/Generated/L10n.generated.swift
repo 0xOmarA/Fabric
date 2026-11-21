@@ -6012,6 +6012,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's Add menu: sends the account's current location to the conversation.
     case composerAddLocation
 
+    /// The Add button's local status while the Mac is looking up a position to share.
+    case composerLocationReading
+
     /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
     case locationRefusedTitle
 
@@ -15359,6 +15362,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerAddLocation:
             return L10nTemplate(segments: [
                 .literal("Location"),
+            ])
+        case .composerLocationReading:
+            return L10nTemplate(segments: [
+                .literal("Finding your location…"),
             ])
         case .locationRefusedTitle:
             return L10nTemplate(segments: [
@@ -33270,6 +33277,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerAddLocation(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerAddLocation, arguments: [])
+    }
+
+    /// The Add button's local status while the Mac is looking up a position to share.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLocationReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLocationReading, arguments: [])
     }
 
     /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.

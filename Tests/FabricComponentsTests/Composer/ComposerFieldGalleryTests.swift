@@ -93,6 +93,30 @@ struct ComposerFieldGalleryTests {
         #expect(!idleReach && readyReach && !firstClick && !send.isAccessibilityEnabled())
     }
 
+    /// The Add action keeps its target while Location owns its busy face.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func addActionKeepsItsTargetWhileLocationIsReading(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let plus = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        let action = ComposerIconAction(image: plus, ink: .labelColor, label: "Add", tooltip: nil)
+        let target = CGSize(width: 28, height: 28)
+
+        // Act
+        action.showActivity("Finding your location…")
+        let waiting = try #require(ComponentGallery.bitmap(size: target, appearance: appearance) { _ in action })
+        let arc = try #require(action.subviews.compactMap { $0 as? ProgressArcView }.first)
+        let placement = arc.frame
+        let spoken = action.accessibilityValue() as? String
+        let busyGlyph = action.imagePosition
+        action.showActivity(nil)
+
+        // Assert
+        #expect(waiting.pixelsWide == 56 && waiting.pixelsHigh == 56)
+        #expect(placement == CGRect(x: 6, y: 6, width: 16, height: 16) && !arc.animates)
+        #expect(busyGlyph == .noImage && spoken == "Finding your location…")
+        #expect(arc.superview == nil && action.imagePosition == .imageOnly)
+    }
+
     /// Twenty measured choices keep a scrollable document inside the available card.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func maximumPollKeepsEveryChoiceAndBoundsTheViewport(appearance: ComponentGalleryAppearance) throws {

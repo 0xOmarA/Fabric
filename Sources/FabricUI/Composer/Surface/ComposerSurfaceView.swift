@@ -614,6 +614,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             rebuildChips(composer.attachments)
         }
         refreshAttachmentLimitNotice(liveNotice: composer.notice)
+        plusButton.showActivity(
+            composer.isReadingLocation ? L10n.composerLocationReading() : nil,
+            animates: composer.presentation == .onScreen && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let sends = sendability.sends
         sendButton.isTinted = sends
         if !composer.textView.isHiddenOrHasHiddenAncestor {
@@ -976,7 +979,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         menu.addItem(addItem(L10n.composerAddFiles(), .doc, #selector(addChosen(_:))))
         if shareLocation != nil, let composer, composer.model.capabilities.offers(.location), !composer.model.roomRefuses(.message) {
-            menu.addItem(addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:))))
+            let item = addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:)))
+            if composer.isReadingLocation {
+                item.title = L10n.composerLocationReading()
+                item.action = nil
+                item.isEnabled = false
+            }
+            menu.addItem(item)
         }
         if offersPoll {
             let item = NSMenuItem(title: L10n.composerAddPoll(), action: #selector(pollChosen(_:)), keyEquivalent: "")

@@ -6476,6 +6476,9 @@
 /* The composer's Add menu: sends the account's current location to the conversation. */
 "composerAddLocation" = "Location";
 
+/* The Add button's local status while the Mac is looking up a position to share. */
+"composerLocationReading" = "Finding your location…";
+
 /* Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location. */
 "locationRefusedTitle" = "Fabric can't use your location";
 
