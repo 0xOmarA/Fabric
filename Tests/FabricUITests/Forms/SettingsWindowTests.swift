@@ -25,7 +25,7 @@ struct SettingsWindowTests {
     }
 
     /// The list holds the account rows in the registry's order, then Add Account… (with the hairline at its foot, no row of
-    /// its own) and the eight panes with Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
+    /// its own) and the nine panes with Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
     @Test func settingsPaneListOrderIsFixed() {
         // Arrange
         let accounts = [ben, ava]

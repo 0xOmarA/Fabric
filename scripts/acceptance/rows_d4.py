@@ -380,7 +380,7 @@ def submit_password(t: Row, app: kit.App, password: str) -> None:
 
 
 # The Settings list's fixed panes after the account rows, Add Account… and the hairline (SettingsPaneKind's order).
-SETTINGS_PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
+SETTINGS_PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
                   "Advanced"]
 
 
@@ -410,7 +410,7 @@ def open_privacy(t: Row, app: kit.App) -> Pick:
         t.note("chose “Privacy & security” in the Settings list by its label")
     else:
         t.note(f"the Settings list's {count} rows carry no label through Accessibility (defect 1 of "
-               f"accounts-rooms.md); chose row {count - len(SETTINGS_PANES) + 5}, the place of “Privacy & security”")
+               f"accounts-rooms.md); chose row {count - len(SETTINGS_PANES) + SETTINGS_PANES.index('Privacy & security') + 1}, the place of “Privacy & security”")
     t.wait("the Privacy & security pane's This Mac line",
            lambda: any(s.startswith("This Mac") for s in texts_in(app, SETTINGS)), 30)
     return SETTINGS
