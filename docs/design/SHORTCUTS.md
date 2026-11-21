@@ -5,69 +5,67 @@
 Mac rows from [Slack keyboard shortcuts](https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts),
 the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-11-21.
 
-Current assignments can differ from these defaults. Change them in Settings › Keyboard Shortcuts.
-
 ## Slack basics
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
 | ⌘N ⌘⇧K | Compose a new message | SAME | Open New Message and focus its recipient field. The second published binding also appears under Browse DMs, which owns it on the main window. | ⌘N |
-| ⌘Z | Unsend a message | SAME | Offer Undo Send when the most recent send is eligible and no text undo has focus. Use Fabric's confirmation. | — |
-| ⌘⇧Y | Set your status | MAPPED | Edit the Matrix status message, the profile's plain-text status. | — |
+| ⌘Z | Unsend a message | SAME | Offer Undo Send when the most recent send is eligible and no text undo has focus. Use Fabric's confirmation. | ⌘Z |
+| ⌘⇧Y | Set your status | MAPPED | Edit the Matrix status message, the profile's plain-text status. | ⇧⌘Y |
 | ⌘, | Open your preferences | SAME | Open Settings. | ⌘, |
-| ← or → | Resize the left sidebar | SAME | Use a keyboard-focusable handle for the existing resizable sidebar divider. | — |
-| ⌘. | Hide the right sidebar | MAPPED | Close the open conversation inspector or thread panel. | — |
+| ← or → | Resize the left sidebar | SAME | Use a keyboard-focusable handle for the existing resizable sidebar divider. | ←, → |
+| ⌘. | Hide the right sidebar | MAPPED | Close the open conversation inspector or thread panel. | ⌘. |
 | ⌘⇧N | Create a new canvas | NO FEATURE | Needs a canvas document editor and storage. | — |
-| ⌘O | Upload a file | SAME | Open the conversation's attachment picker. | — |
+| ⌘O | Upload a file | SAME | Open the conversation's attachment picker. | ⌘O |
 | ⌘⇧J | View all downloaded files | NO FEATURE | Needs an app-wide history of downloaded files. | — |
 | ⌘⇧Enter | Create a new snippet | NO FEATURE | Needs a separately shareable text snippet editor and file type. | — |
-| ⌘⇧&#96; ⌘⇧# ⌘⇧&#92; ⌘⇧_ ⌘⇧¡ ⌘⇧à ⌘⇧、 | Add an emoji reaction to a message | SAME | Open the emoji reaction picker for the focused message. The listed variants represent different keyboard layouts. | — |
+| ⌘⇧&#96; ⌘⇧# ⌘⇧&#92; ⌘⇧_ ⌘⇧¡ ⌘⇧à ⌘⇧、 | Add an emoji reaction to a message | SAME | Open the emoji reaction picker for the focused message. The listed variants represent different keyboard layouts. | R, ⇧⌘#, ⇧⌘&#92;, ⇧⌘_, ⇧⌘¡, ⇧⌘À, ⇧⌘、 |
 | ⌘G | Start a search | SAME | Open account-wide search. | ⌘G |
 | ⌘F | Search in the current conversation | MAPPED | Open search with the current Matrix conversation as its scope. | ⌘F, ⌥⌘F |
 | ⌘⇧H | Start, join, leave, or end a huddle | MAPPED | Use the voice call control for the active Matrix conversation, following the same join and leave states and confirmation. | ⇧⌘H |
 | ⌘⇧Space | Toggle mute on a huddle | MAPPED | Toggle the microphone in the current Matrix call. | ⇧⌘Space |
-| F1 | Open Help | SAME | Open Fabric Help. | — |
+| F1 | Open Help | SAME | Open Fabric Help. | F1 |
 | ⌃⌘F | Toggle full screen view | SAME | Toggle full screen on the current window. | ⌃⌘F |
 | ⌘W | Close window | SAME | Close the current window. | ⌘W |
 | ⌘⇧W | Reopen last closed window | NO FEATURE | Needs closed-window history and restoration beyond showing the main window. | — |
-| ⌘⇧E | Open the People view | MAPPED | Open member and person browsing in the Matrix account. | — |
+| ⌘⇧E | Open the People view | MAPPED | Open member and person browsing in the Matrix account. | ⇧⌘E |
 | ⌘Q | Quit Slack | SAME | Quit Fabric through the normal quit flow. | ⌘Q |
 
 ## Navigate conversations and messages
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⌘J | Jump to the most recent unread message in a conversation | SAME | Reveal the first unread message using the conversation's read marker. | — |
+| ⌘J | Jump to the most recent unread message in a conversation | SAME | Reveal the first unread message using the conversation's read marker. | ⌘J |
 | ⌥⇧↑ | Jump to previous unread channel or direct message (DM) | SAME | Open the previous unread conversation. | ⌥⇧↑ |
 | ⌥⇧↓ | Jump to next unread channel or DM | SAME | Open the next unread conversation. | ⌥⇧↓ |
-| ⌥↑ | Jump to previous channel or DM in the sidebar | SAME | Open the previous conversation in sidebar order. | — |
-| ⌥↓ | Jump to next channel or DM in the sidebar | SAME | Open the next conversation in sidebar order. | — |
+| ⌥↑ | Jump to previous channel or DM in the sidebar | SAME | Open the previous conversation in sidebar order. | ⌥↑ |
+| ⌥↓ | Jump to next channel or DM in the sidebar | SAME | Open the next conversation in sidebar order. | ⌥↓ |
 | ⌘[ | Go back in history | SAME | Go backward in conversation history. | ⌘[ |
 | ⌘] | Go forward in history | SAME | Go forward in conversation history. | ⌘] |
-| ⌃1 | Open the Home view | SAME | Open Fabric's Home view. | — |
-| ⌘⇧K | Browse DMs | MAPPED | Open Fabric's DMs view, the direct conversations list. | — |
-| ⌘⇧M | Open the Activity view | MAPPED | Open Mentions, Fabric's view of activity directed at you. | — |
+| ⌃1 | Open the Home view | SAME | Open Fabric's Home view. | ⌃1, ⌃⌘1 |
+| ⌘⇧K | Browse DMs | MAPPED | Open Fabric's DMs view, the direct conversations list. | ⇧⌘K, ⌃⌘8 |
+| ⌘⇧M | Open the Activity view | MAPPED | Open Mentions, Fabric's view of activity directed at you. | ⇧⌘M, ⌃⌘9 |
 | ⌃0 | Open the More View | NO FEATURE | Needs a More view for additional app destinations. | — |
-| ⌘⇧T | Open the Threads view | MAPPED | Show the current conversation's Threads tab. | — |
-| ⌘⇧L | Browse channels | MAPPED | Open Browse Public Rooms for discoverable Matrix rooms. | — |
-| ⌘⇧I | Open conversation details | MAPPED | Open the room or DM details inspector. | — |
-| F6 | Move focus to the next section | SAME | Focus the next window region. | — |
-| ⇧F6 | Move focus to the previous section | SAME | Focus the previous window region. | — |
-| ⌥Click | Expand or collapse all sidebar sections | SAME | Collapse or expand all sidebar sections from a section header. | — |
+| ⌘⇧T | Open the Threads view | MAPPED | Show the current conversation's Threads tab. | ⇧⌘T |
+| ⌘⇧L | Browse channels | MAPPED | Open Browse Public Rooms for discoverable Matrix rooms. | ⇧⌘L |
+| ⌘⇧I | Open conversation details | MAPPED | Open the room or DM details inspector. | ⇧⌘I |
+| F6 | Move focus to the next section | SAME | Focus the next window region. | F6, ⌃⌘→ |
+| ⇧F6 | Move focus to the previous section | SAME | Focus the previous window region. | ⇧F6, ⌃⌘← |
+| ⌥Click | Expand or collapse all sidebar sections | SAME | Collapse or expand all sidebar sections from a section header. | ⌥Click |
 
 ## Mark messages read or unread
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| Esc | Mark all messages in current conversation as read | SAME | Mark the conversation as read when a conversation command owns Escape. | — |
-| ⇧Esc | Mark all messages as read | SAME | Offer to mark every conversation read with an explicit confirmation. | — |
+| Esc | Mark all messages in current conversation as read | SAME | Mark the conversation as read when a conversation command owns Escape. | Esc |
+| ⇧Esc | Mark all messages as read | SAME | Offer to mark every conversation read with an explicit confirmation. | ⇧Esc |
 | ⌥Click | Mark a message as unread | NO FEATURE | Needs a persistent unread boundary on a specific message. | — |
 
 ## Navigate unread messages
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⌘⇧A | Open the All unreads view | MAPPED | Open the Unread sidebar filter, which lists unread conversations. | — |
+| ⌘⇧A | Open the All unreads view | MAPPED | Open the Unread sidebar filter, which lists unread conversations. | ⇧⌘A |
 | ↑ or ↓ | Move between messages | NO FEATURE | Needs a combined unread-message timeline with focusable messages. | — |
 | ⌥Click | Mark a message as unread | NO FEATURE | Needs a combined unread-message timeline with mark-unread actions in its rows. | — |
 | Esc | Mark a group of messages as read | NO FEATURE | Needs grouped unread messages with a read action per group. | — |
@@ -77,40 +75,40 @@ Current assignments can differ from these defaults. Change them in Settings › 
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⌘⇧S | Expand or collapse the workspace switcher | MAPPED | Toggle the account and space selector, the closest equivalent to workspace browsing. | — |
-| ⌃⇧Tab | Switch to previous workspace | MAPPED | Select the preceding account or top-level space in rail order. | — |
-| ⌃Tab | Switch to next workspace | MAPPED | Select the following account or top-level space in rail order. | — |
-| ⌘[number] | Switch to a specific workspace | MAPPED | Select an account or top-level space by its displayed slot number. | — |
+| ⌘⇧S | Expand or collapse the workspace switcher | MAPPED | Toggle the account and space selector, the closest equivalent to workspace browsing. | ⇧⌘S |
+| ⌃⇧Tab | Switch to previous workspace | MAPPED | Select the preceding account or top-level space in rail order. | ⌃⇧Tab |
+| ⌃Tab | Switch to next workspace | MAPPED | Select the following account or top-level space in rail order. | ⌃Tab |
+| ⌘[number] | Switch to a specific workspace | MAPPED | Select an account or top-level space by its displayed slot number. | ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘6, ⌘7, ⌘8, ⌘9 |
 
 ## Switch tabs
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⌃Page up | Switch to the previous tab | MAPPED | Select the previous conversation tab. | — |
-| ⌃Page down | Switch to the next tab | MAPPED | Select the next conversation tab. | — |
-| ⌃[number] | Switch to a specific tab | MAPPED | Select a conversation tab by position. Control-1 already opens Home in the published list and needs a distinct focused-tab context. | — |
+| ⌃Page up | Switch to the previous tab | MAPPED | Select the previous conversation tab. | ⌃Page Up |
+| ⌃Page down | Switch to the next tab | MAPPED | Select the next conversation tab. | ⌃Page Down |
+| ⌃[number] | Switch to a specific tab | MAPPED | Select a conversation tab by position. Control-1 already opens Home in the published list and needs a distinct focused-tab context. | ⌃1, ⌃2, ⌃3, ⌃4 |
 
 ## Take actions on messages
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| E | Edit a message you sent | SAME | Edit the focused own message when the message menu allows it. | — |
-| Delete | Delete a message you sent | SAME | Offer to unsend the focused own message through the confirmation. | — |
-| T or → | Open or reply to a thread | SAME | Open the focused message's thread and focus its reply entry. | — |
-| F | Forward a message | SAME | Open the forward-message destination picker. | — |
-| P | Pin or unpin a message | SAME | Pin or unpin the focused message through its normal permission checks. | — |
+| E | Edit a message you sent | SAME | Edit the focused own message when the message menu allows it. | E |
+| Delete | Delete a message you sent | SAME | Offer to unsend the focused own message through the confirmation. | Delete,  |
+| T or → | Open or reply to a thread | SAME | Open the focused message's thread and focus its reply entry. | T, → |
+| F | Forward a message | SAME | Open the forward-message destination picker. | F |
+| P | Pin or unpin a message | SAME | Pin or unpin the focused message through its normal permission checks. | P |
 | A | Save a message (or remove a message from Saved) | NO FEATURE | Needs private, persistent saved messages and a Saved view. | — |
 | U | Mark all messages above the one in focus as unread | NO FEATURE | Needs a persistent unread boundary on a specific message. | — |
 | M | Create a reminder about a message | NO FEATURE | Needs message reminders with a notification schedule. | — |
-| R | Add an emoji reaction to a message | SAME | Open the focused message's reaction picker. | — |
+| R | Add an emoji reaction to a message | SAME | Open the focused message's reaction picker. | R, ⇧⌘#, ⇧⌘&#92;, ⇧⌘_, ⇧⌘¡, ⇧⌘À, ⇧⌘、 |
 
 ## Format messages
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⇧↑ | Select text to beginning of current line | SAME | Extend the selection toward the start using the text system. | — |
-| ⇧↓ | Select text to end of current line | SAME | Extend the selection toward the end using the text system. | — |
-| ⇧Enter | Create a new line | SAME | Insert a newline when Return is configured to send. | — |
+| ⇧↑ | Select text to beginning of current line | SAME | Extend the selection toward the start using the text system. | ⇧↑ |
+| ⇧↓ | Select text to end of current line | SAME | Extend the selection toward the end using the text system. | ⇧↓ |
+| ⇧Enter | Create a new line | SAME | Insert a newline when Return is configured to send. | ⇧Return, ⌥Return |
 | ⌘B | Bold selected text | SAME | Toggle bold in the composer. | ⌘B |
 | ⌘I | Italicize selected text | SAME | Toggle italic in the composer. | ⌘I |
 | ⌘U | Underline selected text | SAME | Toggle underline in the composer. | ⌘U |
@@ -121,7 +119,7 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | ⌘⌥⇧C | Codeblock selected text | SAME | Apply code-block formatting. | ⌥⇧⌘C |
 | ⌘⇧8 | Format selected text as a bulleted list | SAME | Apply bulleted-list formatting. | ⇧⌘8 |
 | ⌘⇧7 | Format selected text as a numbered list | SAME | Apply numbered-list formatting. | ⇧⌘7 |
-| ⌘⇧F | Apply markdown formatting | MAPPED | Interpret Markdown in the draft using Fabric's Markdown formatting path. | — |
+| ⌘⇧F | Apply markdown formatting | MAPPED | Interpret Markdown in the draft using Fabric's Markdown formatting path. | ⇧⌘F |
 | ⌘Z | Undo formatting | SAME | Undo the most recent formatting action with the composer undo manager. | ⌘Z |
 
 ## Format text in a canvas
@@ -160,10 +158,10 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | --- | --- | --- | --- | --- |
 | ⌘/ or ⌘ö or ⌘・ or ⌘' or ⌘à or ⌘, | Open the shortcut list | SAME | Open the shortcuts panel. The French help page also lists Command-comma, which opens Settings on Mac. | ⌘/, ⌘Ö, ⌘・, ⌘', ⌘À |
 | ⌘V | Paste a link over selected text | SAME | Use the URL on the clipboard as a link for the selected text. | ⌘V |
-| ⌘K or ⌘T | Jump to a conversation | MAPPED | Open Fabric’s conversation switcher, including Matrix rooms and DMs. | — |
-| ↑ in an empty composer | Edit your most recent message | SAME | Open the most recent editable own message in the composer. | — |
-| Return | Send the draft | SAME | Use the current send preference. | — |
-| ⌘Return | Send with Return configured for newlines | SAME | Send through the normal send action when Return inserts a newline. | — |
+| ⌘K or ⌘T | Jump to a conversation | MAPPED | Open Fabric’s conversation switcher, including Matrix rooms and DMs. | ⌘K, ⌘T |
+| ↑ in an empty composer | Edit your most recent message | SAME | Open the most recent editable own message in the composer. | ↑, ⌘E |
+| Return | Send the draft | SAME | Use the current send preference. | Return |
+| ⌘Return | Send with Return configured for newlines | SAME | Send through the normal send action when Return inserts a newline. | ⌘Return |
 
 ## App menu
 
@@ -180,7 +178,7 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | ⌘⇧Z | Redo an edit | SAME | Redo in the focused text editor. | ⇧⌘Z |
 | ⌘X | Cut selection | SAME | Cut with the standard text action. | ⌘X |
 | ⌘C | Copy selection | SAME | Copy with the standard text action. | ⌘C |
-| ⌘⇧V | Paste and match style | SAME | Paste as plain text into the focused editor. | ⌥⇧⌘V |
+| ⌘⇧V | Paste and match style | SAME | Paste as plain text into the focused editor. | ⇧⌘V, ⌥⇧⌘V |
 | ⌘A | Select all | SAME | Select all through the responder chain. | ⌘A |
 
 ## View menu
@@ -204,14 +202,14 @@ Current assignments can differ from these defaults. Change them in Settings › 
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⌘⇧D | Toggle the left sidebar | SAME | Show or collapse Fabric’s existing sidebar. | — |
-| ⌃⌘→ | Focus the next region | SAME | Use the existing forward region cycle. | — |
-| ⌃⌘← | Focus the previous region | SAME | Use the existing backward region cycle. | — |
+| ⌘⇧D | Toggle the left sidebar | SAME | Show or collapse Fabric’s existing sidebar. | ⇧⌘D, ⌃⌘S |
+| ⌃⌘→ | Focus the next region | SAME | Use the existing forward region cycle. | F6, ⌃⌘→ |
+| ⌃⌘← | Focus the previous region | SAME | Use the existing backward region cycle. | ⇧F6, ⌃⌘← |
 | ⌘Return | Open the focused sidebar conversation in another window | NO FEATURE | Needs independent windows for conversations. | — |
-| ↑ or ↓ | Move through sidebar conversations | SAME | Move the sidebar row focus. | — |
-| Return | Open the focused sidebar conversation | SAME | Open the selected sidebar conversation. | — |
-| ⌘C | Copy the focused message | SAME | Copy the focused message with the existing message menu action. | — |
-| L | Copy the focused message link | SAME | Copy a Matrix permalink with the existing link action. | — |
+| ↑ or ↓ | Move through sidebar conversations | SAME | Move the sidebar row focus. | ↑, ↓ |
+| Return | Open the focused sidebar conversation | SAME | Open the selected sidebar conversation. | Return, Enter |
+| ⌘C | Copy the focused message | SAME | Copy the focused message with the existing message menu action. | ⌘C |
+| L | Copy the focused message link | SAME | Copy a Matrix permalink with the existing link action. | L |
 
 ## Further Fabric commands
 
@@ -242,6 +240,77 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `call.toggleCamera` | call | Unassigned |
 | `call.toggleHold` | call | Unassigned |
 | `call.toggleScreenShare` | call | Unassigned |
+| `composer.acceptSuggestion` | composer | Unassigned |
+| `composer.add` | composer | Unassigned |
+| `composer.applyLink` | sheet | Unassigned |
+| `composer.cancelEdit` | composer | Unassigned |
+| `composer.cancelPoll` | composer | Unassigned |
+| `composer.cancelPrompt` | sheet | Unassigned |
+| `composer.cancelReply` | composer | Unassigned |
+| `composer.chooseEmoji` | composer | Unassigned |
+| `composer.chooseSticker` | composer | Unassigned |
+| `composer.closeEmoji` | composer | Unassigned |
+| `composer.closeStickers` | composer | Unassigned |
+| `composer.dismissSuggestions` | composer | Unassigned |
+| `composer.dismissTrust` | composer | Unassigned |
+| `composer.emoji` | composer | Unassigned |
+| `composer.emojiCategory.activity` | composer | Unassigned |
+| `composer.emojiCategory.flags` | composer | Unassigned |
+| `composer.emojiCategory.foodAndDrink` | composer | Unassigned |
+| `composer.emojiCategory.nature` | composer | Unassigned |
+| `composer.emojiCategory.objects` | composer | Unassigned |
+| `composer.emojiCategory.smileysAndPeople` | composer | Unassigned |
+| `composer.emojiCategory.symbols` | composer | Unassigned |
+| `composer.emojiCategory.travelAndPlaces` | composer | Unassigned |
+| `composer.emojiDown` | composer | Unassigned |
+| `composer.emojiLeft` | composer | Unassigned |
+| `composer.emojiRight` | composer | Unassigned |
+| `composer.emojiTone.dark` | composer | Unassigned |
+| `composer.emojiTone.light` | composer | Unassigned |
+| `composer.emojiTone.medium` | composer | Unassigned |
+| `composer.emojiTone.mediumDark` | composer | Unassigned |
+| `composer.emojiTone.mediumLight` | composer | Unassigned |
+| `composer.emojiTone.none` | composer | Unassigned |
+| `composer.emojiTones` | composer | Unassigned |
+| `composer.emojiUp` | composer | Unassigned |
+| `composer.finishManagePacks` | sheet | Unassigned |
+| `composer.indent` | composer | Unassigned |
+| `composer.location` | composer | Unassigned |
+| `composer.manageStickerPacks` | composer | Unassigned |
+| `composer.mention` | composer | Unassigned |
+| `composer.moreFormatting` | composer | Unassigned |
+| `composer.moreTools` | composer | Unassigned |
+| `composer.nextStickerPack` | composer | Unassigned |
+| `composer.nextSuggestion` | composer | Unassigned |
+| `composer.outdent` | composer | Unassigned |
+| `composer.photos` | composer | Unassigned |
+| `composer.poll` | composer | Unassigned |
+| `composer.pollDisclosed` | composer | Unassigned |
+| `composer.pollMultipleAnswers` | composer | Unassigned |
+| `composer.pollOptions` | composer | Unassigned |
+| `composer.pollUndisclosed` | composer | Unassigned |
+| `composer.previousStickerPack` | composer | Unassigned |
+| `composer.previousSuggestion` | composer | Unassigned |
+| `composer.recentStickers` | composer | Unassigned |
+| `composer.removeAttachment` | composer | Unassigned |
+| `composer.removeManagedPack` | sheet | Unassigned |
+| `composer.removePollChoice` | composer | Unassigned |
+| `composer.reviewDevices` | composer | Unassigned |
+| `composer.searchEmoji` | composer | Unassigned |
+| `composer.searchStickers` | composer | Unassigned |
+| `composer.sendLongPaste` | sheet | Unassigned |
+| `composer.sendPoll` | composer | Unassigned |
+| `composer.sendUnknownCommand` | sheet | Unassigned |
+| `composer.showPeople` | composer | Unassigned |
+| `composer.slashCommands` | composer | Unassigned |
+| `composer.stickerDown` | composer | Unassigned |
+| `composer.stickerEncryptionDetails` | composer | Unassigned |
+| `composer.stickerLeft` | composer | Unassigned |
+| `composer.stickerRight` | composer | Unassigned |
+| `composer.stickerUp` | composer | Unassigned |
+| `composer.stickers` | composer | Unassigned |
+| `composer.toggleFormatting` | composer | Unassigned |
+| `composer.useStickerPackEverywhere` | composer | Unassigned |
 | `files.allMedia` | files | Unassigned |
 | `files.copyImage` | files | Unassigned |
 | `files.copyLink` | files | Unassigned |
@@ -260,6 +329,107 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `files.share` | files | Unassigned |
 | `files.showInConversation` | files | Unassigned |
 | `files.videosOnly` | files | Unassigned |
+| `message.cancelUpload` | message | Unassigned |
+| `message.closeThread` | thread | ← |
+| `message.contactAdministrator` | message | Unassigned |
+| `message.deleteUnsent` | message | Unassigned |
+| `message.dismissNotice` | message | Unassigned |
+| `message.endPoll` | message | Unassigned |
+| `message.explainUnreadable` | message | Unassigned |
+| `message.importKeys` | message | Unassigned |
+| `message.learnMore` | message | Unassigned |
+| `message.list.copyAddress` | message | Unassigned |
+| `message.list.firstReaction` | message | Unassigned |
+| `message.list.focusPoll` | message | Unassigned |
+| `message.list.hidePreview` | message | Unassigned |
+| `message.list.jumpLatest` | message | Unassigned |
+| `message.list.jumpMention` | message | Unassigned |
+| `message.list.jumpUnread` | message | Unassigned |
+| `message.list.more` | message | Unassigned |
+| `message.list.newerWindow` | message | Unassigned |
+| `message.list.newest` | message |  |
+| `message.list.next` | message | ↓ |
+| `message.list.nextDay` | message | ⇧Page Down |
+| `message.list.olderWindow` | message | Unassigned |
+| `message.list.oldest` | message |  |
+| `message.list.openLink` | message | Unassigned |
+| `message.list.openPreview` | message | Unassigned |
+| `message.list.original` | message | Unassigned |
+| `message.list.pageDown` | message | Page Down |
+| `message.list.pageUp` | message | Page Up |
+| `message.list.play` | message | Unassigned |
+| `message.list.previewPicture` | message | Unassigned |
+| `message.list.previous` | message | ↑ |
+| `message.list.previousDay` | message | ⇧Page Up |
+| `message.list.profile` | message | Unassigned |
+| `message.list.retryJump` | message | Unassigned |
+| `message.list.retryMedia` | message | Unassigned |
+| `message.list.revealSpoiler` | message | Unassigned |
+| `message.list.scroll` | message | Space |
+| `message.list.secondReaction` | message | Unassigned |
+| `message.list.seenBy` | message | Unassigned |
+| `message.list.thirdReaction` | message | Unassigned |
+| `message.loadMissing` | message | Unassigned |
+| `message.markUnread` | window | Unassigned |
+| `message.open` | message | Unassigned |
+| `message.openEncryptionSettings` | message | Unassigned |
+| `message.openInMaps` | message | Unassigned |
+| `message.pollDetails` | message | Unassigned |
+| `message.reply` | message | Unassigned |
+| `message.report` | message | Unassigned |
+| `message.restoreFromRecoveryKey` | message | Unassigned |
+| `message.reviewDevices` | message | Unassigned |
+| `message.saveToFile` | message | Unassigned |
+| `message.sendAnyway` | message | Unassigned |
+| `message.sendAsFile` | message | Unassigned |
+| `message.sendNow` | message | Unassigned |
+| `message.sendUnencrypted` | message | Unassigned |
+| `message.setUpRecovery` | message | Unassigned |
+| `message.showMessage` | message | Unassigned |
+| `message.tryAgain` | message | Unassigned |
+| `message.verifyThisMac` | message | Unassigned |
+| `message.viewReactions` | message | Unassigned |
+| `message.viewSource` | message | Unassigned |
+| `navigation.accountMenu` | window | Unassigned |
+| `navigation.accountSettings` | window | Unassigned |
+| `navigation.addAccount` | window | Unassigned |
+| `navigation.collapseSidebarSection` | sidebar | Unassigned |
+| `navigation.conversationActions` | window | Unassigned |
+| `navigation.createMenu` | window | Unassigned |
+| `navigation.expandSidebarSection` | sidebar | Unassigned |
+| `navigation.filterMenu` | sidebar | Unassigned |
+| `navigation.filterTags` | sidebar | Unassigned |
+| `navigation.lastHome` | window | Unassigned |
+| `navigation.members` | window | Unassigned |
+| `navigation.notificationsMenu` | window | Unassigned |
+| `navigation.onlineVisibility` | window | Unassigned |
+| `navigation.ownProfile` | window | Unassigned |
+| `navigation.profileMenu` | window | Unassigned |
+| `navigation.sidebar.alerts` | sidebar | Unassigned |
+| `navigation.sidebar.block` | sidebar | Unassigned |
+| `navigation.sidebar.cancelRequest` | sidebar | Unassigned |
+| `navigation.sidebar.copyLink` | sidebar | Unassigned |
+| `navigation.sidebar.decline` | sidebar | Unassigned |
+| `navigation.sidebar.declineAll` | sidebar | Unassigned |
+| `navigation.sidebar.details` | sidebar | Unassigned |
+| `navigation.sidebar.favourite` | sidebar | Unassigned |
+| `navigation.sidebar.forget` | sidebar | Unassigned |
+| `navigation.sidebar.leave` | sidebar | Unassigned |
+| `navigation.sidebar.lowPriority` | sidebar | Unassigned |
+| `navigation.sidebar.newTag` | sidebar | Unassigned |
+| `navigation.sidebar.readSection` | sidebar | Unassigned |
+| `navigation.sidebar.remove` | sidebar | Unassigned |
+| `navigation.sidebar.tagMenu` | sidebar | Unassigned |
+| `navigation.sidebarContextMenu` | sidebar | Unassigned |
+| `navigation.signOut` | window | Unassigned |
+| `navigation.space.add` | window | Unassigned |
+| `navigation.space.browse` | window | Unassigned |
+| `navigation.space.details` | window | Unassigned |
+| `navigation.space.invite` | window | Unassigned |
+| `navigation.space.leave` | window | Unassigned |
+| `navigation.space.settings` | window | Unassigned |
+| `navigation.unreadMention` | sidebar | Unassigned |
+| `navigation.updateSidebar` | sidebar | Unassigned |
 | `search.applyCorrection` | searchResults | Unassigned |
 | `search.applySuggestion` | search | Unassigned |
 | `search.clear` | search | Unassigned |
@@ -367,7 +537,6 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `settings.downloadTwentyMB` | settings | Unassigned |
 | `settings.exportTheme` | settings | Unassigned |
 | `settings.importTheme` | settings | Unassigned |
-| `settings.keyboardShortcuts` | settings | Unassigned |
 | `settings.manageAccount` | settings | Unassigned |
 | `settings.messagesAndMedia` | settings | Unassigned |
 | `settings.microphonePrivacy` | settings | Unassigned |
@@ -528,13 +697,13 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `viewer.fit` | viewer | Unassigned |
 | `viewer.more` | viewer | Unassigned |
 | `viewer.moveDown` | viewer | ↓ |
-| `viewer.moveLeft` | viewer |  |
-| `viewer.moveRight` | viewer |  |
+| `viewer.moveLeft` | viewer | ← |
+| `viewer.moveRight` | viewer | → |
 | `viewer.moveUp` | viewer | ↑ |
-| `viewer.next` | viewer | ⌥ |
+| `viewer.next` | viewer | ⌥→ |
 | `viewer.openOriginal` | viewer | Unassigned |
 | `viewer.playPause` | viewer | Space |
-| `viewer.previous` | viewer | ⌥ |
+| `viewer.previous` | viewer | ⌥← |
 | `viewer.retry` | viewer | Unassigned |
 | `viewer.save` | viewer | Unassigned |
 | `viewer.share` | viewer | Unassigned |
@@ -544,7 +713,6 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `window.about` | window | Unassigned |
 | `window.answerCall` | window | Unassigned |
 | `window.bringAllToFront` | window | Unassigned |
-| `window.browsePublicRooms` | window | ⌘J |
 | `window.callWindow` | window | Unassigned |
 | `window.checkDocument` | window | ⌘; |
 | `window.checkGrammar` | window | Unassigned |
@@ -555,7 +723,6 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `window.createSpace` | window | Unassigned |
 | `window.declineCall` | window | Unassigned |
 | `window.delete` | window | Unassigned |
-| `window.editLastMessage` | window | ⌘E |
 | `window.emojiAndSymbols` | window | ⌃⌘Space |
 | `window.exportLogs` | window | Unassigned |
 | `window.fabricWindow` | window | Unassigned |
@@ -563,59 +730,46 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `window.findPrevious` | searchResults | ⇧⌘G |
 | `window.firstUnpinned` | window | Unassigned |
 | `window.forgetConversation` | window | Unassigned |
-| `window.hideAlerts` | window | ⌥⌘M |
-| `window.jumpToDate` | window | ⇧⌘T |
-| `window.jumpToFirstUnread` | window | ⇧Page Up |
+| `window.hideAlerts` | window | Unassigned |
+| `window.jumpToDate` | window | Unassigned |
 | `window.jumpToLatest` | window | ⌘↓ |
 | `window.leaveConversation` | window | Unassigned |
 | `window.markAsRead` | windowOutsideComposer | ⇧⌘U |
-| `window.mentionsFilter` | window | ⌃⌘9 |
-| `window.messagesScope` | window | ⌃⌘1 |
 | `window.moveToLowPriority` | window | Unassigned |
 | `window.newGroupOrRoom` | window | Unassigned |
-| `window.nextConversation` | window | ⌃Tab |
-| `window.openLink` | window | ⌘O |
-| `window.pasteAsMarkdown` | window | Unassigned |
-| `window.peopleFilter` | window | ⌃⌘8 |
+| `window.openLink` | window | Unassigned |
+| `window.pasteAsMarkdown` | composer | Unassigned |
 | `window.pin` | window | Unassigned |
-| `window.pinned.1` | window | ⌘1 |
-| `window.pinned.2` | window | ⌘2 |
-| `window.pinned.3` | window | ⌘3 |
-| `window.pinned.4` | window | ⌘4 |
-| `window.pinned.5` | window | ⌘5 |
-| `window.pinned.6` | window | ⌘6 |
-| `window.pinned.7` | window | ⌘7 |
-| `window.pinned.8` | window | ⌘8 |
-| `window.pinned.9` | window | ⌘9 |
-| `window.previousConversation` | window | ⌃⇧Tab |
+| `window.pinned.1` | window | Unassigned |
+| `window.pinned.2` | window | Unassigned |
+| `window.pinned.3` | window | Unassigned |
+| `window.pinned.4` | window | Unassigned |
+| `window.pinned.5` | window | Unassigned |
+| `window.pinned.6` | window | Unassigned |
+| `window.pinned.7` | window | Unassigned |
+| `window.pinned.8` | window | Unassigned |
+| `window.pinned.9` | window | Unassigned |
 | `window.removeFromList` | window | Unassigned |
-| `window.replyEllipsis` | window | ⌘R |
-| `window.replyInThreadEllipsis` | window | ⇧⌘R |
+| `window.replyEllipsis` | window | Unassigned |
+| `window.replyInThreadEllipsis` | window | Unassigned |
 | `window.reportProblem` | window | Unassigned |
 | `window.shareMyScreen` | window | Unassigned |
 | `window.showAll` | window | Unassigned |
-| `window.showDetails` | window | ⌥⌘I |
+| `window.showDetails` | window | Unassigned |
 | `window.showJoinsAndLeaves` | window | Unassigned |
-| `window.showSidebar` | window | ⌃⌘S |
 | `window.showSpelling` | window | ⌘: |
 | `window.showSubstitutions` | window | Unassigned |
 | `window.smartCopyPaste` | window | Unassigned |
 | `window.smartDashes` | window | Unassigned |
 | `window.smartLinks` | window | Unassigned |
 | `window.smartQuotes` | window | Unassigned |
-| `window.space.1` | window | ⌃⌘2 |
-| `window.space.2` | window | ⌃⌘3 |
-| `window.space.3` | window | ⌃⌘4 |
-| `window.space.4` | window | ⌃⌘5 |
-| `window.space.5` | window | ⌃⌘6 |
 | `window.startSpeaking` | window | Unassigned |
 | `window.startVideoCall` | window | Unassigned |
 | `window.startVoiceCall` | window | Unassigned |
 | `window.stopSpeaking` | window | Unassigned |
-| `window.tapback` | window | ⌘T |
+| `window.tapback` | window | Unassigned |
 | `window.textReplacement` | window | Unassigned |
-| `window.threads` | window | Unassigned |
-| `window.unreadFilter` | window | ⌃⌘7 |
+| `window.unreadFilter` | window | Unassigned |
 | `window.useSelectionForFind` | window | Unassigned |
 | `window.verify` | window | Unassigned |
 | `window.zoom` | window | Unassigned |
