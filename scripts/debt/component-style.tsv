@@ -755,8 +755,6 @@ Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:2
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:5
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:8
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	width:560
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	3	width=420
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	width=520
 Sources/FabricUI/Forms/Rooms/SpaceBrowserPage.swift	1	cornerRadius=6
 Sources/FabricUI/Forms/Rooms/SpaceBrowserPage.swift	1	letlistHeight:CGFloat=8
 Sources/FabricUI/Forms/Rooms/SpaceBrowserPage.swift	1	letrowHeight:CGFloat=22

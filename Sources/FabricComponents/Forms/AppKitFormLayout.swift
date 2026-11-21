@@ -1,5 +1,21 @@
 package import AppKit
 
+/// The compact and standard widths used by editable C67 forms.
+nonisolated package enum AppKitEditorSheetSize: Sendable {
+    /// A field or short choice.
+    case compact
+    /// A wider form with explanatory choice rows.
+    case standard
+
+    /// The fitted sheet width including its insets.
+    package var width: CGFloat {
+        switch self {
+        case .compact: 420
+        case .standard: 520
+        }
+    }
+}
+
 /// AppKit form stacks and sheet fitting. Callers supply their styled labels, actions and body views.
 @MainActor
 package enum AppKitFormLayout {
@@ -81,6 +97,16 @@ package enum AppKitFormLayout {
             footer.addArrangedSubview(action)
         }
         return footer
+    }
+
+    /// The footer progress line fits the shared sign and sentence above the actions.
+    package static func submissionProgress(indicator: NSView, sentence: NSView) -> NSStackView {
+        let line = NSStackView(views: [indicator, sentence])
+        line.orientation = .horizontal
+        line.alignment = .centerY
+        line.spacing = 8
+        line.translatesAutoresizingMaskIntoConstraints = false
+        return line
     }
 
     /// Publishes a fitting size only when the current body asks for a different one.
