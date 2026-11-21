@@ -287,10 +287,15 @@ let buildIdentityDefines: [SwiftSetting] = {
 /// tests stay in FabricSearchTests beside the search fixtures they use (`Tests/FabricSearchTests/Support`).
 let testedWith: [String: String] = ["FabricSearchEngine": "FabricSearch", "FabricSearchWiring": "FabricSearch"]
 
-/// Modules every file of a target sees without importing them: FabricSearchEngine is built on FabricSearch's types and
-/// was part of it, and FabricSearchTests tests both, so a file that moves from `Sources/FabricSearch/<folder>` to
-/// `Sources/FabricSearchEngine/<folder>`, and every test of it, compiles as it is (G10).
-let implicitImportsByTarget: [String: [String]] = ["FabricSearchEngine": ["FabricSearch"], "FabricSearchTests": ["FabricSearchEngine"]]
+/// Modules every file of a target sees without importing them. The search targets share types across the former
+/// FabricSearch boundary (G10). UI tests see the kit that supplies the members of the app's views.
+let implicitImportsByTarget: [String: [String]] = [
+    "FabricSearchEngine": ["FabricSearch"],
+    "FabricSearchTests": ["FabricSearchEngine"],
+    "FabricUITests": ["FabricComponents"],
+    "FabricAppRoleTests": ["FabricComponents"],
+    "FabricDesignTests": ["FabricComponents"],
+]
 
 /// Swift settings of a node: the strict set, the debug build and symbol graph flags, plus main-actor default isolation
 /// and implicit imports where the node asks for them.

@@ -160,28 +160,28 @@ package struct ContentButtonColours {
     }
 }
 
+/// Resolves a content button's colours on the main actor.
+package final class ContentButtonPalette {
+    /// The resolver used by a button as its interaction changes.
+    fileprivate var resolve: @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
+
+    /// Captures the caller's appearance and interaction policy.
+    package init(_ resolve: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
+        self.resolve = resolve
+    }
+}
+
 /// The native C67 button. The button measures its face, configures its target, and paints the same face for text and icons.
 /// The existing inside-edge helper is supplied as a layer so it can be shared by sheets and other controls.
 open class ContentButtonView: ActionButtonView {
-    /// Keeps the appearance resolver mutable without adding it to a native subclass's method table.
-    private final class Palette {
-        /// Resolves the button's current face.
-        var colours: @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
-
-        /// Installs the initial appearance resolver.
-        init(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
-            self.colours = colours
-        }
-    }
-
     /// The measured placement.
     package let metrics: ContentButtonMetrics
     /// The current typography or icon.
     private let content: ContentButtonLabel
     /// Sets the geometry and colour of the supplied decoration.
     private let placeEdge: (CGRect, ContentButtonMetrics, CGColor?) -> Void
-    /// The colour resolver for the rendered state and native appearance.
-    private let palette: Palette
+    /// The button owns a palette whose resolution can follow row and appearance changes.
+    private let palette: ContentButtonPalette
     /// Whether the pointer is where the current button can be clicked.
     package private(set) var isHovering = false
     /// Whether the native button is tracking a press.
@@ -217,12 +217,12 @@ open class ContentButtonView: ActionButtonView {
     package init(
         _ content: ContentButtonLabel, metrics: ContentButtonMetrics, purpose: ContentButtonPurpose = .ordinary, reach: ActionButtonReach = .native,
         edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, ContentButtonMetrics, CGColor?) -> Void = { _, _, _ in },
-        colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
+        palette: ContentButtonPalette
     ) {
         self.content = content
         self.metrics = metrics
         self.placeEdge = placeEdge
-        palette = Palette(colours)
+        self.palette = ContentButtonPalette(palette.resolve)
         super.init(frame: .zero)
         self.reach = reach
         isBordered = false
@@ -248,6 +248,15 @@ open class ContentButtonView: ActionButtonView {
         applyLook()
     }
 
+    /// Creates a button from its colour resolver and presentation.
+    package convenience init(
+        _ content: ContentButtonLabel, metrics: ContentButtonMetrics, purpose: ContentButtonPurpose = .ordinary, reach: ActionButtonReach = .native,
+        edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, ContentButtonMetrics, CGColor?) -> Void = { _, _, _ in },
+        colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
+    ) {
+        self.init(content, metrics: metrics, purpose: purpose, reach: reach, edgeLayer: edgeLayer, placeEdge: placeEdge, palette: ContentButtonPalette(colours))
+    }
+
     /// Buttons are built in code only.
     public required init?(coder: NSCoder) {
         nil
@@ -270,7 +279,7 @@ open class ContentButtonView: ActionButtonView {
 
     /// Changes the palette in place when contrast or control context changes.
     package final func setColours(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
-        palette.colours = colours
+        palette.resolve = colours
         applyLook()
     }
 
@@ -343,7 +352,7 @@ open class ContentButtonView: ActionButtonView {
     override public func layout() {
         super.layout()
         if showsExteriorFocus {
-            placeDecoration(palette.colours(effectiveAppearance, faceState, isEnabled))
+            placeDecoration(palette.resolve(effectiveAppearance, faceState, isEnabled))
         }
     }
 
@@ -395,7 +404,7 @@ open class ContentButtonView: ActionButtonView {
 
     /// Resolves the measured face and title in each reachable state.
     private func applyLook() {
-        let colours = palette.colours(effectiveAppearance, faceState, isEnabled)
+        let colours = palette.resolve(effectiveAppearance, faceState, isEnabled)
         placeDecoration(colours)
         if let opacity = colours.opacity { alphaValue = opacity }
         contentTintColor = colours.ink

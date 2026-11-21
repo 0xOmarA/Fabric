@@ -56,6 +56,8 @@ struct WindowCommandsTests {
     @Test func nextAndPreviousRoomFollowTheListWithoutWrapping() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let listed = open.session.list.displayed.map(\.id)
 
         // Act
@@ -365,6 +367,8 @@ struct WindowCommandsTests {
     @Test func markAsReadIsOfferedOnlyWithARoomShownAndRecordsOneMarkOfThatRoom() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1)
+        await bench.open.commandsSettled()
+        bench.open.session.showNoRoom()
         let enabledWithoutRoom = bench.window.canPerform(.markAsRead)
         try await bench.open.show(bench.open.rooms[0])
         let enabledWithRoom = bench.window.canPerform(.markAsRead)
@@ -393,6 +397,8 @@ struct WindowCommandsTests {
     @Test func reactActsOnTheSelectedMessageOrTheLastOneAndRecordsOneAnnotationEach() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 2)
+        await bench.open.commandsSettled()
+        bench.open.session.showNoRoom()
         let enabledWithoutRoom = bench.window.canPerform(.react)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let enabledWithoutSelection = bench.window.canPerform(.react)

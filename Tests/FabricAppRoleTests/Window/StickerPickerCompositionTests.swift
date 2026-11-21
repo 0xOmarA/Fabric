@@ -24,9 +24,9 @@ struct StickerPickerCompositionTests {
     /// The room's pack: one sticker with a body and info, one with neither.
     nonisolated static let pack = #"{"pack":{"display_name":"Party","usage":["sticker"]},"images":{"wave":{"url":"mxc://fabric.test/wave","body":"Waving hand","info":{"w":256,"h":256,"mimetype":"image/png"}},"cat":{"url":"mxc://fabric.test/cat"}}}"#
 
-    /// Opens Stickers from the shown room's + menu and waits for the picker.
-    static func openStickers(in open: OpenWindow) async throws -> StickerPickerController {
-        let surface = open.window.pane.composerSurface
+    /// Opens Stickers from the supplied composer's + menu, or the room's by default, and waits for the picker.
+    static func openStickers(in open: OpenWindow, from composer: ComposerSurfaceView? = nil) async throws -> StickerPickerController {
+        let surface = composer ?? open.window.pane.composerSurface
         let menu = try #require(surface.plusButton.menu)
         menu.delegate?.menuNeedsUpdate?(menu)
         let index = try #require(menu.items.firstIndex { $0.title == "Stickers" }, "the Add menu's Stickers (\(menu.items.map(\.title)))")
@@ -78,6 +78,39 @@ struct StickerPickerCompositionTests {
         #expect(echo?.body == UserText("Waving hand"))
         #expect(echo?.media == .visual(.valid(try PixelSize(width: 256, height: 256))))
         #expect(recents == [StickerKey(pack: ImagePackID(room: room, stateKey: "party"), shortcode: "wave")])
+        #expect(stillOpen == nil)
+    }
+
+    /// Both composers offer Stickers for the same room. The thread picker stays in its own pane and sends into its thread.
+    @Test func threadAddMenuOpensStickersAndOnlyActivationSendsToTheThread() async throws {
+        // Arrange
+        let pack = SceneState(type: "m.room.image_pack", content: Self.pack, stateKey: "party")
+        let open = try await ThreadCardCompositionTests.launch(state: [0: [pack]])
+        await open.waitUntilOwned()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let room = open.rooms[0]
+        let window = open.window
+        let thread = window.threadCard
+        await open.scene.settle { !thread.composerSurface.isHidden }
+
+        // Act
+        let menuTitles = [window.pane.composerSurface, thread.composerSurface].map { $0.addMenu().items.map(\.title) }
+        let picker = try await Self.openStickers(in: open, from: thread.composerSurface)
+        let frame = try #require(picker.placedFrame)
+        let pane = thread.view.convert(thread.view.bounds, to: nil)
+        let beforeClick = try await open.session.surface.echoes.echoes(in: room)
+        let wave = try #require(picker.pickerView.grid.cells.first { $0.sticker.image.shortcode == "wave" })
+        await open.scene.settled { wave.performClick(nil) }
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.kind == .sticker }
+        let stillOpen = window.stickerPicker
+        await open.close()
+
+        // Assert
+        #expect(menuTitles.allSatisfy { $0.filter { $0 == "Stickers" }.count == 1 })
+        #expect(!frame.isEmpty && pane.contains(frame))
+        #expect(beforeClick.isEmpty)
+        #expect(sent?.thread == .thread(root: ThreadCardCompositionTests.root))
+        #expect(sent?.content["body"] == "Waving hand")
         #expect(stillOpen == nil)
     }
 

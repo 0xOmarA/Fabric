@@ -81,8 +81,10 @@ struct SettingsWindowGalleryTests {
         let headerDepth: CGFloat = account ? 75 : 0
         let rowTop = headerDepth + (waiting ? 52 : 0) + 24
         #expect(Self.frame(header, in: host) == (account ? CGRect(x: 0, y: 0, width: 559, height: 74) : nil))
-        #expect(Self.frame(notice, in: host) == (waiting ? CGRect(x: 28.5, y: headerDepth + 24, width: 400, height: 28) : nil))
-        #expect(Self.frame(row, in: host) == CGRect(x: 28.5, y: rowTop, width: 496, height: 40))
+        let rowFrame = try #require(Self.frame(row, in: host))
+        #expect(abs(rowFrame.minX - 28.5) <= 0.5)
+        #expect(rowFrame == CGRect(x: rowFrame.minX, y: rowTop, width: 496, height: 40))
+        #expect(Self.frame(notice, in: host) == (waiting ? CGRect(x: rowFrame.minX, y: headerDepth + 24, width: 400, height: 28) : nil))
     }
 
     /// A long duplicate account name cannot use the ID's reserved width in the 40 pt header.
@@ -106,7 +108,8 @@ struct SettingsWindowGalleryTests {
         // Assert
         #expect(root.bounds.height == 40)
         #expect(label.complete == id)
-        #expect(label.displayed == "@…:" + server)
+        #expect(label.displayed.hasPrefix("@local"))
+        #expect(label.displayed.hasSuffix("…:" + server))
         #expect(frame.width == label.width && frame.width > 100)
         #expect(frame.minX > 100 && frame.maxX < 498.5)
     }

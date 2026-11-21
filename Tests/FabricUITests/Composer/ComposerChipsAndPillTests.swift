@@ -56,14 +56,24 @@ struct ComposerChipsAndPillTests {
         ComposerSurfaceTests.lay(surface)
         let chip = try #require(surface.chips.first)
         let send = surface.sendButton.isTinted
+        let enabled = surface.sendButton.isEnabled
+        let limit = chip.detail.stringValue
+        let hasVisibleLimit = !chip.detail.isHiddenOrHasHiddenAncestor
         let issue = surface.noticeRow.sentence.stringValue
         fixture.controller.send()
+        let refusedCount = surface.sendability.tooLargeChips
+        let retainedAttachments = fixture.controller.attachments
+        fixture.controller.removeAttachment(at: 0)
+        ComposerSurfaceTests.lay(surface)
 
         // Assert
-        #expect(!send && surface.sendability.tooLargeChips == 1)
+        #expect(!send && !enabled && refusedCount == 1)
+        #expect(limit == ByteCountFormatter.string(fromByteCount: 100, countStyle: .file))
+        #expect(hasVisibleLimit)
         #expect(issue.contains("notes.txt") && chip.accessibilityHelp()?.contains("larger") == true)
-        #expect(fixture.controller.attachments == [attachment])
-        #expect(fixture.sender.sent.isEmpty)
+        #expect(retainedAttachments == [attachment])
+        #expect(fixture.sender.sent.isEmpty && fixture.host.sentAttachments.isEmpty)
+        #expect(surface.sendButton.isEnabled && surface.noticeRow.sentence.stringValue.isEmpty)
     }
 
     /// While the card's own uploads run, Slack's blue pill floats over the list, centred above the box with its bottom

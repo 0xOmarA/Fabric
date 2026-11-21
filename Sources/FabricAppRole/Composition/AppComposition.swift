@@ -421,24 +421,20 @@ package final class AppComposition {
             presentSignIn(process, in: window)
             return
         }
-        guard let session = await show(shown, of: accounts, in: window, awaiting: .launchContent) else {
-            return
-        }
-        if case .room(let account, let room) = selection, account == shown {
-            session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
-        }
+        let selectedRoom: RoomId? = if case .room(let account, let room) = selection, account == shown { room } else { nil }
+        _ = await show(shown, of: accounts, in: window, awaiting: .launchContent, initialRoom: selectedRoom)
     }
 
     /// Shows the session of `account`, one of the signed-in `accounts`, in place of what the window shows, and returns
     /// it. Without one the window says why: the store page when its store cannot be read (or when it left meanwhile, which
     /// the departure's `accountsChanged` then follows), or that the accounts cannot be read, waiting to show `awaited`.
     private func show(
-        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent
+        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent, initialRoom: RoomId? = nil
     ) async -> AccountSession? {
         switch await openingSession(for: account) {
         case .opened(let session):
             // The window refuses a session whose account left (its UI scope is dead); it shows as a departed account's.
-            if window.show(session: session) {
+            if window.show(session: session, initialRoom: initialRoom) {
                 return session
             }
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })

@@ -19,7 +19,7 @@ package final class SearchOutlinedButton: ContentButtonView, PointerHoverable {
             placeEdge: { bounds, metrics, colour in
                 edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
             },
-            colours: Self.palette)
+            palette: ContentButtonPalette(Self.palette))
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricProtocol
@@ -123,9 +124,9 @@ struct PollCardTests {
         #expect(openDrawing.lines.filter { $0.style == .pollOptionChosen }.map(\.text) == ["Tuesday"])
         #expect(!openLabel.contains("votes,") && !openLabel.contains("1 vote"))
         #expect(endedDrawing.lines.filter { $0.style == .pollCount }.map(\.text) == ["1", "2", "0"])
-        #expect(endedDrawing.lines.filter { $0.style == .pollHint }.map(\.text) == ["Choose one", "Poll ended · 3 votes"])
+        #expect(endedDrawing.lines.filter { $0.style == .pollHint }.map(\.text) == ["Poll ended", "3 votes"])
         #expect(endedDrawing.lines.filter { $0.style == .pollOptionWinner }.map(\.text) == ["Wednesday"])
-        #expect(endedDrawing.marks.contains { $0.shape == .symbol(.checkmarkCircleFill, size: 13, weight: .regular, colour: .accent) })
+        #expect(endedDrawing.marks.contains { $0.shape == .symbol(.starFill, size: 13, weight: .regular, colour: .accent) })
     }
 
     /// Voting follows the room's rules for the response's type: offered where the account reaches its level (buttons),

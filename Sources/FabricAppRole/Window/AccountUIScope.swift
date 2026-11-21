@@ -182,7 +182,8 @@ package final class AccountUIScope {
     /// account left: nothing shows.
     @discardableResult
     package func open(
-        _ controller: NSWindowController, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}
+        _ controller: NSWindowController, as kind: AccountPresentationKind, usesDefaultPlacement: Bool = true,
+        closed: @escaping @MainActor () -> Void = {}
     ) -> AccountPresentation? {
         guard isLive else {
             refuse(kind)
@@ -195,8 +196,12 @@ package final class AccountUIScope {
             closed()
         }
         if case .onScreen = presentation {
-            screen.showWindow(controller)
-        } else if let window = controller.window {
+            if usesDefaultPlacement {
+                screen.showWindow(controller)
+            } else {
+                controller.showWindow(nil)
+            }
+        } else if usesDefaultPlacement, let window = controller.window {
             // Off screen it is placed all the same: its fields still take text, and what the system attaches to the
             // window for them (the text input bubble) opens where AppKit believes the window is.
             screen.place(window)
@@ -432,6 +437,31 @@ package final class AccountUIScope {
     ) -> ShownPrompt? {
         return ask(.question) { [prompts] answered in
             prompts.askForText(question, placeholder: placeholder, initial: initial, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks for a room address or other validated text within the account's question lifetime.
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt? {
+        ask(.question) { [prompts] answered in
+            prompts.askForText(question, placeholder: placeholder, initial: initial, on: window, validating: validation) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks for one eligible member within the account's question lifetime.
+    @discardableResult
+    package func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt? {
+        ask(.question) { [prompts] answered in
+            prompts.chooseRoleMember(question, picker: picker, on: window) { choice in
                 answered { answer(choice) }
             }
         }

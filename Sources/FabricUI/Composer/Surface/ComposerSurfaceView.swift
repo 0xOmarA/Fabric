@@ -528,7 +528,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if composer.pollDraft != nil {
             // The poll editor sends once there is a question and two choices (C44): the question stands for the text.
             return ComposerSendability(
-                text: composer.pollToStart?.question ?? "", chips: 0, tooLargeChips: 0, editing: editing, windowIsKey: keyState == .key)
+                text: composer.pollToStart?.question ?? "", chips: 0, tooLargeChips: oversizedCount, editing: editing, windowIsKey: keyState == .key)
         }
         return ComposerSendability(
             text: composer.textView.string, chips: composer.attachments.count, tooLargeChips: oversizedCount, editing: editing, windowIsKey: keyState == .key)
@@ -540,25 +540,30 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return chips.count { $0.content.exceeds(limit: limit) }
     }
 
-    /// Marks every refused chip and shows the same reason beside the draft.
-    private func refreshAttachmentLimitNotice(liveNotice: ComposerNotice?) {
+    /// Marks every refused chip, shows its reason beside the draft and reports whether the draft can upload.
+    private func refreshAttachmentLimitNotice(liveNotice: ComposerNotice?) -> Bool {
         let limit = attachmentLimit()
-        let reason = limit.map(attachmentLimitReason)
-        var refusedName: String?
+        var refusal: (name: String, warning: ComposerAttachmentSizeWarning)?
         for chip in chips {
-            let tooLarge = limit.map { chip.content.exceeds(limit: $0) } ?? false
-            chip.showFailure(tooLarge ? reason : nil)
-            if tooLarge, refusedName == nil {
-                refusedName = chip.content.name
+            guard let limit, chip.content.exceeds(limit: limit) else {
+                chip.showFailure(nil)
+                continue
             }
+            if refusal == nil {
+                refusal = (chip.content.name, ComposerAttachmentSizeWarning(
+                    limit: ByteCountFormatter.string(fromByteCount: limit, countStyle: .file),
+                    explanation: attachmentLimitReason(limit)))
+            }
+            chip.showFailure(refusal?.warning)
         }
-        if let refusedName, let reason {
-            noticeRow.show(refusedName + ": " + reason)
+        if let refusal {
+            noticeRow.show(refusal.name + ": " + refusal.warning.explanation)
         } else if let liveNotice {
             noticeRow.show(liveNotice.text, actionTitle: liveNotice.offersDraftRetry ? L10n.designTryAgain() : nil)
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
         }
+        return refusal == nil
     }
 
     /// The notice's shared link repeats the draft lookup for this conversation.
@@ -628,12 +633,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             shownAttachments = composer.attachmentsRevision
             rebuildChips(composer.attachments)
         }
-        refreshAttachmentLimitNotice(liveNotice: composer.notice)
+        let canUpload = refreshAttachmentLimitNotice(liveNotice: composer.notice)
         plusButton.showActivity(
             composer.isReadingLocation ? L10n.composerLocationReading() : nil,
             animates: composer.isReadingLocation && composer.presentation == .onScreen && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        let sends = sendability.sends
-        sendButton.isTinted = sends
+        if sendButton.isEnabled != canUpload {
+            let window = composer.window
+            let shouldMoveFocus = !canUpload && window?.firstResponder === sendButton
+            sendButton.isEnabled = canUpload
+            if shouldMoveFocus {
+                window?.selectKeyView(following: sendButton)
+            }
+        }
+        sendButton.isTinted = sendability.sends
         if !composer.textView.isHiddenOrHasHiddenAncestor {
             textFocused = composer.window?.firstResponder === composer.textView
         }

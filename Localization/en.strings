@@ -5589,6 +5589,9 @@
 /* @args destination:text */
 "designToastForwarded" = "Forwarded to %1$@";
 
+/* Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70). */
+"designToastJoinRequestWithdrawn" = "Join request withdrawn";
+
 /* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
 "designLockedHeadline" = "Your Account Is Locked";
 
@@ -6308,6 +6311,21 @@
 /* Members tab: the line under a pending invitation by email in the Invited group. */
 "detailsInvitedByEmail" = "Invited by email";
 
+/* The pending status when a third-party invitation has no readable inviter name. */
+"detailsPendingInvitation" = "Invitation pending";
+
+/* The Members row for an invitation whose inviter is known. */
+/* @args name:user */
+"detailsPendingInvitationBy" = "Pending · Invited by %1$@";
+
+/* The spoken first line of a member's request to join. */
+/* @args name:user */
+"detailsMemberAskedToJoin" = "%1$@ asked to join";
+
+/* The reason a person included in their request to join. */
+/* @args reason:user */
+"detailsMemberRequestReason" = "Reason: %1$@";
+
 /* Members tab: the button that revokes a pending invitation by email. */
 "detailsRevokeInvite" = "Revoke";
 
@@ -6811,13 +6829,12 @@
 /* @args count:int */
 "pollChooseUpTo" = "Choose up to %1$d";
 
-/* The footer of an open poll: how many people voted. */
+/* The results footer: how many people voted. */
 /* @args count:int */
 "pollVoteCount" = "%1$d votes";
 
-/* The footer of an ended poll: how many people voted. */
-/* @args count:int */
-"pollEndedVoteCount" = "Poll ended · %1$d votes";
+/* The closed status under a finished poll's question. */
+"pollEnded" = "Poll ended";
 
 /* The footer of an open poll whose results are hidden until it ends (an undisclosed poll). */
 "pollResultsWhenEnded" = "Results show when the poll ends";

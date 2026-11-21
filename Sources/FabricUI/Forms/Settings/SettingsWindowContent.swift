@@ -53,30 +53,13 @@ package final class SettingsColumnsController: NSViewController {
 
     /// The surface with the list at its leading edge and the column filling the rest.
     override package func loadView() {
-        let root = SettingsSurfaceView(frame: SettingsWindowLayout.initialFrame)
+        let root = WindowFieldSurface.windowRoot(frame: SettingsWindowLayout.initialFrame) { appearance in
+            FabricColor.resolved(.cardBackground, in: DesignAppearance(appearance)).color
+        }
         addChild(list)
         addChild(column)
         SettingsWindowLayout.installColumns(navigation: list.view, width: SettingsListMetrics.width, content: column.view, in: root)
         view = root
-    }
-}
-
-/// The opaque `cardBackground` both columns sit on.
-final class SettingsSurfaceView: NSView {
-    /// The surface covers its bounds.
-    override var isOpaque: Bool {
-        true
-    }
-
-    /// Nothing on the surface blends with what is behind the window.
-    override var allowsVibrancy: Bool {
-        false
-    }
-
-    /// The surface's fill.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.cardBackground).setFill()
-        dirtyRect.fill()
     }
 }
 
@@ -170,10 +153,10 @@ struct SettingsAccountHeaderView: View {
             let identifier = SettingsAccountIdentifier(
                 account.isGuest ? SettingsCopy.guest : account.userId.rawValue,
                 server: account.isGuest ? nil : account.userId.server.rawValue, font: FabricFont.font(.prefsDescription))
-            SettingsAccountIdentity(identifier: identifier) {
-                Text(SettingsCopy.name(of: account)).font(Font(SettingsAccountHeaderView.titleFont))
-                    .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText))))
-            } detail: { text in
+            SettingsAccountIdentity(
+                identifier: identifier, displayName: SettingsCopy.name(of: account), font: Self.titleFont,
+                ink: Color(nsColor: FabricColor.color(.fixed(.bodyText)))
+            ) { text in
                 PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
         }
@@ -200,21 +183,12 @@ struct SettingsModalHeader: View {
 
     /// The header.
     var body: some View {
-        VStack(spacing: 0) {
-            FormTitleBar(style: .settings) {
-                PrefsText(SettingsCopy.windowTitle, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1)
-            } close: {
-                Button(action: close) {
-                    Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
-                        .foregroundStyle(colour(.bodyText))
-                        .frame(width: SettingsColumnMetrics.closeTarget, height: SettingsColumnMetrics.closeTarget).contentShape(Rectangle())
-                }
-                .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(SettingsCopy.close).help(SettingsCopy.close)
-            }
-            Rectangle().fill(colour(.hairline)).frame(height: SettingsColumnMetrics.hairline)
+        FormTitleBar(style: .settings, surface: colour(.cardBackground), separator: colour(.hairline)) {
+            PrefsText(SettingsCopy.windowTitle, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1)
+        } close: {
+            FormTitleCloseButton(SettingsCopy.close, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
+                                 ink: colour(.bodyText), style: PrefsPlainButtonStyle(), close: close)
         }
-        .background(colour(.cardBackground))
-        .ignoresSafeArea()
     }
 
     /// `role` in the display options' contrast.
@@ -283,41 +257,62 @@ package final class SettingsModalController: NSViewController {
 /// `channel-management/021`'s "About"): 13 pt Bold, `metaText` and the chosen tab `bodyText` over a 2 pt
 /// `tabUnderline`, 24 pt between tabs. A tab shows the pointing hand and no hover look (Slack's tab hover is not
 /// established; the lead's rules of 2026-11-13).
-struct SettingsTabRow: View {
+struct SettingsTabRow: NSViewRepresentable {
     /// The chosen tab.
     let chosen: AccountSettingsTab
     /// Chooses a tab.
     let choose: (AccountSettingsTab) -> Void
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
-    /// The colour scheme, for the theme's underline.
-    @Environment(\.colorScheme) private var colorScheme
+    /// The panel's cursor is shared by its SwiftUI and native controls.
+    @Environment(\.prefsPointerCursor) private var pointerCursor
+    /// SwiftUI's enabled environment applies to all tabs of this row.
+    @Environment(\.isEnabled) private var isEnabled
 
-    /// A tab's title: Slack's 13 pt Bold.
-    static var font: NSFont {
-        FabricFont.font(size: 13, weight: .bold, design: .standard)
+    /// Creates the Settings variant without changing the form's navigation shortcuts.
+    func makeNSView(context: Context) -> TabStripView {
+        let strip = TabStripView(style: TabStripStyle(
+            font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: SettingsColumnMetrics.tabGap,
+            underlineGap: 7, underlineHeight: FabricMetric[.tabUnderline], underlineRadius: FabricMetric[.tabUnderlineRadius]
+        ), colours: colours)
+        strip.allowsArrowSelection = false
+        strip.selectionFollowsHost = true
+        strip.reach = .local
+        return strip
     }
 
-    /// The tabs.
-    var body: some View {
-        HStack(alignment: .bottom, spacing: SettingsColumnMetrics.tabGap) {
-            ForEach(AccountSettingsTab.allCases, id: \.self) { tab in
-                let selected = tab == chosen
-                Button { choose(tab) } label: {
-                    VStack(spacing: 7) {
-                        Text(SettingsCopy.tab(tab)).font(Font(Self.font))
-                            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(selected ? .bodyText : .metaText), contrast: contrast)))
-                        Rectangle().fill(selected ? Color(nsColor: FabricColor.color(.theme(.tabUnderline), contrast: contrast)) : Color.clear)
-                            .frame(height: FabricMetric[.tabUnderline]).clipShape(RoundedRectangle(cornerRadius: FabricMetric[.tabUnderlineRadius]))
-                    }
-                    .fixedSize()
-                }
-                .buttonStyle(.plain)
-                .prefsPointer()
-                .accessibilityLabel(SettingsCopy.tab(tab))
-                .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    /// The account model provides the chosen tab while the kit paints and tracks its native controls.
+    func updateNSView(_ strip: TabStripView, context: Context) {
+        let tabs = AccountSettingsTab.allCases
+        let cursor = pointerCursor ?? PrefsPointer.common
+        strip.pointerChanged = { inside, holder in
+            if inside {
+                cursor.follow(.pointingHand, holder: holder)
+            } else {
+                cursor.leave(holder: holder)
             }
         }
-        .accessibilityElement(children: .contain)
+        strip.setColours(colours)
+        let items = tabs.enumerated().map { index, tab in
+            StripItem(id: String(index), title: SettingsCopy.tab(tab), isEnabled: isEnabled)
+        }
+        strip.show(items, selected: tabs.firstIndex(of: chosen).map { String($0) }) { id in
+            if let index = Int(id), tabs.indices.contains(index) {
+                choose(tabs[index])
+            }
+        }
+    }
+
+    /// Intrinsic sizing follows the same type and inter-tab measurements as the current form.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TabStripView, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    /// Resolves the Settings tab's semantic ink and underline in the strip's own appearance.
+    private func colours(in appearance: NSAppearance) -> TabStripColours {
+        let appearance = DesignAppearance(appearance, contrast: contrast)
+        return TabStripColours(rest: FabricColor.resolved(.metaText, in: appearance).color,
+                               selected: FabricColor.resolved(.bodyText, in: appearance).color,
+                               underline: FabricColor.resolved(.tabUnderline, in: appearance).color)
     }
 }

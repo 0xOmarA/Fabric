@@ -77,6 +77,48 @@ struct SearchPageWindowTests {
         #expect(field == "message is:thread")
     }
 
+    /// Escape from each search responder closes the facet first and keeps the committed query as the newest recent when leaving results.
+    @Test func escapeUnwindsTheFacetBeforeLeavingSearch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        try await open.showRoomWithRows(open.rooms[0])
+        let page = try await Self.usePage(in: open, query: "message from:\(AppScene.alice.rawValue)")
+        let search = try #require(controller.search)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        let field = controller.searchField
+        let query = page.model.text.text
+        let recents = try #require(field.driver.feeds.recents)
+        let escape = #selector(NSResponder.cancelOperation(_:))
+        let editor = NSTextView()
+
+        // Act
+        page.openFacet(.people, under: chip)
+        page.scrollOffset = CGPoint(x: 0, y: 120)
+        let place = page.scrollOffset
+        _ = field.control(field.field, textView: editor, doCommandBy: escape)
+        let toolbarClosedOnlyTheFacet = search.isOpen && page.popover == nil && window.firstResponder === chip && page.scrollOffset == place
+        page.openFacet(.people, under: chip)
+        let picker = try #require(page.popover)
+        _ = picker.control(picker.field, textView: editor, doCommandBy: escape)
+        let pickerClosedOnlyTheFacet = search.isOpen && page.popover == nil && window.firstResponder === chip
+        page.openFacet(.people, under: chip)
+        page.document.cancelOperation(nil)
+        let documentClosedOnlyTheFacet = search.isOpen && page.popover == nil && window.firstResponder === chip
+        let retainedQuery = page.model.text.text
+        await open.scene.settled { page.document.cancelOperation(nil) }
+        await field.settled()
+        let newest = await recents.recent().first
+        let returned = !search.isOpen && open.session.shownRoom == open.rooms[0]
+        await open.close()
+
+        // Assert
+        #expect(toolbarClosedOnlyTheFacet && pickerClosedOnlyTheFacet && documentClosedOnlyTheFacet)
+        #expect(retainedQuery == query && newest == query)
+        #expect(returned)
+    }
+
     /// With focus in the composer, both Find shortcuts advance in list order and wrap. The chosen card scrolls into
     /// view, VoiceOver speaks it, and the preview sends no message, receipt, read marker or typing notice.
     @Test func commandGStepsTheResultsFromTheComposer() async throws {
@@ -463,6 +505,36 @@ struct SearchPageWindowTests {
         // Assert
         #expect(listed == [stranger])
         #expect(asked >= 1)
+    }
+
+    /// Starting a toolbar edit or submitting a replacement query dismisses the previous results picker.
+    @Test func toolbarSearchDismissesThePreviousQuerysFacet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        let page = try await Self.usePage(in: open, query: "message from:\(AppScene.alice.rawValue)")
+        let search = try #require(controller.search)
+        let chip = try #require(page.chips.first { $0.role == .in })
+        let original = page.model.text.text
+        window.makeFirstResponder(page.document)
+
+        // Act
+        page.openFacet(.conversations, under: chip)
+        window.makeFirstResponder(controller.searchField.field)
+        let focused = (closed: page.popover == nil, query: page.model.text.text)
+        page.openFacet(.conversations, under: chip)
+        controller.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let edited = page.popover == nil
+        window.makeFirstResponder(page.document)
+        page.openFacet(.conversations, under: chip)
+        await open.scene.settled { search.search(for: "another query") }
+        let submitted = (closed: page.popover == nil, query: page.model.text.text)
+        await open.close()
+
+        // Assert
+        #expect(focused.closed && focused.query == original && edited)
+        #expect(submitted.closed && submitted.query == "another query")
     }
 
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.

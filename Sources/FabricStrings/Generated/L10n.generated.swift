@@ -5190,6 +5190,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
     case designToastForwarded
 
+    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
+    case designToastJoinRequestWithdrawn
+
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     case designLockedHeadline
 
@@ -5853,6 +5856,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Members tab: the line under a pending invitation by email in the Invited group.
     case detailsInvitedByEmail
 
+    /// The pending status when a third-party invitation has no readable inviter name.
+    case detailsPendingInvitation
+
+    /// The Members row for an invitation whose inviter is known.
+    case detailsPendingInvitationBy
+
+    /// The spoken first line of a member's request to join.
+    case detailsMemberAskedToJoin
+
+    /// The reason a person included in their request to join.
+    case detailsMemberRequestReason
+
     /// Members tab: the button that revokes a pending invitation by email.
     case detailsRevokeInvite
 
@@ -6327,11 +6342,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
     case pollChooseUpTo
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     case pollVoteCount
 
-    /// The footer of an ended poll: how many people voted.
-    case pollEndedVoteCount
+    /// The closed status under a finished poll's question.
+    case pollEnded
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
     case pollResultsWhenEnded
@@ -14210,6 +14225,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Forwarded to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .designToastJoinRequestWithdrawn:
+            return L10nTemplate(segments: [
+                .literal("Join request withdrawn"),
+            ])
         case .designLockedHeadline:
             return L10nTemplate(segments: [
                 .literal("Your Account Is Locked"),
@@ -15199,6 +15218,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Invited by email"),
             ])
+        case .detailsPendingInvitation:
+            return L10nTemplate(segments: [
+                .literal("Invitation pending"),
+            ])
+        case .detailsPendingInvitationBy:
+            return L10nTemplate(segments: [
+                .literal("Pending · Invited by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsMemberAskedToJoin:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" asked to join"),
+            ])
+        case .detailsMemberRequestReason:
+            return L10nTemplate(segments: [
+                .literal("Reason: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .detailsRevokeInvite:
             return L10nTemplate(segments: [
                 .literal("Revoke"),
@@ -15905,11 +15943,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" votes"),
             ])
-        case .pollEndedVoteCount:
+        case .pollEnded:
             return L10nTemplate(segments: [
-                .literal("Poll ended · "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" votes"),
+                .literal("Poll ended"),
             ])
         case .pollResultsWhenEnded:
             return L10nTemplate(segments: [
@@ -16812,16 +16848,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 zero: nil,
                 one:
                     L10nTemplate(segments: [
-                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" vote"),
-                    ]))
-        case .pollEndedVoteCount:
-            L10nPluralForms(
-                selector: .p1,
-                zero: nil,
-                one:
-                    L10nTemplate(segments: [
-                        .literal("Poll ended · "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" vote"),
                     ]))
@@ -31179,6 +31205,14 @@ package enum L10n {
         resolver.render(.designToastForwarded, arguments: [.plain(destination)])
     }
 
+    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastJoinRequestWithdrawn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastJoinRequestWithdrawn, arguments: [])
+    }
+
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     ///
     /// - Parameters:
@@ -33014,6 +33048,41 @@ package enum L10n {
         resolver.render(.detailsInvitedByEmail, arguments: [])
     }
 
+    /// The pending status when a third-party invitation has no readable inviter name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsPendingInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsPendingInvitation, arguments: [])
+    }
+
+    /// The Members row for an invitation whose inviter is known.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsPendingInvitationBy(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsPendingInvitationBy, arguments: [.user(name)])
+    }
+
+    /// The spoken first line of a member's request to join.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMemberAskedToJoin(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMemberAskedToJoin, arguments: [.user(name)])
+    }
+
+    /// The reason a person included in their request to join.
+    ///
+    /// - Parameters:
+    ///   - reason: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMemberRequestReason(reason: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMemberRequestReason, arguments: [.user(reason)])
+    }
+
     /// Members tab: the button that revokes a pending invitation by email.
     ///
     /// - Parameters:
@@ -34323,7 +34392,7 @@ package enum L10n {
         resolver.render(.pollChooseUpTo, arguments: [.integer(count)])
     }
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
@@ -34332,13 +34401,12 @@ package enum L10n {
         resolver.render(.pollVoteCount, arguments: [.integer(count)])
     }
 
-    /// The footer of an ended poll: how many people voted.
+    /// The closed status under a finished poll's question.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func pollEndedVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.pollEndedVoteCount, arguments: [.integer(count)])
+    package static func pollEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEnded, arguments: [])
     }
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).

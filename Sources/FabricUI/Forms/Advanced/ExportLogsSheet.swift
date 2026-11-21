@@ -21,23 +21,25 @@ package final class ExportLogsSheet: FormSheetHostingController<AnyView> {
     package let closeButton: ContentButton
 
     /// A sheet over `model`, choosing the file with `chooser`, ending through `close`.
-    package init(model: LogExportModel, chooser: any FileChoosing, close: @escaping (ExportLogsSheet) -> Void) {
+    package init(
+        model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export, close: @escaping (ExportLogsSheet) -> Void
+    ) {
         let button = ContentButton(title: "Close", style: .outlined)
         self.model = model
         self.close = close
         closeButton = button
-        let shell = SheetShell(LogExportCopy.title, size: .logExport) {
+        let shell = SheetShell(purpose.title, size: .logExport) {
             EmptyView()
         } close: {
             EmptyView()
         } content: {
-            LogExportRows(model: model, chooser: chooser).frame(width: PreferencesRows.measure, alignment: .leading)
+            LogExportRows(model: model, chooser: chooser, purpose: purpose).frame(width: PreferencesRows.measure, alignment: .leading)
                 .padding(SheetShellMetrics.exportRowInset)
         } footer: {
             LogExportCloseButton(button: button)
                 .frame(width: SheetShellMetrics.exportCloseSize.width, height: SheetShellMetrics.exportCloseSize.height)
         }
-        super.init(rootView: AnyView(shell), title: LogExportCopy.title)
+        super.init(rootView: AnyView(shell), title: purpose.title)
         button.target = self
         button.action = #selector(closeSheet(_:))
         button.keyEquivalent = "\u{1b}"

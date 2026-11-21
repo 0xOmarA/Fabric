@@ -804,4 +804,22 @@ struct SetupPagesTests {
         #expect(noCountry == .weather(AuthCopy.notice(.phoneRegionNeeded), []))
         #expect(emptyCode == .refusal(AuthCopy.validationCodeProblem(.empty)))
     }
+
+    /// A text-message link presents one Continue and no typed code or unavailable resend.
+    @Test func linkOnlyPhoneResetExplainsTheLinkAndOffersNoResend() throws {
+        // Arrange
+        let server = SetupServer(name: "example.org")
+        let number = try PhoneNumber(country: "GB", number: "07700900123")
+        let session = PasswordResetSession(
+            contact: .phone(number), validation: ThreePidValidation(sid: "s", clientSecret: "c", submitURL: nil), hosts: AuthFixtures.hosts,
+            interactiveSession: nil)
+
+        // Act
+        let page = SetupResetPages.page(.followingLink(session, nil), media: .phone, server: server, context: Self.named, mismatch: false)
+
+        // Assert
+        #expect(page.title == SetupCopy.checkMessagesTitle)
+        #expect(page.body == .plain(SetupCopy.sentText(server.name, to: number.number)))
+        #expect(page.parts.isEmpty && page.footer.trailing?.action == .submitResetCode)
+    }
 }

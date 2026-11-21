@@ -25,28 +25,42 @@ package enum ReactionPillFace {
     private static let hoveredOwnEdge: CGFloat = 1.5
     /// The outline for other visible edges.
     private static let edge: CGFloat = 1
+    /// The stronger inside edge while the control is held.
+    private static let pressedEdge: CGFloat = 2
     /// An in-flight reaction is dimmed while it waits for the server.
     private static let pendingAlpha: CGFloat = 0.6
 
     /// Draws the C49 capsule and labels in the flipped coordinate system of their measured pill.
     package static func draw(
         _ pill: ReactionLayout.Pill, in bounds: CGRect, palette: ReactionPillPalette,
-        hoveredOwn: Bool, pending: Bool
+        hoveredOwn: Bool, pending: Bool, pressed: Bool = false
     ) {
         let context = NSGraphicsContext.current?.cgContext
         context?.saveGState()
         defer { context?.restoreGState() }
         context?.setAlpha(pending ? pendingAlpha : 1)
-        let shape = capsule(in: bounds)
+        let shape = capsule(in: bounds, inset: pressed ? pressedEdge / 2 : edgeInset)
         palette.fill.setFill()
         shape.fill()
         palette.edge.setStroke()
-        shape.lineWidth = hoveredOwn ? hoveredOwnEdge : edge
+        shape.lineWidth = pressed ? pressedEdge : (hoveredOwn ? hoveredOwnEdge : edge)
         shape.stroke()
-        let emoji = NSAttributedString(string: pill.label.emoji, attributes: [.font: pill.emojiFont])
+        drawKey(of: pill, ink: palette.count)
         let count = NSAttributedString(string: pill.label.count, attributes: [.font: pill.countFont, .foregroundColor: palette.count])
-        emoji.draw(at: pill.emojiOrigin)
         count.draw(at: pill.countOrigin)
+    }
+
+    /// Paints the normal emoji at its native advance and ellipsizes a long key in its measured slot.
+    private static func drawKey(of pill: ReactionLayout.Pill, ink: NSColor) {
+        if let clip = pill.emojiClip {
+            guard clip.width > 0 else { return }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            NSAttributedString(string: pill.label.emoji, attributes: [.font: pill.emojiFont, .foregroundColor: ink, .paragraphStyle: paragraph])
+                .draw(with: clip, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        } else {
+            NSAttributedString(string: pill.label.emoji, attributes: [.font: pill.emojiFont, .foregroundColor: ink]).draw(at: pill.emojiOrigin)
+        }
     }
 
     /// Draws the same capsule around the Add Reaction control's native symbol.
@@ -56,9 +70,9 @@ package enum ReactionPillFace {
     }
 
     /// The boundary inset by half the standard stroke.
-    private static func capsule(in bounds: CGRect) -> NSBezierPath {
-        let radius = bounds.height / 2 - edgeInset
-        return NSBezierPath(roundedRect: bounds.insetBy(dx: edgeInset, dy: edgeInset), xRadius: radius, yRadius: radius)
+    private static func capsule(in bounds: CGRect, inset: CGFloat = edgeInset) -> NSBezierPath {
+        let radius = max(bounds.height / 2 - inset, 0)
+        return NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: radius, yRadius: radius)
     }
 }
 
@@ -77,6 +91,15 @@ package final class ReactionPillView: NSView {
     package var hovered = false {
         didSet {
             if hovered != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
+    /// The host's enabled pointer press while it stays inside the capsule.
+    package var pressed = false {
+        didSet {
+            if pressed != oldValue {
                 needsDisplay = true
             }
         }
@@ -110,7 +133,9 @@ package final class ReactionPillView: NSView {
     /// Paints the measured capsule for the current state.
     package override func draw(_ dirtyRect: NSRect) {
         guard let geometry else { return }
-        ReactionPillFace.draw(geometry, in: bounds, palette: palette(hovered), hoveredOwn: selected && hovered, pending: pending)
+        ReactionPillFace.draw(
+            geometry, in: bounds, palette: palette(hovered || pressed),
+            hoveredOwn: selected && hovered, pending: pending, pressed: pressed)
     }
 
     /// Uses the current appearance's palette when the capsule next draws.
