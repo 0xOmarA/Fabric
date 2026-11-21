@@ -44,7 +44,7 @@ nonisolated package enum SkeletonPlaceholderFade: Sendable, Hashable, CaseIterab
 /// The static C38 loading placeholder. Shapes are decorative parts of one named loading group.
 open class SkeletonPlaceholderView: NSView {
     /// Resolves the placeholder colour in its current appearance.
-    private let ink: (NSAppearance) -> NSColor
+    private var ink: (NSAppearance) -> NSColor
 
     /// Builds a static placeholder from the eventual content's measured positions.
     package init(
@@ -77,6 +77,12 @@ open class SkeletonPlaceholderView: NSView {
     /// Top-left coordinates.
     override public var isFlipped: Bool {
         true
+    }
+
+    /// Updates the appearance role without replacing the measured sheets or their accessibility element.
+    package func updateInk(_ ink: @escaping (NSAppearance) -> NSColor) {
+        self.ink = ink
+        applyColours()
     }
 
     /// Re-resolves colours.
