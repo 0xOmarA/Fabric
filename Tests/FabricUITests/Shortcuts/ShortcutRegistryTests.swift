@@ -18,6 +18,7 @@ struct ShortcutRegistryTests {
         let command = ShortcutCommand("test.message", title: .menuCopy, keys: [old], scope: .message)
         let settings = ShortcutBindings(commands: [command])
         let dispatcher = ShortcutDispatcher(commands: [command], bindings: settings)
+        let window = window(dispatching: dispatcher)
         var inScope = false
         var enabled = false
         var calls = 0
@@ -26,20 +27,20 @@ struct ShortcutRegistryTests {
         let newEvent = try event(new)
         // Act
         let result = settings.set([new], for: command)
-        let wrong = dispatcher.handle(newEvent, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+        let wrong = window.performKeyEquivalent(with: newEvent)
         inScope = true
-        let disabled = dispatcher.handle(newEvent, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+        let disabled = window.performKeyEquivalent(with: newEvent)
         let beforeEnabled = calls
         enabled = true
-        let stale = dispatcher.handle(oldEvent, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
-        let active = dispatcher.handle(newEvent, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+        let stale = window.performKeyEquivalent(with: oldEvent)
+        let active = window.performKeyEquivalent(with: newEvent)
         // Assert
         #expect(result == .available)
-        #expect(wrong == .notHandled)
-        #expect(disabled == .handled)
+        #expect(!wrong)
+        #expect(disabled)
         #expect(beforeEnabled == 0)
-        #expect(stale == .notHandled)
-        #expect(active == .handled)
+        #expect(!stale)
+        #expect(active)
         #expect(calls == 1)
     }
 
@@ -50,6 +51,7 @@ struct ShortcutRegistryTests {
         let command = try #require(ShortcutRegistry.commands.first { $0.id == id })
         let settings = ShortcutBindings(commands: [command])
         let dispatcher = ShortcutDispatcher(commands: [command], bindings: settings)
+        let window = window(dispatching: dispatcher)
         let new = MenuKeyEquivalent("ꟻ", [.control, .option, .command])
         var calls = 0
         dispatcher.register(command, isEnabled: { true }) { calls += 1 }
@@ -57,19 +59,19 @@ struct ShortcutRegistryTests {
         let defaults = try command.defaultKeys.map(event)
         // Act
         let assigned = settings.set([new], for: command)
-        let rebound = deliver(newEvent, to: dispatcher)
-        let stale = defaults.map { deliver($0, to: dispatcher) }
+        let rebound = window.performKeyEquivalent(with: newEvent)
+        let stale = defaults.filter { window.performKeyEquivalent(with: $0) }
         let cleared = settings.set([], for: command)
-        let afterClear = deliver(newEvent, to: dispatcher)
+        let afterClear = window.performKeyEquivalent(with: newEvent)
         let reset = settings.set(command.defaultKeys, for: command)
-        let restored = defaults.map { deliver($0, to: dispatcher) }
+        let restored = defaults.filter { window.performKeyEquivalent(with: $0) }
         // Assert
         #expect(assigned == .available, "\(id)")
-        #expect(rebound == .handled, "\(id)")
-        #expect(stale.allSatisfy { $0 == .notHandled }, "\(id)")
-        #expect(cleared == .available && afterClear == .notHandled, "\(id)")
+        #expect(rebound, "\(id)")
+        #expect(stale.isEmpty, "\(id)")
+        #expect(cleared == .available && !afterClear, "\(id)")
         #expect(reset == .available && !settings.hasOverride(for: command), "\(id)")
-        #expect(restored.allSatisfy { $0 == .handled } && calls == 1 + defaults.count, "\(id)")
+        #expect(restored.count == defaults.count && calls == 1 + defaults.count, "\(id)")
     }
 
     /// A message key leaves ordinary text entry and an active input method alone.
@@ -80,18 +82,24 @@ struct ShortcutRegistryTests {
         let command = ShortcutCommand("test.react", title: .menuTapback, keys: [key], scope: .message)
         let bindings = ShortcutBindings(commands: [command])
         let dispatcher = ShortcutDispatcher(commands: [command], bindings: bindings)
+        let window = window(dispatching: dispatcher)
+        let editor = MarkedEditor()
+        window.contentView = editor
+        try #require(window.makeFirstResponder(editor))
         var calls = 0
         dispatcher.register(command, isEnabled: { true }) { calls += 1 }
         let keyEvent = try event(key)
         // Act
-        let text = dispatcher.handle(keyEvent, textHasFocus: true, hasMarkedText: false, windowUnderSheet: false)
-        let marked = dispatcher.handle(keyEvent, textHasFocus: true, hasMarkedText: true, windowUnderSheet: false)
+        window.sendEvent(keyEvent)
+        editor.isMarking = true
+        let marked = window.performKeyEquivalent(with: keyEvent)
         let before = calls
-        let transcript = deliver(keyEvent, to: dispatcher)
+        window.makeFirstResponder(nil)
+        window.sendEvent(keyEvent)
         // Assert
-        #expect(text == .notHandled && marked == .notHandled)
+        #expect(marked && editor.markedKeys == 1)
         #expect(before == 0)
-        #expect(transcript == .handled && calls == 1)
+        #expect(calls == 1)
     }
 
     /// Conflicts are refused until a move is confirmed, and forbidden keys never become assignments.
@@ -193,9 +201,25 @@ struct ShortcutRegistryTests {
         #expect(MenuKeyEquivalent(of: item) == command.defaultKeys.first)
     }
 
-    /// Delivers a key with no text input or sheet owning the focus.
-    private func deliver(_ event: NSEvent, to dispatcher: ShortcutDispatcher) -> KeyEquivalentAnswer {
-        dispatcher.handle(event, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+    /// A real AppKit window kept off-screen.
+    private func window(dispatching dispatcher: ShortcutDispatcher) -> ShellWindow {
+        ShellWindow(size: ShellWindow.minimumSize, movementLog: nil, shortcuts: dispatcher)
+    }
+
+    /// A test editor that reports marked text and records keys routed to the input method.
+    private final class MarkedEditor: NSTextView {
+        /// Whether the pretend input method is composing.
+        var isMarking = false
+        /// Keys delivered while composition owns the keyboard.
+        private(set) var markedKeys = 0
+
+        /// Whether the input method owns the key.
+        override func hasMarkedText() -> Bool { isMarking }
+
+        /// Counts input method keys without invoking the system input service.
+        override func keyDown(with event: NSEvent) {
+            if isMarking { markedKeys += 1 }
+        }
     }
 
     /// A key event made in the test process.

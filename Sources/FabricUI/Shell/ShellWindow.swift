@@ -22,7 +22,7 @@ internal import FabricStrings
 /// ```
 package final class ShellWindow: NSWindow {
     /// Scoped commands installed by the window's action owners.
-    package let shortcuts = ShortcutDispatcher()
+    package let shortcuts: ShortcutDispatcher
 
     /// Answers key equivalents before the menus do.
     package var keyEquivalents: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
@@ -75,7 +75,11 @@ package final class ShellWindow: NSWindow {
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
     /// A window of content size `size`, with 3.3.1's chrome.
-    package init(size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow()) {
+    package init(
+        size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow(),
+        shortcuts: ShortcutDispatcher = ShortcutDispatcher()
+    ) {
+        self.shortcuts = shortcuts
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: Self.style, backing: .buffered, defer: false)
         self.movementLog = movementLog
         movementLog?.observe(self)
