@@ -35,7 +35,7 @@ def assignment(t: Row, app: kit.App, keys: str) -> None:
     except kit.Fail:
         window = settings.settings_window(app)
         if window:
-            contents = [node for node in app.tree() if node["path"].startswith(window["path"] + "/")]
+            contents = [node for node in app.tree() if node["path"].startswith(window + "/")]
             t.note(f"Settings accessibility snapshot begins {kit.tree_texts(contents)[:36]}")
             t.note(f"Shortcut button identifiers begin {[n.get('identifier') for n in contents if n['role'] == 'AXButton'][:18]}")
         raise
