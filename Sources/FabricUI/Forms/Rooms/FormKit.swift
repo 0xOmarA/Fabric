@@ -259,7 +259,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
             placeEdge: { bounds, metrics, colour in
                 edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
             },
-            colours: Self.palette(style: style, ink: style.ink, litByRow: false)
+            palette: ContentButtonPalette(Self.palette(style: style, ink: style.ink, litByRow: false))
         )
         configurePointer()
     }
@@ -271,7 +271,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
         titleFont = ContentButtonStyle.plain.font
         super.init(
             .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain),
-            colours: Self.palette(style: .plain, ink: ink, litByRow: false)
+            palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, litByRow: false))
         )
         configurePointer()
     }
