@@ -44,8 +44,8 @@ struct SelectTests {
         let menu = CommandMenu([.command(NativeMenuCommand(id: "everyone", title: "Everyone", isSelected: true) {})])
         let title = NSTextField(labelWithString: "")
         title.font = .systemFont(ofSize: 15)
-        let select = CommandSelectView(choice: "Everyone", choices: menu.native, label: "Audience", title: title, glyph: nil, maximumWidth: 224) { _, pressed in
-            SelectColours(fill: pressed ? .red : .blue, edge: .black, ink: .white)
+        let select = CommandSelectView(choice: "Everyone", choices: menu.native, label: "Audience", title: title, glyph: nil, maximumWidth: 224) { _, state in
+            SelectColours(fill: state == .pressed ? .red : .blue, edge: .black, ink: .white)
         }
         var presentations = 0
         var pressFill: CGColor?
@@ -74,6 +74,41 @@ struct SelectTests {
         #expect(menuOrigin == CGPoint(x: 0, y: select.isFlipped ? select.bounds.maxY + 4 : -4))
         #expect(select.accessibilityRole() == .popUpButton && select.cell?.accessibilityLabel() == "Audience")
         #expect(select.accessibilityValue() as? String == "Members")
+    }
+
+    /// The held press uses its own face before activation, and a cancelled press returns to the reachable hover.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func commandSelectShowsDistinctHoverAndHeldPress(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let select = CommandSelectView(
+            choice: "Everyone", choices: NSMenu(), label: "Audience", title: NSTextField(labelWithString: ""),
+            glyph: nil, maximumWidth: 224
+        ) { _, state in
+            let fill: NSColor = switch state {
+            case .rest: .blue
+            case .hovered: .green
+            case .pressed: .red
+            }
+            return SelectColours(fill: fill, edge: .black, ink: .white)
+        }
+        let size = CGSize(width: 160, height: 36)
+        var popups = 0
+        select.menuPresenter = { _, _, _ in popups += 1 }
+
+        // Act
+        select.setHovered(true)
+        let hover = try Self.sample(select, size, appearance, y: 9)
+        select.highlight(true)
+        let held = try Self.sample(select, size, appearance, y: 9)
+        select.highlight(false)
+        let returned = try Self.sample(select, size, appearance, y: 9)
+        select.isEnabled = false
+        let disabled = try Self.sample(select, size, appearance, y: 9)
+
+        // Assert
+        #expect(hover == [0, 255, 0, 255] && returned == hover)
+        #expect(held == [255, 0, 0, 255] && disabled == [0, 0, 255, 255])
+        #expect(popups == 0 && select.committedChoice == "Everyone")
     }
 
     /// A disabled, replaced or incorrectly indexed menu command fails without entering AppKit's tracking loop.

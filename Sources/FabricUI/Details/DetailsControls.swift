@@ -28,13 +28,15 @@ package final class DetailsCheckbox: FabricChoiceMark {
 }
 
 /// Binds the channel-details select to its existing type, roles and cursor.
-package final class DetailsSelectBox: CommandSelectView {
+package final class DetailsSelectBox: CommandSelectView, PointerHoverable {
     /// The measured select face.
     package static let height = SelectMetrics.height
     /// The widest the box grows in a details card.
     package static let maximumWidth: CGFloat = 224
     /// The pointing hand where a click on the box acts.
     package let pointerHand = PointerHand()
+    /// Tracks the same click reach as the other native controls.
+    private let hover = PointerHover(activity: .activeInActiveApp)
 
     /// The current native menu used by details hosts.
     package var choices: NSMenu {
@@ -69,14 +71,26 @@ package final class DetailsSelectBox: CommandSelectView {
             placeEdge: { bounds, radius, colour in
                 edge.place(in: bounds, radius: radius, width: SelectMetrics.outlineWidth, colour: colour.cgColor)
             },
-            colours: { native, pressed in
+            colours: { native, state in
                 let appearance = DesignAppearance(native)
                 return SelectColours(
-                    fill: ContentButtonLook.fill(of: .outlined, in: pressed ? .pressed : .rest, appearance: appearance),
+                    fill: ContentButtonLook.fill(of: .outlined, in: ContentButtonState(state), appearance: appearance),
                     edge: FabricColor.resolved(.controlEdge, in: appearance).color, ink: FabricColor.resolved(.bodyText, in: appearance).color)
             })
         pointerHand.install(on: self)
+        hover.install(on: self)
         onPressChange = { HoverWork.lookChanges += 1 }
+    }
+
+    /// Refreshes the tracking area when the box's visible reach changes.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        hover.install(on: self)
+    }
+
+    /// Passes actual pointer reach to the kit face.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        setHovered(hovered)
     }
 
     /// Boxes are never decoded from archives.

@@ -210,8 +210,10 @@ open class CommandSelectView: NSButton {
     private let glyph = NSImageView()
     /// The host's inside-edge decoration.
     private let placeEdge: (CGRect, CGFloat, NSColor) -> Void
-    /// Resolves the palette while the command menu is open or closed.
-    private let colours: (NSAppearance, Bool) -> SelectColours
+    /// Resolves the palette from the same hover and press states as a content button.
+    private let colours: (NSAppearance, ButtonFaceState) -> SelectColours
+    /// Whether the pointer has reach to the native action.
+    private var isHovering = false
     /// The command menu is being tracked.
     package private(set) var menuIsOpen = false
     /// The menu's native presenter, replaceable by an offscreen gallery probe.
@@ -225,7 +227,7 @@ open class CommandSelectView: NSButton {
     package init(
         choice: String, choices: NSMenu, label: String, title: NSTextField, glyph: NSImage?, maximumWidth: CGFloat,
         edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, CGFloat, NSColor) -> Void = { _, _, _ in },
-        colours: @escaping (NSAppearance, Bool) -> SelectColours
+        colours: @escaping (NSAppearance, ButtonFaceState) -> SelectColours
     ) {
         committedChoice = choice
         commandMenu = choices
@@ -290,6 +292,37 @@ open class CommandSelectView: NSButton {
         CATransaction.commit()
     }
 
+    /// The pointer reached or left this native control.
+    package func setHovered(_ hovered: Bool) {
+        guard isHovering != hovered else {
+            return
+        }
+        isHovering = hovered
+        refreshFace()
+    }
+
+    /// AppKit holds or cancels the mouse press before it dispatches the command.
+    override public func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        refreshFace()
+    }
+
+    /// A disabled select immediately stops painting reach and press.
+    override public var isEnabled: Bool {
+        didSet {
+            if !isEnabled {
+                isHovering = false
+            }
+            refreshFace()
+        }
+    }
+
+    /// Menu tracking keeps the pressed face even after the mouse press itself has ended.
+    package var faceState: ButtonFaceState {
+        ButtonFaceState(interaction: InteractionState(
+            isEnabled: isEnabled, isHovered: isHovering, isPressed: menuIsOpen || cell?.isHighlighted == true))
+    }
+
     /// The native focus mask uses the visible outline.
     override public func drawFocusRingMask() {
         NSBezierPath(roundedRect: bounds, xRadius: metrics.radius, yRadius: metrics.radius).fill()
@@ -317,17 +350,21 @@ open class CommandSelectView: NSButton {
     /// Changes only the face while the command menu is being tracked.
     private func setPressed(_ pressed: Bool) {
         menuIsOpen = pressed
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        placePlate(currentColours().fill)
-        CATransaction.commit()
+        refreshFace()
         onPressChange()
     }
 
     /// Uses the shared plate phase without changing the menu's native tracking.
     private func currentColours() -> SelectColours {
-        let state = InteractionState(isEnabled: isEnabled, isPressed: menuIsOpen)
-        return colours(effectiveAppearance, state.plate == .pressed)
+        colours(effectiveAppearance, faceState)
+    }
+
+    /// Applies the current model immediately. The shared pointer tracking component owns the hover fade.
+    private func refreshFace() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        placePlate(currentColours().fill)
+        CATransaction.commit()
     }
 
     /// Applies the same interaction plate used on AppKit content buttons.
