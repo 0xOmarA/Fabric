@@ -153,6 +153,33 @@ struct MessageShortcutTests {
         #expect(typed == "e")
     }
 
+    /// The window protects text entry even if a handler advertises an overly broad scope.
+    @Test func aTextInputKeepsAReboundPlainKey() throws {
+        // Arrange
+        let command = MessageShortcuts.edit
+        let bindings = ShortcutBindings(commands: [command])
+        let changed = bindings.set([MenuKeyEquivalent("k", [])], for: command)
+        let dispatcher = ShortcutDispatcher(commands: [command], bindings: bindings)
+        let window = ShellWindow(size: TimelineWindow.size, shortcuts: dispatcher)
+        window.isReleasedWhenClosed = false
+        let field = NSTextView(frame: CGRect(x: 0, y: 0, width: 60, height: 20))
+        let content = NSView(frame: CGRect(origin: .zero, size: TimelineWindow.size))
+        content.addSubview(field)
+        window.contentView = content
+        try #require(window.makeFirstResponder(field))
+        var edits = 0
+        dispatcher.register(command) { edits += 1 }
+
+        // Act
+        try Self.send(Press("k", 40, .edit), to: window)
+        let typed = field.string
+        window.close()
+
+        // Assert
+        #expect(changed == .available)
+        #expect(edits == 0 && typed == "k")
+    }
+
     /// A retained selection does not receive commands when another non-text control has the keyboard.
     @Test func aSelectionOutsideTheKeyboardScopeDoesNotAct() async throws {
         // Arrange
