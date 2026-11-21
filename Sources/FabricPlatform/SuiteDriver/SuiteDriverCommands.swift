@@ -122,6 +122,10 @@ package enum SuiteDriverCommands {
             guard let node = find(Query(rest[0]), in: application) else {
                 return Outcome(answer: noMatch(rest[0], application), then: nil)
             }
+            let object = node.element.object
+            if let window = object as? NSWindow, let view = window.firstResponder as? NSView {
+                return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
+            }
             guard let target = keyboardTarget(node.element.object, in: application.windows) else {
                 return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
             }

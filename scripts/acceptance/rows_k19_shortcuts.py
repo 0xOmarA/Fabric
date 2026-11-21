@@ -9,8 +9,7 @@ import rows_d7 as settings
 import steps
 from kit import Row, row
 
-RECORDER_ID = "fabric.shortcut.window.settings"
-RECORDER = f"id={RECORDER_ID}"
+COMMAND = "Settings…"
 DEFAULT = "⌘,"
 CUSTOM = "⌥⌘Y"
 
@@ -22,24 +21,12 @@ def open_preferences(t: Row, app: kit.App, chord: str) -> None:
     steps.select_settings_row(t, app, "Keyboard Shortcuts")
 
 
-def assignment(t: Row, app: kit.App, keys: str) -> None:
-    """Read the named command's current key from its native record control."""
-    def showing() -> bool:
-        found = app.find(role="AXButton", label=RECORDER_ID)
-        if found is None:
-            return False
-        return any(keys in text for text in kit.tree_texts([found]))
-
-    try:
-        t.wait(f"Settings to show {keys} for the Settings command", showing, 20)
-    except kit.Fail:
-        window = settings.settings_window(app)
-        if window:
-            contents = [node for node in app.tree() if node["path"].startswith(window + "/")]
-            t.note(f"Settings accessibility snapshot begins {kit.tree_texts(contents)[:36]}")
-            t.note(f"Shortcut button identifiers begin {[n.get('identifier') for n in contents if n['role'] == 'AXButton'][:18]}")
-        raise
+def assignment(t: Row, app: kit.App, keys: str) -> str:
+    """Read the recorder by its command name and current key as exposed to Accessibility."""
+    query = f"role=AXButton;exact={COMMAND} {keys}"
+    t.wait(f"Settings to show {keys} for the Settings command", lambda: app.find(role="AXButton", exact=f"{COMMAND} {keys}"), 20)
     t.note(f"Settings shows {keys} for the Settings command")
+    return query
 
 
 def select_room(t: Row, app: kit.App, name: str) -> None:
@@ -60,9 +47,10 @@ def k19(t: Row) -> None:
     steps.sign_in(t, app, server, reader)
     select_room(t, app, name)
     open_preferences(t, app, "cmd+,")
-    assignment(t, app, DEFAULT)
-    app.press(RECORDER)
-    app.ax("keys", RECORDER, "opt+cmd+y", backend=backends.IN_APP)
+    app.press(assignment(t, app, DEFAULT))
+    window = t.wait("the Settings window for recording", lambda: settings.settings_window(app), 20)
+    key = app.ax("keys", f"path={window}", "opt+cmd+y", backend=backends.IN_APP)
+    t.check("taken by the window's views" in key.stdout, "the Settings recorder takes the new combination")
     assignment(t, app, CUSTOM)
     settings.close_settings(t, app)
 
