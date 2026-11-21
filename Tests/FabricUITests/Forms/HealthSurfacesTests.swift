@@ -123,6 +123,33 @@ struct HealthSurfacesTests {
         #expect(presses == ["link", "close"])
     }
 
+    /// Skipped recovery and notification permission keep distinct remedies and a complete sidebar warning.
+    @Test func skippedRecoveryFitsBesideThePermissionBanner() throws {
+        // Arrange
+        let recovery = try #require(NotificationsBannerContent.of(.recoveryNotSetUp))
+        let permission = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
+        let row = HealthLineRowView(line: recovery.sidebarLine, palette: .listPane) { _ in }
+        let banner = NotificationsBannerView(content: permission) {} close: {}
+        let width: CGFloat = 260
+
+        // Act
+        row.setFrameSize(NSSize(width: width, height: row.rowHeight(forWidth: width)))
+        row.layout()
+        banner.setFrameSize(NSSize(width: 900, height: NotificationsBannerView.height))
+        banner.layoutSubtreeIfNeeded()
+        let font = try #require(Self.font(of: row.label.attributedStringValue))
+        let oneLine = NSLayoutManager().defaultLineHeight(for: font)
+
+        // Assert
+        #expect(recovery.sidebarLine.text == "No recovery key. Losing devices risks losing encrypted messages.")
+        #expect(row.label.stringValue == recovery.sidebarLine.text && row.label.maximumNumberOfLines == 0)
+        #expect(row.label.frame.width == 202 && font.pointSize == 13)
+        #expect(row.label.frame.height > oneLine && row.label.frame.height <= 2 * oneLine + 4)
+        #expect(row.button?.title == "Set Up Recovery…" && row.button?.frame.minY == row.label.frame.maxY + 2)
+        #expect(banner.bounds.height == 48 && banner.sentence.stringValue == "Notifications are off for Fabric.")
+        #expect(permission.fix == .openNotificationPermissionSettings)
+    }
+
     /// The recovery notice keeps both controls at full size and shows complete words at narrow window widths.
     @Test func narrowRecoveryNoticeKeepsWholeWordsAndSeparateControls() throws {
         // Arrange

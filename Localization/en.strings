@@ -3008,6 +3008,9 @@
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
 
+/* The sidebar alternative to the full-width recovery reminder. Keep the consequence complete in two lines where possible. */
+"bannerRecoverySidebar" = "No recovery key. Losing devices risks losing encrypted messages.";
+
 /* The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it. */
 "bannerRecoveryKeyNotSaved" = "You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices.";
 

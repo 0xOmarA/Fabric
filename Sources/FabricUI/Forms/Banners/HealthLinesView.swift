@@ -472,9 +472,14 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
                 dismiss?(fact)
             }
         }
+        let font = line.wrapsFullText
+            ? FabricFont.font(size: StatusLineView.completeTextFontSize, weight: .regular, design: .standard)
+            : FabricFont.font(.healthLine)
+        var attributes = Self.attributes(palette)
+        attributes[.font] = font
         super.init(
-            text: line.text, glyph: artwork.glyph, attributes: Self.attributes(palette), font: FabricFont.font(.healthLine),
-            progress: line.progress, button: button, dismissButton: close,
+            text: line.text, glyph: artwork.glyph, attributes: attributes, font: font,
+            progress: line.progress, wrapsFullText: line.wrapsFullText, button: button, dismissButton: close,
             look: { Self.look(palette, artwork: artwork, appearance: $0) },
             reducesMotion: { options.options.motion == .reduced },
             observeMotion: { follow in
