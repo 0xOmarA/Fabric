@@ -30,6 +30,7 @@ struct SecuritySettingsRenders {
         let states: [(String, EncryptionRead)] = [
             ("encryption-unverified", .read(Self.overview(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp))),
             ("encryption-verified", .read(Self.overview(.verified, .consistent, .enabled, .upToDate))),
+            ("encryption-refresh-failed", .retained(Self.overview(.verified, .consistent, .enabled, .upToDate))),
             ("encryption-verified-no-recovery", .read(Self.overview(.verified, .noSecretStorage, .unset, .notBackingUp))),
             ("encryption-unverified-every-way", .read(Self.overview(.thisDeviceUnverified(try Self.everyWay()), .backupUntrusted, .enabled, .notBackingUp))),
             ("encryption-unverified-recovery-only", .read(Self.overview(.thisDeviceUnverified(Self.options), .backupUntrusted, .unset, .notBackingUp))),
@@ -86,6 +87,10 @@ struct SecuritySettingsRenders {
         #expect(drawn["encryption-backup-off-elsewhere"].map { RenderedText.contains(PrivacyCopy.backupOffElsewhere, in: $0) } == true)
         #expect(drawn["encryption-turning-on-backup"].map { RenderedText.contains(SecurityCopy.working, in: $0) } == true)
         #expect(drawn["encryption-verified-no-recovery"].map { RenderedText.contains(PrivacyCopy.setUpRecovery, in: $0) } == true)
+        let retained = try #require(drawn["encryption-refresh-failed"])
+        for word in [PrivacyCopy.thisMac, PrivacyCopy.recovery, PrivacyCopy.keyBackup, PrivacyCopy.encryptionRetained, AccountFormCopy.tryAgain] {
+            #expect(RenderedText.contains(word, in: retained))
+        }
         let guest = try #require(drawn["encryption-guest"])
         #expect(RenderedText.contains(PrivacyCopy.messageKeys, in: guest))
         #expect(!RenderedText.contains(PrivacyCopy.keyBackup, in: guest))

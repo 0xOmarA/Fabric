@@ -116,6 +116,8 @@ nonisolated package enum PrivacyCopy {
     package static let backupLoading = "Checking your key backup…"
     /// The encryption settings could not be read.
     package static let encryptionUnreadable = "Fabric couldn't read this account's encryption settings."
+    /// A failed refresh has the last known values still in view.
+    package static let encryptionRetained = "Fabric couldn't refresh these encryption settings. Showing the last values it read."
     /// The guest line.
     package static let guestLine = "With a full account you can also choose who may invite you, block people, verify this Mac and set up recovery and key backup."
 
@@ -753,21 +755,22 @@ package enum EncryptionRows {
     package static let messageKeys = [EncryptionControl.sheet(PrivacyCopy.exportKeys, .exportKeys), .sheet(PrivacyCopy.importKeys, .importKeys)]
 }
 
-/// Where the encryption card's read of the account's security overview stands: still loading, read (also when a later
-/// read failed and the last answer stays shown), or failed before any answer, which the card says with Try Again in
-/// place of This Mac, Recovery and Key backup instead of leaving their loading lines up for good.
+/// Where the encryption card's read stands. A failed refresh keeps its last values and makes the failure visible.
 package enum EncryptionRead: Equatable {
     /// The first read has not answered.
     case loading
     /// The overview to show.
     case read(SecurityOverview)
+    /// The new read failed, and the last values remain available.
+    case retained(SecurityOverview)
     /// The first read failed.
     case failed
 
     /// The state of `content`; no model reads as loading.
     package init(_ content: SecurityContent?) {
         switch content {
-        case .loaded(let overview), .failedKeeping(let overview, _): self = .read(overview)
+        case .loaded(let overview): self = .read(overview)
+        case .failedKeeping(let overview, _): self = .retained(overview)
         case .failed: self = .failed
         case .loading, nil: self = .loading
         }
@@ -775,10 +778,19 @@ package enum EncryptionRead: Equatable {
 
     /// The overview, once read.
     package var overview: SecurityOverview? {
-        if case .read(let overview) = self {
-            return overview
+        switch self {
+        case .read(let overview), .retained(let overview): overview
+        case .loading, .failed: nil
         }
-        return nil
+    }
+
+    /// The warning before the available sections.
+    package var warning: String? {
+        switch self {
+        case .retained: PrivacyCopy.encryptionRetained
+        case .failed: PrivacyCopy.encryptionUnreadable
+        case .loading, .read: nil
+        }
     }
 }
 
@@ -870,9 +882,11 @@ package struct EncryptionCard: View {
         let overview = read.overview
         return FormGroupList {
             if !guest {
-                if case .failed = read {
-                    PrefsErrorLine(PrivacyCopy.encryptionUnreadable) { model.security?.reread() }.frame(maxWidth: .infinity, alignment: .leading)
-                } else {
+                if let warning = read.warning {
+                    PrefsErrorLine(warning, retry: { model.security?.reread() })
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if read != .failed {
                     row(PrivacyCopy.thisMac, EncryptionRows.thisMac(overview))
                     row(PrivacyCopy.recovery, EncryptionRows.recovery(overview))
                     row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
