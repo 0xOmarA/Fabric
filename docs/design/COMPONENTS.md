@@ -150,6 +150,11 @@ has a 660 pt column starting 77 pt from the leading edge where it fits. Both kee
 space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
 overlay scroller. The host supplies the rows and owns editing, focus, and actions.
 
+`SetupWindowChrome` supplies the native launch window. `SetupPageHost` fits the same page in an embedded
+container or in a sheet. On a short registration page, Continue and Back stay visible while the fields scroll.
+`SetupPageTransition` crossfades sign-in and registration pages and moves them 8 pt in the navigation direction
+with standard motion. Reduce Motion uses the quick crossfade.
+
 ## Setup labels, server tiles and QR codes
 
 `SetupFormLabel` measures attributed text for the setup column and keeps its wrapping, focus and line limits.
