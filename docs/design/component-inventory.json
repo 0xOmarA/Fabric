@@ -1260,5 +1260,13 @@
     ],
     "call": "\\bComposerPackList\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerPackList\\b"
+  },
+  {
+    "name": "FilesActionBar",
+    "owners": [
+      "Sources/FabricComponents/Media/FilesActionBar.swift"
+    ],
+    "call": "\\b(?:(?:FilesItemBar|FilesActionBar)\\s*\\(|FileActionTreatment\\s*\\.\\s*show\\s*\\()",
+    "bypass": "\\bclass\\s+FilesBarEdge\\s*:"
   }
 ]

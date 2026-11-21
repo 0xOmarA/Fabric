@@ -200,6 +200,12 @@ card from §3.25.3. When long identities compete for space, it measures the loca
 shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
 to answer gets a single response in the trailing position.
 
+## Files action bar
+
+The Files action bar arranges the current file's native controls on a shared glass surface. Its measured outline
+and inset interaction treatment stay the same across hover and press. The file host supplies available actions and
+their keyboard and accessibility behavior.
+
 ## Native media preview
 
 Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player
