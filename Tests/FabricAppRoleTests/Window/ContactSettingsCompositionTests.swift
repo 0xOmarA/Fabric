@@ -112,6 +112,70 @@ struct ContactSettingsCompositionTests {
         #expect(numbers.map(\.address) == ["447700900123"])
     }
 
+    /// A refused final save stays on the confirmed code. A cancelled authentication retries only the add.
+    @Test(arguments: [false, true])
+    func finalAddPreservesTheCodeRouteAndOnlyRetriesTheAdd(cancelAuthentication: Bool) async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let token = "/_matrix/client/v3/account/3pid/msisdn/requestToken"
+        let code = "/_matrix/client/unstable/add_threepid/msisdn/submit_token"
+        let add = "/_matrix/client/v3/account/3pid/add"
+        transport.answer(.post, token, status: 200, body: #"{"sid":"phone-session","submit_url":"\#(Self.submitURL)"}"#)
+        transport.answer(.post, code, status: 200, body: #"{"success":true}"#)
+        transport.answer(.post, add, status: 200, body: "{}")
+        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: #"{"threepids":[]}"#)
+        if cancelAuthentication {
+            transport.answerOnce(.post, add, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        } else {
+            transport.answerOnce(.post, add, status: 400, body: #"{"errcode":"M_THREEPID_DENIED","error":"address denied"}"#)
+        }
+        let key = open.account.key
+        let pane = SettingsPane.account(key, tab: .accountInformation)
+        open.window.openSettings(pane)
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: pane)
+        let form = try #require(panes.accountModels(key)?.form)
+        let stages = open.session.settings.stages
+        await open.scene.settle { form.facts.addsContacts }
+        form.perform(.addContact(.phone))
+        form.perform(.submitContact(.phone(country: "GB", number: "07700900123")))
+        await open.scene.settle { if case .enterCode = form.contactSheet { true } else { false } }
+        guard case .enterCode(.phone, let address, _) = form.contactSheet else {
+            Issue.record("The server's code challenge did not open.")
+            await open.close()
+            return
+        }
+
+        // Act
+        form.perform(.submitContactCode("1234"))
+        let checking = form.contactSheet
+        if cancelAuthentication {
+            await open.scene.settle { if case .asking = stages.state { true } else { false } }
+            stages.cancel()
+        }
+        await open.scene.settle { if case .verifiedCode = form.contactSheet { true } else { false } }
+        let held = form.contactSheet
+        form.perform(.submitContactCode("1234"))
+        form.perform(.finishContact)
+        if cancelAuthentication {
+            await open.scene.settle { form.contactSheet == nil }
+        }
+        let after = form.contactSheet
+        let sends = transport.count(.post, code)
+        let receipts = try transport.requests(.post, add).map { try JSONDocument.parse($0.body).root.decode(String.self, at: "sid") }
+        await open.close()
+
+        // Assert
+        let sentence = cancelAuthentication ? AccountFormCopy.addingAddressCancelled : AccountFormCopy.addressDenied(open.account.userId.server.rawValue)
+        #expect(checking == .verifying(.phone, address: address))
+        #expect(held == .verifiedCode(.phone, address: address, problem: sentence, canRetry: cancelAuthentication))
+        #expect(after == (cancelAuthentication ? nil : held))
+        #expect(sends == 1)
+        #expect(receipts == Array(repeating: "phone-session", count: cancelAuthentication ? 2 : 1))
+    }
+
     /// An email whose token answer names no `submit_url` waits for the link: Resend keeps the client secret with the next
     /// `send_attempt`, finishing before the server validated it is `notValidatedYet` and keeps the session, and the next
     /// try adds it.

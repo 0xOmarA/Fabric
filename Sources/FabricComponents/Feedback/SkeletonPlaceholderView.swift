@@ -54,18 +54,34 @@ open class SkeletonPlaceholderView: NSView {
         self.ink = ink
         super.init(frame: frame)
         wantsLayer = true
-        for shape in shapes {
-            let layer = CALayer()
-            layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "opacity": NSNull(), "backgroundColor": NSNull()]
-            self.layer?.addSublayer(layer)
-            layer.frame = shape.frame
-            layer.cornerRadius = shape.radius
-            layer.cornerCurve = .continuous
-            layer.opacity = fade.opacity(top: shape.frame.minY, height: frame.height)
-        }
+        show(shapes, fade: fade)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(label)
+    }
+
+    /// Fits the existing placeholder layers to a new width without replacing its host or accessibility element.
+    package func show(
+        _ shapes: [SkeletonPlaceholderShape], fade: SkeletonPlaceholderFade, cornerCurve: CALayerCornerCurve = .continuous
+    ) {
+        let kept = placeholderLayers
+        for (index, shape) in shapes.enumerated() {
+            let shapeLayer: CALayer
+            if kept.indices.contains(index) {
+                shapeLayer = kept[index]
+            } else {
+                shapeLayer = CALayer()
+                shapeLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "opacity": NSNull(), "backgroundColor": NSNull()]
+                layer?.addSublayer(shapeLayer)
+            }
+            shapeLayer.frame = shape.frame
+            shapeLayer.cornerRadius = shape.radius
+            shapeLayer.cornerCurve = cornerCurve
+            shapeLayer.opacity = fade.opacity(top: shape.frame.minY, height: bounds.height)
+        }
+        for unused in kept.dropFirst(shapes.count) {
+            unused.removeFromSuperlayer()
+        }
         applyColours()
     }
 

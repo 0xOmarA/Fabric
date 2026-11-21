@@ -1,5 +1,4 @@
 public import AppKit
-internal import QuartzCore
 
 /// The C47 transcript notice that places a private or verification notice in the message column.
 open class LocalNoticeBand: NSView {

@@ -131,7 +131,7 @@ package final class AccountCalls {
         time: TimeSource,
         sender: any RequestSender, networkChanges: any NetworkChangeSource,
         recording: any LaunchRecording, start: CallIntakeStart, started: ReceiptStamp, capabilities: LiveCapabilities,
-        poster: any AccessibilityPosting = SystemAccessibilityPoster()
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), captureAccess: (any CaptureAccessProvider)? = nil
     ) {
         tasks = ModelTasks(census: surface.feed.census)
         user = surface.account.userId
@@ -168,7 +168,11 @@ package final class AccountCalls {
             CallSurfaceDependencies(
                 actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: cameras, choice: devices),
                 menus: PopUpMenuPresenter(), labels: UserIdLabels(own: surface.account.userId), activity: activity, display: display,
-                time: time, windowFrames: frames, waitsForRoomFacts: true, poster: poster))
+                time: time, windowFrames: frames, waitsForRoomFacts: true, poster: poster,
+                cameraUnavailable: {
+                    guard let captureAccess else { return cameras.cameras().isEmpty }
+                    return captureAccess.presence(of: .camera) == .absent || captureAccess.authorization(for: .camera) == .denied
+                }))
         coordinator.follow(registry)
         follow()
         followRoomFacts(feed: surface.feed)

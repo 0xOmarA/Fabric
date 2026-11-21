@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStore
@@ -287,13 +288,16 @@ extension TimelineViewController {
         reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].content == .boundary(.roomStart) }))
     }
 
-    /// Runs `change` (a change of row heights) as one anchored update of `model`'s rows: the live-edge pin, the reading
-    /// anchor and the focused row's view are kept as `apply` keeps them; `held`, when on screen, is the row whose top is
-    /// kept rather than the first row's.
-    func keepingReadingPlace(of model: TimelineModel, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+    /// Runs `change` as one anchored update of the shown model's rows. The live edge, reading anchor and focus stay
+    /// with the same transcript. `held` takes precedence as the anchor when its row is visible.
+    package func keepingReadingPlace(of model: TimelineModel?, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+        guard let model else {
+            change()
+            return
+        }
         let before = captureAnchor(model: model, holding: held)
         change()
-        restore(before)
+        if self.model === model { restore(before) }
     }
 
     /// Applies the heights of `rows`, whose drawing follows something that changed (the intro's facts, the account's
@@ -324,7 +328,7 @@ extension TimelineViewController {
 
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
-        let held = heightsWidth != .width(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
+        let held = measurementsNeedWidth(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
         let before = captureAnchor(model: model, holding: held)
         for item in displayed {
             rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
@@ -364,13 +368,18 @@ extension TimelineViewController {
     func widthMayHaveChanged() {
         statistics.widthPasses = 0
         statistics.widthRowsLaidOut = 0
-        guard let model, let width = layoutWidth, heightsWidth != .width(width), !displayed.isEmpty else {
+        guard let model, let width = layoutWidth, !displayed.isEmpty, measurementsNeedWidth(width) else {
             return
         }
         if !isInLiveResize {
             requestFrame()
         }
         layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) })
+    }
+
+    /// A live width pass can replace individual rows while the last complete measurement still reports the old width.
+    func measurementsNeedWidth(_ width: LayoutWidth) -> Bool {
+        heightsWidth != .width(width) || laidOutAt.values.contains { $0 != width }
     }
 
     /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
@@ -396,14 +405,16 @@ extension TimelineViewController {
             let before = anchor ?? captureAnchor(model: model, holding: held)
             anchor = before
             let changed = typesetNow(rows, width: width, model: model)
-            table.noteHeightOfRows(withIndexesChanged: changed)
-            table.placeRowViews(afterUpdate: true)
-            reconfigure(rows: changed)
-            for index in changed {
-                table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+            RowHeightChange.commit {
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                table.placeRowViews(afterUpdate: true)
+                reconfigure(rows: changed)
+                for index in changed {
+                    table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+                }
+                // Project the original offset so the next pass can find the rows this pass made visible.
+                restore(before, restoringFocus: false)
             }
-            // Project the original offset so the next pass can find the rows this pass made visible.
-            restore(before, restoringFocus: false)
         }
         statistics.widthPasses = passes
         statistics.widthRowsLaidOut = laidOut
@@ -435,7 +446,7 @@ extension TimelineViewController {
             let text = environment.textLayout.prepareNow(row, in: model.key)
             rowMeasurements[item.id] = TimelineRowMetrics.measure(
                 of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
-                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), scale: previewScale)
             changed.insert(index)
         }
         return changed

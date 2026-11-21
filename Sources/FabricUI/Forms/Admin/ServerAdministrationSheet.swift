@@ -54,6 +54,11 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
     /// Why the last change or read failed.
     package var problem: String?
 
+    /// A grant and the permitted status reads are in progress.
+    package var checkingAccess = false
+    /// The current problem came from a read that can be repeated.
+    package var retryRead = false
+
     /// Content of its parts.
     package init(
         person: String, server: String, suspend: ServerAdministrationSwitch, lock: ServerAdministrationSwitch, devices: [ServerAdministrationDevice]?,
@@ -94,6 +99,9 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// A switch was turned, asking for the state given.
     package var onSwitch: (@MainActor (ServerAdministrationAction, Bool) -> Void)?
 
+    /// Reads the capability and state again for the same person.
+    package var onRetry: (() -> Void)?
+
     /// A sheet showing `content`.
     package init(content: ServerAdministrationContent) {
         self.content = content
@@ -121,10 +129,10 @@ package final class ServerAdministrationSheet: FormSheetController {
             let isOn: Bool
             switch state {
             case .absent: continue
-            case .reading: isOn = false
+            case .reading: continue
             case .shown(let on): isOn = on
             }
-            let reading = state == .reading
+            let reading = content.checkingAccess || content.retryRead
             switch action {
             case .suspend:
                 rows.append(
@@ -140,8 +148,11 @@ package final class ServerAdministrationSheet: FormSheetController {
             card.setAccessibilityLabel(L10n.serverAdminTitle())
             body.append(card)
         }
+        if content.checkingAccess {
+            body.append(FormKit.label(FormsCopy.adminReading(L10n.serverAdminTitle()), font: FormKit.metaFont, ink: .metaText))
+        }
         if let problem = content.problem {
-            body.append(FormWeatherLine(problem))
+            body.append(FormWeatherLine(problem, buttonTitle: content.retryRead ? FormsCopy.tryAgain : nil, target: self, action: #selector(retryPressed)))
         }
         if let devices = content.devices, !devices.isEmpty {
             body.append(FormKit.label(L10n.serverAdminSessions(), font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText))
@@ -173,6 +184,11 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// Lock Account was turned.
     @objc private func lockTurned(_ sender: DetailsCheckbox) {
         onSwitch?(.lock, sender.isOn)
+    }
+
+    /// Retries the read for this sheet.
+    @objc private func retryPressed() {
+        onRetry?()
     }
 
     /// Done closes the sheet.

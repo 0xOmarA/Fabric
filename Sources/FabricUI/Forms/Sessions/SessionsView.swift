@@ -21,7 +21,7 @@ nonisolated package enum SessionsCopy {
     /// Declines the offer of the old sessions of this Mac.
     package static let notNow = "Not Now"
     /// The confirmation's button.
-    package static let confirmSignOut = "Sign Out Session"
+    package static let confirmSignOut = "Sign Out"
     /// The cancel button.
     package static let cancel = "Cancel"
     /// The retry button.
@@ -74,6 +74,12 @@ nonisolated package enum SessionsCopy {
         return "“\(name)” (\(device.rawValue)) will be signed out and its keys will no longer reach new messages."
     }
 
+    /// The default-safe confirmation for the selected legacy session.
+    static func signOutQuestion(_ devices: [DeviceId], in sessions: [DeviceSession]) -> PromptQuestion {
+        PromptQuestion(title: "Sign out this device?", detail: signOutWarning(devices, in: sessions),
+                       confirm: confirmSignOut, cancel: cancel, destructive: true, defaultButton: .cancel)
+    }
+
     /// What an action ended with.
     package static func notice(_ notice: SessionsNotice) -> String {
         switch notice {
@@ -106,6 +112,16 @@ struct SessionsView: View {
     let model: SessionsModel
     /// Opens the server's account page.
     let open: (URL) -> Void
+    /// Presents the C68 question above this pane.
+    let confirm: PresentSettingsConfirmation
+    /// The producer appears only when its account's issuer offers it.
+    let signInCode: SignInCodePresentation?
+    /// The person requested a result for this Devices pane.
+    @State private var codeRequested = false
+    /// A first authentication that was cancelled opens no sheet; a cancelled renewal returns to the result.
+    @State private var codeHadResult = false
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
     /// The chosen device.
     @State private var chosen: DeviceId?
     /// The name being typed.
@@ -114,6 +130,17 @@ struct SessionsView: View {
     @State private var renameSent = false
     /// Why the last Save in the rename sheet did not rename the device.
     @State private var renameFailure: String?
+    /// The devices list and the optional code producer for the account shown.
+    init(
+        model: SessionsModel, open: @escaping (URL) -> Void,
+        confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) }, signInCode: SignInCodePresentation? = nil
+    ) {
+        self.model = model
+        self.open = open
+        self.confirm = confirm
+        self.signInCode = signInCode
+    }
+
     /// The tab.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -129,7 +156,22 @@ struct SessionsView: View {
                 name: $newName, busy: renameSent || model.state.activity != .idle, failure: renameFailure,
                 save: { if let device = model.renameSheetDevice.value { sendRename(device) } }, close: { closeRename() })
         }
-        .onDisappear { closeRename() }
+        .sheet(isPresented: codeSheetPresented) {
+            if let signInCode {
+                SignInCodeSheet(signInCode, close: closeCode)
+            }
+        }
+        .onDisappear {
+            closeRename()
+            closeCode()
+        }
+        .onChange(of: codeActivity) { _, activity in
+            if activity.hasCodeResult {
+                codeHadResult = true
+            } else if activity == .idle, !codeHadResult {
+                codeRequested = false
+            }
+        }
         .onChange(of: model.state.activity) { _, activity in
             guard renameSent, activity == .idle else {
                 return
@@ -143,17 +185,57 @@ struct SessionsView: View {
         }
     }
 
+    /// Tracks the current request through authentication, issue, renewal and expiry.
+    private var codeActivity: LoginTokenActivity { signInCode?.model.state.activity ?? .idle }
+
+    /// A result sheet takes its turn after the account's existing authentication presenter.
+    private var codeSheetPresented: Binding<Bool> {
+        Binding(get: {
+            codeRequested && (codeActivity.hasCodeResult || (codeHadResult && codeActivity == .idle))
+        }, set: { shown in
+            if !shown, codeActivity != .authenticating {
+                closeCode()
+            }
+        })
+    }
+
+    /// The Devices action requests a code from the eligible account.
+    private func requestCode() {
+        guard let signInCode, signInCode.model.offered else { return }
+        codeRequested = true
+        codeHadResult = codeActivity.hasCodeResult
+        signInCode.model.generate()
+    }
+
+    /// Clears the token after Done, Escape, leaving Devices or changing accounts.
+    private func closeCode() {
+        guard codeRequested else { return }
+        codeRequested = false
+        codeHadResult = false
+        signInCode?.model.dismiss()
+    }
+
     /// The card, its buttons, or the state that stands in for them.
     @ViewBuilder private var content: some View {
         switch (model.state.activity, model.state.listing) {
         case (_, .loading):
+            devicesFrame {
+                DeviceListFrame<EmptyView>.skeleton(deviceColour(.skeleton))
+                DeviceListFrame<EmptyView>.separator(deviceColour(.hairline))
+                DeviceListFrame<EmptyView>.skeleton(deviceColour(.skeleton))
+            }
+            .accessibilityHidden(true)
             PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
-            PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
-        case (.confirmingSignOut(let devices), .listed(let sessions)):
-            PrefsStatusLine(SessionsCopy.signOutWarning(devices, in: sessions))
-            PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut, reach: .others) { model.confirmSignOut() }])
-                .padding(.top, 8)
+            devicesFrame {
+                DeviceListFrame<EmptyView>.refusal {
+                    PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
+                        .padding(.horizontal, SettingsListCardMetrics.rowInset)
+                }
+            }
+        case (.confirmingSignOut, .listed(let sessions)):
+            card(sessions).disabled(true)
+            buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap).disabled(true)
         case (.signingOut, .listed(let sessions)) where model.state.notice == .signOutStillWaiting:
             card(sessions).disabled(true)
             PrefsStatusLine(SessionsCopy.signOutStillWaiting, button: PrefsButton(SessionsCopy.stopSignOut) { model.stopSignOut() }).padding(.top, 8)
@@ -163,6 +245,10 @@ struct SessionsView: View {
         case (.idle, .listed(let sessions)):
             card(sessions)
             buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap)
+            if signInCode?.model.offered == true {
+                DeviceSignInCodeAction(open: requestCode).disabled(codeActivity == .authenticating)
+                    .padding(.top, PrefsListCard<EmptyView>.addGap)
+            }
         }
     }
 
@@ -171,9 +257,20 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceListCard.separatorInset) { id in
-            if let session = sessions.first(where: { $0.id.rawValue == id }) {
-                row(session, chosen: session.id == current)
+        return Group {
+            if sessions.isEmpty {
+                PrefsEmptyWell(SessionsCopy.loading)
+            } else {
+                devicesFrame {
+                    ForEach(sessions.indices, id: \.self) { index in
+                        let session = sessions[index]
+                        row(session, chosen: session.id == current)
+                        if index + 1 < sessions.count {
+                            DeviceListFrame<EmptyView>.separator(
+                                deviceColour(.hairline), bySelection: session.id == current || sessions[index + 1].id == current)
+                        }
+                    }
+                }
             }
         }
         .focusable()
@@ -188,14 +285,23 @@ struct SessionsView: View {
         .accessibilityLabel(SessionsCopy.title)
     }
 
+    /// Draws the current read state in the shared device list card.
+    private func devicesFrame<Content: View>(@ViewBuilder rows: () -> Content) -> some View {
+        DeviceListFrame(fill: deviceColour(.cardBackground), border: deviceColour(.hairline), content: rows)
+    }
+
+    /// Resolves an ink for the Devices card in the current contrast.
+    private func deviceColour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+
     /// One device as 3.14.13 draws it (`DeviceRowLabel`): its tile, its name over "This Mac" or when it was last seen,
     /// and the seal for a device the account cross-signed, in a row of 52 pt; the chosen row filled, the row under the
     /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
-        return DeviceRowLabel(content)
-            .frame(minHeight: DeviceListCard.rowHeight)
-            .prefsCardRow(chosen: isChosen)
+        return DeviceRowLabel(content, selected: isChosen)
+            .prefsCardRow(chosen: isChosen, variant: .securityDevice)
             .onTapGesture { chosen = session.id }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
@@ -227,7 +333,7 @@ struct SessionsView: View {
     @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
         switch model.signOutRoute(for: session.id) {
         case .native:
-            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SessionsCopy.signOut)
+            Button(SessionsCopy.signOut) { askToSignOut(session.id) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SessionsCopy.signOut)
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .accountPage(let link):
             Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.pageLink(link.action))
@@ -236,6 +342,15 @@ struct SessionsView: View {
             Button(SessionsCopy.signOut) {}.buttonStyle(PrefsButtonStyle()).fixedSize().disabled(true).accessibilityLabel(SessionsCopy.signOut)
         case .unavailable:
             EmptyView()
+        }
+    }
+
+    /// Opens the confirmation only when the model accepted this device's sign-out request.
+    private func askToSignOut(_ device: DeviceId) {
+        model.requestSignOut(of: [device])
+        guard case .confirmingSignOut(let devices) = model.state.activity, case .listed(let sessions) = model.state.listing else { return }
+        confirm(SessionsCopy.signOutQuestion(devices, in: sessions)) { confirmed in
+            if confirmed { model.confirmSignOut() } else { model.cancelSignOut() }
         }
     }
 
@@ -255,6 +370,17 @@ struct SessionsView: View {
         model.renameSheetDevice.value = nil
         renameSent = false
         renameFailure = nil
+    }
+}
+
+/// Which request states belong in the code result shell.
+extension LoginTokenActivity {
+    /// Authentication uses the account's existing stage presenter.
+    fileprivate var hasCodeResult: Bool {
+        switch self {
+        case .showing, .expired, .rateLimited, .failed: true
+        case .idle, .authenticating: false
+        }
     }
 }
 
@@ -306,14 +432,12 @@ struct RenameDeviceSheet: View {
     }
 }
 
-/// A row of a Settings list card that a click chooses (a device in Devices, an app in Agents; DESIGN 3.24.3, 3.24.13):
-/// the chosen row in `selectedCardTint`, an unchosen row under the pointer in `rowHover` (Slack's hover tint on a card's
-/// rows, #F8F8F8 in `channel-management/023`), and the pointing hand over it, through SwiftUI's hover as the rest of
-/// the Settings window (`PrefsPointer`). The plate stands 6 pt out at the sides and 2 pt in at the top and bottom, so
-/// the hovered and the chosen row fill alike. A disabled card (a sign-out under way) neither lights nor shows the hand.
+/// A Settings card row that takes selection and hover, using its own Settings row plate variant.
 struct PrefsCardRow: ViewModifier {
     /// Whether the row is the chosen one.
     let chosen: Bool
+    /// The measured plate for the list.
+    let variant: SettingsRowPlate.Variant
     /// Whether the pointer is over the enabled row.
     @State private var hovered = false
     /// The display options' contrast.
@@ -324,9 +448,9 @@ struct PrefsCardRow: ViewModifier {
         let state = SettingsRowPlate.State.pick(chosen: chosen, hovered: hovered)
         let palette = SettingsRowPlate.Palette(
             hover: FabricColor.color(.fixed(.rowHover), contrast: contrast),
-            selected: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast))
+            selected: FabricColor.color(.fixed(variant == .securityDevice ? .prefsNavSelected : .selectedCardTint), contrast: contrast))
         return content
-            .background(SettingsRowPlateHost(variant: .listCard, state: state, palette: palette))
+            .background(SettingsRowPlateHost(variant: variant, state: state, palette: palette))
             .contentShape(Rectangle())
             .prefsPointer { hovered = $0 }
     }
@@ -335,8 +459,8 @@ struct PrefsCardRow: ViewModifier {
 /// Settings' list card rows take the pointer through `PrefsCardRow`.
 extension View {
     /// This row on the plate a list card's row shows chosen, hovered or at rest, with the pointing hand (`PrefsCardRow`).
-    func prefsCardRow(chosen: Bool) -> some View {
-        modifier(PrefsCardRow(chosen: chosen))
+    func prefsCardRow(chosen: Bool, variant: SettingsRowPlate.Variant = .listCard) -> some View {
+        modifier(PrefsCardRow(chosen: chosen, variant: variant))
     }
 }
 

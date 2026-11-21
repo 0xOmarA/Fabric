@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import Foundation
 import Testing
 
 /// Geometry of sign-in and onboarding pages in each gallery appearance.
@@ -72,6 +73,101 @@ struct SetupPageGalleryTests {
         // Assert
         #expect(pixels != nil)
         #expect(spinner.frame.minY - title.frame.maxY == 16)
+    }
+
+    /// The notice slot stays in place when empty, and expands for a refusal that needs another line.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func reservedNoticeKeepsItsRowAndFitsLongerContent(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let view = SetupPageLayoutView(frame: .zero, arrangement: .step)
+        let title = NSTextField(labelWithString: "Enter your recovery key")
+        title.font = .boldSystemFont(ofSize: 26)
+        let actions = NSButton(title: "Continue", target: nil, action: nil)
+        let warning = NSTextField(wrappingLabelWithString: "That key could not verify this Mac. Check the key and try again.")
+        let dark = appearance == .dark || appearance == .increasedDark
+        view.applySurface(background: dark ? NSColor(white: 0.12, alpha: 1) : .white)
+        title.textColor = dark ? .white : .black
+        warning.textColor = dark ? .lightGray : .darkGray
+        let titleRow = row(.title, height: 52, view: title)
+        let actionsRow = row(.buttons, height: 44, view: actions)
+        let measure = row(.notice, height: 22, view: NSView())
+        let empty = measure.reservingSpace(for: nil)
+        let refusal = measure.reservingSpace(for: row(.fieldLine, height: 36, view: warning))
+        let size = CGSize(width: 760, height: 480)
+
+        // Act
+        view.install([titleRow, empty, actionsRow])
+        let ready = try #require(render(view, size: size, appearance: appearance))
+        let initialY = actions.frame.minY
+        view.install([titleRow, refusal, actionsRow])
+        let failed = try #require(render(view, size: size, appearance: appearance))
+        try SetupGalleryPNG.write(ready, name: "notice-reserved-\(appearance)")
+        try SetupGalleryPNG.write(failed, name: "notice-expanded-\(appearance)")
+
+        // Assert
+        #expect(empty.views.isEmpty && empty.height == 22)
+        #expect(refusal.kind == .notice)
+        #expect(warning.frame.height == 36)
+        #expect(actions.frame.minY == initialY + 14)
+    }
+
+    /// The short device sign-in shows the code, its entry address and both dismissal and waiting.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func deviceGrantKeepsManualEntryAndCancelVisible(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let view = SetupPageLayoutView(frame: .zero, arrangement: .centred)
+        let dark = appearance == .dark || appearance == .increasedDark
+        view.applySurface(background: dark ? NSColor(white: 0.12, alpha: 1) : .white)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        view.deviceGrantScrollHint = NSAttributedString(
+            string: "Scroll to see the code and its entry address",
+            attributes: [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: paragraph, .foregroundColor: dark ? NSColor.white : NSColor.black])
+        let title = centredLabel("Sign in with another device", size: 26)
+        let instruction = centredLabel("Scan with a device where you’re signed in", size: 18)
+        let code = centredLabel("ABCD-EFGH", size: 28)
+        let address = centredLabel("Enter the code at auth.example.org/device", size: 15)
+        let waiting = centredLabel("Waiting…", size: 15)
+        let cancel = NSButton(title: "Cancel", target: nil, action: nil)
+        let scan = DeviceGrantCodeView(payload: Data("https://auth.example.org/device".utf8), label: "Scan to enter the code") { _ in
+            (.white, dark ? .gray : nil)
+        }
+        view.install([
+            row(.header, height: 30, view: NSView()), row(.title, height: 44, view: title), row(.body, height: 30, view: instruction),
+            scan.row(availableWidth: 400), row(.grantCode, height: 38, view: code), row(.line, height: 22, view: address),
+            row(.notice, height: 22, view: waiting), row(.leading, height: 20, view: cancel),
+        ])
+
+        // Act
+        let normal = try #require(render(view, size: CGSize(width: 760, height: 800), appearance: appearance))
+        let normalSide = scan.frame.width
+        let compact = try #require(render(view, size: CGSize(width: 760, height: 480), appearance: appearance))
+        let compactFrames = [scan.frame, code.frame, address.frame, waiting.frame, cancel.frame]
+        let compactScrolls = view.viewport != nil
+        let overflow = try #require(render(view, size: CGSize(width: 760, height: 375), appearance: appearance))
+        let pinned = view.convert(cancel.bounds, from: cancel)
+        try SetupGalleryPNG.write(normal, name: "device-code-normal-\(appearance)")
+        try SetupGalleryPNG.write(compact, name: "device-code-compact-\(appearance)")
+        try SetupGalleryPNG.write(overflow, name: "device-code-overflow-\(appearance)")
+
+        // Assert
+        #expect(normalSide == 224)
+        #expect(compactFrames.first?.width == 153 && !compactScrolls)
+        #expect(compactFrames.last?.maxY == 464)
+        #expect(compactFrames.allSatisfy { $0.minY >= 0 && $0.maxY <= 480 })
+        #expect(view.viewport?.hasVerticalScroller == true && view.viewport?.autohidesScrollers == false)
+        #expect(pinned.maxY == 359 && !cancel.isDescendant(of: view.contentColumn))
+        #expect(view.subviews.flatMap(\.subviews).contains {
+            ($0 as? SetupFormLabel)?.stringValue == view.deviceGrantScrollHint?.string
+        })
+    }
+
+    /// A centred label for the device-grant gallery.
+    private func centredLabel(_ words: String, size: CGFloat) -> NSTextField {
+        let label = NSTextField(labelWithString: words)
+        label.font = .systemFont(ofSize: size)
+        label.alignment = .center
+        return label
     }
 
     /// A fixed-height row that fills the space given to it by the page.

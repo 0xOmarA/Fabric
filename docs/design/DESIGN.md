@@ -1977,7 +1977,8 @@ exemption for code.
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
 | `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
-| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
+| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 Send without content, unavailable tools |
+| `composerFormatQuietGlyph` | #858487 | #7E7F83 | #68676A | #A6A7AA | `composerBand` | available glyphs reach 3.50:1 in light and 3.70:1 in dark against the measured bar | C55 formatting bar without focus |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
 | `composerEdgeFocused` | #B6B6B7 | #7D7F83 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7; dark `dark-extra/003`'s focused box, sampled #7D7F83 on its top and leading sides, #7C7E82 trailing, #7F8185 bottom, and `dark-extra/009`'s #7E8084); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus; C61 edit box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
@@ -1992,6 +1993,7 @@ exemption for code.
 | `pickerFooter` | #1D1C1D 3% | white 3% | #1D1C1D 6% | white 6% | the picker's popover | decorative; Slack's footer band under the preview (`composer/033` #F8F8F8 on white) | C50 picker footer |
 | `suggestionFill` | #F8F8F8 | #222529 | #F8F8F8 | #222529 | the window | decorative; Slack's autocomplete list (`message-actions/060`, `composer/005` #F8F7F7) | C58 list |
 | `suggestionSelection` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `suggestionFill` | white text 6.2 m; Slack's full-bleed keyboard row (`message-actions/060`, `composer/005`; dark `message-actions/026`) | C58 chosen row |
+| `suggestionPressed` | black 10% | white 10% | black 16% | white 16% | `suggestionFill` or `suggestionSelection` | translucent press cue preserves the keyboard choice | C58 held row |
 | `suggestionMatch` | #F4E5BA | #F2C744 25% | #F0D98F | #F2C744 35% | `suggestionFill` | decorative; Slack's pale yellow behind the typed part of a name (`message-actions/060` sampled #F4E5BA) | C58 match |
 | `suggestionMatchSelected` | #ECC75D | #ECC75D | #ECC75D | #ECC75D | `suggestionSelection` | decorative; Slack's deeper yellow behind the typed part on the chosen row (`message-actions/060` sampled #ECC75D) | C58 chosen match |
 | `suggestionMatchSelectedText` | #1E4D87 | #1E4D87 | #0B3A70 | #0B3A70 | `suggestionMatchSelected` | 5.3 m; Slack's dark blue for the typed part on the chosen row (`message-actions/060` sampled #1E4D87) | C58 chosen match text |
@@ -3998,7 +4000,7 @@ Title row, leading to trailing, vertically centred on y 22:
        △         Fabric can't notify you while it's closed  Open Login Items…
 ```
 
-A notifications permission problem is not a line: it is the notifications banner along the window's foot (3.20.2).
+With a conversation available, notification permission and optional recovery setup use the list pane's tier-2 footer (3.20.2).
 
 - Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`). The lines are text
   outside glass with no backdrop, so the list ends at the top line (`footerHeight`, 3.4.8) and nothing scrolls under
@@ -7411,7 +7413,7 @@ Additions of CR-W14-22:
   to `composerEdgeFocused` while its text has the focus, so all four sides read one
   colour. Top to bottom inside it: the message box's own formatting bar [C55]
   (`composerBand`, its cells and rules in Slack's order, dark `composerFormatGlyph`
-  while the text has the focus and `composerGlyphIdle` without it), shown while Aa
+  while the text has the focus and `composerFormatQuietGlyph` without it), shown while Aa
   is on; a `ComposerTextView` with every ES 1.8.6 rule, 13 pt in, 8 pt under the bar
   (9 pt from the top without it) and 4 pt above the bottom row, growing a line at a
   time up to 40 percent of the card and then scrolling; and a 44 pt row with Aa
@@ -8020,14 +8022,15 @@ The results page is composed with the card host in 3.6.8.3. The original table m
   Only these actions show one: Copy Link and Copy Link to Conversation
   ("Link copied"), a code block's copy button ("Copied") and Forward… to
   another conversation ("Forwarded to design-review", the destination's
-  name). Copy (⌘C) of text shows nothing, as on the rest of macOS.
+  name). Withdrawing a join request returns to the previous conversation and shows
+  “Join request withdrawn”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
 - Never for an error (3.0: errors show where they happen, in the row, field
   or card), never for a state that has its own place (sending, uploads,
   health, joining), never with a button (none of these actions has an undo),
   and never two at once: a new toast replaces the one showing.
 - Look: a 28 pt capsule of regular glass (`NSGlassEffectView` in the card's
   floating container), a 13 pt symbol (`link`, `document.on.document`,
-  `arrowshape.turn.up.right`) and the label in 13 pt Semibold in the system
+  `arrowshape.turn.up.right`, `checkmark`) and the label in 13 pt Semibold in the system
   label colour, 12 pt horizontal padding. Centred on the card the action
   came from (the conversation or the thread card), 12 pt above the top of
   its composer or join bar.
@@ -12536,7 +12539,7 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
 - Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
   4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
   Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
-  `composerFormatGlyph` with the focus, `composerGlyphIdle` without. Quote and Code Block are Slack's drawn glyphs. In a
+  `composerFormatGlyph` with the focus, `composerFormatQuietGlyph` without. Quote and Code Block are Slack's drawn glyphs. In a
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
   apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
@@ -15821,7 +15824,7 @@ person left, the chat grew or the account left: a new one). Still to come: rende
 #### 3.17.2 New Group or Room and Create Space
 
 ⇧⌘N, File > New Group or Room… and New Group or Room… in the rail's + menu (3.3.4) open a sheet in Slack's
-create-modal anatomy (520 pt wide, height following its step): the title "New group or room" (`sheetTitle`, 22 pt
+create-modal anatomy (520 pt wide and 440 pt tall throughout the three steps): the title "New group or room" (`sheetTitle`, 22 pt
 Bold) with the close × at the top trailing corner, 24 pt padding, and a footer with the step ("Step 1 of 3" in 14 pt
 `metaText`) at the leading end and the buttons at the trailing end. Create Space… (File menu and the rail's + menu)
 opens the same sheet in space mode, titled "Create space". Return presses the step's primary button and Escape or ×
@@ -15925,8 +15928,8 @@ Where it opens: the Add People row of the room's or space's members list (3.13) 
 (18 pt, `bodyText`) and name, in `sheetTitle` (`channel-management/015`); a space shows its name with no glyph. Under
 it, its edge 35 pt under the title's baseline as Slack's (`channel-management/016`: 30 pt from the title), the people
 token field in a bordered 45.5 pt box (radius 8, growing to four lines) with the placeholder of 3.17.2's step 3 and the
-suggestions of 3.17.1. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is
-chosen (nothing selected, 3.0).
+suggestions of 3.17.1. If the editing body outgrows the parent window, it scrolls below the title and above the
+actions. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is chosen (nothing selected, 3.0).
 
 - After Add the box gives way to one result row per person, 44 pt: a 28 pt [C28], the name in 14 pt Semibold, and the
   result in 13 pt `metaText` at the trailing end: Invited (with a `checkmark` in `primaryGreen`), Already a member,
@@ -16855,23 +16858,14 @@ decides which lines exist and in what order:
 - Order, highest on top: tier-2 lines before tier-1 lines; within a tier, the order of MAP §20's table, with the lines
   of lower-ranked tier-3 facts first among tier 2 in 3.20.4's ranking. [C36] shows at most two rows and gathers the
   rest under "N more…".
-- Dismissible: "This Mac isn't verified" (3.14.15) and a refused change's line, which has nothing to clear: closing it
-  is the only way it goes this launch. No other line has a close control; each goes when its fact clears.
-- Notifications off is no line. A notifications permission problem (MAP §20's "Notifications are off for Fabric",
-  any `notificationsNotAuthorized` state) is Slack's permission banner along the window's foot (`states/038` light,
-  `dark-extra/004` dark), as Slack shows it: a 48 pt band in `footBanner` under the list pane and the cards, from
-  the list pane's leading edge to the window's trailing gutter, `cardGutter` of field above it and below it (above the
-  docked call bar while one shows), radius 6; the list pane and the cards stop above it. Centred in it, Slack's bell,
-  the sentence in 15 pt Lato Bold `footBannerInk` ("Fabric needs your permission to show notifications." before
-  Fabric has asked, "Notifications are off for Fabric." once they are off in System Settings) and the link "Turn on
-  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's and in light while the pointer is
-  over it, with the pointing hand and the first click from another app (the shared link); the close ✕ (14 pt, in
-  `footBannerInk`) centred 20 pt from the band's trailing edge. The link asks for the permission, or opens
-  Notifications in System Settings; the ✕ dismisses the fact for this launch, as a closed card is (3.20.5). The quit
-  dialog keeps naming the reason (3.30.4). Checks: `notificationsPermissionIsTheFootBanner` (the fact is the banner
-  and never a line, also while locked), `notificationsBannerIsSlacksFootBanner`,
-  `footBannerSitsUnderTheListPaneAndTheCards`; renders s3 `row-19-notifications-line` light and dark beside
-  `states/038`.
+- Dismissible: “This Mac isn't verified” (3.14.15), refused changes and notification permission can each be closed
+  for the launch under their existing dismissal policy. Other lines go when their facts clear.
+- Notification permission (MAP §20's `notificationsNotAuthorized`) uses a C36 line when the transcript is available.
+  “Notifications are off for Fabric” offers “Turn On…” and the line's close control. The remedy requests permission
+  or opens System Settings according to the account's authorization. Optional recovery setup remains in the same
+  footer so the two prompts leave the across-window slot clear. The immediate encryption reminders retain the 48 pt
+  band. While the account is locked, the permission reminder may still use that band. Its close has the same
+  lifetime as the sidebar version, and the quit dialog keeps naming the reason (3.30.4).
 - Text on the list pane: [C36] draws in list roles only (`listText`, `listTextUnread`, `listMeta`), so the lines work
   on either light list pane of [D43]; they are never `destructive`, `failure` or `inputError`.
 - List pane collapsed (⌃⌘S, or the automatic collapse below 1100 pt, 3.3.3): the lines are not drawn. While at
@@ -22100,7 +22094,8 @@ alert opened from the [C60] bar's Forget Conversation… (W14.4 renders the aler
   own action; this list collects them. Check: `immediateActionsAskNothing` (new: each listed action in the production
   window raises no alert and no sheet, and its result is drawn in the same frame as the local echo).
 - Toasts [C70] confirm only actions whose result has no place on screen: Copy Link and Copy Link to Conversation ("Link
-  copied"), a code block's copy button ("Copied") and Forward… ("Forwarded to design-review"). ⌘C on text shows
+  copied"), a code block's copy button ("Copied"), Forward… ("Forwarded to design-review"), and successful withdrawal
+  of a join request ("Join request withdrawn"). ⌘C on text shows
   nothing, as everywhere on macOS. A toast never carries an error or a button. Check: [C70]'s
   `toastsOnlyForTheListedActions` and `toastNeverCarriesAButton`.
 - Fabric offers no Undo for sent actions: each is already on the server, and the opposite action (Remove from

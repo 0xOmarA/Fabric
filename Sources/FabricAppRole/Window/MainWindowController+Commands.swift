@@ -115,7 +115,8 @@ extension MainWindowController: MenuCommandHandling {
         }
         switch command {
         case .settings: openSettings(settingsModel.pane)
-        case .exportLogs, .reportProblem: presentExportLogs()
+        case .exportLogs: presentExportLogs()
+        case .reportProblem: presentExportLogs(purpose: .report)
         case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
         case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
@@ -129,7 +130,11 @@ extension MainWindowController: MenuCommandHandling {
             focus.focus(.searchField)
             searchField.noteFocus()
         case .findInConversation: findInConversation()
-        case .home: session?.chooseScope(.all)
+        case .home:
+            if let session {
+                session.chooseScope(.all)
+                openFirstHomeIfNeeded(in: session)
+            }
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
         case .toggleInspector: toggleDetails()
@@ -219,6 +224,11 @@ extension MainWindowController: MenuCommandHandling {
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
+        showHistoryEntry(entry, direction: direction)
+    }
+
+    /// Shows an account's retained history entry without recording a new visit.
+    func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
         // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
@@ -459,9 +469,7 @@ extension MainWindowController: MenuCommandHandling {
     /// searched for or selected something). A store that cannot be read opens nothing and says so. The read is work of
     /// the account's scope: an answer that comes after the account left, or after the window moved on, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
-        guard offered(.startDirectChat, in: session) else {
-            return
-        }
+        guard session.drawsInWindow else { return }
         let shownBefore = session.shownRoom
         let links = session.surface.links
         session.ui.spawn { [weak self, weak session] _ in
@@ -476,7 +484,9 @@ extension MainWindowController: MenuCommandHandling {
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
-                self.showNewMessage(to: [user], in: session)
+                if self.offered(.startDirectChat, in: session) {
+                    self.showNewMessage(to: [user], in: session)
+                }
             }
         }
     }
@@ -493,7 +503,7 @@ extension MainWindowController: MenuCommandHandling {
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content))
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
     }
 
     /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
@@ -895,30 +905,5 @@ package enum PresentedFormKind {
         default:
             false
         }
-    }
-}
-
-/// A controller showing one line of text (a state in place of a form).
-final class StatusLineController: NSViewController {
-    /// The line.
-    private let text: String
-
-    /// A controller showing `text`.
-    init(text: String) {
-        self.text = text
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The label.
-    override func loadView() {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.alignment = .center
-        label.textColor = LegacyStyle.color(.secondaryLabel)
-        view = label
     }
 }

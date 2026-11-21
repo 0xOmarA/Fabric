@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricAPI
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricSync
@@ -70,7 +71,7 @@ nonisolated package struct NewRoomDraft: Sendable, Equatable {
 }
 
 /// New Group or Room (and Create Space) as a stepped sheet in Slack's create-modal anatomy (DESIGN.md 3.17.2,
-/// `channel-management/005`, `006`): 520 pt wide, its height following the step; Step 1 Name and Topic, Step 2 Who can
+/// `channel-management/005`, `006`): the same fitted width and height on each step; Step 1 Name and Topic, Step 2 Who can
 /// join with the encryption switch and the space switch, Step 3 People. Return presses the step's primary button and
 /// Escape or the close × closes it, sending nothing. Anyone adds the address field to step 2, filled from the name, and
 /// an address the server refuses brings the person back to it.
@@ -186,6 +187,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Shows `step` with what was entered.
     package func showStep(_ step: Int) {
+        guard !creationLocked || step == stepShown else { return }
         keepFields()
         stepShown = step
         let sheet: FormSheetView
@@ -201,7 +203,7 @@ package final class CreateRoomSheetController: FormSheetController {
         default:
             let built = stepThree()
             sheet = built
-            first = picker?.field.input
+            first = creationLocked ? (sheet.close.isEnabled ? sheet.close : nil) : picker?.field.input
         }
         show(sheet, firstResponder: first)
     }
@@ -231,6 +233,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Closes the sheet through its owner, or its own window.
     private func closeSheet() {
+        guard model.state != .creating else { return }
         if let close {
             close()
         } else {
@@ -251,21 +254,13 @@ package final class CreateRoomSheetController: FormSheetController {
     /// The gap from the name field's edge (the stack lays out the box's surface, not its halo room) to its help line's
     /// frame: with the line's 18.5 pt pitch its first glyphs start 7.5 pt under the edge, as Slack's help line does under
     /// its name field (`channel-management/005`, 15 px at 2x).
-    static let nameHelpGap: CGFloat = 2
-    /// The help line's pitch: Slack's two help lines sit 37 px apart at 2x (`channel-management/005`).
-    static let nameHelpLineHeight: CGFloat = 18.5
+    static let nameHelpGap = AppKitFormLayout.roomNameHelpGap
 
     /// Slack's help line under the name field: 13 pt in Slack's description ink (`prefsDescriptionText`, whose cores
     /// measure #464646 in light and #C6C7CC in dark in `channel-management/005`, `010`), two lines at most, 18.5 pt apart.
     static func nameHelp(_ text: String) -> NSTextField {
         let label = FormKit.label(text, font: FormKit.helpFont, ink: .prefsDescriptionText, lines: 2)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = nameHelpLineHeight
-        paragraph.maximumLineHeight = nameHelpLineHeight
-        paragraph.lineBreakMode = .byWordWrapping
-        label.attributedStringValue = NSAttributedString(
-            string: text,
-            attributes: [.font: FormKit.helpFont, .foregroundColor: FabricColor.color(.prefsDescriptionText), .paragraphStyle: paragraph])
+        AppKitFormLayout.applyRoomNameHelpPitch(to: label)
         return label
     }
 
@@ -285,7 +280,7 @@ package final class CreateRoomSheetController: FormSheetController {
         let body = [
             FormKit.labelled(FormsCopy.nameLabel, name, after: [help], spacing: Self.nameHelpGap), FormKit.labelled(FormsCopy.topicLabel, topic),
         ]
-        let sheet = FormSheetView(width: 520, title: sheetTitle, body: body, step: FormsCopy.step(1, of: stepCount), buttons: [next])
+        let sheet = stepSheet(body: body, step: 1, buttons: [next])
         return (sheet, name.field)
     }
 
@@ -331,8 +326,7 @@ package final class CreateRoomSheetController: FormSheetController {
         next.target = self
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
-        return FormSheetView(
-            width: 520, title: sheetTitle, subtitle: subtitle(), body: body, spacing: 20, step: FormsCopy.step(2, of: stepCount), buttons: [back, next])
+        return stepSheet(body: body, spacing: 20, step: 2, buttons: [back, next], subtitle: subtitle())
     }
 
     /// Anyone's address ([C69]'s field): "Address" over a 36 pt field holding the local part, filled from the name until
@@ -372,9 +366,55 @@ package final class CreateRoomSheetController: FormSheetController {
         }
     }
 
-    /// Step 3: People over the token field in its box, with the suggestions under it; Back and Create, and the weather
-    /// line of a refusal above the footer.
+    /// Whether the submitted draft is still being followed.
+    private var creationLocked: Bool {
+        model.state == .creating || model.state == .timedOut
+    }
+
+    /// Shows the editable picker or the submitted recipient names with the current request status.
     private func stepThree() -> FormSheetView {
+        let state = model.state
+        let title = FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText)
+        var parts: [NSView]
+        if creationLocked {
+            hostWindow?.makeFirstResponder(nil)
+            picker?.hideSuggestions()
+            parts = draft.people.map { FormKit.label($0.title, font: FormKit.inputFont, ink: .bodyText, lines: 2) }
+            if parts.isEmpty {
+                parts.append(FormKit.label(FormsCopy.noInviteesSubmitted, font: FormKit.helpFont, ink: .metaText))
+            }
+        } else {
+            parts = editingPeople()
+        }
+        if draft.people.contains(where: \.isCoCreator) {
+            parts.append(FormKit.label(FormsCopy.coCreatorsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
+        }
+        let field = FormKit.column([title] + parts, spacing: AppKitFormLayout.fieldBodyGap)
+        field.setCustomSpacing(FormKit.labelGap, after: title)
+        FormKit.fillWidth(field)
+        let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
+        back.target = self
+        back.action = #selector(backPressed)
+        back.isEnabled = !creationLocked
+        let create = FormKit.dialogButton(state == .timedOut ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
+        create.refusesFirstClick = true
+        create.target = self
+        create.action = #selector(createPressedButton)
+        create.keyEquivalent = "\r"
+        create.isEnabled = !creationLocked
+        if state == .creating {
+            AppKitFormLayout.installPendingIndicator(SlackSpinnerView(side: FormFeedbackStyle.progressSide), in: create, label: FormsCopy.creatingLabel)
+        }
+        let notice = notice(for: state)
+        let waiting = state == .timedOut
+        let body: [NSView] = waiting ? [notice, field].compactMap { $0 } : [field]
+        let sheet = stepSheet(body: body, step: 3, buttons: [back, create], subtitle: subtitle(), notice: waiting ? nil : notice)
+        sheet.close.isEnabled = state != .creating
+        return sheet
+    }
+
+    /// Reuses the recipient field and its suggestions when the draft can be edited.
+    private func editingPeople() -> [NSView] {
         let box: PeopleFieldBox
         let picker: PeoplePicker
         if let kept = peopleBox, let keptPicker = self.picker {
@@ -393,30 +433,20 @@ package final class CreateRoomSheetController: FormSheetController {
             self.picker = picker
         }
         box.tokens.offersCoCreator = offersCoCreators
-        var parts: [NSView] = [FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, picker.panel]
-        if draft.people.contains(where: \.isCoCreator) {
-            parts.append(FormKit.label(FormsCopy.coCreatorsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
-        }
-        let field = FormKit.column(parts, spacing: 8)
-        field.setCustomSpacing(FormKit.labelGap, after: parts[0])
-        FormKit.fillWidth(field)
-        let state = model.state
-        /* A creation the server has not answered is still on its way: going back, creating again or trying again
-           would make a second room, so step 3 stays as it is and says so. */
-        let busy = state == .creating || state == .timedOut
-        let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
-        back.target = self
-        back.action = #selector(backPressed)
-        back.isEnabled = !busy
-        let create = FormKit.dialogButton(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
-        create.refusesFirstClick = true
-        create.target = self
-        create.action = #selector(createPressedButton)
-        create.keyEquivalent = "\r"
-        create.isEnabled = !busy
+        return [box, picker.panel]
+    }
+
+    /// Keeps the shared header and footer at their original positions while the current step scrolls as needed.
+    private func stepSheet(
+        body: [NSView], spacing: CGFloat = 16, step: Int, buttons: [FormButton], subtitle: NSView? = nil, notice: NSView? = nil
+    ) -> FormSheetView {
+        let viewport = AppKitFormViewport(spacing: spacing, sizing: .fillSheet, contents: .fields)
+        viewport.show(body, parentHeight: AppKitFormViewport.defaultParentHeight)
         return FormSheetView(
-            width: 520, title: sheetTitle, subtitle: subtitle(), body: [field], step: FormsCopy.step(3, of: stepCount), buttons: [back, create],
-            notice: notice(for: state))
+            width: SheetShellSize.standard.width, title: sheetTitle, subtitle: subtitle, body: [viewport],
+            step: FormsCopy.step(step, of: stepCount), buttons: buttons, notice: notice,
+            height: AppKitFormViewport.steppedSheetHeight
+        )
     }
 
     /// Whether a person chip offers Co-creator: rooms only, on a version with additional creators (3.17.2).
@@ -426,6 +456,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// The chips changed: the draft follows them, and step 3 is drawn again when the co-creator line comes or goes.
     private func peopleChanged(_ tokens: [PersonToken]) {
+        guard !creationLocked else { return }
         let lineShown = draft.people.contains(where: \.isCoCreator)
         draft.people = tokens
         if stepShown == 3, lineShown != tokens.contains(where: \.isCoCreator) {
@@ -564,11 +595,16 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Creates the room from the draft; what is still typed in the people field becomes chips first, so no one typed is
     /// dropped (a grey chip's text reaches the model, which refuses it with its problem).
     package func createPressed() {
+        guard !creationLocked else { return }
         if stepShown == 3 {
             picker?.commitTyped()
         }
         keepFields()
         model.create(Self.fields(of: draft, context: context))
+        if model.state == .creating, stepShown == 3 {
+            drawn = model.state
+            showStep(3)
+        }
     }
 
     /// The model's fields for `draft` opened in `context`: Anyone makes a public room under the draft's address (the one
@@ -618,6 +654,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Fills the sheet for a render or a test: `draft` on `step`, the field showing its editing look.
     package func prefill(_ draft: NewRoomDraft, step: Int, editing: Bool = false) {
+        guard !creationLocked else { return }
         self.draft = draft
         stepShown = step
         nameBox = nil

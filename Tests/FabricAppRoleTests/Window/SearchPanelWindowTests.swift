@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
@@ -9,27 +10,23 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
-import Synchronization
 import Testing
 
-/// The toolbar's suggestions panel (DESIGN.md §3.6.8.2) in the composed window: rows, quick filters, recent
+/// The toolbar's suggestions panel (DESIGN.md §3.6.8.2) in the composed window: rows, recent
 /// searches, completion after each filter name, the one-line rows, the keyboard, one letter, ⌥⌘F, the pointer, the
 /// first click and VoiceOver. Each test names the mistake it fails on.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchPanelWindowTests {
-    /// A window of `rooms` rooms with `messages` messages each, room 0 shown, the field with `recents`
-    /// as its recent searches and `previews` as its message previews.
+    /// A window with its first room shown, recent queries and a fixture supporting typed people modifiers.
     static func launch(
-        rooms: Int = 2, messages: Int = 0, recents: [String] = [], previews: (any SearchMessagePreviewing)? = nil
+        rooms: Int = 2, messages: Int = 0, recents: [String] = []
     ) async throws -> (OpenWindow, SearchFieldController) {
         let open = try await OpenWindow.launch(rooms: rooms, messages: messages)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let field = open.window.searchField
         field.driver.feeds.recents = InMemoryRecentSearches(recents)
-        if let previews {
-            field.driver.feeds.previews = previews
-        }
+        field.driver.feeds.abilities = { [.from, .with] }
         return (open, field)
     }
 
@@ -60,16 +57,14 @@ struct SearchPanelWindowTests {
         return taken
     }
 
-    /// The words of the panel's parts under the quick filters, top to bottom: headers, notices and rows, as drawn.
+    /// The words of the panel's parts, top to bottom: headers, notices and rows, as drawn.
     static func words(of panel: SearchPanelView) -> [String] {
         let rows = panel.rowViews.map { $0.words.stringValue }
         return panel.headerViews.map { SearchPanelWords.header($0.header) } + panel.noticeViews.map(\.words.stringValue) + rows
     }
 
-    /// S2: focused and empty, the panel lists the quick filters (In This Conversation, a conversation being open), the
-    /// recent searches, the recent conversations and the key hints, word for word. Fails if a chip, a section or a hint
-    /// is missing or reworded, or the recent searches are not newest first.
-    @Test func focusedEmptyPanelShowsQuickFiltersRecentSearchesAndHints() async throws {
+    /// The focused, empty panel shows recent searches, recent conversations and keyboard hints.
+    @Test func focusedEmptyPanelShowsRecentSearchesAndHints() async throws {
         // Arrange
         let (open, field) = try await Self.launch(recents: ["budget", "from:me has:link"])
 
@@ -87,7 +82,7 @@ struct SearchPanelWindowTests {
 
         // Assert
         #expect(!hidden)
-        #expect(chips == ["In This Conversation", "From Me", "Has a Link", "In a Thread", "More Filters"])
+        #expect(chips == nil)
         #expect(headers == [.recentSearches, .recentConversations])
         #expect(Array(rows.prefix(2)) == [.recentSearch("budget"), .recentSearch("from:me has:link")])
         #expect(rows.dropFirst(2).allSatisfy { if case .recentConversation = $0 { true } else { false } })
@@ -95,9 +90,9 @@ struct SearchPanelWindowTests {
         #expect(hints == ["↑ ↓ Select", "↩ Open", "⇥ Complete"])
     }
 
-    /// The production panel offers and completes Mentions Me only when its account's answering engine supports it.
+    /// The production panel completes Mentions Me only when its account's answering engine supports it.
     @Test(arguments: [SearchEngineChoice.searchFile, .blindIndex])
-    func theAnsweringEngineControlsTheMentionsChipAndCompletion(_ choice: SearchEngineChoice) async throws {
+    func theAnsweringEngineControlsTheMentionsCompletion(_ choice: SearchEngineChoice) async throws {
         // Arrange
         let engines = MessageSearchEngines(choice: choice, searchFile: RecordingFileEngine())
         let open = try await OpenWindow.launch(rooms: 2, search: engines)
@@ -107,27 +102,15 @@ struct SearchPanelWindowTests {
 
         // Act
         await Self.focus(open, field)
-        await open.scene.settle { field.driver.panel.chipRow?.chipViews.contains { $0.chip == .more } == true }
-        await field.driver.settled()
-        let chip = field.driver.panel.chipRow?.chipViews.first { $0.chip == .mentionsMe }
-        let label = chip?.accessibilityLabel()
-        if let chip {
-            _ = chip.accessibilityPerformPress()
-        }
-        let written = field.field.stringValue
         await Self.type("mentions:", open, field)
         let values = field.driver.panel.rowViews.map(\.row)
         await open.close()
 
         // Assert
-        #expect(label == (capable ? "Mentions Me" : nil))
-        #expect(written == (capable ? "mentions:me " : ""))
         #expect(values.contains(.value(.mentions, .me)) == capable)
     }
 
-    /// S3: typing "Room" lists "Search for Room", "Search in Room 0" (room 0 is open), the filter the word names ("In Room
-    /// 0") below the conversations. Fails if the query row's words change, "Search in" is missing with a conversation
-    /// open, a section moves, or the first row is not selected.
+    /// Typing "Room" offers the query, the scoped query and matching conversations.
     @Test func typingShowsTheQueryRowsAndConversations() async throws {
         // Arrange
         let (open, field) = try await Self.launch(rooms: 3)
@@ -135,7 +118,7 @@ struct SearchPanelWindowTests {
 
         // Act
         await Self.type("Room", open, field)
-        await open.scene.settle { field.driver.panel.headerViews.map(\.header) == [.conversations, .filters] }
+        await open.scene.settle { field.driver.panel.headerViews.map(\.header) == [.conversations] }
         let panel = field.driver.panel
         let words = panel.rowViews.map { $0.words.stringValue }
         let headers = panel.headerViews.map(\.header)
@@ -146,10 +129,9 @@ struct SearchPanelWindowTests {
         // Assert
         #expect(words.first == "Search for \u{2068}Room\u{2069}")
         #expect(words.dropFirst().first.map { $0.hasPrefix("Search in \u{2068}") && $0.contains("Room 0") } == true, "\(words)")
-        #expect(headers == [.conversations, .filters])
-        #expect(chips == 5, "the quick filters stay under the field while typing")
-        #expect(words.last.map { $0.hasPrefix("In \u{2068}") && $0.contains("Room") } == true, "\(words)")
-        #expect(words.dropFirst(2).dropLast().sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
+        #expect(headers == [.conversations])
+        #expect(chips == nil)
+        #expect(words.dropFirst(2).sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
         #expect(selection == .row(0))
     }
 
@@ -191,28 +173,6 @@ struct SearchPanelWindowTests {
         #expect(closed.0 == false && closed.1 == restingWidth && closed.2, "\(closed) resting \(restingWidth)")
     }
 
-    /// Q17: choosing a quick filter writes its clause into the field and keeps the panel open on it. Fails if the chip
-    /// runs a search, closes the panel, or writes another clause.
-    @Test func quickFilterWritesItsClause() async throws {
-        // Arrange
-        let (open, field) = try await Self.launch()
-        await Self.focus(open, field)
-        let chip = try #require(field.driver.panel.chipRow?.chipViews.first { $0.chip == .fromMe })
-
-        // Act
-        _ = chip.accessibilityPerformPress()
-        await field.driver.settled()
-        let text = field.field.stringValue
-        let shown = !field.driver.panel.isHidden
-        let searched = open.window.search?.isOpen == true
-        await open.close()
-
-        // Assert
-        #expect(text == "from:me ")
-        #expect(shown)
-        #expect(!searched)
-    }
-
     /// O6: a recent search runs again (the field shows it, the results open) and becomes the newest; its cross removes
     /// one, Clear removes the rest. Fails if choosing it only fills the field, or the cross or Clear leaves it listed.
     @Test func recentSearchRunsAgainAndCanBeRemoved() async throws {
@@ -249,10 +209,8 @@ struct SearchPanelWindowTests {
         #expect(!headers.contains(.recentSearches))
     }
 
-    /// S5: after each filter name and its colon the panel lists that filter's values only: Me and people after `from:`,
-    /// conversations after `in:`, eight dates after `before:`, the kinds after `has:`; choosing one writes the clause and
-    /// a space. Fails if the query rows show at a modifier, or a value is written beside what was typed.
-    @Test func completionFollowsEachFilterName() async throws {
+    /// Person and conversation modifiers complete while the date and attachment syntax stays in the query.
+    @Test func completionFollowsPeopleAndConversationModifiers() async throws {
         // Arrange
         let (open, field) = try await Self.launch(rooms: 2)
         await Self.focus(open, field)
@@ -264,7 +222,7 @@ struct SearchPanelWindowTests {
         await open.scene.settle { field.driver.panel.rowViews.count == 2 }
         let inRows = field.driver.panel.rowViews.map { $0.words.stringValue.replacingOccurrences(of: "#", with: "") }.sorted()
         await Self.type("before:", open, field)
-        let dates = field.driver.panel.rowViews.count
+        let dates = field.driver.panel.rowViews.map(\.row)
         await Self.type("budget has:im", open, field)
         let has = field.driver.panel.rowViews.map(\.row)
         await Self.key(#selector(NSResponder.insertTab(_:)), open, field)
@@ -274,9 +232,9 @@ struct SearchPanelWindowTests {
         // Assert
         #expect(from == [.value(.from, .me)])
         #expect(inRows == ["Room 0", "Room 1"])
-        #expect(dates == 8)
-        #expect(has == [.value(.has, .fixed(.image))])
-        #expect(completed == "budget has:image ")
+        #expect(dates == [.query("before:")])
+        #expect(has == [.query("budget has:im")])
+        #expect(completed == "budget has:im")
     }
 
     /// S7, S8, S9: one line each, in the catalogue's words. Fails if a sentence changes or rows show beside it.
@@ -287,7 +245,7 @@ struct SearchPanelWindowTests {
         var shown: [[String]] = []
 
         // Act
-        for text in ["budget to:", "bu*", "from:zzzz", "before:someday"] {
+        for text in ["budget to:", "bu*", "from:zzzz"] {
             await Self.type(text, open, field)
             shown.append(Self.words(of: field.driver.panel))
         }
@@ -297,7 +255,6 @@ struct SearchPanelWindowTests {
         #expect(
             shown == [
                 ["Fabric has no to:. Use with: or mentions:"], ["Type at least 3 letters before *"], ["No person named “\u{2068}zzzz\u{2069}”"],
-                ["Can't read the date “\u{2068}someday\u{2069}”"],
             ])
     }
 
@@ -334,70 +291,6 @@ struct SearchPanelWindowTests {
         #expect(afterSecond == ("", false))
     }
 
-    /// M17, the owner's report: one letter typed asks no message previews and shows no message rows, while three letters
-    /// do, each a bordered, rounded card as Slack's recent messages are (`search/008`). Fails if a letter reaches the
-    /// message feed, a message row shows for it, or a preview is drawn as a plain row.
-    @Test func oneLetterShowsNoMessageRows() async throws {
-        // Arrange
-        let feed = CountingPreviews()
-        let (open, field) = try await Self.launch(previews: feed)
-        await Self.focus(open, field)
-
-        // Act
-        await Self.type("m", open, field)
-        let one = (feed.asked, field.driver.panel.headerViews.map(\.header))
-        await Self.type("mes", open, field)
-        let three = (feed.asked, field.driver.panel.headerViews.map(\.header))
-        let card = field.driver.panel.rowViews.first { if case .message = $0.row { true } else { false } }?.card
-        let drawn = (card?.isHidden, card?.layer?.borderWidth, card?.layer?.cornerRadius)
-        await open.close()
-
-        // Assert
-        #expect(one.0 == [])
-        #expect(!one.1.contains(.messages))
-        #expect(three.0 == ["mes"])
-        #expect(three.1.contains(.messages))
-        #expect(drawn.0 == false && drawn.1 == 1 && drawn.2 == 8, "a message preview is a bordered, rounded card: \(drawn)")
-    }
-
-    /// A message suggestion opens its own event as a preview and selects its card when the results arrive.
-    @Test func aMessageSuggestionSelectsTheResultThatItOpens() async throws {
-        // Arrange
-        let (open, field) = try await Self.launch(messages: 2)
-        let otherRoom = try #require(open.rooms.last)
-        let search = try #require(open.window.search)
-        await open.scene.settled { search.page.model.choose(SearchResultKind.files) }
-        let history = open.window.history.entries
-        await Self.focus(open, field)
-        await Self.type("message", open, field)
-        let row = try #require(field.driver.panel.rowViews.first { view in
-            if case .message(let preview) = view.row { return preview.room == otherRoom }
-            return false
-        })
-        let message: SearchMessagePreview? = if case .message(let preview) = row.row { preview } else { nil }
-        let preview = try #require(message)
-
-        // Act
-        let pressed = row.accessibilityPerformPress()
-        await open.scene.settle {
-            open.session.shownRoom == otherRoom && search.page.cards.contains { $0.result.record.event == preview.event && $0.chosen }
-        }
-        let picked = search.page.chosen
-        let kind = search.page.model.kind
-        let shown = open.session.shownRoom
-        let resultsOpen = search.isOpen
-        let historyAfter = open.window.history.entries
-        await open.close()
-
-        // Assert
-        #expect(pressed)
-        #expect(picked == preview.event)
-        #expect(kind == .messages)
-        #expect(shown == otherRoom)
-        #expect(resultsOpen)
-        #expect(historyAfter == history)
-    }
-
     /// ⌥⌘F (Find in Conversation) writes `in:` and the open conversation at the start of the field, a space and the caret
     /// after it (Q14, S21). The field still names the account in its placeholder.
     @Test func findInConversationWritesInClause() async throws {
@@ -426,9 +319,9 @@ struct SearchPanelWindowTests {
         let (open, field) = try await Self.launch(rooms: 3)
         await Self.focus(open, field)
         await Self.type("Room", open, field)
-        await open.scene.settle { field.driver.panel.rowViews.count == 6 }
+        await open.scene.settle { field.driver.panel.rowViews.count == 5 }
         let panel = field.driver.panel
-        let target = panel.rowViews[5]
+        let target = panel.rowViews[4]
         let point = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
 
         // Act
@@ -442,14 +335,14 @@ struct SearchPanelWindowTests {
         await open.close()
 
         // Assert
-        #expect(selection == .row(5))
+        #expect(selection == .row(4))
         #expect(shown == open.rooms[0])
         #expect(text == "Room")
         #expect(!searched)
     }
 
-    /// No part of the panel takes the first click that only brings Fabric forward: chips, rows, the cross, Clear. Fails
-    /// if any of them answers `acceptsFirstMouse` with true (an `NSButton` chip would).
+    /// No part of the panel takes the first click that only brings Fabric forward: rows, the cross and Clear. Fails
+    /// if any of them answers `acceptsFirstMouse` with true.
     @Test func theFirstClickThatBringsFabricForwardDoesNothing() async throws {
         // Arrange
         let (open, field) = try await Self.launch(recents: ["budget"])
@@ -459,8 +352,7 @@ struct SearchPanelWindowTests {
         panel.select(.row(0))
 
         // Act
-        var parts: [NSView] = panel.chipRow?.chipViews ?? []
-        parts += panel.rowViews as [NSView]
+        var parts = panel.rowViews as [NSView]
         parts += panel.rowViews.map(\.remove) as [NSView]
         parts += panel.headerViews.compactMap(\.clearLink) as [NSView]
         let taking = parts.filter { $0.acceptsFirstMouse(for: nil) }.map { String(describing: Swift.type(of: $0)) }
@@ -468,12 +360,12 @@ struct SearchPanelWindowTests {
         await open.close()
 
         // Assert
-        #expect(parts.count >= 9)
+        #expect(parts.count >= 7)
         #expect(taking.isEmpty, "\(taking)")
         #expect(hits.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
     }
 
-    /// VoiceOver reads the panel as a list: the quick filters a group of buttons, headers as text, each row with its kind.
+    /// VoiceOver reads the panel as a list: each row with its kind.
     /// Fails if the panel stops being a list or a row reads without its kind.
     @Test func voiceOverReadsThePanelAsAListOfKinds() async throws {
         // Arrange
@@ -481,23 +373,21 @@ struct SearchPanelWindowTests {
         await Self.focus(open, field)
         await open.scene.settle { field.driver.panel.headerViews.count == 2 }
         let panel = field.driver.panel
-        let empty = (panel.accessibilityRole(), panel.chipRow?.accessibilityRole(), panel.chipRow?.chipViews.map { $0.accessibilityRole() })
+        let empty = panel.accessibilityRole()
         let emptyKinds = panel.rowViews.map { $0.accessibilityRoleDescription() ?? "" }
 
         // Act
         await Self.type("Room", open, field)
-        await open.scene.settle { panel.headerViews.map(\.header) == [.conversations, .filters] }
+        await open.scene.settle { panel.headerViews.map(\.header) == [.conversations] }
         let typedKinds = panel.rowViews.map { $0.accessibilityRoleDescription() ?? "" }
         let roles = Set(panel.rowViews.map { $0.accessibilityRole() })
         await open.close()
 
         // Assert
-        #expect(empty.0 == .list)
-        #expect(empty.1 == .group)
-        #expect(empty.2?.allSatisfy { $0 == .button } == true)
+        #expect(empty == .list)
         #expect(emptyKinds.first == "recent search")
         #expect(emptyKinds.dropFirst().allSatisfy { $0 == "conversation" })
-        #expect(typedKinds == ["search", "search", "conversation", "conversation", "filter"], "\(typedKinds)")
+        #expect(typedKinds == ["search", "search", "conversation", "conversation"], "\(typedKinds)")
         #expect(roles == [.row])
     }
 }
@@ -528,7 +418,7 @@ struct NewPanelFrame {
 
 extension SearchPanelWindowTests {
     /// The first typed frame replaces the recents with the query and the matching room. Every frame after it, including
-    /// the ones before each directory answer and the one that adds Filters, shows the room in the same window rectangle.
+    /// the ones before each directory answer and the final directory answer, shows the room in the same window rectangle.
     @Test func matchingConversationStaysVisibleFromTheFirstTypedFrame() async throws {
         // Arrange
         let (open, field) = try await Self.launch(rooms: 1, recents: ["budget"])
@@ -551,7 +441,6 @@ extension SearchPanelWindowTests {
             await open.scene.settled {}
             frames.append(Self.visibleFrame(.conversation(room.room), in: panel))
         }
-        let addedFilter = panel.headerViews.contains { $0.header == .filters }
         await open.close()
 
         // Assert
@@ -559,7 +448,6 @@ extension SearchPanelWindowTests {
         #expect(frames.allSatisfy { $0 == first }, "the room disappeared or moved in the window: \(frames)")
         #expect(hasRecents.allSatisfy { !$0 })
         #expect(query == ["R", "Ro", "Roo", "Room"].map { "Search for \u{2068}\($0)\u{2069}" })
-        #expect(addedFilter)
     }
 
     /// The visible rectangle of a row in the assembled window, including its scroll view's clipping.
@@ -646,7 +534,7 @@ extension SearchPanelWindowTests {
 
         // Assert
         #expect(visible)
-        #expect(chips?.contains(.fromMe) == true)
+        #expect(chips == nil)
         #expect(instances == 1)
     }
 
@@ -685,8 +573,7 @@ extension SearchPanelWindowTests {
     /// local directory or drops the directory's picture.
     @Test func typingANameListsTheHomeserversPeopleWithTheirPictures() async throws {
         // Arrange
-        let previews = CountingPreviews()
-        let (open, field) = try await Self.launch(previews: previews)
+        let (open, field) = try await Self.launch()
         let stranger = try UserId("@someone:fabric.test")
         let photoText = "mxc:" + "//fabric.test/someone"
         let photo = try MxcUri(photoText)
@@ -698,41 +585,19 @@ extension SearchPanelWindowTests {
 
         // Act
         await Self.type("someone", open, field)
-        let message = try #require(field.driver.inputs.messages.first)
-        let before = Self.visibleFrame(.message(message.event), in: field.driver.panel)
+        let before = Self.visibleFrame(.query, in: field.driver.panel)
         await open.scene.time.advance(by: .seconds(1))
         await people.settled()
         await open.scene.settled {}
         let listed: [SearchPerson] = field.driver.panel.rowViews.compactMap {
             if case .person(let person, _) = $0.row { person } else { nil }
         }
-        let after = Self.visibleFrame(.message(message.event), in: field.driver.panel)
+        let after = Self.visibleFrame(.query, in: field.driver.panel)
         await open.close()
 
         // Assert
         #expect(listed.map(\.user) == [stranger])
         #expect(listed.first?.photo == photo)
-        #expect(before != nil && before == after, "adding the homeserver's people moved the message: \(String(describing: before)) to \(String(describing: after))")
-    }
-}
-
-/// A message feed that previews one message for any text and keeps what it was asked.
-nonisolated final class CountingPreviews: SearchMessagePreviewing {
-    /// The texts asked, in order.
-    private let log = Mutex<[String]>([])
-
-    /// The texts asked.
-    var asked: [String] {
-        log.withLock { $0 }
-    }
-
-    /// One preview of a message holding the text.
-    func previews(_ request: SearchPreviewRequest) async -> [SearchMessagePreview] {
-        log.withLock { $0.append(request.text) }
-        return [
-            SearchMessagePreview(
-                event: try! EventId("$p:fabric.test"), room: try! RoomId("!room1:fabric.test"), sender: SearchSender(user: nil, name: "Carol"),
-                context: .room(name: "Room 1", mark: .publicRoom), time: "9:00 AM", body: "\(request.text) here", marks: [request.text])
-        ]
+        #expect(before != nil && before == after, "adding the homeserver's people moved the first row: \(String(describing: before)) to \(String(describing: after))")
     }
 }

@@ -32,12 +32,30 @@ nonisolated package enum SearchPageMetrics {
     package static let chipLineGap: CGFloat = 6
     /// The divider's height and the space either side of it.
     package static let divider = (height: CGFloat(20), side: CGFloat(8))
+    /// The thin line between inline filter groups.
+    static let filterDividerStroke: CGFloat = 1
+    /// The rounded facet panel backing.
+    static let facetRadius: CGFloat = 8
+    /// The held row rounds its corners inside the facet panel.
+    static let facetHeldRadius: CGFloat = 4
+    /// The facet's regular entry and semibold section labels.
+    static let facetEntryFont: CGFloat = 13
+    /// The facet's section captions.
+    static let facetSectionFont: CGFloat = 12
+    /// The regular text naming a choice in the facet list.
+    static let facetNameFont: CGFloat = 13.5
     /// Clear Filters sits on the chip's optical centre line.
     package static let clearHeight: CGFloat = 18
     /// The gap before the word or phrase describing the current sort.
     package static let sortLabelGap: CGFloat = 2
     /// The search-in-progress indicator in the metadata row.
     package static let countSpinnerSide: CGFloat = 12
+    /// The stroke of the static search arc.
+    static let countSpinnerStroke: CGFloat = 1.5
+    /// The static search arc occupies three quarters of a turn.
+    static let countSpinnerFraction: CGFloat = 0.75
+    /// The static search arc's path inset.
+    static let countSpinnerInset: CGFloat = 1
     /// The gap after the indicator.
     package static let countSpinnerGap: CGFloat = 6
     /// The space between the filters and the metadata.
@@ -48,6 +66,8 @@ nonisolated package enum SearchPageMetrics {
     package static let metaLine: CGFloat = 17
     /// The space between the count line and the coverage note.
     package static let noteTop: CGFloat = 8
+    /// The coverage note's title and action share this point size.
+    static let coverageFont: CGFloat = 12.5
     /// The space above the first result.
     package static let firstResultTop: CGFloat = 8
     /// The widest the page's column is: Slack's 1,310 at 0.9 (`search/022` and `search/023`, measured 2026-11-16, both
@@ -60,6 +80,22 @@ nonisolated package enum SearchPageMetrics {
     package static let cardGap: CGFloat = 9
     /// A card's corner radius.
     package static let cardRadius: CGFloat = 10
+    /// The attachment's inset plate uses the smaller corners shown inside C64.
+    static let fileCardRadius: CGFloat = 8
+    /// The result's ordinary outline.
+    static let cardStroke: CGFloat = 1
+    /// The heavier outline of the selected result.
+    static let cardSelectedStroke: CGFloat = 1.5
+    /// The status label's pill has the attachment plate's 8 pt corners.
+    static let resultBadgeRadius: CGFloat = 8
+    /// The status label's semibold body size.
+    static let resultBadgeFont: CGFloat = 10.5
+    /// The height of a card placeholder while C38 is waiting.
+    static let loadingCardHeight: CGFloat = 72
+    /// The avatar placeholder's frame and corners, within the loading card.
+    static let loadingAvatar = (frame: CGRect(x: 16, y: 14, width: 28, height: 28), radius: CGFloat(6))
+    /// The two rounded lines beside the avatar and their trailing allowance.
+    static let loadingLines = (x: CGFloat(54), ys: [CGFloat(18), 36], widths: [CGFloat(210), 420], height: CGFloat(8), radius: CGFloat(4), trailing: CGFloat(16))
     /// A card's top padding, above the avatar: Slack's 16 at 0.9.
     package static let cardPadding: CGFloat = 14
     /// A card's bottom padding, under its last line: Slack's 17 at 0.9.

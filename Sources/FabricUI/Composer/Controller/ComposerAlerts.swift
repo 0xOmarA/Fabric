@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricRichText
 internal import FabricStrings
 
@@ -44,8 +45,7 @@ package final class ComposerAlerts: ComposerPrompting {
 
     /// The address of a link showing `text`; an address without an allowlisted scheme counts as cancelled.
     package func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.placeholderString = "https://"
+        let field = ComposerAccessoryText.addressField(placeholder: "https://")
         let alert = Self.linkAlert(field: field)
         present(alert) { response in
             guard response == .alertFirstButtonReturn, let url = try? LinkURL(field.stringValue) else {

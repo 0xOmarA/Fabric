@@ -81,13 +81,15 @@ package final class SearchPeopleLookup {
     package private(set) var text = ""
     /// The people listed: the known first, then the homeserver's not already known.
     package private(set) var people: [SearchPerson] = []
+    /// The text the published people answer while a new lookup is pending.
+    package private(set) var answerText = ""
     /// The texts the homeserver was asked for, in order (tests read that it was never asked per letter).
     package private(set) var directoryAsks: [String] = []
     /// The known people of the text they answer.
     private var known: (text: String, people: [SearchPerson]) = ("", [])
     /// The homeserver's people of the text they answer.
     private var found: (text: String, people: [SearchPerson]) = ("", [])
-    /// Called when `people` changed.
+    /// Called when the published people or their query changed.
     package var changed: () -> Void = {}
 
     /// A lookup over `source`, asking the homeserver once `pause` passed with no new text.
@@ -177,10 +179,11 @@ package final class SearchPeopleLookup {
         let shown = Set(listed.map(\.user))
         listed += directory.filter { !shown.contains($0.user) }
         let next = Array(listed.prefix(Self.shown))
-        guard next != people else {
+        guard next != people || text != answerText else {
             return
         }
         people = next
+        answerText = text
         changed()
     }
 }

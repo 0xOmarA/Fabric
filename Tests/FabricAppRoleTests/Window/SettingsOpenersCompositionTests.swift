@@ -184,6 +184,41 @@ struct SettingsOpenersCompositionTests {
         #expect(opens.sorted { $0.rawValue < $1.rawValue } == [open.account.key, Self.ben].sorted { $0.rawValue < $1.rawValue })
     }
 
+    /// The real pane shows the selected account opening and then unavailable if its session cannot open.
+    @Test func messagesAndMediaUsesTheSelectedAccountsSessionStatus() async throws {
+        // Arrange
+        let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in
+            scene.parts.activityLinesOffered = true
+        }
+        let calls = SettingsCalls()
+        open.window.processParts = Self.parts(parts, listing: listing) { key in
+            calls.opened.append(key)
+            return nil
+        }
+        open.window.openSettings(.appearance)
+        let controller = try #require(open.window.settings)
+        await open.scene.settle { controller.model.accounts.count == 2 }
+        controller.model.chooseAccount(Self.ben)
+
+        // Act
+        let opening = controller.panes.activitySectionChoice()
+        await open.scene.settle { Self.isUnavailable(controller.panes.paneState(of: Self.ben)) }
+        let refused = controller.panes.activitySectionChoice()
+        let selection = controller.model.chosenAccount?.key
+        await open.close()
+
+        // Assert
+        #expect(Self.activityWaitingLine(opening) == SettingsCopy.accountLoading)
+        #expect(Self.activityWaitingLine(refused) == SettingsCopy.accountUnavailable)
+        #expect(selection == Self.ben)
+        #expect(calls.opened == [Self.ben])
+    }
+
+    /// Reads a waiting line only if a real account remains selected.
+    static func activityWaitingLine(_ choice: ActivityLinesSectionChoice) -> String? {
+        if case .account(.waiting(let line)) = choice { line } else { nil }
+    }
+
     /// Storage reads every listed account's store, also one whose panes were never built, when Settings opens straight on
     /// Storage: the window's account shows its store's own figure, and Ben, whose store this Mac cannot open, says so in
     /// place of a figure instead of measuring for ever.

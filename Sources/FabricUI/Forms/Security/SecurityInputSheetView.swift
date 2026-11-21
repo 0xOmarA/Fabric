@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import FabricCore
 internal import FabricStrings
 package import Foundation
@@ -115,7 +116,7 @@ package struct SecurityInputSheetView: View {
 
     /// Random key or passphrase, as Slack's radios, with the passphrase's field under them once it is chosen.
     private var recoveryChoice: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        FormSectionBody(.adjoiningControls) {
             PrefsRadioGroup(
                 options: [PrefsRadioOption(SecurityCopy.randomKeyChoice), PrefsRadioOption(SecurityCopy.passphraseChoice)],
                 selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))
@@ -129,7 +130,7 @@ package struct SecurityInputSheetView: View {
     /// The recovery key or passphrase field, at most `EntryLimit.recoveryCharacters` long; on Enter Recovery Key what a
     /// recovery key looks like and what an exported keys file is above it, and what it refused under it.
     private var recoveryEntry: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        FormSectionBody(.fieldNotes) {
             if sheet == .enterRecovery {
                 PrefsText(L10n.firstRunRecoveryBody(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
@@ -154,7 +155,7 @@ package struct SecurityInputSheetView: View {
 
     /// The recovery key or passphrase the new backup key is stored under, with what going on without it means.
     private var resetEntry: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        FormSectionBody(.fieldNotes) {
             recoveryEntry
             PrefsText(SecurityCopy.resetBackupKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
@@ -172,11 +173,10 @@ package struct SecurityInputSheetView: View {
     /// The file and passphrase of a key transfer: the file as Slack's bordered button holding its name, then the
     /// passphrase.
     private var transfer: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        FormSectionBody(.sheetFields, attachment: AnyView(HostWindowReader(host: host))) {
             LabeledSheetField(SecurityPaneCopy.fileLabel) {
                 Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
-                    .background(HostWindowReader(host: host))
             }
             LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
             if sheet == .exportKeys {
