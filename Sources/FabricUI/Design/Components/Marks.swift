@@ -363,7 +363,17 @@ package final class TypingDotsView: TypingIndicatorView {
 }
 
 /// The decorative glyph used in rows, search, Details and the badge renderer.
-package typealias DecorativeImageView = FabricComponents.DecorativeImageView
+package final class DecorativeImageView: FabricComponents.DecorativeImageView {
+    /// Keeps the app's existing constructor for hosts of the passive kit glyph.
+    override package init(frame: NSRect) {
+        super.init(frame: frame)
+    }
+
+    /// Marks are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+}
 
 /// Supplies the existing play asset and color roles to the video tile's kit mark.
 final class VideoPlayMark: VideoPlayMarkView {

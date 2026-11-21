@@ -3,7 +3,7 @@ public import AppKit
 /// A passive symbol whose surrounding row or tile supplies its meaning.
 open class DecorativeImageView: NSImageView {
     /// Hides the image's cell as well as the view from accessibility.
-    override package init(frame: NSRect) {
+    override public init(frame: NSRect) {
         super.init(frame: frame)
         cell?.setAccessibilityElement(false)
     }
