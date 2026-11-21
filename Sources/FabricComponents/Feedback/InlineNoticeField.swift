@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 package import SwiftUI
 
 /// A SwiftUI C69 line beneath the field or Settings row it describes.
