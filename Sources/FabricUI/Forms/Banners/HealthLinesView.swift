@@ -21,7 +21,7 @@ package final class HealthLinesView: NSView {
     /// The display options the waiting spinners follow (Reduce Motion rests them, 3.20.7).
     private let options: DisplayOptionsSource
     /// The surface the footer is drawn against.
-    private var palette: HealthLinePalette = .listPane
+    package private(set) var palette: HealthLinePalette = .listPane
     /// Called when the footer's height changed.
     package var heightChanged: () -> Void = {}
     /// Called once AppKit changed where the footer is drawn: its frame, or whether it or a view holding it is hidden.
