@@ -967,7 +967,6 @@ Sources/FabricUI/Onboarding/SetupParts.swift	1	letbottomPadding:CGFloat=10.5
 Sources/FabricUI/Onboarding/SetupParts.swift	1	letchevronInset:CGFloat=9
 Sources/FabricUI/Onboarding/SetupParts.swift	1	letchevronSize:CGFloat=11
 Sources/FabricUI/Onboarding/SetupParts.swift	1	letedgeWidth:CGFloat=2
-Sources/FabricUI/Onboarding/SetupParts.swift	1	letfieldLineHeight:CGFloat=18
 Sources/FabricUI/Onboarding/SetupParts.swift	1	letgap:CGFloat=12
 Sources/FabricUI/Onboarding/SetupParts.swift	1	lethaloWidth:CGFloat=4
 Sources/FabricUI/Onboarding/SetupParts.swift	1	letheaderSide:CGFloat=30

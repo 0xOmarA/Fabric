@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import SwiftUI
 
 /// One choice of a radio group (C69): its title in `prefsBody` and an optional help line under it.
@@ -243,13 +244,6 @@ package struct PrefsFieldRow: View {
         _draft = State(initialValue: start)
     }
 
-    /// The entry error's glyph (C69): Slack's 12 × 10 pt field error triangle (`RefusalTriangle`), as every error line of
-    /// the app draws it.
-    @MainActor
-    package static func errorGlyph() -> NSImage {
-        RefusalTriangle.image()
-    }
-
     /// The row.
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -275,9 +269,7 @@ package struct PrefsFieldRow: View {
                 PrefsEmptyQuestionLine(question: emptyQuestion, confirm: write, cancel: { asking = false })
             }
             if let error = notes.error {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(nsImage: Self.errorGlyph()).renderingMode(.template)
-                        .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+                InlineNoticeField(tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))) {
                     PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
                 .padding(.top, 4)
