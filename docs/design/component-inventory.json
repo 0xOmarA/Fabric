@@ -317,12 +317,12 @@
     "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   },
   {
-    "name": "SidebarRowPlate",
+    "name": "RowSwipeActionsView",
     "owners": [
-      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
+      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
     ],
-    "call": "\\bSidebarRowPlate\\s*\\(",
-    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
+    "call": "\\bRowSwipeActionsView\\s*\\(",
+    "bypass": "\\bNSTableViewRowAction\\s*\\("
   },
   {
     "name": "ReplySummary",
@@ -334,12 +334,12 @@
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
   },
   {
-    "name": "RowSwipeActionsView",
+    "name": "SidebarRowPlate",
     "owners": [
-      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
+      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
     ],
-    "call": "\\bRowSwipeActionsView\\s*\\(",
-    "bypass": "\\bNSTableViewRowAction\\s*\\("
+    "call": "\\bSidebarRowPlate\\s*\\(",
+    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
   },
   {
     "name": "ComposerNoticeBand",
