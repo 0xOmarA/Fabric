@@ -67,6 +67,11 @@ extension TimelineViewController {
         guard let item = shortcutItem else {
             return nil
         }
+        if case .undecryptable(_, let reason) = item.content,
+            UndecryptableText.fixes(of: reason, remedies: rowContext.remedies).contains(where: { $0.action == action })
+        {
+            return action
+        }
         let offered = TimelineRowAction.available(for: item, in: rowContext)
         if action == .pin {
             return offered.first { $0 == .pin || $0 == .unpin }

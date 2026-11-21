@@ -16,8 +16,8 @@ extension MainWindowController {
         dispatcher.register(
             MessageShortcuts.editLast,
             isInScope: { [weak self] in self?.focusedMessageComposer != nil },
-            isEnabled: { [weak self] in self?.lastOwnMessageToEdit() != nil && self?.focusedMessageComposer?.canEditLastSentMessage == true },
-            perform: { [weak self] in self?.focusedMessageComposer?.editLastSentMessage() })
+            isEnabled: { [weak self] in self?.lastOwnMessageToEdit() != nil },
+            perform: { [weak self] in self?.performMenuItem(.editLastMessage) })
         dispatcher.register(
             MessageShortcuts.closeThread,
             isInScope: { [weak self] in self?.threadTranscriptHasFocus == true },

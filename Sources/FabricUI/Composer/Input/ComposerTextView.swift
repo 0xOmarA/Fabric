@@ -155,13 +155,8 @@ package final class ComposerTextView: NSTextView {
         }
     }
 
-    /// Whether a custom Edit Last Message key can use this composer.
-    package var canEditLastSentMessage: Bool {
-        ComposerKeyRules.action(for: .up, in: keyContext()) == .editLastMessage
-    }
-
     /// Uses the existing last-message action with the current composer's scope.
-    package func editLastSentMessage() {
+    private func editLastSentMessage() {
         guard !hasMarkedText() else { return }
         actions?.composerShouldEditLastMessage(self)
     }

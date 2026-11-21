@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -55,7 +56,10 @@ struct MessageShortcutTests {
         let store = try await ListsStore.make()
         let room = MessageContextMenuTests.room
         try await store.join(room, name: "Shortcuts", members: [ListsStore.alice, ListsStore.bob])
-        try await store.sync(MessageContextMenuTests.events())
+        let rules = ListsMessage(
+            "$shortcut-rules", in: room, from: ListsStore.alice, type: "m.room.power_levels",
+            content: #"{"events":{"m.room.pinned_events":0,"m.room.redaction":0}}"#, at: 1_700_000_100_000, stateKey: "")
+        try await store.sync(MessageContextMenuTests.events(), state: [rules])
         let shell = ShellWindow(size: TimelineWindow.size, shortcuts: ShortcutDispatcher(bindings: bindings))
         let window = TimelineWindow(store: store, host: shell)
         TimelineViewController.registerMessageShortcuts(in: shell.shortcuts) { [weak shell, weak timeline = window.timeline] in

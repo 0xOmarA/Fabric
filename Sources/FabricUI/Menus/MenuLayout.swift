@@ -137,6 +137,7 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.replyEllipsis.menuItem),
             .item(WindowShortcuts.replyInThreadEllipsis.menuItem),
             .item(WindowShortcuts.tapback.menuItem),
+            .item(MessageShortcuts.editLast.menuItem),
             .separator,
             .item(WindowShortcuts.markAsRead.menuItem),
             .item(WindowShortcuts.hideAlerts.menuItem),

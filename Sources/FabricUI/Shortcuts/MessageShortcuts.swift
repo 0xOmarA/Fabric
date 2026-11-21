@@ -65,8 +65,8 @@ nonisolated package enum MessageShortcuts {
 
     /// Edit the empty composer's last own message, with the existing menu equivalent as an alternate.
     package static let editLast = ShortcutCommand(
-        "message.editLast", title: .menuEditLastMessage, keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, []), MenuKeyEquivalent("e", [.command])],
-        scope: .composer, menu: .conversation)
+        "message.editLast", title: .key(.menuEditLastMessage), keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, []), MenuKeyEquivalent("e", [.command])],
+        scope: .composer, action: .fabric(.editLastMessage, tag: 0), trace: .feature("Edits and edit history"))
 
     /// Go back to the main conversation from the focused thread transcript.
     package static let closeThread = ShortcutCommand(
