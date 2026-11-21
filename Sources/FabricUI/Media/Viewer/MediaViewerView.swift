@@ -54,8 +54,8 @@ package final class MediaViewerView: MediaViewerPane {
     }
 
     /// Delivers an original and updates the public request phase.
-    override public func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
-        super.showOriginal(image, reducesMotion: reducesMotion)
+    package func showDecodedOriginal(_ image: NSImage, reducesMotion: Bool) {
+        showOriginal(image, reducesMotion: reducesMotion)
         phase = .shown
     }
 

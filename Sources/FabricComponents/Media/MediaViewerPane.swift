@@ -335,7 +335,7 @@ open class MediaViewerPane: NSView {
 
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
     /// Motion), keeping the zoom.
-    open func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
+    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
         guard let content else {
             return
         }

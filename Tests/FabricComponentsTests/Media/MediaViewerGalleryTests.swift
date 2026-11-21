@@ -69,7 +69,7 @@ struct MediaViewerGalleryTests {
         let frames = try [CGSize(width: 760, height: 480), CGSize(width: 1024, height: 576)].map { size in
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
             let sample = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2 - 460, y: bitmap.pixelsHigh / 2))
-            let backdrop = try #require(bitmap.colorAt(x: 96, y: bitmap.pixelsHigh / 2))
+            let backdrop = try #require(bitmap.colorAt(x: 96, y: bitmap.pixelsHigh / 4))
             return (size: size, sample: sample, backdrop: backdrop, area: viewer.picture.frame, explanation: viewer.failureReason.frame,
                     title: viewer.failureTitle.frame, retry: viewer.retry.frame, failureTop: viewer.failureTitle.frame.minY - 38,
                     nativePlayer: nativePlayer.frame, picture: viewer.shownPictureFrame())

@@ -533,7 +533,7 @@ package final class MediaViewer {
         }
         switch result {
         case .success(let picture):
-            view.showOriginal(animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
+            view.showDecodedOriginal(animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
         case .failure(.tooManyPixels):
             view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false), saveWithoutPreview: true)
         case .failure:
