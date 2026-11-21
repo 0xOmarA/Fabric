@@ -63,7 +63,7 @@ struct ThreadListLookTests {
         #expect(fatal.sentence.stringValue == L10n.threadsTabReadFailed())
         #expect(fatal.retry == nil)
         #expect(threads.emptyState == nil && threads.skeleton == nil)
-        #expect(view.subviews.filter { $0 is InlineErrorLineView }.count == 1)
+        #expect(view.subviews.filter { $0 is InlineNoticeView }.count == 1)
     }
 
     /// A card's people line names everyone up to three, "you" last when the account took part, the user ID of a member

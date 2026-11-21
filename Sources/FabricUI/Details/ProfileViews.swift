@@ -34,7 +34,7 @@ package final class ProfileBodyView: ProfileDocument {
             inset: inset, photo: PersonPictureView(size: .profile(availableWidth: 0)),
             name: detailsLabel("", font: DetailsType.profileName, lines: 2),
             userID: detailsLabel("", font: DetailsType.identity), presence: detailsLabel("", font: DetailsType.identity),
-            status: detailsLabel("", font: DetailsType.identity, lines: 2), clock: DetailsGlyphs.clockView(side: ProfileIdentityLines.clockSide),
+            status: detailsLabel("", font: DetailsType.identity, lines: 2),
             localTime: detailsLabel("", font: DetailsType.meta),
             serverStatus: detailsLabel(L10n.detailsProfileServerUnavailable(), font: DetailsType.meta, lines: 2))
         userID.isSelectable = true

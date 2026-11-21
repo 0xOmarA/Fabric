@@ -2848,6 +2848,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
 
+    /// The sidebar alternative to the full-width recovery reminder. Keep the consequence complete in two lines where possible.
+    case bannerRecoverySidebar
+
     /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.
     case bannerRecoveryKeyNotSaved
 
@@ -10629,6 +10632,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerRecoveryNotSetUp:
             return L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerRecoverySidebar:
+            return L10nTemplate(segments: [
+                .literal("No recovery key. Losing devices risks losing encrypted messages."),
             ])
         case .bannerRecoveryKeyNotSaved:
             return L10nTemplate(segments: [
@@ -24473,6 +24480,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The sidebar alternative to the full-width recovery reminder. Keep the consequence complete in two lines where possible.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRecoverySidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRecoverySidebar, arguments: [])
     }
 
     /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.

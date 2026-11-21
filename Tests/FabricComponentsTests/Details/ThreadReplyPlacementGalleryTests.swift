@@ -26,6 +26,7 @@ struct ThreadReplyPlacementGalleryTests {
         // Act
         editor.isHidden = !placement.showsEditor
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+        try DetailsGalleryPictures.write(bitmap, named: "thread-awaiting-replies", appearance: appearance)
 
         // Assert
         #expect(bitmap.pixelsWide == 640)
@@ -50,6 +51,7 @@ struct ThreadReplyPlacementGalleryTests {
         // Act
         editor.isHidden = !placement.showsEditor
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+        try DetailsGalleryPictures.write(bitmap, named: "thread-prepared-replies-\(Int(rows))", appearance: appearance)
 
         // Assert
         #expect(bitmap.pixelsHigh == 1000)

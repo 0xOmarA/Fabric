@@ -134,30 +134,6 @@ These are the contracts for subsequent landings. A row or shell owns its arrange
 
 Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, Search and Frame owns its frame and route, and Feedback owns its footer contract. Messages owns the inline reply summary and message picture tile. Search and Frame edits the search card that consumes message previews and owns the thread panel divider. Details and Thread owns the panel content and member list composition and uses the shared person row. Forms owns Settings row files and uses the row and mark APIs.
 
-## Settings choice rows
-
-`ChoiceRowLayout` places the native choice mark on the first text line and aligns help under the label. The
-Preferences adapter supplies the mark's 13 pt side and title gap, the label's activation, and the current value.
-Settings rows place single-line choices on a 26 pt pitch. Inline choices let their containing stack set the gap.
-A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
-The native mark retains the keyboard stop and spoken state.
-
-## Sign-in and onboarding page layout
-
-`SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
-400 pt form column, a title that can extend to 600 pt, and a header centred 38 pt from the top. A first-run step
-has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
-space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
-overlay scroller. The host supplies the rows and owns editing, focus, and actions.
-
-## Gallery, lint and inventory
-
-- Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
-- Give each test the name of the mistake it catches. Assert measured geometry or representative pixels independently of the renderer, and assert state transitions, actions and AX where applicable. The picture tests exercise a retained photo during loading and failure, measured role bounds, accessibility reuse, and a late callback after an account change.
-- L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
-- L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
-- Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
-
 ## Conversation details
 
 `ConversationDetailsHeader` arranges the title, identity, optional encryption badge, actions and
@@ -207,7 +183,8 @@ disclosure. The row keeps its trailing count and accessible action when the coun
 
 `ProfileDocument` shares the photo, identity, actions and section placement between the pane and
 the pushed person page. The leading-aligned portrait takes up to 240 pt, with the panel's
-20 pt inset common to the photo, identity and actions. The first bordered card sits 20 pt below the actions and each later
+20 pt inset common to the photo, identity and actions. Its 12 pt clock and the presence mark share
+a column with an 8 pt gap before the text. The first bordered card sits 20 pt below the actions and each later
 card starts 12 pt after the previous one. `ProfileSplitAction` uses a 24 pt menu slot in the 30 pt profile call
 face. A direct Join or Show Call fills both slots. `MemberLookupField` uses the native search
 editor and cancel action inside the measured 36 pt field.
@@ -216,7 +193,7 @@ editor and cancel action inside the measured 36 pt field.
 
 The shared room row uses the 28 pt `CompactListRowVariant` and a 20 pt tile. An unresolved summary
 takes the same slot with the static skeleton. `DetailsSection` keeps existing room controls mounted
-as later pages arrive. `InlineNoticeLine` gives the Members tab a 13 pt no-results line with one
+as later pages arrive. `InlineNoticeView` gives the Members tab a 13 pt no-results line with one
 clear action and is also the layout for C69's weather line.
 
 `DetailsScrollView` fits the profile, person page and card pages to their native clip widths.
@@ -242,9 +219,29 @@ existing replies, the editor and its drop target wait for the first prepared scr
 the shared 150 ms delay, the loading surface can fill the spare space beneath the root. The
 editor first appears with the measured 10 pt gap.
 
-A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
+## Settings choice rows
 
-A critic finding changes the visual result on purpose. Pin the corrected state in the gallery and put its finding id in the hand-in. Keep the id in the signed merge body so the keeper can verify it from develop.
+`ChoiceRowLayout` places the native choice mark on the first text line and aligns help under the label. The
+Preferences adapter supplies the mark's 13 pt side and title gap, the label's activation, and the current value.
+Settings rows place single-line choices on a 26 pt pitch. Inline choices let their containing stack set the gap.
+A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
+The native mark retains the keyboard stop and spoken state.
+
+## Sign-in and onboarding page layout
+
+`SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
+400 pt form column, a title that can extend to 600 pt, and a header centred 38 pt from the top. A first-run step
+has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
+space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
+overlay scroller. The host supplies the rows and owns editing, focus, and actions.
+
+## Gallery, lint and inventory
+
+- Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
+- Give each test the name of the mistake it catches. Assert measured geometry or representative pixels independently of the renderer, and assert state transitions, actions and AX where applicable. The picture tests exercise a retained photo during loading and failure, measured role bounds, accessibility reuse, and a late callback after an account change.
+- L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
+- L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
+- Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
 
 ## How far the kit reaches
 

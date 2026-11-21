@@ -102,10 +102,7 @@ package final class ThreadCardController: NSViewController {
 
     /// The header, the timeline and the composer area.
     override package func loadView() {
-        let container = ThreadCardView()
-        container.onEscape = { [weak self] in
-            self?.onClose()
-        }
+        let container = ConversationDropView()
         addChild(timeline)
         container.addSubview(timeline.view)
         headerSlot.view = header
@@ -148,6 +145,11 @@ package final class ThreadCardController: NSViewController {
         container.setAccessibilityRole(.group)
         container.setAccessibilityLabel(L10n.threadCardTitle())
         view = container
+    }
+
+    /// Escape closes the thread when the editor and transcript leave it unhandled.
+    override package func cancelOperation(_ sender: Any?) {
+        onClose()
     }
 
     /// Frames the timeline at the top and the message box under it. As in Slack's thread pane, the box follows the last
@@ -268,7 +270,7 @@ package final class ThreadCardController: NSViewController {
     /// The editor's visibility and the card's file-drop target become reachable in the same frame.
     private func setReplyInteraction(_ enabled: Bool) {
         composerSurface.isHidden = !enabled
-        if let card = view as? ThreadCardView {
+        if let card = view as? ConversationDropView {
             let target = enabled ? composerSurface : nil
             if card.dropSurface !== target {
                 card.dropSurface = target
@@ -336,12 +338,8 @@ package final class ThreadCardController: NSViewController {
 
     /// Shows one reason for a failed read. Only recoverable failures supply a retry.
     package func showRootFailure(sentence: String, retry: StateAction?) {
-        let line = InlineErrorLineView(sentence: sentence, retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
-        rootState.show(line) { width in
-            line.frame.size.width = width
-            line.layout()
-            return line.contentHeight
-        }
+        let line = makeInlineRetryNotice(sentence: sentence, retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
+        rootState.show(line) { line.height(forWidth: $0) }
     }
 
     /// Names the thread's room again in the header and the reply box: its facts were read after the card opened, or
@@ -607,18 +605,6 @@ nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     case directMessage
     /// A room whose facts are not read yet: no glyph until they are.
     case unknown
-}
-
-/// The card's view: Escape closes the card when nothing inside answered it, and files dropped on it go to the thread's
-/// message box (`ConversationDropView`).
-final class ThreadCardView: ConversationDropView {
-    /// Called on Escape.
-    var onEscape: () -> Void = {}
-
-    /// Escape closes the card.
-    override func cancelOperation(_ sender: Any?) {
-        onEscape()
-    }
 }
 
 /// The timeline's and the composer's handler, built before the card it forwards to.

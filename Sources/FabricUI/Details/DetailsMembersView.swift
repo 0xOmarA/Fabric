@@ -38,9 +38,9 @@ package final class DetailsMembersView: DetailsMembersSurface {
     /// The skeleton for a read that passes the delay.
     package private(set) var loadingRow: SkeletonView?
     /// The inline weather line while a read failed.
-    package private(set) var readFailure: InlineErrorLineView?
+    package private(set) var readFailure: InlineNoticeView?
     /// One result line for a settled query with no matching members.
-    package private(set) var noMatches: InlineNoticeLine?
+    package private(set) var noMatches: InlineNoticeView?
     /// The scroll view.
     package let scrollView: DetailsScrollView
     /// The member table.
@@ -191,17 +191,14 @@ package final class DetailsMembersView: DetailsMembersSurface {
         noMatches = nil
         if case .failed(let canRetry) = next {
             let retry = canRetry ? StateAction(title: L10n.detailsTryAgain()) { [weak self] in self?.onRetry?() } : nil
-            let line = InlineErrorLineView(sentence: L10n.detailsMembersReadFailed(), retry: retry, appearance: DesignAppearance(effectiveAppearance))
+            let line = makeInlineRetryNotice(sentence: L10n.detailsMembersReadFailed(), retry: retry, appearance: DesignAppearance(effectiveAppearance))
             readFailure = line
             addSubview(line)
         }
         if next == .noMatches {
-            let sentence = detailsLabel(L10n.detailsNoMatchingMembers(), font: DetailsType.meta, lines: 0)
-            sentence.textColor = FabricColor.color(.fixed(.metaText), contrast: .standard)
-            let clear = ContentButton(title: L10n.detailsClearMemberSearch(), style: .smallOutlined)
-            clear.target = self
-            clear.action = #selector(clearMemberSearch)
-            let line = InlineNoticeLine(sentence: sentence, action: clear)
+            let clear = StateAction(title: L10n.detailsClearMemberSearch()) { [weak self] in self?.clearMemberSearch() }
+            let line = makeInlineRetryNotice(
+                sentence: L10n.detailsNoMatchingMembers(), retry: clear, appearance: DesignAppearance(effectiveAppearance), showsMarker: false)
             noMatches = line
             addSubview(line)
         }
@@ -216,14 +213,12 @@ package final class DetailsMembersView: DetailsMembersSurface {
             addSubview(row)
             loadingRow = row
         }
-        let line = (readFailure as InlineNoticeLine?) ?? noMatches
+        let line = readFailure ?? noMatches
         let feedbackView = (loadingRow as NSView?) ?? line
         guard let shown = feedbackView else {
             return top
         }
-        shown.frame.size.width = field.width
-        shown.layoutSubtreeIfNeeded()
-        let height = line?.contentHeight ?? shown.frame.height
+        let height = line?.height(forWidth: field.width) ?? shown.frame.height
         let y = isFlipped ? top : bounds.height - top - height
         shown.frame = CGRect(x: field.minX, y: y, width: field.width, height: height)
         return top + height + MemberLookupFieldMetrics.gap
@@ -365,7 +360,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
     }
 
     /// Clears the typed filter, asks for the full list and puts focus back on Find members.
-    @objc private func clearMemberSearch() {
+    private func clearMemberSearch() {
         findField.stringValue = ""
         findField.currentEditor()?.string = ""
         applyFeedback(.none)
