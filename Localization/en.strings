@@ -2570,6 +2570,18 @@
 
 /* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
 "composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";
+
+/* Composer notice after the user asks to read a saved draft again. */
+"composerDraftReading" = "Reading your saved draft…";
+
+/* Composer notice with Try Again while a saved draft cannot be read. */
+"composerDraftReadUnavailable" = "Fabric couldn't read your saved draft on this Mac.";
+
+/* Composer notice while Fabric checks the previous send before restoring a draft. */
+"composerDraftCheckingSend" = "Checking whether the previous draft was sent…";
+
+/* Composer notice with Try Again when the previous send cannot be confirmed. */
+"composerDraftSendUnresolved" = "Fabric couldn't confirm whether the previous draft was sent. Your draft is still saved.";
 /* The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again. */
 "composerReplyNotSent" = "Your reply from a notification wasn't sent. It's here, ready to send.";
 /* The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to). */
@@ -6479,6 +6491,9 @@
 /* The composer's Add menu: sends the account's current location to the conversation. */
 "composerAddLocation" = "Location";
 
+/* The Add button's local status while the Mac is looking up a position to share. */
+"composerLocationReading" = "Finding your location…";
+
 /* Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location. */
 "locationRefusedTitle" = "Fabric can't use your location";
 
@@ -6665,6 +6680,9 @@
 /* Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading. */
 "stickerPickerLoadingPacks" = "Loading packs…";
 
+/* The sticker picker could not read its local pack catalogue. */
+"stickerPickerCatalogueFailed" = "Fabric couldn't read the sticker packs on this Mac.";
+
 /* The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is. */
 "stickerPickerUseEverywhere" = "Use in All Conversations";
 
@@ -6683,6 +6701,18 @@
 /* Shown in the packs sheet when no pack is used in all conversations. */
 "managePacksEmpty" = "You don't use any packs in all conversations.";
 
+/* The packs sheet could not read the stored list of packs used in all conversations. */
+"managePacksReadFailed" = "Fabric couldn't read your saved packs on this Mac.";
+
+/* The packs sheet is retrying its local read. */
+"managePacksReading" = "Reading saved packs…";
+
+/* The packs sheet could not record that the pack should stop being used in all conversations. */
+"managePacksRemoveFailed" = "Fabric couldn't save this pack removal on this Mac.";
+
+/* The row keeps this action disabled while recording a pack removal. */
+"managePacksRemoving" = "Removing…";
+
 /* The button of a row of the packs sheet that stops using the pack in all conversations. */
 "managePacksRemove" = "Remove";
 
@@ -6692,11 +6722,23 @@
 
 /* The button that closes the packs sheet. */
 "managePacksDone" = "Done";
-/* Title of the question asked at Quit when the text of a message box could not be saved on this Mac. */
-"quitDraftNotSavedQuestion" = "A draft couldn't be saved on your Mac";
-
 /* Detail of the question asked at Quit when a draft could not be saved. */
 "quitDraftNotSavedDetail" = "If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box.";
+
+/* Title of the Quit question with the number of drafts that could not be saved. */
+/* @args count:int */
+"quitDraftsNotSavedQuestion" = "%1$d drafts couldn't be saved on your Mac";
+
+/* Detail of the Quit question when several drafts could not be saved. */
+"quitDraftsNotSavedDetail" = "If you quit now, the text in those drafts will be lost. Cancel to keep Fabric open with the drafts.";
+
+/* The room containing an unsaved thread reply. */
+/* @args room:user */
+"quitDraftNotSavedThread" = "Thread in %1$@";
+
+/* Detail of the Quit question when Fabric knows some or all conversations affected. */
+/* @args consequence:text, places:user */
+"quitDraftNotSavedPlaces" = "%1$@ Affected conversations include %2$@.";
 
 /* The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it. */
 "quitDraftNotSavedConfirm" = "Quit Anyway";

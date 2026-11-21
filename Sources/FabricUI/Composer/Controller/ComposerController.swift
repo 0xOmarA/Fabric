@@ -59,6 +59,10 @@ package final class ComposerController: NSObject {
     package weak var window: NSWindow?
     /// The notice shown, if any.
     package private(set) var notice: ComposerNotice?
+    /// The originating Add action waits for a one-off location reading.
+    package private(set) var isReadingLocation = false
+    /// A saved draft stays protected while its previous send could already be recorded.
+    var draftSendCheckPending = false
     /// Whether the text changed since the draft was read, saved or sent: only then does letting go of the composer hand
     /// its text to the drafts (`keepDraftNow()`).
     var draftChanged = false
@@ -72,6 +76,8 @@ package final class ComposerController: NSObject {
     /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
     /// pasted images' bytes on each keystroke.
     package private(set) var attachmentsRevision = 0
+    /// The mounted composer supplies the advertised limit check for its current draft.
+    package var attachmentDraftIsSendable: () -> Bool = { true }
     /// The poll the poll editor is writing (DESIGN C44), while the composer is the poll editor; the question is the text.
     package internal(set) var pollDraft: ComposerPollDraft?
     /// Whether a poll this composer started is being recorded, so a second press does not start it twice.
@@ -343,6 +349,20 @@ package final class ComposerController: NSObject {
     /// DESIGN.md 3.8.5). It goes as every notice does: when the user edits the text or sends.
     package func showNotice(_ notice: ComposerNotice) {
         setNotice(notice)
+    }
+
+    /// Starts one reading for this composer, suppressing a duplicate request until it finishes.
+    package func beginLocationReading() -> Bool {
+        guard !isReadingLocation else { return false }
+        isReadingLocation = true
+        stateChanged()
+        return true
+    }
+
+    /// Restores the Add icon after the account receives the location outcome.
+    package func finishLocationReading() {
+        isReadingLocation = false
+        stateChanged()
     }
 
     /// Tells the surface the composer changed.

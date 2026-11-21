@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 internal import FabricPlatform
 package import FabricPresentation
@@ -62,6 +62,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let table = RoomListTableView(identifier: "rooms")
     /// The "Unread mentions" capsule, shown while a row with an unread mention is scrolled out of view.
     package let mentionsCapsule = UnreadMentionsCapsule()
+    /// Keeps the view's contrast and glass settings tied to the current window.
+    private var mentionsDisplay: DisplayOptionsRegistration?
     /// The new conversations held for want of a connection, at the list's top (DESIGN 3.12.3).
     package let heldStrip = HeldConversationsStrip()
     /// The capsule's host on the list pane (DESIGN.md 5.5's `list-capsule-host`): the one place glass sits on the pane.
@@ -180,6 +182,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
         density = environment.density
         hover = HoverTracker(container: .sidebar, clock: environment.clock)
         super.init(nibName: nil, bundle: nil)
+        let apply: (DisplayOptions) -> Void = { [weak capsule = mentionsCapsule] options in
+            capsule?.showDisplayOptions(
+                increasedContrast: options.contrast == .increased, reducesTransparency: options.transparency == .reduced)
+        }
+        apply(environment.options.options)
+        mentionsDisplay = environment.options.observe(apply)
+    }
+
+    /// Gives back the observation on the account window's display settings.
+    isolated deinit {
+        mentionsDisplay?.cancel()
     }
 
     /// Controllers are built in code only.
@@ -996,9 +1009,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// that became the first would shrink over the rows already in place below it. Slack swaps its lists with no
     /// animation.
     private func noteHeights(of indexes: IndexSet) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0
-            context.allowsImplicitAnimation = false
+        RowHeightChange.commit {
             table.noteHeightOfRows(withIndexesChanged: indexes)
         }
     }
@@ -1615,6 +1626,8 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
 package struct RoomListEnvironment {
     /// Where frames come from.
     package let scheduler: any FrameScheduling
+    /// The window's live display settings.
+    package let options: DisplayOptionsSource
     /// The continuous clock pointer holds are measured on.
     package let clock: any InstantClock
     /// Accessibility notifications.
@@ -1637,9 +1650,11 @@ package struct RoomListEnvironment {
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, clock: any InstantClock, poster: any AccessibilityPosting, locale: Locale, density: RoomListDensity,
-        listSize: ListSize = .medium, avatars: any RoomAvatarImages, now: @escaping () -> Date = Date.init, open: @escaping (RoomId, OpenOrigin) -> Void
+        listSize: ListSize = .medium, avatars: any RoomAvatarImages, now: @escaping () -> Date = Date.init,
+        options: DisplayOptionsSource = .shared, open: @escaping (RoomId, OpenOrigin) -> Void
     ) {
         self.scheduler = scheduler
+        self.options = options
         self.clock = clock
         self.poster = poster
         self.locale = locale

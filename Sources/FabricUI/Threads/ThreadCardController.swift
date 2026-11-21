@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -96,12 +97,17 @@ package final class ThreadCardController: NSViewController {
         headerSlot.view = header
         headerSlot.preferredContentSize = NSSize(width: 0, height: ThreadCardHeader.height)
         composerSurface.replyPreview = { [weak self] event in
-            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+            self?.timeline.composerReplyPreview(to: event) ?? .waiting
+        }
+        timeline.mediaTileChanged = { [weak self] row in
+            guard case .item(.event(let event)) = row else { return }
+            self?.composerSurface.replyPreviewMayHaveChanged(event: event)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.view.needsLayout = true
         }
         timeline.displayedChanged = { [weak self] in
+            self?.composerSurface.replyPreviewMayHaveChanged()
             self?.view.needsLayout = true
             self?.inlineEditRowsChanged()
         }
@@ -154,12 +160,12 @@ package final class ThreadCardController: NSViewController {
         let rows = Self.rowsHeight(of: timeline)
         let list = rows > 0 ? min(rows, room) : room
         let box = CGRect(x: 0, y: room - list, width: bounds.width, height: height)
-        if composerSurface.frame != box {
-            composerSurface.frame = box
-        }
         let frame = CGRect(x: 0, y: box.maxY + ComposerLayout.listGap, width: bounds.width, height: list)
-        if timeline.view.frame != frame {
-            timeline.view.frame = frame
+        let timelineChanged = timeline.view.frame != frame
+        ComposerGrowth.place(
+            composer: composerSurface, at: box, transcript: timeline.view, at: frame,
+            duration: composerSurface.takeGrowthDuration(motion: timeline.environment.options.options.motion))
+        if timelineChanged {
             timeline.view.needsLayout = true
             timeline.view.layoutSubtreeIfNeeded()
         }

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricRichText
 
 /// What the composer draws round its text so each block looks as the sent message will (DESIGN.md 3.11.8, the owner's
@@ -269,30 +270,14 @@ enum ComposerMarkPainter {
         for mark in marks {
             switch mark.kind {
             case .codeBox:
-                let box = NSBezierPath(roundedRect: mark.rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-                FabricColor.color(.codeBlockFill).setFill()
-                box.fill()
-                FabricColor.color(.codeBlockEdge).setStroke()
-                box.lineWidth = 1
-                box.stroke()
+                ComposerDocumentMark.codeBlock(in: mark.rect, fill: FabricColor.color(.codeBlockFill), edge: FabricColor.color(.codeBlockEdge))
             case .inlineCode:
-                let border = ComposerInlineCode.border
-                let radius = ComposerInlineCode.radius
-                let chip = NSBezierPath(roundedRect: mark.rect.insetBy(dx: border / 2, dy: border / 2), xRadius: radius, yRadius: radius)
-                FabricColor.color(.inlineCodeFill).setFill()
-                chip.fill()
-                FabricColor.color(.inlineCodeEdge).setStroke()
-                chip.lineWidth = border
-                chip.stroke()
+                ComposerDocumentMark.inlineCode(in: mark.rect, fill: FabricColor.color(.inlineCodeFill), edge: FabricColor.color(.inlineCodeEdge))
             case .quoteBar:
-                FabricColor.color(.quoteBar).setFill()
-                NSBezierPath(roundedRect: mark.rect, xRadius: mark.rect.width / 2, yRadius: mark.rect.width / 2).fill()
+                ComposerDocumentMark.quote(in: mark.rect, ink: FabricColor.color(.quoteBar))
             case .marker(let marker):
                 let font = typography.font(for: .plain, in: nil)
-                let text = NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: FabricColor.color(.composerText)])
-                let size = text.size()
-                let point = CGPoint(x: mark.rect.minX, y: mark.rect.midY - size.height / 2)
-                text.draw(at: point)
+                ComposerDocumentMark.marker(marker, in: mark.rect, font: font, ink: FabricColor.color(.composerText))
             }
         }
     }

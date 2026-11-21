@@ -1,5 +1,6 @@
 import AppKit
 import enum FabricComponents.StandardRowGeometry
+import enum FabricComponents.UnreadMentionsDirection
 import FabricCore
 import FabricPresentation
 import FabricProtocol

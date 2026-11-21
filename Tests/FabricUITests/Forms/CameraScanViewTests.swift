@@ -1,5 +1,7 @@
 import AppKit
 import FabricCallMedia
+import class FabricComponents.CameraScanHostView
+import struct FabricComponents.CameraScanView
 import Synchronization
 import SwiftUI
 import Testing
@@ -19,7 +21,7 @@ struct CameraScanViewTests {
         let reports = ScanReports()
         let host = NSHostingView(
             rootView: CameraScanView(cameras: cameras, found: { reports.found.append($0) }, failed: { reports.failures.append($0) }))
-        host.frame = CGRect(x: 0, y: 0, width: 280, height: 210)
+        host.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
 
         // Act
         host.layoutSubtreeIfNeeded()

@@ -220,7 +220,7 @@ struct FooterPointerTests {
         capsule.setFrameOrigin(CGPoint(x: 40, y: 30))
         window.contentView?.addSubview(capsule)
         capsule.layoutSubtreeIfNeeded()
-        let button = capsule.button
+        let button = try #require(capsule.button as? UnreadMentionsCapsuleButton)
 
         // Act
         let mask = try Self.mask(of: button)
