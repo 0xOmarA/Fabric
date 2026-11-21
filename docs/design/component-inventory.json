@@ -923,5 +923,37 @@
     ],
     "call": "\\bListWidthTransition\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*ListWidthTransition\\s*[:{]"
+  },
+  {
+    "name": "SearchResultPlateView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultPlateView.swift"
+    ],
+    "call": "\\b(?:SearchResultPlateView|searchResultPlate)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultPlateView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultBadge",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultBadge.swift"
+    ],
+    "call": "\\b(?:SearchResultBadge|searchResultBadge)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultBadge\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchLinkTextView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchLinkTextView.swift"
+    ],
+    "call": "\\bSearchLinkTextView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchLinkTextView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultLinkButton",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultLinkButton.swift"
+    ],
+    "call": "\\b(?:SearchResultLinkButton|SearchPageLink)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultLinkButton\\w*\\s*[:{]"
   }
 ]

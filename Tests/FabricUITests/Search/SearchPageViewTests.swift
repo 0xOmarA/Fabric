@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
@@ -249,6 +250,24 @@ struct SearchPageViewTests {
         for part in parts {
             #expect(!part.acceptsFirstMouse(for: nil), "\(type(of: part))")
         }
+    }
+
+    /// The filtered empty result measures the hint it actually shows and places its action 12 pt later.
+    @Test func aFilterEmptyStateFitsTheHintAndClearAction() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size.width = 760
+
+        // Act
+        page.model.search("zyxwvutsrqponmlkjihgfedcba has:link")
+        await Self.shown(page)
+        page.document.needsLayout = true
+        page.document.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(!page.emptyHint.isHidden && !page.emptyButton.isHidden)
+        #expect(page.emptyHint.frame.height > 0 && page.emptyHint.frame.height < 66)
+        #expect(page.emptyButton.frame.minY - page.emptyHint.frame.maxY == 12)
     }
 
     /// The lead's rule of 2026-11-18 20:45. Mistake: a toggle or popover the engine answering cannot answer offered
