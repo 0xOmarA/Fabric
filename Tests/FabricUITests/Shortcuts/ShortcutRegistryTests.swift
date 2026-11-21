@@ -91,13 +91,15 @@ struct ShortcutRegistryTests {
         let keyEvent = try event(key, in: window)
         // Act
         window.sendEvent(keyEvent)
-        editor.isMarking = true
+        editor.setMarkedText("r", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let composing = editor.hasMarkedText()
         let marked = window.performKeyEquivalent(with: keyEvent)
         let before = calls
+        editor.unmarkText()
         window.makeFirstResponder(nil)
         window.sendEvent(keyEvent)
         // Assert
-        #expect(marked && editor.markedKeys == 1)
+        #expect(composing && marked && editor.markedKeys == 1)
         #expect(before == 0)
         #expect(calls == 1)
     }
@@ -229,19 +231,14 @@ struct ShortcutRegistryTests {
         ShellWindow(size: ShellWindow.minimumSize, movementLog: nil, shortcuts: dispatcher)
     }
 
-    /// A test editor that reports marked text and records keys routed to the input method.
+    /// A test editor that records keys reaching AppKit's marked-text client.
     private final class MarkedEditor: NSTextView {
-        /// Whether the pretend input method is composing.
-        var isMarking = false
-        /// Keys delivered while composition owns the keyboard.
+        /// Keys delivered while a marked range owns the keyboard.
         private(set) var markedKeys = 0
 
-        /// Whether the input method owns the key.
-        override func hasMarkedText() -> Bool { isMarking }
-
-        /// Counts input method keys without invoking the system input service.
+        /// Counts keys without forwarding them to the system input service.
         override func keyDown(with event: NSEvent) {
-            if isMarking { markedKeys += 1 }
+            if hasMarkedText() { markedKeys += 1 }
         }
     }
 
