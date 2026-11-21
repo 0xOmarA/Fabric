@@ -454,5 +454,13 @@
     ],
     "call": "\\b(?:FormChoiceRow|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch))\\s*\\(",
     "bypass": "\\bclass\\s+(?:FormRadioMark|\\w+FormChoiceRow|\\w+FormSwitchRow)\\s*:"
+  },
+  {
+    "name": "SettingsControlRows",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsControlRows.swift"
+    ],
+    "call": "\\b(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsFieldNote|SettingsBannerPlacement|SettingsActionGroup)\\s*[<{:]"
   }
 ]
