@@ -18,7 +18,9 @@ extension MainWindowController {
     /// Reads one position for `composer` and shows it before anything is sent.
     func shareLocation(from composer: ComposerController) {
         // New Message's composer before its conversation exists has nowhere to send a location.
-        guard let session, session.ui.isLive, let room = composer.model.room, composer.beginLocationReading() else {
+        guard let session, session.ui.isLive, let room = composer.model.room,
+            showsLocationOrigin(composer, in: room, of: session.surface.key), composer.beginLocationReading()
+        else {
             return
         }
         let placement = composer.model.placement
@@ -29,9 +31,7 @@ extension MainWindowController {
             let reading = await sends.fix()
             await self?.positionRead(room)
             composer?.finishLocationReading()
-            guard let self, let session = self.session, let composer, self.shows(room, of: account),
-                self.pane.composer === composer || self.threadCard.composer === composer
-            else {
+            guard let self, let session = self.session, let composer, self.showsLocationOrigin(composer, in: room, of: account) else {
                 Log.ui.notice("a location outcome after the window moved to another conversation was not shown")
                 return
             }
@@ -60,6 +60,11 @@ extension MainWindowController {
                 self.showLocationFailure(L10n.locationUnavailable(), in: room, of: account, ui: ui)
             }
         }
+    }
+
+    /// The permission request belongs to the same main or thread composer that started it.
+    private func showsLocationOrigin(_ composer: ComposerController, in room: RoomId, of account: AccountKey) -> Bool {
+        shows(room, of: account) && (pane.composer === composer || threadCard.composer === composer)
     }
 
     /// The name of `room` as the Location sheet says where the position goes: the shown conversation's name.

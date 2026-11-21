@@ -1446,7 +1446,8 @@ package final class AccountSession {
             return
         }
         tasks.spawn {
-            if await !composer.keepUnsentReply(text) { otherwise() }
+            let kept = await composer.keepUnsentReply(text)
+            if !kept { otherwise() }
         }
     }
 
