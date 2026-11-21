@@ -7,6 +7,7 @@ import Testing
 /// accessibility elements only while an assistive client asks for the enhanced interface, which this target turns on
 /// (`DrawnTextReader.enable()`), so the check lives here and reads SwiftUI's own elements, as VoiceOver reaches them.
 @MainActor
+@Suite
 struct SettingsHoverReadingTests {
     /// Every button keeps its role, its name and whether it is enabled while the pointer is over the first one, and the
     /// pointer did light that button (so the reading is taken in the hovered state, not at rest).
