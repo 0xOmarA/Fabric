@@ -510,7 +510,6 @@ package final class StickerPickerView: ComposerPickerCard {
         onManagePacks()
     }
 
-    /// The parts.
     /// A short viewport can still show the disclosure without pushing the grid beyond the card.
     private let detailScroll = NSScrollView()
     /// The full disclosure copy remains scrollable when its preferred height does not fit.
@@ -518,6 +517,7 @@ package final class StickerPickerView: ComposerPickerCard {
     /// Recomputes pointer reach when the native clip view scrolls a sticker under it.
     private var gridScrollObservation: NotificationObservation?
 
+    /// Installs the picker controls, scroll documents and callbacks.
     private func build() {
         buildTabs()
         packTabs.strip.addSubview(tabUnderline)

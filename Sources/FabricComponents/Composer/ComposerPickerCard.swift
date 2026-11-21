@@ -49,9 +49,9 @@ package enum ComposerPickerPopover {
         return popover
     }
 
-    /// Opens the grid on the upper edge of its actual tool button.
-    package static func show(_ popover: NSPopover, from anchor: NSView) {
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
+    /// Anchors the grid to the upper edge of its actual tool button.
+    package static func upperEdge(of anchor: NSView) -> NSRectEdge {
+        anchor.isFlipped ? .minY : .maxY
     }
 }
 

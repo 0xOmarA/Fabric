@@ -70,7 +70,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         case .onScreen:
             let popover = ComposerPickerPopover.make(content: self, size: Self.size, delegate: self)
             self.popover = popover
-            ComposerPickerPopover.show(popover, from: anchor)
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: ComposerPickerPopover.upperEdge(of: anchor))
             FormKit.window(of: pickerView)?.makeFirstResponder(pickerView.search)
         case .offscreen(let recorder):
             recorder.recordShown(.emojiPicker)

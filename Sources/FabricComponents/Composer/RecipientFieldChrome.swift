@@ -8,6 +8,8 @@ open class RecipientFieldChrome: NSView {
     private static let trailing: CGFloat = 8
     /// Tokens with several lines retain the same clearance above and below.
     private static let verticalInset: CGFloat = 6
+    /// The space the native layout reserves on every side for focus.
+    private static let haloInset = ComposerFieldMetrics.halo
 
     /// The face beneath the live recipient editor.
     private let plate: ComposerSurfacePlate
@@ -59,8 +61,7 @@ open class RecipientFieldChrome: NSView {
 
     /// Form stacks position the visible face, leaving room for its focus indicator.
     override public var alignmentRectInsets: NSEdgeInsets {
-        let inset = ComposerFieldMetrics.halo
-        return NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
+        NSEdgeInsets(top: Self.haloInset, left: Self.haloInset, bottom: Self.haloInset, right: Self.haloInset)
     }
 
     /// The halo occupies only the area outside the measured face.

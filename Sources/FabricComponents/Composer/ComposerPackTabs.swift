@@ -14,7 +14,7 @@ package final class ComposerPackTabs: NSScrollView {
     /// The tabs and active mark scroll as one unit.
     package let strip = TabDocument()
     /// The latest selected control scrolled into view when it changed.
-    private weak var revealed: NSView?
+    private weak var lastActiveTab: NSView?
 
     /// Installs an overlay scroller around the measured tab strip.
     package init() {
@@ -44,11 +44,11 @@ package final class ComposerPackTabs: NSScrollView {
             underline.frame = CGRect(
                 x: active.frame.minX + Self.underlineInset, y: pitch - Self.underlineHeight,
                 width: pitch - 2 * Self.underlineInset, height: Self.underlineHeight)
-            if active !== revealed {
+            if active !== lastActiveTab {
                 strip.scrollToVisible(active.frame)
             }
         }
-        revealed = active
+        lastActiveTab = active
     }
 
     /// Tabs use the same coordinate system as the rest of the picker.

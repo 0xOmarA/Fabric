@@ -111,7 +111,7 @@ package final class ManagePacksViewController: NSViewController {
     override package func loadView() {
         let heading = ComposerPickerText.label(
             font: FabricFont.font(size: ComposerPackManagement.titleSize, weight: .bold, design: .standard),
-            ink: .labelColor, text: L10n.managePacksTitle())
+            ink: FabricColor.color(.bodyText), text: L10n.managePacksTitle())
         let sentence = ComposerPickerText.label(
             font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard),
             ink: FabricColor.color(.metaText), text: L10n.managePacksSubtitle())
@@ -221,7 +221,7 @@ package final class ManagedPackRow: NSView {
     private let monogram: AvatarView
     /// The pack's name.
     package let name = ComposerPickerText.label(
-        font: FabricFont.font(size: ComposerPackManagement.nameSize, weight: .regular, design: .standard), ink: .labelColor)
+        font: FabricFont.font(size: ComposerPackManagement.nameSize, weight: .regular, design: .standard), ink: FabricColor.color(.bodyText))
     /// The room's name, or the room ID of an unavailable pack.
     package let room = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPickerText.detailSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText))

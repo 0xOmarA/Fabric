@@ -549,9 +549,9 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     package private(set) var searching: String?
     /// The searching row's spinner, while that row shows.
     package private(set) var searchSpinner: SlackSpinnerView?
-    /// The line that ends the list instead of people: nobody matched, or the server's directory could not be read.
     /// Runs only while a failed directory lookup can be repeated.
     private var retry: (() -> Void)?
+    /// The line that ends the list when no one matches or the directory cannot be read.
     package private(set) var notice: String?
     /// Called when a row is clicked or pressed.
     package var onChoose: ((PersonSuggestion) -> Void)?
