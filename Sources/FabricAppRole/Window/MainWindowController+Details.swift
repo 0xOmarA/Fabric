@@ -88,6 +88,10 @@ package final class WindowDetails {
     var memberships: [DetailsModerationSubject: Membership] = [:]
     /// Moderation attempts still being recorded or awaiting the server's decision.
     var pendingModerations: Set<DetailsModerationSubject> = []
+    /// Existing direct chats a guest can open from the details, once read for a person.
+    var guestMessageAvailability: [UserId: Bool] = [:]
+    /// People in an outstanding direct chat lookup.
+    var guestMessageReads: Set<UserId> = []
     /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
     var bannedLimit = BannedPeople.pageStep
     /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
@@ -471,6 +475,9 @@ extension MainWindowController {
             let current = self.details.room == room ? self.details.facts ?? facts : facts
             sheet.showMembers(rows)
             sheet.show(self.sheetContent(of: room, facts: current, members: rows, settings: sheet.settings != nil, in: session))
+            if self.details.sheet === sheet {
+                self.readGuestMessageAvailability(for: Set(rows.groups.flatMap(\.members).map(\.id)), in: session)
+            }
         }
         sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
         sheet.members.onRetry = { [weak feed] in feed?.retry() }
@@ -756,6 +763,8 @@ extension MainWindowController {
         details.bannedLimit = BannedPeople.pageStep
         details.personPage = nil
         details.memberships.removeAll()
+        details.guestMessageAvailability.removeAll()
+        details.guestMessageReads.removeAll()
         details.encryptionPage = nil
         details.shared = nil
         details.addPage = nil

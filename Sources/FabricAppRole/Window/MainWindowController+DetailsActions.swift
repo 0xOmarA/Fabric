@@ -287,8 +287,9 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         prepareSharedConversations(with: user, in: session)
         let profile = DetailsPlan.personPage(
-            of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
-            status: presence.status, localTime: localTime(of: user), trust: trust(of: user))
+            of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo,
+            offersMessage: offersProfileMessage(to: user, in: session), presence: presence.line, status: presence.status,
+            localTime: localTime(of: user), trust: trust(of: user))
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)
@@ -297,6 +298,7 @@ extension MainWindowController {
         sheet.push(page)
         readTimeZone(of: user, in: session)
         readMembership(of: user, in: room, session: session)
+        readGuestMessageAvailability(for: [user], in: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
         }
@@ -364,7 +366,10 @@ extension MainWindowController {
         guard user != session.surface.account.userId else {
             return menu
         }
-        var leading: [NSMenuItem] = [DetailsMenuItem(title: L10n.detailsMessage()) { [weak self] in self?.handleDetails(.message, room: room, person: user) }]
+        var leading: [NSMenuItem] = []
+        if offersProfileMessage(to: user, in: session) {
+            leading.append(DetailsMenuItem(title: L10n.detailsMessage()) { [weak self] in self?.handleDetails(.message, room: room, person: user) })
+        }
         if !trust(of: user).isVerified, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered {
             leading.append(
                 DetailsMenuItem(title: L10n.detailsVerifyPerson(name: UserText(personName(of: user)))) { [weak self] in

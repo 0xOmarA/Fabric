@@ -131,6 +131,7 @@ extension MainWindowController {
         sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)
         followPanelPresence(of: user, in: session)
+        readGuestMessageAvailability(for: [user], in: session)
         if let room {
             readMembership(of: user, in: room, session: session)
         }
@@ -306,9 +307,41 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         return DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
-            offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status,
+            offersMessage: offersProfileMessage(to: user, in: session), presence: presence.line, status: presence.status,
             localTime: localTime(of: user), trust: trust(of: user), serverUnavailable: details.panelPerson?.serverUnavailable ?? false)
             .with(sharedConversationsCount: sharedConversationsCount(for: user))
+    }
+
+    /// An account may create a new chat, or the details already know a guest can open an existing one.
+    func offersProfileMessage(to person: UserId, in session: AccountSession) -> Bool {
+        person != session.surface.account.userId && (session.capabilities.current.availability(of: .startDirectChat) == .offered
+            || (details.owner === session && details.guestMessageAvailability[person] == true))
+    }
+
+    /// Reads existing chats before the Members menu or the person page needs their Message action.
+    func readGuestMessageAvailability(for people: Set<UserId>, in session: AccountSession) {
+        guard session.capabilities.current.tokenAccess == .guest, details.owner === session else { return }
+        let readers = session.surface.links
+        let own = session.surface.account.userId
+        let unread = Set(people.filter { $0 != own && details.guestMessageAvailability[$0] == nil && !details.guestMessageReads.contains($0) })
+        guard !unread.isEmpty else { return }
+        details.guestMessageReads.formUnion(unread)
+        let ticket = details.ticket
+        session.ui.spawn { [weak self, weak session] _ in
+            let available = await readers.directPeers(in: unread)
+            guard let self, let session, self.details.owner === session, self.details.ticket == ticket else { return }
+            self.details.guestMessageReads.subtract(unread)
+            guard let available else { return }
+            for person in unread {
+                self.details.guestMessageAvailability[person] = available.contains(person)
+            }
+            if let page = self.details.personPage, let user = try? UserId(page.content.userID), available.contains(user) {
+                page.show(page.content.withMessageAction())
+            }
+            if let user = self.details.panelPerson?.user, available.contains(user) {
+                self.redrawDetails(in: session)
+            }
+        }
     }
 
     /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or
@@ -345,6 +378,7 @@ extension MainWindowController {
         let account = session.capabilities.current
         let report = session.surface.ephemeral.snapshot().presence[user]
         let readers = session.surface.readers
+        let links = session.surface.links
         let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
         session.ui.spawn { [weak self, weak session, weak host] ui in
@@ -356,6 +390,12 @@ extension MainWindowController {
             }
             let stored = read?.0
             let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
+            let hasChat: Bool
+            if guest, user != me, case .existing = await links.directChat(with: user) {
+                hasChat = true
+            } else {
+                hasChat = false
+            }
             await landing(user)
             guard let self, let session, self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room else {
                 return
@@ -370,7 +410,7 @@ extension MainWindowController {
             let content = ProfileCardContent(
                 name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
                 status: guest ? nil : report?.statusMessage, localTime: local,
-                offersMessage: user != me && account.availability(of: .startDirectChat) == .offered, isYou: user == me)
+                offersMessage: user != me && (hasChat || account.availability(of: .startDirectChat) == .offered), isYou: user == me)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in
                 guard let self, let session else {
                     return

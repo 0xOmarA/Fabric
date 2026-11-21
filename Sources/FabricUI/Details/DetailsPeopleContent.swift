@@ -325,6 +325,14 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
 }
 
 extension ProfileContent {
+    /// Gives a person page the Message action once it can open an existing chat.
+    package func withMessageAction() -> ProfileContent {
+        guard !buttons.contains(.message) else { return self }
+        return ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: [.message] + buttons, cards: cards, serverUnavailable: serverUnavailable)
+    }
+
     /// Updates the Shared Conversations disclosure without changing the identity or other commands.
     package func with(sharedConversationsCount count: String?) -> ProfileContent {
         let updated = cards.map { card in

@@ -154,6 +154,22 @@ nonisolated package struct RoomLinks: Sendable {
         }
     }
 
+    /// The people whose existing direct chat can be opened, read together for a displayed member list.
+    func directPeers(in people: Set<UserId>) async -> Set<UserId>? {
+        let account = user
+        return try? await readers.read { snapshot throws(StoreFailure) -> Set<UserId> in
+            var peers: Set<UserId> = []
+            for person in people {
+                let choice = try DirectChatChoices.choice(with: person, account: account, rooms: .everyRoom, in: snapshot)
+                switch choice {
+                case .joined, .invited: peers.insert(person)
+                case .none, .hidden: break
+                }
+            }
+            return peers
+        }.value
+    }
+
     /// The conversation New Message shows for `people` (DESIGN.md 3.17.1): for one person their direct chat, by the
     /// rule `directChat(with:)` applies; for several the group that holds exactly them (`GroupConversations`); none when
     /// nobody is chosen or no such conversation exists, and `unreadable` when the store cannot be read.

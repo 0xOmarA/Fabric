@@ -825,6 +825,43 @@ struct ProfileCardCompositionTests {
         #expect(card?.offersMessage == false)
     }
 
+    /// The Members menu, pushed page and card offer the same existing chat to a guest, with no draft creation.
+    @Test func guestMessageOnlyOpensAnExistingChat() async throws {
+        // Arrange
+        let room = try RoomId("!room1:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [0], access: .guest) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["\#(room.rawValue)"]}"#, in: account.key)
+        }
+        let sheet = try await MemberMenuCompositionTests.openMembers(of: open)
+        let message = L10n.detailsMessage()
+        let offers = { (user: UserId) in
+            sheet.members.memberMenu?(user)?.items.contains { $0.title == message } == true
+        }
+        await open.scene.settle { offers(AppScene.alice) }
+        let offeredToAlice = offers(AppScene.alice)
+        let offeredToCarol = offers(MemberMenuCompositionTests.carol)
+
+        // Act
+        sheet.handle(.member(AppScene.alice))
+        await open.scene.settle { sheet.pages.last?.profile?.content.buttons.contains(.message) == true }
+        let offeredOnPage = sheet.pages.last?.profile?.content.buttons.contains(.message)
+        let window = open.window
+        window.perform(.toggleInspector)
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let card = window.details.card
+        card?.press(.message)
+        await open.scene.settle { open.session.shownRoom == room }
+        let landed = open.session.shownRoom
+        let draft = window.newMessage
+        await open.close()
+
+        // Assert
+        #expect(offeredToAlice && !offeredToCarol)
+        #expect(offeredOnPage == true && card?.content.offersMessage == true)
+        #expect(landed == room && draft == nil)
+    }
+
     /// The person's photo is asked of the media repository for the profile card (from a click, the photo their member
     /// event names) and for the person page in the profile panel (from a link, the photo their profile names), so each
     /// shows it in place of the default avatar; a person without one is asked for nothing.

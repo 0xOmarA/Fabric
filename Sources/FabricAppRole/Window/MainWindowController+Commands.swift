@@ -455,9 +455,7 @@ extension MainWindowController: MenuCommandHandling {
     /// searched for or selected something). A store that cannot be read opens nothing and says so. The read is work of
     /// the account's scope: an answer that comes after the account left, or after the window moved on, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
-        guard offered(.startDirectChat, in: session) else {
-            return
-        }
+        guard session.drawsInWindow else { return }
         let shownBefore = session.shownRoom
         let links = session.surface.links
         session.ui.spawn { [weak self, weak session] _ in
@@ -472,7 +470,9 @@ extension MainWindowController: MenuCommandHandling {
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
-                self.showNewMessage(to: [user], in: session)
+                if self.offered(.startDirectChat, in: session) {
+                    self.showNewMessage(to: [user], in: session)
+                }
             }
         }
     }
