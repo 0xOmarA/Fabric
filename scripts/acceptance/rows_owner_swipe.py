@@ -30,7 +30,7 @@ def swipe1(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    name = f"Swipe room {secrets.token_hex(2)}"
+    name = f"Swipe room {secrets.token_hex(2)} with a title that reaches the trailing column"
     room = steps.open_room(t, app, alice, bob, name)
     cell = t.wait("the test room in the Home list", lambda: rows_owner_1117.sidebar_cell(app, name), 30)
     query = f"path={cell['path']}"
@@ -43,7 +43,7 @@ def swipe1(t: Row) -> None:
     t.check(shown["title"][0] < closed["title"][0], "the actual title frame moved left")
     t.check(all(not overlap(shown["title"], button["frame"]) for button in buttons), "no title frame overlaps an action")
     t.check(all(abs(button["frame"][3] - shown["row"][3]) < 0.5 for button in buttons), "the buttons take the row's full height")
-    t.note(f"title {shown['title']}; controls {[(button['title'], button['frame']) for button in buttons]}")
+    t.note(f"Title frame {shown['title']}. Action frames {[(button['title'], button['frame']) for button in buttons]}.")
 
     row_input(app, query, "click", "Hide Alerts")
     t.in_app_steps.append("sidebar swipe and native button release in the copy's own window")

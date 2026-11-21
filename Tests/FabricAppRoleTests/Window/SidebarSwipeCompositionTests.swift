@@ -34,6 +34,7 @@ struct SidebarSwipeCompositionTests {
         let buttons = try Self.reveal(row, in: window)
         let alerts = try #require(buttons.first { $0.title == L10n.menuHideAlerts() })
         let overlap = Self.titleOverlaps(row, buttons: buttons)
+        let originalTitleWouldOverlap = buttons.contains { row.convert(originalName, to: nil).intersects($0.convert($0.bounds, to: nil)) }
         let moved = row.partFrames.name.minX < originalName.minX
         let before = open.scene.prompts.confirmations.count
         let alertsClick = await open.scene.settled { Self.click(alerts, in: window) }
@@ -54,7 +55,9 @@ struct SidebarSwipeCompositionTests {
 
         // Assert
         #expect(!isKey)
-        #expect(moved && !overlap)
+        #expect(originalTitleWouldOverlap)
+        #expect(moved)
+        #expect(!overlap)
         #expect(before == 0)
         #expect(alertsClick && renamed && leaveClick)
         #expect(prompts.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
@@ -161,7 +164,9 @@ struct SidebarSwipeCompositionTests {
     /// Uses the same room-notification wire fixture as the Details surface.
     private static func launch() async throws -> OpenWindow {
         let rules = RoomNotificationsCompositionTests.self
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+        let name = SceneState(
+            type: "m.room.name", content: #"{"name":"A long conversation title whose text reaches the sidebar's trailing column"}"#)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [name]]) { scene, _ in
             rules.script(scene.transport, before: rules.ruleset(), after: rules.ruleset(override: [rules.muteRule]), put: rules.overridePath)
         }
         await open.waitUntilOwned()
