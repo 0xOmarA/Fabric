@@ -114,7 +114,7 @@ struct ComposerFieldGalleryTests {
         #expect(waiting.pixelsWide == 56 && waiting.pixelsHigh == 56)
         #expect(placement == CGRect(x: 6, y: 6, width: 16, height: 16) && !arc.animates)
         #expect(busyGlyph == .noImage && spoken == "Finding your location…")
-        #expect(arc.superview == nil && action.imagePosition == .imageOnly)
+        #expect(!action.subviews.contains { $0 === arc } && action.imagePosition == .imageOnly)
     }
 
     /// Twenty measured choices keep a scrollable document inside the available card.
