@@ -224,10 +224,10 @@ struct WindowFocusOrderTests {
 
         // Assert
         #expect(stops.count == 6)
-        #expect(stops.first === open.window.shell.rail.accountTile)
-        #expect(stops.dropFirst().first === open.session.list.header.filter)
-        #expect(stops.dropFirst(2).first === open.window.shell.sidebarDivider)
-        #expect(stops.dropFirst(3).first === open.window.header.star)
+        #expect((stops.first ?? nil) === open.window.shell.rail.accountTile)
+        #expect((stops.dropFirst().first ?? nil) === open.session.list.header.filter)
+        #expect((stops.dropFirst(2).first ?? nil) === open.window.shell.sidebarDivider)
+        #expect((stops.dropFirst(3).first ?? nil) === open.window.header.star)
         let rightStop = stops.dropLast().last ?? nil
         #expect((rightStop as? NSView).map { $0 is KeyStopButton && $0.isDescendant(of: rightHeader) } == true)
         #expect((stops.last ?? nil) === composer)
