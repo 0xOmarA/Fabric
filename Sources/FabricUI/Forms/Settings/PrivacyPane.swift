@@ -1194,10 +1194,7 @@ struct ResetBackupSheet: View {
             SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithoutKey, enabled: withoutKey != nil) { start(withoutKey) },
             SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithKey, enabled: withKey != nil) { start(withKey) },
         ]) {
-            VStack(alignment: .leading, spacing: 6) {
-                PrefsText(SecurityCopy.recoveryKeyField, role: .prefsLabel, colour: .fixed(.bodyText))
-                PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret, content: .password)
-            }
+            LabeledSheetField(SecurityCopy.recoveryKeyField, secure: $secret, content: .password)
             PrefsText(SecurityCopy.resetBackupKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)

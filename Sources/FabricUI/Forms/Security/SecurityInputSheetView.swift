@@ -93,7 +93,7 @@ package struct SecurityInputSheetView: View {
 
     /// The sheet.
     package var body: some View {
-        FormSheet(SecurityInputSheet.title(of: sheet), close: close) {
+        FormSheet(SecurityInputSheet.title(of: sheet), close: close, shortcuts: shortcutActions) {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry
@@ -113,6 +113,41 @@ package struct SecurityInputSheetView: View {
         }
     }
 
+    /// Commands matching the controls this page offers.
+    private var shortcutActions: [SheetShortcutAction] {
+        let confirmation: ShortcutCommand
+        switch sheet {
+        case .setUpRecovery: confirmation = SearchCallFileShortcuts.setUpRecoveryKey
+        case .changeRecoveryKey: confirmation = SearchCallFileShortcuts.changeRecoveryKey
+        case .enterRecovery: confirmation = SearchCallFileShortcuts.submitRecoveryKey
+        case .repair: confirmation = SearchCallFileShortcuts.continueRecoveryRepair
+        case .resetBackup: confirmation = SearchCallFileShortcuts.resetBackupWithKey
+        case .exportKeys: confirmation = SearchCallFileShortcuts.exportMessageKeys
+        case .importKeys: confirmation = SearchCallFileShortcuts.importMessageKeys
+        }
+        let common = [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelSecurityInput, perform: close),
+            SheetShortcutAction(confirmation, enabled: canStart) { start() },
+        ]
+        switch sheet {
+        case .setUpRecovery, .changeRecoveryKey:
+            return common + [
+                SheetShortcutAction(SearchCallFileShortcuts.chooseRandomRecovery) { randomKey = true },
+                SheetShortcutAction(SearchCallFileShortcuts.chooseRecoveryPassphrase) { randomKey = false },
+            ]
+        case .exportKeys:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.chooseKeyExportFile, perform: pickFile)]
+        case .importKeys:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.chooseKeyImportFile, perform: pickFile)]
+        case .resetBackup:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithoutKey, enabled: !actions.isBusy) {
+                start(withoutKey: true)
+            }]
+        case .enterRecovery, .repair:
+            return common
+        }
+    }
+
     /// Random key or passphrase, as Slack's radios, with the passphrase's field under them once it is chosen.
     private var recoveryChoice: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -120,7 +155,7 @@ package struct SecurityInputSheetView: View {
                 options: [PrefsRadioOption(SecurityCopy.randomKeyChoice), PrefsRadioOption(SecurityCopy.passphraseChoice)],
                 selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))
             if !randomKey {
-                field(SecurityCopy.passphraseField, $secret, content: .newPassword)
+                LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: .newPassword)
                 repeatField
             }
         }
@@ -133,12 +168,10 @@ package struct SecurityInputSheetView: View {
             if sheet == .enterRecovery {
                 PrefsText(L10n.firstRunRecoveryBody(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
-            VStack(alignment: .leading, spacing: 6) {
-                PrefsText(SecurityCopy.recoveryKeyField, role: .prefsLabel, colour: .fixed(.bodyText))
-                PrefsSecureInput(
-                    SecurityCopy.recoveryKeyField, text: $secret, content: .password,
-                    limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry })
-            }
+            LabeledSheetField(
+                SecurityCopy.recoveryKeyField, secure: $secret, content: .password,
+                limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry }
+            )
             if let shown = Self.refusal(refused, secret: secret) {
                 PrefsText(shown, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
@@ -166,7 +199,7 @@ package struct SecurityInputSheetView: View {
     @ViewBuilder private func repairEntry(_ offer: SecurityRepairOffer) -> some View {
         recoveryEntry
         if case .reencryptUnderDefault = offer {
-            field(SecurityCopy.olderRecoveryKeyField, $older, content: .password)
+            LabeledSheetField(SecurityCopy.olderRecoveryKeyField, secure: $older, content: .password)
             PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
@@ -175,13 +208,12 @@ package struct SecurityInputSheetView: View {
     /// passphrase.
     private var transfer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                PrefsText(SecurityPaneCopy.fileLabel, role: .prefsLabel, colour: .fixed(.bodyText))
+            LabeledSheetField(SecurityPaneCopy.fileLabel) {
                 Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
                     .background(HostWindowReader(host: host))
             }
-            field(SecurityCopy.passphraseField, $secret, content: sheet == .exportKeys ? .newPassword : .password)
+            LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
             if sheet == .exportKeys {
                 repeatField
             }
@@ -190,12 +222,10 @@ package struct SecurityInputSheetView: View {
 
     /// The passphrase typed again, with the mismatch said under it while the two differ.
     private var repeatField: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            field(SecurityCopy.repeatPassphraseField, $repeated, content: .newPassword)
-            if let differs = Self.mismatch(of: sheet, secret: secret, repeated: repeated, randomKey: randomKey) {
-                PrefsErrorLine(differs, retry: nil).padding(.top, 4)
-            }
-        }
+        LabeledSheetField(
+            SecurityCopy.repeatPassphraseField, secure: $repeated, content: .newPassword,
+            validation: Self.mismatch(of: sheet, secret: secret, repeated: repeated, randomKey: randomKey).map { PrefsErrorLine($0) }
+        )
     }
 
     /// What the repeat field says under it: that the two passphrases differ, once something was typed in it, where the
@@ -214,14 +244,6 @@ package struct SecurityInputSheetView: View {
         case .setUpRecovery, .changeRecoveryKey: !randomKey
         case .exportKeys: true
         case .enterRecovery, .repair, .importKeys, .resetBackup: false
-        }
-    }
-
-    /// A labelled secure field in Slack's input chrome (C69's field row): the label in `prefsLabel`, 6 pt, the field.
-    private func field(_ label: String, _ text: Binding<String>, content: NSTextContentType) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsSecureInput(label, text: text, content: content)
         }
     }
 

@@ -21,12 +21,23 @@ def open_preferences(t: Row, app: kit.App, chord: str) -> None:
     steps.select_settings_row(t, app, "Keyboard Shortcuts")
 
 
+def no_settings_key(t: Row, app: kit.App, chord: str) -> None:
+    """After reassignment, the former equivalent no longer opens Settings."""
+    result = app.ax("keys", composer.BOX, chord, check=False, backend=backends.IN_APP)
+    t.check("Fabric › Settings" not in result.stdout and not settings.settings_window(app),
+            f"{chord} no longer opens Settings")
+
+
 def assignment(t: Row, app: kit.App, keys: str) -> str:
     """Read the recorder by its command name and current key as exposed to Accessibility."""
-    query = f"role=AXButton;exact={COMMAND} {keys}"
-    t.wait(f"Settings to show {keys} for the Settings command", lambda: app.find(role="AXButton", exact=f"{COMMAND} {keys}"), 20)
-    t.note(f"Settings shows {keys} for the Settings command")
-    return query
+    expected = f"{COMMAND} {keys}"
+
+    def locate() -> dict | None:
+        return next((node for node in app.tree() if expected in kit.tree_texts([node])), None)
+
+    node = t.wait(f"Settings to show {keys} for the Settings command", locate, 20)
+    t.note(f"Settings shows {keys} for the Settings command ({node['role']})")
+    return f"path={node['path']}"
 
 
 def select_room(t: Row, app: kit.App, name: str) -> None:
@@ -53,6 +64,7 @@ def k19(t: Row) -> None:
     t.check("taken by the window's views" in key.stdout, "the Settings recorder takes the new combination")
     assignment(t, app, CUSTOM)
     settings.close_settings(t, app)
+    no_settings_key(t, app, "cmd+,")
 
     open_preferences(t, app, "opt+cmd+y")
     assignment(t, app, CUSTOM)
@@ -67,6 +79,7 @@ def k19(t: Row) -> None:
     app.press("role=AXButton;exact=Restore Defaults")
     assignment(t, app, DEFAULT)
     settings.close_settings(t, app)
+    no_settings_key(t, app, "opt+cmd+y")
 
     open_preferences(t, app, "cmd+,")
     assignment(t, app, DEFAULT)

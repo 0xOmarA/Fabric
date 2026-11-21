@@ -112,6 +112,54 @@ struct SearchCallShortcutTests {
         #expect(menuKeys == [changed])
     }
 
+    /// Changed Find Next and Previous assignments move the chosen result in the production page.
+    @Test func changedFindKeysStepThroughRealSearchResults() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let search = try #require(open.window.search)
+        let window = try #require(open.window.window)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.page.cards.count == 3 }
+        let first = try #require(search.page.cards.first?.result.record.event)
+        let last = try #require(search.page.cards.last?.result.record.event)
+        let originalSelection = search.page.chosen
+        let bindings = ShortcutBindings.shared
+        let next = SearchCallFileShortcuts.findNext
+        let previous = SearchCallFileShortcuts.findPrevious
+        let saved = [next, previous].map { command in (command, bindings.keys(for: command)) }
+        defer { for (command, keys) in saved { bindings.set(keys, for: command) } }
+        let old = try #require(next.defaultKeys.first)
+        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
+
+        // Act
+        let assignedNext = bindings.set([changed], for: next)
+        _ = try Self.press(old, in: open.window)
+        let afterOld = search.page.chosen
+        let movedNext = window.performKeyEquivalent(with: event)
+        let afterNext = search.page.chosen
+        bindings.set([], for: next)
+        let cleared = window.performKeyEquivalent(with: event)
+        let afterClear = search.page.chosen
+        let assignedPrevious = bindings.set([changed], for: previous)
+        let movedPrevious = window.performKeyEquivalent(with: event)
+        let afterPrevious = search.page.chosen
+        bindings.set(next.defaultKeys, for: next)
+        bindings.set(previous.defaultKeys, for: previous)
+        let reset = window.performKeyEquivalent(with: event)
+        _ = try Self.press(old, in: open.window)
+        let afterReset = search.page.chosen
+        await open.close()
+
+        // Assert
+        #expect(assignedNext == .available && afterOld == originalSelection, next.id)
+        #expect(movedNext && afterNext == first, next.id)
+        #expect(!cleared && afterClear == first, next.id)
+        #expect(assignedPrevious == .available && movedPrevious && afterPrevious == last, previous.id)
+        #expect(!reset && afterReset == first, next.id)
+    }
+
     /// A room where the call button is unavailable refuses the call shortcut.
     @Test func callShortcutDoesNothingInAGroupRoom() async throws {
         // Arrange
@@ -232,6 +280,53 @@ struct SearchCallShortcutTests {
         #expect(taken && shown == .account(open.account.key, tab: tab), command.id)
         #expect(!cleared && afterClear == initial, command.id)
         #expect(!reset && !bindings.hasOverride(for: command), command.id)
+    }
+
+    /// Reassigned media preferences write the same values as the visible controls in Settings.
+    @Test func changedKeysWriteTheVisibleMediaPreferences() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.messagesAndMedia)
+        let settings = try #require(open.window.settings)
+        let window = try #require(settings.window)
+        _ = settings.panes.view(for: .messagesAndMedia)
+        let local = settings.panes.local
+        local.change { values in
+            values.correctsSpelling = true
+            values.downloadLimit = 123
+        }
+        let settingsIDs = ["settings.downloadNever", "settings.downloadOneMB", "settings.downloadFiveMB", "settings.downloadTwentyMB"]
+        let commands = try settingsIDs.map { id in try #require(ShortcutRegistry.commands.first { $0.id == id }) }
+        let spelling = try #require(ShortcutRegistry.commands.first { $0.id == "settings.toggleAutomaticSpelling" })
+        let bindings = ShortcutBindings.shared
+        let saved = (commands + [spelling]).map { command in (command, bindings.keys(for: command)) }
+        defer { for (command, keys) in saved { bindings.set(keys, for: command) } }
+        let custom = MenuKeyEquivalent("j", [.command, .control, .option])
+        let key = try #require(MenuReachabilityTests.keyDown(custom, in: window))
+        var values: [Int64] = []
+        var missed: [String] = []
+
+        // Act
+        for command in commands {
+            let assigned = bindings.set([custom], for: command)
+            let taken = window.performKeyEquivalent(with: key)
+            values.append(local.values.downloadLimit)
+            bindings.set([], for: command)
+            if assigned != .available || !taken || window.performKeyEquivalent(with: key) { missed.append(command.id) }
+            bindings.set(command.defaultKeys, for: command)
+        }
+        let assignedSpelling = bindings.set([custom], for: spelling)
+        let tookSpelling = window.performKeyEquivalent(with: key)
+        let spelled = local.values.correctsSpelling
+        bindings.set([], for: spelling)
+        _ = window.performKeyEquivalent(with: key)
+        let afterClear = local.values.correctsSpelling
+        await open.close()
+
+        // Assert
+        #expect(values == [0, 1_048_576, 5_242_880, 20_971_520])
+        #expect(missed.isEmpty, "\(missed)")
+        #expect(assignedSpelling == .available && tookSpelling && !spelled && !afterClear, spelling.id)
     }
 
     /// Builds a call chord for the dispatcher's in-process key path.

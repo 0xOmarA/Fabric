@@ -7893,3 +7893,33 @@
 
 /* Keyboard navigation for the sidebar divider. */
 "shortcutWidenSidebar" = "Widen Sidebar";
+
+/* Keyboard shortcut settings: Cancel Security Form. */
+"shortcutSettingsCancelSecurityInput" = "Cancel Security Form";
+
+/* Keyboard shortcut settings: Create a Recovery Key. */
+"shortcutSettingsSetUpRecoveryKey" = "Create a Recovery Key";
+
+/* Keyboard shortcut settings: Replace the Recovery Key. */
+"shortcutSettingsChangeRecoveryKey" = "Replace the Recovery Key";
+
+/* Keyboard shortcut settings: Use the Entered Recovery Key. */
+"shortcutSettingsSubmitRecoveryKey" = "Use the Entered Recovery Key";
+
+/* Keyboard shortcut settings: Choose the Key Export Destination. */
+"shortcutSettingsChooseKeyExportFile" = "Choose the Key Export Destination";
+
+/* Keyboard shortcut settings: Choose the Key Import File. */
+"shortcutSettingsChooseKeyImportFile" = "Choose the Key Import File";
+
+/* Keyboard shortcut settings: Export Message Keys. */
+"shortcutSettingsExportMessageKeys" = "Export Message Keys";
+
+/* Keyboard shortcut settings: Import Message Keys. */
+"shortcutSettingsImportMessageKeys" = "Import Message Keys";
+
+/* Keyboard shortcut settings: Choose a Random Recovery Key. */
+"shortcutSettingsChooseRandomRecovery" = "Choose a Random Recovery Key";
+
+/* Keyboard shortcut settings: Choose a Recovery Passphrase. */
+"shortcutSettingsChooseRecoveryPassphrase" = "Choose a Recovery Passphrase";

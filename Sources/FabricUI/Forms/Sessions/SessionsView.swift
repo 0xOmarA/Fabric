@@ -330,8 +330,7 @@ struct RenameDeviceSheet: View {
             SheetShortcutAction(SearchCallFileShortcuts.cancelDeviceRename, perform: close),
             SheetShortcutAction(SearchCallFileShortcuts.saveDeviceName, enabled: canSave, perform: save),
         ]) {
-            VStack(alignment: .leading, spacing: 6) {
-                PrefsText(SessionsCopy.nameField, role: .prefsLabel, colour: .fixed(.bodyText))
+            LabeledSheetField(SessionsCopy.nameField) {
                 PrefsTextField(
                     label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $name, focused: $focused, takesFocus: true,
                     submit: { if canSave { save() } }, exit: close)

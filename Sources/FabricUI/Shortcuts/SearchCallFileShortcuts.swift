@@ -680,6 +680,46 @@ nonisolated package enum SearchCallFileShortcuts {
     static let createAccountAfterUpgrade = ShortcutCommand(
         "settings.sheet.guestUpgrade.createAccount", title: .shortcutSettingsCreateAccountAfterUpgrade, keys: [], scope: .sheet)
 
+    /// Cancel Security Form.
+    static let cancelSecurityInput = ShortcutCommand(
+        "settings.sheet.security.cancel", title: .shortcutSettingsCancelSecurityInput, keys: [], scope: .sheet)
+
+    /// Create a Recovery Key.
+    static let setUpRecoveryKey = ShortcutCommand(
+        "settings.sheet.security.setUpKey", title: .shortcutSettingsSetUpRecoveryKey, keys: [], scope: .sheet)
+
+    /// Replace the Recovery Key.
+    static let changeRecoveryKey = ShortcutCommand(
+        "settings.sheet.security.changeKey", title: .shortcutSettingsChangeRecoveryKey, keys: [], scope: .sheet)
+
+    /// Use the Entered Recovery Key.
+    static let submitRecoveryKey = ShortcutCommand(
+        "settings.sheet.security.submitKey", title: .shortcutSettingsSubmitRecoveryKey, keys: [], scope: .sheet)
+
+    /// Choose the Key Export Destination.
+    static let chooseKeyExportFile = ShortcutCommand(
+        "settings.sheet.security.chooseExportFile", title: .shortcutSettingsChooseKeyExportFile, keys: [], scope: .sheet)
+
+    /// Choose the Key Import File.
+    static let chooseKeyImportFile = ShortcutCommand(
+        "settings.sheet.security.chooseImportFile", title: .shortcutSettingsChooseKeyImportFile, keys: [], scope: .sheet)
+
+    /// Export Message Keys.
+    static let exportMessageKeys = ShortcutCommand(
+        "settings.sheet.security.exportKeys", title: .shortcutSettingsExportMessageKeys, keys: [], scope: .sheet)
+
+    /// Import Message Keys.
+    static let importMessageKeys = ShortcutCommand(
+        "settings.sheet.security.importKeys", title: .shortcutSettingsImportMessageKeys, keys: [], scope: .sheet)
+
+    /// Choose a Random Recovery Key.
+    static let chooseRandomRecovery = ShortcutCommand(
+        "settings.sheet.security.chooseRandom", title: .shortcutSettingsChooseRandomRecovery, keys: [], scope: .sheet)
+
+    /// Choose a Recovery Passphrase.
+    static let chooseRecoveryPassphrase = ShortcutCommand(
+        "settings.sheet.security.choosePassphrase", title: .shortcutSettingsChooseRecoveryPassphrase, keys: [], scope: .sheet)
+
     /// The commands offered inside nested Settings dialogs.
     private static let settingsSheetCommands = [
         submitPassword, cancelPassword, finishPassword, signOutOtherDevices, saveDeviceName, cancelDeviceRename,
@@ -690,6 +730,8 @@ nonisolated package enum SearchCallFileShortcuts {
         agreeIdentityTerms, declineIdentityTerms, closeActivityHistory, loadOlderActivity, retryActivityHistory, clearActivityHistory,
         allowAppRequest, denyAppRequest, closeDeparture, confirmSignOutAll, confirmDeactivation, toggleEraseOnDeparture,
         stopDeparture, cancelDepartureRequest, closeGuestUpgrade, submitGuestUpgrade, createAccountAfterUpgrade,
+        cancelSecurityInput, setUpRecoveryKey, changeRecoveryKey, submitRecoveryKey, chooseKeyExportFile, chooseKeyImportFile,
+        exportMessageKeys, importMessageKeys, chooseRandomRecovery, chooseRecoveryPassphrase,
     ]
 
     /// Commands declared in this scope for the common registry.
