@@ -56,8 +56,8 @@ struct ConversationMenuTests {
     }
 
     /// For a guest Pin, Hide Alerts, Move to Low Priority and Tags › are hidden, since they need a full account, and
-    /// Mark as Unread (the conversation is read) and Copy Link to Conversation stay; ⌥⌘M then shows the explanation that
-    /// guest accounts can't change alerts and records nothing, and with no conversation shown it only beeps.
+    /// Mark as Unread (the conversation is read) and Copy Link to Conversation stay. Assigning ⌥⌘M still explains
+    /// why a guest cannot change alerts and records nothing. With no conversation shown it only beeps.
     @Test func pinAndAlertItemsFollowTheAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
@@ -65,9 +65,15 @@ struct ConversationMenuTests {
         let menu = try open.conversationMenu()
         let shown = open.items(of: menu)
         let window = try #require(open.window.window)
-        let key = try #require(Self.key("m", [.command, .option], in: window))
+        let command = WindowShortcuts.hideAlerts
+        let bindings = ShortcutBindings.shared
+        let saved = bindings.keys(for: command)
+        defer { bindings.set(saved, for: command) }
+        let chord = MenuKeyEquivalent("m", [.command, .option])
+        let key = try #require(Self.key(chord.key, chord.modifiers.mask, in: window))
 
         // Act
+        let assigned = bindings.set([chord], for: command)
         let answered = open.window.answerHiddenKey(key)
         let explained = open.window.statistics.fullAccountExplanations
         let informed = open.scene.prompts.informations
@@ -80,7 +86,7 @@ struct ConversationMenuTests {
         // Assert
         #expect(shown.hidden(["Pin", "Unpin", "Hide Alerts", "Move to Low Priority", "Tags"]))
         #expect(shown.visible(["Mark as Unread", "Copy Link to Conversation"]))
-        #expect(answered == .handled)
+        #expect(assigned == .available && answered == .handled)
         #expect(explained == 1)
         #expect(informed == ["Guest accounts can't change alerts."])
         #expect(silent == .handled)
