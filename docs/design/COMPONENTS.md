@@ -83,6 +83,9 @@ accessibility names and text colours.
 The Settings account header reserves the width of a complete account ID or the shortened `@…:server`
 form before fitting the display name. The name and ID stay in one 40 pt row, and VoiceOver reads the complete ID.
 
+`FormSectionBody` keeps the measured gaps between a form's related fields, status or help. Recovery confirmation
+keeps its entry and actions together, and the shown recovery key uses monospaced text.
+
 ## Person picture
 
 | Contract | Implementation |
@@ -128,6 +131,11 @@ from the trailing edge. Sheet titles keep their own padding and fit their conten
 account header and authorization notice above the scroll view and gives notices and sections the same 496 pt
 measure. The app supplies the selected pane, enabled actions and account identity. A change of pane or account
 restarts the scroll view and its local form state.
+
+The verification body keeps the subject above the instructions and active phase. `VerificationComparisonCard` fits
+seven 64 pt emoji tiles with their names or a field of decimal groups. A segmented control appears when both methods
+were agreed. The 232 pt QR card stays white across appearances and the 320 × 240 pt camera starts its injected scan
+only while the preview is mounted. `NativeFormAction` hosts the same native button and first-click policy in SwiftUI.
 
 ## Family catalogue and ownership
 
