@@ -15,6 +15,8 @@ package final class TimelineTableView: NSTableView {
     /// Takes Return or Space on the selected message (DESIGN.md 3.8.5, 3.29.8): Return opens a thread root's thread,
     /// Space a media message in its viewer; answers whether the key did something, and Space otherwise types.
     package var onSelectionKey: (TranscriptKey) -> Bool = { _ in false }
+    /// Told before the reader scrolls with a wheel or navigation key.
+    var onReadingScroll: () -> Void = {}
     /// Told when the table gains or loses keyboard focus.
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
     /// Escape with no message chosen: true when it marked the conversation read (R10), false to let the key go on.
@@ -94,6 +96,12 @@ package final class TimelineTableView: NSTableView {
             deselectAll(nil)
             return
         }
+        switch event.specialKey {
+        case .upArrow?, .downArrow?, .pageUp?, .pageDown?, .home?, .end?:
+            onReadingScroll()
+        default:
+            break
+        }
         super.keyDown(with: event)
     }
 
@@ -126,6 +134,7 @@ package final class TimelineTableView: NSTableView {
 
     /// Scrolling with the pointer ends a selection the arrows made, so no message stays chosen out of the person's sight.
     package override func scrollWheel(with event: NSEvent) {
+        onReadingScroll()
         if !selectedRowIndexes.isEmpty {
             deselectAll(nil)
         }
