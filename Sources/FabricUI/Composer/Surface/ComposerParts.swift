@@ -3,7 +3,7 @@ package import FabricComponents
 internal import FabricStrings
 
 /// The top-down native host used by the composer's existing adapters.
-package typealias ComposerFlippedView = ComposerTopDownView
+package typealias ComposerFlippedView = FlippedContainerView
 
 /// Resolves the app's composer colours for the kit's shared plate.
 package class ComposerFillView: ComposerSurfacePlate {
