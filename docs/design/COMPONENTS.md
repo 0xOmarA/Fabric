@@ -501,6 +501,9 @@ Pin each critic finding in the gallery and include its ID in the signed commit t
 Only a visible retry takes clicks. `HistoryGapWeather` reserves separate space for the history failure reason and Retry.
 `MessageOverlayTarget` gives transcript files and linked timestamps their native hit area. `PassThroughView.tooltip`
 carries the inline image and link help while leaving the message text reachable.
+`MessageBodyInk` paints the measured transcript line, formula, inline image, selection and marks. `MessageMediaTile`
+lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
+draws the native play action for a still animation.
 
 ## How far the kit reaches
 

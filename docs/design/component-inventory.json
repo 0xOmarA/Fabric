@@ -1927,5 +1927,29 @@
     ],
     "call": "\\bMessageOverlayTarget\\s*\\(",
     "bypass": "\\bclass\\s+\\w*MessageOverlayTarget\\s*[:{]"
+  },
+  {
+    "name": "MessageBodyInk",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageBodyInk.swift"
+    ],
+    "call": "\\bMessageBodyInk\\.",
+    "bypass": "\\benum\\s+MessageBodyInk\\b"
+  },
+  {
+    "name": "MessageMediaTile",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageMediaTile.swift"
+    ],
+    "call": "\\bMessageMediaTile\\.",
+    "bypass": "\\benum\\s+MessageMediaTile\\b"
+  },
+  {
+    "name": "MessagePicturePlayButton",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageMediaTile.swift"
+    ],
+    "call": "\\b(?:MessagePicturePlayButton|PicturePlayButton)\\s*\\(",
+    "bypass": "\\bclass\\s+MessagePicturePlayButton\\b"
   }
 ]
