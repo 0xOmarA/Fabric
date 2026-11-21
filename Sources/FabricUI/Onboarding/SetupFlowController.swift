@@ -66,7 +66,6 @@ package final class SetupFlowController: NSViewController {
     /// Escape presses the visible dismissal or Back action in an Add Account sheet.
     override package func cancelOperation(_ sender: Any?) {
         guard context.openedByAddAccount else {
-            super.cancelOperation(sender)
             return
         }
         pageView.leadingButton?.performClick(sender)
