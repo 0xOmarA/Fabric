@@ -1977,7 +1977,8 @@ exemption for code.
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
 | `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
-| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
+| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 Send without content, unavailable tools |
+| `composerFormatQuietGlyph` | #858487 | #7E7F83 | #68676A | #A6A7AA | `composerBand` | available glyphs reach 3.50:1 in light and 3.70:1 in dark against the measured bar | C55 formatting bar without focus |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
 | `composerEdgeFocused` | #B6B6B7 | #7D7F83 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7; dark `dark-extra/003`'s focused box, sampled #7D7F83 on its top and leading sides, #7C7E82 trailing, #7F8185 bottom, and `dark-extra/009`'s #7E8084); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus; C61 edit box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
@@ -1992,6 +1993,7 @@ exemption for code.
 | `pickerFooter` | #1D1C1D 3% | white 3% | #1D1C1D 6% | white 6% | the picker's popover | decorative; Slack's footer band under the preview (`composer/033` #F8F8F8 on white) | C50 picker footer |
 | `suggestionFill` | #F8F8F8 | #222529 | #F8F8F8 | #222529 | the window | decorative; Slack's autocomplete list (`message-actions/060`, `composer/005` #F8F7F7) | C58 list |
 | `suggestionSelection` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `suggestionFill` | white text 6.2 m; Slack's full-bleed keyboard row (`message-actions/060`, `composer/005`; dark `message-actions/026`) | C58 chosen row |
+| `suggestionPressed` | black 10% | white 10% | black 16% | white 16% | `suggestionFill` or `suggestionSelection` | translucent press cue preserves the keyboard choice | C58 held row |
 | `suggestionMatch` | #F4E5BA | #F2C744 25% | #F0D98F | #F2C744 35% | `suggestionFill` | decorative; Slack's pale yellow behind the typed part of a name (`message-actions/060` sampled #F4E5BA) | C58 match |
 | `suggestionMatchSelected` | #ECC75D | #ECC75D | #ECC75D | #ECC75D | `suggestionSelection` | decorative; Slack's deeper yellow behind the typed part on the chosen row (`message-actions/060` sampled #ECC75D) | C58 chosen match |
 | `suggestionMatchSelectedText` | #1E4D87 | #1E4D87 | #0B3A70 | #0B3A70 | `suggestionMatchSelected` | 5.3 m; Slack's dark blue for the typed part on the chosen row (`message-actions/060` sampled #1E4D87) | C58 chosen match text |
@@ -7411,7 +7413,7 @@ Additions of CR-W14-22:
   to `composerEdgeFocused` while its text has the focus, so all four sides read one
   colour. Top to bottom inside it: the message box's own formatting bar [C55]
   (`composerBand`, its cells and rules in Slack's order, dark `composerFormatGlyph`
-  while the text has the focus and `composerGlyphIdle` without it), shown while Aa
+  while the text has the focus and `composerFormatQuietGlyph` without it), shown while Aa
   is on; a `ComposerTextView` with every ES 1.8.6 rule, 13 pt in, 8 pt under the bar
   (9 pt from the top without it) and 4 pt above the bottom row, growing a line at a
   time up to 40 percent of the card and then scrolling; and a 44 pt row with Aa
@@ -8157,12 +8159,12 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   With nothing to show yet, a 32 pt spinning indicator in `viewerSecondaryText` at the area's centre. Zooming works on
   the preview and keeps its scale when the original arrives. A video shows its thumbnail with the indicator until it
   can play.
-- Failed. When the original cannot be had, the preview stays (dimmed by `mediaDim`) or, without one, the area is
-  empty, and at its centre: `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
+- Failed. When the original cannot be had, the preview stays under a 76% black veil that keeps the small text at
+  4.5:1 or higher over pure white. Without a preview, the area remains empty. The centered failure stack contains `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
-  damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
-  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again. The original
+  damaged, cannot be decrypted, the disk) wrapped at up to 420 pt, and a 28 pt glass capsule button "Try Again", 14 pt
+  below the last line when retry can help. A permanent failure takes no button space. The original
   is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
   down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
   "This picture is too large to show. Save it to open it in another app." (past the cap) or "The file could not be
@@ -8173,7 +8175,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   person starts it. Space plays and pauses; paging or closing stops it and releases the player and the file. Checks:
   `mediaViewerVideoStartsWithSoundAndStopsOnClose`, `mediaViewerVideoOpensPausedDuringACall`.
 - Close: Escape, the Close button, ⌘W (File > Close becomes Close Viewer while it shows), and a click on the
-  backdrop outside the picture and the controls. A click on the picture does nothing. Closing gives the keyboard back
+  backdrop outside the picture and the controls. The press and release both land on the backdrop. Closing gives the keyboard back
   to the view that had it (the transcript, the Files tab, the results), a row the arrows selected stays selected and a
   click selects none (C40), and VoiceOver's focus moves there.
 - Menus, while the viewer shows and only then: View's text-size items Bigger (⌘+), Smaller (⌘−) and Actual Size read
@@ -12536,7 +12538,7 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
 - Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
   4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
   Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
-  `composerFormatGlyph` with the focus, `composerGlyphIdle` without. Quote and Code Block are Slack's drawn glyphs. In a
+  `composerFormatGlyph` with the focus, `composerFormatQuietGlyph` without. Quote and Code Block are Slack's drawn glyphs. In a
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
   apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a

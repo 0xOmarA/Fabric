@@ -217,6 +217,36 @@ struct FilesTabPointerTests {
         #expect(litAfterLeaving.isEmpty)
     }
 
+    /// The document's two lines have the same reading measure before, during and after showing actions.
+    @Test func documentTextKeepsItsWidthWhenTheActionBarAppears() async throws {
+        // Arrange
+        let (open, tab) = try await Self.filesTab(of: [Self.document(1)], count: 0)
+        tab.choose(.documents)
+        await open.scene.settle { tab.shownEntries.count == 1 }
+        tab.view.layoutSubtreeIfNeeded()
+        let id = try #require(tab.shownEntries.first?.id)
+        let frame = try #require(tab.windowFrame(of: id))
+        let item = try #require(tab.grid.item(at: IndexPath(item: 0, section: 0)))
+        let labels = item.view.subviews.compactMap { $0 as? NSTextField }
+        let pointer = Pointer(tab)
+        let rest = labels.map(\.frame)
+
+        // Act
+        pointer.move(to: CGPoint(x: frame.minX + 60, y: frame.midY))
+        tab.view.layoutSubtreeIfNeeded()
+        let hovered = labels.map(\.frame)
+        let isHovered = tab.litItems == [id]
+        pointer.leave()
+        tab.view.layoutSubtreeIfNeeded()
+        let released = labels.map(\.frame)
+        await open.close()
+
+        // Assert
+        #expect(rest.count == 2 && rest.allSatisfy { $0.width > 0 })
+        #expect(isHovered)
+        #expect(hovered == rest && released == rest)
+    }
+
     /// ⋯'s menu, the item's own menu (a secondary click) and its VoiceOver actions hold the same items: for a photo
     /// Save…, Copy Image, Copy Link, Forward… (a conversation qualifies), Share and Show in Conversation, and no Open in
     /// Quick Look (a photo opens in the media viewer, DESIGN.md C71); for a document Open in Quick Look first and no Copy

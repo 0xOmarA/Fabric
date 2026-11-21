@@ -111,12 +111,17 @@ package final class ThreadCardController: NSViewController {
         headerSlot.view = header
         headerSlot.preferredContentSize = NSSize(width: 0, height: ThreadCardHeader.height)
         composerSurface.replyPreview = { [weak self] event in
-            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+            self?.timeline.composerReplyPreview(to: event) ?? .waiting
+        }
+        timeline.mediaTileChanged = { [weak self] row in
+            guard case .item(.event(let event)) = row else { return }
+            self?.composerSurface.replyPreviewMayHaveChanged(event: event)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.view.needsLayout = true
         }
         timeline.displayedChanged = { [weak self] in
+            self?.composerSurface.replyPreviewMayHaveChanged()
             self?.view.needsLayout = true
             self?.inlineEditRowsChanged()
         }
@@ -177,14 +182,16 @@ package final class ThreadCardController: NSViewController {
         let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
         let placement = ThreadReplyPlacement(
             size: bounds.size, editorHeight: height, gap: ComposerLayout.listGap, rowsHeight: Self.rowsHeight(of: timeline), preparing: preparingReplies > 0)
+        let editorWasVisible = !composerSurface.isHidden
+        let timelineChanged = timeline.view.frame != placement.transcript
         timeline.firstScreenHeight = placement.capacity
         setReplyInteraction(placement.showsEditor)
-        if composerSurface.frame != placement.editor {
-            composerSurface.frame = placement.editor
-        }
         replyState.frame = placement.placeholder
-        if timeline.view.frame != placement.transcript {
-            timeline.view.frame = placement.transcript
+        let growth = composerSurface.takeGrowthDuration(motion: timeline.environment.options.options.motion)
+        ComposerGrowth.place(
+            composer: composerSurface, at: placement.editor, transcript: timeline.view, at: placement.transcript,
+            duration: editorWasVisible && placement.showsEditor ? growth : 0)
+        if timelineChanged {
             timeline.view.needsLayout = true
             timeline.view.layoutSubtreeIfNeeded()
         }

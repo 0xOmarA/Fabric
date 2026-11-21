@@ -190,8 +190,6 @@ package struct PrefsTextInput: View {
     let label: String
     /// The text.
     @Binding var text: String
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A field for `text`, labelled `label`.
     package init(_ label: String, text: Binding<String>) {
@@ -202,7 +200,10 @@ package struct PrefsTextInput: View {
     /// The field: AppKit's text field inside Slack's chrome (`PrefsTextField`), since SwiftUI's `TextField` never hands
     /// a value an assistive application sets (a password manager's fill, VoiceOver, Voice Control) to its binding.
     package var body: some View {
-        PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsTextField(label: label, placeholder: label, text: $text, focused: focus)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -215,8 +216,6 @@ package struct PrefsFillableInput: View {
     let label: String
     /// The text.
     @Binding var text: String
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A field for `text`, labelled `label`.
     package init(_ label: String, text: Binding<String>) {
@@ -226,7 +225,10 @@ package struct PrefsFillableInput: View {
 
     /// The field.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: $focused, secure: false).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: focus, secure: false)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -304,8 +306,6 @@ package struct PrefsSecureInput: View {
     let content: NSTextContentType?
     /// The most it takes and who hears of a larger entry (a recovery key field); nil takes any length.
     let limit: EntryLimit?
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
 
     /// A secure field for `text`, labelled `label`, taking at most `limit`.
     package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil, limit: EntryLimit? = nil) {
@@ -319,7 +319,10 @@ package struct PrefsSecureInput: View {
     /// through Accessibility (a password manager's fill, Voice Control, the acceptance runner) to its binding, which
     /// left a sheet's Continue disabled with the password filled in.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: $focused).prefsField(focused: focused)
+        FocusedTextInput { focus in
+            PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: focus)
+                .prefsField(focused: focus.wrappedValue)
+        }
     }
 }
 
@@ -351,16 +354,12 @@ struct PrefsSecureField: NSViewRepresentable {
         if secure {
             let secret = AccessibleSecureField()
             secret.entryLimit = limit
-            secret.font = Self.secretFont
             field = secret
         } else {
             field = AccessibleTextField()
-            field.font = FabricFont.font(.prefsBody)
         }
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.textColor = FabricColor.color(.bodyText)
+        context.coordinator.configureChrome(
+            for: field, font: secure ? Self.secretFont : FabricFont.font(.prefsBody), ink: FabricColor.color(.bodyText))
         field.contentType = content
         field.cell?.isScrollable = true
         context.coordinator.install(on: field, label: label, value: text, sendsCommands: false)
@@ -435,22 +434,13 @@ package struct PrefsTextField: NSViewRepresentable {
     /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
     /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
     package func makeNSView(context: Context) -> AccessibleTextField {
-        let field: AccessibleTextField
-        if takesFocus {
-            field = InitiallyFocusedPrefsField()
-        } else {
-            field = lines == nil ? SetupTextInput() : AccessibleTextField()
-        }
+        let field = takesFocus || lines == nil ? SetupTextInput() : AccessibleTextField()
+        field.requestsInitialEditorFocus = takesFocus
         field.isEditable = true
         field.isSelectable = true
-        field.isBordered = false
         field.isBezeled = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = Self.font
-        field.textColor = FabricColor.color(.bodyText)
-        field.placeholderAttributedString = NSAttributedString(
-            string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.placeholder)])
+        context.coordinator.configureChrome(
+            for: field, font: Self.font, ink: FabricColor.color(.bodyText), placeholder: (placeholder, FabricColor.color(.placeholder)))
         if lines != nil {
             field.usesSingleLineMode = false
             field.cell?.wraps = true
@@ -487,15 +477,6 @@ package struct PrefsTextField: NSViewRepresentable {
     /// Hands current values and commands to the reusable native editor.
     private var callbacks: TextFieldCallbacks {
         TextFieldCallbacks(changed: { text = $0 }, focusChanged: { focused?.wrappedValue = $0 }, submit: submit, cancel: exit)
-    }
-}
-
-/// The one-line field in a Settings sheet that has a single entry. It takes focus when the sheet's content is hosted.
-private final class InitiallyFocusedPrefsField: SetupTextInput {
-    /// Focuses the field once it has a window.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        FormKit.window(of: self)?.makeFirstResponder(self)
     }
 }
 

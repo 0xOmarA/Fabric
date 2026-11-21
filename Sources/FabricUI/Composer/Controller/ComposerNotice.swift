@@ -21,6 +21,14 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case conversationNotStarted(String)
     /// The draft could not be saved on this Mac: the text stays in the box and Fabric keeps trying to save it.
     case draftNotSaved
+    /// A user-requested repeat of the local draft read is in progress.
+    case draftReading
+    /// The local draft read failed and can be tried again.
+    case draftReadUnavailable
+    /// Fabric is finding out whether the previous send reached the inbox.
+    case draftCheckingSend
+    /// The previous send's recorded state remains unknown. The saved draft is retained.
+    case draftSendUnresolved
     /// The box holds a notification's Reply that could not be recorded: it was not sent.
     case replyNotSent
     /// Forward… of a message on this card sent no copy: no conversation can take it now.
@@ -40,9 +48,23 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .forwardUnreadable: L10n.composerForwardUnreadable()
         case .conversationNotStarted(let sentence): sentence
         case .draftNotSaved: L10n.composerDraftNotSaved()
+        case .draftReading: L10n.composerDraftReading()
+        case .draftReadUnavailable: L10n.composerDraftReadUnavailable()
+        case .draftCheckingSend: L10n.composerDraftCheckingSend()
+        case .draftSendUnresolved: L10n.composerDraftSendUnresolved()
         case .replyNotSent: L10n.composerReplyNotSent()
         case .forwardNoDestination: L10n.composerForwardNoDestination()
         }
+    }
+
+    /// The notice belongs to draft restoration, so a later successful read can clear it.
+    var isDraftRecovery: Bool {
+        self == .draftReading || self == .draftReadUnavailable || self == .draftCheckingSend || self == .draftSendUnresolved
+    }
+
+    /// The local retry action is available again after a recovery attempt finishes.
+    var offersDraftRetry: Bool {
+        self == .draftReadUnavailable || self == .draftSendUnresolved
     }
 }
 

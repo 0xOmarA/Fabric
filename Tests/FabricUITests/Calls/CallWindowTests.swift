@@ -100,8 +100,7 @@ struct CallWindowTests {
         #expect(stopRequests == [.setSharing(false, sharing.room)])
     }
 
-    /// A failure text takes the title of the large window, which shows while the controls are hidden, and of the small
-    /// window (3.25.5).
+    /// A failure takes the video title even with the controls hidden, or the audio status line.
     @Test func failureTextTakesTheNameCapsuleOrTheStatusLine() async throws {
         // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
@@ -116,7 +115,8 @@ struct CallWindowTests {
 
         // Assert
         #expect(video.controller.nameCapsuleText == "Couldn't share your screen" && video.controller.titleShown)
-        #expect(audio.controller.nameCapsuleText == "Couldn't share your screen")
+        #expect(audio.controller.statusText == "Couldn't share your screen")
+        #expect(audio.controller.nameCapsuleText.hasPrefix("Call with"))
         #expect(audio.controller.content.layout == .audio && video.controller.content.layout == .video)
     }
 

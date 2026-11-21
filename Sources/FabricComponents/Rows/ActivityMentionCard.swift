@@ -3,6 +3,23 @@ package import FabricCore
 
 /// A neutral activity entry with its own portrait, text, interaction state and event identity.
 package final class ActivityMentionCard: NSView {
+    /// The two distinct parts of a mention's context line.
+    package struct ContextParts {
+        /// The room name when the list supplies a separately measured timestamp.
+        let room: String
+        /// The timestamp including its visible separator.
+        let time: String
+        /// The join-rule or direct-conversation symbol shown before the room.
+        let glyph: NSImage?
+
+        /// Both parts draw within the current context line.
+        package init(room: String, time: String, glyph: NSImage? = nil) {
+            self.room = room
+            self.time = time
+            self.glyph = glyph
+        }
+    }
+
     /// Display facts supplied by the account's visible Mentions collection.
     package struct Content {
         /// The event to open.
@@ -11,20 +28,29 @@ package final class ActivityMentionCard: NSView {
         package let address: MxcUri?
         /// The conversation and time above the sender.
         package let context: String
+        /// The display's separately fitted room and time, when supplied.
+        let contextParts: ContextParts?
         /// The event's sender.
         package let sender: String
         /// The bounded summary.
         package let excerpt: String
+        /// UTF-16 ranges of names that the document marks as mentioning this reader.
+        let ownMentions: [Range<Int>]
         /// A prepared picture from this account.
         package let picture: PersonPictureState
 
         /// The content and current picture of the mention.
-        package init(event: EventId, address: MxcUri?, context: String, sender: String, excerpt: String, picture: PersonPictureState) {
+        package init(
+            event: EventId, address: MxcUri?, context: String, sender: String, excerpt: String, picture: PersonPictureState,
+            contextParts: ContextParts? = nil, ownMentions: [Range<Int>] = []
+        ) {
             self.event = event
             self.address = address
             self.context = context
+            self.contextParts = contextParts
             self.sender = sender
             self.excerpt = excerpt
+            self.ownMentions = ownMentions
             self.picture = picture
         }
     }
@@ -43,12 +69,17 @@ package final class ActivityMentionCard: NSView {
         let senderInk: NSColor
         /// The excerpt ink.
         let excerptInk: NSColor
+        /// Ink for the part of the excerpt naming its reader.
+        let mentionInk: NSColor?
+        /// Fill for the part of the excerpt naming its reader.
+        let mentionFill: NSColor?
         /// Fill, edge and state colours.
         let palette: ActivityCard.Palette
 
         /// The caller supplies the existing design roles.
         package init(contextFont: NSFont, senderFont: NSFont, excerptFont: NSFont,
-                     contextInk: NSColor, senderInk: NSColor, excerptInk: NSColor, palette: ActivityCard.Palette) {
+                     contextInk: NSColor, senderInk: NSColor, excerptInk: NSColor, palette: ActivityCard.Palette,
+                     mentionInk: NSColor? = nil, mentionFill: NSColor? = nil) {
             self.contextFont = contextFont
             self.senderFont = senderFont
             self.excerptFont = excerptFont
@@ -56,6 +87,8 @@ package final class ActivityMentionCard: NSView {
             self.senderInk = senderInk
             self.excerptInk = excerptInk
             self.palette = palette
+            self.mentionInk = mentionInk
+            self.mentionFill = mentionFill
         }
     }
 
@@ -63,6 +96,10 @@ package final class ActivityMentionCard: NSView {
     private let background: ActivityCardSurface
     /// The conversation and time.
     private let context = NSTextField(labelWithString: "")
+    /// Small context artwork, decorative beside the room name.
+    private let contextGlyph = NSImageView()
+    /// The timestamp keeps its own measured width when the room name is long.
+    private let timestamp = NSTextField(labelWithString: "")
     /// The sender's display name.
     private let sender = NSTextField(labelWithString: "")
     /// The event excerpt.
@@ -90,12 +127,20 @@ package final class ActivityMentionCard: NSView {
         background = ActivityCardSurface(palette: style.palette)
         super.init(frame: .zero)
         excerpt.maximumNumberOfLines = ActivityCardGeometry.mentionPreviewLines
+        excerpt.lineBreakMode = .byWordWrapping
+        excerpt.cell?.truncatesLastVisibleLine = true
         addSubview(background)
-        for label in [context, sender, excerpt] {
-            label.lineBreakMode = .byTruncatingTail
+        for label in [context, timestamp, sender, excerpt] {
             label.setAccessibilityElement(false)
             addSubview(label)
         }
+        context.lineBreakMode = .byTruncatingTail
+        contextGlyph.setAccessibilityElement(false)
+        contextGlyph.isHidden = true
+        addSubview(contextGlyph)
+        timestamp.lineBreakMode = .byTruncatingTail
+        timestamp.isHidden = true
+        sender.lineBreakMode = .byTruncatingTail
         addSubview(portrait)
         setAccessibilityElement(false)
         applyStyle()
@@ -114,9 +159,13 @@ package final class ActivityMentionCard: NSView {
     package func show(_ content: Content, open: @escaping () -> Bool) {
         self.content = content
         self.open = open
-        context.stringValue = content.context
+        context.stringValue = content.contextParts?.room ?? content.context
+        contextGlyph.image = content.contextParts?.glyph
+        contextGlyph.isHidden = contextGlyph.image == nil
+        timestamp.stringValue = content.contextParts?.time ?? ""
+        timestamp.isHidden = timestamp.stringValue.isEmpty
         sender.stringValue = content.sender
-        excerpt.stringValue = content.excerpt
+        updateExcerpt()
         showPicture(content.picture)
         needsLayout = true
     }
@@ -150,6 +199,10 @@ package final class ActivityMentionCard: NSView {
         content = nil
         open = nil
         context.stringValue = ""
+        contextGlyph.image = nil
+        contextGlyph.isHidden = true
+        timestamp.stringValue = ""
+        timestamp.isHidden = true
         sender.stringValue = ""
         excerpt.stringValue = ""
         background.reset()
@@ -161,14 +214,26 @@ package final class ActivityMentionCard: NSView {
         super.layout()
         let frames = ActivityCardGeometry.mention(in: bounds)
         background.frame = frames.card
+        let glyphWidth: CGFloat = contextGlyph.isHidden ? 0 : 12
+        let gutter: CGFloat = contextGlyph.isHidden ? 0 : 6
+        let roomStart = frames.context.minX + glyphWidth + gutter
+        let textWidth = max(frames.context.maxX - roomStart, 0)
+        let width = timestamp.isHidden ? 0 : min(ceil(timestamp.attributedStringValue.size().width) + 4, textWidth)
+        let glyph = CGRect(x: frames.context.minX, y: frames.context.midY - glyphWidth / 2, width: glyphWidth, height: glyphWidth)
+        let room = CGRect(x: roomStart, y: frames.context.minY, width: textWidth - width, height: frames.context.height)
+        let time = CGRect(x: room.maxX, y: frames.context.minY, width: width, height: frames.context.height)
         if userInterfaceLayoutDirection == .rightToLeft {
             let width = bounds.minX + bounds.maxX
-            context.frame = Self.mirror(frames.context, in: width)
+            context.frame = Self.mirror(room, in: width)
+            timestamp.frame = Self.mirror(time, in: width)
+            contextGlyph.frame = Self.mirror(glyph, in: width)
             sender.frame = Self.mirror(frames.sender, in: width)
             excerpt.frame = Self.mirror(frames.preview, in: width)
             portrait.frame = Self.mirror(frames.portrait, in: width)
         } else {
-            context.frame = frames.context
+            context.frame = room
+            timestamp.frame = time
+            contextGlyph.frame = glyph
             sender.frame = frames.sender
             excerpt.frame = frames.preview
             portrait.frame = frames.portrait
@@ -190,10 +255,32 @@ package final class ActivityMentionCard: NSView {
     private func applyStyle() {
         context.font = style.contextFont
         context.textColor = style.contextInk
+        contextGlyph.contentTintColor = style.contextInk
+        timestamp.font = style.contextFont
+        timestamp.textColor = style.contextInk
         sender.font = style.senderFont
         sender.textColor = style.senderInk
         excerpt.font = style.excerptFont
         excerpt.textColor = style.excerptInk
         background.palette = style.palette
+        updateExcerpt()
+    }
+
+    /// Paints just the identity-marked part of the excerpt with the shared inline pill.
+    private func updateExcerpt() {
+        guard let content else { return }
+        guard !content.ownMentions.isEmpty, let ink = style.mentionInk, let fill = style.mentionFill else {
+            excerpt.stringValue = content.excerpt
+            return
+        }
+        let text = NSMutableAttributedString(string: content.excerpt, attributes: [.font: style.excerptFont, .foregroundColor: style.excerptInk])
+        for range in content.ownMentions.reversed() {
+            guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= text.length else { continue }
+            let bounds = NSRange(location: range.lowerBound, length: range.count)
+            let marked = (text.string as NSString).substring(with: bounds)
+            let attachment = InlineMentionPill.attachment(text: marked, font: style.excerptFont, ink: ink, background: fill)
+            text.replaceCharacters(in: bounds, with: NSAttributedString(attachment: attachment))
+        }
+        excerpt.attributedStringValue = text
     }
 }

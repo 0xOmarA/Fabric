@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 
 /// The pieces the room forms of DESIGN.md 3.15 to 3.18 share, in AppKit: Slack's modal anatomy (a 22 pt Bold title, the
 /// close ×, the controls, the step at the footer's leading end and the buttons at its trailing end), its 36 pt bordered
@@ -502,126 +502,56 @@ package class FormButton: NSButton, PointerHoverable {
     }
 }
 
-/// A flipped, layer-backed view that paints a fill, a 1 pt inside edge and a radius from colour roles, resolved in the
-/// view's own appearance whenever it draws, so it follows light, dark and Increase Contrast.
-package class FormSurfaceView: NSView {
-    /// The fill, nil for none.
+/// Resolves app colour roles for the shared AppKit form surface.
+package class FormSurfaceView: AppKitFormSurface {
+    /// The fill role, when the placement has one.
     package var fill: ColourRole? {
-        didSet { if fill != oldValue { needsDisplay = true } }
+        didSet { if fill != oldValue { updateColours() } }
     }
-    /// The 1 pt edge, nil for none.
+    /// The inside edge role, when the placement has one.
     package var edge: ColourRole? {
-        didSet { if edge != oldValue { needsDisplay = true } }
+        didSet { if edge != oldValue { updateColours() } }
     }
-    /// The edge's width.
-    package var edgeWidth: CGFloat = 1 {
-        didSet { if edgeWidth != oldValue { needsDisplay = true } }
-    }
-    /// The corner radius.
-    package var radius: CGFloat {
-        didSet { if radius != oldValue { needsDisplay = true } }
-    }
-    /// The display options' contrast, which Fabric's own colours follow.
+    /// The display options' contrast.
     package var contrast: ContrastSetting = .standard {
-        didSet { if contrast != oldValue { needsDisplay = true } }
-    }
-    /// The edge, drawn inside the bounds.
-    private let edgeLayer = InsideEdgeLayer()
-    /// Room around the surface for Slack's focus halo (`SlackFocus.halo`), 0 for none: the frame reaches that far past
-    /// the surface on every side while layout places the surface itself (the alignment rectangle), so the halo is drawn
-    /// inside the view's bounds, where every capture of the view draws it.
-    package private(set) var haloOutset: CGFloat = 0
-    /// The fill of a surface with a halo outset, drawn inside the outset.
-    private let fillLayer = CAShapeLayer()
-    /// The halo, shown while `showsHalo`.
-    private let haloLayer = FocusHaloLayer()
-    /// Whether the focus halo shows.
-    package var showsHalo = false {
-        didSet { if showsHalo != oldValue { needsDisplay = true } }
+        didSet { if contrast != oldValue { updateColours() } }
     }
 
-    /// A surface of `fill` and `edge` with corners of `radius`.
+    /// A surface backed by the app's palette.
     package init(fill: ColourRole?, edge: ColourRole?, radius: CGFloat) {
         self.fill = fill
         self.edge = edge
-        self.radius = radius
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.addSublayer(edgeLayer)
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(radius: radius, colours: { _ in (nil, nil, nil) })
+        updateColours()
     }
 
-    /// Surfaces are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
+    /// Surfaces are built in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The space reserved by the rendered focus halo.
+    package var haloOutset: CGFloat { focusHaloOutset }
+
+    /// Whether the surface shows its focus halo.
+    package var showsHalo: Bool {
+        get { showsFocusHalo }
+        set { showsFocusHalo = newValue }
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The surface paints its layer.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// Makes room for Slack's focus halo around the surface (fields and boxes that take focus).
-    package func reserveHaloRoom() {
-        haloOutset = SlackFocus.halo
-        fillLayer.zPosition = -2
-        fillLayer.actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        /* First in the layer's list: captures draw sublayers in list order, whatever their `zPosition`, so the fill
-           stays under the edge and the field. */
-        layer?.insertSublayer(haloLayer, at: 0)
-        layer?.insertSublayer(fillLayer, at: 0)
-        layer?.masksToBounds = false
-        invalidateIntrinsicContentSize()
-        needsDisplay = true
-    }
-
-    /// The surface inside the halo room.
-    override package var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets(top: haloOutset, left: haloOutset, bottom: haloOutset, right: haloOutset)
-    }
-
-    /// The appearance the surface's colours resolve in.
+    /// The app's appearance and configured contrast, also used by custom form decorations.
     package var designAppearance: DesignAppearance {
         DesignAppearance(effectiveAppearance, contrast: contrast)
     }
 
-    /// Paints the fill, the edge and the radius, and the halo while it shows.
-    override package func updateLayer() {
-        let appearance = designAppearance
-        let surface = bounds.insetBy(dx: haloOutset, dy: haloOutset)
-        let fillColour = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
-        if haloOutset > 0 {
-            layer?.backgroundColor = nil
-            fillLayer.frame = bounds
-            fillLayer.path = Shapes.continuousRoundedRect(surface, radius: radius)
-            fillLayer.fillColor = fillColour
-            haloLayer.place(around: surface, radius: radius, link: FabricColor.resolved(.link, in: appearance).color.cgColor, shown: showsHalo)
-        } else {
-            layer?.cornerRadius = radius
-            layer?.cornerCurve = .continuous
-            layer?.backgroundColor = fillColour
+    /// Supplies appearance-resolved fill, edge and focus roles.
+    private func updateColours() {
+        colours = { [fill, edge, contrast] native in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            return (
+                fill.map { FabricColor.resolved($0, in: appearance).color },
+                edge.map { FabricColor.resolved($0, in: appearance).color },
+                FabricColor.resolved(.link, in: appearance).color
+            )
         }
-        edgeLayer.place(in: surface, radius: radius, width: edge == nil ? 0 : edgeWidth, colour: edge.map { FabricColor.resolved($0, in: appearance).color.cgColor })
-    }
-
-    /// Repaints at a new size.
-    override package func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
-        super.setFrameSize(newSize)
-        if changed {
-            needsDisplay = true
-        }
-    }
-
-    /// Repaints in the new appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
     }
 }
 
@@ -656,58 +586,16 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
         field = lines == 1 ? AccessibleTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
-        super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
-        field.isEditable = true
-        field.isSelectable = true
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = font
-        field.textColor = FabricColor.color(.bodyText)
-        field.placeholderAttributedString = NSAttributedString(
-            string: placeholder, attributes: [.font: font, .foregroundColor: FabricColor.color(.placeholder)])
-        // Named by its placeholder until a label over it names it (`FormKit.labelled`): a field without a visible label
-        // (a page's search field) has only its placeholder to say what it asks for.
-        field.setVoiceOverLabel(placeholder)
+        super.init(fill: .cardBackground, edge: .controlEdge, radius: TextFieldChromeVariant.radius)
+        let leadingIcon = glyph.map { FormKit.symbol($0, size: font.pointSize - 2, ink: .metaText) }
+        AppKitFormLayout.installField(
+            in: self, field: field, placeholder: placeholder, font: font,
+            textColour: FabricColor.color(.bodyText), placeholderColour: FabricColor.color(.placeholder),
+            icon: leadingIcon, lines: lines, height: height
+        )
         field.delegate = self
-        // An Accessibility confirm (VoiceOver, Voice Control, a password manager, any client by process id) sends the
-        // field's action: it does what Return does. Return itself is taken in `doCommandBy`, so it never sends both.
         field.target = self
         field.action = #selector(confirmed(_:))
-        // Only Return and an Accessibility confirm act, never the end of editing: Tab or a click elsewhere leaving the
-        // field must not run a page's search again (dropping its rows and the keyboard focus on them) or open the room an
-        // address field names (3.16.6).
-        field.cell?.sendsActionOnEndEditing = false
-        field.translatesAutoresizingMaskIntoConstraints = false
-        if lines > 1 {
-            field.cell?.wraps = true
-            field.cell?.isScrollable = false
-            field.maximumNumberOfLines = 0
-        } else {
-            field.cell?.isScrollable = true
-            field.cell?.usesSingleLineMode = true
-        }
-        reserveHaloRoom()
-        addSubview(field)
-        var leading = leadingAnchor
-        var inset: CGFloat = 12
-        if let glyph {
-            let image = FormKit.symbol(glyph, size: font.pointSize - 2, weight: .regular, ink: .metaText)
-            image.hideFromVoiceOver()
-            addSubview(image)
-            NSLayoutConstraint.activate([
-                image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-                image.centerYAnchor.constraint(equalTo: topAnchor, constant: lines > 1 ? 22 : height / 2),
-            ])
-            leading = image.trailingAnchor
-            inset = 8
-        }
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: lines > 1 ? CGFloat(lines) * Self.lineHeight + 2 * Self.textTop : height),
-            field.leadingAnchor.constraint(equalTo: leading, constant: inset),
-            field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            lines > 1 ? field.topAnchor.constraint(equalTo: topAnchor, constant: Self.textTop) : field.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
     }
 
     /// Boxes are never decoded from archives.
@@ -715,13 +603,8 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         nil
     }
 
-    /// A sheet field's height: Slack's dialog input (`channel-management/005`, `016`: 84 px at the captures' 1.85x, 91 px
-    /// in the side-by-sides at 2x).
-    package static let sheetHeight: CGFloat = 45.5
-    /// A wrapping field's line pitch for 18 pt text.
-    package static let lineHeight: CGFloat = 24
-    /// A wrapping field's inset above its first line and below its last.
-    package static let textTop: CGFloat = 10
+    /// The standard room sheet field height.
+    package static let sheetHeight = AppKitFormLayout.sheetFieldHeight
 
     /// The text.
     package var text: String {
@@ -781,7 +664,7 @@ package final class FormChoiceRow: NSView {
     /// The radio button.
     package let radio: NSButton
     /// The pointing hand over the radio.
-    package let pointerHand = PointerHand()
+    package let pointerHand: PointerHand
     /// The pointing hand over the words, which press the radio.
     package let wordsHand = PointerHand()
     /// The label.
@@ -793,42 +676,21 @@ package final class FormChoiceRow: NSView {
 
     /// A row reading `title` over `line`, selected or not, sending `action` to `target` when chosen.
     package init(title: String, line: String?, selected: Bool, target: AnyObject?, action: Selector?) {
-        radio = FormRadioMark(target: target, action: action)
-        radio.imagePosition = .imageOnly
-        radio.isBordered = false
-        radio.focusRingType = .exterior
-        radio.image = PrefsChoiceMark.image(.radio, on: false, contrast: .standard)
-        radio.alternateImage = PrefsChoiceMark.image(.radio, on: true, contrast: .standard)
-        radio.state = selected ? .on : .off
-        // AppKit reads a radio button drawn by its own images as a checkbox ("toggle button"): its role is set back.
-        radio.setVoiceOverRole(.radioButton)
-        radio.setVoiceOverLabel(line.map { "\(title), \($0)" } ?? title)
-        // The radio shows only its mark: its tooltip names it, as every symbol-only control's does (DESIGN.md 3.32.3).
+        let mark = FabricChoiceMark(kind: .radio, isOn: selected, label: line.map { "\(title), \($0)" } ?? title)
+        radio = mark
+        pointerHand = mark.pointerHand
+        radio.target = target
+        radio.action = action
         radio.toolTip = title
         label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
         self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: .metaText, lines: 2) }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        radio.translatesAutoresizingMaskIntoConstraints = false
-        accessory.orientation = .horizontal
-        accessory.spacing = 4
-        accessory.translatesAutoresizingMaskIntoConstraints = false
-        let text = FormKit.column([label] + [self.line].compactMap { $0 } + [accessory], spacing: 2)
-        text.setCustomSpacing(6, after: self.line ?? label)
-        pointerHand.install(on: radio)
         wordsHand.install(on: self) { [weak radio] in radio?.isEnabled ?? false }
-        addSubview(radio)
-        addSubview(text)
-        NSLayoutConstraint.activate([
-            radio.leadingAnchor.constraint(equalTo: leadingAnchor),
-            radio.widthAnchor.constraint(equalToConstant: PrefsChoiceMark.side),
-            radio.heightAnchor.constraint(equalToConstant: PrefsChoiceMark.side),
-            radio.centerYAnchor.constraint(equalTo: label.firstBaselineAnchor, constant: -FormKit.bodyFont.capHeight / 2),
-            text.leadingAnchor.constraint(equalTo: radio.trailingAnchor, constant: PrefsChoiceMark.gap),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            text.topAnchor.constraint(equalTo: topAnchor),
-            text.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        AppKitChoiceRows.installRadio(
+            in: self, mark: radio, side: PrefsChoiceMark.side, gap: PrefsChoiceMark.gap,
+            label: label, capHeight: FormKit.bodyFont.capHeight, help: self.line, accessory: accessory
+        )
     }
 
     /// Rows are never decoded from archives.
@@ -839,39 +701,6 @@ package final class FormChoiceRow: NSView {
     /// A click on the label chooses the row, as a radio button's title would.
     override package func mouseDown(with event: NSEvent) {
         radio.performClick(nil)
-    }
-}
-
-/// A choice row's radio: AppKit's radio button drawn by `PrefsChoiceMark`'s images, its focus ring round the circle.
-private final class FormRadioMark: NSButton {
-    /// A radio with no title sending `action` to `target`.
-    init(target: AnyObject?, action: Selector?) {
-        super.init(frame: NSRect(x: 0, y: 0, width: PrefsChoiceMark.side, height: PrefsChoiceMark.side))
-        title = ""
-        setButtonType(.radio)
-        self.target = target
-        self.action = action
-    }
-
-    /// Marks are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A first click from another app only brings the window forward, as the Settings window's marks do; the radio lives
-    /// in sheets, which show only on an active window.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// The ring's bounds: the mark's.
-    override var focusRingMaskBounds: NSRect {
-        bounds
-    }
-
-    /// The circle the system draws its focus ring round.
-    override func drawFocusRingMask() {
-        NSBezierPath(ovalIn: bounds).fill()
     }
 }
 
@@ -920,33 +749,11 @@ package final class FormSwitchRow: NSView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         toggle.state = isOn ? .on : .off
-        toggle.translatesAutoresizingMaskIntoConstraints = false
         toggle.setVoiceOverLabel(title)
         let titleLabel = FormKit.label(title, font: FormKit.fieldLabelFont, ink: .bodyText)
-        let text = FormKit.column([titleLabel] + [line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
-        addSubview(text)
-        addSubview(toggle)
-        var leading = leadingAnchor
-        var inset: CGFloat = 0
-        if let symbol {
-            let image = FormKit.symbol(symbol, size: 14, weight: .medium, ink: .bodyText)
-            addSubview(image)
-            NSLayoutConstraint.activate([
-                image.leadingAnchor.constraint(equalTo: leadingAnchor),
-                image.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-                image.widthAnchor.constraint(equalToConstant: 18),
-            ])
-            leading = image.trailingAnchor
-            inset = 8
-        }
-        NSLayoutConstraint.activate([
-            text.leadingAnchor.constraint(equalTo: leading, constant: inset),
-            text.topAnchor.constraint(equalTo: topAnchor),
-            text.bottomAnchor.constraint(equalTo: bottomAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -12),
-            toggle.trailingAnchor.constraint(equalTo: trailingAnchor),
-            toggle.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        let help = line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }
+        let image = symbol.map { FormKit.symbol($0, size: AppKitChoiceRows.switchSymbolSize, weight: .medium, ink: .bodyText) }
+        AppKitChoiceRows.installSwitch(in: self, symbol: image, title: titleLabel, help: help, toggle: toggle)
     }
 
     /// Rows are never decoded from archives.
@@ -1171,10 +978,7 @@ package class FormSheetController: NSViewController {
 
     /// A container that takes the sheet's size.
     override package func loadView() {
-        let container = SheetContainerView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        container.cancel = { [weak self] in self?.cancel() }
-        view = container
+        view = AppKitFormLayout.sheetContainer(cancel: { [weak self] in self?.cancel() })
     }
 
     /// Shows `sheet` in place of the one shown, making `firstResponder` the first responder when given.
@@ -1250,21 +1054,5 @@ package class FormSheetController: NSViewController {
     /// Cancels the sheet: the owner closes it.
     package func cancel() {
         onCancel?()
-    }
-}
-
-/// The sheet controller's root view, which answers Escape with the controller's cancel.
-private final class SheetContainerView: NSView {
-    /// What Escape does.
-    var cancel: (() -> Void)?
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Escape cancels the sheet.
-    override func cancelOperation(_ sender: Any?) {
-        cancel?()
     }
 }

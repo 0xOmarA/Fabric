@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// The state the field and the wash draw in, shared by one window's `FieldView` and `ListWashView`, so both redraw
 /// once on each of 2.9.4's four triggers and always line up.
@@ -100,13 +101,13 @@ private struct WeakFieldDrawer {
 /// window.contentView = field
 /// field.addSubview(rail); field.addSubview(splitView.view)
 /// ```
-package final class FieldView: NSView, FieldDrawer {
+package final class FieldView: WindowFieldSurface, FieldDrawer {
     /// The shared state.
     package let state: FieldState
-    /// How many times the field has drawn (a work count, never a time).
-    package private(set) var drawCount = 0
     /// The page over the field's content, told of every view added to the field.
     weak var cover: FieldCover?
+    /// Direct children such as the search panel can stop covering controls without leaving the hierarchy.
+    private var visibilityObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
     /// The main window's dropped links (`LinkDrop`): a drag no view inside takes comes to the field, which hands it here;
     /// nil takes none.
     package var linkDrop: LinkDrop? {
@@ -122,10 +123,10 @@ package final class FieldView: NSView, FieldDrawer {
     /// A field drawing from `state`.
     package init(state: FieldState, frame: CGRect = .zero) {
         self.state = state
-        super.init(frame: frame)
-        wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
-        setAccessibilityElement(false)
+        super.init(frame: frame, opaque: true)
+        artwork = { [weak self] in
+            self.map { WindowFieldArtwork(background: $0.painter.draw(in:rect:)) }
+        }
         state.register(self)
     }
 
@@ -137,6 +138,11 @@ package final class FieldView: NSView, FieldDrawer {
     /// Rechecks individual control reach before the first laid-out frame of an overlay or its removal.
     override package func layout() {
         super.layout()
+        refreshPointerReach()
+    }
+
+    /// Refreshes through the window's hit test after the set of visible children changes.
+    private func refreshPointerReach() {
         if let window = FormKit.window(of: self) {
             PointerHover.refresh(in: window)
         }
@@ -144,6 +150,7 @@ package final class FieldView: NSView, FieldDrawer {
 
     /// The next layout will see the hierarchy after this view leaves.
     override package func willRemoveSubview(_ subview: NSView) {
+        visibilityObservations.removeValue(forKey: ObjectIdentifier(subview))?.invalidate()
         super.willRemoveSubview(subview)
         needsLayout = true
     }
@@ -202,38 +209,6 @@ package final class FieldView: NSView, FieldDrawer {
         return super.accessibilityChildren()
     }
 
-    /// The field's coordinates run from the top leading corner, as 2.6.2 states its centres.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Opaque: nothing shows through the field.
-    override package var isOpaque: Bool {
-        true
-    }
-
-    /// The field never animates, so no layer action runs on it.
-    override package func makeBackingLayer() -> CALayer {
-        let layer = CALayer()
-        layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        return layer
-    }
-
-    /// A size change is one of the four triggers.
-    override package func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
-        super.setFrameSize(newSize)
-        if changed {
-            needsDisplay = true
-        }
-    }
-
-    /// An appearance change is one of the four triggers.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
     /// A view placed above or below another while a page covers the field waits under the page in that place among the
     /// covered views (`FieldCover`), so it is in its place when the page goes.
     override package func addSubview(_ view: NSView, positioned place: NSWindow.OrderingMode, relativeTo otherView: NSView?) {
@@ -247,6 +222,11 @@ package final class FieldView: NSView, FieldDrawer {
     override package func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         cover?.added(subview)
+        visibilityObservations[ObjectIdentifier(subview)] = subview.observe(\.isHidden, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.refreshPointerReach()
+            }
+        }
         needsLayout = true
     }
 
@@ -254,27 +234,16 @@ package final class FieldView: NSView, FieldDrawer {
     package var painter: FieldPainter {
         FieldPainter(theme: state.theme, size: bounds.size, conditions: state.conditions(in: effectiveAppearance))
     }
-
-    /// Draws the field.
-    override package func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else {
-            return
-        }
-        drawCount &+= 1
-        painter.draw(in: context, rect: dirtyRect)
-    }
 }
 
 /// The list pane's frost (DESIGN.md 2.9.5): the field mixed toward `listWash` at the same window point, drawn, not
 /// sampled. It fills the sidebar item's whole area: the frost inside the rounded pane and the unmixed field outside its
 /// corners, so no pixel of the system material shows. Rows draw on it exactly; nothing in it is vibrant.
-package final class ListWashView: NSView, FieldDrawer {
+package final class ListWashView: WindowFieldSurface, FieldDrawer {
     /// The shared state.
     package let state: FieldState
     /// The window's field, whose coordinates the wash evaluates in.
     package weak var field: FieldView?
-    /// How many times the wash has drawn.
-    package private(set) var drawCount = 0
     /// The pane's corners, as the leading pane takes them (2.4): the two leading corners in Slack's container, the top
     /// leading corner only edge to edge.
     package var corners: PaneCorners = .floating {
@@ -285,41 +254,14 @@ package final class ListWashView: NSView, FieldDrawer {
     package init(state: FieldState, field: FieldView, frame: CGRect = .zero) {
         self.state = state
         self.field = field
-        super.init(frame: frame)
-        wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        super.init(frame: frame, opaque: false)
+        artwork = { [weak self] in self?.washArtwork }
         state.register(self)
     }
 
     /// Washes are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// Top-left coordinates, as the field's.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Nothing in the list pane is vibrant: the wash is opaque and offscreen renders have no vibrancy (2.9.5).
-    override package var allowsVibrancy: Bool {
-        false
-    }
-
-    /// No layer action runs on the wash.
-    override package func makeBackingLayer() -> CALayer {
-        let layer = CALayer()
-        layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        return layer
-    }
-
-    /// A size change redraws the wash.
-    override package func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
-        super.setFrameSize(newSize)
-        if changed {
-            needsDisplay = true
-        }
     }
 
     /// A move redraws the wash too: the field under it is another part of the window.
@@ -329,12 +271,6 @@ package final class ListWashView: NSView, FieldDrawer {
         if changed {
             needsDisplay = true
         }
-    }
-
-    /// An appearance change redraws the wash.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
     }
 
     /// The rounded corners and the rim change sides with the direction.
@@ -355,45 +291,29 @@ package final class ListWashView: NSView, FieldDrawer {
         field?.painter ?? FieldPainter(theme: state.theme, size: bounds.size, conditions: state.conditions(in: effectiveAppearance))
     }
 
-    /// Draws the field at this place of the window, then the wash inside the rounded pane.
-    override package func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else {
-            return
-        }
-        drawCount &+= 1
+    /// Supplies the field-aligned wash and the inside rim in the current appearance.
+    private var washArtwork: WindowFieldArtwork {
         let pane = paneRectInField
-        context.saveGState()
-        context.translateBy(x: -pane.minX, y: -pane.minY)
+        let leftToRight = userInterfaceLayoutDirection == .leftToRight
         let painter = painter
-        painter.draw(in: context, rect: pane)
-        painter.drawWash(in: context, paneRect: pane, clip: corners.path(in: pane, leftToRight: userInterfaceLayoutDirection == .leftToRight))
-        drawRim(in: context, pane: pane)
-        context.restoreGState()
+        return WindowFieldArtwork(
+            background: painter.draw(in:rect:),
+            pane: WindowFieldPane(
+                frame: pane, clip: corners.path(in: pane, leftToRight: leftToRight),
+                rim: rim(leftToRight: leftToRight), paint: painter.drawWash(in:paneRect:clip:)))
     }
 
-    /// In dark, inside Slack's container, its rim along the pane's leading, top and bottom edges in `cardRim`: the
-    /// conversation card's own rim draws the edge they share. Light, edge to edge and Increase Contrast draw none. The
-    /// leading edge is the right one in a right-to-left language.
-    private func drawRim(in context: CGContext, pane: CGRect) {
+    /// The existing dark rim outside Increase Contrast, on the pane's exposed edge.
+    private func rim(leftToRight: Bool) -> WindowFieldRim? {
         let appearance = DesignAppearance(effectiveAppearance, contrast: state.options.contrast)
         guard corners == .floating, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.cardRim, in: appearance),
             let width = ColourRole.cardRim.strokeWidth(in: appearance)
         else {
-            return
+            return nil
         }
-        let radius = FabricMetric[.cardRadius]
-        let inset = pane.insetBy(dx: width / 2, dy: width / 2)
-        let leftToRight = userInterfaceLayoutDirection == .leftToRight
-        let (open, leading) = leftToRight ? (pane.maxX, inset.minX) : (pane.minX, inset.maxX)
-        let rim = CGMutablePath()
-        rim.move(to: CGPoint(x: open, y: inset.minY))
-        rim.addArc(tangent1End: CGPoint(x: leading, y: inset.minY), tangent2End: CGPoint(x: leading, y: inset.maxY), radius: max(radius - width / 2, 0))
-        rim.addArc(tangent1End: CGPoint(x: leading, y: inset.maxY), tangent2End: CGPoint(x: open, y: inset.maxY), radius: max(radius - width / 2, 0))
-        rim.addLine(to: CGPoint(x: open, y: inset.maxY))
-        context.addPath(rim)
-        context.setStrokeColor(FabricColor.resolved(.cardRim, in: appearance).color.cgColor)
-        context.setLineWidth(width)
-        context.strokePath()
+        return WindowFieldRim(
+            leftToRight: leftToRight, radius: FabricMetric[.cardRadius], width: width,
+            colour: FabricColor.resolved(.cardRim, in: appearance).color.cgColor)
     }
 }
 

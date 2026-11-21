@@ -24,6 +24,15 @@ package class FormSheetHostingController<Content: View>: NSHostingController<Con
     /// The unconstrained size the SwiftUI shell asks for when attached to an AppKit window.
     var sheetFittingSize: NSSize { sizeThatFits(in: .zero) }
 
+    /// Keeps the AppKit window's title and its accessibility name in step with the form.
+    func nameSheet(_ name: String) {
+        title = name
+        if isViewLoaded, let window = FormKit.window(of: view) {
+            window.title = name
+            SheetWindow.name(window, name)
+        }
+    }
+
     /// Matches a custom window's title bar to the sheet surface before it appears.
     package override func viewWillAppear() {
         super.viewWillAppear()

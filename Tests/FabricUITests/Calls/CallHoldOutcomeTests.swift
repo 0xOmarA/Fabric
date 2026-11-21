@@ -15,7 +15,7 @@ import Testing
 struct CallHoldOutcomeTests {
     /// Hold Call whose answer never comes: while the offer waits the window reads "Putting the call on hold…" and the
     /// controls name that; when the negotiation expires the tracks are back, the window says "Couldn't put the call on
-    /// hold", the status line shows the call's duration and the microphone works again. "On hold" is never shown, in
+    /// hold", the status line carries the reason and the microphone works again. "On hold" is never shown, in
     /// the window or in the main window's call item.
     @Test func holdThatFailsSaysSoAndNeverReadsOnHold() async throws {
         // Arrange
@@ -37,8 +37,8 @@ struct CallHoldOutcomeTests {
         #expect(whilePending.microphoneHelp == "Putting the call on hold\u{2026}")
         #expect(whilePending.callItem != .onHold)
         #expect(completed == [.setHold(true, held.call.room)])
-        #expect(after.title == "Couldn't put the call on hold")
-        #expect(!after.status.localizedCaseInsensitiveContains("hold"))
+        #expect(after.status == "Couldn't put the call on hold")
+        #expect(after.title.hasPrefix("Call with"))
         #expect(after.microphoneEnabled)
         #expect(after.callItem != .onHold)
         #expect(held.call.engine.operations == [.setHold(.hold), .setHold(.resume)])
@@ -94,8 +94,8 @@ struct CallHoldOutcomeTests {
         #expect(chose)
         #expect(whilePending.status == "Resuming the call\u{2026}")
         #expect(completed == [.setHold(false, held.call.room)])
-        #expect(after.title == "Couldn't resume the call")
-        #expect(after.status == "On hold")
+        #expect(after.status == "Couldn't resume the call")
+        #expect(after.title.hasPrefix("Call with"))
         #expect(!after.microphoneEnabled)
         #expect(held.call.engine.operations.last == .setHold(.hold))
     }
@@ -109,7 +109,7 @@ struct CallHoldOutcomeTests {
         let refused = HoldPress(facts, answer: .unavailable)
         let ended = HoldPress(facts, answer: .failed(.callEnded))
 
-        let name = ended.controller.nameCapsuleText
+        let normal = ended.controller.statusText
 
         // Act
         let refusedTitle = try await refused.holdAndRead()
@@ -117,7 +117,7 @@ struct CallHoldOutcomeTests {
 
         // Assert
         #expect(refusedTitle == "Couldn't put the call on hold")
-        #expect(endedTitle == name)
+        #expect(endedTitle == normal)
     }
 }
 
@@ -125,7 +125,7 @@ struct CallHoldOutcomeTests {
 private struct HeldReading: Equatable {
     /// The status line.
     let status: String
-    /// The title (the name capsule), which a failure text takes for 3 s.
+    /// The title (the name capsule).
     let title: String
     /// Whether the microphone can be pressed.
     let microphoneEnabled: Bool
@@ -232,7 +232,7 @@ private struct HoldPress {
             labels: UserIdLabels())
     }
 
-    /// Chooses Hold Call, waits for the request and the window's answer to it, and returns the title.
+    /// Chooses Hold Call, waits for the request and the window's answer to it, and returns the audio status.
     func holdAndRead() async throws -> String {
         controller.loadViewIfNeeded()
         controller.button(for: .more)?.performClick(nil)
@@ -241,6 +241,6 @@ private struct HoldPress {
         menus.close()
         _ = await actions.next(1)
         await controller.pressesSettled()
-        return controller.nameCapsuleText
+        return controller.statusText
     }
 }

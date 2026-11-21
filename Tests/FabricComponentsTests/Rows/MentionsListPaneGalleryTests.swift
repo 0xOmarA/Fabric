@@ -1,0 +1,125 @@
+import AppKit
+import FabricComponents
+import FabricCore
+import Testing
+
+/// The neutral activity viewport shows the full empty state and fits the history status at minimum width.
+@MainActor
+struct MentionsListPaneGalleryTests {
+    /// The empty state keeps the header, at sign and C38 spacing in the same viewport as the list.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func emptyMentionsShowsTheAtSignAndTheTwoTextRoles(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 200, height: 235)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let table = MentionsTable()
+        let pane = MentionsListPane(heading: "Mentions", font: .systemFont(ofSize: 18, weight: .black), ink: ink, fill: fill, table: table)
+        let symbol = try #require(NSImage(systemSymbolName: "at", accessibilityDescription: nil))
+        let mark = NSImageView(image: symbol.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 28, weight: .regular)) ?? symbol)
+        mark.contentTintColor = ink
+        let title = NSAttributedString(string: "No Mentions", attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: ink])
+        let body = NSAttributedString(string: "Mentions from your conversations appear here.", attributes: [.font: NSFont.systemFont(ofSize: 12.5), .foregroundColor: ink])
+        let heading = ContentStateView.makeLabel(title, lines: 1, alignment: .center)
+        let details = ContentStateView.makeLabel(body, lines: 0, alignment: .center)
+        let state = ContentStateView(placement: .sidebar, spokenText: title.string + ", " + body.string, illustration: mark, heading: heading, details: [details])
+
+        // Act
+        let initial = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
+        try RowsGalleryArtifact.write(initial, named: "mentions-local-loading", appearance: appearance)
+        pane.show(state)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
+        try RowsGalleryArtifact.write(bitmap, named: "mentions-empty", appearance: appearance)
+        let tableHidden = pane.scrollView.isHidden
+        pane.show(nil)
+
+        // Assert
+        #expect(tableHidden && !pane.scrollView.isHidden)
+        #expect(pane.scrollView.documentView === table)
+        #expect(table.numberOfRows == 0)
+        #expect(mark.frame.minY == 24)
+        #expect(heading.frame.minY == mark.frame.maxY + 10)
+        #expect(details.frame.minY == heading.frame.maxY + 6)
+        #expect(state.accessibilityLabel() == title.string + ", " + body.string)
+    }
+
+    /// Refusal and encrypted-history text wrap at the same measured width the native footer uses.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
+    func narrowFooterKeepsTheReasonAndItsOptionalRetry(appearance: ComponentGalleryAppearance, refused: Bool) throws {
+        // Arrange
+        let width: CGFloat = 200
+        let font = NSFont.systemFont(ofSize: 12)
+        let sentence = refused ? "Older mentions couldn't be loaded from the server." :
+            "Older encrypted messages are checked for mentions once this Mac can read them."
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryTitle: refused ? "Try Again" : nil)
+
+        // Act
+        let height = MentionsEndCell.height(forWidth: width, text: sentence, font: font, showsRetry: refused)
+        let size = CGSize(width: width, height: height)
+        let field = ActivityCardField(fill: fill)
+        field.addSubview(footer)
+        footer.frame = CGRect(origin: .zero, size: size)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        try RowsGalleryArtifact.write(bitmap, named: refused ? "mentions-older-failed" : "mentions-encrypted-history", appearance: appearance)
+
+        // Assert
+        #expect(footer.line.stringValue == sentence)
+        #expect(footer.line.frame.height > 16)
+        #expect(footer.line.frame.width == width - 32)
+        #expect(footer.line.frame.midX == width / 2)
+        #expect(footer.retry.isHidden == !refused)
+        if refused {
+            #expect(height > MentionsEndCell.minimumHeight)
+            #expect(footer.retry.frame.maxY < footer.line.frame.minY)
+            #expect(footer.retry.frame.midX == width / 2)
+        }
+    }
+
+    /// A narrow card preserves its conversation glyph and time above a wrapping excerpt with one named pill.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func narrowCardKeepsTheTimeAndShowsTheMarkedName(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 200, height: ActivityCardGeometry.mentionHeight)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear, selection: .clear, focus: .clear, unread: .clear)
+        let style = ActivityMentionCard.Style(
+            contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
+            contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette, mentionInk: .black, mentionFill: .systemYellow)
+        let picture = PersonPictureView(size: .avatar(28))
+        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
+        let context = "Planning for the long walk beside the estuary"
+        let time = "· 09:00"
+        let symbol = try #require(NSImage(systemSymbolName: "lock", accessibilityDescription: nil))
+        let prefix = "Tern to "
+        let snippet = prefix + "Tern about the steps before we reach the river."
+        let start = prefix.utf16.count
+        let content = ActivityMentionCard.Content(
+            event: try EventId("$mention:example.org"), address: nil, context: context + " " + time, sender: "Gull", excerpt: snippet,
+            picture: .generated(try UserId("@gull:example.org")), contextParts: .init(room: context, time: time, glyph: symbol),
+            ownMentions: [start..<(start + 4)])
+
+        // Act
+        card.show(content) { true }
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
+        try RowsGalleryArtifact.write(bitmap, named: "mention-with-time-and-pill", appearance: appearance)
+        let labels = card.subviews.compactMap { $0 as? NSTextField }
+        let timestamp = try #require(labels.first { $0.stringValue == time })
+        let name = try #require(labels.first { $0.stringValue == context })
+        let excerpt = try #require(labels.first { $0.stringValue.hasPrefix(prefix) })
+        let glyph = try #require(card.subviews.compactMap { $0 as? NSImageView }.first)
+
+        // Assert
+        #expect(glyph.frame.width == 12 && glyph.frame.maxX < name.frame.minX)
+        #expect(timestamp.frame.minX == name.frame.maxX)
+        #expect(timestamp.frame.width >= ceil(timestamp.attributedStringValue.size().width))
+        #expect(excerpt.maximumNumberOfLines == 2 && excerpt.lineBreakMode == .byWordWrapping)
+        #expect(excerpt.stringValue.filter { $0 == "\u{FFFC}" }.count == 1)
+        #expect(card.spokenLabel?.contains(snippet) == true)
+    }
+}

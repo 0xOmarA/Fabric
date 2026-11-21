@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricPresentation
 import Foundation
 import ImageIO
@@ -38,21 +39,46 @@ struct NewMessagePaneTests {
         #expect(scene.pane.picker.panel.isHidden)
     }
 
-    /// A click on a suggestion chooses the person.
-    @Test func clickOnASuggestionChoosesThePerson() async throws {
+    /// The pressed suggestion and query survive a drag away, and a later click chooses the person once.
+    @Test func suggestionCommitsOnlyOnReleaseInside() async throws {
         // Arrange
         let scene = try await Self.typed("av")
-        let row = try #require(scene.pane.picker.panel.rows.last)
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: scene.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
+        let panel = scene.pane.picker.panel
+        let row = try #require(panel.rows.first as? SuggestionRowView)
+        scene.pane.view.layoutSubtreeIfNeeded()
+        let inside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let outside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.maxY + 1), to: nil)
+        let down = try Self.pointer(.leftMouseDown, at: inside, in: scene.window)
+        let drag = try Self.pointer(.leftMouseDragged, at: outside, in: scene.window)
+        let cancel = try Self.pointer(.leftMouseUp, at: outside, in: scene.window)
+        let release = try Self.pointer(.leftMouseUp, at: inside, in: scene.window)
 
         // Act
-        row.mouseDown(with: click)
+        row.mouseDown(with: down)
+        let holding = row.showingPress && scene.pane.field.tokens.isEmpty && !panel.isHidden
+        row.mouseDragged(with: drag)
+        let draggedOff = !row.showingPress && !panel.isHidden
+        row.mouseUp(with: cancel)
+        let cancelled = scene.pane.field.tokens.isEmpty && !panel.isHidden && panel.current?.user == Self.ava
+        row.mouseUp(with: release)
+        let unmatchedRelease = scene.pane.field.tokens.isEmpty
+        row.mouseDown(with: down)
+        row.mouseUp(with: release)
 
         // Assert
-        #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ben])
+        #expect(holding)
+        #expect(draggedOff)
+        #expect(cancelled)
+        #expect(unmatchedRelease)
+        #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ava])
+        #expect(panel.isHidden)
+    }
+
+    /// Builds an event sent directly to the offscreen row.
+    private static func pointer(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 1))
     }
 
     /// ↓ then Return chooses the second person.
@@ -150,16 +176,24 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.people([Self.ava], unknown: false), .people([], unknown: false)])
     }
 
-    /// A grey chip that finds no one tells the window, which then shows no composer.
+    /// Committing and removing an unmatched recipient immediately show and clear its recovery hint.
     @Test func chipThatFindsNoOneIsTold() async throws {
         // Arrange
-        let scene = try await Self.typed("")
+        let scene = try await Self.typed("unmatched")
 
         // Act
-        scene.pane.field.add(PersonToken(unknown: "zz top"))
+        let committed = scene.pane.picker.commitTyped()
+        let chip = try #require(scene.pane.field.chips.first)
+        let message = scene.pane.notice.stringValue
+        let visible = !scene.pane.notice.isHidden
+        let help = chip.accessibilityHelp()
+        let removed = chip.removeButton.accessibilityPerformPress()
 
         // Assert
-        #expect(scene.requests == [.people([], unknown: true)])
+        #expect(committed && visible && message == L10n.newMessageUnknownChosen())
+        #expect(help?.isEmpty == false && removed)
+        #expect(scene.pane.notice.isHidden && scene.pane.field.tokens.isEmpty)
+        #expect(scene.requests == [.people([], unknown: true), .people([], unknown: false)])
     }
 
     /// Return in the emptied To field moves the cursor on to the composer under the pane.

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -10,6 +11,37 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerSurfaceWorkTests {
+    /// Both directions of a wrap request the standard motion once, and honour Reduce Motion and offscreen layout.
+    @Test(arguments: [true, false], MotionSetting.allCases)
+    func wrappingAndDeletingALineUseTheConfiguredMotion(visible: Bool, motion: MotionSetting) {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let window = ComposerMotionWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let surface = ComposerSurfaceTests.surface(fixture)
+        window.contentView?.addSubview(surface)
+        window.treatAsVisible = visible
+        let initial = surface.glassContainer.frame.height
+
+        // Act
+        fixture.type("First line\nSecond line")
+        let growth = surface.takeGrowthDuration(motion: motion)
+        let repeated = surface.takeGrowthDuration(motion: motion)
+        ComposerSurfaceTests.lay(surface)
+        let tall = surface.glassContainer.frame.height
+        fixture.controller.textView.selectAll(nil)
+        fixture.controller.textView.deleteBackward(nil)
+        let shrink = surface.takeGrowthDuration(motion: motion)
+        ComposerSurfaceTests.lay(surface)
+        window.treatAsVisible = false
+        window.close()
+
+        // Assert
+        let expected = visible && motion == .standard ? 0.25 : 0
+        #expect(tall - initial == 22 && surface.glassContainer.frame.height == initial)
+        #expect(growth == expected && shrink == expected && repeated == 0)
+    }
+
     /// Typing 400 characters into a surface bound in a window, whose host lays the card out again whenever the surface
     /// asks (as the room pane does), from one line through the wrap and on over several lines, then with a
     /// file chip waiting: each keystroke lays the draft out at most once, asks the host for a layout only when the glass's
@@ -148,6 +180,15 @@ struct ComposerSurfaceWorkTests {
         try png.write(to: url)
         return url
     }
+}
+
+/// Reports onscreen layout policy without ever ordering a test window onto the display.
+private final class ComposerMotionWindow: NSWindow {
+    /// The visibility the surface's host should report during the fixture.
+    var treatAsVisible = false
+
+    /// The display remains unused while the fixture checks the standard-motion path.
+    override var isVisible: Bool { treatAsVisible }
 }
 
 /// What one keystroke cost the surface.

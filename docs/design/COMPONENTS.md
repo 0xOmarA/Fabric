@@ -80,6 +80,12 @@ server and the other section-named selects omit the row label. A read-only value
 and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
 accessibility names and text colours.
 
+The Settings account header reserves the width of a complete account ID or the shortened `@…:server`
+form before fitting the display name. The name and ID stay in one 40 pt row, and VoiceOver reads the complete ID.
+
+`FormSectionBody` keeps the measured gaps between a form's related fields, status or help. Recovery confirmation
+keeps its entry and actions together, and the shown recovery key uses monospaced text.
+
 ## Person picture
 
 | Contract | Implementation |
@@ -97,15 +103,15 @@ Room monograms and presence/count marks have separate semantic roles. `AvatarVie
 ## SwiftUI sheet
 
 `SheetShell` takes a title, a measured size, the current body, and actions in reading order. The app adapter supplies the
-dialog title style, close control, and card surface. Verification supplies its native heading and phase actions.
+dialog title style, close control, and card surface. Verification names its subject and supplies the actions permitted by the current phase.
 The dialog preserves the 24 pt edge inset, 20 pt header-to-body gap, 24 pt body-to-footer gap, and 12 pt action
 spacing. Resend and progress sit at the leading edge. Cancel precedes the primary action at the trailing edge.
-Verification uses 14 pt vertical gaps and divides its actions across the footer.
+Verification uses 16 pt between the title, subject and sentence, 20 pt from the sentence to step content, and trailing actions. The title keeps Cancel reachable while the sheet waits.
 
 | Width | Use |
 | --- | --- |
 | 420 pt | Contact, photo, discovery, and identity forms |
-| 440 pt | Verification |
+| 560 pt | Verification |
 | 460 pt | Room report |
 | 480 pt | Export Logs with a native window title and trailing Close |
 | 520 pt | Password, account departure, privacy and recovery, theme, device rename, agent approval, and conversation activity |
@@ -114,6 +120,22 @@ Verification uses 14 pt vertical gaps and divides its actions across the footer.
 The shell takes the natural height of its current content. Validation, waiting and result states can grow or shrink
 the same sheet. A caller with scrolling content supplies the bounded viewport. AppKit-hosted SwiftUI sheets publish
 their current preferred size through a single host. The shell names the sheet window for accessibility.
+
+## Settings window
+
+`FormTitleBar` arranges the heading and the existing close control for both a fitted SwiftUI sheet and the
+Settings window. Settings keeps its 76 pt title and 1 pt separator, and its close target stays centred 38 pt
+from the trailing edge. Sheet titles keep their own padding and fit their content.
+
+`SettingsWindowLayout` pins that title above the Settings navigation and pane. `SettingsPaneLayout` keeps the
+account header and authorization notice above the scroll view and gives notices and sections the same 496 pt
+measure. The app supplies the selected pane, enabled actions and account identity. A change of pane or account
+restarts the scroll view and its local form state.
+
+The verification body keeps the subject above the instructions and active phase. `VerificationComparisonCard` fits
+seven 64 pt emoji tiles with their names or a field of decimal groups. A segmented control appears when both methods
+were agreed. The 232 pt QR card stays white across appearances and the 320 × 240 pt camera starts its injected scan
+only while the preview is mounted. `NativeFormAction` hosts the same native button and first-click policy in SwiftUI.
 
 ## Family catalogue and ownership
 
@@ -149,6 +171,55 @@ The native mark retains the keyboard stop and spoken state.
 has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
 space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
 overlay scroller. The host supplies the rows and owns editing, focus, and actions.
+
+`SetupWindowChrome` supplies the native launch window. `SetupPageHost` fits the same page in an embedded
+container or in a sheet. On a short registration page, Continue and Back stay visible while the fields scroll.
+`SetupPageTransition` crossfades sign-in and registration pages and moves them 8 pt in the navigation direction
+with standard motion. Reduce Motion uses the quick crossfade.
+
+## Setup labels, server tiles and QR codes
+
+`SetupFormLabel` measures attributed text for the setup column and keeps its wrapping, focus and line limits.
+`ServerTileView` paints the same monogram in the page header and in a method button. A method uses the 16 pt
+tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification and the device grant use one
+exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
+device-grant placements. The latter fits a narrower form and includes a spoken code description.
+
+## Setup fields and region menu
+
+`SetupFieldBoxView` and `SetupSelectBoxView` share the 46 pt editor face, 4 pt exterior halo and 12 pt text inset.
+The face uses 12 pt corners in sign-in and 8 pt in first run. Focus and refusal use their own edge and halo colours.
+The field's suffix stays on the same line and gives up space at half the available width. Native fields keep editing
+and input limits. The region menu keeps the system picker and aligns its title and chevron with the editor face.
+
+## Media viewer
+
+`MediaViewerPane` owns C71's picture viewport, glass controls, progress and failure layout. Its host supplies the sender
+picture, resolved design roles, the localized item and the available commands. It keeps the fitted image and preview
+on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
+Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
+account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+
+## Incoming call card
+
+`RingInvitationCard` arranges the caller picture, two-line invitation and authorized response buttons in the 244 × 124 pt
+card from §3.25.3. When long identities compete for space, it measures the localized sentence at its actual width and
+shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
+to answer gets a single response in the trailing position.
+
+## Files action bar
+
+The Files action bar arranges the current file's native controls on a shared glass surface. Its measured outline
+and inset interaction treatment stay the same across hover and press. The file host supplies available actions and
+their keyboard and accessibility behavior.
+
+## Native media preview
+
+Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player
+or Quick Look renderer, the filename, and its keyboard route. The document pane keeps its 720 × 540 pt starting size,
+shows the waiting indicator after the loading grace, and displays the system's unavailable preview after a failed
+read. The opener owns temporary plaintext, selection checks and retry eligibility.
 
 ## Gallery, lint and inventory
 
@@ -242,9 +313,67 @@ existing replies, the editor and its drop target wait for the first prepared scr
 the shared 150 ms delay, the loading surface can fill the spare space beneath the root. The
 editor first appears with the measured 10 pt gap.
 
+## Composer field and context
+
+`ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
+takes a 1 pt inside outline. Pointer editing changes the outline role. Keyboard focus also draws a 4 pt outside halo.
+The placeholder passes clicks through and hides for text, marked text, a paragraph block or a replacement bar. Inline
+edit shares the inside outline. The host owns the editor and its text system. `ComposerSendAction` keeps the 32 × 28 pt
+native target and takes its ready state from the editor.
+
+`ComposerReplyContent` fits a loaded 28 pt thumbnail and its media-kind label inside the 48 pt reply band. The room and
+thread hosts project pixels from their existing timeline tile. `ComposerPollChoiceList` clips the choices to the space
+left below the fixed menu and Cancel. Choices retain their 32 pt height and 6 pt gap while the viewport scrolls.
+The question and Send stay below it. A full-height choice centres its native line with an 8 pt inset.
+`AttachmentRemoveControl` preserves the full 20 pt native hit target when the pointer moves into either 6 pt overhang.
+
+`ComposerIconAction` paints the group of native tools and selected format buttons, including the underline on Format.
+`ComposerActionStrip` arranges their measured frames and rules in either direction. It fits the available commands and
+puts the rest in the native overflow menus. The 32 pt poll choice uses a 1 pt C69 outline while the native field editor
+has focus. The Add action can show the shared progress arc while its originating composer reads a location.
+
+`ComposerNoticeBand` fits warnings and trust text beside their glyph and optional actions. Wrapped warnings keep
+their first line aligned with the glyph and expose the complete explanation when it is truncated. A failed draft read
+uses this same band and its local Try Again action.
+`ComposerUploadProgress` holds the percentage and finishing state in one measured column. The shared
+`RoomStatusStrip` sizes the caption and native actions when the room replaces the composer.
+
+`ComposerAttachmentChip` draws the attachment face, media, filename, duration and warning state.
+`ComposerAttachmentBand` wraps the native targets in a two-row viewport and leaves room for the Remove overhang.
+`ConversationDropSurface` supplies the target highlight and the optional group-drop confirmation.
+
+`ComposerCompletionPlate` and `ComposerEmojiCell` keep pointer hover separate from keyboard selection.
+Mention, emoji and recipient rows show their held face until release. Releasing outside preserves the query or draft.
+`ComposerPackImageView` presents emoji, sticker and pack art. `ComposerPackTabs` reveals the selected pack inside
+its scrolling rail. `ComposerStickerPlacement` keeps the sticker grid and disclosure inside the invoking pane.
+After keyboard scrolling, the sticker footer names the Return target until the pointer moves.
+
+`NewMessageHeader` places the title, To label, recipient entry and notice. `NewMessageOverlayView` routes hits to
+the heading and entry while letting the conversation receive its own clicks. `PeopleTokenLayout` wraps the recipient
+tokens and leaves a full native input line after them.
+
+`ComposerDocumentMark` draws quote bars, code blocks, inline code and list marks using TextKit's existing frames.
+`ComposerMentionGlyph` supplies the mention attachment's image and baseline without touching selection or coding.
+
+`RecipientTokenView` and `RecipientSuggestionsSurface` provide the recipient chip and attached list across New Message
+and the room forms. A finished empty lookup explains how to enter a full address. New Message shows its
+recovery hint when an unmatched recipient is committed and clears it when the last unmatched chip is removed.
+The list uses `CompactListRowView` for people. The same row's completion variant measures command,
+mention and emoji results, and `ComposerCompletionFooter` wraps the encryption explanation beneath them.
+
+`ComposerPickerCard`, `ComposerPickerText`, `ComposerStickerFrames` and `ComposerEmojiFrames` supply the measured
+picker parts. `ComposerPickerPopover` puts the emoji chooser in the native popover, and `ComposerPackManagement`
+places saved or unavailable packs beside their Remove actions in a bounded list. The 420 pt Manage Packs modal uses
+the shared C67 title, close control and primary Done action.
+
+`ComposerNativeEditor` installs the TextKit 2 storage and native controls for both editor placements.
+Each host supplies its typing font and spelling policy.
+`ComposerAccessoryText` fits the placeholder and Return hint, `ComposerInlineNotice` places edit failures beneath
+the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above the scrolling fields.
+
 A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
 
-A critic finding changes the visual result on purpose. Pin the corrected state in the gallery and put its finding id in the hand-in. Keep the id in the signed merge body so the keeper can verify it from develop.
+Pin each critic finding in the gallery and include its ID in the signed commit title.
 
 ## How far the kit reaches
 
@@ -290,3 +419,15 @@ The full output gives the qualified name, family, category, matched evidence and
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 - `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
 - `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
+
+## Detached and docked calls
+
+The call stage takes the current participants, camera or share surfaces, waiting, held and ended state, and the
+available actions. Its separate title and control bands, participant and share tiles, captions and split controls
+own the drawing. The native window frame keeps the dark appearance and honors Increase Contrast. The docked bar
+uses the supplied title, Show Call Window and Leave actions. The account continues to own capabilities and the
+call's media and window placement.
+
+The mini audio stage keeps its 78 pt portraits above 24 pt identity lines in the 14 pt name role. The compact
+control row reserves the camera's measure while the call reads its capabilities, so the surrounding controls
+keep their positions as the camera becomes available.

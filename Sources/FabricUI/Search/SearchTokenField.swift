@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// What a token-like clause of the search field's query names (DESIGN.md 3.6.1, C63; the query language's modifiers,
 /// Q10 to Q13): the drawing is the same for the four that resolve; one whose value names nothing (S7) is drawn with a
@@ -350,11 +351,15 @@ final class SearchTokenFieldCell: AccessibleSearchFieldCell {
         if let cancel = cancelButtonCell {
             cancel.draw(withFrame: cancelButtonRect(forBounds: cellFrame), in: controlView)
         }
-        let idle = field.idleLayout(in: cellFrame)
-        let glyphs = idle.layout.glyphRange(for: idle.container)
-        idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
-        idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
-        withExtendedLifetime(idle.storage) {}
+        field.effectiveAppearance.performAsCurrentDrawingAppearance {
+            let idle = field.idleLayout(in: cellFrame)
+            let glyphs = idle.layout.glyphRange(for: idle.container)
+            field.viewport(in: cellFrame).drawIdleText(in: idle.viewport) {
+                idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
+                idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
+            }
+            withExtendedLifetime(idle.storage) {}
+        }
     }
 }
 
@@ -548,7 +553,7 @@ package final class BandSearchField: NSSearchField {
 
     /// The fill and the glyph, then the text over them.
     override package func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius)
+        let shape = viewport(in: bounds).outline
         effectiveAppearance.performAsCurrentDrawingAppearance {
             if !drawsAsPanelRow {
                 FabricColor.color(.bandSearchFill).setFill()
@@ -570,12 +575,17 @@ package final class BandSearchField: NSSearchField {
 
     /// The focus ring hugs the rounded field.
     override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        viewport(in: bounds).outline.fill()
     }
 
     /// The ring's bounds.
     override package var focusRingMaskBounds: NSRect {
         bounds
+    }
+
+    /// The field fill, focus ring and idle token ink share one outer edge.
+    func viewport(in frame: CGRect) -> SearchFieldViewport {
+        SearchFieldViewport(frame: frame, radius: Self.radius)
     }
 
     /// The editor's text changed by any path: it draws the tokens of the text it now holds, and while it edits the field
@@ -656,9 +666,16 @@ package final class BandSearchField: NSSearchField {
 
     /// The idle layout of the field's text in `cellFrame`: the editor's metrics, placed where the editor would sit, the
     /// tokens' attributes over the field's font and colour. Built for each drawing, from the plain text.
-    func idleLayout(in cellFrame: NSRect) -> (storage: NSTextStorage, layout: SearchTokenLayoutManager, container: NSTextContainer, origin: CGPoint) {
+    func idleLayout(in cellFrame: NSRect) -> (
+        storage: NSTextStorage, layout: SearchTokenLayoutManager, container: NSTextContainer, origin: CGPoint, viewport: CGRect
+    ) {
         let text = stringValue
-        let base: [NSAttributedString.Key: Any] = [.font: font ?? Self.font, .foregroundColor: textColor ?? NSColor.textColor]
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = textAlignment
+        paragraph.lineBreakMode = .byTruncatingTail
+        let base: [NSAttributedString.Key: Any] = [
+            .font: font ?? Self.font, .foregroundColor: textColor ?? NSColor.textColor, .paragraphStyle: paragraph,
+        ]
         let storage = NSTextStorage(string: text, attributes: base)
         for token in tokens where NSMaxRange(token.range) <= storage.length {
             storage.addAttributes(SearchTokenLook.attributes(of: token.kind), range: token.range)
@@ -669,15 +686,14 @@ package final class BandSearchField: NSSearchField {
         layout.length = storage.length
         layout.fill = FabricColor.color(.searchTokenFill)
         storage.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-        container.lineFragmentPadding = SearchTokenLook.padding
+        let rect = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: cellFrame) ?? cellFrame
+        let inset = editor.textContainerInset
+        let container = viewport(in: cellFrame).idleContainer(in: rect, inset: inset.width, padding: SearchTokenLook.padding)
         layout.addTextContainer(container)
         layout.ensureLayout(for: container)
-        let rect = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: cellFrame) ?? cellFrame
         let used = layout.usedRect(for: container)
-        let inset = editor.textContainerInset
         let origin = CGPoint(x: rect.minX + inset.width, y: rect.minY + inset.height + max((rect.height - used.height) / 2 - inset.height, 0))
-        return (storage, layout, container, origin)
+        return (storage, layout, container, origin, rect)
     }
 
     /// Where each token's fill is drawn now, in the field's coordinates: the editor's while the field is edited, else the
@@ -691,6 +707,8 @@ package final class BandSearchField: NSSearchField {
         }
         let idle = idleLayout(in: bounds)
         defer { withExtendedLifetime(idle.storage) {} }
+        let clip = viewport(in: bounds).textClip(in: idle.viewport)
         return SearchTokenLook.shapes(of: tokens, in: idle.layout, length: idle.storage.length, at: idle.origin)
+            .map { $0.intersection(clip) }.filter { !$0.isEmpty }
     }
 }
