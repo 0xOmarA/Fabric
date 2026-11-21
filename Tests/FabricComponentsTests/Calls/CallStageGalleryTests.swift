@@ -90,10 +90,9 @@ struct CallStageGalleryTests {
         let tile = CallPreviewTileView(caption: "Sharing Screen", font: .systemFont(ofSize: 12), radius: 8) { _ in
             (.white, .black, .black.withAlphaComponent(0.75), .white)
         }
-        let picture = NSBox()
-        picture.boxType = .custom
-        picture.borderType = .noBorder
-        picture.fillColor = .white
+        let picture = NSView()
+        picture.wantsLayer = true
+        picture.layer?.backgroundColor = NSColor.white.cgColor
 
         // Act
         tile.show(picture)
