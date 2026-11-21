@@ -255,7 +255,7 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     }
 
     /// Sends Escape to the card's panel while a label's field editor has focus.
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard selector == #selector(NSResponder.cancelOperation(_:)), let window = FormKit.window(of: self) as? CardPopoverPanel else {
             return false
         }
@@ -274,7 +274,7 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     }
 
     /// Supplies the localized identity and the card's colour roles to the kit.
-    override func layout() {
+    override package func layout() {
         super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
         name.attributedStringValue = nameString(in: appearance)
@@ -306,7 +306,7 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     }
 
     /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
+    override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsLayout = true
     }
