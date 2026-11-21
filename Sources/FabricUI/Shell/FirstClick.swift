@@ -133,14 +133,6 @@ extension DetailsCheckbox {
     }
 }
 
-extension ComposerSendButton {
-    /// Send (the message box's and the thread's reply box's) sends what the box holds: its first click only brings the
-    /// window forward.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-}
-
 extension InlineEditorButton {
     /// Save in an edited message's editor sends the edit, which everyone in the room sees: its first click only brings
     /// the window forward. Cancel leaves the message as it was and takes it.

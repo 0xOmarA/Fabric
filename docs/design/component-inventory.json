@@ -445,5 +445,48 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "ComposerBarButton",
+    "owners": [
+      "Sources/FabricUI/Composer/Surface/ComposerParts.swift"
+    ],
+    "call": "\\bComposerBarButton\\s*\\(",
+    "bypass": "\\bclass\\s+ComposerBarButton\\b"
+  },
+  {
+    "name": "ComposerSendAction",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerSendAction.swift",
+      "Sources/FabricUI/Composer/Surface/ComposerParts.swift"
+    ],
+    "call": "\\bComposerSendButton\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ComposerSendAction|ComposerSendButton)\\b"
+  },
+  {
+    "name": "ComposerIconAction",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerIconAction.swift",
+      "Sources/FabricUI/Composer/Surface/ComposerParts.swift"
+    ],
+    "call": "\\bComposerSymbolButton\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ComposerIconAction|ComposerSymbolButton)\\b"
+  },
+  {
+    "name": "ComposerSurfacePlate",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerSurfacePlate.swift",
+      "Sources/FabricUI/Composer/Surface/ComposerParts.swift"
+    ],
+    "call": "\\bComposerFillView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ComposerSurfacePlate|ComposerFillView)\\b"
+  },
+  {
+    "name": "ComposerTopDownView",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerTopDownView.swift"
+    ],
+    "call": "\\b(?:ComposerTopDownView|ComposerFlippedView)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerTopDownView\\b"
   }
 ]

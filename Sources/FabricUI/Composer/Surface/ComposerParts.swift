@@ -1,314 +1,117 @@
 package import AppKit
+package import FabricComponents
+internal import FabricStrings
 
-/// A view with its origin at the top left, as the composer's geometry is stated.
-package class ComposerFlippedView: NSView {
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-}
+/// The top-down native host used by the composer's existing adapters.
+package typealias ComposerFlippedView = ComposerTopDownView
 
-/// A view whose layer is filled with a colour role at a corner radius, resolved again when the appearance changes: the
-/// composer's fill rows, the + circle's disc and the pressed fill of a cell.
-package class ComposerFillView: ComposerFlippedView {
-    /// The fill's role; `nil` draws no fill.
+/// Resolves the app's composer colours for the kit's shared plate.
+package class ComposerFillView: ComposerSurfacePlate {
+    /// The app role for the plate's background.
     package var fill: ColourRole? {
         didSet { needsDisplay = true }
     }
-    /// The 1 pt edge's role; `nil` draws none.
+    /// The app role for its optional inside border.
     package var edge: ColourRole? {
         didSet { needsDisplay = true }
     }
-    /// The corner radius.
+    /// The radius in the placement's design tokens.
     package var radius: CGFloat {
-        didSet { needsDisplay = true }
+        get { plateRadius }
+        set { plateRadius = newValue }
     }
 
-    /// A fill of `fill` at `radius`.
+    /// Installs the caller's theme roles and measured radius.
     package init(fill: ColourRole?, radius: CGFloat, edge: ColourRole? = nil) {
         self.fill = fill
-        self.radius = radius
         self.edge = edge
-        super.init(frame: .zero)
-        wantsLayer = true
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The layer draws the fill.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// Resolves the roles in the view's appearance.
-    override package func updateLayer() {
-        guard let layer else {
-            return
+        super.init(radius: radius) { (nil, nil) }
+        colours = { [weak self] in
+            (self?.fill.map { FabricColor.color($0) }, self?.edge.map { FabricColor.color($0) })
         }
-        layer.cornerRadius = radius
-        layer.cornerCurve = .continuous
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = fill.map { FabricColor.color($0).cgColor }
-            layer.borderColor = edge.map { FabricColor.color($0).cgColor }
-        }
-        layer.borderWidth = edge == nil ? 0 : 1
     }
+
+    /// Plates are installed in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
-/// A borderless button showing one symbol, as the composer's tools, the formatting cells and the reply row's ✕ are:
-/// the symbol in a colour role, on an optional pressed fill, with Slack's underline under Aa while the formatting bar
-/// shows. Like Slack's (`composer/016`, `001`, `003`), a cell the pointer is over shows the grey square (`rowHover`) at
-/// its radius, and one held down shows the pressed fill; the pointer is the pointing hand over it, as over anything a
-/// click acts on. A disabled cell shows neither. A cell that is drawn but invisible (alpha 0, the attachment chip's ✕
-/// until the chip is hovered or the ✕ has the keyboard) takes no click.
-package final class ComposerSymbolButton: KeyStopButton, PointerHoverable {
-    /// The symbol's colour role.
+/// Supplies theme roles, pointer reach and the shell keyboard policy to the kit's composer icon action.
+package final class ComposerSymbolButton: ComposerIconAction, PointerHoverable {
+    /// The glyph and indicator's themed ink.
     package var tint: ColourRole {
-        didSet { refreshTint() }
+        didSet { setInk(FabricColor.color(tint)) }
     }
-    /// Whether the cell shows its pressed fill (a format covering the selection).
-    package var isOn = false {
-        didSet { needsDisplay = true }
-    }
-    /// Whether a 1 pt line runs under the symbol, as Slack underlines Aa while its formatting bar shows.
-    package var isUnderlined = false {
-        didSet {
-            underline.isHidden = !isUnderlined
-            needsLayout = true
-        }
-    }
-    /// The pressed fill's corner radius.
-    package var pressedRadius: CGFloat = 4
-    /// The pressed fill's colour role.
+    /// A pressed cell's themed fill.
     package var pressedFill: ColourRole = .glassFill {
         didSet { needsDisplay = true }
     }
-    /// The underline.
-    private let underline = ComposerFillView(fill: .composerGlyph, radius: 0)
-    /// The hover, by the rule of `receivesClick(at:)`.
+    /// Watches the button's actual hit target.
     private let pointerHover = PointerHover()
-    /// The pointer's shape over the cell: the pointing hand while it is hovered.
+    /// The pointer's shape for this hit target.
     package let pointerCursor = PointerCursor()
-    /// Whether the pointer is over the cell where a click would reach it.
-    package private(set) var isHovered = false {
-        didSet { needsDisplay = true }
-    }
-    /// Hears the cell taking (`true`) or giving up the keyboard focus.
-    package var focusChanged: @MainActor (Bool) -> Void = { _ in }
+    /// The shell's cursor route keeps its native cursor rects in sync.
+    private let pointerHand = PointerHand()
 
-    /// A button showing `symbol` in `tint`, its tooltip `tooltip` or `label`, read by VoiceOver as `label` without the
-    /// key the tooltip names.
+    /// Installs the measured icon action with its localized label and shell key stop.
     package init(symbol: SymbolUse, tint: ColourRole, label: String, tooltip: String? = nil) {
         self.tint = tint
-        super.init(frame: .zero)
-        isBordered = false
-        title = ""
-        imagePosition = .imageOnly
-        image = FabricSymbol.image(symbol)
-        setButtonType(.momentaryChange)
-        toolTip = tooltip ?? label
-        setVoiceOverLabel(VoiceOverText.withoutKeys(label))
-        wantsLayer = true
-        underline.isHidden = true
-        addSubview(underline)
-        refreshTint()
+        super.init(
+            image: FabricSymbol.image(symbol), ink: FabricColor.color(tint),
+            label: VoiceOverText.withoutKeys(label), tooltip: tooltip ?? label)
+        keyboardNavigation = { [weak self] in
+            guard let self else { return false }
+            return ShellWindow.keyboardNavigation(for: self)
+        }
+        plateColour = { [weak self] plate in
+            switch plate {
+            case .pressed, .selected, .selectedInactive: self.map { FabricColor.color($0.pressedFill) }
+            case .hovered: FabricColor.color(.rowHover)
+            case .rest, .disabled: nil
+            }
+        }
         pointerHover.install(on: self)
+        pointerHand.install(on: self)
     }
 
-    /// The pointer came over the cell or left it: the grey square and the pointing hand follow.
+    /// Icon actions are installed in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Tracks the actual hit target and drops hover while the pointer is elsewhere.
     package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered
+        setHovered(hovered)
         if hovered {
             pointerCursor.follow(.pointingHand)
         } else {
             pointerCursor.leave()
         }
     }
-
-    /// Held down: the pressed fill follows.
-    override package var isHighlighted: Bool {
-        didSet { needsDisplay = true }
-    }
-
-    /// Enabled or not: a disabled cell drops its hover look.
-    override package var isEnabled: Bool {
-        didSet { needsDisplay = true }
-    }
-
-    /// An invisible cell takes no click.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        alphaValue == 0 ? nil : super.hitTest(point)
-    }
-
-    /// Takes the keyboard focus and says so.
-    override package func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
-        if became {
-            focusChanged(true)
-        }
-        return became
-    }
-
-    /// Gives the keyboard focus up and says so.
-    override package func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            focusChanged(false)
-        }
-        return resigned
-    }
-
-    /// The fill the cell shows now: the pressed fill while held down or while its format covers the selection, the grey
-    /// square while hovered, none otherwise; a disabled cell shows only its format state.
-    package var shownFill: ColourRole? {
-        if isOn || (isEnabled && isHighlighted) {
-            return pressedFill
-        }
-        return isEnabled && isHovered ? .rowHover : nil
-    }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Re-resolves the tint for the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshTint()
-    }
-
-    /// The layer draws the pressed fill under the symbol.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// The pressed fill, then the symbol.
-    override package func updateLayer() {
-        super.updateLayer()
-        guard let layer else {
-            return
-        }
-        layer.cornerRadius = pressedRadius
-        let fill = shownFill
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = fill.map { FabricColor.color($0).cgColor }
-        }
-    }
-
-    /// The underline 2 pt under the symbol, as wide as the symbol.
-    override package func layout() {
-        super.layout()
-        let size = image?.size ?? .zero
-        let bottom = (bounds.height + size.height) / 2
-        let y = isFlipped ? bottom + 2 : bounds.height - bottom - 3
-        underline.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y.rounded(), width: size.width.rounded(), height: 1)
-    }
-
-    /// The symbol's colour, and the underline's.
-    private func refreshTint() {
-        contentTintColor = FabricColor.color(tint)
-        underline.fill = tint
-    }
 }
 
-/// The composer's Send (DESIGN.md 3.11.7): the send half of Slack's split button, a 32 x 28 pt rounded rectangle (radius 4)
-/// with Slack's right-pointing paper plane, filled `primaryGreen` with a white glyph exactly when Return would send,
-/// otherwise the glyph in `composerGlyphIdle` on no fill. Fabric schedules no messages, so Slack's chevron half is not
-/// drawn. It is drawn by the composer's own layer inside the glass, so it reads as part of the composer's one surface and
-/// never as glass on glass.
-package final class ComposerSendButton: KeyStopButton {
-    /// Whether Return would send, which fills the button.
-    package var isTinted = false {
-        didSet {
-            guard isTinted != oldValue else {
-                return
-            }
-            refresh()
-        }
-    }
+/// The window's Send adapter supplies theme roles, pointing-hand feedback, and the shell's key loop.
+package final class ComposerSendButton: ComposerSendAction {
+    /// Supplies the hand when the pointer reaches the button.
+    private let pointerHand = PointerHand()
 
-    /// An untinted Send.
+    /// The glyph shared by conversation and thread Send actions.
+    private static let plane = FabricSymbol.image(SymbolUse(.paperplaneFill, ComposerToolbarMetrics.glyphSize)).map { rightPointingPlane($0) }
+
+    /// Registers the shared Send face with the host window's input policy.
     package init() {
-        super.init(frame: .zero)
-        isBordered = false
-        title = ""
-        imagePosition = .imageOnly
-        image = Self.plane
-        setButtonType(.momentaryChange)
-        wantsLayer = true
-        refresh()
-    }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Slack's send glyph: `paperplane.fill` turned to point right, as a template the button tints.
-    private static let plane: NSImage? = FabricSymbol.image(SymbolUse(.paperplaneFill, 16)).map(pointingRight)
-
-    /// `symbol` turned an eighth of a turn clockwise in a 20 pt square, so the paper plane points right as Slack's does.
-    nonisolated private static func pointingRight(_ symbol: NSImage) -> NSImage {
-        let image = NSImage(size: CGSize(width: 20, height: 20), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return false
-            }
-            context.translateBy(x: rect.midX, y: rect.midY)
-            context.rotate(by: -.pi / 4)
-            symbol.draw(in: CGRect(x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
-            return true
+        super.init(image: Self.plane, label: L10n.composerSend()) { appearance, ready in
+            let design = DesignAppearance(appearance)
+            return ContentButtonColours(
+                fill: ready ? FabricColor.resolved(.primaryGreen, in: design).color : nil,
+                ink: FabricColor.resolved(ready ? .onPrimary : .composerGlyphIdle, in: design).color)
         }
-        image.isTemplate = true
-        return image
-    }
-
-    /// A press asked through Accessibility (VoiceOver, the rows): when Send can send at that moment it clicks and answers
-    /// that it acted. AppKit's own answer reads the button again after its action, and the send it just made empties the
-    /// box and so turns Send off within the press whenever a frame is drawn during it, which made AppKit answer
-    /// -25205 for a press that had sent the message (the lead's row B30 on 2026-11-19, with the app's rows recording
-    /// drawing every frame). Pressing a Send that cannot send answers no and does nothing, as before.
-    override package func accessibilityPerformPress() -> Bool {
-        guard isEnabled, isAccessibilityEnabled() else {
-            return false
+        keyboardNavigation = { [weak self] in
+            guard let self else { return false }
+            return ShellWindow.keyboardNavigation(for: self)
         }
-        performClick(nil)
-        return true
+        pointerHand.install(on: self)
     }
 
-    /// Re-resolves the colours for the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refresh()
-    }
-
-    /// The layer draws the fill.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// The fill.
-    override package func updateLayer() {
-        super.updateLayer()
-        guard let layer else {
-            return
-        }
-        layer.cornerRadius = ComposerLayout.sendRadius
-        layer.cornerCurve = .continuous
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = isTinted ? FabricColor.color(.primaryGreen).cgColor : nil
-        }
-    }
-
-    /// The glyph's colour and the fill.
-    private func refresh() {
-        contentTintColor = FabricColor.color(isTinted ? .onPrimary : .composerGlyphIdle)
-        setAccessibilityEnabled(isTinted)
-        needsDisplay = true
-    }
+    /// The Send action is attached in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// The message box's 1 pt edge at its 8 pt radius, drawn over everything inside the glass: `composerEdge`, Slack's
@@ -414,78 +217,53 @@ package class ComposerBandView: ComposerFillView {
     /// The rule along the bottom edge.
     override package func layout() {
         super.layout()
-        rule.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
+        rule.frame = CGRect(x: 0, y: bounds.height - ComposerFieldMetrics.edge, width: bounds.width, height: ComposerFieldMetrics.edge)
     }
 }
 
-/// A text button of a bar in the composer's place ([C60]): a 28 pt capsule, filled `primaryGreen` with a white title for
-/// the bar's one forward action, or `glassFill` with the label colour for the others.
-package final class ComposerBarButton: KeyStopButton {
-    /// Whether this is the bar's one forward action.
+/// The replacement bar's compact C60 capsule uses the kit's native text action.
+package final class ComposerBarButton: ContentButtonView {
+    /// Whether this moves the replacement state forward.
     package let isForward: Bool
-    /// The capsule's height.
-    package static let height: CGFloat = 28
-    /// The title's inset on each side.
-    private static let padding: CGFloat = 14
+    /// The capsule height in the replacement bar.
+    package static let height = ComposerTextActionMetrics.height
+    /// Adopts the shell's pointer reach.
+    private let pointerHand = PointerHand()
 
-    /// A button titled `title`, forward or plain.
+    /// Creates the themed primary or ordinary replacement action.
     package init(title: String, forward: Bool) {
         isForward = forward
-        super.init(frame: .zero)
-        isBordered = false
-        self.title = title
+        let edge = InsideEdgeLayer()
+        let font = FabricFont.font(size: ComposerTextActionMetrics.titleSize, weight: .semibold, design: .standard)
+        let metrics = ContentButtonMetrics(
+            height: Self.height, radius: Self.height / 2, padding: ComposerTextActionMetrics.capsulePadding,
+            outlineWidth: forward ? 0 : ComposerFieldMetrics.edge)
+        super.init(
+            .title(title, font), metrics: metrics, edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            }
+        ) { appearance, _, _ in
+            let design = DesignAppearance(appearance)
+            return ContentButtonColours(
+                fill: FabricColor.resolved(forward ? .primaryGreen : .glassFill, in: design).color,
+                ink: FabricColor.resolved(forward ? .onPrimary : .glassLabel, in: design).color,
+                edge: forward ? nil : FabricColor.resolved(.hairline, in: design).color)
+        }
         setButtonType(.momentaryPushIn)
-        font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-        wantsLayer = true
         setVoiceOverLabel(title)
-        refreshTitle()
-    }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The capsule's width for its title.
-    package var capsuleWidth: CGFloat {
-        let titleWidth = (title as NSString).size(withAttributes: [.font: font ?? FabricFont.font(.barText)]).width
-        return (titleWidth + 2 * Self.padding).rounded(.up)
-    }
-
-    /// Re-resolves the colours for the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshTitle()
-    }
-
-    /// The layer draws the capsule.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// The capsule's fill.
-    override package func updateLayer() {
-        super.updateLayer()
-        guard let layer else {
-            return
+        keyboardNavigation = { [weak self] in
+            guard let self else { return false }
+            return ShellWindow.keyboardNavigation(for: self)
         }
-        layer.cornerRadius = bounds.height / 2
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = FabricColor.color(isForward ? .primaryGreen : .glassFill).cgColor
-            layer.borderColor = FabricColor.color(.hairline).cgColor
-        }
-        layer.borderWidth = isForward ? 0 : 1
+        pointerHand.install(on: self)
     }
 
-    /// The title in white on the forward action, the label colour otherwise.
-    private func refreshTitle() {
-        let colour = FabricColor.color(isForward ? .onPrimary : .glassLabel)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: font ?? FabricFont.font(.barText), .foregroundColor: colour, .paragraphStyle: paragraph])
-        needsDisplay = true
-    }
+    /// The replacement bar builds its actions in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The native title and capsule padding determine the measured width.
+    package var capsuleWidth: CGFloat { intrinsicContentSize.width }
 }
 
 /// A bar that takes the composer's place, size and glass when sending isn't possible ([C60]): it tells the composer's

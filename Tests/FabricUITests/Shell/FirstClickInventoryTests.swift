@@ -53,6 +53,7 @@ struct FirstClickInventoryTests {
         "CommandSelectView": "opens a native command menu",
         "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Block…, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
+        "ComposerIconAction": "local composer tools and formatting controls",
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",

@@ -287,7 +287,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         plusButton.action = #selector(openAddMenu(_:))
         carriedAddMenu.delegate = self
         plusButton.menu = carriedAddMenu
-        plusButton.pressedRadius = ComposerLayout.cell / 2
+        plusButton.pressRadius = ComposerLayout.cell / 2
         formattingButton.target = self
         formattingButton.action = #selector(toggleFormatting(_:))
         emojiButton.target = self

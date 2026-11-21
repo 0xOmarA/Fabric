@@ -207,3 +207,11 @@ The full output gives the qualified name, family, category, matched evidence and
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 - `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
 - `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
+
+## Composer toolbar
+
+`ComposerIconAction` owns the hover and selected plates, the Format underline, and native button tracking.
+`ComposerSendAction` supplies the 32 × 28 pt Send face and checks accessibility availability before activation.
+Both take the editor's current state and the caller's palette. The standing bar uses the shared
+`ContentButtonView` at the composer action size. `ComposerSurfacePlate` resolves the fills and inside borders
+behind these controls, and `ComposerTopDownView` supplies their top-left coordinate system.

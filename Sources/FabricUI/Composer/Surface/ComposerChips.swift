@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// What an attachment chip shows (DESIGN.md 3.11.8, Slack's `composer/009`, `020` and `059`): a file's coloured
