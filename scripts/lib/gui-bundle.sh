@@ -10,8 +10,9 @@
 # nothing any copy posts reaches the screen, and a suite bundle never asks. Each test clones it into its own scratch
 # folder (`cp -c`), so a test that changes its copy (an update installed in place) changes no other test's.
 #
-# Usage (sourced): gui_bundle_assemble SCRATCH OUTPUT [CONFIGURATION]  prints the bundle's path; SCRATCH may be empty
-# (SwiftPM's own build folder); CONFIGURATION is the run's, debug unless given. Needs REPO_ROOT.
+# Usage (sourced): gui_bundle_assemble SCRATCH OUTPUT [CONFIGURATION] [--skip-build] prints the bundle's path.
+# SCRATCH may be empty (SwiftPM's default); CONFIGURATION defaults to debug. Only skip the build with current
+# debug products in SCRATCH. Needs REPO_ROOT.
 
 # The identifier of every copy the bundle checks launch.
 GUI_BUNDLE_IDENTIFIER=app.fabric.mac.bundlecheck
@@ -23,6 +24,7 @@ gui_bundle_assemble() {
     cp "$REPO_ROOT/Packaging/Identity.plist" "$plist" || return 1
     /usr/bin/plutil -replace Bundles.tests.BundleIdentifier -string "$GUI_BUNDLE_IDENTIFIER" "$plist" || return 1
     [[ -n "$scratch" ]] && arguments+=(--scratch-path "$scratch")
+    [[ "${4:-}" == --skip-build ]] && arguments+=(--skip-build)
     "$REPO_ROOT/scripts/bundle.sh" assemble --suite gui --configuration "$configuration" --identity-plist "$plist" --output "$output" \
         ${arguments[@]+"${arguments[@]}"} >&2 || return 1
     [[ -d "$output/Fabric.app" ]] || { echo "gui-bundle.sh: bundle.sh left no $output/Fabric.app" >&2; return 1; }

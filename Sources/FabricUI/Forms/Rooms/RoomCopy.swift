@@ -327,14 +327,10 @@ nonisolated package enum RoomCopy {
 
     // MARK: Report
 
-    /// Title of the report form.
-    package static let reportTitle = "Report"
     /// Label of the reason field.
-    package static let reasonField = "Reason (optional)"
+    package static let reasonField = "Reason (Optional)"
     /// The send button.
-    package static let sendButton = "Send Report"
-    /// Shown when the report was taken.
-    package static let reported = "Your report was sent to the server's administrators."
+    package static let reportButton = "Report"
     /// While the report is on its way.
     package static let reportSending = "Sending your report…"
     /// Under the spinner while the report is on its way: nothing claims to stop it.
@@ -352,8 +348,6 @@ nonisolated package enum RoomCopy {
     package static let reportTooLate = "It's too late to take your report back: it may already have reached your server's administrators."
     /// Don't Send could not take the report back.
     package static let reportNotTakenBack = "Fabric couldn't take your report back. It may still be sent."
-    /// Explanation of what a report does.
-    package static let reportNote = "Your report goes to the administrators of your server. It does not remove anything for others."
 
     /// What is wrong with the report form.
     package static func problem(_ problem: ReportProblem) -> String {

@@ -59,6 +59,9 @@ package class FabricChoiceMark: ChoiceMarkView {
             on: FabricColor.color(.fixed(roles.on), contrast: contrast),
             off: FabricColor.color(.fixed(roles.off), contrast: contrast),
             edge: FabricColor.color(.fixed(roles.edge), contrast: contrast),
-            ink: FabricColor.color(.fixed(.prefsChoiceMark), contrast: contrast))
+            ink: FabricColor.color(.fixed(.prefsChoiceMark), contrast: contrast),
+            pressedOverlay: { appearance in
+                ContentButtonLook.fill(of: .outlined, in: .pressed, appearance: DesignAppearance(appearance, contrast: contrast))
+            })
     }
 }

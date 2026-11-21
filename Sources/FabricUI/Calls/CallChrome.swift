@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import QuartzCore
 
 /// One of the call window's two bands, Slack's huddle window chrome (`huddles/013`): a horizontal gradient between
@@ -427,21 +428,25 @@ package final class CallFlatButton: CallControlButton {
 
         /// Slack's red Leave of radius `radius`, its word in 15 pt Bold white.
         package static func leave(radius: CGFloat, fill: ColourRole = .callLeave) -> Look {
-            Look(fill: fill, ink: .onPrimary, radius: radius, size: 15, weight: .bold)
+            Look(fill: fill, ink: .onPrimary, radius: radius, size: CallButtonMetrics.leaveTitleSize, weight: .bold)
         }
 
         /// The translucent white button of the huddle chrome, white words: the ring mirror's Decline, the ended
         /// window's Close.
-        package static let translucent = Look(fill: .callControlOff, ink: .onPrimary, radius: 6, size: 14, weight: .bold)
+        package static let translucent = Look(
+            fill: .callControlOff, ink: .onPrimary, radius: CallButtonMetrics.radius, size: CallButtonMetrics.titleSize, weight: .bold)
 
         /// The ring mirror's Decline on the blue card: Slack's Not Now, a lighter blue with white words (`huddles/049`).
-        package static let ringDecline = Look(fill: .ringDecline, ink: .onPrimary, radius: 6, size: 14, weight: .bold)
+        package static let ringDecline = Look(
+            fill: .ringDecline, ink: .onPrimary, radius: CallButtonMetrics.radius, size: CallButtonMetrics.titleSize, weight: .bold)
 
         /// The white button with Slack's blue words: the ring mirror's Accept, Slack's Join.
-        package static let ringJoin = Look(fill: .onPrimary, ink: .ringAcceptInk, radius: 6, size: 14, weight: .bold)
+        package static let ringJoin = Look(
+            fill: .onPrimary, ink: .ringAcceptInk, radius: CallButtonMetrics.radius, size: CallButtonMetrics.titleSize, weight: .bold)
 
         /// The green primary button of Slack's dialogs, white words: the ended window's Call Back.
-        package static let primary = Look(fill: .primaryGreen, ink: .onPrimary, radius: 6, size: 14, weight: .bold)
+        package static let primary = Look(
+            fill: .primaryGreen, ink: .onPrimary, radius: CallButtonMetrics.radius, size: CallButtonMetrics.titleSize, weight: .bold)
     }
 
     /// The look.
@@ -450,10 +455,6 @@ package final class CallFlatButton: CallControlButton {
     package private(set) var glyphName: SymbolName?
     /// The words, nil for the control's label.
     private let fixedWords: String?
-    /// The space between the glyph and the words.
-    static let spacing: CGFloat = 6
-    /// The padding on each side of the words.
-    static let padding: CGFloat = 16
 
     /// A button showing `state` drawn with `look`, `glyph` before its words (`words`, else the control's label).
     init(state: CallControlState, look: Look, glyph: SymbolName? = nil, words: String? = nil, onPress: @escaping (CallControl) -> Void = { _ in }) {
@@ -461,10 +462,6 @@ package final class CallFlatButton: CallControlButton {
         glyphName = glyph
         fixedWords = words
         super.init(state: state, onPress: onPress)
-        isBordered = false
-        wantsLayer = true
-        layer?.cornerCurve = .continuous
-        imageHugsTitle = true
         onPressedChange = { [weak self] in
             self?.paintFill()
         }
@@ -488,72 +485,43 @@ package final class CallFlatButton: CallControlButton {
         if let fixedWords {
             setVoiceOverLabel(fixedWords)
         }
-        paint(state)
+        paint()
     }
 
     /// Draws `symbol` before the words from now on.
     func show(glyph symbol: SymbolName?) {
         glyphName = symbol
-        paint(nil)
+        paint()
     }
 
     /// The width the words, the glyph and the padding take.
     package var fittingWidth: CGFloat {
-        let wordsWidth = ceil((words as NSString).size(withAttributes: [.font: font as Any]).width)
-        let glyphWidth = image.map { $0.size.width + Self.spacing } ?? 0
-        return (wordsWidth + glyphWidth + Self.padding * 2).rounded(.up)
+        CallButtonFace.fittingWidth(of: self)
     }
 
     /// Resolves the colours in the new appearance.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        paint(nil)
+        paint()
     }
 
     /// The fill, the glyph and the words.
-    private func paint(_ state: CallControlState?) {
+    private func paint() {
         let words = fixedWords ?? accessibilityLabel() ?? ""
-        let ink = FabricColor.color(look.ink)
         let font = FabricFont.font(size: look.size, weight: look.weight, design: .standard)
-        self.font = font
-        image = glyphName.flatMap { name in
+        let glyph: NSImage? = glyphName.flatMap { name in
             // Slack's buttons draw its outlined headphones (the ring mirror's Join), never SF's filled cups.
             name == .headphones ? SlackGlyph.headphones.image(width: look.size + 1, label: "") : FabricSymbol.image(SymbolUse(name, look.size, .semibold))
         }
-        imagePosition = image == nil ? .noImage : .imageLeading
-        contentTintColor = ink
-        let prefix = image == nil ? "" : " "
-        attributedTitle = NSAttributedString(string: prefix + words, attributes: [.font: font, .foregroundColor: ink])
-        paintFill()
-        layer?.cornerRadius = look.radius
-        alphaValue = isEnabled ? 1 : 0.5
+        CallButtonFace.show(
+            on: self, title: words, glyph: glyph, font: font, ink: FabricColor.color(look.ink),
+            fill: FabricColor.color(look.fill), radius: look.radius, pressed: isPressed)
     }
 
     /// The fill: the look's, 24 percent darker while AppKit holds the button pressed. Slack's hovered Leave keeps its red
     /// (`huddles/029`), so there is no hover step.
     private func paintFill() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let fill = FabricColor.color(look.fill)
-            layer?.backgroundColor = (isPressed ? CallPressed.darkened(fill) : fill).cgColor
-        }
-    }
-}
-
-/// The call window's pressed step (DESIGN.md 3.25.4): a control 24 percent darker while AppKit holds it pressed, the
-/// filled button's pressed step (the lead's decisions of 2026-11-13): `callControlPressed`, black at `shade`, over a
-/// square of the control row, whose fill lets the stage through, and a flat button's opaque fill darkened by as much, as
-/// its words are drawn in its own layer. Slack's huddle toolbar draws no hover look (`huddles/024`), so there is no hover step.
-package enum CallPressed {
-    /// The pressed step: the black of `callControlPressed`, laid over a pressed square.
-    package static let shade: CGFloat = 0.24
-
-    /// `colour` 24 percent darker, its alpha kept: black at `shade` laid over it, in sRGB.
-    package static func darkened(_ colour: NSColor) -> NSColor {
-        guard let srgb = colour.usingColorSpace(.sRGB) else {
-            return colour
-        }
-        let keep = 1 - shade
-        return NSColor(srgbRed: srgb.redComponent * keep, green: srgb.greenComponent * keep, blue: srgb.blueComponent * keep, alpha: srgb.alphaComponent)
+        CallButtonFace.placeFill(on: self, colour: FabricColor.color(look.fill), radius: look.radius, pressed: isPressed)
     }
 }
 
@@ -660,18 +628,27 @@ package final class CallParticipantTile: NSView {
     private let pillGlyph = NSImageView()
     /// The invited badge: Slack's lilac square flush in the tile's top leading corner, only its bottom trailing corner
     /// rounded (`huddles/037`); the tile's own corner rounds its top leading one.
-    package let badge = CallCornerBadge()
-    /// The badge's paper plane.
-    package let badgeGlyph = NSImageView()
+    package let badge = CountBadgeView(style: .callInvitation, colours: CallParticipantTile.invitationColours)
     /// The grey veil over an invited peer's picture or avatar, under the badge, as Slack dims the tile of a person the
     /// call still rings for.
     package let invitedDim = NSView()
-    /// The badge's side (`huddles/037`: 52 px of a 2x capture).
-    package static let badgeSide: CGFloat = 26
-    /// The radius of the badge's bottom trailing corner.
-    package static let badgeRadius: CGFloat = 4
-    /// The paper plane's point size: its ink about 15 pt, as Slack's (`huddles/037`: 16 x 14 pt).
-    package static let badgeGlyphSize: CGFloat = 14.5
+    /// The passive paper plane centred in the invitation mark.
+    private static let invitationGlyph = makeInvitationGlyph()
+
+    /// Resolves the invitation's plate and glyph roles in the same appearance.
+    private static func invitationColours(_ appearance: NSAppearance) -> CountBadgeColours {
+        let design = DesignAppearance(appearance)
+        return CountBadgeColours(
+            fill: FabricColor.resolved(.callControlOn, in: design).color,
+            ink: FabricColor.resolved(.callStage, in: design).color)
+    }
+
+    /// Gets the existing system image and its visible ink for the shared badge.
+    private static func makeInvitationGlyph() -> CountBadgeGlyph? {
+        let symbol = SymbolUse(.paperplane, CountBadgeStyle.invitationGlyphSize, .medium)
+        return FabricSymbol.image(symbol).map { CountBadgeGlyph(image: $0, ink: GlyphInk.bounds(of: $0, key: symbol)) }
+    }
+
     /// The avatar, rebuilt when the tile's side changes.
     private var avatar: AvatarView?
     /// The avatar's content.
@@ -695,18 +672,12 @@ package final class CallParticipantTile: NSView {
         pillWords.lineBreakMode = .byTruncatingTail
         pillGlyph.imageScaling = .scaleNone
         pillGlyph.image = FabricSymbol.image(SymbolUse(.micSlashFill, 12, .medium))
-        badge.radius = Self.badgeRadius
-        badge.isHidden = true
-        badgeGlyph.imageScaling = .scaleNone
-        badgeGlyph.imageAlignment = .alignCenter
-        badgeGlyph.image = FabricSymbol.image(SymbolUse(.paperplane, Self.badgeGlyphSize, .medium))
-        badge.addSubview(badgeGlyph)
         invitedDim.wantsLayer = true
         invitedDim.isHidden = true
         [invitedDim, pill, badge].forEach(addSubview)
         pill.addSubview(pillGlyph)
         pill.addSubview(pillWords)
-        [pillWords, pillGlyph, badge, badgeGlyph, invitedDim].forEach { $0.hideFromVoiceOver() }
+        [pillWords, pillGlyph, invitedDim].forEach { $0.hideFromVoiceOver() }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         paint()
@@ -731,7 +702,9 @@ package final class CallParticipantTile: NSView {
         toolTip = role == .share ? nil : name
         self.muted = muted
         pillGlyph.isHidden = !muted
-        badge.isHidden = !invited
+        if badge.isHidden == invited {
+            badge.show(style: invited ? .callInvitation : .hidden, glyph: invited ? Self.invitationGlyph : nil)
+        }
         invitedDim.isHidden = !invited
         if self.face != face {
             self.face = face
@@ -812,8 +785,8 @@ package final class CallParticipantTile: NSView {
         let wordsHeight = ceil(pillWords.fittingSize.height)
         pillWords.frame = CGRect(x: 12 + glyphWidth, y: ((height - wordsHeight) / 2).rounded(), width: wordsWidth, height: wordsHeight)
         invitedDim.frame = bounds
-        badge.frame = CGRect(x: 0, y: bounds.height - Self.badgeSide, width: Self.badgeSide, height: Self.badgeSide)
-        badgeGlyph.frame = badge.bounds
+        let badgeSize = badge.fittingSize
+        badge.frame = CGRect(x: 0, y: bounds.height - badgeSize.height, width: badgeSize.width, height: badgeSize.height)
     }
 
     /// Resolves the colours in the new appearance.
@@ -822,7 +795,7 @@ package final class CallParticipantTile: NSView {
         paint()
     }
 
-    /// The tile's, the pill's and the badge's colours.
+    /// The tile's, name pill's and dimmer's colours.
     private func paint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = FabricColor.color(.callBandLight).cgColor
@@ -831,105 +804,41 @@ package final class CallParticipantTile: NSView {
         }
         pillWords.textColor = FabricColor.color(.onPrimary)
         pillGlyph.contentTintColor = FabricColor.color(.onPrimary)
-        badgeGlyph.contentTintColor = FabricColor.color(.callStage)
-        badge.fill = FabricColor.color(.callControlOn)
-    }
-}
-
-/// The invited badge's square: filled, only its bottom trailing corner rounded, drawn as a path, so the shape holds
-/// in every renderer (a layer's masked corners are not drawn by every one).
-package final class CallCornerBadge: NSView {
-    /// The fill.
-    var fill: NSColor = .clear {
-        didSet { needsDisplay = true }
-    }
-    /// The bottom trailing corner's radius.
-    package internal(set) var radius: CGFloat = 4 {
-        didSet { needsDisplay = true }
-    }
-
-    /// The square, its bottom trailing corner rounded.
-    package var shape: CGPath {
-        let rect = bounds
-        let corner = min(radius, rect.width / 2, rect.height / 2)
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.minY))
-        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY), radius: corner)
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
-    }
-
-    /// Draws the square.
-    override package func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else {
-            return
-        }
-        context.addPath(shape)
-        context.setFillColor(fill.cgColor)
-        context.fillPath()
     }
 }
 
 /// The status of the call on the stage's top leading corner (DESIGN.md 3.25.4): "Calling…", the duration, "On hold",
 /// in 12 pt Semibold white with tabular digits on Slack's dark pill, where Slack's stage carries its own top-left pill.
-package final class CallStatusPill: NSView {
-    /// The words.
-    package let words = NSTextField(labelWithString: "")
-    /// The pill's height.
-    static let height: CGFloat = 24
+package final class CallStatusPill: CountBadgeView {
+    /// The measured status capsule's height.
+    static let height = CountBadgeStyle.callStatus.height
 
-    /// An empty pill.
+    /// The current status text read by the call window.
+    package var words: NSTextField { digitsLabel }
+
+    /// An empty status capsule, using the call stage's fill and text roles.
     init() {
-        super.init(frame: .zero)
-        wantsLayer = true
+        super.init(style: .callStatus) { appearance in
+            let design = DesignAppearance(appearance)
+            return CountBadgeColours(
+                fill: FabricColor.resolved(.callPill, in: design).color,
+                ink: FabricColor.resolved(.onPrimary, in: design).color)
+        }
         words.font = CallType.status
-        words.lineBreakMode = .byTruncatingTail
-        words.hideFromVoiceOver()
-        addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        paint()
     }
 
     /// Pills are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Shows `text`.
+    /// Shows the current status with the stage's tabular font.
     func show(_ text: String) {
-        words.stringValue = text
-        setAccessibilityLabel(text)
-        needsLayout = true
+        show(style: .callStatus, digits: CountBadgeText(text, font: CallType.status))
     }
 
-    /// The pill's width for its words, at most `limit`.
+    /// The capsule fits the status words inside the space the stage offers.
     func fittingWidth(limit: CGFloat) -> CGFloat {
-        min(ceil(words.fittingSize.width) + 20, limit)
-    }
-
-    /// Centres the words.
-    override package func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-        let height = ceil(words.fittingSize.height)
-        words.frame = CGRect(x: 10, y: ((bounds.height - height) / 2).rounded(), width: max(0, bounds.width - 20), height: height)
-    }
-
-    /// Resolves the colours in the new appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        paint()
-    }
-
-    /// The pill's colours.
-    private func paint() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.callPill).cgColor
-        }
-        words.textColor = FabricColor.color(.onPrimary)
+        min(fittingSize.width, limit)
     }
 }
