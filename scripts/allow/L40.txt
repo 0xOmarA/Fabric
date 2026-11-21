@@ -17,7 +17,6 @@ Sources/FabricAppRole/Window/AccountUIScope.swift:confirm  # scope: the account'
 Sources/FabricAppRole/Window/AccountUIScope.swift:inform  # scope: the account's messages, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseReaction  # scope: the account's reaction choice, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseConversation  # scope: the account's Forward… chooser, dismissed when it leaves
-Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
 Sources/FabricAppRole/Window/MainWindowController+Drafts.swift:keepDraftsBeforeQuit  # app: the quit question about a draft the file refuses, which names no account and asks only whether the app may quit
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:showSettingsWindow  # app: the Settings window, whose account rows follow the registry (SettingsPanes.showAccounts)

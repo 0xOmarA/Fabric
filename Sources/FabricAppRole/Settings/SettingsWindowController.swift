@@ -499,8 +499,11 @@ package final class SettingsPanes {
                 let ui = models.session.ui
                 return SettingsPaneViews.devices(
                     accountSettings.sessions, confirm: { [weak ui] question, answer in
-                        let shown = ui?.confirm(Self.settingsConfirmation(question), on: parts.settingsWindow()) { answer($0 == .confirmed) }
-                        if shown == nil { answer(false) }
+                        guard let ui, ui.isLive else {
+                            answer(false)
+                            return
+                        }
+                        ui.confirm(Self.settingsConfirmation(question), on: parts.settingsWindow()) { answer($0 == .confirmed) }
                     }, signInCode: code, open: parts.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
