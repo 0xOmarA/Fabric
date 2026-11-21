@@ -32,7 +32,8 @@ struct SidebarVerdictGalleryTests {
             heading: heading, command: mayBrowse ? command : nil, buttonAppearance: NSAppearance(named: appearance.appearance))
 
         // Act
-        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
+        try RowsGalleryArtifact.write(bitmap, named: mayBrowse ? "empty-scope-browse" : "empty-scope", appearance: appearance)
         let label = try #require(status.subviews.compactMap { $0 as? NSTextField }.first)
 
         // Assert

@@ -14,7 +14,9 @@ nonisolated package struct SidebarInvitationText {
         // On a 260 pt list this leaves about 140 pt for the room name, after the row's marks.
         let roomShare = (available * 0.8).rounded(.down)
         let withFullInviter = available - gap - inviter
-        nameWidth = min(name, max(roomShare, withFullInviter))
+        let shortInviterWidth = min(inviter, 18)
+        let keepsWholeName = name + gap + shortInviterWidth <= available
+        nameWidth = keepsWholeName ? name : min(name, max(roomShare, withFullInviter))
         inviterWidth = min(inviter, max(available - nameWidth - gap, 0))
         isTruncated = nameWidth < name || inviterWidth < inviter
     }

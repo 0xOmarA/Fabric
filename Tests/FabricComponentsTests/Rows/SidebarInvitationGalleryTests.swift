@@ -18,8 +18,8 @@ struct SidebarInvitationGalleryTests {
             label.lineBreakMode = .byTruncatingTail
             label.sizeToFit()
         }
-        let naturalTitle = room.frame.width
-        let naturalAddress = inviter.frame.width
+        let naturalTitle = ceil(room.attributedStringValue.size().width) + 4
+        let naturalAddress = ceil(inviter.attributedStringValue.size().width) + 4
         let size = CGSize(width: rowWidth, height: 28)
         let textStart: CGFloat = 46
         let trailingWidth: CGFloat = 38
@@ -34,6 +34,7 @@ struct SidebarInvitationGalleryTests {
         view.addSubview(room)
         view.addSubview(inviter)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+        try RowsGalleryArtifact.write(bitmap, named: "invitation-\(rowWidth)", appearance: appearance)
 
         // Assert
         #expect(bitmap.pixelsWide >= rowWidth)
@@ -41,6 +42,19 @@ struct SidebarInvitationGalleryTests {
         #expect(inviter.frame.width > 0 && inviter.frame.width < naturalAddress)
         #expect(inviter.frame.maxX <= size.width - trailingWidth)
         #expect(widths.isTruncated)
+    }
+
+    /// A nearly fitting title may use a few more points when there is room for the shortened address.
+    @Test func nearbyTitleKeepsItsLastWord() {
+        // Arrange
+        let available: CGFloat = 176
+
+        // Act
+        let parts = SidebarInvitationText(name: 151, inviter: 220, gap: 6, available: available)
+
+        // Assert
+        #expect(parts.nameWidth == 151 && parts.inviterWidth == 19)
+        #expect(parts.isTruncated)
     }
 
     /// Short strings keep their measured widths when both can fit.

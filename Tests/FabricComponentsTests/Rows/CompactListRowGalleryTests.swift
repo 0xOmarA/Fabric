@@ -86,10 +86,14 @@ struct CompactListRowGalleryTests {
             view.addSubview(row)
             return row
         }
-        rows.first?.selection = .systemIndigo
+        if let selected = rows.first {
+            selected.selection = .systemIndigo
+            selected.title.textColor = .white
+        }
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+        try RowsGalleryArtifact.write(bitmap, named: "recipient-suggestions", appearance: appearance)
 
         // Assert
         #expect(bitmap.pixelsWide >= 496)

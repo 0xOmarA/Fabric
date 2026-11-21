@@ -36,6 +36,7 @@ package final class SidebarEmptyFilterView: ContentStateView {
     package init(heading: NSAttributedString, command: Command?, buttonAppearance: NSAppearance?) {
         let label = NSTextField(labelWithString: heading.string)
         label.attributedStringValue = heading
+        label.maximumNumberOfLines = 1
         label.lineBreakMode = .byTruncatingTail
         label.toolTip = heading.string
         if let command {
@@ -45,6 +46,10 @@ package final class SidebarEmptyFilterView: ContentStateView {
             button.controlSize = .small
             button.bezelStyle = .push
             button.isBordered = command.kind == .push
+            if command.kind == .joinableRooms {
+                button.cell?.wraps = true
+                button.lineBreakMode = .byWordWrapping
+            }
             button.appearance = buttonAppearance
             button.toolTip = command.title.string
             button.sizeToFit()
@@ -60,13 +65,17 @@ package final class SidebarEmptyFilterView: ContentStateView {
     /// Empty states are built from scope data.
     package required init?(coder: NSCoder) { nil }
 
-    /// Keeps a long command inside the sidebar's text measure.
+    /// Fits a scope command within the available text measure, including wrapped lines.
     package override func layout() {
         super.layout()
         guard let button else { return }
         let measure = max(bounds.width - 2 * Self.sidebarInset, 0)
         if button.frame.width > measure {
-            button.frame = CGRect(x: Self.sidebarInset, y: button.frame.minY, width: measure, height: button.frame.height)
+            let caption = button.attributedTitle.boundingRect(
+                with: CGSize(width: max(measure - 4, 1), height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading])
+            let height = button.isBordered ? button.frame.height : max(button.frame.height, ceil(caption.height) + 4)
+            button.frame = CGRect(x: Self.sidebarInset, y: button.frame.minY, width: measure, height: height)
         }
     }
 
