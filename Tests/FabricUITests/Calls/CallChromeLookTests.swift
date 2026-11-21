@@ -187,7 +187,7 @@ struct CallChromeLookTests {
         let hatch = (0..<Int(popOut.size.width * 2)).map { Self.alpha(of: popOut, at: CGPoint(x: CGFloat($0) / 2, y: popOut.size.height - 4)) > 0.5 }
         let hatchStrokes = zip(hatch, hatch.dropFirst()).filter { !$0 && $1 }.count
         let badge = tile.badge.bounds
-        let shape = tile.badge.shape
+        let shape = try #require(tile.badge.invitationOutline)
         let bands = window.callViewController.drawnBands
 
         // Assert

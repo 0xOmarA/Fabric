@@ -218,3 +218,15 @@ The full output gives the qualified name, family, category, matched evidence and
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 - `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
 - `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
+
+## Detached and docked calls
+
+The call stage takes the current participants, camera or share surfaces, waiting, held and ended state, and the
+available actions. Its separate title and control bands, participant and share tiles, captions and split controls
+own the drawing. The native window frame keeps the dark appearance and honors Increase Contrast. The docked bar
+uses the supplied title, Show Call Window and Leave actions. The account continues to own capabilities and the
+call's media and window placement.
+
+The mini audio stage keeps its 78 pt portraits above 24 pt identity lines in the 14 pt name role. The compact
+control row reserves the camera's measure while the call reads its capabilities, so the surrounding controls
+keep their positions as the camera becomes available.

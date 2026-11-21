@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricComponents
 import FabricTestTime
 import FabricVoIP
 import Testing
@@ -78,12 +79,12 @@ struct CallControlsHidingTests {
     /// A connected call's window of `media`, never shown, laid out, with VoiceOver and Full Keyboard Access off, and with
     /// `motion`: the tests of when the controls hide run with Reduce Motion, where they hide and return at once; the fade's
     /// own tests run with motion as designed.
-    private func makeWindow(media: FabricVoIP.CallMedia = .video, motion: MotionSetting = .reduced) -> Fixture {
+    private func makeWindow(media: FabricVoIP.CallMedia = .video, motion: MotionSetting = .reduced, actions: RecordingActions = RecordingActions()) -> Fixture {
         let time = ManualTimeSource()
         let menus = RecordingMenus()
         let facts = CallFacts.test(.connected(.good), media: media, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: media == .video))
         let controller = CallViewController(
-            content: CallWindowContent(facts), actions: RecordingActions(), surfaces: QuietSurfaces(),
+            content: CallWindowContent(facts), actions: actions, surfaces: QuietSurfaces(),
             deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: menus, labels: UserIdLabels(),
             time: time.timeSource)
         controller.assistiveTechnologyRuns = { false }
@@ -136,6 +137,61 @@ struct CallControlsHidingTests {
         #expect(stageWhileHidden.height >= content.bounds.height - 1, "the stage does not fill the window while hidden")
         #expect(backOnMovement, "a movement did not bring the controls back")
         #expect(!hiddenAgain)
+    }
+
+    /// An expanded voice call keeps its title, size toggle and controls as long as the small one.
+    @Test func anExpandedAudioCallKeepsItsControlsAtIdle() async throws {
+        // Arrange
+        let fixture = makeWindow(media: .voice, motion: .standard)
+        fixture.controller.toggleSize()
+
+        // Act
+        try fixture.movePointer()
+        await fixture.time.advance(by: .seconds(4))
+        let opacity = try fixture.chromeOpacity()
+
+        // Assert
+        #expect(fixture.controller.windowSize == .large)
+        #expect(fixture.chromeShown)
+        #expect(opacity == 1)
+    }
+
+    /// More shows its open plate immediately and holds its anchor while the capability read waits.
+    @Test func pendingMoreReadKeepsOneOpenAnchor() async throws {
+        // Arrange
+        let actions = RecordingActions()
+        let request = AsyncStream<Bool>.makeStream()
+        let result = AsyncStream<KeypadAvailability>.makeStream()
+        actions.readKeypad = {
+            request.continuation.yield(true)
+            var iterator = result.stream.makeAsyncIterator()
+            return await iterator.next()
+        }
+        let fixture = makeWindow(actions: actions)
+        let controller = fixture.controller
+        let more = try #require(controller.circle(for: .more))
+        var reads = request.stream.makeAsyncIterator()
+        try fixture.movePointer()
+
+        // Act
+        controller.perform(.more)
+        let immediate = more.look(of: .main)
+        _ = await reads.next()
+        controller.perform(.more)
+        await fixture.time.advance(by: .seconds(4))
+        let chromeHeld = fixture.chromeShown
+        let beforeResponse = fixture.menus.shown.count
+        result.continuation.yield(.unavailable)
+        result.continuation.finish()
+        _ = await fixture.menus.next()
+        let readCount = actions.keypadReadCount
+        fixture.menus.close()
+
+        // Assert
+        #expect(immediate == .open && chromeHeld)
+        #expect(beforeResponse == 0)
+        #expect(readCount == 1 && fixture.menus.shown.count == 1)
+        #expect(more.look(of: .main) == .rest)
     }
 
     /// While More's menu is open the controls stay and More alone shows its open look; when it closes, the look goes at
@@ -230,23 +286,6 @@ struct CallControlsHidingTests {
         #expect(fixture.controller.windowSize == .small)
         #expect(fixture.controller.controlsShown)
         #expect(!fixture.controller.drawnRow.isEmpty)
-    }
-
-    /// An expanded voice call keeps its title, size toggle and controls as long as the small one.
-    @Test func anExpandedAudioCallKeepsItsControlsAtIdle() async throws {
-        // Arrange
-        let fixture = makeWindow(media: .voice, motion: .standard)
-        fixture.controller.toggleSize()
-
-        // Act
-        try fixture.movePointer()
-        await fixture.time.advance(by: .seconds(4))
-        let opacity = try fixture.chromeOpacity()
-
-        // Assert
-        #expect(fixture.controller.windowSize == .large)
-        #expect(fixture.chromeShown)
-        #expect(opacity == 1)
     }
 
     /// Moving the pointer while the controls show lays nothing out; bringing hidden controls back lays the stage out
