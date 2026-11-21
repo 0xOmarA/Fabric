@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// The window's key-view loop in DESIGN.md 3.32.5's order: one chain of `nextKeyView` links through every stop the
 /// window draws, region after region, that comes back to where it started.
@@ -183,7 +184,7 @@ private struct StopWalk {
         if KeyViewLoop.isStop(view), taken.insert(ObjectIdentifier(view)).inserted {
             found.append(view)
         }
-        guard !(view is NSControl), !(view is KeyViewLeaf) else {
+        guard KeyboardFocusScopeView.includesChildren(of: view) else {
             return
         }
         for subview in view.subviews {
@@ -193,4 +194,4 @@ private struct StopWalk {
 }
 
 /// A view that is one stop of the key-view loop with everything under it, as a control is: the loop never enters it.
-package class KeyViewLeaf: NSView {}
+package typealias KeyViewLeaf = KeyboardFocusScopeView

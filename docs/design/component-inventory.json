@@ -375,5 +375,13 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "KeyboardFocusScope",
+    "owners": [
+      "Sources/FabricComponents/Controls/KeyboardFocusScope.swift"
+    ],
+    "call": "\\bKeyboardFocusScopeView\\.includesChildren\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
   }
 ]
