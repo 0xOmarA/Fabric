@@ -74,3 +74,67 @@ nonisolated package enum ComposerMentionGlyph {
         return (image, NSRect(x: 0, y: font.descender - verticalInset, width: size.width, height: size.height))
     }
 }
+
+/// One mark as drawn: what it is and where, in the text view's coordinates.
+nonisolated package struct ComposerDrawnMark: Equatable {
+    /// What is drawn.
+    package let kind: ComposerMarkKind
+    /// Where.
+    package let rect: CGRect
+
+    /// Receives geometry already measured by the document's TextKit layout.
+    package init(kind: ComposerMarkKind, rect: CGRect) {
+        self.kind = kind
+        self.rect = rect
+    }
+}
+
+/// The kinds of mark.
+nonisolated package enum ComposerMarkKind: Equatable {
+    /// A list item's bullet or number, drawn in the text's colour.
+    case marker(String)
+    /// A quote's bar, the message list's `quoteBar`.
+    case quoteBar
+    /// A code block's box behind its lines, the message list's `codeBlockFill` with its `codeBlockEdge`.
+    case codeBox
+    /// Inline code's chip behind its run, the message list's `inlineCodeFill` with its `inlineCodeEdge`.
+    case inlineCode
+}
+
+/// The colours and marker font of the current native editor appearance.
+package struct ComposerDocumentDecoration {
+    /// The shapes from the document's native layout.
+    private let marks: [ComposerDrawnMark]
+    /// The fill and edge behind a code block.
+    private let block: (fill: NSColor, edge: NSColor)
+    /// The fill and edge behind inline code.
+    private let inline: (fill: NSColor, edge: NSColor)
+    /// The bar beside a quotation.
+    private let quote: NSColor
+    /// The font and ink of bullets and numbers.
+    private let marker: (font: NSFont, ink: NSColor)
+
+    /// Keeps the document's geometry separate from the palette supplied by its host.
+    package init(
+        marks: [ComposerDrawnMark], block: (fill: NSColor, edge: NSColor), inline: (fill: NSColor, edge: NSColor),
+        quote: NSColor, marker: (font: NSFont, ink: NSColor)
+    ) {
+        self.marks = marks
+        self.block = block
+        self.inline = inline
+        self.quote = quote
+        self.marker = marker
+    }
+
+    /// Draws only the marks reached by the native editor's paint pass.
+    package func draw(in dirtyRect: CGRect) {
+        for mark in marks where mark.rect.intersects(dirtyRect) {
+            switch mark.kind {
+            case .codeBox: ComposerDocumentMark.codeBlock(in: mark.rect, fill: block.fill, edge: block.edge)
+            case .inlineCode: ComposerDocumentMark.inlineCode(in: mark.rect, fill: inline.fill, edge: inline.edge)
+            case .quoteBar: ComposerDocumentMark.quote(in: mark.rect, ink: quote)
+            case .marker(let text): ComposerDocumentMark.marker(text, in: mark.rect, font: marker.font, ink: marker.ink)
+            }
+        }
+    }
+}

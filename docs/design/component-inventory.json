@@ -641,7 +641,7 @@
     "owners": [
       "Sources/FabricComponents/Composer/ComposerNativeEditor.swift"
     ],
-    "call": "\\bComposerNativeEditor\\.(?:configure|textSystem)\\s*\\(",
+    "call": "\\b(?:ComposerNativeEditor\\.(?:configure|textSystem)|ComposerNativeEditorView)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerNativeEditor\\b"
   },
   {
