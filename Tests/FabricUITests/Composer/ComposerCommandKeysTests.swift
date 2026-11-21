@@ -138,6 +138,29 @@ struct ComposerCommandKeysTests {
         #expect(keyboard.actions.sends == ["draft\n"])
     }
 
+    /// Assigned keys invoke the names in Settings even when native Return inserts a line.
+    @Test func assignedSendAndNewLineKeepTheirActionsWithAnAlternateReturnSetting() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(returnSetting: .returnInsertsNewline, bindings: bindings)
+        defer { keyboard.close() }
+        let sendKey = MenuKeyEquivalent("d", [.control, .option, .command])
+        let newLineKey = MenuKeyEquivalent("l", [.control, .option, .command])
+        keyboard.type("draft")
+
+        // Act
+        let sendAssignment = bindings.set([sendKey], for: ComposerShortcuts.send)
+        let newLineAssignment = bindings.set([newLineKey], for: ComposerShortcuts.newLine)
+        let tookNewLine = keyboard.shortcut("l", keyCode: 37, newLineKey.modifiers.mask)
+        let sentBeforeSend = keyboard.actions.sends
+        let tookSend = keyboard.shortcut("d", keyCode: 2, sendKey.modifiers.mask)
+
+        // Assert
+        #expect(sendAssignment == .available && newLineAssignment == .available)
+        #expect(tookNewLine && sentBeforeSend.isEmpty)
+        #expect(tookSend && keyboard.actions.sends == ["draft\n"])
+    }
+
     /// Composer assignments leave typing and native editing strokes to AppKit.
     @Test func bindingRejectsTypingAndNativeEditingKeys() {
         // Arrange

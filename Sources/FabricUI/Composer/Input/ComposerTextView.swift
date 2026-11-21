@@ -304,11 +304,11 @@ package final class ComposerTextView: NSTextView {
         actions?.composerDidCommitChange(self)
     }
 
-    /// The state the key rules read.
-    func keyContext() -> ComposerKeyContext {
+    /// The state the key rules read, with an explicit Return behavior for a named action.
+    func keyContext(returnSetting setting: ReturnKeySetting? = nil) -> ComposerKeyContext {
         ComposerKeyContext(
             composition: hasMarkedText() ? .composing : .committed, content: string.isEmpty ? .empty : .hasText,
-            popup: actions?.popupVisibility ?? .hidden, returnSetting: returnSetting, caretLine: caretLine(),
+            popup: actions?.popupVisibility ?? .hidden, returnSetting: setting ?? returnSetting, caretLine: caretLine(),
             reply: actions?.replyState ?? .none, place: caretPlace())
     }
 

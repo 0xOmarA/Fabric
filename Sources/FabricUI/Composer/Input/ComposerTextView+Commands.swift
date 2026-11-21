@@ -73,9 +73,10 @@ extension ComposerTextView {
         switch command.id {
         case ComposerShortcuts.selectUp.id: moveUpAndModifySelection(nil)
         case ComposerShortcuts.selectDown.id: moveDownAndModifySelection(nil)
-        case ComposerShortcuts.send.id: performKeyAction(ComposerKeyRules.action(for: .returnKey(.plain), in: keyContext()))
-        case ComposerShortcuts.newLine.id: performKeyAction(ComposerKeyRules.action(for: .returnKey(.shift), in: keyContext()))
-        case ComposerShortcuts.sendWithCommand.id: performKeyAction(.send)
+        case ComposerShortcuts.send.id, ComposerShortcuts.sendWithCommand.id: performKeyAction(.send)
+        case ComposerShortcuts.newLine.id:
+            let setting: ReturnKeySetting = shortcutBindings.hasOverride(for: command) ? .returnSends : returnSetting
+            performKeyAction(ComposerKeyRules.action(for: .returnKey(.shift), in: keyContext(returnSetting: setting)))
         case ComposerShortcuts.editLast.id: performKeyAction(.editLastMessage)
         case ComposerShortcuts.applyMarkdown.id: applyDraftMarkdown()
         case ComposerShortcuts.cancelEdit.id, ComposerShortcuts.cancelReply.id: performKeyAction(.cancelReplyOrEdit)

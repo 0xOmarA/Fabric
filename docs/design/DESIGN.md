@@ -13097,6 +13097,8 @@ These are the default composer keys. Settings › Keyboard Shortcuts changes the
 
 Assignment keeps macOS text entry, deletion, movement and selection commands available in the composer and its sheets. The input-source keys and the Character Viewer belong to macOS throughout the app. Slack's Create Snippet chord stays unassigned in every scope until Fabric can create shareable snippets.
 
+Assigned Send and Insert New Line shortcuts perform those actions with either Return preference. The native default Return chords keep the chosen preference.
+
 | Key | Does |
 |-----|------|
 | Return | sends (default setting) |
