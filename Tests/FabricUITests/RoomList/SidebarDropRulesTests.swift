@@ -125,14 +125,13 @@ struct SidebarDropRulesTests {
         let kinds = RowSwipeKind.allCases
 
         // Act
-        let actions = kinds.map { RowSwipe($0) {}.rowAction() }
+        let colours = kinds.map(\.colour)
 
         // Assert
         #expect(kinds.map(\.edge) == [.leading, .leading, .trailing, .trailing, .trailing])
-        #expect(actions.map(\.title) == ["Mark as Read", "Mark as Unread", "Hide Alerts", "Show Alerts", "Leave"])
+        #expect(kinds.map(\.title) == ["Mark as Read", "Mark as Unread", "Hide Alerts", "Show Alerts", "Leave"])
         #expect(kinds.map { $0.symbol?.rawValue } == ["message.fill", "message.badge.filled.fill", "bell.slash.fill", "bell.fill", nil])
-        #expect(actions.map(\.style) == [.regular, .regular, .regular, .regular, .destructive])
-        #expect(actions.prefix(4).allSatisfy { $0.image != nil })
-        #expect(actions.map(\.backgroundColor).prefix(4) == [.systemBlue, .systemBlue, .systemIndigo, .systemIndigo])
+        #expect(kinds.map(\.destructive) == [false, false, false, false, true])
+        #expect(colours == [.systemBlue, .systemBlue, .systemIndigo, .systemIndigo, .systemRed])
     }
 }
