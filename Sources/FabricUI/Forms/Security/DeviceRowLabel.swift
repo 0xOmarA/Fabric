@@ -95,7 +95,7 @@ struct DeviceRowLabel: View {
     /// The device glyph, drawn in the current body colour.
     private var glyph: some View {
         let ink = FabricColor.color(.fixed(textRole), contrast: contrast)
-        let use = SymbolUse(Self.symbolName(row.glyph), DeviceRowMetrics.glyphSize, rendering: .hierarchical)
+        let use = SymbolUse(row.glyph.symbolName, DeviceRowMetrics.glyphSize, rendering: .hierarchical)
         return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
 
@@ -107,15 +107,6 @@ struct DeviceRowLabel: View {
 
     /// Both the selected name and selected glyph use the selected ink.
     private var textRole: ColourRole { selected ? .prefsNavSelectedText : .bodyText }
-
-    /// The symbol of a device kind, shared with the own-device request line.
-    static func symbolName(_ kind: DeviceGlyph) -> SymbolName {
-        switch kind {
-        case .laptop: .laptopcomputer
-        case .desktop: .desktopcomputer
-        case .phone: .iphone
-        }
-    }
 
     /// `role` in the display options' contrast.
     private func colour(_ role: ColourRole) -> Color {
