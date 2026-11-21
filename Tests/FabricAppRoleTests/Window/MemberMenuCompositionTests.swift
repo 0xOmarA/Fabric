@@ -310,6 +310,8 @@ struct MemberMenuCompositionTests {
         let room = try #require(open.rooms.first)
         let path = "/_matrix/client/v3/rooms/\(room.rawValue)/ban"
         open.scene.transport.hold(.post, path)
+        let memberPath = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(Self.carol.rawValue)"
+        open.scene.transport.answer(.get, memberPath, status: 200, body: #"{"membership":"join"}"#)
         let sheet = try await Self.openMembers(of: open, waitingFor: Self.carol)
         let menu = try #require(sheet.members.memberMenu?(Self.carol))
 

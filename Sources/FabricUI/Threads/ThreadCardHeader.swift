@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 package import FabricPresentation
 
@@ -102,6 +102,8 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         isPrivateRoom = false
         room.title = ""
         room.toolTip = nil
+        room.isHidden = true
+        padlock.isHidden = true
         more.isHidden = true
         setAccessibilityValue(nil)
         needsLayout = true
