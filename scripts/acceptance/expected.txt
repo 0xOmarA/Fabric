@@ -175,3 +175,4 @@ K17 PASS
 K18 PASS
 B53 PASS
 H21 PASS
+B60 PASS pending registration
