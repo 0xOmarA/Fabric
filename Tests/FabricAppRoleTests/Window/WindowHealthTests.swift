@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricStrings
 import FabricSync
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -144,6 +145,53 @@ struct WindowHealthTests {
         #expect(promoted.banner?.fact == backup)
         #expect(promoted.banner?.content.fix == .restoreFromRecoveryKey)
         #expect(promoted.lines.isEmpty)
+    }
+
+    /// The lock keeps one reachability explanation and notification permission while hiding recovery in both placements.
+    @Test func lockKeepsReachabilityAndPermissionWithoutOfferingRecovery() {
+        // Arrange
+        let restriction = RestrictionFact.restricted(.locked, reason: nil)
+        let denied = HealthBanner.delivery(.notificationsNotAuthorized(.denied))
+        let recovery = HealthBanner.recoveryNotSetUp
+        let withReminders = HealthTiers(card: nil, lines: [recovery, denied], catchingUp: nil)
+        let offlineTiers = HealthTiers(card: nil, lines: [.offline, recovery], catchingUp: nil)
+
+        // Act
+        let unreachable = WindowHealth.drawn(
+            tiers: withReminders, restriction: restriction, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording,
+            standing: .serverUnreachable)
+        let offline = WindowHealth.drawn(
+            tiers: offlineTiers, restriction: restriction, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording,
+            standing: .serverUnreachable, pathOffline: true)
+        let unlocked = WindowHealth.drawn(
+            tiers: offlineTiers, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
+
+        // Assert
+        #expect(unreachable.card == nil && unreachable.banner?.fact == denied)
+        #expect(unreachable.lines == [HealthLine.serverUnreachable(Self.wording)])
+        #expect(offline.card == nil && offline.banner == nil && offline.lines == [.offline])
+        #expect(unlocked.banner?.fact == recovery && unlocked.banner?.content.fix == .setUpRecovery)
+    }
+
+    /// An action from a former reminder cannot start recovery while the account is locked.
+    @Test(.scratchDirectory) func staleRecoveryActionDoesNotOpenAFormUnderLock() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 0)
+        let window = open.window
+        let process = try #require(open.composition.process)
+        process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let actions = try #require(open.session.health.actions as? WindowBannerActions)
+
+        // Act
+        actions.perform(.setUpRecovery)
+        let form = window.form
+        let performed = actions.performed
+        await open.close()
+
+        // Assert
+        #expect(form == nil)
+        #expect(!performed.contains(.setUpRecovery))
     }
 
     /// The list's stream standing is a footer line [C36] drawn once and one way, worded from the board's standing

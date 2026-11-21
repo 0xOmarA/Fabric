@@ -57,15 +57,11 @@
     "name": "NoticeCard",
     "owners": [
       "Sources/FabricComponents/Feedback/NoticeCardView.swift",
+      "Sources/FabricComponents/Feedback/NoticeCardSlot.swift",
       "Sources/FabricUI/Design/Components/Notices.swift"
     ],
-    "call": "(?:\\b|(?<=return))(?:NoticeCardView|BannerCardView)\\s*\\(",
-    "bypass": "(?:class|struct)\\s*(?:\\w*NoticeCardView|\\w*BannerCardView)\\s*[:{]|(?:FabricColor\\.resolved\\(\\s*)\\.banner(?:Warning|Info)Fill",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
-      "Sources/FabricUI/Forms/Banners/HealthBannerView.swift": 1
-    }
+    "call": "(?:\\b|(?<=return))(?:NoticeCardView|NoticeCardSlot|NoticeCardSlotController|BannerCardView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*NoticeCardView|\\w*BannerCardView|\\w*NoticeCardSlot(?:Controller)?|HealthCardController)\\s*[:{]|(?:FabricColor\\.resolved\\(\\s*)\\.banner(?:Warning|Info)Fill"
   },
   {
     "name": "ChoiceRow",

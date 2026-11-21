@@ -1,5 +1,6 @@
-internal import FabricCore
 internal import AppKit
+internal import FabricAPI
+internal import FabricCore
 package import FabricNotify
 internal import FabricPresentation
 package import FabricRuntime
@@ -41,6 +42,14 @@ package final class WindowBannerActions: BannerActions {
 
     /// Carries out `button`.
     package func perform(_ button: BannerButton) {
+        if case .restricted(.locked, _)? = window?.session?.health.restriction {
+            switch button {
+            case .verifyThisMac, .setUpRecovery, .showRecoveryKey, .restoreFromRecoveryKey, .continueIdentitySetup:
+                return
+            default:
+                break
+            }
+        }
         performed.append(button)
         switch button {
         case .openLoginItems:
