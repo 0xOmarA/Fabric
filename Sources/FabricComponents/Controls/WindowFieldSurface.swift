@@ -9,10 +9,10 @@ package struct WindowFieldPane {
     /// The outline on the exposed edge, when the current palette draws it.
     package let rim: WindowFieldRim?
     /// Paints the wash in the supplied clip, aligned to the background.
-    package let paint: (CGContext, CGRect, CGPath) -> Void
+    package let paint: @MainActor (CGContext, CGRect, CGPath) -> Void
 
     /// Supplies the wash geometry and its theme renderer.
-    package init(frame: CGRect, clip: CGPath, rim: WindowFieldRim?, paint: @escaping (CGContext, CGRect, CGPath) -> Void) {
+    package init(frame: CGRect, clip: CGPath, rim: WindowFieldRim?, paint: @escaping @MainActor (CGContext, CGRect, CGPath) -> Void) {
         self.frame = frame
         self.clip = clip
         self.rim = rim
@@ -59,12 +59,12 @@ package struct WindowFieldRim {
 /// Supplies one common background renderer and, for a sidebar, the measured wash and rim.
 package struct WindowFieldArtwork {
     /// Renders the window background in the supplied window-relative clip.
-    fileprivate let background: (CGContext, CGRect?) -> Void
+    fileprivate let background: @MainActor (CGContext, CGRect?) -> Void
     /// The foreground wash, absent for the window background itself.
     fileprivate let pane: WindowFieldPane?
 
     /// Supplies theme artwork for the whole window or an aligned sidebar.
-    package init(background: @escaping (CGContext, CGRect?) -> Void, pane: WindowFieldPane? = nil) {
+    package init(background: @escaping @MainActor (CGContext, CGRect?) -> Void, pane: WindowFieldPane? = nil) {
         self.background = background
         self.pane = pane
     }
@@ -73,7 +73,7 @@ package struct WindowFieldArtwork {
 /// A static window field or list wash. Its host provides resolved artwork and owns window routing and display options.
 open class WindowFieldSurface: NSView {
     /// Provides the latest palette and pane placement when AppKit requests a draw.
-    package var artwork: (() -> WindowFieldArtwork?)?
+    package var artwork: (@MainActor () -> WindowFieldArtwork?)?
     /// The main window field is opaque and the sidebar uses the standard view contract.
     private let opaque: Bool
     /// Redraw count used by the static-field regression checks.
