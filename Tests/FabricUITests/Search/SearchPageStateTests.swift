@@ -49,6 +49,51 @@ struct SearchPageStateTests {
         #expect(!page.cards.isEmpty)
     }
 
+    /// Applying a filter keeps the visible results during the read and offers Retry beside them on failure.
+    @Test func aFilterRefreshDoesNotClearAnExistingResultsPage() async throws {
+        // Arrange
+        let gate = AnswerGate()
+        let failed = Mutex(false)
+        let page = try Self.page { request throws(SearchPageFailure) in
+            if request.text.contains("has:link") {
+                await gate.pass()
+                let first = failed.withLock { attempted in
+                    defer { attempted = true }
+                    return !attempted
+                }
+                if first { throw .unavailable }
+            }
+        }
+        page.model.search("pricing")
+        await Self.until { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        let previous = page.cards.map(ObjectIdentifier.init)
+
+        // Act
+        page.model.search("pricing has:link")
+        page.refresh()
+        let during = page.cards.map(ObjectIdentifier.init)
+        let label = page.countLine.stringValue
+        let skeletons = page.skeletons.count
+        gate.open()
+        await Self.until { if case .failed = page.model.state { true } else { false } }
+        page.refresh()
+        let afterFailure = page.cards.map(ObjectIdentifier.init)
+        let retry = try #require(page.note.links.first)
+        let retryVisible = !page.note.isHidden && page.note.links.count == 1
+        page.note.followed(retry.link)
+        await Self.until {
+            if case .shown(let shown) = page.model.state { shown.request.text == "pricing has:link" } else { false }
+        }
+        page.refresh()
+
+        // Assert
+        #expect(!previous.isEmpty && during == previous && afterFailure == previous)
+        #expect(skeletons == 0 && label == "Searching…")
+        #expect(retryVisible && page.note.isHidden)
+        #expect(page.countLine.stringValue != label)
+    }
+
     /// Mistake: an empty page in other words than the table's, "Nothing turned up" said alone while history still
     /// downloads (C5, C10), or no way to clear filters that found nothing.
     @Test func nothingFoundSaysTheTablesWordsForEachCase() async throws {

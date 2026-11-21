@@ -96,6 +96,8 @@ package final class SearchResultsPageController: NSViewController {
     package let correctionAction = ContentLinkButton(title: "", font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), takesFirstClick: false)
     /// The message cards shown, by event.
     package private(set) var cards: [SearchPageCardView] = []
+    /// The request whose result views are mounted.
+    private var displayedRequest: SearchPageRequest?
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
     /// The skeleton cards while loading.
@@ -459,9 +461,15 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The coverage note: the facts given to the page and the page's ranking bound, 3.6.3's words.
     private func refreshNote(state: SearchPageState) {
-        let sentences = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
+        let failedFilter: Bool = if case .failed(let request) = state { keepsVisibleResults(during: request) } else { false }
+        let sentences = if failedFilter {
+            [SearchCoverageSentence(text: L10n.searchPageUnavailable(), link: .tryAgain)]
+        } else {
+            SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
+        }
         let shows = !sentences.isEmpty
         note.isHidden = !shows
+        noteGlyph.image = FabricSymbol.image(SymbolUse(failedFilter ? .exclamationmarkTriangle : .checkmarkShield, 13))
         noteGlyph.isHidden = !shows || sentences.contains(where: \.spinner)
         noteSpinner.isHidden = !shows || !sentences.contains(where: \.spinner)
         guard shows else {
@@ -534,12 +542,19 @@ package final class SearchResultsPageController: NSViewController {
         var loading = false
         switch state {
         case .idle:
-            break
-        case .loading:
+            displayedRequest = nil
+        case .loading(let request, _):
+            // The header already says Searching. Swap the mounted results only when a filter's replacement arrives.
+            if keepsVisibleResults(during: request) {
+                stopSkeletonTimer()
+                return
+            }
+            displayedRequest = nil
             loading = true
             startSkeletonTimer()
         case .shown(let shown):
             stopSkeletonTimer()
+            displayedRequest = shown.request
             items = shown.items
             if let unresolved = shown.page.unresolved.first {
                 empty = (Self.unresolved(unresolved), "", nil)
@@ -552,8 +567,10 @@ package final class SearchResultsPageController: NSViewController {
                     model.text.hasFilters ? L10n.searchPageClearFilters() : nil
                 )
             }
-        case .failed:
+        case .failed(let request):
             stopSkeletonTimer()
+            if keepsVisibleResults(during: request) { return }
+            displayedRequest = nil
             empty = (L10n.searchPageUnavailable(), "", L10n.searchTryAgain())
         }
         let showSkeletons = loading && (skeletonsDue || clock == nil)
@@ -630,6 +647,18 @@ package final class SearchResultsPageController: NSViewController {
         rows = items.compactMap { item in SearchPageRow.make(item) }
         rows.forEach(document.addSubview)
         _ = kind
+    }
+
+    /// Retain the document only for a changed filter of the same query, category and order.
+    private func keepsVisibleResults(during request: SearchPageRequest) -> Bool {
+        guard let before = displayedRequest, before.kind == request.kind, before.sort == request.sort,
+            before.text != request.text, !cards.isEmpty || !rows.isEmpty
+        else {
+            return false
+        }
+        let original = SearchFilterText(before.text).clearingFilters().text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = SearchFilterText(request.text).clearingFilters().text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return original == current
     }
 
     // MARK: Drawing messages as their conversations do
