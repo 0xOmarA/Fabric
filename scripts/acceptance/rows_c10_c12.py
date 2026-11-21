@@ -244,7 +244,7 @@ def c11(t: Row) -> None:
     if problems:
         raise Fail(" | ".join(problems))
 
-    keys(app, "cmd+o")
+    t.note("the upload key: " + keys(app, "cmd+o").strip().replace("\n", " "))
     t.wait("Command-O to stage the chooser's file as an attachment chip",
            lambda: app.find(role="AXGroup", label=attachment.name), 15)
     t.note(f"Command-O staged {attachment.name} in the composer")

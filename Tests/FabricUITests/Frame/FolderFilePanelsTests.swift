@@ -12,7 +12,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct FolderFilePanelsTests {
     /// Photos… and Files… get every visible file sorted by name; a one-file kind gets the first; a save gets the
-    /// suggested name in the folder; nothing is chosen without a window on screen, as with the panels.
+    /// suggested name in the folder. A hidden window can use the folder chooser, and no window yields no answer.
     @Test func folderAnswersItsFilesByNameAndSavesUnderTheSuggestedName() throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "choose")
@@ -21,7 +21,9 @@ struct FolderFilePanelsTests {
         }
         try FileManager.default.createDirectory(at: folder.appending(path: "c-folder"), withIntermediateDirectories: false)
         let panels = FilePanels.folder(folder)
-        let window = ShownWindow.make()
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
         var chosen: [[String]] = []
         let take: @MainActor ([URL]) -> Void = { chosen.append($0.map(\.lastPathComponent)) }
 
@@ -36,6 +38,7 @@ struct FolderFilePanelsTests {
         PanelFileChooser(panels: panels).chooseExportDestination(suggestedName: "fabric-logs.txt", on: window) { saved = $0 }
 
         // Assert
+        #expect(!window.isVisible)
         #expect(chosen == [["a.png", "b.txt"], ["a.png", "b.txt"], ["a.png"], ["a.png"], ["fabric-keys.txt"], []])
         #expect(saved?.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL)
         #expect(saved?.lastPathComponent == "fabric-logs.txt")
