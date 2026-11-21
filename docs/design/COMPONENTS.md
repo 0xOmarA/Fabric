@@ -97,6 +97,12 @@ form before fitting the display name. The name and ID stay in one 40 pt row, and
 
 Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
 
+## Settings navigation glyph
+
+`AppKitSettingsNavigationGlyph` takes a configured 13 pt pane symbol or 11 pt command symbol and
+the row's resolved ink. The chosen pane uses the same active and inactive ink as its title. The
+glyph keeps that ink when AppKit retains an emphasized cell background.
+
 ## SwiftUI sheet
 
 `SheetShell` takes a title, a measured size, the current body, and actions in reading order. The app adapter supplies the

@@ -502,5 +502,13 @@
     ],
     "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.install(?:Columns|Title))\\s*\\(",
     "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
+  },
+  {
+    "name": "AppKitSettingsNavigationGlyph",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsNavigationGlyph.swift"
+    ],
+    "call": "\\bAppKitSettingsNavigationGlyph\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*Settings(?:NavigationGlyph|GlyphView)\\b"
   }
 ]
