@@ -674,8 +674,8 @@ package final class MainWindowController: NSWindowController {
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
         }
-        pane.reviewDevices = { [weak self] transaction, timeline in
-            self?.reviewHeldDevices(of: transaction, in: timeline)
+        pane.reviewDevices = { [weak self] transaction, people, timeline in
+            self?.reviewHeldDevices(of: transaction, holding: people, in: timeline)
         }
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)

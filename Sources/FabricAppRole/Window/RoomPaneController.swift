@@ -126,7 +126,7 @@ package final class RoomPaneController: NSViewController {
     package var sendAsFile: (FileToSend, MessagePlacement, TransactionId, TimelineKey) -> Void = { _, _, _, _ in }
     /// Review Devices… on a message the trust policy holds back: the window shows the person whose changed identity
     /// holds it, so the user can verify them (DESIGN 3.12.2, C69).
-    package var reviewDevices: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    package var reviewDevices: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
     /// Review Devices… on the composer's trust row: the window shows the first person whose identity changed, so the
     /// user can verify them (DESIGN 3.11.8, 3.14.6).
     package var reviewChangedIdentities: (TimelineKey) -> Void = { _ in }
@@ -705,7 +705,7 @@ extension RoomPaneController: TimelineActionHandling {
                 navigate(.external(link))
             }
         case .reviewDevices:
-            reviewDevices(echo.transaction, timeline)
+            reviewDevices(echo.transaction, echo.heldPeople, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,

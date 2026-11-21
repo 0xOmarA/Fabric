@@ -3412,6 +3412,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
     case timelineReasonIdentityChangedUnknown
 
+    /// Review Devices after the selected message's holders changed.
+    case timelineReviewDevicesChanged
+
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     case timelineSendAnywayVerifiedOne
 
@@ -11494,6 +11497,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonIdentityChangedUnknown:
             return L10nTemplate(segments: [
                 .literal("Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
+            ])
+        case .timelineReviewDevicesChanged:
+            return L10nTemplate(segments: [
+                .literal("The people this message is waiting for have changed. Check its current status before reviewing devices."),
             ])
         case .timelineSendAnywayVerifiedOne:
             return L10nTemplate(segments: [
@@ -26155,6 +26162,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonIdentityChangedUnknown(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonIdentityChangedUnknown, arguments: [])
+    }
+
+    /// Review Devices after the selected message's holders changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReviewDevicesChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReviewDevicesChanged, arguments: [])
     }
 
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
