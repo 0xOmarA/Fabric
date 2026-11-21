@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import AVFoundation
 import FabricAPI
 import FabricAppRole
@@ -65,12 +66,9 @@ struct MediaViewerRenders {
             outputs += try await Self.render("failed", in: scene, into: folder)
             await scene.operate("scene.closeFailed") { MediaViewer.showing(in: nsWindow)?.close() }
 
-            let white = NSImage(size: CGSize(width: 720, height: 480), flipped: false) {
-                NSColor.white.setFill()
-                $0.fill()
-                return true
-            }
-            let brightPreview = try #require(white.cgImage(forProposedRect: nil, context: nil, hints: nil))
+            let previewBounds = CGRect(origin: .zero, size: CGSize(width: 720, height: 480))
+            let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: previewBounds)
+            let brightPreview = try #require(CIContext(options: [.useSoftwareRenderer: true]).createCGImage(white, from: previewBounds))
             let bright = RenderViewerSource(preview: brightPreview)
             await scene.operate("scene.openBrightFailure") {
                 MediaViewer.show(sequence, in: nsWindow, source: bright)

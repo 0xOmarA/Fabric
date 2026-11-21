@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import FabricComponents
 import Testing
 
@@ -36,12 +37,9 @@ struct MediaViewerGalleryTests {
         // Arrange
         let viewer = Self.makeViewer()
         let previewSize = CGSize(width: 616, height: 440)
-        let white = NSImage(size: previewSize, flipped: false) {
-            NSColor.white.setFill()
-            $0.fill()
-            return true
-        }
-        let preview = try #require(white.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let previewBounds = CGRect(origin: .zero, size: previewSize)
+        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: previewBounds)
+        let preview = try #require(CIContext(options: [.useSoftwareRenderer: true]).createCGImage(white, from: previewBounds))
         let image = NSImage(cgImage: preview, size: previewSize)
         let nativePlayer = NSView()
         let video = example == .video || example == .videoWaiting
