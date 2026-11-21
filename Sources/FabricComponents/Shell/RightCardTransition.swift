@@ -24,7 +24,7 @@ package final class RightCardTransition {
     /// Presents the outgoing pictures over the installed native split.
     package func perform(
         opening: Bool, reduced: Bool, duration: TimeInterval, rightToLeft: Bool, gutter: CGFloat, split: NSView, host: NSView,
-        conversation: NSView, conversationFill: NSView, side: NSView, apply: () -> Void
+        conversation: NSView, conversationFill: NSView, side: NSView, stackedWhenOpen: () -> Bool = { false }, apply: () -> Void
     ) {
         cancel()
         let before = conversation.convert(conversation.bounds, to: host)
@@ -51,10 +51,16 @@ package final class RightCardTransition {
 
         let widthDelta = before.width - after.width
         let leftDelta = before.minX - after.minX
-        resize(conversation.layer, widthDelta: widthDelta, leftDelta: leftDelta, duration: duration)
-        resize(conversationFill.layer, widthDelta: widthDelta, leftDelta: 0, duration: duration)
-        if let outgoing, !conversation.isHiddenOrHasHiddenAncestor, after.width > 0 {
-            blendConversation(outgoing, in: host, endingAt: after, from: before, rightToLeft: rightToLeft, duration: duration)
+        if opening && stackedWhenOpen() {
+            if let outgoing {
+                coverStackedConversation(outgoing, in: host, from: before, rightToLeft: rightToLeft, duration: duration)
+            }
+        } else {
+            resize(conversation.layer, widthDelta: widthDelta, leftDelta: leftDelta, duration: duration)
+            resize(conversationFill.layer, widthDelta: widthDelta, leftDelta: 0, duration: duration)
+            if let outgoing, !conversation.isHiddenOrHasHiddenAncestor, after.width > 0 {
+                blendConversation(outgoing, in: host, endingAt: after, from: before, rightToLeft: rightToLeft, duration: duration)
+            }
         }
         let direction: CGFloat = rightToLeft ? -1 : 1
         if opening, let layer = side.layer {
@@ -65,6 +71,23 @@ package final class RightCardTransition {
             let offset = direction * (departingCard.frame.width + gutter)
             animate(layer, property: "position", from: start, to: CGPoint(x: start.x + offset, y: start.y), duration: duration)
         }
+    }
+
+    /// Keeps the old conversation visible beside the sliding card even when AppKit has already collapsed its item.
+    private func coverStackedConversation(_ outgoing: NSImageView, in host: NSView, from start: CGRect, rightToLeft: Bool, duration: TimeInterval) {
+        let clip = RightCardPictureClip(frame: start, flipped: host.isFlipped)
+        guard let layer = install(clip, in: host) else { return }
+        clip.addSubview(outgoing)
+        outgoing.frame.origin = .zero
+        let startingBounds = layer.bounds
+        var endingBounds = startingBounds
+        endingBounds.size.width = 0
+        if rightToLeft { endingBounds.origin.x += startingBounds.width }
+        let from = layer.position
+        let progress = rightToLeft ? 1 - layer.anchorPoint.x : -layer.anchorPoint.x
+        let to = CGPoint(x: from.x + progress * startingBounds.width, y: from.y)
+        animate(layer, property: "bounds", from: startingBounds, to: endingBounds, duration: duration)
+        animate(layer, property: "position", from: from, to: to, duration: duration)
     }
 
     /// Keeps the old words at their original size and clips them to the divider while the new wrapping comes through.

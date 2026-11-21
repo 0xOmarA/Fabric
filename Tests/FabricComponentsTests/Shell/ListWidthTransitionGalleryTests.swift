@@ -17,6 +17,8 @@ struct ListWidthTransitionGalleryTests {
         let conversation = NSView(frame: CGRect(x: oldWidth, y: 0, width: fullWidth - oldWidth, height: 800))
         let fill = NSView(frame: conversation.bounds)
         for view in [host, list, conversation, fill] { view.wantsLayer = true }
+        list.layer?.backgroundColor = NSColor.systemPurple.cgColor
+        fill.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         host.addSubview(list)
         host.addSubview(conversation)
         conversation.addSubview(fill)
@@ -29,6 +31,9 @@ struct ListWidthTransitionGalleryTests {
             list.frame.size.width = newWidth
             conversation.frame = CGRect(x: newWidth, y: 0, width: fullWidth - newWidth, height: 800)
             fill.frame = conversation.bounds
+        }
+        if !reduced {
+            try FrameGalleryPicture.write(host, named: "list-width-\(widening)")
         }
 
         // Assert

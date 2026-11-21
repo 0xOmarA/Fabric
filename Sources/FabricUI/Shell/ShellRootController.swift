@@ -139,7 +139,8 @@ package final class ShellRootController: NSViewController {
         rightCardTransition.perform(
             opening: opening, reduced: reduced, duration: reduced ? MotionToken.quick.seconds : MotionToken.standard.seconds,
             rightToLeft: field.userInterfaceLayoutDirection == .rightToLeft, gutter: split.trailingGutter, split: split.view, host: field,
-            conversation: conversationCard.card, conversationFill: conversationCard.card.contentView, side: rightCard.card, apply: apply)
+            conversation: conversationCard.card, conversationFill: conversationCard.card.contentView, side: rightCard.card,
+            stackedWhenOpen: { self.split.rightCardStacked }, apply: apply)
     }
 
     /// Controllers are built in code only.
