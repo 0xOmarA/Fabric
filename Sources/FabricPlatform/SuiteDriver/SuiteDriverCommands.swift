@@ -122,6 +122,9 @@ package enum SuiteDriverCommands {
                 return Outcome(answer: noMatch(rest[0], application), then: nil)
             }
             let object = node.element.object
+            if let window = object as? NSWindow, let view = window.firstResponder as? NSView {
+                return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
+            }
             let view = application.windows.lazy.compactMap { $0.contentView.flatMap { editable(object, in: $0) } }.first
                 ?? (object as? NSView) ?? SuiteDrawnState.control(holding: object, in: application.windows)
             guard let view else {
