@@ -153,6 +153,62 @@ struct MessageMenuCardTests {
         window.close()
     }
 
+    /// In the 760 × 480 scene the main menu and its wide receipts list stay within the window, including after a menu update.
+    @Test func crowdedMenusScrollInsideTheWindow() throws {
+        // Arrange
+        let frame = NSRect(x: 0, y: 0, width: 760, height: 480)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: frame)
+        window.contentView = content
+        let anchor = NSView(frame: NSRect(x: 740, y: 20, width: 20, height: 20))
+        content.addSubview(anchor)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let readers = NSMenu()
+        readers.autoenablesItems = false
+        readers.addItem(withTitle: String(repeating: "Reader ", count: 30), action: nil, keyEquivalent: "")
+        for number in 2...20 {
+            readers.addItem(withTitle: "Reader \(number)", action: nil, keyEquivalent: "")
+        }
+        readers.addItem(.separator())
+        let showAll = readers.addItem(withTitle: "Show All 21", action: nil, keyEquivalent: "")
+        showAll.identifier = MenuCard.pinnedAction
+        for number in 1...12 {
+            if number.isMultiple(of: 2) { menu.addItem(.separator()) }
+            menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
+        }
+        let seen = menu.addItem(withTitle: "Seen by 21", action: nil, keyEquivalent: "")
+        seen.submenu = readers
+
+        // Act
+        let card = try #require(MenuCard.show(menu, from: anchor))
+        defer {
+            card.close(.cancelled)
+            window.close()
+        }
+        card.menuChanged()
+        _ = card.view.key(try Self.key(126, "\u{F700}", in: window))
+        let selected = card.view.drawnFrame(ofItem: menu.index(of: seen))
+        _ = card.view.key(try Self.key(124, "\u{F703}", in: window))
+        let submenu = try #require(card.view.submenuCard)
+        let allBefore = submenu.drawnFrame(ofItem: readers.index(of: showAll))
+        let scrolled = submenu.scrollRows(by: -200)
+        let lastReader = submenu.drawnFrame(ofItem: readers.indexOfItem(withTitle: "Reader 20"))
+        let allAfter = submenu.drawnFrame(ofItem: readers.index(of: showAll))
+
+        // Assert
+        #expect(card.view.frame.height == 464)
+        #expect(frame.insetBy(dx: 8, dy: 8).contains(card.view.frame))
+        #expect(selected.height == 28)
+        #expect(frame.insetBy(dx: 8, dy: 8) == submenu.frame)
+        #expect(scrolled && lastReader.height == 28)
+        #expect(allBefore == allAfter && allAfter.height == 28)
+        #expect(submenu.item(at: NSPoint(x: -1, y: allAfter.midY)) == nil)
+        #expect(submenu.item(at: NSPoint(x: submenu.bounds.maxX + 1, y: allAfter.midY)) == nil)
+        #expect(submenu.item(at: NSPoint(x: allAfter.midX, y: allAfter.midY)) == readers.index(of: showAll))
+    }
+
     /// A pointer event at the window's middle, which the row's enter and exit handlers read the place of.
     static func event(_ type: NSEvent.EventType, in window: NSWindow) throws -> NSEvent {
         try #require(

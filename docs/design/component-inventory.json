@@ -1,5 +1,13 @@
 [
   {
+    "name": "MenuCardViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/MenuCardViewport.swift"
+    ],
+    "call": "\\bMenuCardViewport\\s*(?:\\(|\\.fittedSize\\s*\\()",
+    "bypass": "\\bstruct\\s+\\w*MenuCardViewport\\b"
+  },
+  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",

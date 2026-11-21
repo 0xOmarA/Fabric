@@ -1,0 +1,68 @@
+package import CoreGraphics
+
+/// The C65 viewport used by the main card and each submenu, including their shared placement margins.
+nonisolated package struct MenuCardViewport {
+    /// The distance from a window edge to a menu.
+    package static let margin: CGFloat = 8
+
+    /// The card's visible bounds.
+    package let bounds: CGRect
+    /// The height of the full list including its padding.
+    private let listHeight: CGFloat
+    /// Where the pinned action's separator begins in the unscrolled list.
+    private let pinnedStart: CGFloat?
+
+    /// A viewport for the measured rows. A final action can pin together with its separator when the list overflows.
+    package init(bounds: CGRect, listHeight: CGFloat, pinnedStart: CGFloat?) {
+        self.bounds = bounds
+        self.listHeight = listHeight
+        self.pinnedStart = listHeight > bounds.height ? pinnedStart : nil
+    }
+
+    /// Caps the measured size and keeps both edges of the result inside the host, even when a submenu opens to the left.
+    package static func fittedSize(_ natural: CGSize, in host: CGRect) -> CGSize {
+        CGSize(width: min(natural.width, max(0, host.width - 2 * margin)),
+               height: min(natural.height, max(0, host.height - 2 * margin)))
+    }
+
+    /// The card's preferred origin after applying the same margin to each edge.
+    package static func origin(_ preferred: CGPoint, size: CGSize, in host: CGRect) -> CGPoint {
+        CGPoint(x: min(max(preferred.x, host.minX + margin), host.maxX - margin - size.width),
+                y: min(max(preferred.y, host.minY + margin), host.maxY - margin - size.height))
+    }
+
+    /// The drawable area for the rows that scroll, above the pinned action when present.
+    package var listClip: CGRect {
+        CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: max(0, bounds.height - pinnedHeight))
+    }
+
+    /// The list's full overflow, also the distance the pinned action moves up.
+    private var overflow: CGFloat { max(0, listHeight - bounds.height) }
+
+    /// The space under the scrolling area reserved for the action, divider and ending padding.
+    private var pinnedHeight: CGFloat { pinnedStart.map { listHeight - $0 } ?? 0 }
+
+    /// Whether a row belongs to the pinned area.
+    package func isPinned(_ row: CGRect) -> Bool { pinnedStart.map { row.minY >= $0 } ?? false }
+
+    /// Clamps the scroll offset to the span of the list.
+    package func offset(_ proposed: CGFloat) -> CGFloat { min(max(0, proposed), overflow) }
+
+    /// The least scroll that reveals the entire row selected by keyboard.
+    package func offset(revealing row: CGRect, from current: CGFloat) -> CGFloat {
+        guard !isPinned(row) else { return offset(current) }
+        if row.minY < current { return offset(row.minY) }
+        return offset(max(current, row.maxY - listClip.height))
+    }
+
+    /// The row's measured rectangle, preserving its vertical alignment even when only part is visible.
+    package func drawn(_ row: CGRect, offset: CGFloat) -> CGRect {
+        CGRect(x: bounds.minX, y: row.minY - (isPinned(row) ? overflow : offset),
+               width: bounds.width, height: row.height)
+    }
+
+    /// The intersection outside which a row can neither be clicked nor reported as an accessibility target.
+    package func visible(_ row: CGRect, offset: CGFloat) -> CGRect {
+        drawn(row, offset: offset).intersection(isPinned(row) ? bounds : listClip)
+    }
+}
