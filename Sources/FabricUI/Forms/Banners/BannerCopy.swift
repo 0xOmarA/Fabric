@@ -17,6 +17,9 @@ package import FabricSync
 /// Text(BannerCopy.text(of: content.banner))
 /// ```
 nonisolated package enum BannerCopy {
+    /// The complete recovery consequence at the sidebar's narrower measure.
+    package static var recoverySidebar: String { L10n.bannerRecoverySidebar() }
+
     /// The sentence of a banner, naming the cause.
     package static func text(of banner: HealthBanner) -> String {
         switch banner {
