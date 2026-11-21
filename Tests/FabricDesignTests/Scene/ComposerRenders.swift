@@ -230,6 +230,57 @@ struct ComposerRenders {
         }
     }
 
+    /// The attachment's Remove action draws at rest, on either overhang, held, released away and keyboard focused.
+    @Test func composerRendersAttachmentRemoveStates() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+        let attachment = try #require(Self.attachmentFiles().first)
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
+            try await scene.settle("the composer") { window.pane.composer != nil }
+            await scene.operate("scene.attachForRemove") { window.pane.composer?.attach([.file(attachment)]) }
+            let chip = try #require(window.pane.composerSurface.chips.first)
+            var outputs = try await Self.renderBoth("chip-remove-rest", in: scene, window: window, into: folder)
+            let inside = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
+            let overhang = chip.convert(CGPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
+            let entry = try #require(NSEvent.enterExitEvent(
+                with: .mouseEntered, location: inside, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, trackingNumber: 0, userData: nil))
+            let move = try #require(NSEvent.mouseEvent(
+                with: .mouseMoved, location: overhang, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, clickCount: 0, pressure: 0))
+            let exit = try #require(NSEvent.enterExitEvent(
+                with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                eventNumber: 0, trackingNumber: 0, userData: nil))
+            await scene.operate("scene.hoverAttachmentRemove") {
+                chip.mouseEntered(with: entry)
+                chip.mouseMoved(with: move)
+            }
+            let reached = chip.remove.alphaValue == 1
+            outputs += try await Self.renderBoth("chip-remove-overhang", in: scene, window: window, into: folder)
+            await scene.operate("scene.holdAttachmentRemove") { chip.remove.isHighlighted = true }
+            outputs += try await Self.renderBoth("chip-remove-held", in: scene, window: window, into: folder)
+            await scene.operate("scene.releaseAwayFromAttachment") {
+                chip.remove.isHighlighted = false
+                chip.mouseExited(with: exit)
+            }
+            let released = chip.remove.alphaValue == 0 && window.pane.composer?.attachments.count == 1
+            outputs += try await Self.renderBoth("chip-remove-release-away", in: scene, window: window, into: folder)
+            await scene.operate("scene.focusAttachmentRemove") { window.window?.makeFirstResponder(chip.remove) }
+            let focused = chip.remove.alphaValue == 1 && window.window?.firstResponder === chip.remove
+            outputs += try await Self.renderBoth("chip-remove-focus", in: scene, window: window, into: folder)
+            return (outputs, reached, released, focused)
+        }
+
+        // Assert
+        let (outputs, reached, released, focused) = run.value
+        #expect(outputs.count == 10)
+        #expect(reached && released && focused)
+    }
+
     /// Row 17's paced upload held at 40 percent (DESIGN.md 5.2): Slack's upload pill reads "Uploading" with the file's
     /// name and the percentage the transfer board counts, centred above the box with its bottom 14 pt above the box's top,
     /// in light and dark; the box keeps its height.

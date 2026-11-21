@@ -38,21 +38,37 @@ struct NewMessagePaneTests {
         #expect(scene.pane.picker.panel.isHidden)
     }
 
-    /// A click on a suggestion chooses the person.
+    /// A held click chooses the person only after it releases inside the same suggestion.
     @Test func clickOnASuggestionChoosesThePerson() async throws {
         // Arrange
         let scene = try await Self.typed("av")
-        let row = try #require(scene.pane.picker.panel.rows.last)
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: scene.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
+        let row = try #require(scene.pane.picker.panel.rows.last as? SuggestionRowView)
+        let inside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let outside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.maxY + 1), to: nil)
+        let down = try Self.pointer(.leftMouseDown, at: inside)
+        let drag = try Self.pointer(.leftMouseDragged, at: outside)
+        let cancelledRelease = try Self.pointer(.leftMouseUp, at: outside)
+        let acceptedRelease = try Self.pointer(.leftMouseUp, at: inside)
 
         // Act
-        row.mouseDown(with: click)
+        row.mouseDown(with: down)
+        let held = row.showingPress && scene.pane.field.tokens.isEmpty
+        row.mouseDragged(with: drag)
+        row.mouseUp(with: cancelledRelease)
+        let cancelled = !row.showingPress && scene.pane.field.tokens.isEmpty
+        row.mouseDown(with: down)
+        row.mouseUp(with: acceptedRelease)
 
         // Assert
+        #expect(held && cancelled)
         #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ben])
+    }
+
+    /// Supplies pointer events directly to the offscreen result.
+    private static func pointer(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 1))
     }
 
     /// ↓ then Return chooses the second person.

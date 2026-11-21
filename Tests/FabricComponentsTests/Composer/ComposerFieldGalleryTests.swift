@@ -488,6 +488,28 @@ struct ComposerFieldGalleryTests {
         #expect(person.frame.height == 32)
     }
 
+    /// The live recipient editor stays in place when the room form drops its outside focus halo.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func recipientFieldFocusKeepsTheEditorFrame(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let input = NSTextField(string: "Ava")
+        let field = RecipientFieldChrome(
+            input: input, minimumHeight: 45.5, palette: { ($0 ? .lightGray : .white, $0 ? .blue : .gray) }, haloInk: { .blue })
+        let size = CGSize(width: 160, height: 54)
+
+        // Act
+        field.showsHalo = true
+        let focused = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        let inputFrame = input.frame
+        field.showsHalo = false
+        let resting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+
+        // Assert
+        #expect(input.frame == inputFrame && input.stringValue == "Ava")
+        #expect(try #require(focused.colorAt(x: 3, y: 54)).alphaComponent > 0)
+        #expect(try #require(resting.colorAt(x: 3, y: 54)).alphaComponent == 0)
+    }
+
 }
 
 /// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.

@@ -169,6 +169,10 @@ package final class CompactListRowView: NSView {
     package var selection: NSColor? {
         didSet { needsDisplay = true }
     }
+    /// A pointer held on this row leaves the keyboard's selection in place.
+    package var pressedFill: NSColor? {
+        didSet { needsDisplay = true }
+    }
 
     /// A row with optional decoration. A passive row can expose one spoken name for all its contents.
     package init(
@@ -211,6 +215,9 @@ package final class CompactListRowView: NSView {
     package override func draw(_ dirtyRect: NSRect) {
         if let selection {
             Self.drawSelection(in: bounds, colour: selection)
+        }
+        if let pressedFill {
+            Self.drawSelection(in: bounds, colour: pressedFill)
         }
     }
 

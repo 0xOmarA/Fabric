@@ -102,6 +102,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case filterChipChosenText
     /// 2.6.7; used by 3.24 the pane list's hover pill in Settings: Slack's Preferences hover grey (new role, 2.6.15)
     case prefsNavHover
+    /// A held recipient row darkens or lightens its current face without replacing keyboard selection.
+    case recipientSuggestionPressed
     /// 2.6.7; used by 3.24 the pane list's glyphs in Settings: Slack's Preferences glyph grey (new role, 2.6.15)
     case prefsNavGlyph
     /// 2.6.7; used by 3.24 the pane list's labels in Settings: Slack's Preferences row ink, a neutral near-black in light
@@ -436,6 +438,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .filterChipChosenText: ColourDefinition(.hex(0xFFFFFF), .hex(0x0B0100), .hex(0xFFFFFF), .hex(0x0B0100))
         case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x2B2F32), .hex(0xEBEBEB), .hex(0x33373B))
+        case .recipientSuggestionPressed: ColourDefinition(.black(0.10), .white(0.10), .black(0.16), .white(0.16))
         case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB4B7BB), .hex(0x404040), .hex(0xCCCFD3))
         case .prefsNavText: ColourDefinition(.hex(0x0F0F0F), .hex(0xFFFFFF), .hex(0x000000), .hex(0xFFFFFF))
         case .prefsChoiceFill: ColourDefinition(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))

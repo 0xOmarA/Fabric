@@ -200,7 +200,6 @@ Sources/FabricUI/Calls/RingMirrorView.swift	1	letcornerRadius:CGFloat=8
 Sources/FabricUI/Calls/RingMirrorView.swift	1	letpadding:CGFloat=12
 Sources/FabricUI/Calls/RingMirrorView.swift	1	width:244
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	letavatarSide:CGFloat=20
-Sources/FabricUI/Compose/PeopleTokenField.swift	1	radius:8
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	size:15
 Sources/FabricUI/Compose/PeopleTokenField.swift	3	spacing:8
 Sources/FabricUI/Compose/PeopleTokenField.swift	1	width:400

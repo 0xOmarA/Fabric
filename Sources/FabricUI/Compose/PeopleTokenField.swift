@@ -484,7 +484,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 /// The people token field inside its bordered box (3.17.2 step 3, 3.17.3): radius 8, a 1 pt `controlEdge` and Slack's
 /// focus look while editing (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo), at least 44 pt tall (Slack's dialog
 /// input) and growing a line at a time.
-package final class PeopleFieldBox: FormSurfaceView {
+package final class PeopleFieldBox: RecipientFieldChrome {
     /// The field.
     package let tokens: PeopleTokenField
     /// Whether the field is being edited.
@@ -502,17 +502,10 @@ package final class PeopleFieldBox: FormSurfaceView {
     /// A box around a field with `placeholder`.
     package init(placeholder: String) {
         tokens = PeopleTokenField(placeholder: placeholder)
-        super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
-        reserveHaloRoom()
-        tokens.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(tokens)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: FormTextBox.sheetHeight),
-            tokens.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            tokens.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            tokens.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            tokens.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-        ])
+        super.init(
+            input: tokens, minimumHeight: FormTextBox.sheetHeight,
+            palette: { focused in (FabricColor.color(.cardBackground), FabricColor.color(focused ? .link : .controlEdge)) },
+            haloInk: { FabricColor.color(.link).withAlphaComponent(SlackFocus.haloOpacity) })
         tokens.onEditing = { [weak self] editing in self?.showEditingLook(editing) }
     }
 
@@ -532,11 +525,12 @@ package final class PeopleFieldBox: FormSurfaceView {
         isEditing && !suggestionsShown
     }
 
+    /// The current edge role, including the panel-open override.
+    package var edge: ColourRole { drawsFocusLook ? .link : .controlEdge }
+
     /// The `link` edge in its halo while `drawsFocusLook`, the plain `controlEdge` otherwise.
     private func applyLook() {
-        let focused = drawsFocusLook
-        edge = focused ? .link : .controlEdge
-        showsHalo = focused
+        showsHalo = drawsFocusLook
     }
 }
 
@@ -637,7 +631,10 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         rows = []
         for (index, suggestion) in suggestions.enumerated() {
             let row = SuggestionRowView(suggestion, isHighlighted: index == highlighted)
-            row.onClick = { [weak self] in self?.onChoose?(suggestion) }
+            row.onClick = { [weak self, weak row] in
+                guard let self, let row, rows.contains(where: { $0 === row }) else { return }
+                onChoose?(suggestion)
+            }
             if let photos {
                 let pixels = Int((SuggestionRowView.avatarSide * (FormKit.window(of: self)?.backingScaleFactor ?? 2)).rounded(.up))
                 photoTokens.append(photos.subscribe(suggestion.user, known: suggestion.photo, pixels: pixels) { [weak row] image in row?.showPhoto(image) })
@@ -692,13 +689,20 @@ package final class SuggestionRowView: NSView {
     var onClick: (() -> Void)?
     /// The avatar.
     private let avatar = AvatarView(side: SuggestionRowView.avatarSide, surface: .card)
+    /// The native click follows the usual release-inside rule.
+    private let click = RowClickTarget()
+    /// The component keeps the pressed face separate from its keyboard selection.
+    private lazy var body = CompactListRowView(variant: .recipient, leading: avatar)
+    /// Whether the current press is held inside the row.
+    private(set) var showingPress = false {
+        didSet { body.pressedFill = showingPress ? FabricColor.color(.recipientSuggestionPressed) : nil }
+    }
 
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         avatar.show(.defaultAvatar(userID: suggestion.user))
-        let body = CompactListRowView(variant: .recipient, leading: avatar)
         body.title.stringValue = suggestion.name ?? suggestion.user.rawValue
         body.title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
         body.title.textColor = FabricColor.color(isHighlighted ? .onPrimary : .bodyText)
@@ -727,9 +731,21 @@ package final class SuggestionRowView: NSView {
         avatar.show(.photo(image))
     }
 
-    /// A click chooses the row.
+    /// Keeps a pressed row reachable until the pointer releases or leaves it.
     override package func mouseDown(with event: NSEvent) {
-        onClick?()
+        click.press(event, in: self)
+        showingPress = click.pressed
+    }
+
+    /// A dragged pointer drops the held treatment if it leaves this row.
+    override package func mouseDragged(with event: NSEvent) {
+        showingPress = click.pressed && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    /// Chooses the result on release on the same row.
+    override package func mouseUp(with event: NSEvent) {
+        showingPress = false
+        click.release(event, in: self) { onClick?() }
     }
 
     /// An Accessibility press (VoiceOver, Voice Control, Switch Control) chooses the row as a click does.

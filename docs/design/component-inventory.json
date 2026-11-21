@@ -611,5 +611,13 @@
     ],
     "call": "\\b(?:RecipientSuggestionsSurface\\s*\\(|PeopleSuggestionsView\\s*\\()",
     "bypass": "\\b(?:class|struct|enum)\\s+RecipientSuggestionsSurface\\b"
+  },
+  {
+    "name": "RecipientFieldChrome",
+    "owners": [
+      "Sources/FabricComponents/Composer/RecipientFieldChrome.swift"
+    ],
+    "call": "\\b(?:RecipientFieldChrome\\s*\\(|PeopleFieldBox\\s*\\()",
+    "bypass": "\\b(?:class|struct|enum)\\s+RecipientFieldChrome\\b"
   }
 ]
