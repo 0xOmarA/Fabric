@@ -96,6 +96,42 @@ struct DraftsNeverLostCompositionTests {
         #expect(inTheFile == .saved(Self.document("kept while the disk is full")))
     }
 
+    /// A failed Quit save names the exact count and the rooms or threads where the drafts were written.
+    @Test func quitNamesEveryHeldDraftItCouldIdentify() async throws {
+        // Arrange
+        var top: SQLiteTestWorld?
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            top = try TestStorage.world(at: scene.paths.root)
+            _ = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
+        }
+        let files = try #require(top)
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let keeper = try #require(window.draftKeeper)
+        let composer = try #require(window.pane.composer)
+        let root = try EventId("$draft-root:example.org")
+        let key = DraftKey(account: open.account.key, room: room, thread: .thread(root: root))
+        files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        keeper.hold(Self.document("Held reply"), for: key, retryingOn: open.scene.time.timeSource)
+        composer.textView.insertText("Held message", replacementRange: NSRange(location: NSNotFound, length: 0))
+        open.scene.prompts.confirmation = .cancelled
+
+        // Act
+        let exits = await open.composition.keepDraftsBeforeQuit(.quitFabric)
+        let prompt = open.scene.prompts.confirmations.last
+        let held = keeper.unsavedCount
+        files.releaseFull()
+        open.scene.prompts.confirmation = .confirmed
+        await open.close()
+
+        // Assert
+        #expect(!exits && held == 2)
+        #expect(prompt?.message == "2 drafts couldn't be saved on your Mac")
+        #expect(prompt?.detail.contains("Room 0") == true && prompt?.detail.contains("Thread in") == true)
+        #expect(prompt?.destructive == true && prompt?.defaultButton == .cancel)
+    }
+
     /// Quit while a draft cannot be saved asks first, and Cancel keeps the app open; with every draft saved, Quit asks
     /// nothing about drafts.
     @Test func quitAsksBeforeADraftTheFileRefusesIsLost() async throws {

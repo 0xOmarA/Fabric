@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -32,10 +33,10 @@ package enum FilesItemAction: Sendable, Hashable, CaseIterable {
     /// The action's symbol.
     var symbol: SymbolUse {
         switch self {
-        case .save: SymbolUse(.squareAndArrowDown, 15)
-        case .forward: SymbolUse(.arrowshapeTurnUpRight, 15)
-        case .showInConversation: SymbolUse(.infoCircle, 15)
-        case .more: SymbolUse(.ellipsis, 15)
+        case .save: SymbolUse(.squareAndArrowDown, FileActionBarMetrics.glyphSize)
+        case .forward: SymbolUse(.arrowshapeTurnUpRight, FileActionBarMetrics.glyphSize)
+        case .showInConversation: SymbolUse(.infoCircle, FileActionBarMetrics.glyphSize)
+        case .more: SymbolUse(.ellipsis, FileActionBarMetrics.glyphSize)
         }
     }
 }
@@ -56,6 +57,11 @@ package enum FilesMenuAction: Sendable, Hashable, CaseIterable {
     case forward
     /// Show in Conversation: the message the file came from, in the transcript.
     case showInConversation
+
+    /// Whether the action immediately uses the original's plaintext.
+    var usesOriginal: Bool {
+        self == .save || self == .copyImage
+    }
 
     /// The item's title, and the VoiceOver action's name.
     package var name: String {
@@ -101,109 +107,57 @@ package enum FilesHoverTarget: Hashable, Sendable {
 /// The hover bar over a hovered tile or row: the timeline bar's look (DESIGN C51, `message-actions/001`), Slack's
 /// rectangle of 6 pt corners on glass with a hairline edge, holding the actions the item can honour. Its buttons take no
 /// tracking area of their own: the grid's one `HoverTracker` says which button is lit.
-package final class FilesItemBar: NSView {
-    /// The bar's height.
-    static let height = MetricToken.hoverBar.numbers[0]
-    /// A button's side.
-    static let cellSide = MetricToken.hoverBar.numbers[1]
-    /// The space around the buttons.
-    static let inset = (height - cellSide) / 2
-
-    /// The glass.
-    private let glass = NSGlassEffectView()
-    /// The edge drawn over the glass.
-    private let edge = FilesBarEdge()
-    /// The buttons, in the bar's order.
+package final class FilesItemBar: FilesActionBar {
+    /// The available native actions in reading order.
     package private(set) var buttons: [FilesBarButton] = []
-    /// Hears a pressed action, with its button to anchor a menu to.
+    /// Hears a pressed action, with its button as the anchor.
     var onAction: (FilesItemAction, NSView) -> Void = { _, _ in }
-    /// Hears one of the buttons gain or lose the keyboard focus.
+    /// Hears one of the buttons gain or lose keyboard focus.
     var onFocusChange: () -> Void = {}
 
-    /// An empty bar.
+    /// The app's current toolbar roles.
     init() {
-        super.init(frame: .zero)
-        glass.cornerRadius = 6
-        glass.contentView = edge
-        addSubview(glass)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.toolbar)
-        setAccessibilityLabel(L10n.actionsMoreActions())
+        super.init(label: L10n.actionsMoreActions()) {
+            FabricColor.resolved(.hairline, in: DesignAppearance($0)).color
+        }
     }
 
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
+    /// The toolbar is built in code.
+    package required init?(coder: NSCoder) { nil }
 
     /// The actions shown.
     package var actions: [FilesItemAction] {
         buttons.map(\.barAction)
     }
 
-    /// The bar's width for its buttons.
-    var width: CGFloat {
-        Self.inset * 2 + CGFloat(buttons.count) * Self.cellSide
-    }
-
-    /// Shows `actions`; the buttons are built again only when they change.
+    /// Rebuilds controls only when the entry's actions change.
     func show(_ actions: [FilesItemAction]) {
-        guard actions != self.actions else {
-            return
-        }
-        buttons.forEach { $0.removeFromSuperview() }
+        guard actions != self.actions else { return }
         buttons = actions.map { action in
             let button = FilesBarButton(action: action)
             button.target = self
             button.action = #selector(pressed(_:))
             button.onFocusChange = { [weak self] in self?.onFocusChange() }
-            edge.addSubview(button)
             return button
         }
-        needsLayout = true
+        showControls(buttons)
     }
 
-    /// Lights the button of `action`, and no other.
+    /// Lights only the named action.
     func light(_ action: FilesItemAction?) {
         for button in buttons {
             button.lit = button.barAction == action
         }
     }
 
-    /// The action of the button under `point` (in the bar's coordinates), if any.
+    /// The file action at a point, if it reaches a button.
     func action(at point: CGPoint) -> FilesItemAction? {
-        buttons.first { $0.frame.contains(edge.convert(point, from: self)) }?.barAction
+        (control(at: point) as? FilesBarButton)?.barAction
     }
 
-    /// Places the glass and the buttons.
-    override package func layout() {
-        super.layout()
-        glass.frame = bounds
-        edge.frame = glass.bounds
-        for (index, button) in buttons.enumerated() {
-            button.frame = CGRect(x: Self.inset + CGFloat(index) * Self.cellSide, y: Self.inset, width: Self.cellSide, height: Self.cellSide)
-        }
-    }
-
-    /// The buttons are the bar's accessibility children.
-    override package func accessibilityChildren() -> [Any]? {
-        buttons
-    }
-
-    /// A button was pressed.
+    /// Runs the native button's action.
     @objc private func pressed(_ sender: FilesBarButton) {
         onAction(sender.barAction, sender)
-    }
-}
-
-/// The bar's hairline edge, drawn over the glass.
-private final class FilesBarEdge: NSView {
-    /// The edge.
-    override func draw(_ dirtyRect: NSRect) {
-        let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5.5, yRadius: 5.5)
-        edge.lineWidth = 1
-        FabricColor.color(.hairline).setStroke()
-        edge.stroke()
     }
 }
 
@@ -218,15 +172,26 @@ package final class FilesBarButton: KeyStopButton {
     package var lit = false {
         didSet {
             if lit != oldValue {
-                needsDisplay = true
+                paint()
             }
         }
     }
+
+    /// The shared hover and native held decoration.
+    private let treatment = InteractionTreatmentLayer()
+    /// Whether AppKit is tracking a press.
+    private var held = false
 
     /// A button of `action`.
     init(action: FilesItemAction) {
         barAction = action
         super.init(frame: .zero)
+        wantsLayer = true
+        layer?.insertSublayer(treatment, at: 0)
+        (cell as? SetupPointerButtonCell)?.highlightChanged = { [weak self] pressed in
+            self?.held = pressed
+            self?.paint()
+        }
         isBordered = false
         imagePosition = .imageOnly
         title = ""
@@ -274,13 +239,23 @@ package final class FilesBarButton: KeyStopButton {
         return resigned
     }
 
-    /// The plate under the symbol: `rowHover` while lit, `hairline` while pressed.
-    override package func draw(_ dirtyRect: NSRect) {
-        if lit || isHighlighted {
-            let radius = FabricMetric[.hoverCellRadius]
-            FabricColor.color(isHighlighted ? .hairline : .rowHover).setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: radius, yRadius: radius).fill()
-        }
-        super.draw(dirtyRect)
+    /// Uses both of the native cell's highlight routes.
+    override package class var cellClass: AnyClass? {
+        get { SetupPointerButtonCell.self }
+        set {}
+    }
+
+    /// Resizes the inset treatment with the native hit area.
+    override package func layout() {
+        super.layout()
+        paint()
+    }
+
+    /// Applies the current pointer and native AppKit state.
+    private func paint() {
+        let appearance = DesignAppearance(effectiveAppearance)
+        FileActionTreatment.show(
+            treatment, in: bounds, state: InteractionState(isEnabled: isEnabled, isHovered: lit, isPressed: held),
+            hover: FabricColor.resolved(.rowHover, in: appearance).color, press: FabricColor.resolved(.hairline, in: appearance).color)
     }
 }

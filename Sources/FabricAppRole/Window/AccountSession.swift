@@ -339,6 +339,19 @@ package final class AccountSession {
         list.onFilterChange = { [weak self] filter in
             self?.announce(filter.announcement)
         }
+        list.emptyAccountActions = { [weak self] in
+            guard let self, let router = self.services.pane.hostWindow?.delegate as? FabricMenuRouter else { return [] }
+            return Self.firstConversationActions(through: router)
+        }
+        list.emptyAccountChanged = { [weak self] in self?.updateFirstConversationCard() }
+        list.exploreUnjoined = { [weak self] space in
+            guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController,
+                  owner.offered(.browseSpace, in: self) else { return nil }
+            return { [weak self, weak owner] in
+                guard let self, self.drawsInWindow, self.listModel.filter == .space(space) else { return }
+                owner?.presentSpaceExplorer(of: space)
+            }
+        }
         list.show(listModel)
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
@@ -346,6 +359,33 @@ package final class AccountSession {
         }
         followServerFacts()
         ownWindows()
+    }
+
+    /// Takes the visibility, validation and commands from the existing File menu.
+    private static func firstConversationActions(through router: FabricMenuRouter) -> [StateAction] {
+        let choices: [(FabricMenuAction, String)] = [
+            (.newMessage, L10n.menuNewMessage()), (.browsePublicRooms, L10n.menuBrowsePublicRooms()),
+        ]
+        return choices.compactMap { action, title in
+            let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: "")
+            guard router.presence(of: action) == .shown, router.validateMenuItem(item) else { return nil }
+            return StateAction(title: title) { [weak router] in
+                guard let router, router.presence(of: action) == .shown, router.validateMenuItem(item) else { return }
+                router.perform(action, sender: item)
+            }
+        }
+    }
+
+    /// Keeps the roomless conversation card in step with the confirmed empty Home list.
+    private func updateFirstConversationCard() {
+        guard drawsInWindow, shownRoom == nil else { return }
+        let pane = services.pane
+        if list.emptyAccountView == nil {
+            FirstConversationCard.dismiss(in: pane)
+        } else if case .status(let message) = pane.content,
+                  message == AppCopy.noRoomSelected || FirstConversationCard.isShown(in: pane) {
+            FirstConversationCard.show(in: pane, actions: list.emptyAccountActions())
+        }
     }
 
     /// Registers with the account's scope the containers that open windows of their own: the media viewers (each
@@ -984,6 +1024,7 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        FirstConversationCard.dismiss(in: services.pane)
         activityLines.changed = { [weak self] in self?.activityLinesChanged() }
         activityLines.follow()
         // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
@@ -1535,12 +1576,14 @@ package final class AccountSession {
     }
 
     /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
-    package func keepUnsentReply(_ text: UserText) {
+    package func keepUnsentReply(_ text: UserText, otherwise: @escaping @MainActor () -> Void) {
         guard case .room(_, _, let composer) = shown else {
+            otherwise()
             return
         }
         tasks.spawn {
-            await composer.keepUnsentReply(text)
+            let kept = await composer.keepUnsentReply(text)
+            if !kept { otherwise() }
         }
     }
 
@@ -1562,6 +1605,8 @@ package final class AccountSession {
             return
         }
         services.pane.showStatus(AppCopy.noRoomSelected)
+        // Account and draft navigation reset conversation tabs before this replacement takes its slot.
+        tasks.onNextTurn { [weak self] in self?.updateFirstConversationCard() }
     }
 
     /// Selects `room`'s row in the list (once it shows it), without opening it again.

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 
 /// Adapts the native C41 link to Fabric's palette, window Keyboard Navigation and reach-tested pointer tracking.
 package final class ContentLinkButton: KeyStopButton, PointerHoverable {
@@ -23,13 +23,13 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
     /// A link titled `title` in its measured `font` and `ink` role.
     package init(
         title: String, font: NSFont = ContentLinkButton.standardFont, ink: PaintRole = .fixed(.link), underline: LinkUnderline = .onHover,
-        trailingSymbol: SymbolUse? = nil, takesFirstClick: Bool = true
+        trailingSymbol: SymbolUse? = nil, takesFirstClick: Bool = true, role: LinkButtonPresentation.Role = .content
     ) {
         self.ink = ink
         self.underline = underline
         self.trailingSymbol = trailingSymbol
         presentation = LinkButtonPresentation(
-            font: font, showsUnderlineAtRest: underline == .always, ink: Self.colour(ink, contrast: .standard), trailingImage: { colour in
+            font: font, showsUnderlineAtRest: underline == .always, role: role, ink: Self.colour(ink, contrast: .standard), trailingImage: { colour in
                 trailingSymbol.flatMap { FabricSymbol.image($0, hierarchicalColour: colour) }
             })
         super.init(frame: .zero)

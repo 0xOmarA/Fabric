@@ -52,6 +52,8 @@ package final class SignInSurface: FrameClient {
     private let options: DisplayOptionsSource
     /// The process's clock, which the registration's authentication sheet measures on.
     private let time: TimeSource
+    /// Returns from the Add Account entry to its native sheet's parent.
+    private let cancel: (() -> Void)?
 
     /// A sign-in over `process`'s coordinator, registry and Keychain, opening browser sheets through `sessions`, whose
     /// region pop-up starts at `locale`'s region (the window's `InterfaceParts.locale`), whose pages draw with the
@@ -59,18 +61,19 @@ package final class SignInSurface: FrameClient {
     /// `created`.
     package init(
         process: AppProcess, sessions: any WebAuthSessionStarting, scheduler: any FrameScheduling, locale: Locale, options: DisplayOptionsSource,
-        created: @escaping @MainActor (AccountKey) async -> Void
+        cancel: (() -> Void)? = nil, created: @escaping @MainActor (AccountKey) async -> Void
     ) {
         let authenticator = SystemWebAuthenticator(starter: sessions)
         let signIn = SignInComposition(environment: process.environment, authenticator: authenticator, deviceName: Self.deviceName, locale: locale, created: created)
         self.authenticator = authenticator
         self.scheduler = scheduler
         self.options = options
+        self.cancel = cancel
         time = process.environment.time
         backend = signIn.backend
         accounts = signIn.accounts
         model = signIn.model
-        controller.show(FormHosting.signIn(model, options: options), back: nil)
+        controller.show(FormHosting.signIn(model, options: options, cancel: cancel), back: nil)
         observe()
     }
 
@@ -79,6 +82,12 @@ package final class SignInSurface: FrameClient {
     package func startOAuth(on server: String) {
         automation = .waitingForMethods
         model.submitServer(server)
+    }
+
+    /// Fits the Add Account pages inside the window from which they opened.
+    package func fitAddAccountSheet(in available: CGSize) {
+        controller.title = SetupCopy.signInTitle
+        controller.preferredContentSize = SetupPageHost.addAccountSize(in: available, width: SetupStageController.width)
     }
 
     /// Hands a URL that reached `application(_:open:)` to the waiting browser session; true when it took it.
@@ -111,13 +120,13 @@ package final class SignInSurface: FrameClient {
             ) { [weak self] in
                 self?.leaveRegistration()
             }
-            controller.show(page, back: nil)
+            controller.show(page, back: nil, advances: true, motion: self.options.options.motion)
         case .askingServer, .discovering, .confirmingServer, .choosing, .working, .showingDeviceGrant, .signedIn:
             guard registration != nil else {
                 return
             }
             registration = nil
-            controller.show(FormHosting.signIn(model, options: options), back: nil)
+            controller.show(FormHosting.signIn(model, options: options, cancel: cancel), back: nil, advances: false, motion: options.options.motion)
         }
     }
 
@@ -162,24 +171,36 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
 
     /// Builds the container.
     package override func loadView() {
-        view = NSView(frame: NSRect(origin: .zero, size: SetupPageMetrics.containerSize))
+        view = SetupPageHost.container()
     }
 
     /// Frames the form over the whole container.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        form?.view.frame = view.bounds
+        SetupPageHost.fill(form?.view, in: view)
     }
 
     /// Shows `controller`; Conversation › Back calls `back` when it is given.
-    package func show(_ controller: NSViewController, back: (() -> Void)?) {
+    package func show(_ controller: NSViewController, back: (() -> Void)?, advances: Bool? = nil, motion: MotionSetting = .standard) {
         _ = view
+        let direction: SetupPageDirection? = if let advances, form != nil, FormKit.window(of: view)?.isVisible == true {
+            advances ? .forward : .backward
+        } else {
+            nil
+        }
+        let token = motion == .standard ? MotionToken.standard : .quick
+        if let direction {
+            SetupPageTransition.crossfade(on: view, direction: direction, duration: token.seconds, includeSlide: false)
+        }
         form?.view.removeFromSuperview()
         form?.removeFromParent()
         addChild(controller)
         view.addSubview(controller.view)
         form = controller
         self.back = back
+        if let direction, motion == .standard {
+            SetupPageTransition.slide(controller.view, direction: direction, duration: token.seconds, enabled: true)
+        }
         view.needsLayout = true
     }
 

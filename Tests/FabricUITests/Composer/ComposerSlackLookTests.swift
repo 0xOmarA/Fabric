@@ -36,21 +36,21 @@ struct ComposerSlackLookTests {
         surface.focusEvent = { Self.tab }
         window.makeFirstResponder(view)
         ComposerSurfaceTests.lay(surface)
-        let tabbed = (ring: !surface.focusRing.isHidden, edge: surface.edge.edge)
+        let tabbed = (ring: !surface.focusRing.isHidden, edge: surface.edge.focus)
         window.makeFirstResponder(nil)
         ComposerSurfaceTests.lay(surface)
-        let left = (ring: !surface.focusRing.isHidden, edge: surface.edge.edge)
+        let left = (ring: !surface.focusRing.isHidden, edge: surface.edge.focus)
         surface.focusEvent = { Self.click }
         window.makeFirstResponder(view)
         ComposerSurfaceTests.lay(surface)
-        let clicked = (ring: !surface.focusRing.isHidden, edge: surface.edge.edge)
+        let clicked = (ring: !surface.focusRing.isHidden, edge: surface.edge.focus)
         window.close()
 
         // Assert
-        #expect(tabbed.ring && tabbed.edge == .composerFocusRing)
+        #expect(tabbed.ring && tabbed.edge == .keyboard)
         #expect(surface.glass.contentView?.subviews.contains { $0 === surface.edge } == true)
-        #expect(!left.ring && left.edge == .composerEdge)
-        #expect(!clicked.ring && clicked.edge == .composerEdgeFocused)
+        #expect(!left.ring && left.edge == .resting)
+        #expect(!clicked.ring && clicked.edge == .editing)
         #expect(surface.focusRing.frame == surface.glassContainer.frame.insetBy(dx: -4, dy: -4))
         #expect(ComposerFocusSource.isKeyboard(Self.tab) && !ComposerFocusSource.isKeyboard(Self.click) && !ComposerFocusSource.isKeyboard(nil))
     }
@@ -61,11 +61,13 @@ struct ComposerSlackLookTests {
     @Test func focusRingIsSlacksSkyBlueWhateverTheAccent() throws {
         // Arrange
         let backdrop = Backdrop(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
-        let ring = ComposerFocusRingView(frame: backdrop.bounds)
-        let edge = ComposerEdgeView()
-        edge.frame = backdrop.bounds.insetBy(dx: ComposerFocusRingView.halo, dy: ComposerFocusRingView.halo)
-        edge.focused = true
-        edge.ring = true
+        let chrome = ComposerFieldPalette.conversation()
+        let ring = chrome.halo
+        ring.frame = backdrop.bounds
+        ring.isHidden = false
+        let edge = chrome.edge
+        edge.frame = backdrop.bounds.insetBy(dx: ComposerFieldMetrics.halo, dy: ComposerFieldMetrics.halo)
+        edge.focus = .keyboard
         backdrop.addSubview(ring)
         backdrop.addSubview(edge)
         var drawn: [(line: Int, halo: Int, inside: Int)] = []
@@ -77,14 +79,14 @@ struct ComposerSlackLookTests {
             let rep = try #require(backdrop.bitmapImageRepForCachingDisplay(in: backdrop.bounds))
             backdrop.cacheDisplay(in: backdrop.bounds, to: rep)
             let scale = CGFloat(rep.pixelsWide) / backdrop.bounds.width
-            let line = try #require(rep.colorAt(x: Int((ComposerFocusRingView.halo + 0.5) * scale), y: Int(50 * scale)))
+            let line = try #require(rep.colorAt(x: Int((ComposerFieldMetrics.halo + 0.5) * scale), y: Int(50 * scale)))
             let halo = try #require(rep.colorAt(x: Int(2 * scale), y: Int(50 * scale)))
-            let inside = try #require(rep.colorAt(x: Int((ComposerFocusRingView.halo + 2) * scale), y: Int(50 * scale)))
+            let inside = try #require(rep.colorAt(x: Int((ComposerFieldMetrics.halo + 2) * scale), y: Int(50 * scale)))
             drawn.append((Self.hex(line), Self.hex(halo), Self.hex(inside)))
         }
 
         // Assert
-        #expect(ComposerFocusRingView.halo == 4)
+        #expect(ComposerFieldMetrics.halo == 4)
         let found = drawn.map { "line \(String($0.line, radix: 16)) halo \(String($0.halo, radix: 16)) inside \(String($0.inside, radix: 16))" }
         #expect(Self.near(drawn[0].line, 0x46CFE7) && Self.near(drawn[1].line, 0x46CFE7), "\(found)")
         #expect(Self.share(of: drawn[0].halo, from: 0xFFFFFF, to: 0x46CFE7).allSatisfy { (0.25...0.42).contains($0) }, "\(found)")
@@ -265,7 +267,8 @@ struct ComposerSlackLookTests {
         // Assert
         #expect(surface.glass.contentView?.subviews.first === surface.body)
         #expect(surface.body.frame == CGRect(origin: .zero, size: surface.glassContainer.frame.size))
-        #expect(surface.body.fill == .composerBody && surface.body.radius == ComposerLayout.radius)
+        surface.body.updateLayer()
+        #expect(surface.body.layer?.cornerRadius == ComposerLayout.radius)
         #expect(dark.hex == 0x1A1D21 && abs(dark.alpha - 0.6) < 0.001, "\(dark)")
         #expect(light.alpha == 0)
     }

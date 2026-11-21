@@ -24,7 +24,7 @@ struct HealthSurfacesTests {
         // Act
         let pane = HealthLineRowView(line: line, palette: .listPane) { _ in }
         let card = HealthLineRowView(line: line, palette: .popover) { _ in }
-        let links = try [pane, card].map { try #require($0.button as? HealthLineLink) }
+        let links = try [pane, card].map { try #require($0.button as? ContentLinkButton) }
         let fonts = links.map { Self.font(of: $0.attributedTitle) }
         let underlines = links.map { Self.underline(of: $0.attributedTitle) }
 
@@ -63,6 +63,8 @@ struct HealthSurfacesTests {
         let popovers = Self.classes(in: host).filter { $0.contains("Popover") }
         surface.mouseDown(with: try #require(NSEvent.mouseEvent(
             with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        surface.mouseUp(with: try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
         let closedByClick = (detail: footer.detail == nil, gone: !host.subviews.contains(surface))
         let lines = [stalled, HealthLine.of(.offline, wording: Self.wording), HealthLine.of(.ownershipBlocked, wording: Self.wording)]
         footer.show(lines)
@@ -121,6 +123,73 @@ struct HealthSurfacesTests {
         #expect(banners.allSatisfy { $0.layer?.cornerRadius == FabricMetric[.cardRadius] })
         #expect(closeCentres == [20, 20])
         #expect(presses == ["link", "close"])
+    }
+
+    /// The recovery text and action stay legible when Mentions replaces the themed list with a neutral card.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func mentionsFooterUsesTheCardsTextAndLink(_ option: ComponentGalleryAppearance) throws {
+        // Arrange
+        let native = try #require(NSAppearance(named: option.appearance))
+        let appearance = DesignAppearance(native)
+        let footer = HealthLinesView(actions: NoActions())
+        let line = HealthLine.of(.recoveryNotSetUp, wording: Self.wording)
+        let backing = FabricColor.resolved(.tabField, in: appearance)
+        let expectedText = FabricColor.resolved(.bodyText, in: appearance)
+        let expectedLink = FabricColor.resolved(.link, in: appearance)
+        let expectedGlyph = FabricColor.resolved(.warningGlyph, in: appearance)
+
+        // Act
+        footer.appearance = native
+        footer.show([line], palette: .listPane)
+        let home = try #require(footer.rows.first?.button as? ContentLinkButton)
+        footer.show([line], palette: .mentions)
+        let size = CGSize(width: 260, height: footer.contentHeight(forWidth: 260))
+        _ = try #require(FabricComponents.ComponentGallery.bitmap(size: size, appearance: option) { _ in footer })
+        let row = try #require(footer.rows.first)
+        let link = try #require(row.button as? ContentLinkButton)
+        let textInk = try #require(Self.ink(in: row.label.attributedStringValue))
+        let linkInk = try #require(Self.ink(in: link.attributedTitle))
+        let glyph = try #require(row.glyph as? NSImageView)
+        let glyphInk = try #require(glyph.contentTintColor?.usingColorSpace(.sRGB))
+        footer.show([line], palette: .listPane)
+        let restored = try #require(footer.rows.first?.button as? ContentLinkButton)
+
+        // Assert
+        #expect(home.ink == .theme(.listText) && restored.ink == home.ink)
+        #expect(link.ink == .fixed(.link))
+        #expect(Self.hex(textInk) == Self.hex(expectedText.color))
+        #expect(Self.hex(linkInk) == Self.hex(expectedLink.color))
+        #expect(Self.hex(glyphInk) == Self.hex(expectedGlyph.color))
+        let textContrast = SRGBValue(hex: UInt32(Self.hex(textInk))).contrast(with: backing)
+        let linkContrast = SRGBValue(hex: UInt32(Self.hex(linkInk))).contrast(with: backing)
+        #expect(textContrast >= 4.5 && linkContrast >= 4.5)
+    }
+
+    /// Skipped recovery and notification permission keep distinct remedies and a complete sidebar warning.
+    @Test func skippedRecoveryFitsBesideThePermissionBanner() throws {
+        // Arrange
+        let recovery = try #require(NotificationsBannerContent.of(.recoveryNotSetUp))
+        let permission = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
+        let row = HealthLineRowView(line: recovery.sidebarLine, palette: .listPane) { _ in }
+        let banner = NotificationsBannerView(content: permission) {} close: {}
+        let width: CGFloat = 260
+
+        // Act
+        row.setFrameSize(NSSize(width: width, height: row.rowHeight(forWidth: width)))
+        row.layout()
+        banner.setFrameSize(NSSize(width: 900, height: NotificationsBannerView.height))
+        banner.layoutSubtreeIfNeeded()
+        let font = try #require(Self.font(of: row.label.attributedStringValue))
+        let oneLine = NSLayoutManager().defaultLineHeight(for: font)
+
+        // Assert
+        #expect(recovery.sidebarLine.text == "No recovery key. Losing devices risks losing encrypted messages.")
+        #expect(row.label.stringValue == recovery.sidebarLine.text && row.label.maximumNumberOfLines == 0)
+        #expect(row.label.frame.width == 202 && font.pointSize == 12.5)
+        #expect(row.label.frame.height > oneLine && row.label.frame.height <= 2 * oneLine + 4)
+        #expect(row.button?.title == "Set Up Recovery…" && row.button?.frame.minY == row.label.frame.maxY + 2)
+        #expect(banner.bounds.height == 48 && banner.sentence.stringValue == "Notifications are off for Fabric.")
+        #expect(permission.fix == .openNotificationPermissionSettings)
     }
 
     /// The recovery notice keeps both controls at full size and shows complete words at narrow window widths.
@@ -188,6 +257,11 @@ struct HealthSurfacesTests {
     /// The font of `text`'s first character.
     static func font(of text: NSAttributedString) -> NSFont? {
         text.length == 0 ? nil : text.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont
+    }
+
+    /// The first character's resolved ink.
+    private static func ink(in text: NSAttributedString) -> NSColor? {
+        (try? AttributedString(text, including: \.appKit))?.runs.first?.appKit.foregroundColor?.usingColorSpace(.sRGB)
     }
 
     /// The underline of `text`'s first run.

@@ -10,23 +10,36 @@ extension MainWindowController {
     /// still cannot be saved is asked about when `asking` (a quit the person chose; the end of the session asks
     /// nothing): "Quit Anyway" loses it, Cancel keeps Fabric open with the text in its box. Returns whether to quit.
     package func keepDraftsBeforeQuit(asking: Bool) async -> Bool {
-        for session in openedSessions() {
+        let sessions = openedSessions()
+        for session in sessions {
             session.keepDrafts()
         }
         guard let draftKeeper else {
             return true
         }
         let unsaved = await draftKeeper.saveHeld()
-        guard unsaved > 0 else {
+        guard !unsaved.isEmpty else {
             return true
         }
-        Log.ui.error("drafts the file could not take are held at quit: \(unsaved, privacy: .public)")
+        Log.ui.error("drafts the file could not take are held at quit: \(unsaved.count, privacy: .public)")
         guard asking else {
             return true
         }
+        let multiple = unsaved.count > 1
+        let names = unsaved.compactMap { draft -> String? in
+            guard let session = sessions.first(where: { $0.surface.key == draft.account }),
+                let name = knownName(of: draft.room, in: session)
+            else { return nil }
+            return draft.thread == .main ? name : L10n.quitDraftNotSavedThread(room: UserText(name))
+        }
+        let places = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let listedPlaces = UserText(ListFormatter.localizedString(byJoining: places))
+        let consequence = multiple ? L10n.quitDraftsNotSavedDetail() : L10n.quitDraftNotSavedDetail()
+        let detail = places.isEmpty ? consequence
+            : L10n.quitDraftNotSavedPlaces(consequence: consequence, places: listedPlaces)
         let question = Confirmation(
-            message: L10n.quitDraftNotSavedQuestion(), detail: L10n.quitDraftNotSavedDetail(), confirmTitle: L10n.quitDraftNotSavedConfirm(),
-            destructive: true)
+            message: L10n.quitDraftsNotSavedQuestion(count: unsaved.count),
+            detail: detail, confirmTitle: L10n.quitDraftNotSavedConfirm(), destructive: true, defaultButton: .cancel)
         let prompts = parts.prompts
         let window = window
         // The person answers at their own pace: an external wait, which a settling test does not wait out.

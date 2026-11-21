@@ -1,8 +1,9 @@
 import AppKit
-import FabricComponents
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
@@ -90,6 +91,15 @@ struct ComposerRenders {
                 }
             }
             outputs += try await Self.renderBoth("poll-editor", in: scene, window: window, into: folder)
+            await scene.operate("scene.maximumPollChoices") {
+                guard let composer = window.pane.composer else { return }
+                for index in 2..<20 {
+                    composer.setPollChoice(index, "Option \(index + 1)")
+                }
+            }
+            try #require(window.pane.composer?.pollDraft?.choices.count == 20)
+            outputs += try await Self.renderBoth("poll-editor-maximum", in: scene, window: window, into: folder)
+            outputs += try await Self.renderBoth("poll-editor-maximum", size: .small, in: scene, window: window, into: folder)
             await scene.operate("scene.cancelPoll") { window.pane.composer?.cancelPoll() }
             await Self.clear(in: scene, window: window)
             await scene.operate("scene.videoFrame") {
@@ -123,13 +133,65 @@ struct ComposerRenders {
 
         // Assert
         let renders = run.value.renders
-        #expect(renders.count == 20)
+        #expect(renders.count == 24)
+        let pollSizes = Set(renders.filter { $0.state == "poll-editor-maximum" }.map { $0.output.sidecar.render.size })
+        #expect(pollSizes == [.standard, .small])
         for render in renders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
         }
         let packed = Set(run.value.packet.renders.map { $0.png.lastPathComponent })
         #expect(packed.isSuperset(of: renders.map { $0.output.png.lastPathComponent }))
+    }
+
+    /// Three or twenty answers leave the question, actions and at least 96 pt of transcript in the minimum window.
+    @Test func compactPollKeepsTheConversationVisible() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer-poll-compact")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            let session = corpus.session
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: session)
+            try await scene.settle("the conversation composer") { window.pane.composer != nil }
+            await scene.operate("scene.compactPoll") {
+                window.pane.composer?.beginPoll()
+                window.pane.composer?.setPollChoice(0, "Tuesday")
+                window.pane.composer?.setPollChoice(1, "Wednesday")
+            }
+            await Self.type("Which day works for the crit?", in: scene, window: window)
+            let three = try await Self.renderBoth("poll-editor-compact-three", size: .small, in: scene, window: window, into: folder)
+            let transcript = window.pane.timeline.view.frame.height
+            await scene.operate("scene.maximumPoll") {
+                for index in 2..<20 {
+                    window.pane.composer?.setPollChoice(index, "Option \(index + 1)")
+                }
+            }
+            let twenty = try await Self.renderBoth("poll-editor-compact-twenty", size: .small, in: scene, window: window, into: folder)
+            let maximumTranscript = window.pane.timeline.view.frame.height
+            return (three + twenty, transcript, maximumTranscript)
+        }
+
+        // Assert
+        #expect(run.value.0.count == 4)
+        #expect(run.value.1 >= 96 && run.value.2 >= 96)
+        for render in run.value.0 {
+            let sidecar = render.output.sidecar
+            let header = try #require(sidecar.views.first { $0.identifier == "fabric.part.poll-editor" && $0.visibility == .shown })
+            let choices = try #require(sidecar.views.first { $0.identifier == "fabric.part.poll-choices" && $0.visibility == .shown })
+            let cancel = try #require(sidecar.views.first { $0.identifier == "fabric.part.poll-cancel" && $0.visibility == .shown })
+            let send = try #require(sidecar.views.first { $0.identifier == "fabric.part.composer-send" && $0.visibility == .shown })
+            let glass = try #require(sidecar.views.first { $0.part == .composer && $0.visibility == .shown })
+            let window = DesignRect(x: 0, y: 0, width: 760, height: 480)
+            #expect(window.contains(glass.frame))
+            #expect(window.contains(header.frame) && window.contains(choices.frame))
+            #expect(window.contains(cancel.frame) && window.contains(send.frame))
+            #expect((32..<108).contains(choices.frame.height))
+            #expect(send.frame.y - header.frame.maxY >= 22)
+            #expect(render.tinted)
+            #expect(RenderedTranscript.drawn(in: sidecar).contains { $0.contains("Which day works for the crit?") })
+        }
     }
 
     /// Glass-experiments' empty composer, whose placeholder ends "(not encrypted)", and the invite bar of Book Club in
@@ -165,6 +227,111 @@ struct ComposerRenders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
         }
+    }
+
+    /// Four New Message states keep the title, recipient row and recovery line at the minimum window size.
+    @Test func composerRendersNewMessageRecipients() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+        let recipient = try UserId("@ava:example.org")
+        let suspended = L10n.newMessageSuspendedLine(server: "example.org")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, _ in
+            let window = try #require(scene.composition.window)
+            var outputs: [ComposerRender] = []
+            let steps: [(String, (NewMessagePaneController) -> Void)] = [
+                ("new-message-empty", { _ in }),
+                ("new-message-selected", { $0.field.add(PersonToken(user: recipient, name: "Ava Chen")) }),
+                ("new-message-invalid", {
+                    $0.field.text = "Unmatched recipient"
+                    _ = $0.picker.commitTyped()
+                }),
+                ("new-message-suspended", { $0.restriction = suspended }),
+            ]
+            for (state, prepare) in steps {
+                await scene.operate("scene.newMessage") { window.perform(.newMessage) }
+                let pane = try #require(window.newMessage?.pane)
+                await scene.operate("scene.newMessageState") { prepare(pane) }
+                outputs += try await Self.renderBoth(state, size: .small, hasRows: false, in: scene, window: window, into: folder)
+                let visibleNotice = state == "new-message-invalid" || state == "new-message-suspended"
+                #expect(pane.notice.isHidden != visibleNotice)
+                #expect(visibleNotice ? pane.headerHeight > 79 : pane.headerHeight == 79)
+                if state == "new-message-empty" {
+                    let entry = pane.field.input
+                    #expect(entry.placeholderAttributedString?.string == L10n.newMessageToPlaceholder())
+                    #expect(entry.stringValue.isEmpty && !entry.isHiddenOrHasHiddenAncestor)
+                    #expect(pane.view.bounds.contains(pane.view.convert(entry.bounds, from: entry)))
+                }
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 8)
+        for render in run.value {
+            let drawn = RenderedTranscript.drawn(in: render.output.sidecar)
+            #expect(render.output.sidecar.render.size == .small)
+            #expect(drawn.contains(L10n.newMessagePaneTitle()))
+            switch render.state {
+            case "new-message-selected": #expect(drawn.contains("Ava Chen"))
+            case "new-message-invalid": #expect(drawn.contains(L10n.newMessageUnknownChosen()))
+            case "new-message-suspended": #expect(drawn.contains(suspended))
+            default: #expect(drawn.contains(L10n.newMessageToLabel()))
+            }
+        }
+    }
+
+    /// The attachment's Remove action draws at rest, on either overhang, held, released away and keyboard focused.
+    @Test func composerRendersAttachmentRemoveStates() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+        let attachment = try #require(Self.attachmentFiles().first)
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
+            try await scene.settle("the composer") { window.pane.composer != nil }
+            await scene.operate("scene.attachForRemove") { window.pane.composer?.attach([.file(attachment)]) }
+            let chip = try #require(window.pane.composerSurface.chips.first)
+            var outputs = try await Self.renderBoth("chip-remove-rest", in: scene, window: window, into: folder)
+            let inside = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
+            let overhang = chip.convert(CGPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
+            let entry = try Self.attachmentPointer(at: inside)
+            let move = try Self.attachmentPointer(at: overhang)
+            let exit = try Self.attachmentPointer(at: .zero)
+            await scene.operate("scene.hoverAttachmentRemove") {
+                chip.mouseEntered(with: entry)
+                chip.mouseMoved(with: move)
+            }
+            let reached = chip.remove.alphaValue == 1
+            outputs += try await Self.renderBoth("chip-remove-overhang", in: scene, window: window, into: folder)
+            await scene.operate("scene.holdAttachmentRemove") { chip.remove.isHighlighted = true }
+            outputs += try await Self.renderBoth("chip-remove-held", in: scene, window: window, into: folder)
+            await scene.operate("scene.releaseAwayFromAttachment") {
+                chip.remove.isHighlighted = false
+                chip.mouseExited(with: exit)
+            }
+            let released = chip.remove.alphaValue == 0 && window.pane.composer?.attachments.count == 1
+            outputs += try await Self.renderBoth("chip-remove-release-away", in: scene, window: window, into: folder)
+            await scene.operate("scene.focusAttachmentRemove") { window.window?.makeFirstResponder(chip.remove) }
+            let focused = chip.remove.alphaValue == 1 && window.window?.firstResponder === chip.remove
+            outputs += try await Self.renderBoth("chip-remove-focus", in: scene, window: window, into: folder)
+            return (outputs, reached, released, focused)
+        }
+
+        // Assert
+        let (outputs, reached, released, focused) = run.value
+        #expect(outputs.count == 10)
+        #expect(reached && released && focused)
+    }
+
+    /// Supplies coordinates to the offscreen chip's direct pointer callbacks.
+    private static func attachmentPointer(at point: CGPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            eventNumber: 0, clickCount: 0, pressure: 0))
     }
 
     /// Row 17's paced upload held at 40 percent (DESIGN.md 5.2): Slack's upload pill reads "Uploading" with the file's
@@ -422,7 +589,9 @@ struct ComposerRenders {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)
             let output =
-                if hasRows {
+                if state == "poll-editor-maximum" {
+                    try await Self.renderFocusedPoll(RenderRequest(key: key), in: scene, window: window, into: folder)
+                } else if hasRows {
                     try await scene.render(RenderRequest(key: key), into: folder)
                 } else {
                     try await Self.renderWithoutRows(RenderRequest(key: key), of: try #require(window.window), in: scene, into: folder)
@@ -430,6 +599,24 @@ struct ComposerRenders {
             outputs.append(ComposerRender(state: state, output: output, tinted: window.pane.composerSurface.sendButton.isTinted))
         }
         return outputs
+    }
+
+    /// Sets native focus after the scene settles so the render captures the active choice on the same turn.
+    private static func renderFocusedPoll(
+        _ request: RenderRequest, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
+    ) async throws -> RenderOutput {
+        let target = request.key.size
+        let size = CGSize(width: CGFloat(target.width), height: CGFloat(target.height))
+        let pollWindow = try #require(window.window)
+        await scene.operate("scene.maximumPollSize") {
+            pollWindow.setFrame(CGRect(origin: pollWindow.frame.origin, size: size), display: false)
+            pollWindow.layoutIfNeeded()
+        }
+        try await scene.waitForRenderable()
+        let first = try #require(window.pane.composerSurface.pollRow.fields.first as? ComposerPollChoiceField)
+        try #require(pollWindow.makeFirstResponder(first))
+        #expect(first.showsFocus && first.layer?.borderWidth == 1)
+        return try WindowRenderer.render(pollWindow, request, into: folder)
     }
 
     /// Renders `window`, already in the request's appearance, once the scene rests.
@@ -489,6 +676,33 @@ struct ComposerRenders {
             for text in ["Poll", "Which day works for the crit?", "Tuesday", "Wednesday"] where !drawn.contains(where: { $0.contains(text) }) {
                 problems.append("\(text) not drawn in \(drawn)")
             }
+        case "poll-editor-maximum":
+            let size = sidecar.render.size
+            let window = DesignRect(x: 0, y: 0, width: Double(size.width), height: Double(size.height))
+            let header = sidecar.views.first { $0.identifier == "fabric.part.poll-editor" && $0.visibility == .shown }
+            let choices = sidecar.views.first { $0.identifier == "fabric.part.poll-choices" && $0.visibility == .shown }
+            let send = sidecar.views.first { $0.identifier == "fabric.part.composer-send" && $0.visibility == .shown }
+            let cancel = sidecar.views.first { $0.identifier == "fabric.part.poll-cancel" && $0.visibility == .shown }
+            if !window.contains(shape.frame) { problems.append("poll glass is outside the window") }
+            if let choices, let header, let send, let cancel {
+                for part in [header, choices, send] where !Self.containsRounded(part.frame, in: shape.frame) {
+                    problems.append("\(part.identifier ?? part.className) \(part.frame) is outside the glass \(shape.frame)")
+                }
+                if !Self.containsRounded(cancel.frame, in: header.frame) {
+                    problems.append("poll Cancel \(cancel.frame) is outside \(header.frame)")
+                }
+                if choices.frame.y - header.frame.y != 36 || choices.frame.height < 32 || choices.frame.height >= 754 {
+                    problems.append("unbounded or clipped choice viewport \(choices.frame)")
+                }
+                if send.frame.y - header.frame.maxY < 22 { problems.append("no room for one full question line") }
+            } else {
+                problems.append("missing poll header, choice viewport or Send")
+            }
+            if !render.tinted || !drawn.contains(where: { $0.contains("Which day works for the crit?") }) {
+                problems.append("poll question and Send must remain available")
+            }
+            let outlinedChoices = sidecar.views.filter { $0.identifier == "fabric.part.poll-choice" && $0.layer.effects.contains(.border) }
+            if outlinedChoices.count != 1 { problems.append("the poll must show exactly one focused option") }
         case "not-encrypted":
             if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }
         case "invite-bar":
@@ -497,6 +711,13 @@ struct ComposerRenders {
             break
         }
         return problems
+    }
+
+    /// The sidecar rounds the origin and size separately to hundredths of a point.
+    private static func containsRounded(_ part: DesignRect, in whole: DesignRect) -> Bool {
+        let tolerance = 0.01
+        return part.x >= whole.x - tolerance && part.y >= whole.y - tolerance
+            && part.maxX <= whole.maxX + tolerance && part.maxY <= whole.maxY + tolerance
     }
 
     /// A 2.4 MB PDF, a photo and a video for the chips, in the test's scratch folder; the video holds no movie, so the

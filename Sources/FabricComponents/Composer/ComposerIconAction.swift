@@ -25,6 +25,8 @@ open class ComposerIconAction: ActionButtonView {
     private let indicator = NSView()
     /// Whether the host's hit test reaches the button.
     private var isHovered = false
+    /// The work indicator that can replace the icon without moving the action.
+    private var activity: ProgressArcView?
 
     /// A borderless native button with its symbol, spoken name and tooltip.
     package init(image: NSImage?, ink: NSColor, label: String, tooltip: String?) {
@@ -53,6 +55,30 @@ open class ComposerIconAction: ActionButtonView {
         needsDisplay = true
     }
 
+    /// Replaces the icon with the shared work indicator while preserving the native action and hit target.
+    package func showActivity(_ message: String?, animates: Bool = false) {
+        if let message {
+            if let activity {
+                activity.animates = animates
+            } else {
+                let arc = ProgressArcView(animates: animates) { [weak self] _ in self?.contentTintColor ?? .labelColor }
+                activity = arc
+                addSubview(arc)
+                imagePosition = .noImage
+                setAccessibilityValue(message)
+                cell?.setAccessibilityValue(message)
+                needsLayout = true
+            }
+        } else if let activity {
+            activity.animates = false
+            activity.removeFromSuperview()
+            self.activity = nil
+            imagePosition = .imageOnly
+            setAccessibilityValue(nil)
+            cell?.setAccessibilityValue(nil)
+        }
+    }
+
     /// The pointer reach is supplied by the host, which knows its overlays.
     package func setHovered(_ hovered: Bool) {
         isHovered = hovered
@@ -73,7 +99,7 @@ open class ComposerIconAction: ActionButtonView {
     override public func hitTest(_ point: NSPoint) -> NSView? {
         guard alphaValue > 0 else { return nil }
         let hit = super.hitTest(point)
-        return hit === indicator ? self : hit
+        return hit === indicator || (activity != nil && hit === activity) ? self : hit
     }
 
     /// Updates a contextual button's focus visibility.
@@ -112,6 +138,10 @@ open class ComposerIconAction: ActionButtonView {
     /// Aligns the indicator to the symbol and keeps its gap fixed at any tool size.
     override public func layout() {
         super.layout()
+        if let activity {
+            let side = activity.intrinsicContentSize.width
+            activity.frame.origin = CGPoint(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2)
+        }
         let size = image?.size ?? .zero
         let height = ComposerFieldMetrics.edge
         let gap = ComposerToolbarMetrics.indicatorGap

@@ -114,72 +114,6 @@ package final class ComposerSendButton: ComposerSendAction {
     package required init?(coder: NSCoder) { nil }
 }
 
-/// The message box's 1 pt edge at its 8 pt radius, drawn over everything inside the glass: `composerEdge`, Slack's
-/// darker `composerEdgeFocused` while the field has the keyboard focus, and Slack's sky blue focus ring line
-/// (`composerFocusRing`, `composer/051`) while the focus came from the keyboard. The line lies inside the glass, so the
-/// glass never draws over it; the ring's halo lies outside the box (`ComposerFocusRingView`). It takes no clicks.
-package final class ComposerEdgeView: ComposerFillView {
-    /// Whether the field has the keyboard focus.
-    package var focused = false {
-        didSet { refreshEdge() }
-    }
-    /// Whether the focus came from the keyboard, which draws the focus ring's line.
-    package var ring = false {
-        didSet { refreshEdge() }
-    }
-    /// The edge's role at rest and while the field has the focus.
-    package var roles: (resting: ColourRole, focused: ColourRole) = (.composerEdge, .composerEdgeFocused) {
-        didSet { refreshEdge() }
-    }
-
-    /// An edge for an unfocused field.
-    package init() {
-        super.init(fill: nil, radius: ComposerLayout.radius, edge: .composerEdge)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Clicks pass to the parts under the edge.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// The edge's role for the focus.
-    private func refreshEdge() {
-        let role: ColourRole = ring ? .composerFocusRing : focused ? roles.focused : roles.resting
-        if edge != role {
-            edge = role
-        }
-    }
-}
-
-/// The halo of Slack's keyboard focus ring round the message box (`composer/051`): 4 pt of `composerFocusHalo` outside
-/// the box only, following the box's radius; the ring's 1 pt line is the box's edge (`ComposerEdgeView.ring`). It shows
-/// only while the field has the focus from the keyboard.
-package final class ComposerFocusRingView: ComposerFlippedView {
-    /// The halo's width outside the box: Slack's 4 pt.
-    package static let halo: CGFloat = 4
-
-    /// Clicks pass to the box.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// The halo, from the box's edge outward, in Slack's own sky blue whatever the system accent (`composer/051`).
-    override package func draw(_ dirtyRect: NSRect) {
-        let box = bounds.insetBy(dx: Self.halo, dy: Self.halo)
-        let halo = NSBezierPath(
-            roundedRect: box.insetBy(dx: -Self.halo / 2, dy: -Self.halo / 2), xRadius: ComposerLayout.radius + Self.halo / 2,
-            yRadius: ComposerLayout.radius + Self.halo / 2)
-        halo.lineWidth = Self.halo
-        FabricColor.color(.composerFocusHalo).setStroke()
-        halo.stroke()
-    }
-}
-
 /// Where the focus came from when the field took it: Tab, Shift-Tab and F6 are the keyboard's ways in; a click, a
 /// keystroke that forwards typing from the transcript, or the app placing the focus are not.
 nonisolated package enum ComposerFocusSource {
@@ -272,42 +206,4 @@ package final class ComposerBarButton: ContentButtonView {
 package protocol ComposerReplacementBar: NSView {
     /// The bar's height at `width`: 44 pt for a one-line caption, 64 pt when it wraps.
     func barHeight(forWidth width: CGFloat) -> CGFloat
-}
-
-/// The view inside the box's glass: a click that no part of the box takes (the padding round the text, the gaps of the
-/// chip band, the words of the reply or notice row, which pass their clicks up) is the box's, and puts the caret in the
-/// text (`clicked`). It takes the click that also brings Fabric to the front, as the text does.
-package final class ComposerBoxContentView: ComposerFlippedView {
-    /// Hears a click the box's parts left to it.
-    package var clicked: @MainActor () -> Void = {}
-
-    /// A click on a bare band or fill of the box (its body, a rule, the formatting bar's band, the reply or notice row's
-    /// background) is the box's own, so the box's rules for clicks apply to it; a click on a control, a chip or the text
-    /// goes to that part.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        guard let hit, hit is ComposerFillView, !(hit is ComposerChipView) else {
-            return hit
-        }
-        return self
-    }
-
-    /// The click is the box's.
-    override package func mouseDown(with event: NSEvent) {
-        clicked()
-    }
-
-    /// The first click into a window of an inactive Fabric reaches the box, so it writes there at once.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
-}
-
-/// The placeholder over the empty box's first line ("Message #design-review"): drawn only, so a click on it reaches the
-/// text under it and puts the caret there, as a click on Slack's placeholder does.
-package final class ComposerPlaceholderLabel: NSTextField {
-    /// Clicks pass through to the text.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
 }

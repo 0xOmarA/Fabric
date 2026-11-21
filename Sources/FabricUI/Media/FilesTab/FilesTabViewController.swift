@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricMedia
 package import FabricPresentation
@@ -943,7 +944,7 @@ enum FilesTabState: Equatable {
 
 /// The tab's root view: top-left coordinates, the header tabs' grey field the white cards lie on (`tabField`, Slack's
 /// Files tab, `channel-header/034`), and the controller places the parts.
-private final class FilesTabView: NSView {
+private final class FilesTabView: TabContentFocusView {
     /// The controller.
     weak var owner: FilesTabViewController?
 
