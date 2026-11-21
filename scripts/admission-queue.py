@@ -515,20 +515,21 @@ class Queue:
 
     def stop_stage(self, process):
         candidate, scratch, started = self.stages.pop(process)
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            process.wait(timeout=1)
-        except subprocess.TimeoutExpired:
-            pass
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait(timeout=1)
         jobs = dict(self.stage_jobs(candidate, scratch, started))
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait(timeout=1)
+        jobs.update(self.stage_jobs(candidate, scratch, started))
         cancel = [job for job, status in jobs.items() if status != "cancelling"]
         if cancel:
             try:

@@ -29,6 +29,12 @@ root = Path(__file__).parent / 'state'
 jobs, logs = root / 'jobs', root / 'logs'
 jobs.mkdir(parents=True, exist_ok=True)
 logs.mkdir(exist_ok=True)
+
+def save(path, record):
+    temporary = path.with_suffix(f'.{os.getpid()}.new')
+    temporary.write_text(json.dumps(record))
+    temporary.replace(path)
+
 verb, *args = sys.argv[1:]
 if verb == 'submit':
     boundary = args.index('--')
@@ -73,9 +79,10 @@ if verb == 'submit':
         fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label,
                       independent=independent, stage_group=os.getpgrp())
         metadata = jobs / (id + '.json')
-        metadata.write_text(json.dumps(fields))
+        save(metadata, fields)
         status = child.wait()
-    metadata.write_text(json.dumps({**fields, 'status': 'done', 'ended': time.time(), 'exit': status}))
+    final = 'cancelled' if independent and status == -signal.SIGTERM else 'done'
+    save(metadata, {**fields, 'status': final, 'ended': time.time(), 'exit': status})
     print(id)
 elif verb == 'cancel':
     for id in args:
@@ -85,8 +92,7 @@ elif verb == 'cancel':
                 print(id, file=output)
             os.kill(record['child_pid'], signal.SIGTERM)
             if record['independent']:
-                (jobs / (id + '.json')).write_text(json.dumps(
-                    {**record, 'status': 'cancelled', 'exit': -15, 'ended': time.time()}))
+                save(jobs / (id + '.json'), {**record, 'status': 'cancelled', 'exit': -15, 'ended': time.time()})
 elif verb in ('wait', 'status', 'log'):
     id = args[-1] if verb == 'wait' else args[0]
     record = json.loads((jobs / (id + '.json')).read_text())
@@ -1074,7 +1080,8 @@ exit 1
                                 pass
         self.assertEqual(worker.returncode, 0, output)
         self.assertIn("stopped: queue stopped", output)
-        self.assertEqual(json.loads(running["path"].read_text())["status"], "cancelled")
+        receipt = json.loads(running["path"].read_text())
+        self.assertEqual(receipt["status"], "cancelled", f"{output}\n{receipt}")
         self.assertEqual((limiter / "cancelled").read_text().splitlines(), [running["path"].stem])
         with (self.repo / ".build/admission-queue.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
