@@ -925,8 +925,10 @@ private final class ViewerFailureVeil: NSView {
 
     /// Draws the veil.
     override func draw(_ dirtyRect: NSRect) {
+        let picture = dirtyRect.intersection(bounds)
+        guard !picture.isEmpty else { return }
         colour.setFill()
-        dirtyRect.fill()
+        picture.fill()
     }
 
     /// Clicks reach the picture and the backdrop.
