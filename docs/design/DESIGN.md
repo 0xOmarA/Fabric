@@ -7514,61 +7514,24 @@ Additions of CR-W14-22:
   (`xmark.circle.fill`, 13 pt) in `toolbarGlassInk`, the placeholder in
   `toolbarPlaceholder`; its focus ring is the system's. It is the only
   search field in the window.
-- Placeholder: "Search all of example.org", naming the server of this
-  window's account; with two signed-in accounts on that server, the full user
-  ID, "Search @noor:example.org". Scoped to a conversation (Find in
-  Conversation ⌥⌘F, or the header's Find button): "Search in
-  #design-review", written as the composer's placeholder writes the room.
-  While the field holds text, its trailing side, before the clear button,
-  names the scope in 12.5 pt: "example.org" or "in #design-review". The
-  scope words and the clear cross take the band field's secondary ink
-  (`BandSearchField.secondaryInk`): `railLabel`, at 88 percent in light as
-  Slack's are slightly translucent on its aubergine field (the gallery's
-  search), never solid white. AppKit's search field has no token API, so the scope is
-  never drawn as a token.
-- ⌘F makes the field first responder inside the shortcut handler (ES
-  guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
-- Since 2026-11-19 the app draws 3.6.8.2's suggestions panel (3.6.2); the panel described next is today's, drawn only in
-  a test composition that does not turn the new one on, until it is removed.
-- Suggestions panel (`search/005`, `search/006`): 2.9.1 layer 4's menu-style panel, a
-  borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
-  field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
-  inside the window, as tall as its rows up to 480 pt, radius 12, no scrim
-  and no arrow. Rows are 32 pt with 12 pt horizontal insets; section headers
-  12 pt Semibold `metaText`, 24 pt tall; the selected row is a full-bleed
-  `prefsNavSelected` bar with `prefsNavSelectedText` words (Slack's #1163A2
-  with white, `search/007`), never the system accent. ↑, ↓, Return and Escape reach it through the field's
-  `doCommand(by:)`.
-  - Focused and empty: "Recent Conversations", up to six rows (a 20 pt
-    avatar, or the room's glyph on a 20 pt `tileFill` tile, and the name in
-    13.5 pt); "Recent Photos" with "Show More" (12 pt Semibold `link`): one
-    line of up to six 72 pt square thumbnails (radius 8, 6 pt apart), each
-    with the sender's 20 pt avatar at its top trailing corner. No Links
-    section (1.4), no recent searches and no People section (Slack's,
-    excluded). With neither section there is no panel.
-  - With text: a parsed address first ("Open #room:server" with `number`,
-    "Message @user:server" with `bubble.left`); then the query row
-    (`magnifyingglass`, the query in 13.5 pt Semibold, "Search messages,
-    conversations and files" in `metaText`), whose Return opens the results
-    [C64]; then "Conversations", up to eight matches from DC's local index
-    with the matched characters on `searchMatchFill` (the quick switcher). In
-    a scoped search only the query row shows.
-- Escape: with 3.6.8.2's panel, the first Escape closes the panel and keeps
-  the text; a second clears the field, closes the results and restores the
-  content area as it was before search opened (3.6.8.6). Today's panel clears
-  at once (3.6.6).
+- The placeholder names the account or server. Find in Conversation writes an `in:` token in the native search field.
+- ⌘F makes the field first responder inside the shortcut handler (ES guarantee, DESKTOP-05).
+- See §3.6.8.2 for the suggestions panel's geometry, quick filters, recents, completion, typed rows and notices.
+- The first Escape closes the panel and keeps the query. A second clears the field and restores the content area.
 - VoiceOver: the panel is a list with section headings; its result count is
   announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
   `windowTitleAndSearchPlaceholderNameTheAccount`;
   `twentyFastKeysAfterCommandFAllReachTheSearchField` (replaces
   `twentyFastKeysAfterCommandFAllReachSidebarSearch`);
-  `findInConversationScopesTheField`; `searchSuggestionsShowRecentsAndPhotos`;
+  `findInConversationWritesInClause`; `searchSuggestionsShowRecentsAndPhotos`;
   `parsedAddressRowComesFirst`; `conversationSuggestionsFollowEachKeystroke`;
   `fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount`;
   `searchFromMentionsReturnsToMentionsOnEscape`.
 
 #### C64 Search results card and rows (owner W14.18; replaces 3.6's revision 2 result rows)
+
+The results page is composed with the card host in 3.6.8.3. The original table measurements below record its predecessor.
 
 ```
  ╭───────────────────────────────────────────╮
@@ -10116,19 +10079,14 @@ draws it.
 - Placeholder: "Search all of example.org", naming the server of this window's account. When two signed-in accounts
   share that server, it names the full user ID instead: "Search @noor:example.org" (DIR §4.3). These are the words
   3.19 uses. Check: 3.19's `windowTitleAndSearchPlaceholderNameTheAccount`.
-- While the field holds text, its trailing side, before the clear button, says what is searched, in 12.5 pt in the
-  band field's secondary ink (`railLabel`, at 88 percent in light, as the clear cross; Slack's words and cross are
-  slightly translucent on its aubergine field): the server ("example.org") when the scope is Everywhere, or "in #design-review" when it is one
-  conversation. The conversation is written as the composer's placeholder writes it ([S11]).
+- The query stays in the field with its filter clauses drawn as tokens. The clear control stays at the trailing edge.
 - ⌘F focuses the field from anywhere. The field becomes first responder inside the shortcut handler (ES guarantee,
   DESKTOP-05), so no key typed after ⌘F is lost. Check: `twentyFastKeysAfterCommandFAllReachTheSearchField` (replaces
   `twentyFastKeysAfterCommandFAllReachSidebarSearch`; the twenty key events are posted in the same main-actor turn as
   ⌘F, with no wait).
-- Edit > Find > Find in Conversation (⌥⌘F) and the header's Find button (3.7.2) focus the field scoped to the open
-  conversation. The placeholder reads "Search in #design-review", and results stay in that conversation (ES 1.8.8
-  "Find in Room"). The scope lasts until the field is cleared or the results card's scope control changes it. AppKit's
-  search field has no token API, so the scope shows as the placeholder, the trailing label and the scope control,
-  never as a drawn token. Check: `findInConversationScopesTheField`.
+- Edit > Find > Find in Conversation (⌥⌘F) and the header's Find button focus the field and insert an `in:` clause
+  for the open conversation ahead of the query. The clause uses the conversation identity and displays its name where
+  known. Checks: `findInConversationWritesInClause`, `findInConversationSearchesTheShownConversationOnly`.
 - Search covers this window's account only ([S19]: one account per window).
 - Results never reset the field. Each query carries a sequence number and only the newest query's results apply
   (SEARCH-05). Check: `staleQueryResultsNeverApply` (the first query's response is held, the second query is answered,
@@ -10136,74 +10094,20 @@ draws it.
 
 #### 3.6.2 Suggestions
 
-Since 2026-11-19 the app draws the owner's order's panel, 3.6.8.2 (`SearchPanelView`; `InterfaceParts.searchPanel` is
-on in the app): the quick filters, recent searches, filters, conversations, people, message previews, values after a
-colon, the one-line notices and the key hints. The field's text is read at the caret by the query language
-(`SearchPanelQueryReader`, part F's parser), the one the results page runs, so what the panel offers is what the page
-runs. People are the ones this Mac knows at once, then the people of the account's own homeserver (its user directory,
-asked once typing rests for 300 ms, never for each letter, never by a guest), each with their picture. While typing, a
-row that stays keeps its view and its place and is drawn again only when what it shows changed (the owner's report of
-2026-11-18: the panel flickered with every letter). Recent searches are kept in memory per account and go at once when
-the account signs out (V4; kept across launches once their store step lands). Checks:
+The toolbar's suggestions panel (`SearchPanelView`, §3.6.8.2) displays quick filters, recent searches and recent
+conversations, matches, filter values, notices and key hints. The field keeps its native editor and the panel takes
+keyboard commands through the field delegate. `SearchPanelQueryReader` reads the caret and query using the same
+language as the results page. People come from the local directory and then from the account's homeserver directory
+after a 300 ms typing pause when the account can query it. The panel retains a row's view while that row stays in the
+results. Recent searches are kept in memory per account and cleared at sign-out.
+
+Checks: `openingSearchShowsTheWindowSuggestions`, `fieldAndPanelAreOneSurface`,
 `typingLetterByLetterKeepsTheRowsThatStay`, `typingANameListsTheHomeserversPeopleWithTheirPictures`,
-`signingOutLeavesNoRecentSearchInTheWindow`, `theAppsWindowDrivesTheNewPanelAndATestCompositionDoesNot`,
-`theQueryLanguagesReaderReadsAsThePageRuns`, and 3.6.8.2's.
-
-The rest of this section is today's panel (`SearchSuggestionsView`), drawn only in a test composition that does not
-turn the new one on, until it is removed. The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
-child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
-560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
-layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
-layer 4's menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row is a
-full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with white (`search/007`), never
-the system accent, as the add-people suggestions' (3.17). There is no scrim and no arrow. Rows are 32 pt with 12 pt
-horizontal insets; section headers are 12 pt Semibold `metaText`, 24 pt tall. The panel never becomes key: the field
-keeps focus, and ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)` (the recipe 3.11.9's
-autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSVisualEffectView` in the panel.
-
-- Focused and empty:
-  - "Recent Conversations": up to six rows of this account's most recently opened conversations, each a 20 pt [C28 Avatar and monogram] avatar or the room's `number` or `lock` glyph on a 20 pt `tileFill` tile, then the name in 13.5 pt.
-  - "Recent Photos" with "Show More" (12 pt Semibold `link`) trailing: one row of up to six 72 pt square thumbnails
-    (radius 8, 6 pt apart) from the gallery query (ES 5.1), each with the sender's 20 pt [C28 Avatar and monogram] avatar
-    at its top trailing corner. Show More grows the section in place to four rows (24 photos); the panel scrolls past
-    480 pt. A click or Space on a photo opens the media viewer [C71] at that photo, paging through its conversation's pictures.
-  - No Links section (Fabric has no link collection, 1.4), no recent searches and no People section (Slack's,
-    excluded). With no photos there is no Photos section; with neither section there is no panel.
-- With text, top to bottom:
-  1. A parsed address. A pasted link to a message, a conversation or a person offers "Go to message", "Go to
-     conversation" or "Go to profile" (`link`), as in 3.6.8.2's row 1. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
-     room, or its preview when the account is not in it [S15]. One that parses as `@user:server` offers "Message
-     @user:server" (`bubble.left`), which follows the person page's Message rule (3.13.3): it selects the account's
-     direct conversation with that person, or enters New Message with them [S17]; it is absent for a guest with no
-     direct conversation with them.
-  2. The query row: `magnifyingglass`, the query in 13.5 pt Semibold, then "Search messages, conversations and files"
-     in `metaText`. Return on it opens the results card (3.6.3).
-  3. "Conversations": up to eight matches from DC's local index of joined and invited conversations and spaces,
-     matched by the name the row shows (SEARCH-06; DC 14.6): every typed word must begin a word of the conversation's
-     name or of its address's local part, or, for one with neither, of its members' names (the account's own
-     excepted). Never by its topic, a member of a named conversation, or a server's name in an
-     address: one typed letter offers only conversations whose shown name has a word beginning with it. Recomputed on
-     each keystroke off the main actor, with the matched word beginnings in `searchMatchFill`; a conversation offered
-     by its address, nothing in its name matching, shows that address after the name in `metaText`, its local part's
-     match marked (`SearchMarking.conversationName`, every conversation row alike). This replaces ES's quick switcher, as in
-     revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears
-     the field.
-  The first row is selected when the text changes. In a scoped search (Find in Conversation) only the query row shows.
-- ↑ and ↓ move the selection; Return acts on it. A click outside closes the panel and keeps the text. Where Recent
-  Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing` edge round the link) before the
-  photos, and Return there grows the section and puts the keyboard on the first photo.
-- Pointer (`search/007`): the row under the pointer becomes the selected row, so Return acts on what the pointer chose;
-  rows rebuilt under a resting pointer (typing) keep the keyboard's selection, and a scroll under it selects the row now
-  under it. Rows and Recent Photos show the pointing hand; each photo's tooltip is its VoiceOver label ("Photo from Ava
-  Chen"). Show More is the shared link: underlined under the pointer, the hand, the first click. The hover goes through
-  the shared tracker (`HoverTracker`) and selecting a row this way opens and sends nothing.
-- Checks: `searchSuggestionsShowRecentsAndPhotos` (kept); `parsedAddressRowComesFirst`;
-  `conversationSuggestionsFollowEachKeystroke`; `fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount` (SEARCH-07 in
-  decision 18's form: the name-index query over 5,000 rooms reads at most a fixed number of statement steps, counted
-  by `ReadTransaction.statementSteps`, and none of its work runs on the main actor; it replaces revision 2's "filter
-  under one frame").
+`signingOutLeavesNoRecentSearchInTheWindow` and `theQueryLanguagesReaderReadsAsThePageRuns`.
 
 #### 3.6.3 The results card
+
+The archived composition below records the original card measurements. The shipped page follows 3.6.8.3.
 
 ```
  x 340                                       872 880                                                       1432
@@ -10434,21 +10338,14 @@ Retired with the sidebar field: the sidebar search placement and its `soft` edge
 | Find in Room | ES 1.8.8 | scope |
 | Opening an event in its context | `event_context.md`, DC 7.5 | the card beside the results |
 
-#### 3.6.8 The search window being built (branches `search-results-page` and `search-field-and-panel`)
+#### 3.6.8 The search window
 
-This part is the design being built on branches `search-results-page` (the results page) and `search-field-and-panel`
-(the field and the suggestions panel), to the owner's order on search of 2026-11-16 and the search spec
-(`docs/research/search-spec-proposal.md`). It is not drawn yet: 3.6.1 to 3.6.7 above, C63 and C64 describe the window the
-app draws today, and their state tables are the ones the render matrix checks. When a builder's renders land, that
-builder moves the states of this part into 3.6's state tables, replaces the parts of 3.6.1 to 3.6.7, C63 and C64 that
-it supersedes, and updates `SetAStates` in the same change (the render matrix, `RenderMatrixTests`, must pass). Until
-then this part's tables are headed "Coverage" and "Situation", not "State", so the render matrix does not read them as
-states of a drawn surface. Where this part names "3.6.8.x", it means its own subsections.
+The window, scenes and tests use one results page. The window supplies the account's search source and hosts the page
+beside the chosen conversation or in the narrow stack. Tests and renders can supply records and a clock through the
+same page composition. The page's kind, filters and sort are the state that Back and Forward restore.
 
-3.6.8.2, the suggestions panel, is drawn since 2026-11-19: it is the app's panel (`InterfaceParts.searchPanel`), and 3.6.2
-and C63 point to it. Its subsection stays here, where the code cites it; it has no state table, so the render matrix's
-Set A is unchanged. The rest of this part is still being built.
-
+The render matrix keeps its Set A states. The search page and suggestions galleries check the shipped geometry,
+appearance and actions within those states.
 
 References: `search/006`, `search/008`, `search/009`, `search/010`, `search/013`, `search/016`, `search/020`,
 `search/021`, `search/022`, `search/023`, `search/024`, `search/029`, `search/030`, `search/031`, `search/034`, `search/035`,
@@ -10468,9 +10365,9 @@ measurement of a video frame read at layout level only. Sizes taken from capture
 starting point; renders are judged against the captures by 5.6's rubric. Where no capture shows a part, the text says
 "not seen" and the part is Fabric's design in Slack's idiom.
 
-Search has one place: the toolbar's centred field. Results open in the content area as a results card with the chosen
-conversation beside it. The local index answers first for every conversation, encrypted ones included, and the server
-is searched automatically for unencrypted history this Mac lacks (C2, O3); results are merged by event ID (SEARCH-08).
+Search starts in the toolbar's centred field. Results can show a chosen conversation beside them. The account's
+message search supplies the page, including locally indexed encrypted history. The answering engine supplies coverage
+and decides which filters and sorts the page offers.
 
 ##### 3.6.8.1 The field
 
@@ -10759,7 +10656,8 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   year, day and month this year (C6). Slack has no such note (not seen); it is Fabric's, for end-to-end encryption.
 - **Corrections (T4, T5)** sit under the note (or the count line), 8 pt above the first result, in 13.5 pt
   `bodyText`, 18 pt insets: "Showing results for **search** instead of seach." then "Search for “seach” instead" in
-  `link`; or "Did you mean **search**?" whose word is a link that runs it. Not seen in Slack's captures.
+  `link`, which runs the original query. When the original has a few hits they stay shown, with "Did you mean search?"
+  as an action link when the correction finds at least three times as many. Both actions use the shared link button.
 - **Message cards** [C64] (S17), drawn as 022 draws them: 18 pt side margins, 8 pt apart, radius 10, on `resultCard`
   with a 1 pt `resultCardEdge`, padding 14 pt top and bottom, 16 pt sides.
   - The sender's 32 pt [C28] avatar (radius 8) at the top leading corner; 10 pt; on its first line the name in 13.5 pt
@@ -18383,9 +18281,8 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
     `preferences/059` #3273F6; dark, its pale blue under a dark check, `search/055`), which `prefsChoiceFill` and
     `prefsChoiceMark` are, never the system blue; the older Aubergine captures' magenta (`preferences/003`, `004`,
     `040`, which predate the Availability pane) is not used. Every checkbox and radio Fabric shows is this drawing:
-    the Settings rows, the room forms' radios (`FormChoiceRow`), the security sheets' radios, `PrefsCheckbox` in
-    sheets, `PrefsCheckboxToggleStyle` for a checkbox whose title is a view (the sign-in terms), and the mark of a
-    checkbox in an alert's accessory; no system checkbox or radio is drawn.
+    the Settings rows, the room forms' radios (`FormChoiceRow`), the security sheets' radios,
+    `PrefsCheckboxRow` in sheets, and the mark of a checkbox in an alert's accessory.
   - Pop-up row: a `prefsLabel` line, 6 pt, then Slack's select (`preferences/003`'s "Everything"): 36 pt tall, radius
     8, a 1 pt `controlEdge` on `cardBackground` (`link` while focused), the chosen item in `prefsBody` 12 pt in and an
     11 pt semibold `chevron.down` 12 pt from the trailing edge, as wide as its widest item with those insets, at least
@@ -22447,7 +22344,7 @@ macOS 27), so VoiceOver would announce an unnamed sheet. Every sheet is therefor
 paths: a `SheetWindow` (it answers its title, or its controller's, as its name), begun by `begin(on:)` or by the window's
 sheets, which take only a `SheetWindow`; an alert begun by `SheetWindow.begin(_:on:ended:)`, named by its message; a
 form sheet presented by `presentSheet(_:)`, which names the window AppKit builds by the sheet's title and follows a
-step's; and a SwiftUI sheet whose content is built on `PrefsSheet` or carries `.sheetName`. SwiftUI's own `.alert` and
+step's; and a SwiftUI sheet whose content uses `SheetShell` directly or through `FormSheet`. SwiftUI's own `.alert` and
 `.confirmationDialog` are not used. The system's open and save panels are AppKit's own. Check: `SheetNamesTests`
 (each path names its sheet), `SheetNamingGuardTests` (a source walk that refuses any other way of attaching a sheet,
 by file and line, with a planted-mistake self-test), and row K6N, which reads sheets' roles and names from outside.

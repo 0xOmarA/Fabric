@@ -186,7 +186,7 @@ package enum SuiteRows {
     }
 
     /// The accessibility label of the search field's suggestions list, the panel `panels` reads (today's
-    /// `SearchSuggestionsView` and the new `SearchPanelView` both carry it).
+    /// `SearchPanelView` carries it).
     static let suggestionsList = "Search suggestions"
 
     /// The search suggestions panels `windows` show now, one JSON object each: its frame in its window, its window, and

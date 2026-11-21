@@ -2,7 +2,7 @@ package import FabricCore
 package import AppKit
 package import Foundation
 package import FabricPresentation
-package import SwiftUI
+internal import SwiftUI
 internal import FabricStrings
 
 /// Hosts every form of FabricUI in a view controller (ES 1.8.1: forms are SwiftUI inside `NSHostingController`, the
@@ -62,7 +62,7 @@ package enum FormHosting {
 
     /// The verification sheet, scanning with `cameras`' camera.
     package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close))
+        FormSheetHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close), title: VerificationCopy.title)
     }
 
     /// Settings → Accounts → Sessions.
@@ -73,11 +73,6 @@ package enum FormHosting {
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
         NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }, remeasure: { _ in }).padding(32))
-    }
-
-    /// Settings → Advanced.
-    package static func logExport(_ model: LogExportModel, chooser: any FileChoosing) -> NSViewController {
-        NSHostingController(rootView: LogExportRows(model: model, chooser: chooser).frame(width: PreferencesRows.measure, alignment: .leading).padding(20))
     }
 
     /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People
@@ -131,12 +126,14 @@ package enum FormHosting {
 
     /// The report form, a Slack dialog in a window titled "Report" whose titlebar shows no second title.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
-        SlackDialogHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle)
+        FormSheetHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle, drawsTitleBar: true)
     }
 
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
-        SlackDialogHostingController(rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle())
+        FormSheetHostingController(
+            rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle(), drawsTitleBar: true
+        )
     }
 
     /// One of Privacy & Security's encryption input sheets (Enter Recovery Key…, Import Keys…, Set Up Recovery…) over the
@@ -145,136 +142,9 @@ package enum FormHosting {
     package static func encryptionSheet(
         _ sheet: EncryptionSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void
     ) -> NSViewController {
-        NSHostingController(rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close))
-    }
-}
-
-/// The two form layouts of DESIGN.md C18.
-///
-/// Settings panes take Messages' classic columns (D13, owner decision 4): labels trailing-aligned in a column and ending
-/// in colons, controls in the second column, checkboxes for on and off, pop-up pickers for choices, push buttons for
-/// actions. Sheets (New Group, Room Settings, verification) take the grouped style: `Section` headers and footers,
-/// switches, `LabeledContent` for read-only values. Explanations sit in footers (grouped) or as secondary text under
-/// the control (columns).
-nonisolated package enum FormLayout: Sendable, Hashable, CaseIterable {
-    /// A Settings pane: `.formStyle(.columns)`, checkboxes, menu pickers.
-    case settingsColumns
-    /// A sheet form: `.formStyle(.grouped)`, switches.
-    case groupedSheet
-}
-
-/// The C18 form wrappers on any SwiftUI view.
-extension View {
-    /// Applies the C18 wrapper of `layout`: the form style, the toggle style and the picker style it takes.
-    @MainActor
-    @ViewBuilder
-    package func fabricForm(_ layout: FormLayout) -> some View {
-        switch layout {
-        case .settingsColumns:
-            ColumnsFormFrame(content: formStyle(.columns).toggleStyle(.checkbox).pickerStyle(.menu))
-        case .groupedSheet:
-            formStyle(.grouped).toggleStyle(.switch).pickerStyle(.menu)
-        }
-    }
-}
-
-/// A section break in a columns form (DESIGN.md C18, [M 45a]): a separator across the whole pane, `inset` from its
-/// sides, where a plain `Divider` in a columns form would sit in the control column only. It reads the pane's width and
-/// its own place in the pane from the `fabricForm(.settingsColumns)` wrapper, so it works only inside one; elsewhere it
-/// draws the plain divider.
-///
-/// ```swift
-/// Toggle(L10n.settingsSendReadReceipts(), isOn: $model.sendsReceipts)
-/// FormSectionBreak()
-/// Picker(L10n.settingsKeepMessages(), selection: $model.keep) { … }
-/// ```
-package struct FormSectionBreak: View {
-    /// The pane's width, from the wrapper.
-    @Environment(\.columnsFormWidth) private var paneWidth
-
-    /// The separator's distance from each side of the pane [M 45a: 20 to 580 pt in the 600 pt window].
-    package static let inset: CGFloat = 20
-
-    /// A section break.
-    package init() {}
-
-    /// The separator, moved from the control column to the pane's leading inset and as wide as the pane allows.
-    package var body: some View {
-        GeometryReader { proxy in
-            if let paneWidth {
-                let leading = proxy.frame(in: .named(ColumnsFormFrame<EmptyView>.space)).minX
-                Divider()
-                    .frame(width: max(0, paneWidth - 2 * Self.inset))
-                    .offset(x: Self.inset - leading)
-            } else {
-                Divider()
-            }
-        }
-        .frame(height: 1)
-    }
-}
-
-/// The pane around a columns form: it names the coordinate space a `FormSectionBreak` places itself in and hands the
-/// pane's width down to it.
-private struct ColumnsFormFrame<Content: View>: View {
-    /// The name of the pane's coordinate space.
-    static var space: String {
-        "FabricColumnsForm"
-    }
-
-    /// The form.
-    let content: Content
-    /// The pane's width once laid out.
-    @State private var width: CGFloat?
-
-    /// The form in its named space, with its width in the environment.
-    var body: some View {
-        content
-            .environment(\.columnsFormWidth, width)
-            .coordinateSpace(.named(Self.space))
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { newWidth in
-                width = newWidth
-            }
-    }
-}
-
-/// The environment value a `FormSectionBreak` reads.
-extension EnvironmentValues {
-    /// The width of the columns form pane a view is in, while it is in one.
-    @Entry var columnsFormWidth: CGFloat? = nil
-}
-
-/// An explanation in a columns form (DESIGN.md C18): secondary text in the control column, under the control it
-/// explains. Grouped forms put their explanations in section footers, which the system already draws as secondary
-/// text.
-///
-/// ```swift
-/// Toggle(L10n.settingsSendReadReceipts(), isOn: $model.sendsReceipts)
-/// FormExplanation(L10n.settingsReadReceiptsExplanation())
-/// ```
-package struct FormExplanation: View {
-    /// The explanation's words.
-    private let text: String
-
-    /// An explanation reading `text`.
-    package init(_ text: String) {
-        self.text = text
-    }
-
-    /// The words in the secondary label colour.
-    package var body: some View {
-        Text(verbatim: text).foregroundStyle(.secondary)
-    }
-}
-
-extension FormHosting {
-    /// Hosts a form in an `NSHostingController` whose preferred content size follows the form (DESIGN.md C18, ES
-    /// 1.8.1), with the C18 wrapper of `layout` applied, so a pane or sheet takes the size its form needs.
-    package static func host<Content: View>(_ content: Content, layout: FormLayout) -> NSViewController {
-        let controller = NSHostingController(rootView: content.fabricForm(layout))
-        controller.sizingOptions = [.preferredContentSize]
-        return controller
+        FormSheetHostingController(
+            rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close),
+            title: SecurityInputSheet.title(of: sheet.input)
+        )
     }
 }

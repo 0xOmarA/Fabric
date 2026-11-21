@@ -1,3 +1,4 @@
+internal import FabricComponents
 package import AppKit
 package import FabricAccount
 internal import FabricAPI
@@ -243,9 +244,6 @@ extension MainWindowController: MenuBarFacts {
         // it was read with while they are read again: clearing them refused View › Show Details and every other
         // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
         conversation = shownFacts.flatMap { $0.room == session?.shownRoom ? $0.menu : nil } ?? .none
-        if search?.isOpen != true, case .conversation(let scoped) = searchField.scope, scoped != session?.shownRoom {
-            searchField.choose(.everywhere, name: nil)
-        }
         guard let session, let room = session.shownRoom else {
             liftPaneCurtain()
             shownFacts = nil
@@ -746,27 +744,23 @@ extension MainWindowController: MenuBarFacts {
         guard ownPhotos[key]?.uri != uri else {
             return
         }
-        if let old = ownPhotos.removeValue(forKey: key), let token = old.token {
-            old.source.release(token)
-        }
+        ownPhotos.removeValue(forKey: key)?.picture.cancel()
         guard let uri else {
             return
         }
-        let source = session.profilePhotos
-        ownPhotos[key] = OwnPhotoShown(uri: uri, source: source)
-        ownPhotos[key]?.image = session.keptPictures.picture(of: uri)
-        let pixels = Int((OwnPhotoShown.side * (window?.backingScaleFactor ?? 2)).rounded(.up))
-        let token = source.subscribe(uri, pixels: pixels) { [weak self, weak session] image in
-            guard let self, self.ownPhotos[key]?.uri == uri else {
+        let picture = PersonPicture()
+        ownPhotos[key] = OwnPhotoShown(uri: uri, picture: picture)
+        picture.changed = { [weak self, weak session] state in
+            guard let self, self.ownPhotos[key]?.uri == uri, case .photo = state else {
                 return
             }
-            self.ownPhotos[key]?.image = image
             self.statistics.ownPhotosShown += 1
             if let session, self.session === session {
                 self.showOwnAccount(of: session)
             }
         }
-        ownPhotos[key]?.token = token
+        let pixels = Int((OwnPhotoShown.side * (window?.backingScaleFactor ?? 2)).rounded(.up))
+        picture.observe(session.surface.account.userId, photo: uri, from: session.profilePhotos, pixels: pixels)
     }
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
@@ -1581,20 +1575,14 @@ package struct MainWindowPresence: Equatable {
 /// and the picture once decoded.
 package struct OwnPhotoShown {
     /// The side the rail's own avatar draws it at, in points (3.3.4).
-    static let side: CGFloat = 36
+    static let side = FabricMetric[.railTile]
     /// The photo's address.
     package let uri: MxcUri
-    /// The source it was asked from.
-    let source: any RoomAvatarImages
-    /// The subscription, once made.
-    var token: MediaInterestToken?
+    /// The component's observation for this account.
+    let picture: PersonPicture
     /// The picture once decoded.
-    package var image: CGImage?
-
-    /// A photo just asked for.
-    init(uri: MxcUri, source: any RoomAvatarImages) {
-        self.uri = uri
-        self.source = source
+    package var image: CGImage? {
+        picture.state.pixels
     }
 }
 

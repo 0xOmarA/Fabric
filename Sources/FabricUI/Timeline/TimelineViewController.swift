@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -94,7 +95,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let hoverBar = TimelineHoverBar()
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
-    package let stickyDate = StickyDatePillView()
+    package let stickyDate: DatePillView = TimelineDatePill.makeView()
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
@@ -203,8 +204,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var rowHeightsChanged: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
-    /// The height of each shown row.
-    var heights: [TimelineRowID: CGFloat] = [:]
+    /// The table height and footer geometry of each shown row.
+    var rowMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
     /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
     var renamedPending: Set<UserId> = []
     /// The width heights were computed for.
@@ -501,7 +502,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             loopAlarm = ListLoopAlarm()
             repeatedRowsReported = false
             displayed = []
-            heights = [:]
+            rowMeasurements = [:]
             visibility.reset()
             focus = .none
             pendingOriginal = nil
@@ -561,7 +562,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func clear() {
         model = nil
         displayed = []
-        heights = [:]
+        rowMeasurements = [:]
         visibility.reset()
         focus = .none
         pendingOriginal = nil
@@ -976,8 +977,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package func height(
         of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
     ) -> CGFloat {
-        if let edited = inlineEditHeight(of: item.id) {
-            return edited
+        measure(of: item, width: width, key: key, intro: intro, historyKeys: historyKeys).height
+    }
+
+    /// Measures the row's height and reactions at the width the table will apply.
+    func measure(
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
+    ) -> TimelineRowMeasurement {
+        if let edited = inlineEditHeight(of: item.id), var measured = rowMeasurements[item.id] {
+            measured.height = edited
+            return measured
         }
         let layout = environment.textLayout
         let text: Double
@@ -989,7 +998,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             text = 0
         }
-        return TimelineRowMetrics.height(
+        return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
     }
@@ -1017,7 +1026,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         keepingReadingPlace(of: model) {
-            heights[row] = height(of: displayed[index], width: width, key: model.key)
+            rowMeasurements[row] = measure(of: displayed[index], width: width, key: model.key)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
             reconfigure(rows: IndexSet(integer: index))
         }
@@ -1027,16 +1036,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The configuration of the row at `index`.
     func configuration(at index: Int) -> TimelineRowConfiguration? {
-        guard displayed.indices.contains(index), let model, let width = layoutWidth else {
+        guard displayed.indices.contains(index), let model, let proposed = layoutWidth else {
             return nil
         }
         let item = displayed[index]
+        let measurement = rowMeasurements[item.id]
+        let width = measuredWidth(of: item.id, fallback: proposed)
         return TimelineRowConfiguration(
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
             previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
-            tile: mediaTile(of: item))
+            tile: mediaTile(of: item), measurement: measurement)
+    }
+
+    /// The column whose height and child frames were installed for `row`.
+    func measuredWidth(of row: TimelineRowID, fallback: LayoutWidth) -> LayoutWidth {
+        rowMeasurements[row].flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? fallback
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
@@ -1379,23 +1395,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
     /// divider's own row hides its pill while the sticky one shows its day. As Slack's, the pill floats over the rows
     /// while they scroll under it; at rest it never covers text: where it would lie over a visible row's words, it does
-    /// not show (`StickyDatePlacement.shows`).
+    /// not show.
     func placeStickyDate() {
         guard isViewLoaded else {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
         let first = table.rows(in: visible).location
-        var placed: (separator: Int, middle: CGFloat)?
+        var placed: (separator: Int, top: CGFloat)?
         if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
             let next = displayed[(separator + 1)...].firstIndex(where: Self.isDaySeparator)
-            if let middle = StickyDatePlacement.middle(
-                separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, visibleTop: visible.minY)
+            if let top = stickyDate.metrics.stickyTop(
+                separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, viewportTop: visible.minY)
             {
-                placed = (separator, middle)
+                placed = (separator, top)
             }
         }
-        let height = TimelineRowMetrics.daySeparatorHeight + 8
+        let height = stickyDate.metrics.dividerHeight + FabricMetric[.space8]
         let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
         stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
         let stuck = placed.map { displayed[$0.separator].id }
@@ -1403,12 +1419,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
             unreadBar.isHidden
         {
             let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)
-            let pill = TimelineRowLines.datePill(label: label, centredIn: stickyDate.frame.width, on: placed.middle).frame
-            let pillInTable = table.convert(pill, from: stickyDate)
-            let shows = StickyDatePlacement.shows(pill: pillInTable, overText: visibleTextFrames(near: pillInTable), scrolling: isLiveScrolling)
-            stickyDate.show(shows ? label : nil, middle: placed.middle)
+            let pill = stickyDate.measure(label: label, top: placed.top)
+            let pillInTable = table.convert(pill.frame, from: stickyDate)
+            let shows = isLiveScrolling || !visibleTextFrames(near: pillInTable).contains { $0.intersects(pillInTable) }
+            stickyDate.show(shows ? .sticky(pill) : .hidden)
         } else {
-            stickyDate.show(nil, middle: 0)
+            stickyDate.show(.hidden)
         }
         var hidden = dividersUnderUnreadBar(in: visible)
         if !stickyDate.isHidden, let stuck {
@@ -1436,7 +1452,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return Set((rows.location..<NSMaxRange(rows)).compactMap { row in
             guard displayed.indices.contains(row), Self.isDaySeparator(displayed[row]),
-                !StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: table.rect(ofRow: row).minY, viewportTop: visible.minY, cover: cover)
+                !stickyDate.metrics.inlineClearsCover(separatorTop: table.rect(ofRow: row).minY, viewportTop: visible.minY, cover: cover)
             else {
                 return nil
             }
@@ -1477,10 +1493,10 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A lookup: every row's height was computed before it was inserted.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         statistics.heightLookups += 1
-        guard displayed.indices.contains(row), let height = heights[displayed[row].id] else {
+        guard displayed.indices.contains(row), let measurement = rowMeasurements[displayed[row].id] else {
             return TimelineRowMetrics.compactHeight
         }
-        return height
+        return measurement.height
     }
 
     /// A reused row view of the row's kind, configured with precomputed values.

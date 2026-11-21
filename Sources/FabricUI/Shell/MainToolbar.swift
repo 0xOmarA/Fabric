@@ -1,7 +1,6 @@
 package import AppKit
 internal import Foundation
 internal import FabricStrings
-internal import FabricCore
 
 /// The main window's compact toolbar (DESIGN.md 3.3.2): the band's controls as Slack's title bar draws them (plain
 /// Back and Forward arrows, the search field from the conversation's leading edge, and Help at the trailing end). No
@@ -22,9 +21,9 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// The toolbar.
     package let toolbar: NSToolbar
     /// The band's controls.
-    package let band = ToolbarBandView(searchField: SearchTokenField())
+    package let band = ToolbarBandView()
     /// The search field.
-    package var searchField: NSSearchField {
+    package var searchField: BandSearchField {
         band.searchField
     }
     /// The window the toolbar is in.
@@ -39,12 +38,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package private(set) var navigation = ToolbarNavigation(back: .disabled, forward: .disabled)
     /// How often the toolbar brought its items to its state: once when it is built and once for each `apply`.
     package private(set) var rebuilds = 0
-    /// Called when the search field's text is submitted (Return), with the text and the scope it searches.
-    package var onSearch: (String, ToolbarSearchScope) -> Void = { _, _ in }
-    /// What the search field searches: the account, or the conversation Find in Conversation scoped it to.
-    package private(set) var searchScope = ToolbarSearchScope.account
-    /// The placeholder naming the account [S19].
-    private var accountPlaceholder = ""
     /// While the window's account is locked the search field and Back and Forward are disabled ([S20]), the field drawn
     /// at the system's disabled opacity.
     package var isLocked = false {
@@ -67,9 +60,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         toolbar.allowsUserCustomization = false
         toolbar.displayMode = .iconOnly
         searchField.setVoiceOverLabel(L10n.toolbarSearch())
-        searchField.target = self
-        searchField.action = #selector(searchSubmitted(_:))
-        searchField.sendsWholeSearchString = true
         band.onMove = { [weak self] in
             self?.hideItemViewer()
         }
@@ -122,27 +112,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         applyNavigation()
     }
 
-    /// Names the window's account in the search field's placeholder [S19].
-    package func searchPlaceholder(server: String) {
-        accountPlaceholder = L10n.toolbarSearchPlaceholder(server: server)
-        applyScope()
-    }
-
-    /// Scopes the search field: every conversation of the account, or one conversation (Find in Conversation, 3.6.1),
-    /// which its placeholder names.
-    package func scopeSearch(_ scope: ToolbarSearchScope) {
-        searchScope = scope
-        applyScope()
-    }
-
-    /// The placeholder of the scope.
-    private func applyScope() {
-        switch searchScope {
-        case .account: searchField.placeholderString = accountPlaceholder
-        case .conversation(_, let name): searchField.placeholderString = L10n.toolbarSearchInConversation(conversation: UserText(name))
-        }
-    }
-
     /// The identifiers the toolbar holds now.
     package var currentIdentifiers: [NSToolbarItem.Identifier] {
         toolbar.items.map(\.itemIdentifier)
@@ -173,17 +142,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     private func applyNavigation() {
         band.back.isEnabled = !isLocked && navigation.back == .enabled
         band.forward.isEnabled = !isLocked && navigation.forward == .enabled
-    }
-
-    /// The search field's text was submitted: a search of the text in the field's scope; an empty field goes back to
-    /// searching the account.
-    @objc private func searchSubmitted(_ sender: NSSearchField) {
-        let text = sender.stringValue
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
-            scopeSearch(.account)
-            return
-        }
-        onSearch(text, searchScope)
     }
 
     // MARK: NSToolbarDelegate
@@ -220,14 +178,6 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     package func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         Self.identifiers(for: state)
     }
-}
-
-/// What the toolbar's search field searches.
-nonisolated package enum ToolbarSearchScope: Sendable, Equatable {
-    /// Every conversation of the window's account.
-    case account
-    /// One conversation, by its ID and name.
-    case conversation(String, name: String)
 }
 
 /// What the toolbar shows.

@@ -163,6 +163,8 @@ package struct EngineQueryBuilder: Sendable {
             let rooms = with.directConversations(with: person).sorted(by: Self.byID).map { EngineClause.field(.conversation($0)) }
             let threads = with.threads(writtenBy: person).sorted { $0.rawValue < $1.rawValue }.map { EngineClause.field(.thread($0)) }
             return rooms + threads
+        case .has(.file):
+            return [.field(.kind(.file)), .field(.kind(.image))]
         case .has(let feature):
             guard let kind = Self.kind(of: feature) else {
                 throw .notInIndex(test)

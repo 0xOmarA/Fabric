@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Testing
 
@@ -37,7 +38,7 @@ struct PreviewTypingCapabilityTests {
             try await app.settle("the app at rest") { true }
             let whilePreviewed = try await scenario.server.served(room, as: bob.account).typing
             let window = try app.window
-            await app.act { window.search?.results.insertNewline(nil) }
+            await app.act { window.search?.page.commitChosen() }
             try await app.settle("the result opened as the conversation") { window.search?.isOpen != true }
             try await app.type("!")
             try await app.settle("Alice's typing back from her own sync") {

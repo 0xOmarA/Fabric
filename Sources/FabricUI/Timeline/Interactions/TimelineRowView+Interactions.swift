@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricCore
 
@@ -51,9 +52,8 @@ extension TimelineRowView {
     /// row's name and time end), the quote under the name row, the pills and the replies bar under the body
     /// (`bodyBottom`), all in the text column.
     func layoutInteractions(
-        nameTop: CGFloat, nameRowEnd: CGFloat, contextWidth: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, configuration: TimelineRowConfiguration
+        nameTop: CGFloat, nameRowEnd: CGFloat, contextWidth: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, reactions: ReactionLayout?
     ) {
-        let item = configuration.item
         let inset = TimelineRowMetrics.textLeading
         if !replyContext.isHidden {
             replyContext.frame = CGRect(x: nameRowEnd + FabricMetric[.timeToContext], y: nameTop, width: contextWidth, height: TimelineRowMetrics.headerHeight)
@@ -64,11 +64,11 @@ extension TimelineRowView {
                 width: min(textWidth, MetricToken.readableMeasure.numbers[0]), height: RowInteractionsLayout.quoteHeight)
         }
         var cursor = bodyBottom
-        if !pills.isHidden, let header = TimelineRowHeader.header(of: item.content) {
+        if let reactions, !pills.isHidden {
             cursor += RowInteractionsLayout.reactionsAbove
-            let height = RowInteractionsLayout.reactionsHeight(of: header.reactions, textWidth: textWidth)
-            pills.frame = CGRect(x: inset, y: cursor, width: textWidth, height: height)
-            cursor += height
+            pills.frame = CGRect(x: inset, y: cursor, width: reactions.width, height: reactions.height)
+            pills.place(reactions)
+            cursor += reactions.height
         }
         if !repliesBar.isHidden {
             cursor += RowInteractionsLayout.repliesAbove

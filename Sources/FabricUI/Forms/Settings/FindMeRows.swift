@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
@@ -114,7 +115,7 @@ struct FindMeSheet: View {
             switch state {
             case .confirming(let address, _, _), .finishing(let address): address
             }
-        PrefsSheet(L10n.findMeConfirmTitle(address: address), width: AddContactSheet.width, close: { model.perform(.closeFindMeSheet) }) {
+        FormSheet(L10n.findMeConfirmTitle(address: address), size: .compact, close: { model.perform(.closeFindMeSheet) }) {
             if case .confirming(_, let server, let problem) = state {
                 PrefsText(L10n.findMeConfirmBody(server: server, address: address), role: .prefsBody, colour: .fixed(.bodyText))
                 PrefsTextInput(AccountFormCopy.code, text: $code)

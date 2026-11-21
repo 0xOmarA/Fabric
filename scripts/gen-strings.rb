@@ -523,7 +523,7 @@ class SwiftWriter
 
   def keys
     cases = @entries.map { |entry| "#{doc(entry.description, 4)}\n    case #{entry.key}" }.join("\n\n")
-    bases = @entries.map { |entry| "        case .#{entry.key}:\n#{template(entry.segments, 12)}" }.join("\n")
+    bases = @entries.map { |entry| "        case .#{entry.key}:\n#{template(entry.segments, 12, prefix: 'return ')}" }.join("\n")
     <<~SWIFT
       #{keys_doc}
       #{@access}enum L10nKey: String, CaseIterable, Sendable#{@module ? ', L10nKeyed' : ''} {
@@ -546,7 +546,7 @@ class SwiftWriter
     SWIFT
   end
 
-  def template(segments, indent)
+  def template(segments, indent, prefix: '')
     lines = segments.map do |segment|
       if segment[0] == :literal
         "#{' ' * (indent + 4)}.literal(#{literal(segment[1])}),"
@@ -554,7 +554,7 @@ class SwiftWriter
         "#{' ' * (indent + 4)}.placeholder(L10nPlaceholder(position: .p#{segment[1]}, kind: #{SWIFT_KIND[segment[2]]})),"
       end
     end
-    "#{' ' * indent}L10nTemplate(segments: [\n#{lines.join("\n")}\n#{' ' * indent}])"
+    "#{' ' * indent}#{prefix}L10nTemplate(segments: [\n#{lines.join("\n")}\n#{' ' * indent}])"
   end
 
   # The body of `pluralForms`: a switch over the keys with forms, or nil when no key has any.

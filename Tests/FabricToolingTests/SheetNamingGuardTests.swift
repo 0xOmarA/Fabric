@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 /// No sheet can be nameless (docs/design, accessibility, "Sheets are named"): AppKit gives an attached sheet no
-/// accessibility name, so every sheet must be a `SheetWindow`, a SwiftUI sheet built on `PrefsSheet` (or carrying
-/// `.sheetName`), an alert begun by `SheetWindow.begin(_:on:ended:)`, or a `FormSheetController` presented by
+/// accessibility name, so every sheet must be a `SheetWindow`, a SwiftUI sheet built on `SheetShell`, an alert begun by
+/// `SheetWindow.begin(_:on:ended:)`, or a `FormSheetController` presented by
 /// `presentSheet(_:)`. The types see most of it (`WindowSheets.begin` and `AccountUIScope.attach` take a `SheetWindow`,
 /// `presentSheet` a `FormSheetController`); this walk sees the rest. It finds with `grep` every line under `Sources`
 /// that may attach a sheet and reports, by file and line:
@@ -13,7 +13,7 @@ import Testing
 /// - a raw `beginSheet(`, `beginSheetModal(`, `beginCriticalSheet(` or `presentAsSheet(` outside `SheetWindow.swift`
 ///   (the system's open and save panels in `FilePanels.swift` aside: AppKit's own windows, which the app does not build);
 /// - a SwiftUI `.sheet(` presentation (`isPresented:` or `item:`, on its line or a later one) whose content is not a view
-///   built on `PrefsSheet` and does not carry `.sheetName`;
+///   built on `SheetShell` directly or through the `FormSheet` adapter;
 /// - a SwiftUI alert or confirmation dialog presentation, which presents an unnamed sheet of its own; an enum case named
 ///   `alert` is not one.
 @Suite(.scratchDirectory)
@@ -66,7 +66,7 @@ struct SheetNamingGuardTests {
                     continue
                 }
                 guard match.output.1 == "sheet" else {
-                    found.append("\(place): a SwiftUI alert or confirmation dialog presents an unnamed sheet: use a PrefsSheet in .sheet")
+                    found.append("\(place): a SwiftUI alert or confirmation dialog presents an unnamed sheet: use a FormSheet in .sheet")
                     continue
                 }
                 if structs == nil {
@@ -77,7 +77,7 @@ struct SheetNamingGuardTests {
                     try index[name].flatMap { try structBody(named: name, in: try text($0)) }
                 }
                 if !names {
-                    found.append("\(place): .sheet content is not built on PrefsSheet and carries no .sheetName")
+                    found.append("\(place): .sheet content must use SheetShell or FormSheet")
                 }
             }
         }
@@ -181,11 +181,11 @@ struct SheetNamingGuardTests {
         return (arguments ?? whole, whole)
     }
 
-    /// Whether `content` names its sheet: it carries `.sheetName` or builds a `PrefsSheet`, or it builds views of the
+    /// Whether `content` names its sheet: it builds a `SheetShell` or `FormSheet`, or it builds views of the
     /// app (`body(name)` gives a view's source, nil for anything else) and every one of them names its sheet, followed
     /// `depth` views down (a sheet's content that picks one of two sheets names only when both do).
     static func namesItself(_ content: String, depth: Int = 4, body: (String) throws -> String?) rethrows -> Bool {
-        if content.contains(".sheetName(") || content.contains("PrefsSheet(") {
+        if content.contains("FormSheet(") || content.contains("SheetShell(") {
             return true
         }
         guard depth > 0 else {
@@ -290,7 +290,7 @@ struct SheetNamingGuardTests {
                     }
                 }
                 struct NamedContent: View {
-                    var body: some View { PrefsSheet("Named", close: {}) { Text("Named") } footer: { EmptyView() } }
+                    var body: some View { FormSheet("Named", close: {}) { Text("Named") } footer: { EmptyView() } }
                 }
                 struct BothNamed: View {
                     var body: some View {
@@ -300,7 +300,10 @@ struct SheetNamingGuardTests {
                     }
                 }
                 struct OtherNamed: View {
-                    var body: some View { VStack { Text("Other") }.sheetName("Other") }
+                    var body: some View {
+                        SheetShell("Other", size: .verification) { Text("Other") } close: { EmptyView() }
+                        content: { Text("Body") } footer: { Text("Done") }
+                    }
                 }
                 func show(_ sheet: SheetWindow, on window: NSWindow) {
                     sheet.begin(on: window)

@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -57,9 +58,9 @@ struct SearchWindowTests {
         window.perform(.search)
         let search = try #require(window.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.contains { $0.hit.room == open.rooms[1] } == true }
-        let other = try #require(search.results.content?.cards.first { $0.hit.room == open.rooms[1] })
-        await open.scene.settled { search.results.choose(other.hit.event) }
+        await open.scene.settle { search.page.cards.contains { $0.result.record.room == open.rooms.last } == true }
+        let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
+        await open.scene.settled { search.page.choose(other.result.record.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         let beside = window.split.splitViewItems.map(\.viewController)
 
@@ -98,9 +99,9 @@ struct SearchWindowTests {
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(open.window.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 2 }
-        let other = try #require(search.results.content?.cards.first { $0.hit.room == open.rooms[1] })
-        await open.scene.settled { search.results.choose(other.hit.event) }
+        await open.scene.settle { search.page.cards.count == 2 }
+        let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
+        await open.scene.settled { search.page.choose(other.result.record.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         open.window.findInConversation()
         let visits = open.window.history.entries.count
@@ -109,7 +110,7 @@ struct SearchWindowTests {
         // Act
         await open.scene.settled { open.window.show(session: open.session) }
         let entries = open.window.history.entries.count
-        let state = (field.field.stringValue, field.scope, field.field.placeholderString)
+        let state = (field.field.stringValue, field.field.placeholderString)
         let replaced = open.window.search !== search
         let isOpen = search.isOpen
         await open.close()
@@ -117,46 +118,40 @@ struct SearchWindowTests {
         // Assert
         #expect(entries == visits)
         #expect(state.0 == "")
-        #expect(state.1 == .everywhere)
-        #expect(state.2 == "Search all of \u{2068}fabric.test\u{2069}")
+        #expect(state.1 == "Search all of \u{2068}fabric.test\u{2069}")
         #expect(replaced)
         #expect(!isOpen)
     }
 
-    /// The field and the scope control name the conversation searched, not the one beside the results: the control's
-    /// second segment, chosen with another conversation shown, scopes the field to the conversation search started in;
-    /// Find in Conversation while the results are open offers the shown conversation in the control and selects it.
-    @Test func scopeControlAndFieldNameTheConversationSearched() async throws {
+    /// A filter chosen in results searches its named room even while a different room is shown beside it.
+    @Test func theRoomFilterNamesTheConversationSearched() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
-        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let firstRoom = try #require(open.rooms.first)
+        let otherRoom = try #require(open.rooms.last)
+        await open.scene.settled { open.session.show(firstRoom, anchor: .liveEnd, thread: .main) }
         let search = try #require(open.window.search)
-        let field = open.window.searchField
-        let scope = search.results.header.scope
+        let page = search.page
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 2 }
-        let other = try #require(search.results.content?.cards.first { $0.hit.room == open.rooms[1] })
-        await open.scene.settled { search.results.choose(other.hit.event) }
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        await open.scene.settle { page.cards.count == open.rooms.count }
+        let other = try #require(page.cards.first { $0.result.record.room == otherRoom })
+        await open.scene.settled { page.choose(other.result.record.event) }
+        await open.scene.settle { open.session.shownRoom == otherRoom }
 
         // Act
-        scope.selectedSegment = 1
-        await open.scene.settled { _ = scope.sendAction(scope.action, to: scope.target) }
-        await open.scene.settle { search.results.content?.cards.map(\.hit.room) == [open.rooms[0]] }
-        let scoped = (field.field.placeholderAttributedString?.string, field.scopeName?.text)
-        open.window.findInConversation()
-        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
-        await open.scene.settled { field.act(on: 0) }
-        await open.scene.settle { search.results.content?.cards.map(\.hit.room) == [open.rooms[1]] }
-        let label = scope.label(forSegment: 1)
-        let selected = scope.selectedSegment
+        await open.scene.settled { page.model.set(.in, to: firstRoom.rawValue) }
+        await open.scene.settle { page.cards.map(\.result.record.room) == [firstRoom] }
+        let visibleQuery = open.window.searchField.field.stringValue
+        let rawScope = page.model.text.values(of: .in)
+        let results = page.cards.map(\.result.record.room)
+        let beside = open.session.shownRoom
         await open.close()
 
         // Assert
-        #expect(scoped.0 == "Search in \u{2068}\u{FFFC}Room 0\u{2069}")
-        #expect(scoped.1 == "Room 0")
-        #expect(label?.contains("Room 1") == true)
-        #expect(selected == 1)
+        #expect(visibleQuery.contains("Room 0"))
+        #expect(rawScope == [firstRoom.rawValue])
+        #expect(results == [firstRoom])
+        #expect(beside == otherRoom)
     }
 
     /// A thread reply found by search opens in its thread: choosing its card shows the thread beside the results (the
@@ -175,14 +170,14 @@ struct SearchWindowTests {
             rooms: 1, extra: [SceneMessage.text(root.rawValue, in: room, body: "thread root", at: 1_700_000_200_000), reply])
         let search = try #require(open.window.search)
         await open.scene.settled { search.search(for: "zebra") }
-        await open.scene.settle { search.results.content?.cards.count == 1 }
-        let card = try #require(search.results.content?.cards.first)
+        await open.scene.settle { search.page.cards.count == 1 }
+        let card = try #require(search.page.cards.first)
 
         // Act
-        await open.scene.settled { search.results.choose(card.hit.event) }
+        await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == room }
         let chosen = open.session.shownThread
-        await open.scene.settled { search.results.insertNewline(nil) }
+        await open.scene.settled { search.page.commitChosen() }
         let window = open.window
         await open.scene.settle { window.inspector.content == .thread(room, root: root) }
         let committed = (open.session.shownThread, window.inspector.content, window.split.isRightCardShown)
@@ -190,7 +185,7 @@ struct SearchWindowTests {
         await open.close()
 
         // Assert
-        #expect(card.thread == .thread(root: root))
+        #expect(card.result.record.threadRoot == root)
         #expect(chosen == .thread(root: root))
         #expect(committed.0 == .main)
         #expect(committed.1 == .thread(room, root: root))
@@ -213,9 +208,9 @@ struct SearchWindowTests {
         Self.resize(window, to: NSSize(width: 1440, height: 900))
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
-        let card = try #require(search.results.content?.cards.first)
-        await open.scene.settled { search.results.choose(card.hit.event) }
+        await open.scene.settle { !search.page.cards.isEmpty }
+        let card = try #require(search.page.cards.first)
+        await open.scene.settled { search.page.choose(card.result.record.event) }
         Self.resize(window, to: NSSize(width: 1100, height: 900))
         let standard = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
 
@@ -264,7 +259,7 @@ struct SearchWindowTests {
 
         // Act
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
+        await open.scene.settle { !search.page.cards.isEmpty }
         Self.resize(window, to: NSSize(width: 1440, height: 900))
         let card = search.presenter.host.card
         let during = (
@@ -276,7 +271,7 @@ struct SearchWindowTests {
         let after = (hidden: controller.split.listItem.isCollapsed, list: controller.split.listItem.viewController.view.frame.width)
         controller.split.toggleListPane()
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { !(search.results.content?.cards.isEmpty ?? true) }
+        await open.scene.settle { !search.page.cards.isEmpty }
         await open.scene.settled { controller.searchField.escape() }
         let hiddenByPerson = controller.split.listItem.isCollapsed
         await open.close()
@@ -334,10 +329,10 @@ struct SearchWindowTests {
         // Act
         Self.type("@bob:fabric.test", into: field)
         await field.settled()
-        let bob = Self.messageRow(in: field.content)
+        let bob = Self.messageRow(in: field.driver.panel.content)
         Self.type("@carol:fabric.test", into: field)
         await field.settled()
-        let withCarol = Self.messageRow(in: field.content)
+        let withCarol = Self.messageRow(in: field.driver.panel.content)
         await open.close()
 
         // Assert
@@ -365,12 +360,9 @@ struct SearchWindowTests {
     }
 
     /// The person "Message @user:server" offers, if the panel shows that row.
-    static func messageRow(in content: SearchSuggestionsContent) -> UserId? {
-        guard case .typing(let rows) = content else {
-            return nil
-        }
-        for row in rows {
-            if case .messagePerson(let user) = row {
+    static func messageRow(in content: SearchPanelContent) -> UserId? {
+        for row in content.rows {
+            if case .address(.message(let user)) = row {
                 return user
             }
         }
@@ -420,32 +412,30 @@ struct SearchWindowTests {
         return SearchLayout.cardWidth(contentArea: split.splitView.bounds.width - list) + SearchResultsCardHost.leadingInset
     }
 
-    /// Find in Conversation scopes the field to the shown conversation: Return on the query row searches that
-    /// conversation only, and the scope control offers it as its second segment.
+    /// The window's Find in Conversation command submits an in: query to the results page.
     @Test func findInConversationSearchesTheShownConversationOnly() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
-        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
-        let search = try #require(open.window.search)
+        let room = try #require(open.rooms.first)
+        await open.scene.settled { open.session.show(room, anchor: .liveEnd, thread: .main) }
+        await open.scene.settle { open.window.canPerform(.findInConversation) }
+        let field = open.window.searchField
+        let page = try #require(open.window.search?.page)
 
         // Act
-        open.window.findInConversation()
-        let placeholder = open.window.searchField.field.placeholderAttributedString?.string
-        open.window.searchField.field.stringValue = "message"
-        open.window.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: open.window.searchField.field))
-        await open.scene.settled { open.window.searchField.act(on: 0) }
-        await open.scene.settle { search.results.content?.cards.isEmpty == false }
-        let rooms = Set(search.results.content?.cards.map(\.hit.room) ?? [])
-        let segments = search.results.header.scope.segmentCount
-        let selected = search.results.header.scope.selectedSegment
+        await open.scene.settled {
+            open.window.findInConversation()
+            Self.type(field.field.stringValue + "message", into: field)
+            field.driver.confirm()
+        }
+        await open.scene.settle { !page.cards.isEmpty }
+        let rooms = Set(page.cards.map(\.result.record.room))
         await open.close()
 
         // Assert
-        #expect(placeholder == "Search in \u{2068}\u{FFFC}Room 0\u{2069}")
-        #expect(rooms == [open.rooms[0]])
-        #expect(segments == 2)
-        #expect(selected == 1)
+        #expect(rooms == [room])
     }
+
 }
 
 /// Why a search window test could not arrange its scene.

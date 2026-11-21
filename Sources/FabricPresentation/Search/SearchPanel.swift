@@ -6,7 +6,7 @@ package import Foundation
 // The suggestions panel of the owner's order on search (DESIGN.md 3.6.8.2; spec statements S2 to S9,
 // Q13 to Q17, M17, R12, V4): what it shows for the field's text and caret, and what choosing a row does. Everything here
 // is a value computed from the field's reading (`SearchTextReading`) and what the sources answered; the view draws it and
-// the field controller acts on it. It stands beside today's panel (`SearchSuggestionsContent`) until the lead switches.
+// the field controller acts on it.
 
 /// A modifier the panel offers (Q10 to Q13, spec 2.3), in the filter list's order (S6, Slack's "More options").
 nonisolated package enum SearchPanelModifier: String, Sendable, Hashable, CaseIterable {

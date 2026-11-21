@@ -1,5 +1,5 @@
 package import AppKit
-package import SwiftUI
+internal import FabricComponents
 
 /// The window of every sheet the app builds: it tells Accessibility its title, so VoiceOver announces what opened.
 ///
@@ -15,6 +15,14 @@ package import SwiftUI
 /// ```
 @MainActor
 package final class SheetWindow: NSWindow {
+    /// Creates a sheet with its SwiftUI content's natural size before AppKit displays the window.
+    package convenience init(fitting controller: NSViewController) {
+        self.init(contentViewController: controller)
+        if let hosted = controller as? any SwiftUISheetSizing {
+            setContentSize(hosted.sheetFittingSize)
+        }
+    }
+
     /// The sheet's name: the window's title, else its content controller's (a window given its controller after it was
     /// built, as the details sheet's, does not take the controller's title); nil while neither has one.
     package var sheetName: String? {
@@ -67,78 +75,7 @@ package final class SheetWindow: NSWindow {
     /// Names `window`, a sheet the app does not build itself (an `NSAlert`'s, the window SwiftUI hosts a sheet in),
     /// `name` for Accessibility, as `SheetWindow` names itself; an empty name leaves it as it is.
     package static func name(_ window: NSWindow, _ name: String) {
-        guard !name.isEmpty else {
-            return
-        }
-        window.setAccessibilityTitle(name)
-        window.setAccessibilityLabel(name)
-    }
-}
-
-/// Naming the sheet a view is the content of.
-extension View {
-    /// Names the sheet this view is the content of `name` for Accessibility (`SheetWindow.name`): SwiftUI hosts a sheet
-    /// in a window of its own, which AppKit leaves unnamed. Put it on a `.sheet`'s content.
-    package func sheetName(_ name: String) -> some View {
-        background(SheetNameMarker(name: name))
-    }
-}
-
-/// The view behind a sheet's content that names the window it lands in.
-private struct SheetNameMarker: NSViewRepresentable {
-    /// The sheet's name.
-    let name: String
-
-    /// The view that names the window.
-    func makeNSView(context: Context) -> SheetNameView {
-        SheetNameView(name: name)
-    }
-
-    /// Hands a changed name to the view, which renames its window.
-    func updateNSView(_ view: SheetNameView, context: Context) {
-        view.name = name
-    }
-}
-
-/// Names its window `name` when it joins one and whenever the name changes.
-package final class SheetNameView: NSView {
-    /// The name its window gets.
-    package var name: String {
-        didSet {
-            rename(from: oldValue)
-        }
-    }
-
-    /// Gives the window the name, when it has changed from `old` and the view is in a window.
-    private func rename(from old: String) {
-        guard name != old, let window = host else {
-            return
-        }
-        SheetWindow.name(window, name)
-    }
-
-    /// The window it is in, as AppKit hands it over (`viewWillMove(toWindow:)`).
-    private weak var host: NSWindow?
-
-    /// A view naming its window `name`.
-    package init(name: String) {
-        self.name = name
-        super.init(frame: .zero)
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Names the window it is joining.
-    override package func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        host = newWindow
-        if let newWindow {
-            SheetWindow.name(newWindow, name)
-        }
+        SheetNameView.name(window, name)
     }
 }
 

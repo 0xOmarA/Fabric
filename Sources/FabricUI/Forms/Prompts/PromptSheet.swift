@@ -246,9 +246,6 @@ package final class PromptSheet: FormSheetController {
         errorLabel.isHidden = false
         SystemAccessibilityPoster().announce(text, priority: .medium, from: errorLabel)
         view.layoutSubtreeIfNeeded()
-        if let sheet {
-            preferredContentSize = sheet.fittingSize
-        }
     }
 
     /// The detail in 15 pt `bodyText`, or nothing for an empty one.
@@ -299,9 +296,6 @@ package final class PromptSheet: FormSheetController {
     package func showDetail(_ text: String) {
         detailLabel?.stringValue = text
         view.layoutSubtreeIfNeeded()
-        if let sheet {
-            preferredContentSize = sheet.fittingSize
-        }
     }
 
     /// The confirming button: ends the sheet confirmed, where `confirms` lets it.

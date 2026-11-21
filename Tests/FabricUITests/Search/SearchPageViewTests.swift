@@ -158,11 +158,11 @@ struct SearchPageViewTests {
 
         // Act
         let words = [nil, SearchCount.exact(1), .exact(248), .exact(12_480), .atLeast(1_000)].map { Self.plain(SearchPageWords.count($0, locale: english)) }
-        let menu = [nil, SearchCount.exact(0), .atLeast(1_000)].map { SearchPageWords.menuCount($0, locale: english) }
+        let categories = [nil, SearchCount.exact(0), .atLeast(1_000)].map { SearchPageWords.categoryCount($0, locale: english) }
 
         // Assert
         #expect(words == ["Searching…", "1 result", "248 results", "12,480 results", "1,000+ results"])
-        #expect(menu == ["…", "0", "1,000+"])
+        #expect(categories == ["…", "0", "1,000+"])
     }
 
     /// Mistake: a card marking where the query's words appear instead of the spans the source gave (S17: the engine
@@ -215,7 +215,7 @@ struct SearchPageViewTests {
         let from = SearchFilterChip(role: .from, symbol: .personFill, words: "From", chosen: false, spokenName: "From")
         let page = try Self.loadedPage()
         await Self.shown(page)
-        let kind = try #require(page.chips.first { $0.role == .kind })
+        let kind = try #require(page.categoryPicker.cell)
         let toggle = SearchFilterChip(role: .toggle(.hasLink), symbol: .link, words: "Has a Link", chosen: false, spokenName: "Has a Link")
 
         // Act
@@ -229,8 +229,9 @@ struct SearchPageViewTests {
         #expect(toggle.accessibilityRole() == .checkBox)
         #expect(toggle.accessibilityLabel() == "Has a Link")
         #expect(toggle.accessibilityValue() as? Int == 1)
-        #expect(kind.accessibilityLabel() == "Results")
-        #expect(kind.accessibilityValue() as? String == "Messages")
+        #expect(kind.accessibilityRole() == .menuButton)
+        #expect(kind.accessibilityLabel()?.isEmpty == false)
+        #expect(kind.accessibilityValue() as? String == SearchPageWords.kind(.messages))
     }
 
     /// Mistake: a part of the page acting on the click that only brings Fabric forward from another app.
@@ -240,7 +241,8 @@ struct SearchPageViewTests {
         await Self.shown(page)
 
         // Act
-        let parts: [NSView] = [page.document, page.sortButton, page.clearFilters, page.note, page.correction] + page.chips + page.cards
+        let parts: [NSView] = [page.document, page.categoryPicker, page.sortButton, page.clearFilters, page.note, page.correction, page.correctionAction]
+            + page.chips + page.cards
 
         // Assert
         #expect(!page.cards.isEmpty)
@@ -265,10 +267,11 @@ struct SearchPageViewTests {
         none.refresh()
 
         // Assert
-        #expect(partial.chips.map(\.role) == [.kind, .from, .toggle(.hasLink), .toggle(.inThread), .more])
+        #expect(partial.chips.map(\.role) == [.from, .toggle(.hasLink), .toggle(.inThread), .more])
         #expect(!partial.divider.isHidden)
         #expect(partial.divider.frame.minX > (partial.chips.first { $0.role == .from }?.frame.maxX ?? .infinity))
-        #expect(none.chips.map(\.role) == [.kind])
+        #expect(none.chips.isEmpty)
+        #expect(none.categoryPicker.itemArray.filter { !$0.isHidden }.count == SearchResultKind.allCases.count)
         #expect(none.divider.isHidden)
     }
 
@@ -369,8 +372,8 @@ struct SearchPageViewTests {
         #expect(second.filter { $0 }.count == 1)
     }
 
-    /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
-    @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
+    /// Mistake: a filter that changes the list without writing its clause, or a category in the menu lacking its count.
+    @Test func theRowWritesItsClausesAndShowsCountsForEveryCategory() async throws {
         // Arrange
         let page = try Self.loadedPage()
         await Self.shown(page)
@@ -380,16 +383,56 @@ struct SearchPageViewTests {
         toggle.performClick(nil)
         await Self.until { if case .shown(let shown) = page.model.state { shown.request.text == "pricing has:link" } else { false } }
         page.refresh()
-        let menu = page.kindMenu().items.map(\.attributedTitle?.string)
+        let categories = page.categoryPicker.itemArray.filter { !$0.isHidden }.map { Self.plain($0.title) }
 
         // Assert
         #expect(page.model.text.text == "pricing has:link")
         #expect(page.chips.first { $0.role == .toggle(.hasLink) }?.chosen == true)
         #expect(!page.clearFilters.isHidden)
-        #expect(menu.count == 4)
-        #expect(menu.first??.hasPrefix("Messages  ") == true)
-        #expect(menu.last??.hasPrefix("People  ") == true)
-        #expect(menu.allSatisfy { $0?.last?.isNumber == true })
+        #expect(categories.count == 4)
+        #expect(categories.first?.hasPrefix("Messages ") == true)
+        #expect(categories.last?.hasPrefix("People ") == true)
+        #expect(categories.allSatisfy { $0.last?.isNumber == true })
+    }
+
+    /// Mistake: a native menu action retains two selections or leaves filters that People cannot use.
+    @Test func choosingAKindFromTheMenuChecksOnlyThatKind() async throws {
+        // Arrange
+        let page = try Self.loadedPage(filters: .every)
+        await Self.shown(page)
+        let menu = try #require(page.categoryPicker.menu)
+        let people = try #require(menu.items.first { Self.plain($0.title).hasPrefix("People ") })
+
+        // Act
+        menu.performActionForItem(at: menu.index(of: people))
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .people } else { false } }
+        page.refresh()
+
+        // Assert
+        #expect(page.model.kind == .people)
+        #expect(page.categoryPicker.menu === menu)
+        #expect(menu.items.filter { $0.state == .on } == [people])
+        #expect(page.categoryPicker.cell?.accessibilityValue() as? String == SearchPageWords.kind(.people))
+        #expect(page.chips.isEmpty)
+        #expect(page.sortButton.isHidden)
+        #expect(page.countLine.frame.minY == page.categoryPicker.frame.maxY + 10)
+    }
+
+    /// Mistake: a count that shares the sort line or a category chooser that uses a separate row even when filters fit.
+    @Test func theWidePageStartsWithOneFilterRowThenStacksSortAndCount() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+
+        // Act
+        await Self.shown(page)
+
+        // Assert
+        let from = try #require(page.chips.first { $0.role == .from })
+        #expect(page.categoryPicker.frame.minX == page.titleLabel.frame.minX)
+        #expect(page.categoryPicker.frame.minY == from.frame.minY)
+        #expect(page.categoryPicker.frame.maxX + 8 == from.frame.minX)
+        #expect(page.countLine.frame.minX == page.titleLabel.frame.minX)
+        #expect(page.countLine.frame.minY == page.sortButton.frame.maxY + 4)
     }
 
     /// Mistake: a bounded page that does not say so, or says it somewhere other than after its last result.

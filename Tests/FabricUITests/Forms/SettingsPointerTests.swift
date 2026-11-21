@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricPresentation
 import SwiftUI
 import Testing
@@ -90,10 +91,11 @@ struct SettingsPointerTests {
     /// when the pointer leaves; the plain style's pressed plate is darker than its hovered one.
     @Test func sheetCloseShowsAPlateWhileHovered() throws {
         // Arrange
-        let sheet = PrefsSheet("Change Password", close: {}) { Text("Body") } footer: { EmptyView() }
-        let bench = SettingsBench(sheet, size: CGSize(width: PrefsSheetWidth.dialog, height: 200))
-        let width = PrefsSheetWidth.dialog
-        let close = CGPoint(x: width - PrefsSheet<Text, EmptyView>.closeInset - PrefsSheet<Text, EmptyView>.closeTarget / 2, y: 38)
+        let sheet = FormSheet("Change Password", close: {}) { Text("Body") } footer: { EmptyView() }
+        let width = SheetShellSize.standard.width
+        let size = NSHostingController(rootView: sheet).sizeThatFits(in: CGSize(width: width, height: 900))
+        let bench = SettingsBench(sheet, size: size)
+        let close = CGPoint(x: width - SheetShellMetrics.closeInset - SheetShellMetrics.closeTarget / 2, y: 38)
         let plate = CGPoint(x: close.x - 11, y: close.y)
 
         // Act
@@ -101,7 +103,7 @@ struct SettingsPointerTests {
         bench.move(to: close)
         let hovered = try bench.pixel(at: plate)
         let hand = bench.cursor.shown
-        bench.move(to: CGPoint(x: 40, y: 150))
+        bench.move(to: CGPoint(x: 10, y: 10))
         let after = try bench.pixel(at: plate)
         let card = FabricColor.color(.fixed(.cardBackground))
         let rowHover = try bench.drawn([card, PrefsButtonLook.colour(of: .plain, in: .hovered, contrast: .standard)])

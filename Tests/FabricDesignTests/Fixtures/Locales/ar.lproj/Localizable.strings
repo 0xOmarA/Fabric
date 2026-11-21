@@ -84,6 +84,8 @@
 "searchNotEncrypted" = "غير مشفّرة";
 "searchOnServerChip" = "على الخادم";
 "searchOnServer" = "البحث عن الرسائل الأقدم على الخادم";
+"searchPageSortNewest" = "الأحدث";
+"searchPageSortedBy" = "الترتيب حسب";
 "searchQueryRowHint" = "البحث في الرسائل والمحادثات والملفات";
 "searchResultsLabel" = "نتائج البحث";
 "searchResultsTitle" = "نتائج: %1$@";
