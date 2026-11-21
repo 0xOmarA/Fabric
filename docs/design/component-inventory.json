@@ -375,5 +375,14 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "WindowFieldSurface",
+    "owners": [
+      "Sources/FabricComponents/Controls/WindowFieldSurface.swift",
+      "Sources/FabricUI/Design/Components/FieldView.swift"
+    ],
+    "call": "\\b(?:WindowFieldSurface|FieldView|ListWashView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
   }
 ]

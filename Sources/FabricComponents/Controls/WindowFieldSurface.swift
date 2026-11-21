@@ -1,0 +1,144 @@
+public import AppKit
+
+/// Window-relative geometry and artwork for a sidebar wash.
+package struct WindowFieldPane {
+    /// The pane's frame in the same coordinates as the field.
+    package let frame: CGRect
+    /// The pane's measured corner clip in field coordinates.
+    package let clip: CGPath
+    /// The outline on the exposed edge, when the current palette draws it.
+    package let rim: WindowFieldRim?
+    /// Paints the wash in the supplied clip, aligned to the background.
+    package let paint: (CGContext, CGRect, CGPath) -> Void
+
+    /// Supplies the wash geometry and its theme renderer.
+    package init(frame: CGRect, clip: CGPath, rim: WindowFieldRim?, paint: @escaping (CGContext, CGRect, CGPath) -> Void) {
+        self.frame = frame
+        self.clip = clip
+        self.rim = rim
+        self.paint = paint
+    }
+}
+
+/// The sidebar's visible rim follows the two outside corners and stops at the shared edge.
+package struct WindowFieldRim {
+    /// The visual leading edge, used when mirroring the window.
+    private let leftToRight: Bool
+    /// The panel's corner radius.
+    private let radius: CGFloat
+    /// The thickness of its inside rim.
+    private let width: CGFloat
+    /// The role colour in the current appearance.
+    private let colour: CGColor
+
+    /// Draws the rim on the exposed edge only.
+    package init(leftToRight: Bool, radius: CGFloat, width: CGFloat, colour: CGColor) {
+        self.leftToRight = leftToRight
+        self.radius = radius
+        self.width = width
+        self.colour = colour
+    }
+
+    /// Strokes from the shared edge along the top, outside corners and bottom.
+    fileprivate func draw(in pane: CGRect, context: CGContext) {
+        let inset = pane.insetBy(dx: width / 2, dy: width / 2)
+        let (open, leading) = leftToRight ? (inset.maxX, inset.minX) : (inset.minX, inset.maxX)
+        let corner = max(radius - width / 2, 0)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: open, y: inset.minY))
+        path.addArc(tangent1End: CGPoint(x: leading, y: inset.minY), tangent2End: CGPoint(x: leading, y: inset.maxY), radius: corner)
+        path.addArc(tangent1End: CGPoint(x: leading, y: inset.maxY), tangent2End: CGPoint(x: open, y: inset.maxY), radius: corner)
+        path.addLine(to: CGPoint(x: open, y: inset.maxY))
+        context.addPath(path)
+        context.setStrokeColor(colour)
+        context.setLineWidth(width)
+        context.strokePath()
+    }
+}
+
+/// Supplies one common background renderer and, for a sidebar, the measured wash and rim.
+package struct WindowFieldArtwork {
+    /// Renders the window background in the supplied window-relative clip.
+    fileprivate let background: (CGContext, CGRect?) -> Void
+    /// The foreground wash, absent for the window background itself.
+    fileprivate let pane: WindowFieldPane?
+
+    /// Supplies theme artwork for the whole window or an aligned sidebar.
+    package init(background: @escaping (CGContext, CGRect?) -> Void, pane: WindowFieldPane? = nil) {
+        self.background = background
+        self.pane = pane
+    }
+}
+
+/// A static window field or list wash. Its host provides resolved artwork and owns window routing and display options.
+open class WindowFieldSurface: NSView {
+    /// Provides the latest palette and pane placement when AppKit requests a draw.
+    package var artwork: (() -> WindowFieldArtwork?)?
+    /// The main window field is opaque and the sidebar uses the standard view contract.
+    private let opaque: Bool
+    /// Redraw count used by the static-field regression checks.
+    package private(set) var drawCount = 0
+
+    /// Creates a static, nonanimated backing for the window or the list pane.
+    package init(frame: CGRect = .zero, opaque: Bool) {
+        self.opaque = opaque
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        setAccessibilityElement(false)
+    }
+
+    /// Surfaces are installed in code only.
+    public required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Artwork uses top-left coordinates throughout the window.
+    override public var isFlipped: Bool { true }
+
+    /// The whole-window field covers everything beneath its contents.
+    override public var isOpaque: Bool { opaque }
+
+    /// The background and wash resolve their own colours.
+    override public var allowsVibrancy: Bool { false }
+
+    /// A new size redraws the same artwork without a layer animation.
+    override public func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
+    /// The next draw supplies the new appearance.
+    override public func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// The artwork must not crossfade or animate position or size.
+    override public func makeBackingLayer() -> CALayer {
+        let layer = CALayer()
+        layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        return layer
+    }
+
+    /// Places the same background at the same window point in the field and the sidebar.
+    override public func draw(_ dirtyRect: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext, let artwork = artwork?() else {
+            return
+        }
+        drawCount &+= 1
+        guard let pane = artwork.pane else {
+            artwork.background(context, dirtyRect)
+            return
+        }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x: -pane.frame.minX, y: -pane.frame.minY)
+        artwork.background(context, pane.frame)
+        pane.paint(context, pane.frame, pane.clip)
+        pane.rim?.draw(in: pane.frame, context: context)
+    }
+}
