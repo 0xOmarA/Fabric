@@ -7,6 +7,8 @@ package import FabricWork
 
 /// What a composer asks of the room view that hosts it: the parts of a key's effect that reach beyond the composer.
 package protocol ComposerHost: AnyObject {
+    /// The person committed a text edit in the composer.
+    func composerDidEditText(_ composer: ComposerController)
     /// The last own message of the room or thread, for Up in an empty composer; `.none` when there is none to edit.
     func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup
     /// Carries out a slash command that is not a message (membership, topic, join).
@@ -29,6 +31,11 @@ package protocol ComposerHost: AnyObject {
     /// Up in the empty composer (or ⌘E) chose `message`: the host edits it in place in its row (DESIGN.md C61,
     /// `InlineEditor`), and the composer keeps what it holds.
     func composer(_ composer: ComposerController, editInPlace message: EditableMessage)
+}
+
+extension ComposerHost {
+    /// Hosts without a reading position have nothing to preserve when typing starts.
+    package func composerDidEditText(_ composer: ComposerController) {}
 }
 
 /// The answer to "which message would Up edit".
