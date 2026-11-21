@@ -33,12 +33,7 @@ extension MainWindowController {
         details.adminLoads &+= 1
         let load = details.adminLoads
         readDirectoryListing(of: room, into: tab, session: session)
-        let presentation = (tab.adminActions as? RoomAdminCardsPresentation) ?? RoomAdminCardsPresentation()
-        tab.adminActions = presentation
-        let directoryActions = RoomAdminActions()
-        let directory = directoryCard(actions: directoryActions, tab: tab, room: room, session: session)
-        presentation.show(.directory, cards: [directory].compactMap(\.self), actions: directoryActions)
-        tab.appendix = presentation.cards
+        let presentation = applyDirectoryCard(in: tab, room: room, session: session)
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
         let readers = session.surface.readers
@@ -92,6 +87,22 @@ extension MainWindowController {
                 }
             }
         }
+    }
+
+    /// Updates only the directory card, retaining the other cards and their live action targets.
+    func refreshDirectoryCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        _ = applyDirectoryCard(in: tab, room: room, session: session)
+    }
+
+    /// Installs the current directory card in the shared appendix.
+    private func applyDirectoryCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> RoomAdminCardsPresentation {
+        let presentation = (tab.adminActions as? RoomAdminCardsPresentation) ?? RoomAdminCardsPresentation()
+        tab.adminActions = presentation
+        let directoryActions = RoomAdminActions()
+        let directory = directoryCard(actions: directoryActions, tab: tab, room: room, session: session)
+        presentation.show(.directory, cards: [directory].compactMap(\.self), actions: directoryActions)
+        tab.appendix = presentation.cards
+        return presentation
     }
 
     /// Renders the answer through the existing card builders. A supported card with an unreadable answer has its own retry.

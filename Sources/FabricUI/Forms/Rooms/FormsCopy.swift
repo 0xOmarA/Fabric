@@ -18,6 +18,19 @@ nonisolated package enum FormsCopy {
     /// A supported administration section that could not be read.
     package static let adminSectionUnavailable = "Fabric couldn't read these settings."
 
+    /// While the requested listing is being written and checked against the server's answer.
+    package static func changingDirectoryVisibility(_ listed: Bool) -> String {
+        listed ? "Listing this conversation…" : "Removing this conversation from the directory…"
+    }
+
+    /// The first directory listing read failed.
+    package static let listingReadFailed = "Fabric couldn't read this conversation's directory visibility."
+    /// The listing is being read again from its server.
+    package static let listingReading = "Reading directory visibility…"
+
+    /// The request ended but the latest listing could not be read.
+    package static let listingReadBackFailed = "Fabric couldn't confirm the latest directory visibility."
+
     /// The close ×'s label.
     package static let close = "Close"
     /// Cancel.
