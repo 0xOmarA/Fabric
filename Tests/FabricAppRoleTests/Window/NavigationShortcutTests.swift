@@ -237,6 +237,7 @@ struct NavigationShortcutTests {
         let divider = open.window.shell.sidebarDivider
         let right = try #require(WindowFocusOrderTests.key(.rightArrow, in: window))
         let left = try #require(WindowFocusOrderTests.key(.leftArrow, in: window))
+        let tab = try #require(WindowFocusOrderTests.tab(backward: false, in: window))
         let initial = sidebar.frame.width
         window.makeFirstResponder(open.session.list.table)
 
@@ -248,6 +249,8 @@ struct NavigationShortcutTests {
         let wider = sidebar.frame.width
         window.sendEvent(left)
         let restored = sidebar.frame.width
+        window.sendEvent(tab)
+        let focusAfterTab = open.window.focusedRegion
         await open.close()
 
         // Assert
@@ -255,6 +258,7 @@ struct NavigationShortcutTests {
         #expect(fromList == initial)
         #expect(wider > initial)
         #expect(restored == initial)
+        #expect(focusAfterTab == .conversation)
     }
 
     /// Delivers an in-process window event, then uses the enabled menu target when the offscreen window yields to the menu.

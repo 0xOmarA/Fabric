@@ -527,6 +527,7 @@ extension MainWindowController: MenuBarFacts {
     /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus. The toolbar's search
     /// field is the search controller's (`configureSearch(for:)`).
     func configureShell() {
+        shell.sidebarDivider.onTab = { [weak self] direction in self?.cycleRegions(direction) ?? .notHandled }
         for button in [header.star, header.find] {
             button.target = router
         }

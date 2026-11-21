@@ -3,6 +3,9 @@ internal import FabricStrings
 
 /// The existing sidebar divider's keyboard stop, with a focus ring inside its drag gutter.
 package final class SidebarResizeHandle: NSView {
+    /// Tab leaves the divider for the neighbouring window region.
+    package var onTab: (FocusDirection) -> KeyEquivalentAnswer = { _ in .notHandled }
+
     /// Starts as a visible accessibility splitter whenever the list pane is drawn.
     package init() {
         super.init(frame: .zero)
@@ -25,6 +28,14 @@ package final class SidebarResizeHandle: NSView {
     /// The split view still receives all mouse presses and drags.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         nil
+    }
+
+    /// Lets Tab return from the divider to the window's regular focus stops.
+    override package func keyDown(with event: NSEvent) {
+        if let direction = ShellWindow.tabDirection(of: event), onTab(direction) == .handled {
+            return
+        }
+        super.keyDown(with: event)
     }
 
     /// The focus ring is inset so it stays in the sidebar gutter.
