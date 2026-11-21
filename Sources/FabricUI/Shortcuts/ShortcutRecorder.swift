@@ -17,7 +17,10 @@ struct ShortcutRecorder: NSViewRepresentable {
     /// Creates an accessible native button.
     func makeNSView(context: Context) -> ShortcutRecorderButton {
         let button = ShortcutRecorderButton(frame: .zero)
-        button.setAccessibilityIdentifier("fabric.shortcut." + commandID)
+        let identifier = "fabric.shortcut." + commandID
+        button.identifier = NSUserInterfaceItemIdentifier(identifier)
+        button.setAccessibilityElement(true)
+        button.setAccessibilityIdentifier(identifier)
         return button
     }
 
