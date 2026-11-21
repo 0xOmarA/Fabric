@@ -548,6 +548,83 @@ struct SearchPageWindowTests {
         #expect(submitted.closed && submitted.query == "another query")
     }
 
+    /// Waiting, empty and failed lookups each tell the reader what is visible and what they can do.
+    @Test func aFacetDistinguishesWaitingEmptyAndFailedLookups() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        let delay = ClockFreeLatch()
+        defer { delay.open() }
+        let source = HeldFacetSearch(first: delay, person: AppScene.alice)
+        await open.scene.settled {
+            open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
+        }
+        let search = try #require(open.window.search)
+        let page = search.page
+        await open.scene.settled { search.search(for: "message") }
+        let chip = try #require(page.chips.first { $0.role == .in })
+        page.openFacet(.conversations, under: chip)
+        let picker = try #require(page.popover)
+        await page.model.settled()
+
+        // Act
+        picker.field.stringValue = "missing"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        await open.scene.settle { delay.heldCount == 1 }
+        let waiting = (picker.lookupStatus, picker.frame)
+        delay.open()
+        await page.model.settled()
+        let empty = (picker.lookupStatus, picker.frame, picker.rows.isEmpty)
+        picker.field.stringValue = "offline"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        await page.model.settled()
+        let failed = picker.lookupStatus
+        let retry = try #require(picker.lookupRetry)
+        retry.performClick(nil)
+        let retried = picker.lookupStatus == "Searching…" && picker.field.stringValue == "offline"
+        await page.model.settled()
+        let query = page.model.text.text
+        await open.close()
+
+        // Assert
+        #expect(waiting.0 == "Searching…")
+        #expect(empty.0 == "Nothing turned up" && empty.2)
+        #expect(waiting.1 == empty.1)
+        #expect(failed == "Search isn't available right now." && retried && query == "message")
+    }
+
+    /// The active picker takes Tab first and keeps the same choice focused across repeated answers.
+    @Test func aFacetKeepsItsKeyboardFocusThroughRefreshAndDismissal() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let window = try #require(open.window.window as? ShellWindow)
+        window.keyboardNavigation = { true }
+        let page = try await Self.usePage(in: open, query: "message")
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        let picker = try #require(page.popover)
+        await page.model.settled()
+        let enteredEditor = window.firstResponder === picker.field.currentEditor()
+        let value = SearchFacetValue(value: AppScene.alice.rawValue, name: "Alice", mark: .person(AppScene.alice), recent: true)
+        picker.show([value], chosen: [])
+        window.layoutIfNeeded()
+        let row = try #require(picker.rows.first)
+
+        // Act
+        window.selectKeyView(following: picker.field)
+        let tabReachedChoice = window.firstResponder === row.checkbox
+        picker.show([value], chosen: [value.value])
+        let choiceKeptFocus = picker.rows.first === row && window.firstResponder === row.checkbox && row.checkbox.state == .on
+        picker.show([], chosen: [])
+        let removedChoiceReturnedToEditor = window.firstResponder === picker.field.currentEditor()
+        let dismissed = page.dismissFacetByEscape()
+        let openerRegainedFocus = window.firstResponder === chip
+        await open.close()
+
+        // Assert
+        #expect(enteredEditor && tabReachedChoice && choiceKeptFocus)
+        #expect(removedChoiceReturnedToEditor && dismissed && openerRegainedFocus)
+    }
+
     /// A pending older edit may neither leave its actions enabled nor replace the already displayed newer answer.
     @Test(arguments: [SearchFilterFacet.people, .conversations])
     func aLateFacetReplyCannotReplaceChoicesForTheCurrentEdit(facet: SearchFilterFacet) async throws {
@@ -675,13 +752,17 @@ private struct HeldFacetSearch: SearchResultsSource {
     func corrections(of term: String) async -> [String] { [] }
 
     /// Allows the broader response to land after the narrower one.
-    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue] {
+    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchFacetValue] {
         let name: String
         switch typed {
         case "r":
             guard await first.pass() == .opened else { return [] }
             name = "Earlier choice"
         case "river": name = "River plans"
+        case "missing":
+            _ = await first.pass()
+            return []
+        case "offline": throw .unavailable
         default: name = "Initial choice"
         }
         let mark: SearchFacetMark = facet == .people ? .person(person) : .room(.publicRoom)

@@ -31,6 +31,12 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     package let modifier: SearchModifier
     /// The search field.
     package let field: NSTextField = AccessibleTextFieldView(frame: .zero)
+    /// The choices scroll independently beneath the fixed editor.
+    private let scroller = ListScrollView()
+    /// The full choice list measures independently of the viewport.
+    private let choices = FlippedContainerView()
+    /// The native viewport for scrolling to a choice.
+    package var choiceViewport: NSScrollView { scroller }
     /// The shared rounded frame behind the filter and its rows.
     private let plate = SearchResultPlateView(
         radius: SearchPageMetrics.facetRadius, stroke: SearchPageMetrics.chipStroke, selectedStroke: SearchPageMetrics.chipStroke
@@ -40,6 +46,30 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     }
     /// The persistent operation title for the filters reached through More.
     private let operation = searchLabel(FabricFont.font(size: SearchPageMetrics.facetSectionFont, weight: .semibold, design: .standard))
+    /// A readable progress or empty message occupies the same line in the choice viewport.
+    private let lookupNotice = searchLabel(FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard))
+    /// Retry is present only when the visible lookup could not complete.
+    package var lookupRetry: NSButton? { failureNotice.isHidden ? nil : failureNotice.retry }
+    /// The visible lookup state, when there are no choices.
+    package var lookupStatus: String? {
+        if !failureNotice.isHidden { return failureNotice.sentence.stringValue }
+        return lookupNotice.isHidden ? nil : lookupNotice.stringValue
+    }
+    /// A failed read stays in the picker with the shared local Retry placement.
+    private lazy var failureNotice: InlineNoticeView = {
+        let sentence = SetupFormLabel(text: NSAttributedString(
+            string: L10n.searchPageUnavailable(),
+            attributes: [.font: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
+                         .foregroundColor: FabricColor.color(.metaText)]))
+        let retry = SearchOutlinedButton()
+        retry.showTitle(L10n.searchTryAgain())
+        retry.frame.size = retry.intrinsicContentSize
+        return InlineNoticeView(sentence: sentence, tint: FabricColor.color(.metaText), placement: .retry, actions: [retry]) { [weak self] in
+            guard let self else { return }
+            FormKit.window(of: self)?.makeFirstResponder(field)
+            typed(field.stringValue)
+        }
+    }()
     /// The rows shown, in order.
     package private(set) var rows: [SearchFacetRow] = []
     /// The section headers shown.
@@ -50,6 +80,8 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     var checked: (String, Bool) -> Void = { _, _ in }
     /// The results page dismisses this picker and restores its opener when Escape is pressed.
     var cancelled: () -> Void = {}
+    /// Repositions the card after a new set of choices changes its ideal height.
+    var contentChanged: () -> Void = {}
     /// Source for the suggested people.
     private weak var avatars: (any RoomAvatarImages)?
 
@@ -78,6 +110,14 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         field.delegate = self
         field.setVoiceOverLabel(field.placeholderString)
         addSubview(field)
+        lookupNotice.textColor = FabricColor.color(.metaText)
+        lookupNotice.setVoiceOverRole(.staticText)
+        lookupNotice.isHidden = true
+        choices.addSubview(lookupNotice)
+        failureNotice.isHidden = true
+        choices.addSubview(failureNotice)
+        scroller.show(choices)
+        addSubview(scroller)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(operation.stringValue)
@@ -88,36 +128,103 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         nil
     }
 
-    /// Shows `values`, recent ones first under "Recent", the rest under "Suggestions", each checked when `chosen` holds
-    /// its value.
+    /// Removes stale actions and shows progress while the current text is being looked up.
+    func showLoading() {
+        show([], chosen: [], state: .loading)
+    }
+
+    /// Keeps the typed edit and offers a local retry when the directory could not be read.
+    func showFailure() {
+        show([], chosen: [], state: .failed)
+    }
+
+    /// Shows `values`, recent ones first under "Recent", the rest under "Suggestions", each checked when `chosen` holds its value.
     package func show(_ values: [SearchFacetValue], chosen: Set<String>) {
-        rows.forEach { $0.removeFromSuperview() }
+        show(values, chosen: chosen, state: .answered)
+    }
+
+    /// The lookup can be pending even when there are no choices.
+    private enum LookupState {
+        /// A fulfilled read with or without matches.
+        case answered
+        /// The directory is reading the current edit.
+        case loading
+        /// The directory could not read the current edit.
+        case failed
+    }
+
+    /// Updates the options and the notice as one picker state.
+    private func show(_ values: [SearchFacetValue], chosen: Set<String>, state: LookupState) {
+        let previous = rows
+        let window = FormKit.window(of: self)
+        let focused = previous.first { $0.checkbox === window?.firstResponder }
         headers.forEach { $0.removeFromSuperview() }
         rows = []
         headers = []
-        let recent = values.filter(\.recent)
-        let rest = values.filter { !$0.recent }
+        let offered = (values.filter(\.recent) + values.filter { !$0.recent }).prefix(Self.mostRows)
+        let recent = offered.prefix(while: \.recent)
+        let rest = offered.dropFirst(recent.count)
+        let collisions = Dictionary(grouping: offered, by: \.name).filter { Set($0.value.map(\.value)).count > 1 }
         for (title, group) in [(L10n.searchPageRecent(), recent), (L10n.searchPageSuggestions(), rest)] where !group.isEmpty {
             let header = searchLabel(FabricFont.font(size: SearchPageMetrics.facetSectionFont, weight: .semibold, design: .standard))
             header.stringValue = title
             header.textColor = FabricColor.color(.metaText)
             header.setVoiceOverRole(.staticText)
-            addSubview(header)
+            choices.addSubview(header)
             headers.append(header)
-            for value in group.prefix(Self.mostRows - rows.count) {
-                let row = SearchFacetRow(value: value, checked: chosen.contains(value.value), avatars: avatars)
-                row.toggled = { [weak self] value, on in self?.checked(value, on) }
-                addSubview(row)
+            for value in group {
+                let row: SearchFacetRow
+                if let existing = previous.first(where: { candidate in
+                    candidate.value == value && !rows.contains(where: { $0 === candidate })
+                }) {
+                    existing.checkbox.state = chosen.contains(value.value) ? .on : .off
+                    row = existing
+                } else {
+                    row = SearchFacetRow(value: value, checked: chosen.contains(value.value), avatars: avatars)
+                    row.toggled = { [weak self] value, on in self?.checked(value, on) }
+                    choices.addSubview(row)
+                }
+                let collisionsForName = collisions[value.name]
+                let uniqueAddress = value.address.flatMap { address in
+                    collisionsForName?.filter { ($0.address ?? $0.value) == address }.count == 1 ? address : nil
+                }
+                row.showAddress(collisionsForName == nil ? nil : uniqueAddress ?? value.value)
                 rows.append(row)
             }
         }
-        frame.size.height = fittingHeight
+        for old in previous where !rows.contains(where: { $0 === old }) {
+            old.removeFromSuperview()
+        }
+        lookupNotice.isHidden = !rows.isEmpty || state == .failed
+        lookupNotice.stringValue = state == .loading ? L10n.searchPageSearching() : L10n.searchPageNothing()
+        failureNotice.isHidden = state != .failed
+        frame.size.height = height(forWidth: bounds.width)
+        contentChanged()
         needsLayout = true
+        if let window, let focused, !rows.contains(where: { $0 === focused }) {
+            layoutSubtreeIfNeeded()
+            let replacement = rows.first { $0.value.value == focused.value.value }
+            if replacement.map({ window.makeFirstResponder($0.checkbox) }) != true {
+                window.makeFirstResponder(field)
+            }
+        }
     }
 
-    /// The height of the field, the headers and the rows.
-    private var fittingHeight: CGFloat {
-        entryTop + Self.field.height + 6 + CGFloat(headers.count) * Self.headerHeight + CGFloat(rows.count) * Self.rowHeight + 8
+    /// The full height before the page applies the space available beside its chip.
+    func height(forWidth width: CGFloat) -> CGFloat { editorBottom + listHeight(forWidth: width) }
+
+    /// The sticky editor's height, including the optional operation label.
+    var editorBottom: CGFloat { entryTop + Self.field.height + SearchPageMetrics.facetRowsTop }
+
+    /// The measured document extends beyond the viewport when necessary.
+    private func listHeight(forWidth width: CGFloat) -> CGFloat {
+        let rowsHeight = if failureNotice.isHidden { CGFloat(rows.count) * Self.rowHeight } else { failureHeight(forWidth: width) }
+        return CGFloat(headers.count) * Self.headerHeight + max(rowsHeight, Self.rowHeight) + SearchPageMetrics.facetBottom
+    }
+
+    /// The local failure wraps to the actual choice viewport.
+    private func failureHeight(forWidth width: CGFloat) -> CGFloat {
+        failureNotice.height(forWidth: max(width - 2 * Self.field.side, 1))
     }
 
     /// More's secondary facet names stand just above their entry field.
@@ -129,18 +236,28 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     override package func layout() {
         super.layout()
         plate.frame = bounds
-        let width = bounds.width - 2 * Self.field.side
+        let width = max(bounds.width - 2 * Self.field.side, 0)
         operation.frame = CGRect(x: Self.field.side, y: Self.field.top, width: width, height: Self.headerHeight)
         field.frame = CGRect(x: Self.field.side, y: entryTop, width: width, height: Self.field.height)
-        var y: CGFloat = entryTop + Self.field.height + 6
+        scroller.frame = CGRect(x: 0, y: editorBottom, width: bounds.width, height: max(bounds.height - editorBottom, 0))
+        let listWidth = scroller.contentSize.width
+        choices.frame = CGRect(x: 0, y: 0, width: listWidth, height: listHeight(forWidth: listWidth))
+        if !failureNotice.isHidden {
+            failureNotice.frame = CGRect(x: Self.field.side, y: 0, width: max(listWidth - 2 * Self.field.side, 0),
+                                         height: failureHeight(forWidth: listWidth))
+        }
+        let noticeHeight = lookupNotice.intrinsicContentSize.height
+        lookupNotice.frame = CGRect(x: Self.row.checkbox, y: (Self.rowHeight - noticeHeight) / 2,
+                                    width: max(listWidth - 2 * Self.row.checkbox, 0), height: noticeHeight)
+        var y: CGFloat = 0
         var rowIndex = 0
         let recentCount = rows.filter(\.value.recent).count
         for (index, header) in headers.enumerated() {
-            header.frame = CGRect(x: Self.row.checkbox, y: y + 6, width: bounds.width - 2 * Self.row.checkbox, height: 16)
+            header.frame = CGRect(x: Self.row.checkbox, y: y + 6, width: max(listWidth - 2 * Self.row.checkbox, 0), height: 16)
             y += Self.headerHeight
             let count = index == 0 && recentCount > 0 ? recentCount : rows.count - rowIndex
             for row in rows[rowIndex..<min(rowIndex + count, rows.count)] {
-                row.frame = CGRect(x: 0, y: y, width: bounds.width, height: Self.rowHeight)
+                row.frame = CGRect(x: 0, y: y, width: listWidth, height: Self.rowHeight)
                 y += Self.rowHeight
             }
             rowIndex += count
@@ -155,6 +272,11 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     /// The field's text changed: the values are asked for again.
     package func controlTextDidChange(_ obj: Notification) {
         typed(field.stringValue)
+    }
+
+    /// Escape from a choice dismisses the picker just as Escape in its editor does.
+    override package func cancelOperation(_ sender: Any?) {
+        cancelled()
     }
 
     /// The field editor hands Escape back to its own picker.
@@ -180,6 +302,10 @@ package final class SearchFacetRow: NSView {
     private let picture: NSView
     /// The displayed option name, separate from the checkbox's spoken name.
     private let name = searchLabel(FabricFont.font(size: SearchPageMetrics.facetNameFont, weight: .regular, design: .standard))
+    /// The secondary address only visible when the same name identifies two filter targets.
+    private let address = searchLabel(FabricFont.font(size: SearchPageMetrics.identityFont, weight: .regular, design: .standard))
+    /// The secondary address shown in the current row, if any.
+    package var shownAddress: String? { address.isHidden ? nil : address.stringValue }
     /// The entire row uses native press tracking while the checkbox remains its spoken action.
     private let press = ContentButtonView(
         .title("", FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard)),
@@ -221,6 +347,11 @@ package final class SearchFacetRow: NSView {
         addSubview(checkbox)
         addSubview(picture)
         addSubview(name)
+        address.textColor = FabricColor.color(.metaText)
+        address.lineBreakMode = .byTruncatingMiddle
+        address.hideFromVoiceOver()
+        address.isHidden = true
+        addSubview(address)
         press.target = self
         press.action = #selector(pressReleased(_:))
         press.sendAction(on: .leftMouseUp)
@@ -232,6 +363,16 @@ package final class SearchFacetRow: NSView {
     /// Rows are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Makes lookalike choices distinguishable on screen and in the same spoken checkbox.
+    func showAddress(_ identity: String?) {
+        address.isHidden = identity == nil
+        address.stringValue = identity ?? ""
+        checkbox.setVoiceOverLabel(identity.map { "\(value.name), \($0)" } ?? value.name)
+        press.toolTip = identity
+        checkbox.toolTip = identity
+        needsLayout = true
     }
 
     /// The checkbox changed.
@@ -250,7 +391,13 @@ package final class SearchFacetRow: NSView {
         let layout = SearchFacetPopover.row
         checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
         picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
-        name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: bounds.width - layout.name - 12, height: 18)
+        let textWidth = max(bounds.width - layout.name - SearchPageMetrics.facetTrailingInset, 0)
+        let gap = address.isHidden ? 0 : SearchPageMetrics.identityGap
+        let reserved = address.isHidden ? 0 : min(ceil(address.intrinsicContentSize.width), textWidth * 2 / 3)
+        let nameWidth = address.isHidden ? textWidth : min(ceil(name.intrinsicContentSize.width), max(textWidth - gap - reserved, 0))
+        name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: nameWidth, height: 18)
+        address.frame = CGRect(x: name.frame.maxX + gap, y: (bounds.height - 16) / 2,
+                               width: max(textWidth - nameWidth - gap, 0), height: 16)
         press.frame = bounds
     }
 

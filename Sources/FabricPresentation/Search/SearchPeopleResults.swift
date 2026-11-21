@@ -63,8 +63,8 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
     }
 
     /// `inner`'s popover values.
-    package func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue] {
-        await inner.values(of: facet, typed: typed, for: request)
+    package func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchFacetValue] {
+        try await inner.values(of: facet, typed: typed, for: request)
     }
 
     /// `inner`'s orders.
