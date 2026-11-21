@@ -6354,6 +6354,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The title of the popover listing a poll's voters.
     case pollDetailsTitle
 
+    /// The Poll Details popover's progress after the loading grace.
+    case pollDetailsLoading
+
+    /// The result when the store currently has no tally for the selected message.
+    case pollDetailsEmpty
+
+    /// A local read failed while opening the Poll Details popover.
+    case pollDetailsFailed
+
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.
     case pollDetailsNoVotes
 
@@ -15939,6 +15948,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pollDetailsTitle:
             return L10nTemplate(segments: [
                 .literal("Poll Details"),
+            ])
+        case .pollDetailsLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading votes…"),
+            ])
+        case .pollDetailsEmpty:
+            return L10nTemplate(segments: [
+                .literal("Vote details aren't available yet."),
+            ])
+        case .pollDetailsFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn't load vote details."),
             ])
         case .pollDetailsNoVotes:
             return L10nTemplate(segments: [
@@ -34389,6 +34410,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pollDetailsTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.pollDetailsTitle, arguments: [])
+    }
+
+    /// The Poll Details popover's progress after the loading grace.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsLoading, arguments: [])
+    }
+
+    /// The result when the store currently has no tally for the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsEmpty, arguments: [])
+    }
+
+    /// A local read failed while opening the Poll Details popover.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsFailed, arguments: [])
     }
 
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.

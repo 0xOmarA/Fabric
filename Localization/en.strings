@@ -6839,6 +6839,15 @@
 /* The title of the popover listing a poll's voters. */
 "pollDetailsTitle" = "Poll Details";
 
+/* The Poll Details popover's progress after the loading grace. */
+"pollDetailsLoading" = "Loading votes…";
+
+/* The result when the store currently has no tally for the selected message. */
+"pollDetailsEmpty" = "Vote details aren't available yet.";
+
+/* A local read failed while opening the Poll Details popover. */
+"pollDetailsFailed" = "Couldn't load vote details.";
+
 /* The last group of a poll's Poll Details: the conversation's members who have not voted. */
 "pollDetailsNoVotes" = "No Votes";
 
