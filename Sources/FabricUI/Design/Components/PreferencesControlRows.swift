@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import SwiftUI
 
 /// One choice of a radio group (C69): its title in `prefsBody` and an optional help line under it.
@@ -161,7 +162,7 @@ struct PrefsEmptyQuestionLine: View {
     /// Cancel's action.
     let cancel: () -> Void
 
-    /// The sentence and the buttons.
+    /// The sentence and the buttons. The form row separates this group from the field.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             PrefsText(question.sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
@@ -171,7 +172,6 @@ struct PrefsEmptyQuestionLine: View {
                     .accessibilityLabel(question.confirm)
             }
         }
-        .padding(.top, 6)
     }
 }
 
@@ -252,8 +252,12 @@ package struct PrefsFieldRow: View {
 
     /// The row.
     package var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+        LabeledFormRow(
+            style: .field, label: PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText)),
+            confirmation: asking ? emptyQuestion.map { PrefsEmptyQuestionLine(question: $0, confirm: write, cancel: { asking = false }) } : nil,
+            validation: notes.error.map(errorLine),
+            help: notes.help.map { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
+        ) {
             HStack(spacing: PrefsButtonRow.spacing) {
                 PrefsTextField(label: label, placeholder: placeholder ?? label, text: $draft.text, focused: $focused, submit: save, exit: cancel)
                     .prefsField(focused: focused)
@@ -270,23 +274,16 @@ package struct PrefsFieldRow: View {
                 }
             }
             .frame(width: width, alignment: .leading)
-            .padding(.top, 6)
-            if asking, let emptyQuestion {
-                PrefsEmptyQuestionLine(question: emptyQuestion, confirm: write, cancel: { asking = false })
-            }
-            if let error = notes.error {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(nsImage: Self.errorGlyph()).renderingMode(.template)
-                        .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
-                    PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                }
-                .padding(.top, 4)
-            }
-            if let help = notes.help {
-                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
-            }
         }
-        .padding(.bottom, 10)
+    }
+
+    /// The field's refusal treatment. Its icon stays out of the accessibility tree.
+    private func errorLine(_ error: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(nsImage: Self.errorGlyph()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+            PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+        }
     }
 
     /// Return or Save: writes the typed text, or asks first when it is empty and the row asks.
