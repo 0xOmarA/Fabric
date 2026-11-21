@@ -156,8 +156,9 @@ struct MediaViewerRenders {
                 #expect(abs(backdrop.blue - fittedBackdrop.blue) < 0.005)
             }
             if output.sidecar.render.state == "failed-bright-permanent" {
-                #expect(words.contains("original size."))
-                #expect(!words.contains("Try Again"))
+                let visibleWords = views.filter { $0.visibility == .shown }.flatMap(\.textRuns).map(\.text).joined(separator: " ")
+                #expect(visibleWords.contains("original size."))
+                #expect(!visibleWords.contains(L10n.mediaViewerTryAgain()))
                 #expect(output.sidecar.render.size == .small)
             }
             if output.sidecar.render.state.hasPrefix("video") {
