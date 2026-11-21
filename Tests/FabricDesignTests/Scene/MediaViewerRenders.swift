@@ -141,8 +141,10 @@ struct MediaViewerRenders {
             #expect(words.contains("Ben"), "\(output.sidecar.render): the header names the sender")
             let regions = Set(views.compactMap(\.identifier))
             #expect(regions.contains("fabric.design.media-viewer-controls"), "\(output.sidecar.render)")
+            let showsRetry = views.contains { $0.identifier == "fabric.design.media-viewer-retry" && $0.visibility == .shown }
             if output.sidecar.render.state == "failed" {
                 #expect(words.contains(MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation), "\(output.sidecar.render)")
+                #expect(showsRetry)
             }
             if output.sidecar.render.state == "failed" {
                 let fitted = try #require(outputs.first {
@@ -158,7 +160,7 @@ struct MediaViewerRenders {
             if output.sidecar.render.state == "failed-bright-permanent" {
                 let visibleWords = views.filter { $0.visibility == .shown }.flatMap(\.textRuns).map(\.text).joined(separator: " ")
                 #expect(visibleWords.contains("original size."))
-                #expect(!visibleWords.contains(L10n.mediaViewerTryAgain()))
+                #expect(!showsRetry)
                 #expect(output.sidecar.render.size == .small)
             }
             if output.sidecar.render.state.hasPrefix("video") {
