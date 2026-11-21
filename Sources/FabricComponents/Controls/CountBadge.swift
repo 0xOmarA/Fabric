@@ -107,7 +107,7 @@ open class CountBadgeView: NSView {
     /// The digits' native sizing field. The Settings variant uses it for measurement and draws the glyphs optically.
     package let digitsLabel = NSTextField(labelWithString: "")
     /// The passive leading image.
-    package let symbol = DecorativeImageView()
+    package let symbol = BadgeSymbolView()
     /// The current measured style.
     private var badgeStyle: CountBadgeStyle
     /// The leading symbol and its measured ink, if present.
@@ -284,3 +284,6 @@ open class CountBadgeView: NSView {
         return mark
     }
 }
+
+/// Shares the passive glyph implementation with rows, tiles and search.
+package typealias BadgeSymbolView = DecorativeImageView
