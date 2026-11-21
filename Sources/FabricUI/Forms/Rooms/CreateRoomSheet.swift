@@ -187,6 +187,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Shows `step` with what was entered.
     package func showStep(_ step: Int) {
+        guard !creationLocked || step == stepShown else { return }
         keepFields()
         stepShown = step
         let sheet: FormSheetView
@@ -202,7 +203,7 @@ package final class CreateRoomSheetController: FormSheetController {
         default:
             let built = stepThree()
             sheet = built
-            first = picker?.field.input
+            first = creationLocked ? (sheet.close.isEnabled ? sheet.close : nil) : picker?.field.input
         }
         show(sheet, firstResponder: first)
     }
@@ -232,6 +233,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Closes the sheet through its owner, or its own window.
     private func closeSheet() {
+        guard model.state != .creating else { return }
         if let close {
             close()
         } else {
@@ -364,9 +366,55 @@ package final class CreateRoomSheetController: FormSheetController {
         }
     }
 
-    /// Step 3: People over the token field in its box, with the suggestions under it; Back and Create, and the weather
-    /// line of a refusal above the footer.
+    /// Whether the submitted draft is still being followed.
+    private var creationLocked: Bool {
+        model.state == .creating || model.state == .timedOut
+    }
+
+    /// Shows the editable picker or the submitted recipient names with the current request status.
     private func stepThree() -> FormSheetView {
+        let state = model.state
+        let title = FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText)
+        var parts: [NSView]
+        if creationLocked {
+            hostWindow?.makeFirstResponder(nil)
+            picker?.hideSuggestions()
+            parts = draft.people.map { FormKit.label($0.title, font: FormKit.inputFont, ink: .bodyText, lines: 2) }
+            if parts.isEmpty {
+                parts.append(FormKit.label(FormsCopy.noInviteesSubmitted, font: FormKit.helpFont, ink: .metaText))
+            }
+        } else {
+            parts = editingPeople()
+        }
+        if draft.people.contains(where: \.isCoCreator) {
+            parts.append(FormKit.label(FormsCopy.coCreatorsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
+        }
+        let field = FormKit.column([title] + parts, spacing: AppKitFormLayout.fieldBodyGap)
+        field.setCustomSpacing(FormKit.labelGap, after: title)
+        FormKit.fillWidth(field)
+        let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
+        back.target = self
+        back.action = #selector(backPressed)
+        back.isEnabled = !creationLocked
+        let create = FormKit.dialogButton(state == .timedOut ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
+        create.refusesFirstClick = true
+        create.target = self
+        create.action = #selector(createPressedButton)
+        create.keyEquivalent = "\r"
+        create.isEnabled = !creationLocked
+        if state == .creating {
+            AppKitFormLayout.installPendingIndicator(SlackSpinnerView(side: FormFeedbackStyle.progressSide), in: create, label: FormsCopy.creatingLabel)
+        }
+        let notice = notice(for: state)
+        let waiting = state == .timedOut
+        let body: [NSView] = waiting ? [notice, field].compactMap { $0 } : [field]
+        let sheet = stepSheet(body: body, step: 3, buttons: [back, create], subtitle: subtitle(), notice: waiting ? nil : notice)
+        sheet.close.isEnabled = state != .creating
+        return sheet
+    }
+
+    /// Reuses the recipient field and its suggestions when the draft can be edited.
+    private func editingPeople() -> [NSView] {
         let box: PeopleFieldBox
         let picker: PeoplePicker
         if let kept = peopleBox, let keptPicker = self.picker {
@@ -385,28 +433,7 @@ package final class CreateRoomSheetController: FormSheetController {
             self.picker = picker
         }
         box.tokens.offersCoCreator = offersCoCreators
-        var parts: [NSView] = [FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, picker.panel]
-        if draft.people.contains(where: \.isCoCreator) {
-            parts.append(FormKit.label(FormsCopy.coCreatorsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
-        }
-        let field = FormKit.column(parts, spacing: 8)
-        field.setCustomSpacing(FormKit.labelGap, after: parts[0])
-        FormKit.fillWidth(field)
-        let state = model.state
-        /* A creation the server has not answered is still on its way: going back, creating again or trying again
-           would make a second room, so step 3 stays as it is and says so. */
-        let busy = state == .creating || state == .timedOut
-        let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
-        back.target = self
-        back.action = #selector(backPressed)
-        back.isEnabled = !busy
-        let create = FormKit.dialogButton(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
-        create.refusesFirstClick = true
-        create.target = self
-        create.action = #selector(createPressedButton)
-        create.keyEquivalent = "\r"
-        create.isEnabled = !busy
-        return stepSheet(body: [field], step: 3, buttons: [back, create], subtitle: subtitle(), notice: notice(for: state))
+        return [box, picker.panel]
     }
 
     /// Keeps the shared header and footer at their original positions while the current step scrolls as needed.
@@ -429,6 +456,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// The chips changed: the draft follows them, and step 3 is drawn again when the co-creator line comes or goes.
     private func peopleChanged(_ tokens: [PersonToken]) {
+        guard !creationLocked else { return }
         let lineShown = draft.people.contains(where: \.isCoCreator)
         draft.people = tokens
         if stepShown == 3, lineShown != tokens.contains(where: \.isCoCreator) {
@@ -567,11 +595,16 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Creates the room from the draft; what is still typed in the people field becomes chips first, so no one typed is
     /// dropped (a grey chip's text reaches the model, which refuses it with its problem).
     package func createPressed() {
+        guard !creationLocked else { return }
         if stepShown == 3 {
             picker?.commitTyped()
         }
         keepFields()
         model.create(Self.fields(of: draft, context: context))
+        if model.state == .creating, stepShown == 3 {
+            drawn = model.state
+            showStep(3)
+        }
     }
 
     /// The model's fields for `draft` opened in `context`: Anyone makes a public room under the draft's address (the one
@@ -621,6 +654,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// Fills the sheet for a render or a test: `draft` on `step`, the field showing its editing look.
     package func prefill(_ draft: NewRoomDraft, step: Int, editing: Bool = false) {
+        guard !creationLocked else { return }
         self.draft = draft
         stepShown = step
         nameBox = nil

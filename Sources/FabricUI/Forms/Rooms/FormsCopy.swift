@@ -72,6 +72,8 @@ nonisolated package enum FormsCopy {
     package static let create = "Create"
     /// Create's label while the room is created.
     package static let creatingLabel = "Creating…"
+    /// The submitted room has an empty invitee list.
+    package static let noInviteesSubmitted = "No one will be invited."
     /// Done.
     package static let done = "Done"
     /// Add.
