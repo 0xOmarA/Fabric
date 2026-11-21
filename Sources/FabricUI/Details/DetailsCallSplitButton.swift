@@ -113,12 +113,12 @@ package final class DetailsSplitChevron: ContentButtonView, PointerHoverable {
         let metrics = ContentButtonMetrics(
             height: ProfileSplitActionMetrics.height, radius: 0, padding: 0, outlineWidth: 0, fixedWidth: ProfileSplitActionMetrics.menuWidth)
         let icon = FabricSymbol.image(SymbolUse(.chevronDown, PillActionMetrics.menuSize.width, .semibold))
-        super.init(.icon(icon, L10n.headerCallOptions()), metrics: metrics) { native, state, enabled in
+        super.init(.icon(icon, L10n.headerCallOptions()), metrics: metrics, palette: ContentButtonPalette { native, state, enabled in
             let appearance = DesignAppearance(native)
             return ContentButtonColours(
                 fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
                 ink: FabricColor.resolved(enabled ? .bodyText : .disabledGlyph, in: appearance).color)
-        }
+        })
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }
