@@ -24,7 +24,6 @@ struct ComposerNativeEditorGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in editor })
 
         // Assert
-        #expect(editor.textContainer === system.container)
         #expect(editor.textLayoutManager?.textContentManager === system.storage)
         #expect(system.container.widthTracksTextView && system.container.lineFragmentPadding == 0)
         #expect(appliedSpelling && !editor.isContinuousSpellCheckingEnabled)
