@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricTestScratchTesting
 import Testing
 
 /// The reader sheet keeps its actions visible above the bottom of a small conversation window.
@@ -62,7 +63,8 @@ struct ReceiptReaderGalleryTests {
         let listFrame = list.convert(list.bounds, to: root)
         let visibleAtTop = table.rows(in: list.documentVisibleRect)
         let arrival = try #require(ComponentGallery.bitmap(size: arrivalSize, appearance: appearance) { _ in root })
-        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ReceiptReaderList.Cell)
+        let firstReader = try checkedRow(0, of: table.numberOfRows, "receipt readers")
+        let first = try #require(table.view(atColumn: 0, row: firstReader, makeIfNecessary: true) as? ReceiptReaderList.Cell)
         let rowBody = try #require(first.subviews.first as? CompactListRowView)
         rowBody.layoutSubtreeIfNeeded()
         let fullTimeWidth = rowBody.detail.attributedStringValue.size().width.rounded(.up)

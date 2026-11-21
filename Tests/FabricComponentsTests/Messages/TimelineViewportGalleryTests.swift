@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestScratchTesting
 import Testing
 
 /// The native transcript viewport keeps its rows aligned while the enclosing card changes size.
@@ -34,8 +35,9 @@ struct TimelineViewportGalleryTests {
         // Act
         table.reloadData()
         table.layoutSubtreeIfNeeded()
-        let first = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
-        let expected = table.rect(ofRow: 0)
+        let firstRow = try checkedRow(0, of: table.numberOfRows, "timeline viewport")
+        let first = try #require(table.rowView(atRow: firstRow, makeIfNecessary: true))
+        let expected = table.rect(ofRow: firstRow)
         first.setFrameOrigin(CGPoint(x: expected.minX, y: expected.minY + 10))
         table.placeRowViews(afterUpdate: true)
         let positioned = first.frame
