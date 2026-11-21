@@ -79,5 +79,32 @@
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
       "Sources/FabricUI/Forms/Banners/HealthBannerView.swift": 1
     }
+  },
+  {
+    "name": "ChoiceRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/ChoiceRowLayout.swift",
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+    ],
+    "call": "\\b(?:ChoiceRowLayout|PrefsChoiceLine|PrefsCheckboxRow)\\s*\\(",
+    "bypass": "\\b(?:PrefsCheckboxToggleStyle|PrefsCheckbox)\\s*[<(]|\\.frame\\(width:\\s*PrefsChoiceMark\\.side,\\s*height:\\s*PrefsChoiceMark\\.side\\)\\.padding\\(\\.top",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 2,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
+      "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 5,
+      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
+      "Sources/FabricUI/Forms/Settings/ActivityLinesSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 3,
+      "Sources/FabricUI/Forms/Settings/AgentsPane.swift": 6,
+      "Sources/FabricUI/Forms/Settings/FindMeRows.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityTermsSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 2,
+      "Sources/FabricUI/Forms/Storage/StorageSettingsView.swift": 1
+    }
   }
 ]

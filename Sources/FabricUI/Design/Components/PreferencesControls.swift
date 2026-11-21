@@ -80,47 +80,6 @@ struct PrefsChoiceButton: NSViewRepresentable {
 /// The shared native choice button hosted by a Preferences row.
 typealias PrefsChoiceMarkButton = FabricChoiceMark
 
-/// One choice line (C69): Slack's mark, its title in `prefsBody` 13 pt after it, and an optional help line under the
-/// title in 15/22 `metaText`, as Slack's "Includes external people…" is (`preferences/057`: 15 pt, the label's cap
-/// height, in Slack's secondary ink, which measures #515151 at its darkest). Each text line
-/// is 22 pt tall; clicking the title presses the mark, so the pointing hand shows over the title as over the mark.
-struct PrefsChoiceLine: View {
-    /// Checkbox or radio.
-    let kind: PrefsChoiceKind
-    /// The title.
-    let title: String
-    /// The help line.
-    let help: String?
-    /// Whether the mark is on.
-    let isOn: Bool
-    /// The title's colour.
-    let titleColour: PaintRole
-    /// The help line's colour.
-    let helpColour: PaintRole
-    /// The press.
-    let press: () -> Void
-    /// Whether the row can be changed.
-    @Environment(\.isEnabled) private var isEnabled
-
-    /// The line.
-    var body: some View {
-        HStack(alignment: .top, spacing: PrefsChoiceMark.gap) {
-            PrefsChoiceButton(kind: kind, title: title, isOn: isOn, press: press)
-                .frame(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side).padding(.top, PrefsChoiceMark.top)
-            VStack(alignment: .leading, spacing: 0) {
-                PrefsText(title, role: .prefsBody, colour: titleColour).padding(.vertical, PrefsChoiceLine.halfLeading)
-                    .contentShape(Rectangle()).onTapGesture { if isEnabled { press() } }.prefsPointer().accessibilityHidden(true)
-                if let help {
-                    PrefsText(help, role: .prefsDescription, colour: helpColour).padding(.vertical, PrefsChoiceLine.halfLeading)
-                }
-            }
-        }
-    }
-
-    /// Half the 4 pt between Lato's 18 pt line and the 22 pt line Slack sets it on, above and below each line.
-    static let halfLeading: CGFloat = 2
-}
-
 /// Slack's select (C69, `preferences/003`'s "Everything"): 36 pt tall, radius 8, a 1 pt `controlEdge` on
 /// `cardBackground`, the chosen item in 15 pt `prefsBody` 12 pt in, a `chevron.down` 12 pt from the trailing edge;
 /// focused, Slack's focus look (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo). An `NSPopUpButton` underneath, so the
@@ -290,52 +249,6 @@ extension View {
     /// Slack's input chrome around a text or secure field, focused or not (C69).
     package func prefsField(focused: Bool) -> some View {
         modifier(PrefsFieldChrome(focused: focused))
-    }
-}
-
-/// A checkbox in Slack's look for a sheet or card that is not a Preferences row: the mark and its title.
-package struct PrefsCheckbox: View {
-    /// The title.
-    let title: String
-    /// The value.
-    @Binding var isOn: Bool
-    /// Whether an enclosing view disabled it.
-    @Environment(\.isEnabled) private var isEnabled
-
-    /// A checkbox titled `title`.
-    package init(_ title: String, isOn: Binding<Bool>) {
-        self.title = title
-        _isOn = isOn
-    }
-
-    /// The checkbox.
-    package var body: some View {
-        PrefsChoiceLine(
-            kind: .checkbox, title: title, help: nil, isOn: isOn, titleColour: PrefsCheckboxRow.titleColour(enabled: isEnabled),
-            helpColour: PrefsCheckboxRow.helpColour(enabled: isEnabled)
-        ) { isOn.toggle() }
-    }
-}
-
-/// A `Toggle` drawn as Slack's checkbox (C69) when its title is a view rather than a string (a link, say): Slack's
-/// 13 pt mark, then the label 13 pt after it, the mark centred on the label's first line. The mark is the same
-/// `PrefsChoiceButton` as every other checkbox, so VoiceOver reads a checkbox named `accessibilityTitle`.
-package struct PrefsCheckboxToggleStyle: ToggleStyle {
-    /// What VoiceOver reads for the mark.
-    let accessibilityTitle: String
-
-    /// The style for a toggle VoiceOver names `accessibilityTitle`.
-    package init(accessibilityTitle: String) {
-        self.accessibilityTitle = accessibilityTitle
-    }
-
-    /// The mark and the label.
-    package func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .top, spacing: PrefsChoiceMark.gap) {
-            PrefsChoiceButton(kind: .checkbox, title: accessibilityTitle, isOn: configuration.isOn) { configuration.isOn.toggle() }
-                .frame(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side).padding(.top, PrefsChoiceMark.top)
-            configuration.label.padding(.vertical, PrefsChoiceLine.halfLeading)
-        }
     }
 }
 

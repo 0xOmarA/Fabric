@@ -1,3 +1,4 @@
+internal import FabricComponents
 package import FabricCore
 internal import FabricStrings
 package import FabricPresentation
@@ -1165,7 +1166,7 @@ package struct ChangePasswordSheet: View {
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }
-        PrefsCheckbox(AccountFormCopy.signOutOthers, isOn: $signOutOthers).disabled(sending)
+        PrefsCheckboxRow(AccountFormCopy.signOutOthers, isOn: $signOutOthers, placement: .inline).disabled(sending)
         if case .editing(_, .some(let other)) = state {
             PrefsErrorLine(other)
         }

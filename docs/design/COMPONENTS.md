@@ -67,6 +67,14 @@ These are the contracts for subsequent landings. A row or shell owns its arrange
 
 Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, SearchShell owns its frame and route, and Feedback owns its footer contract. Messages owns reply summary and attachment contracts, and SearchShell edits the search card that consumes them. Settings row files remain with Forms and use the row and mark APIs.
 
+## Settings choice rows
+
+`ChoiceRowLayout` places the native choice mark on the first text line and aligns help under the label. The
+Preferences adapter supplies the mark's 13 pt side and title gap, the label's activation, and the current value.
+Settings rows place single-line choices on a 26 pt pitch. Inline choices let their containing stack set the gap.
+A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
+The native mark retains the keyboard stop and spoken state.
+
 ## Gallery, lint and inventory
 
 - Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
