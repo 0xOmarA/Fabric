@@ -9,7 +9,7 @@ internal import SwiftUI
 /// the QR code to show or the camera to scan with, and the buttons each phase allows. Every phase and every typed end
 /// of a flow has its words; no screen has a button the phase would refuse. The buttons are C67's content buttons
 /// (`FormButton`): the answer that cancels, refuses or chooses a method outlined, the one that goes forward green, each
-/// with its hover and pressed look and the pointing hand. While an answer waits, only the title's Cancel remains.
+/// with its hover and pressed look and the pointing hand. The title keeps Cancel reachable while a command is pending.
 ///
 /// ```swift
 /// VerificationSheetView(model: sheet, cameras: parts.capture.qrCameras) { dismiss() }
@@ -37,18 +37,25 @@ struct VerificationSheetView: View {
                     subjectRow(subject)
                 }
                 VStack(alignment: .leading, spacing: SheetShellMetrics.verificationContentGap) {
-                    statusLine
+                    Text(VerificationCopy.text(of: model.state.step, subject: model.state.subject))
+                        .fixedSize(horizontal: false, vertical: true)
                     if let notice = model.state.notice {
                         NoticeRow(text: VerificationCopy.notice(notice))
                     }
+                    if let waiting = model.waitingLine {
+                        Text(waiting)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     content
+                        .disabled(model.state.pending != nil)
                     if case .failed = model.state.camera {
                         NoticeRow(text: VerificationCopy.cameraProblem)
                     }
                 }
             }
         } footer: {
-            if !busy {
+            if model.state.pending == nil {
                 buttons
             }
         }
@@ -64,9 +71,6 @@ struct VerificationSheetView: View {
         if case .finished = model.state.step { return "Close" }
         return VerificationCopy.cancel
     }
-
-    /// A single, reachable Cancel in the title while the sheet waits.
-    private var busy: Bool { model.state.isBusy }
 
     /// The peer's known name and its full Matrix account or device identifier.
     private func subjectRow(_ subject: VerificationSubject) -> some View {
@@ -95,65 +99,23 @@ struct VerificationSheetView: View {
         case .ownDevice:
             VerificationDeviceTile(fill: colour(.glyphTileFill)) {
                 let symbol = DeviceGlyph(name: subject.name).symbolName
-                Image(nsImage: FabricSymbol.image(SymbolUse(symbol, 17, .regular)) ?? NSImage())
+                Image(nsImage: FabricSymbol.image(SymbolUse(symbol, VerificationContentMetrics.deviceGlyphSide, .regular)) ?? NSImage())
                     .renderingMode(.template)
                     .foregroundStyle(colour(.bodyText))
             }
         }
     }
 
-    /// The sentence switches with the code destination; a pending action shows the same progress as a remote wait.
-    private var statusLine: some View {
-        VerificationStatusLine(busy: busy) {
-            SlackSpinner(side: VerificationContentMetrics.indicatorSide)
-        } sentence: {
-            if let waiting = model.waitingLine {
-                instruction(waiting)
-            } else {
-                instruction(stepSentence)
-            }
-        }
-    }
-
-    /// Fourteen-point meta ink for the step and its QR instructions.
-    private func instruction(_ text: String) -> some View {
-        Text(text)
-            .font(Font(FabricFont.font(size: 14, weight: .regular, design: .standard) as CTFont))
-            .foregroundStyle(colour(.metaText))
-    }
-
-    /// The directions identify which screen must display the code.
-    private var stepSentence: String {
-        if case .choosingMethod(let choices) = model.state.step {
-            if model.state.camera == .scanning {
-                return VerificationCopy.scanInstruction(for: model.state.subject)
-            }
-            if choices.shownCode != nil {
-                return VerificationCopy.showInstruction(for: model.state.subject)
-            }
-        }
-        return VerificationCopy.text(of: model.state.step, subject: model.state.subject)
-    }
-
     /// What the step shows besides its sentence.
     @ViewBuilder private var content: some View {
         switch model.state.step {
         case .choosingMethod(let choices):
+            if let code = choices.shownCode {
+                QRCodeImage(bytes: code, label: VerificationCopy.qrLabel)
+            }
             if model.state.camera == .scanning {
-                VerificationQRPlacement(.camera, edge: colour(.hairline)) {
-                    CameraScanView(cameras: cameras, found: { model.scanned($0) }, failed: { model.cameraFailed($0) })
-                }
-            } else if let code = choices.shownCode {
-                VerificationQRPlacement(.code, edge: colour(.hairline)) {
-                    if let image = QRCodeImage.image(for: Data(code)) {
-                        Image(nsImage: image)
-                            .interpolation(.none)
-                            .resizable()
-                            .accessibilityLabel(VerificationCopy.qrLabel)
-                    } else {
-                        Text(VerificationCopy.qrLabel)
-                    }
-                }
+                CameraScanView(cameras: cameras, found: { model.scanned($0) }, failed: { model.cameraFailed($0) })
+                    .frame(width: 280, height: 210)
             }
         case .comparing(let comparison):
             comparisonView(comparison)

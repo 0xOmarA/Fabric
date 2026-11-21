@@ -798,6 +798,8 @@ Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:6
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	4	spacing:8
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	1	spacing:12
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	2	spacing:8
+Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	height:210
+Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	width:280
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:10
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:8
 Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	cornerRadius:6

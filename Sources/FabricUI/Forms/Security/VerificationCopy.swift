@@ -64,22 +64,6 @@ nonisolated package enum VerificationCopy {
         }
     }
 
-    /// Names the device that should scan this Mac's code.
-    static func showInstruction(for subject: VerificationSubject?) -> String {
-        switch subject?.peer {
-        case .person: "Scan this code with \(subject?.displayName ?? "the other person")'s device."
-        case .ownDevice, nil: "Scan this code with \(subject?.name.map { "“\($0)”" } ?? "your other device")."
-        }
-    }
-
-    /// Names the screen this Mac's camera should read.
-    static func scanInstruction(for subject: VerificationSubject?) -> String {
-        switch subject?.peer {
-        case .person: "Point this Mac's camera at the code on \(subject?.displayName ?? "the other person")'s screen."
-        case .ownDevice, nil: "Point this Mac's camera at the code on \(subject?.name.map { "“\($0)”" } ?? "your other device")."
-        }
-    }
-
     /// How a flow ended.
     package static func end(_ result: VerificationResult) -> String {
         switch result {
@@ -97,7 +81,7 @@ nonisolated package enum VerificationCopy {
     }
 
     /// Why the buttons are off while an answer waits for the flow to move.
-    package static let waiting = "Waiting for the other device to answer…"
+    package static let waiting = "Waiting for the other device to answer. The buttons come back when it does."
 
     /// What the sheet says beside the screen when the last action did not go through.
     package static func notice(_ notice: VerificationNotice) -> String {

@@ -125,8 +125,6 @@ nonisolated package struct VerificationSubject: Sendable, Equatable {
         case .ownDevice: name.map { "Verify “\($0)”" } ?? "Verify Your Other Device"
         }
     }
-
-
 }
 
 /// What the verification sheet shows.
@@ -141,15 +139,6 @@ nonisolated package struct VerificationSheetState: Sendable, Equatable {
     package let camera: VerificationCamera
     /// The flow's person or own device; nil in standalone fixtures without identity facts.
     package var subject: VerificationSubject? = nil
-
-    /// A recorded command or a remote wait leaves only the title action available.
-    package var isBusy: Bool {
-        if pending != nil { return true }
-        switch step {
-        case .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .finishing: return true
-        default: return false
-        }
-    }
 }
 
 /// The model of one verification sheet (ES 1.8.11, EI 1.24): shows the screen of the flow's phase, records the user's

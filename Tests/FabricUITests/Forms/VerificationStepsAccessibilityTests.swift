@@ -75,7 +75,7 @@ struct VerificationStepsAccessibilityTests {
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
     }
 
-    /// A real pending sheet identifies its account and offers one live Cancel alongside one compact busy sign.
+    /// A real pending sheet identifies its account and offers one live Cancel in its heading.
     @Test func pendingVerificationKeepsItsIdentityAndTitleCancel() async throws {
         // Arrange
         let application = try #require(AccessibilityElement(NSApplication.shared))
@@ -95,8 +95,6 @@ struct VerificationStepsAccessibilityTests {
         _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
         defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
         let built = await Self.treesBuilt(in: window)
-        let descendants = SheetPointerTests.descendants(of: controller.view)
-        let spinners = descendants.compactMap { $0 as? SlackSpinnerView }
         let root = try #require(AccessibilityElement(window))
         var names: Set<String> = []
         var cancelCount = 0
@@ -111,10 +109,9 @@ struct VerificationStepsAccessibilityTests {
         }
 
         // Assert
-        #expect(built && model.state.isBusy)
+        #expect(built && model.state.pending != nil)
         #expect(root.title == "Verify Lake" || names.contains("Verify Lake"))
         #expect(names.contains(user.rawValue))
-        #expect(spinners.count == 1 && spinners.first?.frame.width == 14)
         #expect(cancelCount == 1)
     }
 
