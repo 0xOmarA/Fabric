@@ -67,6 +67,9 @@ extension MainWindowController {
     /// Upload from the focused composer or thread, falling back to the conversation's composer.
     private var attachmentSurface: ComposerSurfaceView? {
         guard lockedSlots.state == .active, let window, window.attachedSheet == nil else { return nil }
+        if let focused = focusedComposerControl as? ComposerSurfaceView {
+            return focused
+        }
         if let view = window.firstResponder as? NSView, view.isDescendant(of: threadCard.view), threadCard.composer != nil {
             return threadCard.composerSurface
         }
