@@ -153,17 +153,17 @@ package final class TimelineRowView: NSTableRowView {
     /// background never touches.
     private let jumpTint = NSView()
     /// The flash's 3 pt bar on the row's leading edge.
-    private let jumpBar = NSView()
+    private let jumpBar = MessageRowMark(.navigation)
     /// The open thread root's 3 pt `threadRootBar` on the row's leading edge, which gives its `threadRootTint` a shape
     /// (C40's row tints, Differentiate Without Color); the jump flash's bar takes its place while it flashes, so the
     /// row shows one bar.
-    private let threadBar = NSView()
+    private let threadBar = MessageRowMark(.navigation, identifier: TimelineRowView.threadRootBarIdentifier)
     /// The parts the row frames by hand, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
     /// The keyboard selection's 2 pt `accent` bar at the row's leading edge (C40).
-    private let selectionBar = NSView()
+    private let selectionBar = MessageRowMark(.selection)
     /// The keyboard focus ring: 2 pt of `focusRing`, inset 2 pt from the row, with 6 pt corners (C40).
-    private let focusRing = NSView()
+    private let focusRing = MessageRowMark(.focus)
 
     /// The tint the jump flash draws now (tests and diagnostics): none without a flash.
     package var jumpTintColour: CGColor? {
@@ -293,33 +293,13 @@ package final class TimelineRowView: NSTableRowView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         jumpTint.wantsLayer = true
-        jumpBar.wantsLayer = true
         jumpTint.isHidden = true
-        jumpBar.isHidden = true
-        threadBar.wantsLayer = true
-        threadBar.isHidden = true
-        threadBar.identifier = Self.threadRootBarIdentifier
         addSubview(jumpTint, positioned: .below, relativeTo: lines)
         addSubview(threadBar)
         addSubview(jumpBar)
-        for view in [selectionBar, focusRing] {
-            view.wantsLayer = true
-            view.isHidden = true
-            addSubview(view)
-        }
-        focusRing.layer?.borderWidth = Self.focusRingWidth
-        focusRing.layer?.cornerRadius = Self.focusRingRadius
-        focusRing.layer?.cornerCurve = .continuous
+        addSubview(selectionBar)
+        addSubview(focusRing)
     }
-
-    /// The focus ring's stroke (C40).
-    static let focusRingWidth: CGFloat = 2
-    /// The focus ring's inset from the row's edges (C40).
-    static let focusRingInset: CGFloat = 2
-    /// The focus ring's corner radius (C40).
-    static let focusRingRadius: CGFloat = 6
-    /// The keyboard selection bar's width (C40).
-    static let selectionBarWidth: CGFloat = 2
 
     /// The keyboard selection's look as drawn now (tests read the layers, not the row's state): the accent bar's frame
     /// and colour and the focus ring's frame, colour and corner radius; nil while the row shows no selection.
@@ -359,7 +339,7 @@ package final class TimelineRowView: NSTableRowView {
             case .ended, .waiting, nil:
                 jumpTint.layer?.backgroundColor = nil
             }
-            jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
+            jumpBar.paint(FabricColor.color(.jumpFlashBar))
         }
         jumpTint.isHidden = jumpFlash != .flashing
         jumpBar.isHidden = jumpFlash != .flashing
@@ -373,16 +353,16 @@ package final class TimelineRowView: NSTableRowView {
     /// and hidden while that bar flashes, as C40 gives the jump flash's bar first.
     private func applyThreadBar() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            threadBar.layer?.backgroundColor = FabricColor.color(.threadRootBar).cgColor
+            threadBar.paint(FabricColor.color(.threadRootBar))
         }
         threadBar.isHidden = thread != .openBeside || !rowTakesHover || jumpFlash == .flashing
-        threadBar.frame = jumpBarFrame
+        threadBar.frame = threadBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
     }
 
     /// The jump flash's 3 pt bar along the row's leading edge: its left edge, or its right edge in a right-to-left
     /// language (C40).
     private var jumpBarFrame: CGRect {
-        LayoutMirror(self)(CGRect(x: 0, y: 0, width: 3, height: bounds.height))
+        jumpBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
     }
 
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
@@ -996,8 +976,8 @@ package final class TimelineRowView: NSTableRowView {
     /// Frames the selection bar at the leading edge (the right one in a right-to-left language) and the focus ring
     /// inside the row.
     private func placeSelectionLook() {
-        selectionBar.frame = LayoutMirror(self)(CGRect(x: 0, y: 0, width: Self.selectionBarWidth, height: bounds.height))
-        focusRing.frame = bounds.insetBy(dx: Self.focusRingInset, dy: Self.focusRingInset)
+        selectionBar.frame = selectionBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
+        focusRing.frame = focusRing.frame(in: bounds, direction: userInterfaceLayoutDirection)
     }
 
     /// Draws hover as `rowHover` across the row, and the message the arrow keys chose with `rowHover`, the 2 pt `accent`
@@ -1008,13 +988,13 @@ package final class TimelineRowView: NSTableRowView {
         let highlighted = (hovering && rowTakesHover) || focused
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = highlighted ? FabricColor.color(.rowHover).cgColor : NSColor.clear.cgColor
-            selectionBar.layer?.backgroundColor = FabricColor.color(.accent).cgColor
-            focusRing.layer?.borderColor = FabricColor.color(.focusRing).cgColor
+            selectionBar.paint(FabricColor.color(.accent))
+            focusRing.paint(FabricColor.color(.focusRing))
         }
         layer?.borderWidth = 0
         selectionBar.isHidden = !focused
         focusRing.isHidden = !focused
-        if focused, focusRing.frame.size != bounds.insetBy(dx: Self.focusRingInset, dy: Self.focusRingInset).size {
+        if focused, focusRing.frame.size != focusRing.frame(in: bounds, direction: userInterfaceLayoutDirection).size {
             placeSelectionLook()
         }
     }

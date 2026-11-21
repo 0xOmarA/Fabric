@@ -17,14 +17,18 @@ package struct ReplySummaryInk {
     /// The dot for an unread reply or mention, as appropriate.
     package let dot: NSColor
 
-    /// Supplies the caller's appearance and unread colours.
+    /// Shapes the caller's localized labels with the same ink used to measure and draw their three lanes.
     package init(
-        count: NSAttributedString, last: NSAttributedString, cue: NSAttributedString, chevron: NSImage?,
-        edge: NSColor, background: NSColor, dot: NSColor
+        labels: (count: String, last: String, cue: String), type: (count: NSFont, last: NSFont, cue: NSFont),
+        countColour: NSColor, secondary: NSColor, chevron: NSImage?, edge: NSColor, background: NSColor, dot: NSColor,
+        rightToLeft: Bool = false
     ) {
-        self.count = count
-        self.last = last
-        self.cue = cue
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        paragraph.alignment = rightToLeft ? .right : .left
+        count = NSAttributedString(string: labels.count, attributes: [.font: type.count, .foregroundColor: countColour])
+        last = NSAttributedString(string: labels.last, attributes: [.font: type.last, .foregroundColor: secondary, .paragraphStyle: paragraph])
+        cue = NSAttributedString(string: labels.cue, attributes: [.font: type.cue, .foregroundColor: secondary, .paragraphStyle: paragraph])
         self.chevron = chevron
         self.edge = edge
         self.background = background
@@ -53,15 +57,21 @@ private enum ReplySummaryFace {
             NSBezierPath(ovalIn: dot).fill()
         }
         ink.count.draw(at: layout.count.origin)
-        if let last = layout.lastReply {
+        if hovered {
+            if let last = layout.lastReplyOnHover {
+                ink.last.draw(with: last, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+            }
+        } else if let last = layout.lastReply {
             ink.last.draw(at: last.origin)
         }
         if let rule = layout.rule {
             ink.edge.setFill()
             rule.fill()
         }
-        if hovered, let cue = layout.cue {
-            ink.cue.draw(at: cue.origin)
+        if hovered {
+            if let cue = layout.cue {
+                ink.cue.draw(with: cue, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+            }
             if let chevron = layout.chevron {
                 ink.chevron?.draw(in: chevron)
             }

@@ -260,7 +260,8 @@ package final class AccountSession {
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
-                listSize: ListSize.reading(.standard), avatars: avatars, open: { room, origin in opener(room, origin) }))
+                listSize: ListSize.reading(.standard), avatars: avatars, options: services.timeline.environment.options,
+                open: { room, origin in opener(room, origin) }))
         list.workspaceName = surface.account.userId.server.rawValue
         let filtered = listModel
         rail = SpacesRailViewController(

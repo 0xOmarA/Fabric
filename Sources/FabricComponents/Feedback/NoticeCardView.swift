@@ -48,7 +48,7 @@ open class NoticeCardView: NSView {
         static let closeInset: CGFloat = 8
         /// The close control's measured hit area.
         static let closeSide: CGFloat = 20
-        /// Vertical separation between the title, body and quote.
+        /// Vertical separation between the text fields.
         static let lineGap: CGFloat = 2
         /// Separation between the card's action controls.
         static let actionGap: CGFloat = 8
@@ -64,6 +64,15 @@ open class NoticeCardView: NSView {
     package let bodyLabel: NSTextField
     /// The server's quotation, limited to two visible lines.
     package let quoteLabel: NSTextField?
+    /// The whole plain administrator contact as selectable native text.
+    package let administratorLabel: NSTextField?
+    /// The last status line when other notices are active.
+    package let additionalNoticesLabel: NSTextField?
+
+    /// Text fields in visual and accessibility reading order.
+    private var textLabels: [NSTextField] {
+        [headingLabel, bodyLabel] + [quoteLabel, administratorLabel, additionalNoticesLabel].compactMap { $0 }
+    }
     /// The controls in reading order, with the primary remedy last.
     package let actionControls: [NSButton]
     /// The optional independent dismissal.
@@ -81,9 +90,10 @@ open class NoticeCardView: NSView {
     /// The optional one-time announcement, released as soon as it is made.
     private var announce: ((String, NSView) -> Void)?
 
-    /// Creates the card from a resolved title, explanation, optional quote, symbol and current actions.
+    /// Creates the card from resolved copy, a symbol and the current actions.
     package init(
         title: NSAttributedString, body: NSAttributedString, quote: NSAttributedString?,
+        administrator: NSAttributedString? = nil, additionalNotices: NSAttributedString? = nil,
         image: NSImage?, glyphInk: CGRect?, titleCapHeight: CGFloat,
         actions: [(NSButton, () -> Void)], close: (NSButton, () -> Void)?,
         look: @escaping (NSAppearance) -> NoticeCardLook,
@@ -93,6 +103,8 @@ open class NoticeCardView: NSView {
         headingLabel = Self.label(title, lines: 2)
         bodyLabel = Self.label(body, lines: 3)
         quoteLabel = quote.map { Self.label($0, lines: 2) }
+        administratorLabel = administrator.map { Self.label($0, lines: 0, selectable: true) }
+        additionalNoticesLabel = additionalNotices.map { Self.label($0, lines: 2) }
         actionControls = actions.map(\.0)
         closeControl = close?.0
         self.glyphInk = glyphInk
@@ -111,9 +123,7 @@ open class NoticeCardView: NSView {
         glyph.setAccessibilityElement(false)
         glyph.cell?.setAccessibilityElement(false)
         addSubview(glyph)
-        addSubview(headingLabel)
-        addSubview(bodyLabel)
-        if let quoteLabel { addSubview(quoteLabel) }
+        textLabels.forEach { addSubview($0) }
         for control in actionControls + [closeControl].compactMap({ $0 }) {
             control.target = self
             control.action = #selector(activate(_:))
@@ -145,12 +155,12 @@ open class NoticeCardView: NSView {
     }
 
     /// A wrapping text field that maintains the supplied fonts and paragraph spacing.
-    private static func label(_ text: NSAttributedString, lines: Int) -> NSTextField {
+    private static func label(_ text: NSAttributedString, lines: Int, selectable: Bool = false) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text.string)
         label.attributedStringValue = text
         label.alignment = .natural
         label.maximumNumberOfLines = lines
-        label.isSelectable = false
+        label.isSelectable = selectable
         label.lineBreakMode = .byWordWrapping
         return label
     }
@@ -191,7 +201,7 @@ open class NoticeCardView: NSView {
         let besideText = !buttonsUnderText && !actionControls.isEmpty
         let textWidth = max(Metrics.minimumTextWidth, bounds.width - textX - trailing - (besideText ? buttonsWidth + Metrics.inset : 0))
         var y = top
-        for label in [headingLabel, bodyLabel] + [quoteLabel].compactMap({ $0 }) {
+        for label in textLabels {
             // An empty line takes no height and no gap: a banner with no body ends at its title (C37's 10 pt to its
             // button), not a blank line lower.
             guard !label.attributedStringValue.string.isEmpty || label === headingLabel else {
@@ -214,15 +224,14 @@ open class NoticeCardView: NSView {
         if besideText {
             let height = actionControls.map(\.frame.height).max() ?? 0
             buttonY = ((top + textBottom) / 2 - height / 2).rounded()
-            contentBottom = textBottom
         } else {
             buttonY = textBottom + Metrics.stackedGap
-            contentBottom = actionControls.isEmpty ? textBottom : buttonY + (actionControls.map(\.frame.height).max() ?? 0)
         }
         for button in actionControls {
             button.frame.origin = CGPoint(x: x, y: buttonY)
             x += button.frame.width + Metrics.actionGap
         }
+        contentBottom = max(textBottom, actionControls.map(\.frame.maxY).max() ?? textBottom)
         closeControl?.frame = CGRect(
             x: bounds.width - Metrics.closeInset - Metrics.closeSide, y: Metrics.closeInset, width: Metrics.closeSide, height: Metrics.closeSide)
         paint()
@@ -242,12 +251,17 @@ open class NoticeCardView: NSView {
         glyph.contentTintColor = style.symbol
         Self.recolour(headingLabel, style.text)
         Self.recolour(bodyLabel, style.text)
-        if let quoteLabel { Self.recolour(quoteLabel, style.quote) }
+        for label in [quoteLabel, administratorLabel, additionalNoticesLabel].compactMap({ $0 }) {
+            Self.recolour(label, style.quote)
+        }
     }
 
     /// Updates only colour, preserving the measured fonts and paragraph style.
     private static func recolour(_ label: NSTextField, _ colour: NSColor) {
         let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
+        guard text.length > 0 else { return }
+        let oldInk = (try? AttributedString(text, including: \.appKit))?.runs.first?.foregroundColor
+        guard oldInk != colour else { return }
         text.addAttribute(.foregroundColor, value: colour, range: NSRange(location: 0, length: text.length))
         label.attributedStringValue = text
     }
