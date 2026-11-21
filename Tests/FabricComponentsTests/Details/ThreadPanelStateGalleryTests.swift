@@ -31,7 +31,7 @@ struct ThreadPanelStateGalleryTests {
         #expect(!state.subviews.contains { $0 === skeleton })
         #expect(state.subviews == [reason])
         #expect(reason.frame.origin == CGPoint(x: 20, y: 20))
-        #expect(reason.frame.width == width - 40)
+        #expect(reason.frame.width == CGFloat(width) - 40)
         #expect(bitmap.pixelsWide == Int(width) * 2)
     }
 }

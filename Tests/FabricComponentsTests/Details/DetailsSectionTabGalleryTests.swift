@@ -34,7 +34,8 @@ struct DetailsSectionTabGalleryTests {
         #expect(tab.fittingWidth == initialWidth && tab.attributedTitle.string == "Members 4")
         #expect(tab.state == .on && tab.drawnNameColour == .black)
         #expect(restInk == .gray && hoverInk == .black)
-        #expect(tab.layer?.sublayers?.first?.isHidden != requests)
+        let badge = tab.layer?.sublayers?.first { $0 is DotBadgeLayer }
+        #expect(badge?.isHidden == !requests)
         #expect([rest, hover, selected].allSatisfy { $0.pixelsHigh == 44 })
     }
 }
