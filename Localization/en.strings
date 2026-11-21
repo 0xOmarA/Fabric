@@ -6302,6 +6302,9 @@
 /* @args reason:user */
 "detailsMemberRequestReason" = "Reason: %1$@";
 
+/* The Members action while its invitation revocation awaits the server. */
+"detailsRevokingInvitation" = "Revoking…";
+
 /* Members tab: the button that revokes a pending invitation by email. */
 "detailsRevokeInvite" = "Revoke";
 
@@ -6309,8 +6312,9 @@
 /* @args name:text */
 "detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
 
-/* The alert when a pending invitation by email could not be revoked. */
-"detailsRevokeInviteFailed" = "Fabric couldn't revoke this invitation.";
+/* The refusal to revoke a pending invitation shown by its display name. */
+/* @args name:user */
+"detailsRevokeInviteFailed" = "Fabric couldn't revoke the invitation for %1$@.";
 
 /* New Room: why the room was not created when its email invitees could not be looked up or invited. */
 "newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";
