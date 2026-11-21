@@ -44,7 +44,7 @@ struct SelectTests {
         let menu = CommandMenu([.command(NativeMenuCommand(id: "everyone", title: "Everyone", isSelected: true) {})])
         let title = NSTextField(labelWithString: "")
         title.font = .systemFont(ofSize: 15)
-        let select = CommandSelectView(choice: "Everyone", choices: menu.native, label: "Audience", title: title, glyph: nil, maximumWidth: 224) { _, pressed in
+        let select = CommandSelectView(choice: "Everyone", choices: menu.native, label: "Audience", title: title, glyph: nil) { _, pressed in
             SelectColours(fill: pressed ? .red : .blue, edge: .black, ink: .white)
         }
         var presentations = 0
@@ -63,12 +63,15 @@ struct SelectTests {
         let rest = try Self.sample(select, size, appearance, y: 9)
         select.performClick(nil)
         let returnedFill = select.layer?.backgroundColor
+        select.committedChoice = String(repeating: "Private channel ", count: 10)
+        let cappedWidth = select.measuredWidth
         select.committedChoice = "Members"
         select.isEnabled = false
         select.performClick(nil)
 
         // Assert
         #expect(size.width < 224 && rest == [0, 0, 255, 255])
+        #expect(cappedWidth == 224)
         #expect(presentations == 1 && !select.menuIsOpen)
         #expect(pressFill == NSColor.red.cgColor && returnedFill == NSColor.blue.cgColor)
         #expect(menuOrigin == CGPoint(x: 0, y: select.isFlipped ? select.bounds.maxY + 4 : -4))
