@@ -1,4 +1,4 @@
-"""B54. Message shortcuts in the test copy's own window."""
+"""B60. Message shortcuts in the test copy's own window."""
 
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ def editor(app: kit.App, words: str) -> bool:
     return any(n["role"] == "AXTextArea" and n.get("value") == words for n in app.tree())
 
 
-@row("B54", "Message keyboard shortcuts reach the focused message", unlocked=True)
-def b54(t: Row) -> None:
+@row("B60", "Message keyboard shortcuts reach the focused message", unlocked=True)
+def b60(t: Row) -> None:
     """Select, edit and open a thread, then verify Delete asks before removing a message."""
     _, alice, bob, app = messages.setup(t, "Message keys")
     words = "A message for the keyboard"

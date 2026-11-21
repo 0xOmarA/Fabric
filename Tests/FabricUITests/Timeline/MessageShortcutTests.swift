@@ -168,7 +168,7 @@ struct MessageShortcutTests {
         window.contentView = content
         try #require(window.makeFirstResponder(field))
         var edits = 0
-        dispatcher.register(command) { edits += 1 }
+        dispatcher.register(command, perform: { edits += 1 })
 
         // Act
         try Self.send(Press("k", 40, .edit), to: window)
