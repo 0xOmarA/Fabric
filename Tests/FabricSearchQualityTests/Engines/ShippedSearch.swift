@@ -11,18 +11,35 @@ import Synchronization
 final class ShippedSearch: SearchEngineUnderTest {
     private let store: CorpusEventStore
     private let pager: any MessageSearchPaging
+    /// The shipped account seam that supplies corrections to the results page.
+    private let search: any AccountMessageSearch
     private let directory: CorpusDirectory
     private let dates: QueryDateContext
-    private let cursors = Mutex<[String: MessagePageCursor]>([:])
+    private let cursors = Mutex<[String: Continuation]>([:])
     private let recordedGaps = Mutex<[String: String]>([:])
 
     private let recordedFirstTexts = Mutex<[String: [MessageID: String]]>([:])
+    /// The query actually searched when the first relevant page came from a spelling correction.
+    private let recordedCorrections = Mutex<[String: String]>([:])
+
+    /// A continuation belongs to the query the engine actually ran.
+    private struct Continuation: Sendable {
+        /// The file cursor.
+        let cursor: MessagePageCursor
+        /// The original or corrected query used to create it.
+        let text: String
+    }
 
     var gaps: [String: String] { recordedGaps.withLock { $0 } }
 
     /// The first page's text as the reader returned it.
     func firstTexts(for query: String) -> [MessageID: String] {
         recordedFirstTexts.withLock { $0[query] ?? [:] }
+    }
+
+    /// The corrected query that supplied the first relevant page, if there was one.
+    func searchedAs(for query: String) -> String? {
+        recordedCorrections.withLock { $0[query] }
     }
 
     static func make(_ corpus: Corpus) async throws -> ShippedSearch {
@@ -37,16 +54,17 @@ final class ShippedSearch: SearchEngineUnderTest {
             guard await search.answering(.account, visible: .everything) == .searchFile else {
                 throw ShippedSearchFailure.fellBack
             }
-            return ShippedSearch(store: store, pager: search.pager(), corpus: corpus)
+            return ShippedSearch(store: store, search: search, corpus: corpus)
         } catch {
             await store.writer.release()
             throw error
         }
     }
 
-    private init(store: CorpusEventStore, pager: any MessageSearchPaging, corpus: Corpus) {
+    private init(store: CorpusEventStore, search: any AccountMessageSearch, corpus: Corpus) {
         self.store = store
-        self.pager = pager
+        self.search = search
+        pager = search.pager()
         directory = CorpusDirectory(corpus, rooms: store.rooms)
         dates = QueryDateContext(
             now: Date(timeIntervalSince1970: Double(corpus.now) / 1_000), timeZone: TimeZone(identifier: corpus.clock.timeZone) ?? .gmt)
@@ -57,17 +75,13 @@ final class ShippedSearch: SearchEngineUnderTest {
     }
 
     func page(_ request: YardstickRequest) async throws -> YardstickPage {
-        let resolved = await SearchQueryParser.parse(request.query, dates: dates).resolved(by: directory)
-        guard let structured = resolved.structured, !structured.isEmpty else {
-            return gap("query did not resolve to a searchable clause", for: request)
-        }
         let sort: SearchSort =
             switch request.order {
             case .relevant: .relevance
             case .newest: .newest
             case .oldest: .oldest
             }
-        let after: MessagePageCursor?
+        let after: Continuation?
         if let token = request.after {
             guard let cursor = cursors.withLock({ $0[token.token] }) else {
                 throw ShippedSearchFailure.missingCursor
@@ -76,14 +90,17 @@ final class ShippedSearch: SearchEngineUnderTest {
         } else {
             after = nil
         }
+        let parsed = SearchQueryParser.parse(after?.text ?? request.query, dates: dates)
+        let resolved = await parsed.resolved(by: directory)
+        guard let structured = resolved.structured, !structured.isEmpty else {
+            return gap("query did not resolve to a searchable clause", for: request)
+        }
         let page = MessagePageRequest(
-            typed: UserText(request.query), query: structured, sort: sort, scope: .account, visible: .everything, after: after, sequence: 1)
+            typed: UserText(parsed.text), query: structured, sort: sort, scope: .account, visible: .everything, after: after?.cursor, sequence: 1)
         let answer: MessagePageAnswer
+        let searched: String
         do {
-            guard case .page(let value) = try await pager.page(page), value.answeredBy == .searchFile else {
-                throw ShippedSearchFailure.fellBack
-            }
-            answer = value
+            (answer, searched) = try await results(page, parsed: parsed)
         } catch SearchFailure.unsupported(let reason) {
             return gap("unsupported: \(reason)", for: request)
         }
@@ -99,10 +116,13 @@ final class ShippedSearch: SearchEngineUnderTest {
         if request.after == nil, request.order == .relevant {
             let texts = Dictionary(zip(hits.map(\.message), answer.hits.map { $0.text.revealForDisplay() }), uniquingKeysWith: { first, _ in first })
             recordedFirstTexts.withLock { if $0[request.query] == nil { $0[request.query] = texts } }
+            if searched != request.query {
+                recordedCorrections.withLock { $0[request.query] = searched }
+            }
         }
         let next = answer.next.map { cursor in
             let token = YardstickCursor(token: UUID().uuidString)
-            cursors.withLock { $0[token.token] = cursor }
+            cursors.withLock { $0[token.token] = Continuation(cursor: cursor, text: searched) }
             return token
         }
         return YardstickPage(
@@ -110,6 +130,31 @@ final class ShippedSearch: SearchEngineUnderTest {
             work: CountedWork(
                 examined: answer.work.matchesExamined, steps: answer.work.statementSteps, pageRequests: answer.work.pageRequests,
                 matchesScored: answer.work.matchesExamined))
+    }
+
+    /// Runs the typed request first. Like the results page, only an empty first page may be replaced by a correction.
+    private func results(_ request: MessagePageRequest, parsed: ParsedSearchQuery) async throws -> (MessagePageAnswer, String) {
+        let answer = try await filePage(request)
+        guard request.after == nil, answer.hits.isEmpty,
+            let corrected = await SpellingHelp.correctedText(in: parsed, suggestion: { word in
+                (try? await search.corrections(of: UserText(word), visible: .everything))?.first?.word.revealForDisplay()
+            }),
+            let query = await SearchQueryParser.parse(corrected, dates: dates).resolved(by: directory).structured
+        else {
+            return (answer, parsed.text)
+        }
+        let replacement = try await filePage(MessagePageRequest(
+            typed: UserText(corrected), query: query, sort: request.sort, scope: request.scope, visible: request.visible, after: nil,
+            pageSize: request.pageSize, sequence: request.sequence))
+        return replacement.hits.isEmpty ? (answer, parsed.text) : (replacement, corrected)
+    }
+
+    /// Requires the shipped search file to answer every request.
+    private func filePage(_ request: MessagePageRequest) async throws -> MessagePageAnswer {
+        guard case .page(let answer) = try await pager.page(request), answer.answeredBy == .searchFile else {
+            throw ShippedSearchFailure.fellBack
+        }
+        return answer
     }
 
     private func gap(_ reason: String, for request: YardstickRequest) -> YardstickPage {

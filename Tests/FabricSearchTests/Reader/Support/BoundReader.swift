@@ -38,9 +38,4 @@ struct BoundReader<Store: SearchMatchStore, Authority: SearchAuthority> {
     func total(_ query: EngineQuery, upTo cap: Int) throws(SearchReaderFailure) -> SearchTotal {
         try reader.total(query, upTo: cap, store: store)
     }
-
-    /// The corrections of `typed`.
-    func corrections(of typed: UserText) throws(SearchReaderFailure) -> [SearchCorrection] {
-        try reader.corrections(of: typed)
-    }
 }

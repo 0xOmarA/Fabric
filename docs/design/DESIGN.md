@@ -10759,7 +10759,8 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   year, day and month this year (C6). Slack has no such note (not seen); it is Fabric's, for end-to-end encryption.
 - **Corrections (T4, T5)** sit under the note (or the count line), 8 pt above the first result, in 13.5 pt
   `bodyText`, 18 pt insets: "Showing results for **search** instead of seach." then "Search for “seach” instead" in
-  `link`; or "Did you mean **search**?" whose word is a link that runs it. Not seen in Slack's captures.
+  `link`, which runs the original query. When the original has a few hits they stay shown, with "Did you mean search?"
+  as an action link when the correction finds at least three times as many. Both actions use the shared link button.
 - **Message cards** [C64] (S17), drawn as 022 draws them: 18 pt side margins, 8 pt apart, radius 10, on `resultCard`
   with a 1 pt `resultCardEdge`, padding 14 pt top and bottom, 16 pt sides.
   - The sender's 32 pt [C28] avatar (radius 8) at the top leading corner; 10 pt; on its first line the name in 13.5 pt

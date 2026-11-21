@@ -22,7 +22,7 @@ struct ShippedSearchReportTests {
         await engine.close()
         let gaps = engine.gaps
         let results = corpus.queries.map {
-            QueryResult(query: $0, run: run, gap: gaps[$0.text], firstTexts: engine.firstTexts(for: $0.text))
+            QueryResult(query: $0, run: run, gap: gaps[$0.text], firstTexts: engine.firstTexts(for: $0.text), searchedAs: engine.searchedAs(for: $0.text))
         }
 
         // Assert
@@ -58,6 +58,8 @@ private struct QueryResult: Encodable {
     let family: String
     let excludedBecause: String?
     let gap: String?
+    /// The corrected spelling which supplied the first page when the query as typed found nothing.
+    let searchedAs: String?
     let best: [String]
     let firstPage: [Answer]
     let returned: [String]
@@ -65,7 +67,7 @@ private struct QueryResult: Encodable {
     let mistakes: [String]
     let truncated: Bool
 
-    init(query: GradedQuery, run: YardstickRun, gap: String?, firstTexts: [MessageID: String]) {
+    init(query: GradedQuery, run: YardstickRun, gap: String?, firstTexts: [MessageID: String], searchedAs: String?) {
         let answers = run.answers(to: query)
         let returnedIDs = answers.relevant.map(\.message)
         let ids = Set(returnedIDs)
@@ -78,6 +80,7 @@ private struct QueryResult: Encodable {
         family = query.queryClass.rawValue
         excludedBecause = Self.fixtureLimitation(for: query)
         self.gap = gap
+        self.searchedAs = searchedAs
         best = bestIDs.sorted().map(\.raw)
         firstPage = answers.firstPage.map { Answer(id: $0.message.raw, text: firstTexts[$0.message] ?? "") }
         returned = returnedIDs.map(\.raw)
