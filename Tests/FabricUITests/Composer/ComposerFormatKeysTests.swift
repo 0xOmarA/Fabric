@@ -75,12 +75,12 @@ struct ComposerFormatKeysTests {
         let restoredEffect = effect()
 
         // Assert
-        #expect(assigned == .available, command.id)
-        #expect(oldEffect == 0, command.id)
-        #expect(changedEffect == 1 && clearedEffect == 1, command.id)
-        #expect(restoredEffect == (format == .link ? 2 : 0), command.id)
-        #expect(format == .link ? changedDocument == before : changedDocument != before, command.id)
-        #expect(keyboard.document == before, command.id)
+        #expect(assigned == .available, "\(command.id)")
+        #expect(oldEffect == 0, "\(command.id)")
+        #expect(changedEffect == 1 && clearedEffect == 1, "\(command.id)")
+        #expect(restoredEffect == (format == .link ? 2 : 0), "\(command.id)")
+        #expect(format == .link ? changedDocument == before : changedDocument != before, "\(command.id)")
+        #expect(keyboard.document == before, "\(command.id)")
     }
 
     /// With nothing selected an inline key is a typing state: what is typed next takes the format, and the key again
