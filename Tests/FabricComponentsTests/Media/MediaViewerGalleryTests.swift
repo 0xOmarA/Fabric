@@ -109,8 +109,11 @@ struct MediaViewerGalleryTests {
                 #expect(frame.retry.minY - frame.explanation.maxY == 14)
                 #expect(frame.retry.height == 28)
             }
-            #expect(grey > 0.15, "The sampled point remains over the retained preview.")
-            let alpha: CGFloat = appearance.increasedContrast ? 0.85 : 0.7
+            #expect(grey > 0.12, "The sampled point remains over the retained preview.")
+            let ink = try #require(viewer.failureReason.textColor?.usingColorSpace(.sRGB))
+            let alpha = ink.alphaComponent
+            #expect(abs(alpha - (appearance.increasedContrast ? 0.85 : 0.7)) < 0.001)
+            #expect(grey <= (appearance.increasedContrast ? 0.20 : 0.26))
             #expect(Self.contrast(ink: 1, background: grey) >= 4.5)
             #expect(Self.contrast(ink: alpha + (1 - alpha) * grey, background: grey) >= 4.5)
         }
@@ -159,7 +162,7 @@ struct MediaViewerGalleryTests {
                     backdrop: NSColor(srgbRed: 0.114, green: 0.11, blue: 0.114, alpha: 1),
                     text: .white, secondaryText: .white.withAlphaComponent(increased ? 0.85 : 0.7),
                     progressTrack: .white.withAlphaComponent(0.2), playFill: .black.withAlphaComponent(0.35),
-                    opaqueGlass: .darkGray, glassEdge: .lightGray)
+                    opaqueGlass: .darkGray, glassEdge: .lightGray, increasedContrast: increased)
             },
             placeEdge: { _, _, _ in }, afterAnswering: { $0() })
     }

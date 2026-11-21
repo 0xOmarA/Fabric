@@ -1,6 +1,8 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
+package import FabricRuntime
 package import QuickLookUI
 
 /// The files Quick Look shows one at a time, from the one chosen (DESIGN.md 3.6.2, 3.6.5): a Files tab's files, the All
@@ -50,122 +52,146 @@ nonisolated package enum QuickLookStep: Sendable, Equatable {
     case next
 }
 
-/// One Quick Look window over a series (3.6.2, 3.6.5): the system's own renderer over the shown file's local original,
-/// which ← and → replace with the file before or after. Each step fetches its original through `open`; the original
-/// shown before is released as the next shows, so a decrypted temporary file lives only while it is looked at
-/// (ES 1.5.6), as `QuickLookWindowController` keeps it for one file.
+/// A document series backed by the same native Quick Look renderer as the single-file presenter.
 package final class QuickLookSeriesWindowController: NSWindowController, NSWindowDelegate {
-    /// The series.
+    /// The selected item and its neighbors.
     package private(set) var series: QuickLookSeries
-    /// The preview.
-    private let preview: QLPreviewView
-    /// The file shown, released when the next shows or the window closes.
+    /// The component hosting the system renderer.
+    package let pane: DocumentPreviewPane
+    /// The system preview.
+    package let preview: QLPreviewView
+    /// The plaintext shown by Quick Look.
     private var shown: OpenedFile?
-    /// Fetches a file's original.
-    private let open: @MainActor (GalleryEntry) async -> OpenedFile?
-    /// The fetches of the files opened.
+    /// Fetches the selected file again when requested.
+    private let open: @MainActor (GalleryEntry) async -> Result<OpenedFile, MediaOpenFailure>
+    /// The fetch and the delay before progress is drawn.
     private let tasks = ModelTasks()
-    /// The number of the latest fetch: a fetch that ends after a later step shows nothing.
-    private var latest: UInt64 = 0
-    /// Told when the window closed.
+    /// The current selection's load. Old results and old Retry buttons cannot replace it.
+    private var generation: UInt64 = 0
+    /// Informs the account owner of a load outcome.
+    private let onOpened: () -> Void
+    /// Gives the owner the reason and a retry scoped to the failed selection.
+    private let onFailure: (MediaOpenFailure, @escaping () -> Void) -> Void
+    /// Told when the window closes.
     private let onClose: (QuickLookSeriesWindowController) -> Void
+    /// The account's clock also drives the standard loading grace period.
+    private let clock: any InstantClock
 
-    /// A window over `series`, fetching each file through `open`; `onClose` hears about the close.
+    /// Fetch the selected file. The owner orders the window and presents any download alert.
     package init?(
-        series: QuickLookSeries, open: @escaping @MainActor (GalleryEntry) async -> OpenedFile?, onClose: @escaping (QuickLookSeriesWindowController) -> Void
+        series: QuickLookSeries, clock: any InstantClock = TimeSourceInstantClock(.system),
+        open: @escaping @MainActor (GalleryEntry) async -> Result<OpenedFile, MediaOpenFailure>,
+        onOpened: @escaping () -> Void = {},
+        onFailure: @escaping (MediaOpenFailure, @escaping () -> Void) -> Void = { _, _ in },
+        onClose: @escaping (QuickLookSeriesWindowController) -> Void
     ) {
-        guard let view = QLPreviewView(frame: NSRect(x: 0, y: 0, width: 720, height: 540), style: .normal) else {
+        guard let view = QLPreviewView(frame: NativeMediaPreviewWindow.Kind.quickLook.frame, style: .normal) else {
             return nil
         }
         self.series = series
         self.open = open
+        self.onOpened = onOpened
+        self.onFailure = onFailure
         self.onClose = onClose
+        self.clock = clock
         preview = view
         view.shouldCloseWithWindow = true
-        let window = QuickLookSeriesWindow(
-            contentRect: view.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        window.contentView = view
-        window.isReleasedWhenClosed = false
+        pane = DocumentPreviewPane(preview: view, waiting: MediaStrings.viewerLoading) {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        }
+        let window = NativeMediaPreviewWindow(.quickLook, title: series.current.shownName, content: pane)
         super.init(window: window)
         window.delegate = self
-        window.onStep = { [weak self] way in self?.step(way) }
-        show()
+        window.onKey = { [weak self] event in self?.handle(event) ?? false }
+        load()
     }
 
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
+    /// Controllers are built in code.
+    required init?(coder: NSCoder) { nil }
 
-    /// Steps one file `way` and shows it.
+    /// Step one item without leaving the previous file under a new title.
     package func step(_ way: QuickLookStep) {
-        guard series.step(way) else {
-            return
+        if series.step(way) {
+            load()
         }
-        show()
     }
 
-    /// Fetches the file the series shows and previews it, releasing the one shown before.
-    private func show() {
+    /// Change the title and clear the preceding content in the same turn.
+    private func load() {
+        generation &+= 1
+        let request = generation
+        tasks.cancelAll()
+        clearPreview()
         let entry = series.current
         window?.title = entry.shownName
-        latest &+= 1
-        let fetch = latest
-        tasks.spawn { [weak self, open] in
-            let file = await open(entry)
-            guard let self, self.latest == fetch, let file, let url = file.url else {
-                file?.close()
+        pane.update(.loading(showProgress: false))
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        let progress = tasks.spawnCancellable { [weak self, clock] in
+            try? await clock.sleep(until: deadline)
+            guard !Task.isCancelled, let self, self.generation == request else {
                 return
             }
-            self.shown?.close()
-            self.shown = file
-            self.preview.previewItem = SeriesPreviewItem(url: url, title: file.title)
+            self.pane.update(.loading(showProgress: true))
+        }
+        tasks.spawn { [weak self, open] in
+            defer { progress.cancel() }
+            let result = await open(entry)
+            guard let self, self.generation == request else {
+                if case .success(let file) = result { file.close() }
+                return
+            }
+            switch result {
+            case .success(let file):
+                guard let url = file.url else {
+                    file.close()
+                    self.failed(.notAFile, generation: request)
+                    return
+                }
+                self.shown = file
+                self.preview.previewItem = PreviewItem(url: url, title: entry.shownName)
+                self.pane.update(.ready)
+                self.onOpened()
+            case .failure(let error):
+                self.failed(error, generation: request)
+            }
         }
     }
 
-    /// Releases the file shown and reports the close.
-    package func windowWillClose(_ notification: Notification) {
-        latest &+= 1
-        tasks.cancelAll()
+    /// Shows native no-preview and scopes Retry to the selected document.
+    private func failed(_ failure: MediaOpenFailure, generation request: UInt64) {
+        pane.update(.unavailable)
+        onFailure(failure) { [weak self] in
+            guard let self, self.generation == request else { return }
+            self.load()
+        }
+    }
+
+    /// Release decrypted plaintext only after the native renderer no longer refers to the item.
+    private func clearPreview() {
+        preview.previewItem = nil
         shown?.close()
         shown = nil
+    }
+
+    /// Cancel in-flight requests and report the close.
+    package func windowWillClose(_ notification: Notification) {
+        generation &+= 1
+        tasks.cancelAll()
+        clearPreview()
+        pane.update(.unavailable)
         onClose(self)
     }
-}
-
-/// The series window: ← and → step through the files.
-private final class QuickLookSeriesWindow: NSWindow {
-    /// What a step does.
-    var onStep: ((QuickLookStep) -> Void)?
-
-    /// ← and → step; every other key is the window's.
-    override func keyDown(with event: NSEvent) {
+    /// Arrows page. Escape and Space close the series.
+    private func handle(_ event: NSEvent) -> Bool {
         switch event.specialKey {
-        case .leftArrow?: onStep?(.previous)
-        case .rightArrow?: onStep?(.next)
-        default: super.keyDown(with: event)
+        case .leftArrow?: step(.previous)
+        case .rightArrow?: step(.next)
+        default:
+            guard event.keyCode == 53 || event.charactersIgnoringModifiers == " " else {
+                return false
+            }
+            window?.performClose(nil)
         }
+        return true
     }
-}
-
-/// A Quick Look item over a local file.
-///
-/// Quick Look reads the item's URL and title from its own queues, so the class is not main-actor isolated: it holds two
-/// immutable values and nothing else.
-nonisolated private final class SeriesPreviewItem: NSObject, QLPreviewItem {
-    /// The file.
-    let url: URL
-    /// The title the preview shows.
-    let title: String
-
-    /// An item for `url` titled `title`.
-    init(url: URL, title: String) {
-        self.url = url
-        self.title = title
-    }
-
-    /// The file's URL.
-    var previewItemURL: URL? { url }
-    /// The title.
-    var previewItemTitle: String? { title }
 }

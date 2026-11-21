@@ -51,7 +51,7 @@ screen s9/thread-image-fit.*,s9/thread-image-fit-narrowest.* Pictures, a file an
 screen s4-search/results-*,people-replica/gallery-search.* Search with results
 screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
 screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.*,s3/glass-experiments-threads-empty.* The details tabs in the header: Pins, Files and Threads (and the Threads tab empty)
-screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/failed-bright-permanent.*.standard.760x480.png,c71/failed-bright-permanent.*.high.760x480.png,c71/video.* The media viewer over the window: fitted, zoomed, loading, failed and a video (C71)
+screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/failed-bright-permanent.*.standard.760x480.png,c71/failed-bright-permanent.*.high.760x480.png,c71/video-loading.*,c71/video.*,c71/video-failed.* The media viewer over the window: fitted, zoomed, loading, failed and paused or unreadable video (C71)
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
 screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)
 screen s24/*,s24-replica/*,s24-this-mac/* Every Settings pane
@@ -70,3 +70,4 @@ screen s4/home*,s4/dms.*,s4/space.*,s3/rail-* The list pane and the rail
 screen s11/* The message box
 screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
 screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)
+screen s26/document-ready.*,s26/document-loading.*,s26/document-unavailable.*,s26/document-retried.* Quick Look follows the selected document through loading, failure and retry (3.26.2)

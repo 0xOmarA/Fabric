@@ -6,6 +6,9 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricMedia
+import FabricStrings
+import FabricProtocol
+import FabricTestScratch
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -25,6 +28,9 @@ struct MediaViewerRenders {
     @Test func mediaViewerRendersInTheWindowInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "media-viewer")
+        let fixtures = try TestScratch.newFolder(named: "media-viewer-originals")
+        let unreadableMovie = fixtures.appending(path: "unreadable.mp4")
+        try Data("A deliberately unreadable movie".utf8).write(to: unreadableMovie)
 
         // Act
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
@@ -94,22 +100,38 @@ struct MediaViewerRenders {
             }
 
             let video = try #require(Self.video(of: sequence.current))
+            let videoSequence = try #require(MediaViewerSequence(items: [video], index: 0))
+            let videoSource = RenderViewerSource(preview: preview)
             await scene.operate("scene.openVideo") {
-                if let sequence = MediaViewerSequence(items: [video], index: 0) {
-                    MediaViewer.show(sequence, in: nsWindow, source: source)
-                }
+                MediaViewer.show(videoSequence, in: nsWindow, source: videoSource)
             }
+            try await scene.settle("the video original requested") { videoSource.isWaiting }
+            outputs += try await Self.render("video-loading", in: scene, into: folder)
+            let sample = DesignRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/Media/viewer-still.mp4")
+            videoSource.answer(.success(OpenedFile(kind: .video, title: video.fileName, plaintext: .cacheFile(sample))))
+            try await scene.settle("a silent, paused system player ready") { MediaViewer.showing(in: nsWindow)?.videoPlays == false }
             outputs += try await Self.render("video", in: scene, into: folder)
             await scene.operate("scene.closeVideo") {
                 MediaViewer.showing(in: nsWindow)?.close()
-                source.answer(.failure(.interrupted))
+            }
+
+            let failedVideo = RenderViewerSource(preview: preview)
+            await scene.operate("scene.openUnreadableVideo") {
+                MediaViewer.show(videoSequence, in: nsWindow, source: failedVideo)
+            }
+            try await scene.settle("the unreadable video requested") { failedVideo.isWaiting }
+            failedVideo.answer(.success(OpenedFile(kind: .video, title: video.fileName, plaintext: .cacheFile(unreadableMovie))))
+            try await scene.settle("the system player reported failure") { MediaViewer.showing(in: nsWindow)?.view.phase.isFailure == true }
+            outputs += try await Self.render("video-failed", in: scene, into: folder)
+            await scene.operate("scene.closeUnreadableVideo") {
+                MediaViewer.showing(in: nsWindow)?.close()
             }
             return outputs
         }
 
         // Assert
         let outputs = run.value
-        #expect(outputs.count == 7 * RenderSet.a.appearances.count)
+        #expect(outputs.count == 9 * RenderSet.a.appearances.count)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             let views = output.sidecar.views
@@ -120,17 +142,29 @@ struct MediaViewerRenders {
             if output.sidecar.render.state == "failed" {
                 #expect(words.contains(MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation), "\(output.sidecar.render)")
             }
-            if ["fitted", "failed"].contains(output.sidecar.render.state) {
+            if output.sidecar.render.state == "failed" {
+                let fitted = try #require(outputs.first {
+                    $0.sidecar.render.state == "fitted" && $0.sidecar.render.appearance == output.sidecar.render.appearance
+                })
                 let scale = output.pixels.scale
                 let backdrop = try #require(output.pixels.colour(x: 49 * scale, y: 310 * scale))
-                #expect(abs(backdrop.red - 29.0 / 255) < 0.015)
-                #expect(abs(backdrop.green - 28.0 / 255) < 0.015)
-                #expect(abs(backdrop.blue - 29.0 / 255) < 0.015)
+                let fittedBackdrop = try #require(fitted.pixels.colour(x: 49 * scale, y: 310 * scale))
+                #expect(abs(backdrop.red - fittedBackdrop.red) < 0.005)
+                #expect(abs(backdrop.green - fittedBackdrop.green) < 0.005)
+                #expect(abs(backdrop.blue - fittedBackdrop.blue) < 0.005)
             }
             if output.sidecar.render.state == "failed-bright-permanent" {
                 #expect(words.contains("original size."))
                 #expect(!words.contains("Try Again"))
                 #expect(output.sidecar.render.size == .small)
+            }
+            if output.sidecar.render.state.hasPrefix("video") {
+                #expect(words.contains("sample-video.mp4"))
+                let shownPlayer = views.contains { $0.identifier == "fabric.design.media-viewer-player" && $0.visibility == .shown }
+                #expect(shownPlayer == (output.sidecar.render.state == "video"))
+                if output.sidecar.render.state == "video-failed" {
+                    #expect(words.contains(L10n.mediaViewerFailedVideo()))
+                }
             }
             if output.sidecar.render.state == "fitted" {
                 #expect(words.contains("header-capsules.png"), "\(output.sidecar.render)")
@@ -161,15 +195,17 @@ struct MediaViewerRenders {
 
     /// `item` as a video, for the video render: the corpus holds no video.
     static func video(of item: MediaViewerItem) -> MediaViewerItem? {
-        let media = item.media
+        let image = item.media
+        var media = image.media
+        media.filename = "sample-video.mp4"
         return MediaViewerItem(
             MediaItem(
-                header: media.header, kind: .video, media: media.media, body: media.body, caption: media.caption, reply: media.reply,
-                mentionsOfYou: media.mentionsOfYou))
+                header: image.header, kind: .video, media: media, body: image.body, caption: image.caption, reply: image.reply,
+                mentionsOfYou: image.mentionsOfYou))
     }
 }
 
-/// A render's source: the row's picture, originals the render answers, no player and no sound.
+/// A render's source: the row's picture and originals the render answers, with playback paused.
 @MainActor
 final class RenderViewerSource: MediaViewerSource {
     /// The row's picture.
@@ -177,6 +213,9 @@ final class RenderViewerSource: MediaViewerSource {
     /// The waiting request: parked as a server holds an exchange (`DesignWire.parkedExchange`), so the scene rests while
     /// it waits, as it does for a held download.
     private var waiting: (progress: @MainActor (MediaViewerProgress) -> Void, answer: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>)?
+
+    /// Whether the original request can be answered.
+    var isWaiting: Bool { waiting != nil }
 
     /// A source drawing `preview`.
     init(preview: CGImage?) {

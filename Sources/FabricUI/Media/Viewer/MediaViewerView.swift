@@ -99,7 +99,7 @@ package final class MediaViewerView: MediaViewerPane {
             progressTrack: FabricColor.resolved(.viewerProgressTrack, in: design).color,
             playFill: FabricColor.resolved(.mediaDim, in: design).color,
             opaqueGlass: FabricColor.resolved(.floatingPillOpaque, in: design).color,
-            glassEdge: FabricColor.resolved(.hairline, in: design).color)
+            glassEdge: FabricColor.resolved(.hairline, in: design).color, increasedContrast: increased)
     }
 
     /// Uses the same inward edge as the other reduced-transparency glass controls.

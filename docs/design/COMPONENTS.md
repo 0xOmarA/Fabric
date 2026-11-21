@@ -140,3 +140,10 @@ to answer gets a single response in the trailing position.
 - L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
+
+## Native media preview
+
+Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player
+or Quick Look renderer, the filename, and its keyboard route. The document pane keeps its 720 × 540 pt starting size,
+shows the waiting indicator after the loading grace, and displays the system's unavailable preview after a failed
+read. The opener owns temporary plaintext, selection checks and retry eligibility.

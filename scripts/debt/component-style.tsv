@@ -855,8 +855,6 @@ Sources/FabricUI/Forms/Support/FormParts.swift	1	spacing:12
 Sources/FabricUI/Frame/AboutPanel.swift	1	height:200
 Sources/FabricUI/Frame/AboutPanel.swift	1	letwidth:CGFloat=284
 Sources/FabricUI/Frame/AboutPanel.swift	1	spacing=8
-Sources/FabricUI/Media/AVMediaViewer.swift	1	height:400
-Sources/FabricUI/Media/AVMediaViewer.swift	1	width:640
 Sources/FabricUI/Media/FilesTab/FilesItemBar.swift	1	cornerRadius=6
 Sources/FabricUI/Media/FilesTab/FilesItemBar.swift	1	lineWidth=1
 Sources/FabricUI/Media/FilesTab/FilesTabItems.swift	1	borderWidth=1
@@ -887,8 +885,6 @@ Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift	1	width:210
 Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift	1	width:24
 Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift	1	width:720
 Sources/FabricUI/Media/GalleryItem.swift	1	letthumbnailSide=200
-Sources/FabricUI/Media/QuickLookPresenter.swift	1	height:540
-Sources/FabricUI/Media/QuickLookPresenter.swift	1	width:720
 Sources/FabricUI/Onboarding/SetupInputCells.swift	1	height:100
 Sources/FabricUI/Onboarding/SetupInputCells.swift	1	letpadding:CGFloat=2
 Sources/FabricUI/Onboarding/SetupInputCells.swift	1	width:100
@@ -1103,8 +1099,6 @@ Sources/FabricUI/Search/SearchPanelView.swift	1	x:7
 Sources/FabricUI/Search/SearchPanelView.swift	1	x=12
 Sources/FabricUI/Search/SearchPanelView.swift	1	y:5
 Sources/FabricUI/Search/SearchPanelView.swift	2	y:7
-Sources/FabricUI/Search/SearchQuickLook.swift	1	height:540
-Sources/FabricUI/Search/SearchQuickLook.swift	1	width:720
 Sources/FabricUI/Search/SearchTokenField.swift	1	letpadding:CGFloat=2
 Sources/FabricUI/Search/SearchTokenField.swift	1	letradius:CGFloat=3
 Sources/FabricUI/Search/SearchTokenField.swift	1	letsidePadding:CGFloat=2

@@ -97,7 +97,7 @@ package struct MediaViewerPalette {
     /// Resolves all roles in one appearance before layout.
     package init(
         backdrop: NSColor, text: NSColor, secondaryText: NSColor, progressTrack: NSColor, playFill: NSColor,
-        opaqueGlass: NSColor, glassEdge: NSColor
+        opaqueGlass: NSColor, glassEdge: NSColor, increasedContrast: Bool = false
     ) {
         self.backdrop = backdrop
         self.text = text
@@ -106,6 +106,7 @@ package struct MediaViewerPalette {
         self.playFill = playFill
         self.opaqueGlass = opaqueGlass
         self.glassEdge = glassEdge
-        self.failureVeil = NSColor.black.withAlphaComponent(MediaViewerMetrics.failureVeilOpacity)
+        let opacity = increasedContrast ? MediaViewerMetrics.increasedFailureVeilOpacity : MediaViewerMetrics.failureVeilOpacity
+        self.failureVeil = NSColor.black.withAlphaComponent(opacity)
     }
 }

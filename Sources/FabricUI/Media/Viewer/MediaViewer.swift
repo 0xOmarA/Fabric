@@ -561,6 +561,7 @@ package final class MediaViewer {
             return
         }
         let shown = AVPlayerView(frame: .zero)
+        shown.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-player")
         shown.controlsStyle = .floating
         shown.player = player.avPlayer
         view.showPlayer(shown)
