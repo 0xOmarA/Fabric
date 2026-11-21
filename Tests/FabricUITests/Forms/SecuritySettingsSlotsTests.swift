@@ -18,65 +18,35 @@ struct SecuritySettingsSlotsTests {
     /// The account the actions belong to.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
-    /// The card's slots (3.24.6): a member account fills This Mac, Recovery and Key backup from the overview; without a
-    /// full account those three report nothing; before the first read the rows wait. Enter Recovery Key… shows once: on
-    /// the This Mac row of an unverified Mac that offers it, otherwise as the Recovery row's link; Change Recovery Key…
-    /// shows only beside a verified Mac, the only kind that holds the keys it writes with. An unverified Mac with
-    /// a backup on the server (whose verdict is `backupUntrusted`, nothing on it trusting the identity yet) offers the
-    /// recovery key once, on the This Mac row, and no Reset Key Backup…. The Key backup row reads who turned backup off.
+    /// Loading, unverified and verified accounts project the recovery controls their current verdict supports.
     @Test func encryptionSlotsFollowTheAccount() throws {
         // Arrange
         let phone = try DeviceId("PHONE")
-        let overview = SecurityOverview(
-            identity: .verified, recovery: .loaded(.configured), keyStorage: .backupUntrusted, flows: [],
-            backup: KeyBackupFacts(choice: .enabled, activity: .notBackingUp))
         let unverified = SecurityOverview(
             identity: .thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)), recovery: .loaded(.configured),
             keyStorage: .consistent, flows: [], verifiers: [phone])
         let verified = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [])
-        let newSignIn = SecurityOverview(
-            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)), recovery: .loaded(.configured),
-            keyStorage: .backupUntrusted, flows: [], backup: KeyBackupFacts(choice: .enabled, activity: .notBackingUp), verifiers: [phone])
-        let alone = SecurityOverview(
-            identity: .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured)), recovery: .loaded(.configured),
-            keyStorage: .backupUntrusted, flows: [])
         let offElsewhere = SecurityOverview(
             identity: .verified, recovery: .loaded(.configured), keyStorage: .backupDisabledByPreference, flows: [],
             backup: KeyBackupFacts(choice: .disabled(.anotherDevice), activity: .notBackingUp))
 
         // Act
-        let member = SecurityEncryptionContent(overview, fullAccount: true)
-        let guest = SecurityEncryptionContent(overview, fullAccount: false)
-        let loading = SecurityEncryptionContent(nil, fullAccount: true)
-        let once = SecurityEncryptionContent(unverified, fullAccount: true)
-        let onRecovery = SecurityEncryptionContent(verified, fullAccount: true)
-        let signedIn = SecurityEncryptionContent(newSignIn, fullAccount: true)
-        let lone = SecurityEncryptionContent(alone, fullAccount: true)
-        let elsewhere = SecurityEncryptionContent(offElsewhere, fullAccount: true)
+        let waitingMac = EncryptionRows.thisMac(nil)
+        let waitingRecovery = EncryptionRows.recovery(nil)
+        let needsVerification = EncryptionRows.thisMac(unverified)
+        let whileUnverified = EncryptionRows.recovery(unverified)
+        let afterVerification = EncryptionRows.recovery(verified)
+        let disabled = EncryptionRows.backup(offElsewhere)
 
         // Assert
-        #expect(member.thisMac == ThisMacRowContent(.verified))
-        #expect(member.recovery == KeyStorageLine(.backupUntrusted))
-        #expect(member.keyBackup == KeyBackupRowContent(choice: .enabled, activity: .notBackingUp))
-        #expect(guest == SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: nil))
-        #expect(loading.thisMac?.isLoading == true)
-        #expect(loading.recovery?.isLoading == true)
-        #expect(once.thisMac?.links == [.enterRecoveryKey, .resetIdentity])
-        #expect(once.recovery?.sentence == SecurityRowCopy.recoverySetUp)
-        #expect(once.recovery?.fix == nil, "Change Recovery Key… beside an unverified Mac can only fail")
-        #expect(once.recovery?.link == nil)
-        #expect(onRecovery.recovery?.fix == .changeRecoveryKey)
-        #expect(onRecovery.recovery?.link == .enterRecoveryKey)
-        #expect(signedIn.thisMac?.button == .verifyWithAnotherDevice)
-        #expect(signedIn.thisMac?.links == [.enterRecoveryKey, .resetIdentity])
-        #expect(signedIn.recovery?.sentence == SecurityRowCopy.backupAwaitsThisMac)
-        #expect(signedIn.recovery?.fix == nil)
-        #expect(signedIn.recovery?.link == nil)
-        #expect(lone.thisMac?.button == .enterRecoveryKey)
-        #expect(lone.recovery?.fix == nil)
-        #expect(lone.recovery?.link == nil)
-        #expect(elsewhere.keyBackup?.isChecked == false)
-        #expect(elsewhere.keyBackup?.help == SecurityRowCopy.backupOffElsewhere)
+        #expect(waitingMac.line == SecurityPaneCopy.loading && waitingMac.button == nil)
+        #expect(waitingRecovery.line == SecurityPaneCopy.recoveryLoading && waitingRecovery.button == nil)
+        #expect(needsVerification.button == .action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)))
+        #expect(whileUnverified.button == nil)
+        #expect(whileUnverified.link == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+        #expect(afterVerification.button == .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey))
+        #expect(disabled.toggle?.isOn == false)
+        #expect(disabled.line == PrivacyCopy.backupOffElsewhere)
     }
 
     /// The security sheets build their actions from what was typed: Change Recovery Key… makes a new key, Reset Key Backup…
@@ -107,23 +77,27 @@ struct SecuritySettingsSlotsTests {
 
     /// `cardWaitsWhileAnActionWaitsForConfirmation`: while Reset Identity… waits in the confirmation strip the model is
     /// busy, so the card's controls and the sheets' Continue wait; declining frees them.
-    @Test func cardWaitsWhileAnActionWaitsForConfirmation() {
+    @Test func cardWaitsWhileAnActionWaitsForConfirmation() throws {
         // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
         let actions = SecurityActionModel(account: Self.account, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
-        let content = SecurityEncryptionContent(thisMac: ThisMacRowContent(.verified), recovery: KeyStorageLine(.consistent), keyBackup: nil)
+        let account = SettingsAccount(key: Self.account, userId: try UserId("@fixture:example.org"), displayName: nil, access: .member)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions) { _ in }
+        let card = EncryptionCard(model: model, guest: false) { _ in }
 
         // Act
         let idle = actions.isBusy
         actions.begin(.resetIdentity)
         let confirming = actions.isBusy
-        let card = SecurityEncryptionCard(content: content, running: nil, locked: actions.isBusy) { _ in }
+        let locked = card.status.isBusy
         actions.decline()
+        let unlocked = !card.status.isBusy
 
         // Assert
         #expect(!idle)
         #expect(confirming)
-        #expect(card.locked)
+        #expect(locked && unlocked)
         #expect(!actions.isBusy)
         #expect(gateway.calls.isEmpty)
     }

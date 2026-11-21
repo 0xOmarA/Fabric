@@ -762,13 +762,6 @@ Sources/FabricUI/Forms/Security/OwnDeviceRequestLineView.swift	1	letglyphSize:CG
 Sources/FabricUI/Forms/Security/OwnDeviceRequestLineView.swift	1	letheight:CGFloat=28
 Sources/FabricUI/Forms/Security/OwnDeviceRequestLineView.swift	1	lettextLeading:CGFloat=42
 Sources/FabricUI/Forms/Security/OwnDeviceRequestLineView.swift	1	lettextSize:CGFloat=12.5
-Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	letgroupGap:CGFloat=20
-Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	letlineHeight:CGFloat=24
-Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:12
-Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:2
-Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:4
-Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:6
-Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	4	spacing:8
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	1	spacing:12
 Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	2	spacing:8
 Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	height:210
@@ -795,7 +788,6 @@ Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	height:28
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:10
-Sources/FabricUI/Forms/Settings/PrivacyPane.swift	3	spacing:4
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	3	spacing:6
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	2	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	width:28

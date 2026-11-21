@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+import FabricAccount
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -8,6 +9,7 @@ import FabricProtocol
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import SwiftUI
@@ -21,78 +23,86 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SecuritySettingsRenders {
-    /// The encryption card for an unverified Mac without recovery, a verified Mac with recovery and backup, an unverified
-    /// Mac with a server backup (the verdict such a Mac gets, `backupUntrusted`) with and without a device to verify it,
-    /// an untrusted backup on a verified Mac, a backup in progress, backup turned off on another device, an identity reset
-    /// elsewhere with no device left to verify, and a guest; light and dark, with the unverified card also in Increase
-    /// Contrast. Every render draws the card's rows; the unverified card reads that recovery waits for this Mac, with no
-    /// Set Up Recovery… (only a verified Mac holds the keys it writes with), which a verified Mac without recovery offers;
-    /// and an unverified Mac's backup line offers no Reset Key Backup….
+    /// The live encryption pane renders each account's read, backup progress and guest capability state.
     @Test func encryptionCardRendersEachState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
-        let states: [(String, SecurityEncryptionContent, SecuritySlot?)] = [
-            ("encryption-unverified", Self.content(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp), nil),
-            ("encryption-verified", Self.content(.verified, .consistent, .enabled, .upToDate), nil),
-            ("encryption-verified-no-recovery", Self.content(.verified, .noSecretStorage, .unset, .notBackingUp), nil),
-            ("encryption-unverified-every-way", Self.content(.thisDeviceUnverified(try Self.everyWay()), .backupUntrusted, .enabled, .notBackingUp), nil),
-            ("encryption-unverified-recovery-only", Self.content(.thisDeviceUnverified(Self.options), .backupUntrusted, .unset, .notBackingUp), nil),
-            ("encryption-unverified-no-way", Self.content(.thisDeviceUnverified(Self.noWay), .noSecretStorage, .unset, .notBackingUp), nil),
-            ("encryption-identity-changed", Self.content(.identityChanged(try Self.change()), .consistent, .enabled, .upToDate), nil),
-            ("encryption-backup-untrusted", Self.content(.verified, .backupUntrusted, .enabled, .notBackingUp), nil),
-            ("encryption-backing-up", Self.content(.verified, .consistent, .unset, .backingUp(remaining: 120)), nil),
-            ("encryption-backup-off-elsewhere", Self.content(.verified, .backupDisabledByPreference, .disabled(.anotherDevice), .notBackingUp), nil),
-            ("encryption-identity-reset-no-verifier", Self.content(.identityChanged(try Self.change()), .privateKeysMismatchPublished([]), .enabled, .notBackingUp), nil),
-            ("encryption-turning-on-backup", Self.content(.verified, .consistent, .unset, .notBackingUp), .keyBackup),
-            ("encryption-guest", SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: nil), nil),
+        let states: [(String, EncryptionRead)] = [
+            ("encryption-unverified", .read(Self.overview(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp))),
+            ("encryption-verified", .read(Self.overview(.verified, .consistent, .enabled, .upToDate))),
+            ("encryption-refresh-failed", .retained(Self.overview(.verified, .consistent, .enabled, .upToDate))),
+            ("encryption-verified-no-recovery", .read(Self.overview(.verified, .noSecretStorage, .unset, .notBackingUp))),
+            ("encryption-unverified-every-way", .read(Self.overview(.thisDeviceUnverified(try Self.everyWay()), .backupUntrusted, .enabled, .notBackingUp))),
+            ("encryption-unverified-recovery-only", .read(Self.overview(.thisDeviceUnverified(Self.options), .backupUntrusted, .unset, .notBackingUp))),
+            ("encryption-unverified-no-way", .read(Self.overview(.thisDeviceUnverified(Self.noWay), .noSecretStorage, .unset, .notBackingUp))),
+            ("encryption-identity-changed", .read(Self.overview(.identityChanged(try Self.change()), .consistent, .enabled, .upToDate))),
+            ("encryption-backup-untrusted", .read(Self.overview(.verified, .backupUntrusted, .enabled, .notBackingUp))),
+            ("encryption-backing-up", .read(Self.overview(.verified, .consistent, .enabled, .backingUp(remaining: 120)))),
+            ("encryption-backup-off-elsewhere", .read(Self.overview(.verified, .backupDisabledByPreference, .disabled(.anotherDevice), .notBackingUp))),
+            ("encryption-identity-reset-no-verifier", .read(Self.overview(.identityChanged(try Self.change()), .privateKeysMismatchPublished([]), .enabled, .notBackingUp))),
+            ("encryption-turning-on-backup", .read(Self.overview(.verified, .consistent, .unset, .notBackingUp))),
+            ("encryption-guest", .loading),
         ]
+        let unverified = try #require(states.first?.1)
+        let time = ManualTimeSource().timeSource
+        let key = try AccountKey("0123456789abcdef0123456789abcdef")
+        let actions = SecurityActionModel(account: key, gateway: RenderSecurityAction(), stages: UIAStageModel(time: time), time: time)
 
         // Act
         var outputs: [RenderOutput] = []
-        for (state, content, running) in states {
+        var drawn: [String: [String]] = [:]
+        for (state, read) in states {
+            let running = state == "encryption-turning-on-backup"
+            if running {
+                actions.begin(.enableBackup)
+            }
             for appearance in RenderSet.a.appearances {
+                let card = try Self.encryption(read, guest: state == "encryption-guest", key: key, actions: running ? actions : nil)
                 let view = SettingsColumn(title: "Privacy & security") {
-                    PrefsSection(SecurityRowCopy.sectionTitle) { SecurityEncryptionCard(content: content, running: running) { _ in } }
+                    PrefsSection(SecurityRowCopy.sectionTitle) { card }
                 }
-                outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder))
+                let output = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder)
+                outputs.append(output)
+                drawn[state] = RenderedText.texts(in: output.sidecar)
+            }
+            if running {
+                await actions.settled()
             }
         }
         for appearance in RenderSet.c.appearances {
-            let content = states[0].1
+            let card = try Self.encryption(unverified, guest: false, key: key)
             let view = SettingsColumn(title: "Privacy & security") {
-                PrefsSection(SecurityRowCopy.sectionTitle) { SecurityEncryptionCard(content: content, running: nil) { _ in } }
+                PrefsSection(SecurityRowCopy.sectionTitle) { card }
             }
             .environment(\.fabricContrast, .increased)
             outputs.append(
                 try SecurityRender.render(view, surface: "s14-settings", state: "encryption-unverified", appearance: appearance, contrast: .high, into: folder))
         }
         _ = try DesignAudits.write(outputs, surface: "s14-settings", context: .other, into: folder)
-        let words = RenderedText.texts(in: outputs[0].sidecar)
-        let light = { (state: String) in RenderedText.texts(in: outputs[(states.firstIndex { $0.0 == state } ?? 0) * RenderSet.a.appearances.count].sidecar) }
-        let everyWay = light("encryption-unverified-every-way")
-        let offElsewhere = light("encryption-backup-off-elsewhere")
-        let verifiedNoRecovery = light("encryption-verified-no-recovery")
 
         // Assert
         #expect(outputs.count == states.count * 2 + 2)
-        #expect(RenderedText.contains(SecurityRowCopy.backupAwaitsThisMac, in: everyWay), "\(everyWay)")
-        #expect(!RenderedText.contains("Reset Key Backup", in: everyWay), "\(everyWay)")
-        #expect(RenderedText.contains(SecurityRowCopy.backupOffElsewhere, in: offElsewhere), "\(offElsewhere)")
-        for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
+        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+        #expect(drawn["encryption-unverified-every-way"].map { RenderedText.contains(PrivacyCopy.backupUnreadable, in: $0) } == true)
+        #expect(drawn["encryption-backup-off-elsewhere"].map { RenderedText.contains(PrivacyCopy.backupOffElsewhere, in: $0) } == true)
+        #expect(drawn["encryption-turning-on-backup"].map { RenderedText.contains(SecurityCopy.working, in: $0) } == true)
+        #expect(drawn["encryption-verified-no-recovery"].map { RenderedText.contains(PrivacyCopy.setUpRecovery, in: $0) } == true)
+        let retained = try #require(drawn["encryption-refresh-failed"])
+        for word in [PrivacyCopy.thisMac, PrivacyCopy.recovery, PrivacyCopy.keyBackup, PrivacyCopy.encryptionRetained, AccountFormCopy.tryAgain] {
+            #expect(RenderedText.contains(word, in: retained))
         }
-        #expect(RenderedText.contains(SecurityRowCopy.thisMacUnverified, in: words), "\(words)")
-        #expect(RenderedText.contains(SecurityRowCopy.recoveryAwaitsThisMac, in: words), "\(words)")
-        #expect(!RenderedText.contains("Set Up Recovery", in: words), "an unverified Mac offers a recovery it cannot write: \(words)")
-        #expect(RenderedText.contains(SecurityRowCopy.recoveryMissing, in: verifiedNoRecovery), "\(verifiedNoRecovery)")
-        #expect(RenderedText.contains("Set Up Recovery", in: verifiedNoRecovery), "\(verifiedNoRecovery)")
+        let guest = try #require(drawn["encryption-guest"])
+        #expect(RenderedText.contains(PrivacyCopy.messageKeys, in: guest))
+        #expect(!RenderedText.contains(PrivacyCopy.keyBackup, in: guest))
     }
 
     /// Every key storage verdict's line, fix and link (3.14.12), one Recovery row each in one card, light and dark.
     @Test func everyKeyStorageVerdictRendersItsLine() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
-        let lines = try Self.verdicts.map(KeyStorageLine.init)
+        let lines = try Self.verdicts.map { verdict in
+            EncryptionRows.recovery(Self.overview(.verified, verdict, .enabled, .notBackingUp))
+        }
 
         // Act
         var outputs: [RenderOutput] = []
@@ -106,7 +116,7 @@ struct SecuritySettingsRenders {
 
         // Assert
         #expect(outputs.count == 2)
-        for line in Set(lines.map(\.sentence)) {
+        for line in Set(lines.map(\.line)) {
             #expect(RenderedText.contains(line, in: words), "\(line) not drawn in \(words)")
         }
     }
@@ -249,19 +259,28 @@ struct SecuritySettingsRenders {
         }
     }
 
-    /// The card's content for a member account, composed as the pane composes it from its overview.
-    static func content(_ identity: OwnIdentityState, _ verdict: CryptoConfigurationVerdict, _ choice: KeyBackupChoice, _ activity: KeyBackupActivity)
-        -> SecurityEncryptionContent
+    /// The overview read by the live encryption card.
+    static func overview(_ identity: OwnIdentityState, _ verdict: CryptoConfigurationVerdict, _ choice: KeyBackupChoice, _ activity: KeyBackupActivity)
+        -> SecurityOverview
     {
         let verifiers: [DeviceId] =
             switch identity {
             case .thisDeviceUnverified(let options): options.verifiers
             case .loading, .noIdentity, .verified, .identityChanged: []
             }
-        let overview = SecurityOverview(
-            identity: identity, recovery: .loaded(.configured), keyStorage: verdict, flows: [], backup: KeyBackupFacts(choice: choice, activity: activity),
-            verifiers: verifiers)
-        return SecurityEncryptionContent(overview, fullAccount: true)
+        return SecurityOverview(
+            identity: identity, recovery: .loaded(verdict == .noSecretStorage ? .notConfigured : .configured),
+            keyStorage: verdict, flows: [], backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: verifiers,
+            serverBackup: choice == .enabled ? .present : .absent
+        )
+    }
+
+    /// The same account-bound encryption card Settings constructs.
+    static func encryption(_ read: EncryptionRead, guest: Bool, key: AccountKey, actions: SecurityActionModel? = nil) throws -> EncryptionCard {
+        let account = SettingsAccount(key: key, userId: try UserId("@fixture:example.org"), displayName: nil, access: guest ? .guest : .member)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: read) { _ in }
+        return EncryptionCard(model: model, guest: guest) { _ in }
     }
 
     /// This Mac, a verified phone seen two days ago and an unverified laptop seen five hours ago, at a fixed now.
@@ -331,38 +350,19 @@ struct SettingsColumn<Content: View>: View {
     }
 }
 
-/// Every verdict's Recovery row, stacked in one card.
+/// The live Recovery group for each projected storage verdict.
 struct VerdictGallery: View {
-    /// The lines.
-    let lines: [KeyStorageLine]
+    /// The status and actions for the individual verdicts.
+    let lines: [EncryptionRow]
 
-    /// The card.
+    /// The groups.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                VStack(alignment: .leading, spacing: 4) {
-                    PrefsText(SecurityRowCopy.recoveryTitle, role: .prefsLabel, colour: .fixed(.bodyText))
-                    RecoverySlotPreview(line: line)
-                }
-                .padding(.vertical, 14).padding(.horizontal, 16)
-                if index < lines.count - 1 {
-                    Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline)))).frame(height: 1)
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                EncryptionGroupRow(PrivacyCopy.recovery, content: line, toggle: { _ in }, availability: { _ in .offered }) { _ in }
             }
         }
         .frame(width: 496)
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: FabricColor.color(.fixed(.hairline))), lineWidth: 1))
-    }
-}
-
-/// The production Recovery slot for one line.
-struct RecoverySlotPreview: View {
-    /// The line.
-    let line: KeyStorageLine
-
-    /// The slot.
-    var body: some View {
-        RecoverySlot(line: line, busy: false) { _ in }
     }
 }
 
@@ -387,5 +387,13 @@ struct ListPaneStrip<Content: View>: View {
         }
         .frame(width: width, height: 84)
         .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque))))
+    }
+}
+
+/// Completes the in-process security action after its running frame has been rendered.
+private struct RenderSecurityAction: SecurityOperating {
+    /// Supplies a result without contacting a server.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        .completed(.done)
     }
 }

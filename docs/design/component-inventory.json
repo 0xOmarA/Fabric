@@ -526,5 +526,13 @@
     ],
     "call": "\\b(?:FormActivityCells|FormActivityTable)\\s*\\(",
     "bypass": "(?:class|struct)\\s+\\w+ActivityTable\\s*[:{]"
+  },
+  {
+    "name": "LabeledFormGroup",
+    "owners": [
+      "Sources/FabricComponents/Forms/LabeledFormGroup.swift"
+    ],
+    "call": "\\b(?:LabeledFormGroup|FormGroupList)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+(?:\\w*LabeledFormGroup|SecurityEncryptionCard)\\s*[<:{]"
   }
 ]
