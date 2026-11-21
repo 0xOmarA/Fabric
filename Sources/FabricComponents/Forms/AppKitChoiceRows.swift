@@ -18,6 +18,67 @@ package enum AppKitChoiceRows {
     /// The clear space between a switch's labels and the control.
     private static let switchGap: CGFloat = 12
 
+    /// The space between New Group or Room's join rules.
+    package static let joinRuleGap: CGFloat = 8
+    /// Caps long space names so one chip cannot take the whole row.
+    package static let spaceNameMaximum: CGFloat = 120
+    /// The Add action attached to a space rule.
+    private static let addSpaceSide: CGFloat = 24
+    /// Reserves room for the Add action beside the spaces in a standard sheet.
+    private static let spacesStripMaximum: CGFloat = 380
+    /// The space between the access question and its radio group.
+    private static let joinRuleQuestionGap: CGFloat = 10
+
+    /// The access question above its radio group.
+    package static func joinRuleGroup(question: NSView, list: NSView) -> NSStackView {
+        AppKitFormLayout.column([question, list], spacing: joinRuleQuestionGap)
+    }
+
+    /// Keeps the selected spaces and the native Add action under the selected rule's description.
+    package static func joinRuleAccessories(chips: [NSView], add: NSView) -> NSStackView {
+        add.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            add.widthAnchor.constraint(equalToConstant: addSpaceSide),
+            add.heightAnchor.constraint(equalToConstant: addSpaceSide),
+        ])
+        let strip = choiceStrip(chips)
+        let width = strip.fittingSize.width
+        if width <= spacesStripMaximum {
+            strip.addArrangedSubview(add)
+            return strip
+        }
+        strip.translatesAutoresizingMaskIntoConstraints = true
+        let height = PeopleTokenLayout.height
+        strip.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        let scroll = NSScrollView()
+        scroll.scrollerStyle = .overlay
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = strip
+        NSLayoutConstraint.activate([
+            scroll.widthAnchor.constraint(equalToConstant: spacesStripMaximum),
+            scroll.heightAnchor.constraint(equalToConstant: height),
+        ])
+        return choiceStrip([scroll, add])
+    }
+
+    /// Places native accessories along the same baseline beneath the radio label.
+    private static func choiceStrip(_ views: [NSView]) -> NSStackView {
+        let strip = NSStackView(views: views)
+        strip.orientation = .horizontal
+        strip.alignment = .centerY
+        strip.spacing = chipGap
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        return strip
+    }
+
+    /// An inline validation message below the allow-list controls.
+    package static func joinRuleProblem(controls: NSView, notice: NSView) -> NSStackView {
+        AppKitFormLayout.column([controls, notice], spacing: accessoryGap)
+    }
+
     /// Keeps a named radio group's rows in order in the form column.
     package static func installList(in list: NSStackView, rows: [NSView], spacing: CGFloat) {
         list.orientation = .vertical
