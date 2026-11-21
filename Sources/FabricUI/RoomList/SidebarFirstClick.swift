@@ -25,7 +25,7 @@ extension RoomListRowView {
     /// Conversation rows handle the click through the full row. Mentions leaves its hit to the table.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        if usesNativeSelection {
+        if isMention {
             return hit === self ? nil : hit
         }
         return hit == nil ? nil : self
@@ -39,7 +39,7 @@ extension RoomListRowView {
     /// A click while the window is not the key window opens the row's conversation, as the table's selection does;
     /// otherwise the table handles it.
     override package func mouseDown(with event: NSEvent) {
-        guard !usesNativeSelection, SidebarFirstClick.takes(event, in: self) else {
+        guard !isMention, SidebarFirstClick.takes(event, in: self) else {
             super.mouseDown(with: event)
             return
         }

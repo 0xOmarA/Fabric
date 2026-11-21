@@ -1,0 +1,286 @@
+package import AppKit
+
+/// Measured anatomy for a mention card or a virtualized thread card (DESIGN.md 3.5.6 and C54).
+nonisolated package enum ActivityCardGeometry {
+    /// The neutral gutter outside a mention card.
+    package static let mentionGutter: CGFloat = 8
+    /// The pagination footer keeps its earlier horizontal inset.
+    package static let mentionFooterInset: CGFloat = 16
+    /// The maximum message preview lines.
+    package static let mentionPreviewLines = 2
+    /// Space between the edges of two mention cards.
+    private static let mentionGap: CGFloat = 6
+    /// Internal horizontal space at either end of a mention card.
+    private static let mentionPadding: CGFloat = 12
+    /// The shared radius of the neutral cards.
+    static let radius: CGFloat = 8
+    /// The hairline edge around a card.
+    static let borderWidth: CGFloat = 1
+    /// Width of the focused keyboard outline.
+    static let focusWidth: CGFloat = 2
+    /// Height of a thread heading above its transcript card.
+    package static let threadHeadHeight: CGFloat = 52
+    /// Thread-card end cap height, including the rounded edge.
+    package static let threadEdgeHeight: CGFloat = 12
+    /// Gap between thread cards, measured in the collapsed transcript.
+    package static let threadGapHeight: CGFloat = 16
+    /// The thread card's neutral field margin.
+    package static let threadFieldMargin: CGFloat = 16
+    /// The height of the thread's show-more action.
+    package static let threadMoreHeight: CGFloat = 28
+    /// The mention sender's measured portrait size.
+    package static let mentionPortraitSide: CGFloat = 28
+    /// The context text's top inside the card.
+    private static let contextTop: CGFloat = 10
+    /// The context text's line height.
+    private static let contextHeight: CGFloat = 16
+    /// The leading image and sender's line start here.
+    private static let senderTop: CGFloat = 31
+    /// The height of the sender's line.
+    private static let senderHeight: CGFloat = 18
+    /// Slack's two preview lines and descent, at 13 pt text.
+    private static let previewHeight: CGFloat = 34
+    /// The gap between the sender and preview text.
+    private static let previewGap: CGFloat = 2
+    /// Breathing room under the last line.
+    private static let bottomPadding: CGFloat = 8
+    /// The space between the picture and the text columns.
+    private static let portraitGap: CGFloat = 8
+
+    /// Pitch of a single mention card including its surrounding gap.
+    package static let mentionHeight = senderTop + senderHeight + previewGap + previewHeight + bottomPadding + mentionGap
+
+    /// Paths, labels, and the picture use the same top-down coordinates.
+    package struct MentionFrames: Equatable {
+        /// The painted card, excluding the neutral gutters.
+        package let card: CGRect
+        /// The room and time above the picture.
+        package let context: CGRect
+        /// The sender's portrait.
+        package let portrait: CGRect
+        /// The sender's name.
+        package let sender: CGRect
+        /// The bounded excerpt.
+        package let preview: CGRect
+    }
+
+    /// The card sits in a row with neutral space outside its border.
+    package static func mention(in bounds: CGRect) -> MentionFrames {
+        let card = CGRect(
+            x: bounds.minX + mentionGutter, y: bounds.minY + mentionGap / 2,
+            width: max(bounds.width - 2 * mentionGutter, 0), height: max(bounds.height - mentionGap, 0))
+        let leading = card.minX + mentionPadding
+        let trailing = card.maxX - mentionPadding
+        let textLeading = leading + mentionPortraitSide + portraitGap
+        let context = CGRect(x: leading, y: card.minY + contextTop, width: max(trailing - leading, 0), height: contextHeight)
+        let portrait = CGRect(x: leading, y: card.minY + senderTop, width: mentionPortraitSide, height: mentionPortraitSide)
+        let sender = CGRect(x: textLeading, y: portrait.minY, width: max(trailing - textLeading, 0), height: senderHeight)
+        let preview = CGRect(x: textLeading, y: sender.maxY + previewGap, width: sender.width, height: previewHeight)
+        return MentionFrames(card: card, context: context, portrait: portrait, sender: sender, preview: preview)
+    }
+
+    /// The upper and lower labels of a thread header, above its card and outside the clipped transcript.
+    package static func threadHeading(in bounds: CGRect, flipped: Bool) -> (title: CGRect, people: CGRect) {
+        let inset: CGFloat = 8
+        let bottom: CGFloat = 8
+        let titleHeight: CGFloat = 22
+        let peopleHeight: CGFloat = 18
+        let width = max(bounds.width - 2 * inset, 0)
+        let titleY = flipped ? bounds.maxY - bottom - peopleHeight - titleHeight : bounds.minY + bottom + peopleHeight
+        let peopleY = flipped ? bounds.maxY - bottom - peopleHeight : bounds.minY + bottom
+        return (
+            CGRect(x: bounds.minX + inset, y: titleY, width: width, height: titleHeight),
+            CGRect(x: bounds.minX + inset, y: peopleY, width: width, height: peopleHeight)
+        )
+    }
+}
+
+/// The neutral activity card's foreground cues keep the same path as its fill.
+package enum ActivityCard {
+    /// The row's observable selection and keyboard state. A thread card may keep its own embedded message focus.
+    package enum State: Equatable {
+        /// No row hover or selection.
+        case rest
+        /// Pointer over an unselected row.
+        case hovered
+        /// Chosen row in a table that is no longer the key view.
+        case selected
+        /// Chosen row while keyboard input goes to the table.
+        case focused
+    }
+
+    /// Theme roles resolved by the host for its current appearance.
+    package struct Palette {
+        /// Opaque card fill.
+        let fill: NSColor
+        /// Hairline edge.
+        let border: NSColor
+        /// The pointer's tint.
+        let hover: NSColor
+        /// The selected row's tint.
+        let selection: NSColor
+        /// The keyboard selection's outline.
+        let focus: NSColor
+        /// New thread replies.
+        let unread: NSColor
+
+        /// Uses the same roles in AppKit and offscreen scenes.
+        package init(fill: NSColor, border: NSColor, hover: NSColor, selection: NSColor, focus: NSColor, unread: NSColor) {
+            self.fill = fill
+            self.border = border
+            self.hover = hover
+            self.selection = selection
+            self.focus = focus
+            self.unread = unread
+        }
+    }
+
+    /// Selected rows retain their tint while the pointer crosses them or the window loses focus.
+    package static func state(hovered: Bool, selected: Bool, emphasized: Bool) -> State {
+        if selected {
+            return emphasized ? .focused : .selected
+        }
+        return hovered ? .hovered : .rest
+    }
+
+    /// Draws one edge and fill. Callers with virtualized transcript rows supply unread bands in their own coordinates.
+    package static func draw(in bounds: CGRect, state: State, palette: Palette, unreadBands: [CGRect] = []) {
+        let borderWidth = ActivityCardGeometry.borderWidth
+        let frame = bounds.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
+        guard frame.width > 0, frame.height > 0 else {
+            return
+        }
+        let radius = ActivityCardGeometry.radius
+        let path = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+        palette.fill.setFill()
+        path.fill()
+        if !unreadBands.isEmpty {
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            palette.unread.setFill()
+            let inside = frame.insetBy(dx: borderWidth, dy: 0)
+            for band in unreadBands {
+                band.intersection(inside).fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        switch state {
+        case .rest: break
+        case .hovered:
+            palette.hover.setFill()
+            path.fill()
+        case .selected, .focused:
+            palette.selection.setFill()
+            path.fill()
+        }
+        palette.border.setStroke()
+        path.lineWidth = borderWidth
+        path.stroke()
+        if state == .focused {
+            let width = ActivityCardGeometry.focusWidth
+            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: width / 2, dy: width / 2), xRadius: radius - width / 2, yRadius: radius - width / 2)
+            palette.focus.setStroke()
+            outline.lineWidth = width
+            outline.stroke()
+        }
+    }
+}
+
+/// The plain field shared by the mentions list and the virtualized Threads tab.
+package final class ActivityCardField: NSView {
+    /// The neutral background role for this appearance.
+    private let fill: NSColor
+
+    /// A field that fills its bounds, including the gutters between cards.
+    package init(fill: NSColor) {
+        self.fill = fill
+        super.init(frame: .zero)
+    }
+
+    /// The caller supplies the field colour explicitly.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The field fills all dirty pixels.
+    package override var isOpaque: Bool { true }
+
+    /// Keeps the existing scroll view and card content above an opaque neutral background.
+    package override func draw(_ dirtyRect: NSRect) {
+        fill.setFill()
+        dirtyRect.fill()
+    }
+}
+
+/// An activity card behind a single table row. Grouped rows use the same painter on their full viewport span.
+package final class ActivityCardSurface: NSView {
+    /// The observer covering the visible card.
+    private var tracking: NSTrackingArea?
+    /// Whether the pointer is over the current row.
+    private var hovered = false
+    /// Whether the table selected this row.
+    private var selected = false
+    /// Whether keyboard input reaches the table.
+    private var emphasized = false
+    /// The active appearance's roles.
+    package var palette: ActivityCard.Palette {
+        didSet { needsDisplay = true }
+    }
+
+    /// The card is positioned by the row's measurement.
+    package init(palette: ActivityCard.Palette) {
+        self.palette = palette
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// The parent supplies the active palette.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Updates selection and AppKit keyboard emphasis at once.
+    package func showSelection(_ selected: Bool, emphasized: Bool) {
+        self.selected = selected
+        self.emphasized = emphasized
+        needsDisplay = true
+    }
+
+    /// Applies hover from the tracking area or the offscreen gallery.
+    package func showHover(_ hovered: Bool) {
+        self.hovered = hovered
+        needsDisplay = true
+    }
+
+    /// Drops the former row's pointer and selection state before the same object displays another result.
+    package func reset() {
+        showHover(false)
+        showSelection(false, emphasized: false)
+    }
+
+    /// The enclosing table still owns every click in a row.
+    package override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Observe only the card under the pointer, even as the scroll view clips it.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// Shows hover on an unselected card.
+    package override func mouseEntered(with event: NSEvent) {
+        showHover(true)
+    }
+
+    /// Removes hover from the prior card.
+    package override func mouseExited(with event: NSEvent) {
+        showHover(false)
+    }
+
+    /// An outline is distinct from hover and ordinary selection.
+    package override func draw(_ dirtyRect: NSRect) {
+        let state = ActivityCard.state(hovered: hovered, selected: selected, emphasized: emphasized)
+        ActivityCard.draw(in: bounds, state: state, palette: palette)
+    }
+}
