@@ -316,17 +316,24 @@ package struct SearchFileReader: Sendable {
         return ordered + group.reversed()
     }
 
-    /// Whether the ordered search can see a literal compound part. A postings intersection avoids walking the
-    /// ordinary matches, and using the same bounds and visibility keeps the ranking rule consistent across pages.
+    /// Whether a visible candidate relies on a literal compound part to match a term. A part in an attachment
+    /// name does not count when a better match in the message already satisfies that term. Walk the part postings
+    /// within the ranking bound, using the same span and visibility on every page.
     private func hasCompoundPart<Store: SearchMatchStore & ~Copyable>(
-        _ plan: MatchPlan, span: KeySpan, visible: Set<RoomId>?, store: borrowing Store
+        _ ranking: RelevanceRanking, span: KeySpan, visible: Set<RoomId>?, store: borrowing Store
     ) throws(StoreFailure) -> Bool {
-        guard let part = plan.compoundPartProbe else { return false }
+        guard let part = ranking.plan.compoundPartProbe else { return false }
         var remaining = span
-        let limit = visible == nil ? 1 : 64
-        while remaining.lowest <= remaining.highest && !cancelled() {
+        var unread = rankingLimit
+        while remaining.lowest <= remaining.highest && unread > 0 && !cancelled() {
+            let limit = min(64, unread)
             let batch = try store.matches(remaining.probe(part, mentions: mentions, newestFirst: true, limit: limit))
-            if batch.rows.contains(where: { visible?.contains($0.room) != false }) { return true }
+            if batch.rows.contains(where: {
+                visible?.contains($0.room) != false && ranking.requirementGrades($0.instances).contains(MatchGrade.part.rawValue)
+            }) {
+                return true
+            }
+            unread -= batch.examined
             guard batch.examined == limit, let last = batch.lastKey(newestFirst: true) else { break }
             remaining = remaining.below(last)
         }
@@ -340,8 +347,8 @@ package struct SearchFileReader: Sendable {
         let earlier: RankedCursor? = if case .ranked(let cursor) = request.cursor { cursor } else { nil }
         let rankedAt = moment
         let shown = Set(earlier?.shown ?? [])
-        let matchesParts = try hasCompoundPart(plan, span: span, visible: request.query.visible, store: store)
-        let ranking = RelevanceRanking(plan: plan, use: use, rankedAt: rankedAt, matchesCompoundParts: matchesParts)
+        let ranking = RelevanceRanking(plan: plan, use: use, rankedAt: rankedAt)
+        let matchesParts = try hasCompoundPart(ranking, span: span, visible: request.query.visible, store: store)
         var top = TopRanked(capacity: request.pageSize)
         var remaining = span
         var batch = Self.firstBatch
@@ -375,7 +382,7 @@ package struct SearchFileReader: Sendable {
                 }
                 rowsRead += 1
                 if !shown.contains(row.key) && !refused.contains(row.key) && request.query.visible?.contains(row.room) != false {
-                    top.offer(row, score: ranking.score(row), whole: ranking.isWhole(row))
+                    top.offer(row, score: ranking.score(row), whole: ranking.isWhole(row, matchesCompoundParts: matchesParts))
                 }
             }
             guard read.examined == asked, let last = read.lastKey(newestFirst: true) else {

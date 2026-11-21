@@ -49,4 +49,24 @@ struct WholeBeforePartTests {
         // Assert
         #expect(page.texts == ["mango_flag is on", "mangos flag is on"])
     }
+
+    /// R10.1 still weighs a recent inflection against an older whole word when another whole word also appears in
+    /// a compound in its attachment name.
+    @Test func anIncidentalPartDoesNotPushAnInflectionBelowAnOldWholeWord() throws {
+        // Arrange
+        let analyzer = SearchAnalyzer(forms: TableWordForms(table: ["budgeting": "budget"]))
+        let fixture = try ReaderFixture(analyzer: analyzer)
+        let today = "the budgeting for next year is done"
+        let sheet = "sending you the budget sheet\nquarter-budget.xlsx"
+        let lastYear = "the budget for next year is done"
+        try fixture.add(today, daysAgo: 0)
+        try fixture.add(sheet, daysAgo: 30, kinds: [.file])
+        try fixture.add(lastYear, daysAgo: 365)
+
+        // Act
+        let page = try fixture.page(Q.words("budget"))
+
+        // Assert
+        #expect(page.texts == [today, sheet, lastYear])
+    }
 }
