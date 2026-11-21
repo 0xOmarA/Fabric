@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 internal import CoreImage
 internal import FabricPresentation
@@ -53,6 +54,8 @@ package final class CallViewController: NSViewController {
     /// Whether the failure text shown is one an ended window shows: Call Back's refusal, made after the end. Any other
     /// failure text belongs to the call and goes once it ended, which the ended window says.
     private var failureAfterTheEnd = false
+    /// Whether the ended window is waiting for the result of Call Back.
+    private var placingCallBack = false
     /// The mute state the latest press of the microphone or the camera asked for, kept until that press's request ended:
     /// the control reads it, and a second press toggles from it, not from content the registry's next snapshot has not
     /// caught up with yet.
@@ -62,31 +65,40 @@ package final class CallViewController: NSViewController {
     /// The tasks a press starts; they end with the window.
     private let tasks = ModelTasks()
     /// The root view, which lays the window out.
-    private let stage = CallStageView()
+    private let stage = CallStageView(heldFont: CallType.held, endedFont: CallType.status) {
+        /// The system appearance used to resolve the stage's roles.
+        let appearance = DesignAppearance($0)
+        return (FabricColor.resolved(.callStage, in: appearance).color, FabricColor.resolved(.callBandDark, in: appearance).color,
+                FabricColor.resolved(.onPrimary, in: appearance).color, FabricColor.resolved(.mediaDim, in: appearance).color)
+    }
     /// The title band.
-    private let titleBand = CallBandView(shade: .lightLeading)
+    private let titleBand = CallBandView(shade: .lightLeading, colours: CallType.bandColours)
     /// The control band.
-    private let controlBand = CallBandView(shade: .darkLeading)
+    private let controlBand = CallBandView(shade: .darkLeading, colours: CallType.bandColours)
     /// The title.
-    private let titleView = CallTitleView()
+    private let titleView = CallTitleView(
+        button: CallPressableButton(frame: .zero), tooltip: CallStrings.showConversation,
+        appearance: { size in
+            (
+                FabricFont.font(size: size, weight: .bold, design: .standard),
+                SlackGlyph.headphones.image(width: CallTitleView.glyphWidth(forWords: size), label: ""),
+                FabricColor.color(.onPrimary)
+            )
+        })
     /// The size button at the title band's trailing end.
     package let sizeButton = CallPressableButton(frame: .zero)
-    /// The size button's side.
-    static let sizeButtonSide: CGFloat = 28
-    /// The size glyph's centre from the large window's trailing edge (`huddles/013`: 32 pt).
-    static let largeSizeCentre: CGFloat = 32
-    /// The size glyph's centre from the small window's trailing edge (`huddles/037`: 31 pt).
-    static let smallSizeCentre: CGFloat = 31
+    /// The separate title and status layer, which can dissolve without fading the stage.
+    private let captions = CallOverlayView()
     /// The status pill.
     private let statusPill = CallStatusPill()
     /// The small window's stage: Slack's mini window draws its stage as an inset panel between the title and the row.
-    private let stageFill = NSView()
+    private var stageFill: NSView { stage.panel }
     /// The holder of the peer's shared screen in the large window.
-    private let remoteHolder = NSView()
+    private var remoteHolder: NSView { stage.screen }
     /// The `mediaDim` over the held screen.
-    private let heldDim = NSView()
+    private var heldDim: NSView { stage.heldVeil }
     /// The held label.
-    private let heldLabel = NSTextField(labelWithString: "")
+    private var heldLabel: NSTextField { stage.heldLabel }
     /// The participants' tiles of the stage, by role.
     private var participantTiles: [CallParticipantTile.Role: CallParticipantTile] = [:]
     /// The small tiles of a screen share, by kind.
@@ -102,7 +114,7 @@ package final class CallViewController: NSViewController {
     /// The ended window's peer.
     private let endedAvatar = AvatarView(side: CallWindowLayout.avatar, surface: .card)
     /// The ended window's reason.
-    private let endedReason = NSTextField(labelWithString: "")
+    private var endedReason: NSTextField { stage.endedReason }
     /// The ended window's buttons, laid over the whole stage.
     private let endedRow = CallOverlayView()
     /// The ended window's Close and Call Back.
@@ -163,11 +175,7 @@ package final class CallViewController: NSViewController {
     package private(set) var chosenSize: CallWindowSize?
     /// The stage's frame as laid out last.
     private var stageFrame = CGRect.zero
-    /// How far the small window's title stands above the traffic lights' line, so its capitals centre where Slack's do.
-    static let titleLift: CGFloat = 1.5
     /// How far the small window's size glyph stands above the traffic lights' line: Slack's 15 pt glyph spans 6.5 to 21 pt
-    /// from the window's top (`huddles/037`), centred 13.75 pt down rather than on the 16 pt line.
-    static let smallSizeLift: CGFloat = 2
     /// The distance from the window's top to the traffic lights' centre line, which the window sets.
     package var titleCentre: CGFloat = 16 {
         didSet { stage.needsLayout = true }
@@ -309,7 +317,7 @@ package final class CallViewController: NSViewController {
     }
 
     /// The space between the held label and the edges of what it sits on.
-    static let heldInset: CGFloat = 12
+    static let heldInset = CallVisualMetrics.heldInset
 
     /// What the held label is centred on (3.25.8): the peer's tile while the tiles stand side by side, since the
     /// label says what happened to the peer's picture and must belong to one tile, never lie across the gap between
@@ -441,23 +449,6 @@ package final class CallViewController: NSViewController {
     override package func loadView() {
         stage.onLayout = { [weak self] in self?.layoutStage() }
         stage.frame = CGRect(origin: .zero, size: CallWindowLayout.videoSize)
-        stage.setAccessibilityRole(.group)
-        remoteHolder.wantsLayer = true
-        remoteHolder.setAccessibilityElement(true)
-        remoteHolder.setAccessibilityRole(.image)
-        remoteHolder.layerUsesCoreImageFilters = true
-        heldDim.wantsLayer = true
-        heldLabel.font = CallType.held
-        heldLabel.alignment = .center
-        heldLabel.maximumNumberOfLines = 2
-        heldLabel.lineBreakMode = .byWordWrapping
-        heldLabel.cell?.wraps = true
-        heldLabel.cell?.truncatesLastVisibleLine = true
-        heldLabel.textColor = FabricColor.color(.onPrimary)
-        endedReason.font = CallType.status
-        endedReason.alignment = .center
-        endedReason.lineBreakMode = .byTruncatingTail
-        endedReason.textColor = FabricColor.color(.onPrimary)
         titleView.onPress = { [weak self] in
             self?.openConversation()
         }
@@ -501,14 +492,14 @@ package final class CallViewController: NSViewController {
             tile.isHidden = true
             tiles[kind] = tile
         }
-        stageFill.wantsLayer = true
-        stageFill.layer?.cornerRadius = CallWindowLayout.controlRadius
-        stageFill.layer?.cornerCurve = .continuous
         // The bands lie under everything: the small window's control band runs under its stage panel.
         [titleBand, controlBand, stageFill, remoteHolder, heldDim].forEach(stage.addSubview)
         participantTiles.values.forEach(stage.addSubview)
         tiles.values.forEach(stage.addSubview)
-        [heldLabel, statusPill, endedAvatar, endedReason, titleView, sizeButton, row, endedRow].forEach(stage.addSubview)
+        captions.wantsLayer = true
+        captions.addSubview(statusPill)
+        captions.addSubview(titleView)
+        [heldLabel, endedAvatar, endedReason, captions, sizeButton, row, endedRow].forEach(stage.addSubview)
         stage.onPointerMoved = { [weak self] in
             self?.pointerMoved()
         }
@@ -539,7 +530,12 @@ package final class CallViewController: NSViewController {
             checkedKeypad = nil
         }
         let tonesRefused = content.toneRefusals > self.content.toneRefusals
+        let leftVideo = self.content.layout == .video && content.layout != .video
         self.content = content
+        if leftVideo {
+            controlsShown = true
+            endFade()
+        }
         if tonesRefused {
             // The audio did not carry tones the call had taken (WebRTC refused one or kept one too long).
             toneNotSent()
@@ -606,17 +602,17 @@ package final class CallViewController: NSViewController {
         case .decline:
             tasks.spawn { await actions.decline(in: room) }
         case .more:
-            // The media may carry tones by now without having said so: ask it, then open the menu with the answer.
-            tasks.spawn { [weak self] in
-                let keypad = await actions.recheckKeypad(in: room)
-                guard let self, let anchor = self.circles[.more]?.button else {
-                    return
-                }
-                self.present(self.makeMoreMenu(keypad: keypad), below: anchor, for: .more)
-            }
+            openMore()
         case .close:
             closeWindow()
         case .callBack:
+            guard !placingCallBack, content.state(of: .callBack)?.isEnabled == true else {
+                return
+            }
+            placingCallBack = true
+            if isViewLoaded {
+                show(content)
+            }
             tasks.spawn { [weak self] in
                 let outcome = await actions.callBack(in: room)
                 self?.callBackEnded(outcome)
@@ -671,6 +667,28 @@ package final class CallViewController: NSViewController {
         present(control == .microphone ? deviceMenu.makeMicrophoneMenu() : deviceMenu.makeMenu(), below: anchor, for: control)
     }
 
+    /// Holds the More anchor while the capability read runs, then opens the current call's menu.
+    private func openMore() {
+        guard !openMenus.contains(.more), content.state(of: .more)?.isEnabled == true else { return }
+        let facts = content.facts
+        let actions = actions
+        openMenus.insert(.more)
+        if !controlsShown || chromeFade?.showing == false {
+            setControlsShown(true)
+        }
+        showOpenMenus()
+        tasks.spawn { [weak self] in
+            let keypad = await actions.recheckKeypad(in: facts.room)
+            guard let self else { return }
+            guard self.content.facts.call == facts.call, self.content.state(of: .more)?.isEnabled == true,
+                  let anchor = self.circles[.more]?.button else {
+                self.menuClosed(for: .more)
+                return
+            }
+            self.present(self.makeMoreMenu(keypad: keypad), below: anchor, for: .more)
+        }
+    }
+
     /// Opens `menu` below `anchor` for `control`, which shows it open until it closes; the controls stay meanwhile.
     private func present(_ menu: NSMenu, below anchor: NSView, for control: CallControl) {
         openMenus.insert(control)
@@ -712,7 +730,7 @@ package final class CallViewController: NSViewController {
     /// Starts the controls' 3 s again from now, and the task that waits for them unless one waits already; without a
     /// clock the controls stay.
     private func stir() {
-        guard let clock, let activity else {
+        guard windowSize == .large, content.layout == .video, let clock, let activity else {
             return
         }
         lastStir = clock.now
@@ -740,7 +758,9 @@ package final class CallViewController: NSViewController {
     /// The pointer stayed still for `controlsHide`: the large window's controls hide unless they are held.
     private func stillEnded() {
         waitingToHide = false
-        guard windowSize == .large, content.layout != .ended, controlsShown, chromeFade == nil, !controlsHeld else {
+        guard CallWindowMetrics.hidesIdleChrome(isExpanded: windowSize == .large, displaysVideo: content.layout == .video),
+            controlsShown, chromeFade == nil, !controlsHeld
+        else {
             return
         }
         fadeOut()
@@ -842,7 +862,7 @@ package final class CallViewController: NSViewController {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for view in [controlBand, sizeButton, statusPill, row, titleView, titleBand] {
-            view.alphaValue = fadingChrome.contains(view) ? opacity : 1
+            view.alphaValue = fadingChrome.contains(view) ? opacity : CallVisualMetrics.fullyVisibleOpacity
         }
         CATransaction.commit()
     }
@@ -867,6 +887,7 @@ package final class CallViewController: NSViewController {
         failureText = text
         failureAfterTheEnd = afterTheEnd
         if isViewLoaded {
+            captions.crossfadeCaption(duration: MotionToken.quick.seconds)
             show(content)
             poster.announce(text, priority: .medium, from: stage)
         }
@@ -896,9 +917,12 @@ package final class CallViewController: NSViewController {
     /// Call Back in the ended window ended: a refusal shows its words in the ended window's title for 3 s, the one failure
     /// an ended window shows, since the press was made there after the end (3.25.5).
     private func callBackEnded(_ outcome: CallBackOutcome) {
+        placingCallBack = false
         switch outcome {
         case .placed:
-            return
+            if isViewLoaded {
+                show(content)
+            }
         case .refused(let refusal):
             showFailure(refusal.text, afterTheEnd: true)
         }
@@ -912,6 +936,7 @@ package final class CallViewController: NSViewController {
         failureText = nil
         failureAfterTheEnd = false
         if isViewLoaded {
+            captions.crossfadeCaption(duration: MotionToken.quick.seconds)
             show(content)
         }
     }
@@ -997,6 +1022,11 @@ package final class CallViewController: NSViewController {
         windowSize == .large && content.layout == .video && content.stage == .screen
     }
 
+    /// The mini voice window labels the two portraits without taking room from the picture when video is active.
+    private var showsCompactIdentities: Bool {
+        windowSize == .small && content.layout == .audio
+    }
+
     /// Shows the content: the bands, the words, the controls and the pictures.
     private func show(_ content: CallWindowContent) {
         if !offersKeypad, keypad != nil {
@@ -1008,17 +1038,18 @@ package final class CallViewController: NSViewController {
         let chrome = !large || controlsShown
         stage.setAccessibilityLabel(CallStrings.windowTitle(with: name))
         let failure = ended && !failureAfterTheEnd ? nil : failureText
+        let titleFailure = content.layout == .audio ? nil : failure
         let words =
-            if let failure {
-                failure
+            if let titleFailure {
+                titleFailure
             } else if content.nameCapsule == .peerSharing {
                 content.nameCapsule.text(name: name)
             } else {
                 CallStrings.windowTitle(with: name)
             }
-        titleView.size = large ? 15 : 13
+        titleView.size = large ? CallVisualMetrics.titleLarge : CallVisualMetrics.titleSmall
         titleView.show(words)
-        titleView.isHidden = !(chrome || failure != nil)
+        titleView.isHidden = !(chrome || titleFailure != nil)
         // The small window draws Slack's mini gradients too: its title band, and the control band under its stage panel.
         titleBand.isHidden = large ? titleView.isHidden : false
         controlBand.isHidden = large ? !chrome || ended : false
@@ -1039,11 +1070,10 @@ package final class CallViewController: NSViewController {
             if let state {
                 circle.apply(state)
             }
-            circle.shape = large ? .large : .small
+            circle.resize(large ? .large : .small)
             circle.isHidden = state == nil
         }
         leaveButton.isHidden = content.state(of: .hangUp) == nil
-        leaveButton.layer?.cornerRadius = CallWindowLayout.controlRadius
         row.identifier = large ? CallRegion.controls : CallRegion.audioControls
         row.isHidden = ended || !chrome
         for control in [CallControl.close, .callBack] {
@@ -1052,7 +1082,9 @@ package final class CallViewController: NSViewController {
             }
             let state = content.endedActions.first { $0.control == control }
             if let state {
-                button.apply(state)
+                button.apply(control == .callBack && placingCallBack
+                    ? CallControlState(control: control, availability: .unavailable(.placingCallBack), reading: state.reading)
+                    : state)
             }
             button.isHidden = state == nil
         }
@@ -1061,13 +1093,12 @@ package final class CallViewController: NSViewController {
         endedReason.isHidden = !ended
         endedAvatar.show(face)
         endedReason.stringValue = ended ? content.statusLine.text(name: name) : ""
-        statusPill.show(content.statusLine.text(name: name))
-        statusPill.isHidden = ended || !chrome
+        let status = content.layout == .audio ? failure : nil
+        statusPill.show(status ?? content.statusLine.text(name: name))
+        statusPill.isHidden = status == nil && (ended || !chrome || (large && content.held != nil))
         attachPictures(content)
         showStage(content, name: name)
-        stage.layer?.backgroundColor = FabricColor.color(.callStage).cgColor
-        stageFill.layer?.backgroundColor = FabricColor.color(.callBandDark).cgColor
-        stageFill.isHidden = large
+        stage.showMiniPanel(!large)
         stage.needsLayout = true
         sampleQuality()
     }
@@ -1103,9 +1134,11 @@ package final class CallViewController: NSViewController {
         for (role, tile) in participantTiles {
             tile.isHidden = !roles.contains(role)
             tile.alphaValue = held == nil ? 1 : 0.5
+            tile.compactIdentity = showsCompactIdentities
         }
         if let me = participantTiles[.me], roles.contains(.me) {
-            me.show(name: labels.ownName()?.revealForDisplay() ?? CallStrings.you, face: labels.ownAvatar(), muted: content.facts.microphone == .muted, invited: false)
+            let ownName = showsCompactIdentities ? CallStrings.you : labels.ownName()?.revealForDisplay() ?? CallStrings.you
+            me.show(name: ownName, face: labels.ownAvatar(), muted: content.facts.microphone == .muted, invited: false)
             me.show(layer: cameraOn ? localPreview : nil)
             me.setAccessibilityLabel(CallStrings.yourCamera)
         }
@@ -1131,13 +1164,8 @@ package final class CallViewController: NSViewController {
             share.show(picture: screenPreview)
             share.setAccessibilityLabel(CallStrings.sharingScreen)
         }
-        heldLabel.stringValue = held ?? ""
-        // The small window says it in its status pill; its stage has no room for the large label.
-        heldLabel.isHidden = ended || held == nil || windowSize == .small
-        let blurred = screen && held != nil
-        heldDim.isHidden = !blurred
-        remoteHolder.layer?.filters = blurred ? [Self.heldBlur].compactMap(\.self) : nil
-        heldDim.layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
+        // The mini window has the hold text in its status pill.
+        stage.showHold(held, showLabel: !ended && windowSize != .small, overScreen: screen)
     }
 
     /// The tiles side by side on the stage: none while the large window shows the peer's screen or the call has ended;
@@ -1166,29 +1194,32 @@ package final class CallViewController: NSViewController {
         let size = stage.bounds.size
         let window = windowSize
         let large = window == .large
-        let circlesShown = content.controls.filter { $0.control != .hangUp }.compactMap { circles[$0.control] }
-        let leaveWidth = max(leaveButton.fittingWidth, 72)
+        let controls = [CallControl.microphone, .camera, .screenShare, .more]
+        let slots = controls.filter { content.state(of: $0) != nil || (window == .small && $0 == .camera) }
+        let arrangedCircles = slots.compactMap { circles[$0] }
+        let leaveWidth = max(leaveButton.fittingWidth, CallVisualMetrics.minimumActionWidth)
         let layout = CallWindowLayout(
-            size: size, window: window, controls: circlesShown.map(\.width), leave: leaveWidth, titleCentre: titleCentre,
+            size: size, window: window, controls: arrangedCircles.map(\.width), leave: leaveWidth, titleCentre: titleCentre,
             bands: !large || controlsShown)
         stageFrame = layout.stage
-        for (circle, frame) in zip(circlesShown, layout.controls) {
+        for (circle, frame) in zip(arrangedCircles, layout.controls) {
             circle.frame = frame
         }
         row.frame = stage.bounds
         leaveButton.frame = layout.leave
+        captions.frame = stage.bounds
         titleBand.frame = layout.titleBand
         controlBand.frame = layout.controlBand
-        let titleWidth = min(titleView.fittingWidth, max(0, size.width - 160))
-        let titleHeight: CGFloat = 22
+        let titleWidth = min(titleView.fittingWidth, max(0, size.width - CallVisualMetrics.titleControlClearance))
+        let titleHeight = CallVisualMetrics.titleHeight
         // The small window's capitals sit 1.5 pt above the traffic lights' line, as Slack's mini title (`huddles/031`, cap
         // top 9.5 pt); the large window's centre on its band.
-        let titleY = layout.titleCentreY - titleHeight / 2 + (large ? 0 : Self.titleLift)
+        let titleY = layout.titleCentreY - titleHeight / 2 + (large ? 0 : CallVisualMetrics.miniTitleLift)
         titleView.frame = CGRect(x: ((size.width - titleWidth) / 2).rounded(), y: (titleY * 2).rounded() / 2, width: titleWidth, height: titleHeight)
-        let sizeCentre = large ? Self.largeSizeCentre : Self.smallSizeCentre
+        let sizeCentre = large ? CallVisualMetrics.largeSizeCentre : CallVisualMetrics.smallSizeCentre
         sizeButton.frame = CGRect(
-            x: size.width - sizeCentre - Self.sizeButtonSide / 2, y: (layout.titleCentreY - Self.sizeButtonSide / 2 + (large ? 0 : Self.smallSizeLift)).rounded(), width: Self.sizeButtonSide,
-            height: Self.sizeButtonSide)
+            x: size.width - sizeCentre - CallVisualMetrics.sizeButtonSide / 2, y: (layout.titleCentreY - CallVisualMetrics.sizeButtonSide / 2 + (large ? 0 : CallVisualMetrics.miniSizeLift)).rounded(), width: CallVisualMetrics.sizeButtonSide,
+            height: CallVisualMetrics.sizeButtonSide)
         stageFill.frame = layout.stage
         remoteHolder.frame = layout.stage
         heldDim.frame = layout.stage
@@ -1197,7 +1228,7 @@ package final class CallViewController: NSViewController {
             x: layout.stage.minX + CallWindowLayout.statusInset, y: layout.stage.maxY - CallWindowLayout.statusInset - CallStatusPill.height,
             width: statusWidth, height: CallStatusPill.height)
         let roles = gridRoles(content)
-        for (role, frame) in zip(roles, CallWindowLayout.tiles(count: roles.count, in: layout.stage, window: window)) {
+        for (role, frame) in zip(roles, CallWindowLayout.tiles(count: roles.count, in: layout.stage, window: window, compactIdentity: showsCompactIdentities)) {
             participantTiles[role]?.frame = frame
         }
         let stacked = content.tiles.filter { $0 != .peerCamera }
@@ -1205,24 +1236,26 @@ package final class CallViewController: NSViewController {
             tiles[tile]?.frame = frame
         }
         tiles[.peerCamera]?.frame = CallWindowLayout.peerTile(in: layout.stage)
-        let heldArea = Self.heldArea(peerTile: roles.contains(.peer) ? participantTiles[.peer]?.frame : nil, stage: layout.stage)
-        let heldWidth = max(0, heldArea.width - 2 * Self.heldInset)
-        let heldHeight = ceil(heldLabel.sizeThatFits(CGSize(width: heldWidth, height: .greatestFiniteMagnitude)).height)
-        heldLabel.frame = CGRect(x: heldArea.minX + Self.heldInset, y: (heldArea.midY - heldHeight / 2).rounded(), width: heldWidth, height: heldHeight)
+        let peer = roles.contains(.peer) ? participantTiles[.peer] : nil
+        let heldArea = Self.heldArea(peerTile: peer?.frame, stage: layout.stage)
+        var labelFrame = stage.heldLabelFrame(in: heldArea)
+        if let peer {
+            let overPortrait = !heldLabel.isHidden && content.stage == .cameraOff
+            peer.heldCaptionHeight = overPortrait ? labelFrame.height : 0
+            if overPortrait {
+                labelFrame.origin.y = peer.frame.minY + peer.heldCaptionTop - labelFrame.height
+            }
+        }
+        heldLabel.frame = labelFrame
         layoutEnded(size: size, stage: layout.stage)
     }
 
     /// The ended window: the peer's avatar and the reason centred on the stage, Close and Call Back on the row's line.
     private func layoutEnded(size: CGSize, stage area: CGRect) {
-        let reasonHeight = ceil(endedReason.fittingSize.height)
-        let groupHeight = CallWindowLayout.avatar + 10 + reasonHeight
-        let avatarY = (area.midY + groupHeight / 2 - CallWindowLayout.avatar).rounded()
-        endedAvatar.frame = CGRect(
-            x: ((size.width - CallWindowLayout.avatar) / 2).rounded(), y: avatarY, width: CallWindowLayout.avatar, height: CallWindowLayout.avatar)
-        endedReason.frame = CGRect(x: 16, y: avatarY - 10 - reasonHeight, width: max(0, size.width - 32), height: reasonHeight)
+        stage.placeEndedContent(avatar: endedAvatar, in: area, width: size.width)
         endedRow.frame = stage.bounds
         let shown = [CallControl.close, .callBack].compactMap { control in endedButtons[control].flatMap { $0.isHidden ? nil : $0 } }
-        for (button, frame) in zip(shown, CallWindowLayout.endedActions(widths: shown.map { max($0.fittingWidth, 72) }, size: size)) {
+        for (button, frame) in zip(shown, CallWindowLayout.endedActions(widths: shown.map { max($0.fittingWidth, CallVisualMetrics.minimumActionWidth) }, size: size)) {
             button.frame = frame
         }
     }
@@ -1267,62 +1300,7 @@ package final class CallViewController: NSViewController {
         surfaces.setQualitySampling(visibility, for: session)
     }
 
-    /// The blur of the held picture: a Gaussian blur of the image, not a material (3.25.8). The engine stops drawing new
-    /// frames while the call is held, so the view keeps its last frame, blurred.
-    private static var heldBlur: CIFilter? {
-        let blur = CIFilter(name: "CIGaussianBlur")
-        blur?.setValue(24, forKey: kCIInputRadiusKey)
-        return blur
-    }
-}
 
-/// The call window's root view: Slack's huddle aubergine, laid out by its controller.
-final class CallStageView: NSView {
-    /// Lays the stage's parts out.
-    var onLayout: () -> Void = {}
-    /// The views that take no click now: the chrome while it fades out. A click there reaches the stage, which moves
-    /// the window as its background does.
-    var refusingClicks: [NSView] = []
-    /// Hears the pointer move over the window, entering it included (3.25.4's controls hiding).
-    var onPointerMoved: () -> Void = {}
-
-    /// A layer-backed stage that follows the pointer over all of itself, also while another app is active, as the call
-    /// window floats over it.
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-    }
-
-    /// The view under `point`; the stage itself over a view that refuses clicks now.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        if let hit, refusingClicks.contains(where: { hit.isDescendant(of: $0) }) {
-            return self
-        }
-        return hit
-    }
-
-    /// The pointer moved over the window.
-    override func mouseMoved(with event: NSEvent) {
-        onPointerMoved()
-    }
-
-    /// The pointer came over the window.
-    override func mouseEntered(with event: NSEvent) {
-        onPointerMoved()
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Asks the controller to lay the parts out.
-    override func layout() {
-        super.layout()
-        onLayout()
-    }
 }
 
 /// A share the call window's screen share control is waiting for (DESIGN.md 3.25.5, 3.25.6).
@@ -1395,17 +1373,6 @@ struct ChromeFade: Equatable {
             }
         }
         return bezier((low + high) / 2, 0, 1)
-    }
-}
-
-/// A layer of the stage that spans all of it and holds controls (the control row, the ended window's buttons): a click
-/// reaches one of its controls, or else what lies under it, never the layer itself. As a plain view it took every click
-/// on the stage outside its controls, the size button's and the title's included.
-final class CallOverlayView: NSView {
-    /// The control under `point`, or nothing, so the click goes to what lies under the layer.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? nil : hit
     }
 }
 

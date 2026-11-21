@@ -1,8 +1,10 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricProtocol
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Foundation
@@ -26,6 +28,8 @@ struct CallWindowRenders {
         var callBack = false
         /// The duration the status line reads.
         var connectedFor: Duration? = .seconds(724)
+        /// An optional measured content size for an offscreen resize state.
+        var contentSize: CGSize?
     }
 
     /// Every state of 3.25.12's list that the call window draws.
@@ -38,6 +42,11 @@ struct CallWindowRenders {
             Shown(name: "video-controls-hidden", facts: facts(.connected(.good), streams: video), controls: false),
             Shown(name: "video-muted", facts: facts(.connected(.good), microphone: .muted, camera: .muted, streams: video)),
             Shown(name: "sharing-with-camera", facts: facts(.connected(.good), streams: with(video) { $0.sharing = true })),
+            Shown(
+                name: "sharing-with-camera-minimum", facts: facts(.connected(.good), streams: with(video) {
+                    $0.sharing = true
+                    $0.remoteScreen = true
+                }), contentSize: CallWindowLayout.videoMinimum),
             Shown(
                 name: "voice-sharing",
                 facts: facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered, sharing: true))),
@@ -83,6 +92,9 @@ struct CallWindowRenders {
         for shown in Self.states {
             let controller = Self.window(for: shown)
             let window = try #require(controller.window)
+            if let contentSize = shown.contentSize {
+                window.setContentSize(contentSize)
+            }
             let size = window.frame.size
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(
@@ -145,12 +157,96 @@ struct CallWindowRenders {
         }
     }
 
+    /// Two production invitation panels share the first list-pane anchor and keep the lower invitation visible.
+    @Test func simultaneousMirrorsRenderWithSeparateResponses() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "simultaneous-rings")
+        let size = DesignSize(width: 360, height: 320)
+        let window = FixtureWindows.make(size: size)
+        let backdrop = ListPaneSwatch(frame: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        window.contentView = backdrop
+        let facts = Self.facts(.incoming, streams: .none)
+        let invitations = [
+            RingMirrorContent(facts, account: UserText("Work")),
+            RingMirrorContent(facts, account: UserText("Personal")),
+        ]
+        let anchor = CGPoint(x: 80, y: 8)
+
+        // Act
+        let frames = invitations.enumerated().map { index, content in
+            let panel = RingMirrorPanel(content: content, name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
+            panel.place(.window(window, origin: anchor), slot: index, display: .held)
+            let frame = CGRect(origin: window.convertPoint(fromScreen: panel.panel.frame.origin), size: panel.panel.frame.size)
+            panel.panel.contentView = nil
+            panel.row.appearance = NSAppearance(named: .darkAqua)
+            panel.row.frame = frame
+            backdrop.addSubview(panel.row)
+            return frame
+        }
+        let outputs = try RenderSet.a.appearances.map { appearance in
+            let key = try RenderKey(surface: "s25", state: "ring-simultaneous", appearance: appearance, size: size)
+            return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        }
+
+        // Assert
+        let primary = try #require(frames.first)
+        let secondary = try #require(frames.last)
+        #expect(primary.origin == anchor)
+        #expect(secondary.minY - primary.maxY == 8)
+        #expect(frames.allSatisfy(backdrop.bounds.contains))
+        for output in outputs {
+            #expect(output.sidecar.views.filter { $0.region == .ringMirror && $0.visibility == .shown }.count == 2)
+        }
+    }
+
+    /// A refused camera change is rendered over the live video stage at entry, after its fade and after dismissal.
+    @Test func aLiveFailureCaptionRendersWhileTheVideoControlsStayHidden() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "call-live-failure")
+        let time = ManualTimeSource()
+        let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)
+        let shown = Shown(name: "video-connecting", facts: Self.facts(.connected(.good), streams: streams), controls: false)
+        let call = Self.window(for: shown, time: time.timeSource)
+        let controller = call.callViewController
+        let window = try #require(call.window)
+        defer { window.close() }
+        let text = "Couldn't turn on the camera"
+        let states: [(name: String, advance: Duration, showingFailure: Bool)] = [
+            ("live-failure-entry", .zero, true),
+            ("live-failure-resting", .milliseconds(150), true),
+            ("live-failure-dismissed", .seconds(3), false),
+        ]
+        controller.loadViewIfNeeded()
+        var outputs: [RenderOutput] = []
+
+        // Act
+        controller.showFailure(text)
+        for state in states {
+            if state.advance > .zero {
+                await time.advance(by: state.advance)
+            }
+            #expect(controller.titleShown == state.showingFailure)
+            #expect((controller.nameCapsuleText == text) == state.showingFailure)
+            for appearance in RenderSet.a.appearances {
+                let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
+                let key = try RenderKey(surface: "s25", state: state.name, appearance: appearance, size: size)
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == states.count * 2)
+        #expect(outputs.allSatisfy { output in
+            !output.sidecar.views.contains { $0.region == .callControls && $0.visibility == .shown }
+        })
+    }
+
     /// The production call window of `shown`, never shown on screen.
-    static func window(for shown: Shown) -> CallWindowController {
+    static func window(for shown: Shown, time: TimeSource? = nil) -> CallWindowController {
         let content = CallWindowContent(shown.facts, connectedFor: shown.connectedFor, callBack: shown.callBack)
         let controller = CallViewController(
             content: content, actions: InertCallActions(), surfaces: StillCallSurfaces(),
-            deviceMenu: CallDeviceMenu(listing: NoCameras(), choice: CallDeviceChoice()), menus: NoMenus(), labels: StillCallLabels())
+            deviceMenu: CallDeviceMenu(listing: NoCameras(), choice: CallDeviceChoice()), menus: NoMenus(), labels: StillCallLabels(), time: time)
         let window = CallWindowController(room: shown.facts.room, callViewController: controller) { _ in }
         window.window?.isReleasedWhenClosed = false
         controller.setControlsShown(shown.controls)

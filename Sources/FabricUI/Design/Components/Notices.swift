@@ -163,147 +163,50 @@ func recolour(_ label: NSTextField, _ role: PaintRole, in appearance: DesignAppe
 /// 11 pt `eye`, or 3.14.7's "Verification request · 9:41 AM" with no eye), the sentence in 14 pt Bold, an optional
 /// detail, and small outlined buttons 8 pt below, the forward action last. No button has a key equivalent: an inline
 /// notice never takes Return from the composer.
-package final class LocalNoticeBandView: NSView {
-    /// The notice's kind.
+package final class LocalNoticeBandView: LocalNoticeBand {
+    /// The application's notice kind.
     package let kind: LocalNoticeKind
-    /// The tile in the avatar column.
-    package let tile = NSView()
-    /// The tile's symbol.
-    package let symbol = NSImageView()
-    /// The label line: "Only visible to you", or the request's "Verification request · 9:41 AM".
-    package let visibility: NSTextField
-    /// The `eye` before "Only visible to you"; absent on a verification request, which the other person also sees.
-    package let eye: NSImageView?
-    /// The sentence.
-    package let sentence: NSTextField
-    /// The detail.
-    package let detail: NSTextField?
-    /// The buttons.
-    package let buttons: [ContentButton]
-    /// The display options' contrast.
-    package let contrast: ContrastSetting
-    /// Keeps the buttons' targets alive.
+    /// Keeps the native targets alive while the notice is shown.
     private var targets: [ClosureButtonTarget] = []
 
-    /// A band showing `notice`.
+    /// Resolves the notice's wording, imagery and available actions for the kit.
     package init(notice: LocalNotice, sentence text: String, detail detailText: String?, actions: [StateAction], contrast: ContrastSetting = .standard, appearance: DesignAppearance) {
         kind = notice.kind
-        self.contrast = contrast
         let visibilityLabel = notice.label
-        visibility = stateLabel(visibilityLabel, role: .localNoticeLabel, colour: .fixed(.metaText), appearance: appearance, lines: 1, alignment: .natural)
+        let visibility = stateLabel(visibilityLabel, role: .localNoticeLabel, colour: .fixed(.metaText), appearance: appearance, lines: 1, alignment: .natural)
         if case .verificationRequest = notice {
-            visibility.font = FabricFont.font(size: FabricFont.font(.localNoticeLabel).pointSize, weight: .regular, design: .monospacedDigits)
-            let tabular = NSMutableAttributedString(attributedString: visibility.attributedStringValue)
-            tabular.addAttribute(.font, value: visibility.font ?? FabricFont.font(.localNoticeLabel), range: NSRange(location: 0, length: tabular.length))
-            visibility.attributedStringValue = tabular
+            let font = FabricFont.font(size: FabricFont.font(.localNoticeLabel).pointSize, weight: .regular, design: .monospacedDigits)
+            LocalNoticeBand.applyTabularFont(font, to: visibility)
         }
-        eye = notice.showsEye ? NSImageView() : nil
-        sentence = stateLabel(text, role: .localNoticeTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
-        detail = detailText.map { stateLabel($0, role: .localNoticeDetail, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
+        let sentence = stateLabel(text, role: .localNoticeTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
+        let detail = detailText.map { stateLabel($0, role: .localNoticeDetail, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
         var targets: [ClosureButtonTarget] = []
-        buttons = actions.map { action in
+        let buttons = actions.map { action in
             let button = ContentButton(title: action.title, style: .smallOutlined)
             button.contrast = contrast
             let target = ClosureButtonTarget(action.perform)
             targets.append(target)
             button.target = target
             button.action = #selector(ClosureButtonTarget.run(_:))
-            button.keyEquivalent = ""
             return button
         }
         self.targets = targets
-        super.init(frame: CGRect(x: 0, y: 0, width: 700, height: 100))
-        wantsLayer = true
-        tile.wantsLayer = true
-        symbol.image = FabricSymbol.image(SymbolUse(kind.symbol, 17))
-        eye?.image = FabricSymbol.image(SymbolUse(.eye, 11))
-        let leading: [NSView] = [tile, symbol] + [eye].compactMap { $0 }
-        let lines: [NSView] = [visibility, sentence] + [detail].compactMap { $0 }
-        for view in leading + lines + buttons {
-            addSubview(view)
-        }
-        symbol.hideFromVoiceOver()
-        eye?.hideFromVoiceOver()
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(visibilityLabel + ", " + text)
-        applyColours()
+        super.init(
+            visibility: visibility, sentence: sentence, detail: detail, buttons: buttons,
+            symbol: FabricSymbol.image(SymbolUse(kind.symbol, LocalNoticeBand.symbolSize)),
+            eye: notice.showsEye ? FabricSymbol.image(SymbolUse(.eye, LocalNoticeBand.eyeSize)) : nil,
+            margin: FabricMetric[.messageMargin], avatarGap: FabricMetric[.avatarToText], look: { native in
+                let appearance = DesignAppearance(native, contrast: contrast)
+                let card = FabricColor.resolved(.cardBackground, in: appearance)
+                return LocalNoticeBand.Look(
+                    fill: FabricColor.resolved(.localNoticeFill, in: appearance).over(card).color, tile: card.color,
+                    glyph: FabricColor.resolved(.metaText, in: appearance).color,
+                    edge: appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color : nil)
+            })
     }
 
-    /// Bands are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Lays the band out on C40's columns: the tile at the message margin, the text column at 68.
-    override package func layout() {
-        super.layout()
-        let margin = FabricMetric[.messageMargin], side = FabricMetric[.localNoticeTile]
-        let textX = margin + side + FabricMetric[.avatarToText]
-        let width = max(40, bounds.width - textX - margin)
-        tile.frame = CGRect(x: margin, y: 8, width: side, height: side)
-        symbol.frame = CGRect(x: margin + (side - 20) / 2, y: 8 + (side - 20) / 2, width: 20, height: 20)
-        eye?.frame = CGRect(x: textX, y: 10, width: 14, height: 12)
-        visibility.sizeToFit()
-        visibility.frame.origin = CGPoint(x: eye == nil ? textX : textX + 16, y: 8)
-        var y = 8 + visibility.frame.height + 2
-        for label in [sentence] + [detail].compactMap({ $0 }) {
-            let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            label.frame = CGRect(x: textX, y: y, width: width, height: size.height.rounded(.up))
-            y += size.height.rounded(.up) + 2
-        }
-        y += 6
-        var x = textX
-        for button in buttons {
-            button.frame.origin = CGPoint(x: x, y: y)
-            x += button.frame.width + 8
-        }
-        applyColours()
-    }
-
-    /// The band's height for its width.
-    package var contentHeight: CGFloat {
-        (buttons.last?.frame.maxY ?? detail?.frame.maxY ?? sentence.frame.maxY) + 8
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The fill, the tile and the Increase Contrast hairlines above and below.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let card = FabricColor.resolved(.cardBackground, in: appearance)
-        layer?.backgroundColor = FabricColor.resolved(.localNoticeFill, in: appearance).over(card).color.cgColor
-        tile.layer?.backgroundColor = card.color.cgColor
-        tile.layer?.cornerRadius = FabricMetric[.localNoticeTileRadius]
-        tile.layer?.cornerCurve = .continuous
-        symbol.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
-        eye?.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
-        let edge = appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color.cgColor : nil
-        layer?.borderWidth = 0
-        edges.forEach { $0.removeFromSuperlayer() }
-        edges = []
-        if let edge {
-            for y in [0, bounds.height - 1] {
-                let line = CALayer()
-                line.frame = CGRect(x: 0, y: y, width: bounds.width, height: 1)
-                line.backgroundColor = edge
-                layer?.addSublayer(line)
-                edges.append(line)
-            }
-        }
-    }
-
-    /// The Increase Contrast hairlines.
-    private var edges: [CALayer] = []
+    /// Bands need the resolved notice and current palette.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// What a C47 band notices, with what its label line needs.
@@ -357,87 +260,17 @@ nonisolated package enum LocalNoticeKind: Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The inline error line (2.11 part 1, C69): Slack's 12 × 10 pt outline triangle (`RefusalTriangle`, the sign-in pages'
-/// field error mark) in `metaText` standing on the sentence's baseline, its ink 3.5 pt before the sentence's as on
-/// Slack's field error line (`states/030`), one sentence in 13/18 pt `metaText`, then a small outlined Try Again 8 pt
-/// after the sentence when both fit, otherwise under it, 6 pt below. Never red (`inlineErrorLineIsNeverRed`).
-package final class InlineErrorLineView: NSView {
-    /// The triangle.
-    package let glyph = NSImageView()
-    /// The sentence, ending with a period.
-    package let sentence: NSTextField
-    /// Try Again, where the failure can be retried.
-    package let retry: ContentButton?
-    /// Keeps the button's target alive.
-    private var target: ClosureButtonTarget?
-
-    /// A line saying `text`, with Try Again when `retry` is given.
-    package init(sentence text: String, retry retryAction: StateAction?, appearance: DesignAppearance) {
-        sentence = stateLabel(text, role: .prefsDescription, colour: .fixed(.metaText), appearance: appearance, alignment: .natural)
-        retry = retryAction.map { ContentButton(title: $0.title, style: .smallOutlined) }
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 22))
-        if let retry, let retryAction {
-            retry.contrast = ContrastSetting(appearance)
-            let target = ClosureButtonTarget(retryAction.perform)
-            self.target = target
-            retry.target = target
-            retry.action = #selector(ClosureButtonTarget.run(_:))
-            addSubview(retry)
-        }
-        glyph.image = RefusalTriangle.image()
-        glyph.imageScaling = .scaleNone
-        glyph.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
-        glyph.hideFromVoiceOver()
-        addSubview(glyph)
-        addSubview(sentence)
+/// Supplies the C69 retry notice with the app's native button, text styling and current contrast.
+@MainActor
+package func makeInlineRetryNotice(sentence text: String, retry: StateAction?, appearance: DesignAppearance) -> InlineNoticeView {
+    let sentence = stateLabel(text, role: .prefsDescription, colour: .fixed(.metaText), appearance: appearance, alignment: .natural)
+    let contrast = ContrastSetting(appearance)
+    let button = retry.map { action in
+        let button = ContentButton(title: action.title, style: .smallOutlined)
+        button.contrast = contrast
+        return button
     }
-
-    /// Lines are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Whether Try Again sits beside the sentence at the current width.
-    package private(set) var retryBesideSentence = true
-    /// The space between the triangle's ink and the sentence's: Slack's 17 pt to the text less the mark's 1.5 pt start
-    /// and 12 pt width.
-    static let markGap: CGFloat = 3.5
-    /// Where a label's text starts inside its frame: the cell's inset and the line fragment padding.
-    static let textInset: CGFloat = 2
-
-    /// Lays out the glyph, the sentence and Try Again beside it or under it.
-    override package func layout() {
-        super.layout()
-        let mark = RefusalTriangle.size
-        let textX = mark.width + Self.markGap - Self.textInset
-        let natural = sentence.attributedStringValue.size().width.rounded(.up) + 4
-        let retryWidth = retry.map { $0.frame.width + 8 } ?? 0
-        retryBesideSentence = retry == nil || textX + natural + retryWidth <= bounds.width
-        let textWidth = retryBesideSentence ? min(natural, bounds.width - textX - retryWidth) : bounds.width - textX
-        let size = sentence.sizeThatFits(CGSize(width: max(40, textWidth), height: .greatestFiniteMagnitude))
-        sentence.frame = CGRect(x: textX, y: 0, width: max(40, textWidth), height: size.height.rounded(.up))
-        if let retry {
-            if retryBesideSentence {
-                let sentenceBaseline = sentence.firstBaselineOffsetFromTop
-                let retryBaseline = retry.contentTitleBaselineFromTop
-                let baseline = max(sentenceBaseline, retryBaseline)
-                sentence.frame.origin.y = baseline - sentenceBaseline
-                retry.frame.origin = CGPoint(x: sentence.frame.maxX + 8, y: baseline - retryBaseline)
-            } else {
-                retry.frame.origin = CGPoint(x: textX, y: sentence.frame.maxY + 6)
-            }
-        }
-        let baseline = sentence.frame.minY + sentence.firstBaselineOffsetFromTop
-        glyph.frame = CGRect(origin: CGPoint(x: 0, y: (baseline - mark.height).rounded()), size: mark)
-    }
-
-    /// The line's height after layout.
-    package var contentHeight: CGFloat {
-        max(sentence.frame.maxY, retry?.frame.maxY ?? 0)
-    }
+    return InlineNoticeView(
+        sentence: sentence, tint: FabricColor.color(.fixed(.metaText), contrast: contrast), placement: .retry,
+        actions: button.map { [$0] } ?? [], retryAction: retry?.perform)
 }

@@ -113,6 +113,10 @@ open class SetupPageLayoutView: NSView {
     package private(set) var rows: [SetupRow] = []
     /// The top-down container for the page's rows.
     package let contentColumn = SetupColumnView()
+    /// Keeps the registration actions visible when the entry form must scroll.
+    package var keepsFooterInView = false
+    /// Holds only the pinned actions. It does not cover the scrollable fields.
+    private let footer = SetupColumnView()
     /// The viewport, present while the page needs vertical scrolling.
     package private(set) var viewport: NSScrollView?
 
@@ -121,6 +125,7 @@ open class SetupPageLayoutView: NSView {
         self.arrangement = arrangement
         super.init(frame: frame)
         wantsLayer = true
+        contentColumn.wantsLayer = true
         addSubview(contentColumn)
     }
 
@@ -149,8 +154,9 @@ open class SetupPageLayoutView: NSView {
         }
         let shown = rows.flatMap(\.views)
         let kept = Set((shown + decorations).map(ObjectIdentifier.init))
-        let present = Set(contentColumn.subviews.map(ObjectIdentifier.init))
-        for view in contentColumn.subviews where !kept.contains(ObjectIdentifier(view)) {
+        let children = contentColumn.subviews + footer.subviews
+        let present = Set(children.map(ObjectIdentifier.init))
+        for view in children where !kept.contains(ObjectIdentifier(view)) {
             view.removeFromSuperview()
         }
         for view in shown where !present.contains(ObjectIdentifier(view)) {
@@ -209,24 +215,75 @@ open class SetupPageLayoutView: NSView {
     package func layoutRows(willMoveColumn: () -> Void = {}, didMoveColumn: (Bool) -> Void = { _ in }) {
         let needed = requiredColumnHeight
         let overflows = needed > bounds.height
-        if overflows != (viewport != nil) {
+        let actionRows = rows.reversed().prefix { $0.kind == .primary || $0.kind == .leading }.reversed()
+        let actionHeight = height(of: actionRows)
+        let pinsFooter = keepsFooterInView && overflows && !actionRows.isEmpty
+            && bounds.height >= actionHeight + SetupPageMetrics.minimumRegistrationViewport
+        let footerHeight = pinsFooter ? actionHeight + SetupPageMetrics.columnMargin : 0
+        let movesColumn = overflows != (viewport != nil)
+        if movesColumn {
             willMoveColumn()
             moveColumn(scrolling: overflows)
-            didMoveColumn(overflows)
         }
+        if pinsFooter != subviews.contains(footer) {
+            if pinsFooter {
+                addSubview(footer)
+            } else {
+                footer.removeFromSuperview()
+            }
+        }
+        let pinned = pinsFooter ? rows.suffix(actionRows.count) : rows.suffix(0)
+        let column = rows.dropLast(pinned.count)
+        move(column, into: contentColumn)
+        move(pinned, into: footer)
         if let viewport {
-            viewport.frame = bounds
-            contentColumn.frame = CGRect(x: 0, y: 0, width: bounds.width, height: needed)
+            viewport.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - footerHeight)
+            let bodyHeight = pinsFooter ? needed - actionHeight : needed
+            contentColumn.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bodyHeight)
         } else {
             contentColumn.frame = bounds
         }
+        if pinsFooter {
+            footer.frame = CGRect(x: 0, y: bounds.height - footerHeight, width: bounds.width, height: footerHeight)
+        }
         let width = fittedColumnWidth
         let x = arrangement == .step ? stepInset : ((bounds.width - width) / 2).rounded()
-        var y = columnTop
+        place(column, at: columnTop, x: x, width: width)
+        place(pinned, at: 0, x: x, width: width)
+        if movesColumn {
+            didMoveColumn(overflows)
+        }
+    }
+
+    /// The existing rows' measured height, including the gap before each action.
+    private func height(of rows: some Sequence<SetupRow>) -> CGFloat {
+        rows.reduce(0) { $0 + $1.gap + $1.height }
+    }
+
+    /// Reparents only the views between the body and its short-window footer.
+    private func move(_ rows: ArraySlice<SetupRow>, into container: NSView) {
+        var present = Set(container.subviews.map(ObjectIdentifier.init))
+        for row in rows {
+            for view in row.views where present.insert(ObjectIdentifier(view)).inserted {
+                container.addSubview(view)
+            }
+        }
+    }
+
+    /// Uses the same row measures in the scrolling column and the pinned footer.
+    private func place(_ rows: ArraySlice<SetupRow>, at top: CGFloat, x: CGFloat, width: CGFloat) {
+        var y = top
         for row in rows {
             y += row.gap
             row.place(CGRect(x: x, y: y, width: width, height: row.height))
             y += row.height
+        }
+    }
+
+    /// Scrolls the field or next action fully into view if it belongs to the scrolling column.
+    package func reveal(_ view: NSView) {
+        if viewport != nil, view.isDescendant(of: contentColumn) {
+            view.scrollToVisible(view.bounds)
         }
     }
 

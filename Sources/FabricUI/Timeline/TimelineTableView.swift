@@ -38,7 +38,7 @@ package final class TimelineTableView: NSTableView {
         addTableColumn(column)
         headerView = nil
         style = .plain
-        // The row supplies its own focus marks and readable selection tint.
+        // TimelineRowView owns the C40 paint for keyboard selection.
         selectionHighlightStyle = .none
         intercellSpacing = .zero
         backgroundColor = .clear
