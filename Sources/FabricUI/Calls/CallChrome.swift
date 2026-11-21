@@ -628,17 +628,20 @@ package final class CallParticipantTile: NSView {
     private let pillGlyph = NSImageView()
     /// The invited badge: Slack's lilac square flush in the tile's top leading corner, only its bottom trailing corner
     /// rounded (`huddles/037`); the tile's own corner rounds its top leading one.
-    package let badge = CountBadgeView(style: .callInvitation) { appearance in
-        let design = DesignAppearance(appearance)
-        return CountBadgeColours(
-            fill: FabricColor.resolved(.callControlOn, in: design).color,
-            ink: FabricColor.resolved(.callStage, in: design).color)
-    }
+    package let badge = CountBadgeView(style: .callInvitation, colours: CallParticipantTile.invitationColours)
     /// The grey veil over an invited peer's picture or avatar, under the badge, as Slack dims the tile of a person the
     /// call still rings for.
     package let invitedDim = NSView()
     /// The passive paper plane centred in the invitation mark.
     private static let invitationGlyph = makeInvitationGlyph()
+
+    /// Resolves the invitation's plate and glyph roles in the same appearance.
+    private static func invitationColours(_ appearance: NSAppearance) -> CountBadgeColours {
+        let design = DesignAppearance(appearance)
+        return CountBadgeColours(
+            fill: FabricColor.resolved(.callControlOn, in: design).color,
+            ink: FabricColor.resolved(.callStage, in: design).color)
+    }
 
     /// Gets the existing system image and its visible ink for the shared badge.
     private static func makeInvitationGlyph() -> CountBadgeGlyph? {
