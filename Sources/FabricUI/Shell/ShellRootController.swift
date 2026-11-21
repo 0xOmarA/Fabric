@@ -130,13 +130,17 @@ package final class ShellRootController: NSViewController {
         let banner = footBanner == nil ? 0 : Self.footBannerHeight + gutter
         // One column: the rail holds the spaces under its tabs, and nothing lies before it (the owner's word, 2026-11-13).
         rail.frame = CGRect(x: rightToLeft ? bounds.width - railWidth : 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
-        let leading = railWidth
+        let splitWidth = max(bounds.width - railWidth, 0)
+        let widthChanged = split.view.frame.width != splitWidth || split.trailingGutter != gutter
         split.trailingGutter = gutter
-        split.fitPanes(width: max(bounds.width - leading, 0))
+        split.fitPanes(width: splitWidth)
         split.view.frame = CGRect(
-            x: rightToLeft ? 0 : leading, y: band, width: max(bounds.width - leading, 0), height: max(bounds.height - band - gutter - bar - banner, 0))
+            x: rightToLeft ? 0 : railWidth, y: band, width: splitWidth, height: max(bounds.height - band - gutter - bar - banner, 0))
+        if widthChanged {
+            split.fitRightCardWidth()
+        }
         footBanner?.frame = CGRect(
-            x: rightToLeft ? gutter : leading, y: bounds.height - bar - gutter - Self.footBannerHeight, width: max(bounds.width - leading - gutter, 0),
+            x: rightToLeft ? gutter : railWidth, y: bounds.height - bar - gutter - Self.footBannerHeight, width: max(splitWidth - gutter, 0),
             height: Self.footBannerHeight)
         dockBar?.frame = CGRect(x: 0, y: bounds.height - bar, width: bounds.width, height: bar)
         placeCards()
