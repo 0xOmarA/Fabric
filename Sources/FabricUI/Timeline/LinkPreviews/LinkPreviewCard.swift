@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricAPI
 package import FabricMedia
 internal import FabricProtocol
@@ -70,135 +71,77 @@ nonisolated package struct LinkPreviewCardImage {
         self.image = image
         let declaredWidth: Int? = if case .valid(let size) = declared { size.width } else { nil }
         let wide = (declaredWidth ?? image.width) >= LinkPreviewCardLayout.wideImageWidth
-        placement = wide ? .wide(aspect: CGFloat(image.width) / CGFloat(max(image.height, 1))) : .thumbnail
+        placement = wide ? .wide : .thumbnail
     }
 }
 
 /// Where a card draws its image.
 nonisolated package enum LinkPreviewImagePlacement: Sendable, Equatable {
-    /// Under the text at the card's width, keeping `aspect` (width over height) up to 220 pt tall.
-    case wide(aspect: CGFloat)
+    /// Under the text at the card's measured crop.
+    case wide
     /// An 80 pt square at the trailing side of the text.
     case thumbnail
 }
 
-/// The geometry of one card in a text column (DESIGN C42, tokens `linkPreview`, `mediaRadius`): at most 420 pt wide,
-/// its content inset 10 pt; the site's name on one line, the title on up to two, the description on up to three; the
-/// image under the text or as a trailing thumbnail. Frames are in the card's flipped coordinates; the text is measured
-/// with the card's fonts, so the height a row reserves for the card is the height it draws.
+/// Adapts the transcript's font roles and cards to the shared C42 layout.
 nonisolated package struct LinkPreviewCardLayout: Equatable {
-    /// The widest card.
-    package static let widestCard: CGFloat = 420
-    /// The inset of the card's content.
-    package static let inset: CGFloat = 10
-    /// The space between the card's lines.
-    package static let lineGap: CGFloat = 2
-    /// The thumbnail's side.
-    package static let thumbnailSide: CGFloat = 80
-    /// The space between the text and the thumbnail or the image under it.
-    package static let imageGap: CGFloat = 8
-    /// The tallest image under the text.
-    package static let tallestImage: CGFloat = 220
-    /// The width from which an image is drawn under the text.
-    package static let wideImageWidth = 400
-    /// The hide button's side, in the card's top trailing corner.
-    package static let hideSide: CGFloat = 20
-    /// The space above each card, under the text or the card before it (`blockAbove`).
-    package static let above: CGFloat = 6
+    /// The cap also sets the size of the decoded media request.
+    package static let widestCard = LinkPreviewLayout.widestCard
+    /// Pages declare an image width; wide images sit below the card's text.
+    package static let wideImageWidth = LinkPreviewLayout.wideImageWidth
+    /// The separation from the body and between drawn cards.
+    package static let above = LinkPreviewLayout.above
     /// The site line's height at the standard text size.
-    static let siteLine: CGFloat = 16
+    private static let siteLine: CGFloat = 16
 
-    /// The text size the card's text follows, the transcript's (DESIGN 2.2's "× s" roles).
+    /// The scale used for the text measured by this layout.
     package let scale: TranscriptScale
-    /// The card's size.
-    package let size: CGSize
-    /// The site's name.
-    package let site: CGRect
-    /// The title, when the card has one.
-    package let title: CGRect?
-    /// The description, when the card has one.
-    package let summary: CGRect?
-    /// The image, when the card has one.
-    package let image: CGRect?
-    /// The hide button.
-    package let hide: CGRect
+    /// The measured face and controls.
+    package let geometry: LinkPreviewLayout
+    /// The frame reserved by the row.
+    package var size: CGSize { geometry.size }
+    /// The frames of the three labels.
+    package var site: CGRect { geometry.site }
+    /// The title measured under the site name.
+    package var title: CGRect? { geometry.title }
+    /// The summary measured under the title.
+    package var summary: CGRect? { geometry.summary }
+    /// The pictures and controls the callers place.
+    package var image: CGRect? { geometry.image }
+    /// The card's Hide Preview target.
+    package var hide: CGRect { geometry.hide }
 
-    /// The layout of `card` in a text column `column` wide, its text at `scale`.
+    /// Measures one link preview with the transcript's current style.
     package init(_ card: LinkPreviewCard, column: CGFloat, scale: TranscriptScale = .standard) {
         self.scale = scale
-        let siteLine = Self.line(.linkPreviewSite, scale: scale)
-        let width = max(min(Self.widestCard, column), Self.thumbnailSide + 2 * Self.inset + 40)
-        let inner = width - 2 * Self.inset
-        let thumbnail = card.image?.placement == .thumbnail
-        let textWidth = thumbnail ? inner - Self.thumbnailSide - Self.imageGap : inner
-        var y = Self.inset
-        site = CGRect(x: Self.inset, y: y, width: max(textWidth - Self.hideSide - 4, 0), height: siteLine)
-        y += siteLine
-        if let text = card.title {
-            let height = Self.height(of: text, role: .linkPreviewTitle, width: textWidth, scale: scale, most: 2)
-            title = CGRect(x: Self.inset, y: y + Self.lineGap, width: textWidth, height: height)
-            y += Self.lineGap + height
-        } else {
-            title = nil
+        let picture: LinkPreviewLayout.PicturePlacement? = switch card.image?.placement {
+        case .wide: .wide
+        case .thumbnail: .thumbnail
+        case nil: nil
         }
-        if let text = card.summary {
-            let height = Self.height(of: text, role: .linkPreviewDescription, width: textWidth, scale: scale, most: 3)
-            summary = CGRect(x: Self.inset, y: y + Self.lineGap, width: textWidth, height: height)
-            y += Self.lineGap + height
-        } else {
-            summary = nil
-        }
-        switch card.image?.placement {
-        case .thumbnail:
-            image = CGRect(x: width - Self.inset - Self.thumbnailSide, y: Self.inset, width: Self.thumbnailSide, height: Self.thumbnailSide)
-            y = max(y, Self.inset + Self.thumbnailSide)
-        case .wide(let aspect):
-            let height = min((inner / max(aspect, 0.1)).rounded(), Self.tallestImage)
-            image = CGRect(x: Self.inset, y: y + Self.imageGap, width: inner, height: height)
-            y += Self.imageGap + height
-        case nil:
-            image = nil
-        }
-        size = CGSize(width: width, height: y + Self.inset)
-        hide = CGRect(x: width - Self.hideSide - 4, y: 4, width: Self.hideSide, height: Self.hideSide)
+        geometry = LinkPreviewLayout(
+            column: column, siteLine: Self.line(.linkPreviewSite, scale: scale), title: card.title,
+            titleType: Self.type(.linkPreviewTitle, scale: scale, lineLimit: 2), summary: card.summary,
+            summaryType: Self.type(.linkPreviewDescription, scale: scale, lineLimit: 3), image: picture)
     }
 
-    /// The height of the cards `cards` under a message's text in a column `column` wide at `scale`, each with the space
-    /// above it; zero without cards.
+    /// The row reserves the sum of the same card heights and gaps used to place their native controls.
     package static func height(of cards: [LinkPreviewCard], column: CGFloat, scale: TranscriptScale = .standard) -> CGFloat {
         cards.reduce(0) { total, card in total + above + LinkPreviewCardLayout(card, column: column, scale: scale).size.height }
     }
 
-    /// The line height of `role` at `scale`: the role's exact one (the title's 20.5, the description's 18), the site
-    /// line's 16, each times the scale's factor.
-    static func line(_ role: TextRole, scale: TranscriptScale) -> CGFloat {
+    /// The role's defined line height, or the scaled site line.
+    private static func line(_ role: TextRole, scale: TranscriptScale) -> CGFloat {
         role.style.lineHeight(at: scale) ?? TextScaling.roundedToHalf(siteLine * scale.factor)
     }
 
-    /// The height of `text` in `role`'s font at `width` and `scale`: whole lines, at least one, at most `most`.
-    private static func height(of text: String, role: TextRole, width: CGFloat, scale: TranscriptScale, most: Int) -> CGFloat {
-        let line = line(role, scale: scale)
-        let bounds = (text as NSString).boundingRect(
-            with: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin],
-            attributes: attributes(role: role, scale: scale, colour: nil))
-        let lines = min(max(Int((bounds.height / line - 0.01).rounded(.up)), 1), most)
-        return CGFloat(lines) * line
+    /// The type settings shared by measurement and the drawn label.
+    static func type(_ role: TextRole, scale: TranscriptScale, lineLimit: Int) -> LinkPreviewType {
+        LinkPreviewType(font: FabricFont.font(role, scale: scale), lineHeight: line(role, scale: scale), lineLimit: lineLimit)
     }
 
-    /// The attributes of a card's text in `role` at `scale`, in `colour` when drawing; the text takes the direction its
-    /// own characters give it.
+    /// The card's measured font and paragraph style in its current display colour.
     static func attributes(role: TextRole, scale: TranscriptScale, colour: NSColor?) -> [NSAttributedString.Key: Any] {
-        let line = line(role, scale: scale)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = line
-        paragraph.maximumLineHeight = line
-        paragraph.lineBreakMode = .byWordWrapping
-        paragraph.alignment = .natural
-        paragraph.baseWritingDirection = .natural
-        var attributes: [NSAttributedString.Key: Any] = [.font: FabricFont.font(role, scale: scale), .paragraphStyle: paragraph]
-        if let colour {
-            attributes[.foregroundColor] = colour
-        }
-        return attributes
+        type(role, scale: scale, lineLimit: 1).attributes(colour: colour)
     }
 }
