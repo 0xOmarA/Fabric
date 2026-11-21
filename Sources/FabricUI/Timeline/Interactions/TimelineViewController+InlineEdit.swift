@@ -1,4 +1,5 @@
-package import AppKit
+internal import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricSync
@@ -24,7 +25,9 @@ extension TimelineViewController {
             return false
         }
         let pinned = isPinnedToLiveEdge
-        let cover = InlineEditCover(editor: editor)
+        let cover = InlineEditCover(
+            editor: editor, textColumn: TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2,
+            background: FabricColor.color(.cardBackground), highlight: FabricColor.color(.composerEditRow))
         let item = displayed[index].id
         let previous = inlineEdit?.item
         inlineEdit?.cover.removeFromSuperview()
@@ -209,57 +212,5 @@ struct InlineEditPlacement {
     /// The row.
     let item: TimelineRowID
     /// The view over it.
-    let cover: InlineEditCover
-}
-
-/// The view over an edited row: the card under the text column, so the message's own name and body don't show around
-/// the editor, and Slack's yellow (`composerEditRow`) across the whole row, with the editor inside.
-final class InlineEditCover: NSView {
-    /// The editor.
-    let editor: InlineEditorView
-    /// Whether the editor had the keyboard focus when the cover was hidden, so it takes it back when shown.
-    var refocus = false
-
-    /// A cover holding `editor`.
-    init(editor: InlineEditorView) {
-        self.editor = editor
-        super.init(frame: .zero)
-        addSubview(editor)
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Rows count from the top, as the table does.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// The card under the text column, then the row's yellow across the whole row.
-    override func draw(_ dirtyRect: NSRect) {
-        let column = TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2
-        FabricColor.color(.cardBackground).setFill()
-        CGRect(x: column, y: 0, width: max(bounds.width - column, 0), height: bounds.height).fill()
-        FabricColor.color(.composerEditRow).setFill()
-        bounds.fill(using: .sourceOver)
-    }
-
-    /// The editor, and nothing behind it takes clicks over the cover.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        // `point` is in the clip view's coordinates, which share the cover's orientation.
-        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        guard bounds.contains(local) else {
-            return nil
-        }
-        return editor.hitTest(local) ?? self
-    }
-
-    /// The cover lists nothing: the editor is a part of the edited message's element (`TimelineRowView.inlineEditor`),
-    /// right where VoiceOver reads the message, and is not listed a second time over the rows.
-    override func accessibilityChildren() -> [Any]? {
-        []
-    }
+    let cover: InlineEditCover<InlineEditorView>
 }

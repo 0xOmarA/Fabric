@@ -83,13 +83,16 @@ nonisolated package struct RoomSettings: Sendable, Equatable {
     package let encrypted: Bool
     /// Whether guests may join.
     package let guests: RoomGuests
+    /// The current portrait address, when the room has one.
+    package let avatar: MxcUri?
     /// Whether this account's change turning encryption on failed at the server and still holds the room (DC 9.4): the
     /// Encryption row says "Couldn't turn on encryption." with Try Again and Keep Unencrypted.
     package let encryptionChangeFailed: Bool
 
     /// Settings of their parts.
     package init(
-        name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool, guests: RoomGuests, encryptionChangeFailed: Bool = false
+        name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool, guests: RoomGuests,
+        encryptionChangeFailed: Bool = false, avatar: MxcUri? = nil
     ) {
         self.name = name
         self.topic = topic
@@ -98,6 +101,7 @@ nonisolated package struct RoomSettings: Sendable, Equatable {
         self.encrypted = encrypted
         self.guests = guests
         self.encryptionChangeFailed = encryptionChangeFailed
+        self.avatar = avatar
     }
 }
 
@@ -197,6 +201,8 @@ nonisolated package protocol RoomSettingsEditing: Sendable {
     /// Whether the room lets the account set its photo, as far as the account's store knows (its power against the
     /// photo's state level); true when it cannot tell, the server staying authoritative.
     func photoAllowed(in room: RoomId) async -> Bool
+    /// Supplies the account's pictures through the shared portrait binding when a user opens Name and Photo.
+    @MainActor func roomPhotoSource() -> (any RoomAvatarImages)?
 }
 
 nonisolated extension RoomSettingsEditing {
@@ -204,6 +210,9 @@ nonisolated extension RoomSettingsEditing {
     package func photoAllowed(in room: RoomId) async -> Bool {
         true
     }
+
+    /// A gateway without media still shows the correct fallback portrait.
+    @MainActor package func roomPhotoSource() -> (any RoomAvatarImages)? { nil }
 }
 
 /// What happened to one change; `outcome` is `nil` for a change that did not finish in time.
@@ -266,6 +275,8 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// sets none) and the room's power levels, as last read, let it write the photo; offered until read, the server
     /// staying authoritative (second audit S12).
     package private(set) var photoOffered = true
+    /// The shared portrait adapter, created only if the photo editor needs it.
+    package private(set) lazy var avatarSource = editor.roomPhotoSource()
     /// The settings as last read, with this form's applied changes that no reading has shown yet laid over them.
     private var current: RoomSettings {
         didSet {

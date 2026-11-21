@@ -18,6 +18,11 @@ package final class SidebarEmptyFilterView: ContentStateView {
             self.perform = perform
         }
 
+        /// Uses the native push button's text treatment without attributed styling from the caller.
+        package init(pushTitle: String, perform: @escaping () -> Void) {
+            self.init(title: NSAttributedString(string: pushTitle), kind: .push, perform: perform)
+        }
+
         /// The native control treatments used in the short list state.
         package enum Kind: Equatable {
             /// A push button, as for New Message in DMs.

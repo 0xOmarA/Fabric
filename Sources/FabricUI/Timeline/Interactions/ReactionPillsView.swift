@@ -146,6 +146,7 @@ package final class ReactionPillsView: NSView {
 
     /// A pill was pressed.
     @objc private func pillPressed(_ sender: ReactionPill) {
+        guard pills.contains(where: { $0 === sender }) else { return }
         onToggle(sender.reaction.key)
     }
 
@@ -169,6 +170,8 @@ final class ReactionPill: NSControl, PointerFollowing {
     private(set) var isHovered = false
     /// The measured face. The control takes its clicks and speaks for it.
     private let face: ReactionPillView
+    /// Tracks the native press until it is released.
+    private var click = ClickRelease()
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
     /// Opens the list of everyone who reacted, from the pill's Accessibility action.
@@ -210,10 +213,25 @@ final class ReactionPill: NSControl, PointerFollowing {
     /// The measured face paints the control.
     override func draw(_ dirtyRect: NSRect) {}
 
-    /// A mouse press closes the temporary tooltip and toggles an enabled reaction.
+    /// Shows local feedback while a permitted pointer press is held.
     override func mouseDown(with event: NSEvent) {
         hoverCard(nil, self)
-        _ = accessibilityPerformPress()
+        click.press(inside: isEnabled)
+        face.pressed = click.pressed
+    }
+
+    /// The face returns to its resting state when the press leaves the capsule.
+    override func mouseDragged(with event: NSEvent) {
+        face.pressed = click.pressed && isEnabled && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    /// The shared reaction changes only on the release of a permitted press inside the capsule.
+    override func mouseUp(with event: NSEvent) {
+        face.pressed = false
+        let inside = isEnabled && bounds.contains(convert(event.locationInWindow, from: nil))
+        if click.release(inside: inside) {
+            _ = accessibilityPerformPress()
+        }
     }
 
     /// VoiceOver can toggle the same enabled reaction.

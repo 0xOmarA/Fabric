@@ -23,6 +23,20 @@ package struct ComposerAttachmentChipStyle {
     }
 }
 
+/// The short and full copies of a server's attachment size refusal.
+package struct ComposerAttachmentSizeWarning: Equatable {
+    /// The formatted limit displayed in the chip.
+    package let limit: String
+    /// The complete refusal read by VoiceOver and on pointer dwell.
+    package let explanation: String
+
+    /// Supplies the visible limit and its explanation together.
+    package init(limit: String, explanation: String) {
+        self.limit = limit
+        self.explanation = explanation
+    }
+}
+
 /// The file, photo and video attachment faces share one measured chip and native Remove control.
 open class ComposerAttachmentChip: ComposerSurfacePlate {
     /// Whether the preview area displays a thumbnail.
@@ -43,7 +57,13 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     package let tile: ComposerSurfacePlate
     /// The file name.
     package let name = NSTextField(labelWithString: "")
-    /// The file kind.
+    /// The ordinary file kind, restored after the warning clears.
+    private let fileDetail: String
+    /// The ordinary detail color.
+    private let detailInk: NSColor
+    /// The thumbnail's badge when it shows the size limit.
+    private let limitBadge: ComposerSurfacePlate?
+    /// The file kind or the refused file's server limit.
     package let detail = NSTextField(labelWithString: "")
     /// The native Remove action stays in the key loop.
     package let remove: ComposerIconAction
@@ -54,7 +74,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     /// The existing explanatory colour used when the known limit refuses this file.
     private var failureInk: NSColor?
     /// The reason read by VoiceOver and on pointer dwell.
-    private var failure: String?
+    private var failure: ComposerAttachmentSizeWarning?
 
     /// Builds either the file details or the thumbnail and its fallback.
     package init(
@@ -63,6 +83,9 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         self.visual = visual
         self.video = video
         self.remove = remove
+        fileDetail = detail
+        detailInk = style.ink.detail
+        limitBadge = visual ? ComposerSurfacePlate(radius: ComposerAttachmentMetrics.badgeRadius) { (style.colours.body, nil) } : nil
         removeControl = AttachmentRemoveControl(button: remove)
         tile = ComposerSurfacePlate(radius: visual ? ComposerAttachmentMetrics.radius : ComposerAttachmentMetrics.tileRadius) { (style.colours.tile, nil) }
         lengthBadge = ComposerSurfacePlate(radius: ComposerAttachmentMetrics.badgeRadius) { (style.colours.badge, nil) }
@@ -90,6 +113,14 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
                 lengthBadge.addSubview(play)
                 lengthBadge.addSubview(length)
                 addSubview(lengthBadge)
+            }
+            if let limitBadge {
+                self.detail.font = style.fonts.duration
+                self.detail.alignment = .center
+                self.detail.lineBreakMode = .byTruncatingTail
+                limitBadge.isHidden = true
+                limitBadge.addSubview(self.detail)
+                addSubview(limitBadge)
             }
             showImage(image)
         } else {
@@ -123,15 +154,21 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     /// Uses the application's warning role for a refused chip.
     package func setFailureInk(_ colour: NSColor) {
         failureInk = colour
+        if failure != nil { detail.textColor = colour }
         needsDisplay = true
     }
 
-    /// Labels a refused chip and shows its warning edge while leaving Remove available.
-    package func showFailure(_ reason: String?) {
-        guard failure != reason else { return }
-        failure = reason
-        toolTip = reason
-        setAccessibilityHelp(reason)
+    /// Shows the limit in the chip and keeps its existing Remove target available.
+    package func showFailure(_ warning: ComposerAttachmentSizeWarning?) {
+        guard failure != warning else { return }
+        failure = warning
+        detail.stringValue = warning?.limit ?? fileDetail
+        detail.textColor = warning == nil ? detailInk : failureInk ?? detailInk
+        limitBadge?.isHidden = warning == nil
+        toolTip = warning?.explanation
+        setAccessibilityHelp(warning?.explanation)
+        refreshBadge()
+        needsLayout = true
         needsDisplay = true
     }
 
@@ -164,7 +201,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
 
     /// Waits for both the video frame and its elapsed time.
     private func refreshBadge() {
-        lengthBadge.isHidden = picture.isHidden || length.stringValue.isEmpty
+        lengthBadge.isHidden = picture.isHidden || length.stringValue.isEmpty || failure != nil
     }
 
     /// Shares the same target and label layout at every chip size.
@@ -184,6 +221,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         tile.frame = bounds
         let slot = ComposerAttachmentMetrics.visualGlyphSlot
         glyph.frame = CGRect(x: (bounds.width - slot) / 2, y: (bounds.height - slot) / 2, width: slot, height: slot)
+        layoutLimit()
         guard video else { return }
         let inset = ComposerAttachmentMetrics.badgeInset
         let icon = ComposerAttachmentMetrics.badgeGlyphSide
@@ -197,6 +235,16 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         length.frame = CGRect(
             x: textStart - labelInset, y: ComposerAttachmentMetrics.badgeTextTop,
             width: textWidth + 2 * labelInset, height: ComposerAttachmentMetrics.badgeTextHeight)
+    }
+
+    /// Fits the size limit in the same bottom slot as a video's ordinary duration.
+    private func layoutLimit() {
+        guard let limitBadge, !limitBadge.isHidden else { return }
+        let inset = ComposerAttachmentMetrics.badgeInset
+        let height = ComposerAttachmentMetrics.badgeHeight
+        let width = min(detail.fittingSize.width + 2 * inset, max(bounds.width - 2 * inset, 0))
+        limitBadge.frame = CGRect(x: inset, y: bounds.height - inset - height, width: width, height: height)
+        detail.frame = CGRect(x: 0, y: ComposerAttachmentMetrics.badgeTextTop, width: width, height: ComposerAttachmentMetrics.badgeTextHeight)
     }
 
     /// Measures the icon and two lines of file detail.

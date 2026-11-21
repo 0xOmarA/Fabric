@@ -349,16 +349,25 @@ nonisolated package struct MemberListItem: Sendable, Identifiable, Equatable {
     /// The member's avatar.
     package let avatar: RoomAvatar
 
+    /// The stored time of a request to join, if applicable.
+    package let requestedAt: ServerInstant?
+    /// The request's reason as supplied by the person.
+    package let requestReason: UserText?
+
     /// The item of a page row.
     init(row: MemberPageRow) {
         id = row.user
         membership = row.membership
         label = row.name.map { .named(UserText($0)) } ?? .userId(row.user)
         avatar = row.avatar.map(RoomAvatar.media) ?? .none
+        requestedAt = row.requestedAt
+        requestReason = row.requestReason
     }
 
     /// An item of these parts.
     package init(id: UserId, membership: Membership, label: SenderLabel, avatar: RoomAvatar) {
+        requestedAt = nil
+        requestReason = nil
         self.id = id
         self.membership = membership
         self.label = label

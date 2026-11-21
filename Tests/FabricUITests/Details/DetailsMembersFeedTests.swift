@@ -90,17 +90,23 @@ struct DetailsMembersFeedTests {
     @Test func membersFeedGroupsRanksAndNamesTheRoles() throws {
         // Arrange
         let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: ["@dan:example.org": 100, "@eve:example.org": 50]))
+        let when = ServerInstant(milliseconds: 1_700_000_000_000)
+        let request = MemberListItem(
+            id: try UserId("@kim:example.org"), membership: .knock, label: .named(UserText("Kim")), avatar: .none,
+            requestedAt: when, requestReason: UserText("I'd like to help with the release."))
         let content = Self.output(
             [
                 try Self.item("Ben", .join, photo: "mxc://example.org/ben"), try Self.item("Dan", .join), try Self.item("Eve", .join),
                 try Self.item("Me", .join), try Self.item("Ivy", .invite),
-            ], knocking: [try Self.item("Kim", .knock)])
+            ], knocking: [request])
 
         // Act
-        let rows = DetailsMembersFeed.rows(of: content, facts: facts)
+        let rows = DetailsMembersFeed.rows(of: content, facts: facts, requestTime: { $0 == when ? "4:25 PM" : "Unexpected time" })
+        let asked = rows.groups.first { $0.kind == .askedToJoin }?.members.first
         let joined = rows.groups.first { $0.kind == .joined }?.members ?? []
 
         // Assert
+        #expect(asked?.request?.reason == "I'd like to help with the release." && asked?.request?.time == "4:25 PM")
         #expect(rows.groups.map(\.kind) == [.askedToJoin, .joined, .invited])
         #expect(rows.groups.map { $0.members.map(\.name) } == [["Kim"], ["Dan", "Eve", "Ben", "Me"], ["Ivy"]])
         #expect(joined.map(\.role) == ["Admin", "Moderator", nil, nil])

@@ -28,7 +28,11 @@ package final class PopoverListController: NSViewController {
     static let inset: CGFloat = 12
 
     /// What the list shows.
-    package let content: PopoverListContent
+    package private(set) var content: PopoverListContent
+    /// The interim or final state when there are no groups to list.
+    private var feedback: (view: NSView, height: CGFloat)?
+    /// The popover grows in place as its content changes.
+    package var resize: ((NSSize) -> Void)?
     /// The account's media source for the people listed here.
     private weak var avatars: (any RoomAvatarImages)?
     /// The picture views in row order, kept so closing the list ends their subscriptions.
@@ -62,15 +66,51 @@ package final class PopoverListController: NSViewController {
         NSSize(width: width, height: min(titleRow + listHeight(of: content), tallest))
     }
 
-    /// The title over the scrolling groups.
+    /// The current size, including any feedback that replaces the groups.
+    package var presentationSize: NSSize {
+        var size = Self.size(of: content)
+        if let feedback {
+            size.height += feedback.height
+        }
+        return size
+    }
+
+    /// Replaces the list or its feedback while keeping the popover anchored.
+    package func show(_ content: PopoverListContent, feedback: (view: NSView, height: CGFloat)? = nil) {
+        self.content = content
+        self.feedback = feedback
+        guard isViewLoaded else { return }
+        releaseAvatars()
+        avatarViews.removeAll()
+        lines.removeAll()
+        view.subviews.removeAll()
+        render(in: view)
+        resize?(presentationSize)
+    }
+
+    /// The title over the scrolling groups or the current feedback.
     override package func loadView() {
-        let size = Self.size(of: content)
-        let root = NSView(frame: NSRect(origin: .zero, size: size))
+        let root = NSView(frame: NSRect(origin: .zero, size: presentationSize))
+        render(in: root)
+        view = root
+    }
+
+    /// Builds the current content in the popover's retained root.
+    private func render(in root: NSView) {
+        let size = presentationSize
+        root.setFrameSize(size)
+        preferredContentSize = size
         let title = Self.label(content.title, role: .popoverTitle, colour: .bodyText)
         title.frame = NSRect(x: Self.inset, y: size.height - Self.titleRow, width: Self.width - 2 * Self.inset, height: Self.titleRow)
         Self.centre(title, in: title.frame)
         title.setVoiceOverRole(.staticText)
         root.addSubview(title)
+        if let feedback {
+            feedback.view.frame = CGRect(x: 0, y: 0, width: Self.width, height: feedback.height)
+            root.addSubview(feedback.view)
+            return
+        }
+        guard !content.groups.isEmpty else { return }
         let document = PopoverListDocument(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.listHeight(of: content)))
         var y: CGFloat = 0
         for group in content.groups {
@@ -110,8 +150,6 @@ package final class PopoverListController: NSViewController {
         scroll.autohidesScrollers = true
         scroll.documentView = document
         root.addSubview(scroll)
-        preferredContentSize = size
-        view = root
     }
 
     /// Escape closes the popover.
@@ -127,12 +165,18 @@ package final class PopoverListController: NSViewController {
 
     /// Tells the owner once that the list closed.
     package func closed() {
-        for avatar in avatarViews {
-            avatar.show(.personNotKnown)
-        }
+        releaseAvatars()
+        resize = nil
         let close = onClose
         onClose = nil
         close?()
+    }
+
+    /// Ends media interest before replacing or dismissing the rows.
+    private func releaseAvatars() {
+        for avatar in avatarViews {
+            avatar.show(.personNotKnown)
+        }
     }
 
     /// A one-line label of `role` in `colour`.

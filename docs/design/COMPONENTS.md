@@ -61,6 +61,13 @@ and the app's typography and colour roles. Report Message and Delete use its bor
 66 pt excerpt cap at their own widths. The view names the complete excerpt once for VoiceOver. Report Room
 and Report Person keep the same C67 shell and name their respective target and receiving server.
 
+## Room administration cards
+
+`AppKitSettingsCardSection` aligns the heading, current card and optional footer. The card keeps its place in the
+tab while an independent fact arrives. A cold read shows progress after 150 ms. An unavailable section uses the
+same card with one retry, a confirmed empty section has a passive note, and an unsupported section takes no space.
+The app supplies account permissions, reads and button actions.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -68,6 +75,12 @@ Pass typed identity, display facts, a measured variant, and the actions the curr
 AppKit callers attach the kit view directly and update it with new inputs as cells are reused. SwiftUI callers embed the same view through its representable with the same sizing rule. Give a component the name of the thing a person sees or uses. Give its role variants semantic names and cite their DESIGN.md C/SM measurements. Avoid caller overrides for appearance or internal spacing. Keep platform-owned fields and menus on their native editing and navigation paths.
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
+
+## Grouped Settings controls
+
+`FormGroupList` fits the Privacy & Security groups at the Settings measure. Groups start 20 pt after the
+previous group, with a 10 pt final inset. `LabeledFormGroup` places each available control 4 pt after the
+title or previous control. The account supplies its live security status, actions and capability gates.
 
 ## Settings sections and labeled rows
 
@@ -94,6 +107,17 @@ form before fitting the display name. The name and ID stay in one 40 pt row, and
 `FormSectionBody` keeps the measured gaps between a form's related fields, status or help. Recovery confirmation
 keeps its entry and actions together, and the shown recovery key uses monospaced text.
 
+Settings Storage repeats the main window's active C37 storage warning above **On this Mac**. Both
+placements render the same `HealthCard` and `BannerCardView` and route its action through `BannerActions`.
+Settings uses the silent notice placement and clears it when the main window's storage warning clears.
+
+## Settings list cards
+
+`SettingsListCard` fits the rows, inset dividers, and available removal actions. An empty list fits the empty well
+without a frame. An available add action follows the card. Devices use `DeviceListFrame` and `SecurityDeviceLabel`
+for the device tile, name, last-seen line and verification seal.
+Device selection, keyboard navigation and server capability checks stay with the live Devices pane.
+
 ## Person picture
 
 | Contract | Implementation |
@@ -106,7 +130,7 @@ keeps its entry and actions together, and the shown recovery key uses monospaced
 | Virtualized callers | Transcript, thread, Mentions, search badges, headers and details can retain one observation per visible address and pixel size. They project the prepared pixels into the same picture tile. Identity, binding, generation checks and cancellation use the kit. |
 | Callers | The inventory test looks for at least one construction or binding call outside the owner files using the entry-point pattern in `component-inventory.json`. `GeneratedPictureInventoryTests` also checks room/person face selection and direct uses of the fallback renderer. |
 
-Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
+Room monograms and person photos share `AvatarFace`. The app's `AvatarView` supplies the account's picture source and resolves the presence or badge for the current surface. `PortraitPileView` owns the spacing and cut-outs for member stacks and header facepiles. `AvatarCountTile` draws the compact sidebar count with its measured type and palette. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
 
 ## SwiftUI sheet
 
@@ -148,6 +172,10 @@ only while the preview is mounted. `NativeFormAction` hosts the same native butt
 The account departure warning uses the inset card placement of `FormFeedbackLine`. `FormActionMenu` preserves
 the native contact actions and the dialog's button role. `FormActivityTable` keeps fixed columns and a readable
 heading above its bounded scrolling rows. A reset note spans the columns and each activity is announced as one row.
+
+`NativeFormControl` mounts a measured AppKit control in SwiftUI, including the profile photo editor and the
+approval sheet's `CachedFormIconImageView`. `SettingsInlineIdentity` keeps the blocked person's picture, name,
+and optional ID together. `MessageExampleRow` aligns the sample sender and time above its wrapped message.
 
 ## Family catalogue and ownership
 
@@ -235,10 +263,19 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
+members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
+`MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
+through unchanged. `DetailsInlinePresence` draws the online dot and away ring in the inline
+name shared with the profile card.
 `ProfileIdentityName` fits the verified seal and presence mark into the name's text.
 `DetailsValueText` gives public and private room names their measured inline prefix.
 
 ## Thread panel header
+
+`ThreadCardsTable` paints the Threads tab’s cards and their unread bands. `ThreadCardRowFace`
+fits the heading, More link and reply slot to the message columns. `ThreadReplyRestButton`
+uses the composer’s hairline and placeholder when a card has no mounted editor.
 
 `ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
 lock collapse together before they crowd the 28 pt native menu and close targets. The header
@@ -358,8 +395,14 @@ spinner until its player opens the file. The progress sweep retains its phase wh
 
 `RingInvitationCard` arranges the caller picture, two-line invitation and authorized response buttons in the 244 × 124 pt
 card from §3.25.3. When long identities compete for space, it measures the localized sentence at its actual width and
-shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
-to answer gets a single response in the trailing position.
+shortens the display names before drawing. VoiceOver gets both the full caller name and the called account when it is
+shown. A room without permission to answer gets a single response in the trailing position. The panel enters with a
+12 pt rise and fades out on dismissal. Reduce Motion uses opacity alone.
+
+## Call keypad
+
+`CallKeypadView` places the twelve native telephone keys on an opaque popover field. Each key keeps its 52 pt hit area
+and the same resting appearance. The call supplies the available tone actions and the spoken labels for the two symbols.
 
 ## File cards
 
@@ -373,6 +416,9 @@ actions and opening command.
 The Files action bar arranges the current file's native controls on a shared glass surface. Its measured outline
 and inset interaction treatment stay the same across hover and press. The file host supplies available actions and
 their keyboard and accessibility behavior.
+
+`OriginalFileActionState` applies the same pending reason to the Save button and native menu items. The menu subtitle,
+button tooltip and accessibility help follow the same original download.
 
 ## Files tab layout
 
@@ -395,91 +441,9 @@ read. The opener owns temporary plaintext, selection checks and retry eligibilit
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
 
-## Conversation details
-
-`ConversationDetailsHeader` arranges the title, identity, optional encryption badge, actions and
-sections. Its 61 pt title row grows by 28 pt when actions are available and by 44 pt when the section
-tabs are present. A pushed page gives the leading slot to Back and omits the action row and tabs.
-The sheet supplies localized text, gated actions and the current selection.
-
-`DetailsSection` fits the rows at the available width. Conversation and profile cards share the
-same 9 pt radius, 1 pt rules and optional caption. The rows keep their own measurement and hit testing.
-
-`ProfileIdentityLines` uses a 4 pt gap between visible identity fields on the profile panel and the
-pushed person page. It centres the 8 pt presence mark and 12 pt clock in the same column.
-
-## Profile panes and actions
-
-`ProfilePopover` fits the 72 pt picture, selectable name and user ID into the 340 pt card.
-Optional status and time lines take a 26 pt pitch. The footer fits one or two available actions.
-
-`PillAction` fits a title, icon and optional menu chevron in one native button. The details
-header and profile popover use the 28 pt compact face. The full profile uses the 30 pt face.
-A split segment shares its edge with the neighboring menu control. Press takes precedence
-over hover. The action's reach comes from what the caller can do.
-
-The Threads tab, Members tab and Shared Conversations use the kit's static skeleton and the
-inline weather line. The caller determines whether the read can be repeated before offering
-Try Again.
-
-`ProfilePaneHeading` fits the title and available Back action into a 44 pt row. Its 28 pt Close
-target sits in native glass. A profile opened from a conversation adds a 34 pt context row and
-rule. The room name links to its composer when reachable and remains readable otherwise.
-
-`DetailsCardDocument` gives About and pushed cards one scroll layout with a 16 pt first
-inset and gap and 24 pt below the final item. `DetailsPaneSurface` resolves the card fill
-for the sheet and profile and adds the sheet's body tint under the active title only.
-
-`DetailsSectionTab` shows a native section tab with an optional count, request dot or
-upgrade mark. The sheet supplies the labels and current selection. `InlineCopyConfirmation`
-fits the copy confirmation beside its link in the sheet. It has no pointer or keyboard target.
-
-`DetailsRowFace` measures the same native controls it places in each details row. The kit owns
-the row's height, label lines and optional control slots. The room or account supplies row data,
-edit policy and commands. `FragmentLinkControl` follows the measured fragments of a wrapped
-topic link and leaves the surrounding words selectable.
-
-`DetailsDisclosureMark` fits a 15 pt navigation symbol beside the Shared Conversations
-disclosure. The row keeps its trailing count and accessible action when the count updates.
-
-`ProfileDocument` shares the photo, identity, actions and section placement between the pane and
-the pushed person page. The leading-aligned portrait takes up to 240 pt, with the panel's
-20 pt inset common to the photo, identity and actions. The first bordered card sits 20 pt below the actions and each later
-card starts 12 pt after the previous one. `ProfileSplitAction` uses a 24 pt menu slot in the 30 pt profile call
-face. A direct Join or Show Call fills both slots. `MemberLookupField` uses the native search
-editor and cancel action inside the measured 36 pt field.
-
-`DetailsGlyphs` owns the custom template artwork shared by the sheet, its settings and profiles.
-
-The shared room row uses the 28 pt `CompactListRowVariant` and a 20 pt tile. An unresolved summary
-takes the same slot with the static skeleton. `DetailsSection` keeps existing room controls mounted
-as later pages arrive. `InlineNoticeView` gives the Members tab a 13 pt no-results line with one
-clear action and is also the layout for C69's weather line.
-
-`DetailsScrollView` fits the profile, person page and card pages to their native clip widths.
-`DetailsSelectableLabel` permits pointer selection and keeps read-only text out of the key loop.
-`DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
-`DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
-`DetailsMemberActionRow` aligns the invitation tile with the member portraits.
-`ProfileIdentityName` fits the verified seal and presence mark into the name's text.
-`DetailsValueText` gives public and private room names their measured inline prefix.
-
-## Thread panel header
-
-`ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
-lock collapse together before they crowd the 28 pt native menu and close targets. The header
-takes its side insets from the adjoining conversation's header.
-
-`ThreadPanelState` fits the static transcript placeholder and inline read failure below that
-heading at the transcript's margins. The first 150 ms are clear. The header keeps Close
-available and waits for the root before offering the root link or its menu.
-
-`ThreadReplyPlacement` fits the measured transcript and editor. When the root announces
-existing replies, the editor and its drop target wait for the first prepared screen. After
-the shared 150 ms delay, the loading surface can fill the spare space beneath the root. The
-editor first appears with the measured 10 pt gap.
-
 ## Composer field and context
+
+`FlippedContainerView` gives the composer, its native pickers and the shell the same top-down coordinate system.
 
 `ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
 takes a 1 pt inside outline. Pointer editing changes the outline role. Keyboard focus also draws a 4 pt outside halo.
@@ -544,6 +508,11 @@ Pin each critic finding in the gallery and include its ID in the signed commit t
 
 `TimelineJumpStatusView` centres the current linked-message status and keeps the transcript reachable around it.
 Only a visible retry takes clicks. `HistoryGapWeather` reserves separate space for the history failure reason and Retry.
+`MessageOverlayTarget` gives transcript files and linked timestamps their native hit area. `PassThroughView.tooltip`
+carries the inline image and link help while leaving the message text reachable.
+`MessageBodyInk` paints the measured transcript line, formula, inline image, selection and marks. `MessageMediaTile`
+lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
+draws the native play action for a still animation.
 
 ## How far the kit reaches
 
@@ -573,22 +542,15 @@ A type counts as catalogued when its code, extensions or inherited implementatio
 
 The full output gives the qualified name, family, category, matched evidence and source location for each declaration. It retains catalogue evidence on mixed rows so the next migration can preserve the parts already shared. The scan is lexical and follows local inheritance, type aliases and extensions. Inspect indirect composition and run the relevant gallery cases before calling a mixed surface complete. Update the module and native base lists when adding a UI module or a new framework view type.
 
+The design gallery seats its captions and samples with `GallerySheetLayoutView`. Cell backdrops, colour swatches and type specimens use `AppKitFormSurface` with circular corners, and the text size gallery displays the same example as Settings.
+
 ### Views with no family assignment
 
 - `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
 - `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
 - `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
-- `FabricUI.AvatarView` · by itself · `Sources/FabricUI/Design/Components/Avatar.swift:262`
-- `FabricUI.CountTileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:606`
-- `FabricUI.ExampleMessageRow` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:801`
-- `FabricUI.FacepileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:682`
-- `FabricUI.GalleryCellBackground` · by itself · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:511`
-- `FabricUI.GallerySheetView` · tokens only · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:477`
-- `FabricUI.MemberStackView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:543`
 - `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
-- `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
-- `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
 
 ## Detached and docked calls
 

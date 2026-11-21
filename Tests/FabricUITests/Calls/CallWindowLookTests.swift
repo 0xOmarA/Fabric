@@ -24,6 +24,25 @@ struct CallWindowLookTests {
         return (CallWindowController(room: facts.room, callViewController: controller) { _ in }, actions)
     }
 
+    /// Remote video stays live when the local device cannot send, even if the call negotiated a local track.
+    @Test func unavailableCameraShowsOffWhileRemoteVideoStaysLive() {
+        // Arrange
+        let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true, cameraUnavailable: true)
+        var available = streams
+        available.cameraUnavailable = false
+
+        // Act
+        let unavailable = CallWindowContent(.test(.connected(.good), camera: .unmuted, streams: streams))
+        let sendingWithoutPreview = CallWindowContent(.test(.connected(.good), camera: .unmuted, streams: available))
+
+        // Assert
+        #expect(unavailable.state(of: .camera)?.availability == .unavailable(.cameraUnavailable))
+        #expect(unavailable.state(of: .camera)?.reading == .off)
+        #expect(!unavailable.tiles.contains(.selfCamera) && unavailable.stage == .camera)
+        #expect(sendingWithoutPreview.state(of: .camera)?.reading == .on)
+        #expect(sendingWithoutPreview.tiles.contains(.selfCamera))
+    }
+
     /// On is Slack's near-white `callControlOn` fill under the dark glyph, off is the translucent `callControlOff` fill
     /// under the white glyph; held, each keeps the look of its state, on with its fill dimmed and off with its glyph in
     /// `disabledGlyph`: the microphone live, the camera off, a share running, and then the same row held.

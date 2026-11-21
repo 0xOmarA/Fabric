@@ -1,4 +1,4 @@
-internal import FabricAPI
+package import FabricAPI
 package import FabricCore
 package import FabricPresentation
 package import FabricSync
@@ -67,9 +67,15 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
 nonisolated package enum CreationJoining: Sendable, Equatable {
     /// The visibility decides: anyone for a public room, invited people only for a private one.
     case byVisibility
-    /// The members of this space may join without an invitation (`join_rule` `restricted` with an `m.room_membership`
-    /// condition naming it, room version 8 on).
-    case spaceMembers(RoomId)
+    /// Anyone may ask to join this room.
+    case requests
+    /// Members of the selected spaces may join, with requests when the chosen rule permits them.
+    case spaceMembers([RoomId], mayRequest: Bool)
+
+    /// Opens the room to the members of one space.
+    package static func spaceMembers(_ space: RoomId) -> Self {
+        .spaceMembers([space], mayRequest: false)
+    }
 }
 
 /// What New Room may offer beyond a plain room on the account's server (owner decisions 3 and 15): each option needs a
@@ -80,28 +86,53 @@ nonisolated package struct RoomCreationOffer: Sendable, Equatable {
 
     /// Whether a room can be opened to a space's members (`restricted`, version 8 on).
     package let spaceMembers: CreationOption
+    /// Whether the default room version can accept requests to join.
+    package let requests: CreationOption
+    /// Whether its space-members rule can also accept requests to join.
+    package let spaceMembersOrRequests: CreationOption
     /// Whether people can be named co-creators (`additional_creators`, version 12 on).
     package let coCreators: CreationOption
     /// Whether email addresses can be invited: an identity server chosen and its terms accepted (DESIGN 3.17.4).
     package let emailInvitees: CreationOption
 
-    /// An offer of its parts.
-    package init(spaceMembers: CreationOption, coCreators: CreationOption, emailInvitees: CreationOption = .notOffered) {
+    /// The creation options the server and room version offer.
+    package init(
+        spaceMembers: CreationOption, coCreators: CreationOption, emailInvitees: CreationOption = .notOffered,
+        requests: CreationOption = .notOffered, spaceMembersOrRequests: CreationOption = .notOffered
+    ) {
         self.spaceMembers = spaceMembers
         self.coCreators = coCreators
         self.emailInvitees = emailInvitees
+        self.requests = requests
+        self.spaceMembersOrRequests = spaceMembersOrRequests
     }
 
     /// This offer with email addresses offered or not.
     package func invitingByEmail(_ offered: Bool) -> RoomCreationOffer {
-        RoomCreationOffer(spaceMembers: spaceMembers, coCreators: coCreators, emailInvitees: offered ? .offered : .notOffered)
+        RoomCreationOffer(
+            spaceMembers: spaceMembers, coCreators: coCreators, emailInvitees: offered ? .offered : .notOffered,
+            requests: requests, spaceMembersOrRequests: spaceMembersOrRequests)
+    }
+
+    /// Limits the request-based rules to versions of the client-server API the account has confirmed.
+    package func withAdvertisedRules(_ versions: Knowledge<SupportedVersions>) -> RoomCreationOffer {
+        guard case .known(let advertised) = versions else {
+            return RoomCreationOffer(spaceMembers: .notOffered, coCreators: coCreators, emailInvitees: emailInvitees)
+        }
+        return RoomCreationOffer(
+            spaceMembers: advertised.advertises(atLeast: MatrixVersion(major: 1, minor: 2)) ? spaceMembers : .notOffered,
+            coCreators: coCreators, emailInvitees: emailInvitees,
+            requests: advertised.advertises(atLeast: MatrixVersion(major: 1, minor: 1)) ? requests : .notOffered,
+            spaceMembersOrRequests: advertised.advertises(atLeast: MatrixVersion(major: 1, minor: 3)) ? spaceMembersOrRequests : .notOffered)
     }
 
     /// What a server creating rooms in `versions` offers.
     package init(_ versions: RoomCreationVersions) {
         self.init(
-            spaceMembers: versions.offers([.restrictedJoinRule]) ? .offered : .notOffered,
-            coCreators: versions.offers([.additionalCreators]) ? .offered : .notOffered)
+            spaceMembers: versions.choice(needing: [.restrictedJoinRule]) == .serverDefault ? .offered : .notOffered,
+            coCreators: versions.offers([.additionalCreators]) ? .offered : .notOffered,
+            requests: versions.choice(needing: [.knocking]) == .serverDefault ? .offered : .notOffered,
+            spaceMembersOrRequests: versions.choice(needing: [.knockRestrictedJoinRule]) == .serverDefault ? .offered : .notOffered)
     }
 }
 
@@ -157,6 +188,10 @@ nonisolated package enum CreateRoomProblem: Sendable, Equatable {
     case topicTooLong(maximum: Int)
     /// The room is opened to a space's members, which the server's room versions cannot do.
     case restrictionNotOffered
+    /// The server did not offer the chosen request-based join rule.
+    case requestsNotOffered
+    /// The selected join rule needs at least one space on its allow list.
+    case allowedSpaceMissing
     /// Co-creators are named, which the server's room versions cannot do.
     case coCreatorsNotOffered
     /// This entry of the co-creator list is not a Matrix ID.
@@ -260,8 +295,20 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
         if case .tooLong = RoomTopicLimit.check(trimmedTopic) {
             problems.append(.topicTooLong(maximum: RoomTopicLimit.maximum))
         }
-        if case .spaceMembers = fields.joining, offer.spaceMembers == .notOffered {
-            problems.append(.restrictionNotOffered)
+        switch fields.joining {
+        case .byVisibility:
+            break
+        case .requests:
+            if offer.requests == .notOffered {
+                problems.append(.requestsNotOffered)
+            }
+        case .spaceMembers(let spaces, let mayRequest):
+            if spaces.isEmpty {
+                problems.append(.allowedSpaceMissing)
+            }
+            if mayRequest ? offer.spaceMembersOrRequests == .notOffered : offer.spaceMembers == .notOffered {
+                problems.append(mayRequest ? .requestsNotOffered : .restrictionNotOffered)
+            }
         }
         var coCreators: [UserId] = []
         for entry in PeopleEntries.split(fields.coCreators) {

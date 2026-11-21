@@ -401,13 +401,14 @@ package final class ModalCloseButton: ContentButtonView, PointerHoverable {
         let side = AppKitFormLayout.closeTarget
         super.init(
             .icon(FabricSymbol.image(SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize)), L10n.deleteModalClose()),
-            metrics: ContentButtonMetrics(height: side, radius: AppKitConfirmationLayout.closeRadius, padding: 0, outlineWidth: 0)
-        ) { native, state, _ in
-            let appearance = DesignAppearance(native)
-            return ContentButtonColours(
-                fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
-                ink: FabricColor.resolved(.metaText, in: appearance).color)
-        }
+            metrics: ContentButtonMetrics(height: side, radius: AppKitConfirmationLayout.closeRadius, padding: 0, outlineWidth: 0),
+            palette: ContentButtonPalette { native, state, _ in
+                let appearance = DesignAppearance(native)
+                return ContentButtonColours(
+                    fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
+                    ink: FabricColor.resolved(.metaText, in: appearance).color)
+            }
+        )
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }

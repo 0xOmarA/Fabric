@@ -267,11 +267,22 @@ struct ComposerFieldGalleryTests {
         let delivered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
         let after = (chip.showsGlyph, chip.showsLength)
 
+        chip.setFailureInk(.systemRed)
+        chip.showFailure(ComposerAttachmentSizeWarning(limit: "10 MB", explanation: "The server accepts files up to 10 MB."))
+        let refused = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
+        let refusedShowsDuration = chip.showsLength
+        let visibleLimit = !chip.detail.isHiddenOrHasHiddenAncestor && chip.detail.stringValue == "10 MB"
+        let warningFrame = chip.convert(chip.detail.bounds, from: chip.detail)
+        try writeComponentGallery(refused, named: "attachment-limit-\(appearance)")
+        chip.showFailure(nil)
+
         // Assert
         #expect(waiting.pixelsWide == 120 && delivered.pixelsHigh == 120)
         #expect(before.0 && !before.1 && !after.0 && after.1)
         #expect(chip.lengthBadge.frame.origin.x == 4 && chip.lengthBadge.frame.height == 16)
         #expect(chip.remove.frame == CGRect(x: 46, y: -6, width: 20, height: 20))
+        #expect(visibleLimit && chip.bounds.contains(warningFrame))
+        #expect(!refusedShowsDuration && chip.showsLength)
         #expect(chip.accessibilityLabel() == "Video")
     }
 
@@ -604,7 +615,7 @@ struct ComposerFieldGalleryTests {
     func inlineFailureFitsBelowItsDraft(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let notice = ComposerInlineNotice(image: nil, glyphInk: .orange, font: .systemFont(ofSize: 13), ink: .labelColor)
-        let host = ComposerTopDownView()
+        let host = FlippedContainerView()
         notice.install(in: host)
         let size = CGSize(width: 160, height: 150)
         let message = "Fabric couldn't save this edit. Free some space and press Save again."

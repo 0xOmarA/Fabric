@@ -180,7 +180,7 @@ open class AppKitConfirmationButton: ContentButtonView {
             placeEdge: { bounds, metrics, colour in
                 edge.placeEdge(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
             },
-            colours: colours)
+            palette: ContentButtonPalette(colours))
         focusRingType = outlined ? .exterior : .none
         if !outlined {
             focus = AppKitConfirmationFocus(on: layer)

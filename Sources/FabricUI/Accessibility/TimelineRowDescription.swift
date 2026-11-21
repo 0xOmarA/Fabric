@@ -313,6 +313,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// ID are ones a link may carry (`Permalink.linkable`); nil where the rows' room is not known (lists that copy no
     /// links), where the event ID alone decides.
     package let linkedRoom: RoomId?
+    /// Whether the account's server publishes a usable support contact.
+    package let serverSupportAvailable: Bool
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -323,8 +325,9 @@ nonisolated package struct TimelineRowContext: Equatable {
         thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
         introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown, historyKeys: HistoryKeysLine? = nil,
-        linkedRoom: RoomId? = nil
+        linkedRoom: RoomId? = nil, serverSupportAvailable: Bool = false
     ) {
+        self.serverSupportAvailable = serverSupportAvailable
         self.historyKeys = historyKeys
         self.linkedRoom = linkedRoom
         self.remedies = remedies
@@ -347,7 +350,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// destinations and timeline.
     package func offersSameActions(as other: TimelineRowContext) -> Bool {
         capabilities == other.capabilities && room == other.room && forwarding == other.forwarding && thread == other.thread
-            && linkedRoom == other.linkedRoom
+            && linkedRoom == other.linkedRoom && serverSupportAvailable == other.serverSupportAvailable
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
@@ -364,7 +367,7 @@ nonisolated package struct TimelineRowContext: Equatable {
             lhs.introPresence == rhs.introPresence,
             lhs.remedies == rhs.remedies,
             lhs.historyKeys == rhs.historyKeys,
-            lhs.linkedRoom == rhs.linkedRoom,
+            lhs.linkedRoom == rhs.linkedRoom, lhs.serverSupportAvailable == rhs.serverSupportAvailable,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {
@@ -429,6 +432,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case learnMore
     /// Write to the administrator a resource-limit refusal names (DESIGN 3.12.2).
     case contactAdministrator
+    /// Opens the server's published support contacts when a resource-limit refusal supplies no usable link.
+    case contactServerSupport
     /// Show the people whose changed identity holds a message back, so the user can verify them (DESIGN 3.12.2, C69).
     case reviewDevices
     /// Accept the changed identities that hold a message back, which sends it (DESIGN 3.12.2, EI 1.18).
@@ -495,6 +500,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
+        case .contactServerSupport: L10n.menuContactServerSupport()
         case .reviewDevices: L10n.timelineFixReviewDevices()
         case .sendAnyway: L10n.timelineFixSendAnyway()
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
@@ -519,7 +525,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
         let actions = available(
             for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread,
-            linkedRoom: context.linkedRoom)
+            linkedRoom: context.linkedRoom, serverSupportAvailable: context.serverSupportAvailable)
         guard case .undecryptable(_, let reason) = item.content, UndecryptableText.fix(of: reason, remedies: context.remedies) == nil else {
             return actions
         }
@@ -540,9 +546,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// has no link (`Permalink.linkable`; the owner's rule of 2026-11-17).
     package static func available(
         for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, forwarding: ForwardReach = .unknown,
-        thread: ThreadSelection = .main, linkedRoom: RoomId? = nil
+        thread: ThreadSelection = .main, linkedRoom: RoomId? = nil, serverSupportAvailable: Bool = false
     ) -> [TimelineRowAction] {
-        everyAction(for: item).filter { action in
+        everyAction(for: item, serverSupportAvailable: serverSupportAvailable).filter { action in
             guard action != .copyLink || hasLink(item, in: linkedRoom) else {
                 return false
             }
@@ -588,7 +594,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .endPoll: .account(.poll)
-        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails:
             .local
@@ -610,7 +616,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// The actions a row offers a full account: reply, react and threads on content one can answer; edit on own text
     /// messages; copy and forward on text; pin or unpin on messages, media, locations and polls (never on state events or
     /// removed messages); links, deletion of own events and the source on every stored event; loading on gaps.
-    private static func everyAction(for item: TimelineItem) -> [TimelineRowAction] {
+    private static func everyAction(for item: TimelineItem, serverSupportAvailable: Bool) -> [TimelineRowAction] {
         switch item.content {
         case .message(let message):
             let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
@@ -655,7 +661,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             return [.loadMissing]
         case .outgoing(let echo):
             // The echo's own fixes; a held reaction, edit or deletion of it offers its fixes on its line, not here.
-            if let fixes = SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "") {
+            if let fixes = SendingFixes(
+                echo, server: item.placement.ownSender?.user.server.rawValue ?? "", serverSupportAvailable: serverSupportAvailable)
+            {
                 return fixes.actions
             }
             let upload = uploadCancellable(echo)
@@ -770,7 +778,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.contactServerSupport, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
             (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _), (.pollDetails, _):
             true

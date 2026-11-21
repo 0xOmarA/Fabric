@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -14,9 +15,9 @@ internal import FabricUI
 /// thread broadcast.
 extension ThreadListViewController {
     /// The resting box's height, inside the card.
-    static let replyRestHeight: CGFloat = 44
+    static let replyRestHeight = ThreadCardReplyMetrics.height
     /// The box's inset from the card's sides, and its space below.
-    static let replyInset: CGFloat = 12
+    static let replyInset = ThreadCardReplyMetrics.inset
 
     /// The height of the reply row of the card of `root`: the live composer's while the card holds it, the resting box's
     /// otherwise.
@@ -90,47 +91,5 @@ extension ThreadListViewController {
         if let view = table.rowView(atRow: index, makeIfNecessary: false) {
             configure(view, at: index)
         }
-    }
-}
-
-/// A card's reply box at rest: Slack's box with its placeholder ("Reply…"), a button whose press puts the live composer
-/// there. It reads as a button named Reply in Thread.
-final class ThreadsTabReplyRest: NSButton {
-    /// What a press does.
-    var onPress: () -> Void = {}
-
-    /// A box at rest.
-    init() {
-        super.init(frame: .zero)
-        isBordered = false
-        title = ""
-        target = self
-        action = #selector(pressed)
-        setVoiceOverLabel(L10n.actionReplyInThread())
-        toolTip = L10n.actionReplyInThread()
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The box's edge and its placeholder.
-    override func draw(_ dirtyRect: NSRect) {
-        let box = bounds.insetBy(dx: 0.5, dy: 0.5)
-        let shape = NSBezierPath(roundedRect: box, xRadius: ComposerLayout.radius, yRadius: ComposerLayout.radius)
-        FabricColor.color(.composerEdge).setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        let words = NSAttributedString(
-            string: L10n.composerPlaceholderReply(),
-            attributes: [.font: FabricFont.font(.composerText), .foregroundColor: FabricColor.color(.composerPlaceholder)])
-        let size = words.size()
-        words.draw(at: NSPoint(x: 12, y: (bounds.height - size.height) / 2))
-    }
-
-    /// Pressed: the live composer comes.
-    @objc private func pressed() {
-        onPress()
     }
 }

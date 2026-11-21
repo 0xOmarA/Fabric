@@ -64,7 +64,7 @@ nonisolated package struct PollDetailsReading: Sendable {
             }.value
         } catch {
             Log.ui.error("the details of a poll could not be read: \(cases: error)")
-            return .unknown
+            return .failed
         }
     }
 
@@ -78,8 +78,10 @@ nonisolated package struct PollDetailsReading: Sendable {
 
 /// What Poll Details lists.
 nonisolated package enum PollDetails: Sendable, Equatable {
-    /// The store holds no results for the poll; Poll Details does not open.
+    /// The store currently holds no results for the poll.
     case unknown
+    /// The store could not complete the read.
+    case failed
     /// The voters and who has not voted.
     case details(PollDetailsList)
 }

@@ -1,3 +1,4 @@
+package import AppKit
 package import SwiftUI
 
 /// The shipped title placements for C67 dialogs and the 3.24 Settings window.
@@ -29,16 +30,39 @@ package struct FormTitleBar<Heading: View, Close: View>: View {
     private let heading: Heading
     /// The existing close control.
     private let close: Close
+    /// The Settings window gives its title row an opaque background.
+    private let surface: Color?
+    /// Separates the fixed title from the panes beneath it.
+    private let separator: Color?
 
     /// Arranges the title and the supplied close action within the named placement.
-    package init(style: FormTitleBarStyle, @ViewBuilder heading: () -> Heading, @ViewBuilder close: () -> Close) {
+    package init(style: FormTitleBarStyle, surface: Color? = nil, separator: Color? = nil,
+                 @ViewBuilder heading: () -> Heading, @ViewBuilder close: () -> Close) {
         self.style = style
         self.heading = heading()
         self.close = close()
+        self.surface = surface
+        self.separator = separator
     }
 
     /// The label and the close target keep their measured position as the content changes.
-    package var body: some View {
+    @ViewBuilder package var body: some View {
+        if let surface {
+            VStack(spacing: 0) {
+                titleRow
+                if let separator {
+                    Rectangle().fill(separator).frame(height: SettingsWindowMetrics.hairline)
+                }
+            }
+            .background(surface)
+            .ignoresSafeArea()
+        } else {
+            titleRow
+        }
+    }
+
+    /// Places the name and the same-sized close action within the sheet or window title.
+    private var titleRow: some View {
         HStack(spacing: FormTitleBarStyle.titleGap) {
             heading.accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
@@ -47,5 +71,41 @@ package struct FormTitleBar<Heading: View, Close: View>: View {
         .padding(.leading, style == .settings ? FormTitleBarStyle.settingsTitleInset : 0)
         .padding(.trailing, style == .settings ? FormTitleBarStyle.settingsCloseCentre - FormTitleBarStyle.closeTarget / 2 : 0)
         .frame(height: style == .settings ? FormTitleBarStyle.settingsHeight : nil)
+    }
+}
+
+/// A form title's close action keeps the full square target around its visible symbol.
+package struct FormTitleCloseButton<Style: ButtonStyle>: View {
+    /// The localised accessible name and help.
+    private let label: String
+    /// The title placement's own symbol size and weight.
+    private let glyph: NSImage
+    /// The title's close symbol ink.
+    private let ink: Color
+    /// The caller's shared button style.
+    private let style: Style
+    /// Dismisses this sheet or window.
+    private let close: () -> Void
+
+    /// Uses the existing close glyph, button states and dismissal policy of the window.
+    package init(_ label: String, glyph: NSImage, ink: Color, style: Style, close: @escaping () -> Void) {
+        self.label = label
+        self.glyph = glyph
+        self.ink = ink
+        self.style = style
+        self.close = close
+    }
+
+    /// The glyph sits inside the native button with a full 28 pt hit target.
+    package var body: some View {
+        Button(action: close) {
+            Image(nsImage: glyph).renderingMode(.template)
+                .foregroundStyle(ink)
+                .frame(width: FormTitleBarStyle.closeTarget, height: FormTitleBarStyle.closeTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(style)
+        .accessibilityLabel(label)
+        .help(label)
     }
 }

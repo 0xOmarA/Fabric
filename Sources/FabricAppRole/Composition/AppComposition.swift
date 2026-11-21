@@ -421,12 +421,8 @@ package final class AppComposition {
             presentSignIn(process, in: window)
             return
         }
-        guard let session = await show(shown, of: accounts, in: window, awaiting: .launchContent) else {
-            return
-        }
-        if case .room(let account, let room) = selection, account == shown {
-            session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
-        }
+        let selectedRoom: RoomId? = if case .room(let account, let room) = selection, account == shown { room } else { nil }
+        _ = await show(shown, of: accounts, in: window, awaiting: .launchContent, initialRoom: selectedRoom)
     }
 
     /// Shows the session of `account`, one of the signed-in `accounts`, in place of what the window shows, and returns
@@ -434,12 +430,12 @@ package final class AppComposition {
     /// the departure's `accountsChanged` then follows), or that the accounts cannot be read, waiting to show `awaited`.
     private func show(
         _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent,
-        keepingSignIn inline: SignInContainer? = nil
+        initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
     ) async -> AccountSession? {
         switch await openingSession(for: account) {
         case .opened(let session):
             // The window refuses a session whose account left (its UI scope is dead); it shows as a departed account's.
-            if window.show(session: session, keepingSignIn: inline) {
+            if window.show(session: session, initialRoom: initialRoom, keepingSignIn: inline) {
                 return session
             }
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
@@ -816,7 +812,7 @@ package final class AppComposition {
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
             start: start, started: started, capabilities: capabilities,
-            poster: services.poster)
+            poster: services.poster, captureAccess: parts.capture.access)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
         let session = AccountSession(

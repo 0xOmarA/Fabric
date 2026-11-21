@@ -22,8 +22,6 @@ open class RoomStatusStrip: NSView {
         static let inset: CGFloat = 12
         /// The space between adjacent controls and between the caption and the first control.
         static let gap: CGFloat = 8
-        /// The pending request mark.
-        static let pendingSide: CGFloat = 16
         /// The bar with no wrapping.
         static let singleLine: CGFloat = 44
         /// The bar with a wrapped caption.
@@ -38,6 +36,46 @@ open class RoomStatusStrip: NSView {
         static let initialWidth: CGFloat = 400
         /// The upper bound for the native attributed-string measurement.
         static let measureLimit: CGFloat = 1_000
+    }
+
+    /// The pending mark's symbol size and layout square.
+    package static let pendingMarkSize: CGFloat = 16
+    /// The size of the ordinary caption and the invitation's emphasized name.
+    package static let captionFontSize: CGFloat = 14
+    /// The size of the invitation's warning and first-contact notes.
+    package static let invitationNoteFontSize: CGFloat = 13
+    /// The warning symbol's configured point size.
+    package static let invitationWarningSize: CGFloat = 12
+
+    /// Styles the displayed invitation copy and keeps the warning beside its supplied symbol.
+    package static func invitationCaption(
+        _ caption: String, name: String?, identifier: String, warning: String?, firstContact: String?,
+        fonts: (caption: NSFont, name: NSFont, note: NSFont), inks: (label: NSColor, secondary: NSColor),
+        warningGlyph: NSImage?
+    ) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: caption, attributes: [.font: fonts.caption, .foregroundColor: inks.label])
+        let whole = caption as NSString
+        if let name {
+            let range = whole.range(of: name)
+            if range.location != NSNotFound {
+                text.addAttribute(.font, value: fonts.name, range: range)
+            }
+        }
+        let id = whole.range(of: identifier, options: .backwards)
+        if id.location != NSNotFound {
+            text.addAttribute(.foregroundColor, value: inks.secondary, range: id)
+        }
+        if let warning {
+            text.append(NSAttributedString(string: "\n"))
+            let glyph = NSTextAttachment()
+            glyph.image = warningGlyph
+            text.append(NSAttributedString(attachment: glyph))
+            text.append(NSAttributedString(string: " " + warning, attributes: [.font: fonts.note, .foregroundColor: inks.label]))
+        }
+        if let firstContact {
+            text.append(NSAttributedString(string: "\n" + firstContact, attributes: [.font: fonts.note, .foregroundColor: inks.secondary]))
+        }
+        return text
     }
 
     /// The caption's visible and spoken text.
@@ -136,9 +174,9 @@ open class RoomStatusStrip: NSView {
         super.layout()
         let width = captionWidth(in: bounds.width)
         let height = fittedCaptionHeight(width: width)
-        let markWidth = pendingMark.isHidden ? 0 : Metrics.pendingSide + Metrics.gap
+        let markWidth = pendingMark.isHidden ? 0 : Self.pendingMarkSize + Metrics.gap
         let leading = Metrics.inset + markWidth
-        pendingMark.frame = CGRect(x: Metrics.inset, y: (bounds.height - Metrics.pendingSide) / 2, width: Metrics.pendingSide, height: Metrics.pendingSide)
+        pendingMark.frame = CGRect(x: Metrics.inset, y: (bounds.height - Self.pendingMarkSize) / 2, width: Self.pendingMarkSize, height: Self.pendingMarkSize)
         caption.frame = CGRect(x: leading, y: (bounds.height - height) / 2, width: width, height: height)
         var trailing = bounds.width - Metrics.inset
         for control in visibleControls.reversed() {
@@ -159,17 +197,18 @@ open class RoomStatusStrip: NSView {
     private func captionWidth(in width: CGFloat) -> CGFloat {
         let buttonWidth = visibleControls.reduce(0) { $0 + $1.size().width }
         let gaps = CGFloat(visibleControls.count) * Metrics.gap
-        let markWidth = pendingMark.isHidden ? 0 : Metrics.pendingSide + Metrics.gap
+        let markWidth = pendingMark.isHidden ? 0 : Self.pendingMarkSize + Metrics.gap
         return max(width - 2 * Metrics.inset - buttonWidth - gaps - markWidth, 1)
     }
 
     /// Reserves the full invitation text after measuring its available column.
     private func fittedCaptionHeight(width: CGFloat) -> CGFloat {
         let text = styledCaption ?? NSAttributedString(string: caption.stringValue, attributes: [.font: caption.font ?? captionFont])
-        let measured = text.boundingRect(
-            with: CGSize(width: width, height: Metrics.measureLimit), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
+        let size = CGSize(width: width, height: Metrics.measureLimit)
+        let measured = text.boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
         if expandsForNotes {
-            return measured
+            let native = caption.cell?.cellSize(forBounds: CGRect(origin: .zero, size: size)).height ?? 0
+            return max(measured, native.rounded(.up))
         }
         if styledCaption != nil, measured > Metrics.ordinaryCaption {
             return max(measured, Metrics.invitationThreeLines)
