@@ -22,6 +22,7 @@ extension MainWindowController {
         dispatcher.register(
             MessageShortcuts.closeThread,
             isInScope: { [weak self] in self?.threadTranscriptHasFocus == true },
+            isEnabled: { true },
             perform: { [weak self] in self?.closeThread() })
         dispatcher.register(
             MessageShortcuts.markRead,
