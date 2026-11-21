@@ -445,5 +445,13 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "SearchFilterChipFace",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFilterChipFace.swift"
+    ],
+    "call": "\\bSearchFilterChipFace\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFilterChipFace\\w*\\s*[:{]"
   }
 ]
