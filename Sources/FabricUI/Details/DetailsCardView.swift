@@ -63,10 +63,10 @@ package final class DetailsCardView: DetailsSection {
     /// The clip view followed.
     private weak var clip: NSClipView?
 
-    /// A card view of `card` drawn in `style`, its controls sending `command`; `clock` paces the hover's trace (the
+    /// A card view of `card`, its controls sending `command`; `clock` paces the hover's trace (the
     /// system's continuous clock unless a caller holds the window's).
     package init(
-        card: DetailsCard, style: Style = .card, clock: any InstantClock = TimeSourceInstantClock(.system),
+        card: DetailsCard, clock: any InstantClock = TimeSourceInstantClock(.system),
         command: @escaping @MainActor (DetailsCommand) -> Void
     ) {
         hover = HoverTracker(container: .detailsCard, clock: clock)
@@ -76,15 +76,9 @@ package final class DetailsCardView: DetailsSection {
         self.rowViews = rowViews
         let caption = card.caption.map { detailsLabel($0, font: DetailsType.caption) }
         let edge = InsideEdgeLayer()
-        super.init(style: style, caption: caption, rows: rowViews.map { DetailsSection.Row($0, height: $0.height(forWidth:)) },
+        super.init(caption: caption, rows: rowViews.map { DetailsSection.Row($0, height: $0.height(forWidth:)) },
                    edgeLayer: edge) { rect, radius, width, colour in
             edge.place(in: rect, radius: radius, width: width, colour: colour)
-        }
-        if case .section(let inset) = style {
-            rowViews.forEach {
-                $0.inset = inset
-                $0.ruled = false
-            }
         }
         hover.element = { [weak self] point in self?.target(at: point) }
         hover.elementKind = { target in
@@ -174,7 +168,7 @@ package final class DetailsCardView: DetailsSection {
         let appearance = DesignAppearance(effectiveAppearance)
         layoutSection(fill: FabricColor.resolved(.cardBackground, in: appearance).color,
                       rule: FabricColor.resolved(.hairline, in: appearance).color,
-                      captionInk: FabricColor.resolved(style == .card ? .metaText : .nameText, in: appearance).color)
+                      captionInk: FabricColor.resolved(.metaText, in: appearance).color)
         hover.recompute(.layout)
     }
 

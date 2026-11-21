@@ -2,18 +2,18 @@ import AppKit
 import FabricComponents
 import Testing
 
-/// The card around channel details and the ruled profile section use the same row placement.
+/// Conversation and profile cards use the same caption and bordered surface.
 @MainActor
 struct DetailsSectionGalleryTests {
-    /// The bordered card keeps the top inset, while the profile variant reserves space around its caption.
+    /// The border's inset is identical in plain cards and cards with a caption.
     @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
-    func cardsAndSectionsFitTheirRows(profile: Bool, appearance: ComponentGalleryAppearance) throws {
+    func cardsFitTheirCaptionAndRows(captioned: Bool, appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let caption = NSTextField(labelWithString: "Contact information")
         let first = NSTextField(labelWithString: "Display name")
         let second = NSTextField(labelWithString: "User ID")
         let section = DetailsSection(
-            style: profile ? .section(inset: 14) : .card, caption: caption,
+            caption: captioned ? caption : nil,
             rows: [.init(first, height: { _ in 76 }), .init(second, height: { _ in 54 })], edgeLayer: CALayer()) { _, _, _, _ in }
 
         // Act
@@ -28,10 +28,10 @@ struct DetailsSectionGalleryTests {
         let secondFrame = second.convert(second.bounds, to: section)
 
         // Assert
-        #expect(size.height == (profile ? 176 : 153))
+        #expect(size.height == (captioned ? 153 : 131))
         #expect(bitmap.pixelsWide == 648)
-        #expect(caption.frame.minX == (profile ? 14 : 0))
-        #expect(firstFrame == CGRect(x: 0, y: profile ? 38 : 23, width: width, height: 76))
+        #expect(section.subviews.contains { $0 === caption } == captioned)
+        #expect(firstFrame == CGRect(x: 0, y: captioned ? 23 : 1, width: width, height: 76))
         #expect(secondFrame.minY == firstFrame.maxY)
     }
 }

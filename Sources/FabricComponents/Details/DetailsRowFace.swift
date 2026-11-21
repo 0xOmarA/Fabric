@@ -108,12 +108,8 @@ open class DetailsRowFace: NSView {
     private let checkboxCapCentre: CGFloat
     /// The link's ascent when aligning it to a label's baseline.
     private let titleLinkAscender: CGFloat
-    /// A row inherits the profile's own inset when placed in a section.
-    package var inset = DetailsRowMetrics.rowInset {
-        didSet { needsLayout = true }
-    }
-    /// A card label row reserves one more point for the rule.
-    package var ruled = true
+    /// The card and profile reserve the same inset for their controls.
+    private let inset = DetailsRowMetrics.rowInset
 
     /// Installs the native parts in their control and accessibility order.
     package init(
@@ -161,7 +157,7 @@ open class DetailsRowFace: NSView {
             let valueHeight = detail?.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height ?? 0
             let text = DetailsRowMetrics.labelRowPadding * 2 + DetailsRowMetrics.rowLine + valueHeight
             let avatarHeight = avatar == nil ? 0 : DetailsRowMetrics.identityAvatar + 2 * DetailsRowMetrics.labelRowPadding
-            return max(DetailsRowMetrics.labelRowMinimum, text.rounded(.up), avatarHeight) + (ruled ? DetailsSectionMetrics.rule : 0)
+            return max(DetailsRowMetrics.labelRowMinimum, text.rounded(.up), avatarHeight) + DetailsSectionMetrics.rule
         case .toggle:
             let lineHeight = detail?.sizeThatFits(CGSize(width: checkboxTextWidth(in: width), height: .greatestFiniteMagnitude)).height ?? 0
             return (DetailsRowMetrics.labelRowPadding + DetailsRowMetrics.rowLine + lineHeight + DetailsRowMetrics.checkboxFoot).rounded(.up)

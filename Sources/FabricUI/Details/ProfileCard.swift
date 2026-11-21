@@ -187,7 +187,7 @@ package final class ProfileCardButton: PillAction, PointerHoverable {
 }
 
 /// The card's body (`ProfileCardController`'s geometry).
-final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
+package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     /// What it shows.
     private let content: ProfileCardContent
     /// The photo.
@@ -250,7 +250,7 @@ final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     }
 
     /// Bodies are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 

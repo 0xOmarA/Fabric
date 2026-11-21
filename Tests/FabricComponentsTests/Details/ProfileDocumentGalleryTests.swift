@@ -24,7 +24,7 @@ struct ProfileDocumentGalleryTests {
         profile.actionSlots = [.init(primary, overflow: false), .init(more, overflow: true)]
         let cards = (0..<2).map { _ in
             DetailsSection(
-                style: .card, caption: nil, rows: [.init(NSView()) { _ in 54 }], edgeLayer: CALayer(),
+                caption: nil, rows: [.init(NSView()) { _ in 54 }], edgeLayer: CALayer(),
                 placeEdge: { _, _, _, _ in })
         }
         cards.forEach(profile.addSubview)

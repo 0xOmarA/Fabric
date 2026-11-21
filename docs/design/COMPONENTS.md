@@ -132,9 +132,8 @@ sections. Its 61 pt title row grows by 28 pt when actions are available and by 4
 tabs are present. A pushed page gives the leading slot to Back and omits the action row and tabs.
 The sheet supplies localized text, gated actions and the current selection.
 
-`DetailsSection` fits the rows at the available width. Its bordered conversation card has a 9 pt
-radius and 1 pt rules. Its profile section uses a top rule and a 16 pt caption inset. The rows keep
-their own measurement and hit testing.
+`DetailsSection` fits the rows at the available width. Conversation and profile cards share the
+same 9 pt radius, 1 pt rules and optional caption. The rows keep their own measurement and hit testing.
 
 `ProfileIdentityLines` uses a 4 pt gap between visible identity fields on the profile panel and the
 pushed person page. It centres the 8 pt presence mark and 12 pt clock in the same column.

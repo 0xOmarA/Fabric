@@ -615,7 +615,7 @@ extension DetailsMembersView {
 
 /// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
 /// 8, with Slack's outline person-plus 20 pt wide in `link`, then "Add People" in 15 pt Bold.
-final class DetailsAddPeopleCell: DetailsMemberActionRow {
+package final class DetailsAddPeopleCell: DetailsMemberActionRow {
     /// The element VoiceOver reads and presses (`RowPressTarget`): a press on the cell itself answers failure out of
     /// process although it acts.
     let pressTarget = RowPressTarget()
@@ -634,14 +634,14 @@ final class DetailsAddPeopleCell: DetailsMemberActionRow {
     }
 
     /// Rows are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
 }
 
 /// A line of the Members tab: a group header in 13 pt Semibold `metaText` with its count, or the partial-list line.
-final class DetailsLineCell: DetailsListLabel {
+package final class DetailsLineCell: DetailsListLabel {
     /// A heading or coverage notice, read through the table's accessible cell.
     init(text: String, font: NSFont, placement: Placement) {
         let words = detailsLabel(text, font: font)
@@ -655,7 +655,7 @@ final class DetailsLineCell: DetailsListLabel {
     }
 
     /// Lines are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 

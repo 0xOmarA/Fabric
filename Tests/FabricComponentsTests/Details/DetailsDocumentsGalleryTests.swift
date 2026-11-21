@@ -10,7 +10,7 @@ struct DetailsDocumentsGalleryTests {
     func cardColumnKeepsItsCardAndPlaceholderInsets(loading: Bool, appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let document = DetailsCardDocument()
-        let card = DetailsSection(style: .card, caption: nil, rows: [.init(NSView(), height: { _ in 76 })],
+        let card = DetailsSection(caption: nil, rows: [.init(NSView(), height: { _ in 76 })],
                                   edgeLayer: CALayer(), placeEdge: { _, _, _, _ in })
         let placeholder = NSView()
         document.addSubview(card)
