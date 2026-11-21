@@ -127,6 +127,59 @@ struct TimelineClickSelectionTests {
         #expect(movedSelection.count == 1 && movedSelection != focusedSelection && ring == true, "\(movedSelection)")
     }
 
+    /// The mounted transcript shows its C40 tint after an arrow key, with readable body and sender ink.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func aKeyboardSelectedMessageUsesOnlyItsReadableRowFace(_ appearance: DesignAppearance) async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
+        try await store.sync(Self.events())
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        let card = FabricColor.resolved(.cardBackground, in: appearance)
+        let host = SurfaceHost(colour: card, size: TimelineWindow.size)
+        host.appearance = NSAppearance(named: appearance.name)
+        window.window.contentViewController = nil
+        window.window.contentView = host
+        let transcript = window.timeline.view
+        transcript.frame = host.bounds
+        host.addSubview(transcript)
+        window.layout()
+
+        // Act
+        let table = window.timeline.table
+        let message = try #require(Self.index(of: "$m0", in: window))
+        let arrow = try #require(Self.downArrow(in: window.window))
+        window.window.makeFirstResponder(table)
+        for _ in 0...message {
+            if table.selectedRow == message { break }
+            table.keyDown(with: arrow)
+        }
+        try #require(table.selectedRow == message)
+        let row = try #require(table.rowView(atRow: message, makeIfNecessary: false) as? TimelineRowView)
+        let look = row.selectionLook
+        let ringFrame = row.bounds.insetBy(dx: 2, dy: 2)
+        let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: host)
+        let render = try GalleryRenderer.bitmap(of: host)
+        if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
+            let url = URL(fileURLWithPath: destination).appendingPathComponent("message-selection-\(appearance.rawValue).png")
+            try #require(render.representation(using: .png, properties: [:])).write(to: url)
+        }
+        let bitmap = try PixelGrid(render)
+        let background = bitmap.colour(atPoint: CGPoint(x: point.x, y: host.bounds.height - point.y))
+        let mode = table.selectionHighlightStyle
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(mode == .none)
+        #expect(look?.bar.width == 2 && look?.ring == ringFrame)
+        #expect(background.deltaE(to: FabricColor.resolved(.rowHover, in: appearance).over(card)) < 1)
+        #expect(FabricColor.resolved(.bodyText, in: appearance).contrast(with: background) >= 4.5)
+        #expect(FabricColor.resolved(.nameText, in: appearance).contrast(with: background) >= 4.5)
+    }
+
     /// The routing: in the main window's flipped content view, the window's hit test takes a click on a message's text
     /// to that message's text view (whose own press selects text and never a row), a click on its avatar to the sender's
     /// target (whose own press opens the sender's profile), and a click on its time to a view inside the row with no

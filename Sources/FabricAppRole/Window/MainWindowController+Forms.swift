@@ -174,6 +174,7 @@ extension MainWindowController {
             AccountUIScope.end(shown.window, on: parent)
         }
         shown.window.close()
+        shown.onClose?()
         if presentingHeld {
             presentHeldStage()
         }

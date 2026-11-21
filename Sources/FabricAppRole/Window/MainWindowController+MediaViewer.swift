@@ -114,9 +114,9 @@ extension MainWindowController {
         }
     }
 
-    /// Closes the media viewer, letting its original go: the account it showed left the window.
+    /// Closes the media viewer immediately when the main window has another destination.
     func closeViewer() {
-        MediaViewer.showing(in: window)?.close()
+        MediaViewer.showing(in: window)?.close(fades: false)
     }
 
     /// Closes the media viewer when the conversation shown changes (C71: switching conversation closes it).
@@ -160,6 +160,19 @@ extension MainWindowController {
             }
         }
         return filesTab?.thumbnail(of: event)
+    }
+}
+
+/// Decides which commands can keep the viewer as the main window’s focus layer.
+extension MenuCommand {
+    /// Viewer's zoom and the separate app or call windows can keep the current picture.
+    var keepsMediaViewerOpen: Bool {
+        switch self {
+        case .bigger, .smaller, .actualSize, .settings, .help, .showMainWindow, .showCallWindow, .answerCall, .declineCall:
+            true
+        default:
+            false
+        }
     }
 }
 

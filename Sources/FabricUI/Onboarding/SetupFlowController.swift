@@ -31,11 +31,16 @@ package final class SetupFlowController: NSViewController {
     private var resetMismatch = false
     /// What step 1's field held at its last Continue, trimmed.
     private var lookedUpText: String?
+    /// Returns from Add Account to the window that presented it.
+    private let cancelAddAccount: (() -> Void)?
 
     /// A flow over `model`, with `appIcon` as step 1's header, drawn with the window's display settings `options`;
     /// `openedByAddAccount` makes step 1's leading button Cancel.
-    package init(model: SignInModel, appIcon: NSImage?, options: DisplayOptionsSource, openedByAddAccount: Bool = false) {
+    package init(
+        model: SignInModel, appIcon: NSImage?, options: DisplayOptionsSource, openedByAddAccount: Bool = false, cancelAddAccount: (() -> Void)? = nil
+    ) {
         self.model = model
+        self.cancelAddAccount = cancelAddAccount
         context = SetupContext(openedByAddAccount: openedByAddAccount, region: model.phoneRegion)
         pageView = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: appIcon, options: options)
         super.init(nibName: nil, bundle: nil)
@@ -56,6 +61,14 @@ package final class SetupFlowController: NSViewController {
     /// The page view is the controller's view.
     override package func loadView() {
         SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
+    }
+
+    /// Escape presses the visible dismissal or Back action in an Add Account sheet.
+    override package func cancelOperation(_ sender: Any?) {
+        guard context.openedByAddAccount else {
+            return
+        }
+        pageView.leadingButton?.performClick(sender)
     }
 
     /// Works the page out again when the model changed.
@@ -170,6 +183,8 @@ package final class SetupFlowController: NSViewController {
         case .cancel:
             if context.route == .reset, let reset {
                 reset.cancel()
+            } else if case .askingServer = model.state, let cancelAddAccount {
+                cancelAddAccount()
             } else {
                 model.cancel()
             }
