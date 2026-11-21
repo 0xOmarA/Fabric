@@ -77,19 +77,26 @@ struct ComposerPasteboardTests {
         #expect(harness.actions.offeredFiles == [long])
     }
 
-    /// An isolated, plain URL pasted onto a selection links that text without replacing it.
+    /// Command-V links selected text to a plain URL on a private pasteboard.
     @Test func pastingURLLinksSelectedText() {
         // Arrange
-        let harness = ComposerHarness()
-        harness.type("read this")
-        harness.view.setSelectedRange(NSRange(location: 5, length: 4))
+        let pasteboard = TestPasteboard()
+        pasteboard.board.clearContents()
+        pasteboard.board.setString("https://example.org", forType: .string)
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.pasteboardForReading = { pasteboard.board }
+        keyboard.type("read this")
+        keyboard.select(NSRange(location: 5, length: 4))
 
         // Act
-        harness.view.paste(.plain("https://example.org"), changeCount: 1)
+        let handled = keyboard.shortcut("v", keyCode: 9, [.command])
 
         // Assert
-        #expect(harness.text == "read this")
-        #expect(harness.view.formatsCoveringSelection().contains(.link))
+        #expect(handled)
+        #expect(keyboard.view.string == "read this")
+        #expect(keyboard.view.formatsCoveringSelection().contains(.link))
+        #expect(keyboard.sent.html?.contains("href=\"https://example.org\"") == true)
     }
 
     /// RTF is mapped onto the composer's subset: bold stays bold, fonts and colours go.

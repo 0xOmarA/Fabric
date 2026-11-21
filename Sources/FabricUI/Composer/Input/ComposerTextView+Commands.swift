@@ -26,6 +26,14 @@ extension ComposerTextView {
             }
             return true
         }
+        if shortcutBindings.keys(for: WindowShortcuts.paste).contains(where: { $0.matches(event) }) {
+            paste(nil)
+            return true
+        }
+        if shortcutBindings.keys(for: WindowShortcuts.pasteAndMatchStyle).contains(where: { $0.matches(event) }) {
+            pasteAsPlainText(nil)
+            return true
+        }
         if let command = ComposerShortcuts.editingCommands.first(where: {
             shortcutBindings.keys(for: $0).contains { !$0.modifiers.isEmpty && $0.matches(event) }
         }) {

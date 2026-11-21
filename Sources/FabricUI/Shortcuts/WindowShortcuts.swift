@@ -90,7 +90,8 @@ nonisolated package enum WindowShortcuts {
 
     /// menuPasteAndMatchStyle command.
     package static let pasteAndMatchStyle = ShortcutCommand(
-        "window.pasteAndMatchStyle", title: .key(.menuPasteAndMatchStyle), keys: [MenuKeyEquivalent("v", [.command, .option, .shift])], slackRows: [110],
+        "window.pasteAndMatchStyle", title: .key(.menuPasteAndMatchStyle),
+        keys: [MenuKeyEquivalent("v", [.command, .shift]), MenuKeyEquivalent("v", [.command, .option, .shift])], slackRows: [110],
         action: .responderChain("pasteAsPlainText:", tag: 0))
 
     /// menuPasteAsMarkdown command.

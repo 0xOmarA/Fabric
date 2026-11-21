@@ -79,6 +79,9 @@ package final class ComposerTextView: NSTextView {
 
     /// The current keyboard assignments used by the text view.
     package var shortcutBindings: ShortcutBindings = .shared
+
+    /// The system pasteboard for ordinary paste, or a private board in a keyboard test.
+    package var pasteboardForReading: () -> NSPasteboard = { .general }
     /// The marks' cache: computed again after a change of the text, its blocks or the view's width.
     var marksValid = false
     /// The width the cached marks were laid out at.
@@ -186,6 +189,9 @@ package final class ComposerTextView: NSTextView {
     override package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard !isUnderSheet, !hasMarkedText() else {
             return false
+        }
+        if let action = menuItem.action, let answer = validatePaste(action) {
+            return answer
         }
         if let answer = validateBlockMenuItem(menuItem) {
             return answer

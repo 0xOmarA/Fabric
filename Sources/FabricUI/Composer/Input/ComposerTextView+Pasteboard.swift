@@ -34,12 +34,14 @@ extension ComposerTextView {
 
     /// Pastes the richest supported type.
     override package func paste(_ sender: Any?) {
-        paste(ComposerPasteboard.content(of: .general), changeCount: NSPasteboard.general.changeCount)
+        guard isEditable, !hasMarkedText() else { return }
+        let board = pasteboardForReading()
+        paste(ComposerPasteboard.content(of: board), changeCount: board.changeCount)
     }
 
     /// Paste and Match Style: the plain text, literally.
     override package func pasteAsPlainText(_ sender: Any?) {
-        guard isEditable, !hasMarkedText(), let text = NSPasteboard.general.string(forType: .string) else {
+        guard isEditable, !hasMarkedText(), let text = pasteboardForReading().string(forType: .string) else {
             return
         }
         pasteText(text, linkingSelection: false)
@@ -53,10 +55,23 @@ extension ComposerTextView {
     /// Paste as Formatted Markdown (Edit menu): the plain text typed through the shortcut subset, inserted visibly
     /// so the user sees the result before sending.
     @objc package func pasteAsFormattedMarkdown(_ sender: Any?) {
-        guard isEditable, !hasMarkedText(), let text = NSPasteboard.general.string(forType: .string) else {
+        guard isEditable, !hasMarkedText(), let text = pasteboardForReading().string(forType: .string) else {
             return
         }
         insert(MarkdownShortcuts.document(typing: text, settings: .standard))
+    }
+
+    /// Enables paste when the same pasteboard the action reads has a supported type.
+    func validatePaste(_ action: Selector) -> Bool? {
+        switch action {
+        case #selector(paste(_:)), #selector(pasteAsRichText(_:)):
+            let available = pasteboardForReading().types ?? []
+            let supported: [NSPasteboard.PasteboardType] = [.fileURL, .URL, .composerDocument, .html, .rtf, .string, .png, .tiff]
+            return isEditable && supported.contains { available.contains($0) }
+        case #selector(pasteAsPlainText(_:)), #selector(pasteAsFormattedMarkdown(_:)):
+            return isEditable && pasteboardForReading().types?.contains(.string) == true
+        default: return nil
+        }
     }
 
     /// Pastes `content` read from a pasteboard whose contents have `changeCount`.

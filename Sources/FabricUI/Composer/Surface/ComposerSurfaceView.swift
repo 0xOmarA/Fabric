@@ -1179,7 +1179,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package func chooseAttachments(visual: Bool = false) {
         guard canChooseAttachments, let composer else { return }
         choose(visual, composer.window ?? FormKit.window(of: self)) { [weak composer] urls in
-            composer?.attach(urls.map { .file($0) })
+            guard let composer, !urls.isEmpty else { return }
+            composer.attach(urls.map { .file($0) })
+            composer.window?.makeFirstResponder(composer.textView)
         }
     }
 

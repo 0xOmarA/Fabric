@@ -156,14 +156,7 @@ extension ComposerFormat {
         ComposerShortcuts.command(for: self).defaultKeys.first ?? MenuKeyEquivalent("", [])
     }
 
-    /// The focused composer's command matching the current assignment.
-    @MainActor
-    package init?(keyEvent: NSEvent) {
-        guard let format = Self.allCases.first(where: { format in
-            ShortcutBindings.shared.keys(for: ComposerShortcuts.command(for: format)).contains { $0.matches(keyEvent) }
-        }) else { return nil }
-        self = format
-    }
+
 }
 
 /// Composer toolbar and context controls addressable by an assigned key.

@@ -30,11 +30,13 @@ struct ComposerUploadShortcutTests {
         // Act
         let handled = open.window.performKeyEquivalent(with: event)
         let attachments = composer.attachments
+        let focused = open.window.firstResponder === composer.textView
         await open.close()
 
         // Assert
         #expect(handled)
         #expect(chooserUses == (editable ? [false] : []))
         #expect(attachments == (editable ? [.file(file)] : []))
+        #expect(focused == editable)
     }
 }
