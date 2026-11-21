@@ -43,6 +43,7 @@ struct MediaViewerGalleryTests {
         }
         let preview = try #require(white.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let image = NSImage(cgImage: preview, size: previewSize)
+        let nativePlayer = NSView()
         let video = example == .video || example == .videoWaiting
         let content = MediaViewerContent(
             name: "picture.png", subtitle: "Aster · 09:00", accessibilityLabel: "Picture viewer",
@@ -59,7 +60,9 @@ struct MediaViewerGalleryTests {
         case .waiting, .loadingUnknown, .videoWaiting: break
         case .loadingKnown: viewer.display(.loading(0.4))
         case .image: viewer.showOriginal(image, reducesMotion: true)
-        case .video: viewer.display(.shown)
+        case .video:
+            viewer.showPlayer(nativePlayer)
+            viewer.display(.shown)
         case .retryable, .permanent: viewer.display(.failed(reason: Self.explanation, canRetry: example == .retryable))
         case .saveableFailure: viewer.display(.failed(reason: Self.explanation, canRetry: false), saveWithoutPreview: true)
         }
@@ -67,7 +70,8 @@ struct MediaViewerGalleryTests {
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
             let sample = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2 - 460, y: bitmap.pixelsHigh / 2))
             return (size: size, sample: sample, area: viewer.picture.frame, explanation: viewer.failureReason.frame,
-                    title: viewer.failureTitle.frame, retry: viewer.retry.frame, failureTop: viewer.failureTitle.frame.minY - 38)
+                    title: viewer.failureTitle.frame, retry: viewer.retry.frame, failureTop: viewer.failureTitle.frame.minY - 38,
+                    nativePlayer: nativePlayer.frame, picture: viewer.shownPictureFrame())
         }
 
         // Assert
@@ -84,6 +88,7 @@ struct MediaViewerGalleryTests {
         #expect(viewer.progressBar.frame.height == 3)
         for frame in frames {
             #expect(frame.area.width == frame.size.width - 144)
+            if example == .video { #expect(frame.nativePlayer == frame.picture) }
             let grey = try #require(frame.sample.usingColorSpace(.sRGB)).redComponent
             if example != .waiting && !failure {
                 #expect(grey >= 0.95, "The capture samples the white preview in the loading and shown states.")

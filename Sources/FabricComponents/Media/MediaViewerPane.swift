@@ -41,6 +41,8 @@ open class MediaViewerPane: NSView {
 
     /// The picture.
     package let picture = MediaViewerPictureView()
+    /// The native playback view installed by the host, when its item is ready.
+    private var playbackView: NSView?
     /// The sender's picture.
     private let avatar: NSView
     /// The file name line.
@@ -298,6 +300,18 @@ open class MediaViewerPane: NSView {
         display(.loading(nil))
     }
 
+    /// Places the ready native player in the picture viewport and keeps it fitted on resize.
+    package func showPlayer(_ player: NSView?) {
+        guard player !== playbackView else { return }
+        playbackView?.removeFromSuperview()
+        playbackView = player
+        if let player {
+            player.frame = shownPictureFrame()
+            addSubview(player, positioned: .above, relativeTo: picture)
+        }
+        needsLayout = true
+    }
+
     /// Takes the shown picture's new place among the pictures (older pictures arrived, or one left): the arrows and
     /// VoiceOver's place follow; the picture stays as it is.
     package func updatePlace(position: Int, count: Int, hasPrevious: Bool, hasNext: Bool) {
@@ -468,6 +482,7 @@ open class MediaViewerPane: NSView {
         }
 
         let shown = shownPictureFrame()
+        playbackView?.frame = shown
         failureDim.frame = shown
         let playInset = MediaViewerMetrics.playInset
         let playSide = MediaViewerMetrics.playSide

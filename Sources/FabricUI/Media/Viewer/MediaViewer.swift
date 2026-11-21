@@ -562,10 +562,10 @@ package final class MediaViewer {
             view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
             return
         }
-        let shown = AVPlayerView(frame: view.shownPictureFrame())
+        let shown = AVPlayerView(frame: .zero)
         shown.controlsStyle = .floating
         shown.player = player.avPlayer
-        view.addSubview(shown, positioned: .above, relativeTo: view.picture)
+        view.showPlayer(shown)
         playerView = shown
         view.update(.shown)
         if let source, source.speakersAllowed, MediaViewerPlayback.start(callConnected: source.callConnected) == .plays {
@@ -592,7 +592,7 @@ package final class MediaViewer {
         video?.pause()
         video = nil
         playerView?.player = nil
-        playerView?.removeFromSuperview()
+        view.showPlayer(nil)
         playerView = nil
         openFile?.close()
         openFile = nil
