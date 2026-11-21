@@ -542,7 +542,6 @@ Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	spacing:3
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	2	spacing:4
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	spacing:6
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	spacing:8
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	height:24
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	height:30
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	inset=8
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	letaddPeopleTitleGap:CGFloat=30
@@ -550,15 +549,10 @@ Sources/FabricUI/Forms/Rooms/FormKit.swift	1	letdialogButtonHeight:CGFloat=36
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	letdialogButtonMinimumWidth:CGFloat=80
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	letlabelGap:CGFloat=19
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	lettitleGap:CGFloat=24
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	lineWidth=1.5
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	lineWidth=2
-Sources/FabricUI/Forms/Rooms/FormKit.swift	3	size:13
+Sources/FabricUI/Forms/Rooms/FormKit.swift	2	size:13
 Sources/FabricUI/Forms/Rooms/FormKit.swift	5	size:15
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	size:18
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	spacing:6
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	spacing=6
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	width:54
-Sources/FabricUI/Forms/Rooms/FormKit.swift	1	withAlphaComponent(0.5
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	2	size:11
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	size:16
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	size:18
