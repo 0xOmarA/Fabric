@@ -30,9 +30,17 @@ extension MainWindowController {
         }
     }
 
-    /// The shown account's active call controls, including a minimized panel.
+    /// The shown account's active call controls, or the only other account's active call controls.
     private var currentCallControl: CallViewController? {
-        guard let calls = session?.calls, let active = calls.coordinator.inCallItem, active.label != .join else {
+        if let session, let shown = callControl(of: session) { return shown }
+        let others = openedSessions().filter { $0 !== session }.compactMap(callControl(of:))
+        return others.count == 1 ? others.first : nil
+    }
+
+    /// A session's visible or minimized panel for the call it is following.
+    private func callControl(of session: AccountSession) -> CallViewController? {
+        let calls = session.calls
+        guard let active = calls.coordinator.inCallItem, active.label != .join else {
             return nil
         }
         return calls.coordinator.window(for: active.room)?.callViewController

@@ -661,6 +661,9 @@ package final class MediaViewer {
                 menu.addItem(.separator())
             }
             let menuItem = NSMenuItem(title: entry.0, action: #selector(MoreTarget.chosen(_:)), keyEquivalent: "")
+            if let command = moreShortcut(for: entry.1) {
+                ShortcutBindings.shared.showKey(for: command, in: menuItem)
+            }
             menuItem.target = target
             menuItem.representedObject = MoreChoice(action: entry.1)
             menuItem.isEnabled = entry.2
@@ -671,6 +674,17 @@ package final class MediaViewer {
         }
         menu.autoenablesItems = false
         return menu
+    }
+
+    /// The registry command for a configurable action in the viewer's More menu.
+    private func moreShortcut(for action: MediaViewerAction) -> ShortcutCommand? {
+        switch action {
+        case .showInConversation: return SearchCallFileShortcuts.showMediaInConversation
+        case .openInApp: return SearchCallFileShortcuts.openMediaInApp
+        case .save: return SearchCallFileShortcuts.viewerControls.first { $0.1 == .save }?.0
+        case .copy: return SearchCallFileShortcuts.viewerControls.first { $0.1 == .copy }?.0
+        case .share: return SearchCallFileShortcuts.viewerControls.first { $0.1 == .share }?.0
+        }
     }
 
     /// The Share button: the system's sharing services over the shown picture, from the window's share path, which
