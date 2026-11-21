@@ -113,7 +113,7 @@ struct CallWindowLookTests {
     /// A compact connecting call only fills the camera slot after the facts arrive.
     @Test func theCameraSlotKeepsTheOtherMiniControlsInPlace() throws {
         // Arrange
-        let (window, _) = makeWindow(.test(.calling, media: .voice, streams: .none))
+        let (window, _) = makeWindow(.test(.calling, media: .voice, streams: CallMediaFacts.none))
         let controller = window.callViewController
         let camera = try #require(controller.circle(for: .camera))
         let prior = controller.drawnRow

@@ -5,6 +5,13 @@ import FabricVoIP
 import QuartzCore
 import Synchronization
 
+/// The first view of a given type within the rendered call stage.
+@MainActor
+func renderedCallSubview<View: NSView>(_ type: View.Type, in root: NSView) -> View? {
+    if let view = root as? View { return view }
+    return root.subviews.lazy.compactMap { renderedCallSubview(type, in: $0) }.first
+}
+
 /// One request the call surfaces made of the call machinery.
 enum RecordedAction: Equatable, Sendable {
     /// `answer(in:)`.

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Builds the whole package with every test target and assembles the gui-suite bundle from that build, once, and
-# records both (scripts/lib/prebuilt.sh), so every `scripts/test.sh <suite> --prebuilt` after it in the same folder
-# builds nothing and assembles nothing: the check that runs every suite on one commit builds once.
+# Builds and records the whole package with every test target (scripts/lib/prebuilt.sh), so the suites of one check
+# can all run on the same build. With --with-bundle, also assembles and records the signed gui-suite bundle.
 #
-# Usage: scripts/prebuild.sh [--scratch-path DIR]
+# Usage: scripts/prebuild.sh [--scratch-path DIR] [--with-bundle]
 #
 # It refuses a working tree that differs from HEAD, since the record names HEAD's tree. It runs the generators
 # scripts/test.sh runs before its build, and refuses when they change a file (the checked-in indexes are stale; the
 # lint's L38 names them). It removes any earlier record before it starts, so a build or an assembly that fails or is
-# stopped leaves no record, and writes the new one only when both succeeded and the tree is still the one it started
+# stopped leaves no record, and writes it only when the requested work succeeded and the tree is the one it started
 # from. Run it through the machine limiter, as any build.
 set -uo pipefail
 
@@ -23,11 +22,13 @@ TOOLS="$REPO_ROOT/.tools"
 SWIFTPM_CACHE="$TOOLS/swiftpm-cache"
 
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
+WITH_BUNDLE=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --scratch-path) [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"; SCRATCH_PATH="$2"; shift 2 ;;
         --scratch-path=*) SCRATCH_PATH="${1#--scratch-path=}"; shift ;;
-        *) fail "unknown argument $1 (usage: scripts/prebuild.sh [--scratch-path DIR])" ;;
+        --with-bundle) WITH_BUNDLE=1; shift ;;
+        *) fail "unknown argument $1 (usage: scripts/prebuild.sh [--scratch-path DIR] [--with-bundle])" ;;
     esac
 done
 if [[ -n "$SCRATCH_PATH" ]]; then
@@ -38,8 +39,6 @@ fi
 source "$SCRIPT_DIR/lib/prebuilt.sh" || fail "cannot read scripts/lib/prebuilt.sh"
 # shellcheck source=lib/swift-flags.sh
 source "$SCRIPT_DIR/lib/swift-flags.sh" || fail "cannot read scripts/lib/swift-flags.sh"
-# shellcheck source=lib/gui-bundle.sh
-source "$SCRIPT_DIR/lib/gui-bundle.sh" || fail "cannot read scripts/lib/gui-bundle.sh"
 
 FOLDER="$(prebuilt_folder "$SCRATCH_PATH")"
 rm -rf "$FOLDER" || fail "cannot remove the earlier record $FOLDER"
@@ -56,11 +55,19 @@ after="$(prebuilt_tree)" || fail "nothing built: the generators changed the tree
 fabric_debug_swift_flags "$SWIFTPM_CACHE" "$SCRATCH_PATH"
 (cd "$REPO_ROOT" && swift build --build-tests "${FABRIC_DEBUG_SWIFT_FLAGS[@]}") || fail "swift build --build-tests failed"
 mkdir -p "$FOLDER" || fail "cannot create $FOLDER"
-bundle="$(gui_bundle_assemble "$SCRATCH_PATH" "$FOLDER/gui-bundle")" || fail "assembling the gui-suite bundle failed"
+if [[ $WITH_BUNDLE -eq 1 ]]; then
+    # shellcheck source=lib/gui-bundle.sh
+    source "$SCRIPT_DIR/lib/gui-bundle.sh" || fail "cannot read scripts/lib/gui-bundle.sh"
+    bundle="$(gui_bundle_assemble "$SCRATCH_PATH" "$FOLDER/gui-bundle" debug --skip-build)" \
+        || fail "assembling the gui-suite bundle failed"
+fi
 
 now="$(prebuilt_tree)" || fail "no record written: $now"
 [[ "$now" == "$tree" ]] || fail "no record written: HEAD's tree changed during the build ($tree, now $now)"
 database="$(prebuilt_database "$SCRATCH_PATH")" || fail "no record written: $database"
-printf 'tree %s\nbuild-database %s\ngui-bundle %s\n' "$tree" "$database" "$bundle" >"$FOLDER/record.new" \
-    && mv "$FOLDER/record.new" "$FOLDER/record" || fail "cannot write $FOLDER/record"
-echo "prebuild.sh: built tree ${tree:0:12} with every test target and assembled $bundle; recorded in $FOLDER/record" >&2
+printf 'tree %s\nbuild-database %s\n' "$tree" "$database" >"$FOLDER/record.new" || fail "cannot write $FOLDER/record.new"
+if [[ $WITH_BUNDLE -eq 1 ]]; then
+    printf 'gui-bundle %s\n' "$bundle" >>"$FOLDER/record.new" || fail "cannot write $FOLDER/record.new"
+fi
+mv "$FOLDER/record.new" "$FOLDER/record" || fail "cannot write $FOLDER/record"
+echo "prebuild.sh: built tree ${tree:0:12} with every test target; recorded in $FOLDER/record" >&2

@@ -51,8 +51,8 @@ struct CallControlsHidingTests {
             let leave = controller.leave
             let row = try #require(stage.subviews.first { $0.subviews.contains(leave) })
             let bands = stage.subviews.filter { $0 is CallBandView }
-            let title = try #require(stage.subviews.first { $0 is CallTitleView })
-            let pill = try #require(stage.subviews.first { $0 is CallStatusPill })
+            let title = try #require(renderedCallSubview(CallTitleView.self, in: stage))
+            let pill = try #require(renderedCallSubview(CallStatusPill.self, in: stage))
             return try ([row] + bands + [title, controller.sizeButton, pill]).map { try #require($0.layer?.opacity) }
         }
 
