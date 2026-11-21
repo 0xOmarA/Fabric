@@ -339,7 +339,7 @@ struct FirstClickReachesOthersTests {
     /// something, or touch only what never left this Mac, take it; an act added later refuses until it is decided.
     @Test func theFixesRuleReadsTheAct() {
         // Arrange
-        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
         ]
 
         // Act

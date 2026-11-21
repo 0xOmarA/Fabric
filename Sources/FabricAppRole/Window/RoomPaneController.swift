@@ -124,6 +124,8 @@ package final class RoomPaneController: NSViewController {
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
     /// 3.12.3).
     package var sendAsFile: (FileToSend, MessagePlacement, TransactionId, TimelineKey) -> Void = { _, _, _, _ in }
+    /// Opens the account's published support contacts from an unsent message.
+    package var contactServerSupport: (TimelineKey) -> Void = { _ in }
     /// Review Devices… on a message the trust policy holds back: the window shows the person whose changed identity
     /// holds it, so the user can verify them (DESIGN 3.12.2, C69).
     package var reviewDevices: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
@@ -522,7 +524,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -600,7 +602,7 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
             break
@@ -703,6 +705,10 @@ extension RoomPaneController: TimelineActionHandling {
         case .contactAdministrator:
             if let url = SendingFixes.administratorURL(of: echo), let link = try? LinkURL(url.absoluteString) {
                 navigate(.external(link))
+            }
+        case .contactServerSupport:
+            if SendingFixes.canUseServerSupport(echo) {
+                contactServerSupport(timeline)
             }
         case .reviewDevices:
             reviewDevices(echo.transaction, echo.heldPeople, timeline)

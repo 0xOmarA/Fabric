@@ -77,6 +77,26 @@ struct TranscriptSendingTests {
         #expect(SendingFixes(try Self.echoItem("queued", phase: .queued), server: "example.org") == nil)
     }
 
+    /// A usable administrator link wins, otherwise the fix menu can open the published support contacts.
+    @Test func resourceLimitOffersPublishedSupportOnlyWithoutAnAdministratorLink() throws {
+        // Arrange
+        let fallback = ResourceLimit(adminContact: nil, message: nil)
+        let direct = ResourceLimit(adminContact: UserText("mailto:support@example.org"), message: nil)
+        let message = try Self.echoItem("usage-limit", phase: .failed(.resourceLimited(fallback)))
+        let withLink = try Self.echoItem("direct-support", phase: .failed(.resourceLimited(direct)))
+
+        // Act
+        let unknown = SendingFixes(message, server: "example.org")
+        let published = SendingFixes(message, server: "example.org", serverSupportAvailable: true)
+        let administrator = SendingFixes(withLink, server: "example.org", serverSupportAvailable: true)
+
+        // Assert
+        #expect(unknown?.actions == [.tryAgain, .deleteUnsent, .copy])
+        #expect(published?.actions == [.contactServerSupport, .tryAgain, .deleteUnsent, .copy])
+        #expect(published?.inline == .tryAgain)
+        #expect(administrator?.actions == [.contactAdministrator, .tryAgain, .deleteUnsent, .copy])
+    }
+
     /// A message the trust policy holds back offers what 3.12.2 lists for it: with the people holding it known, Review
     /// Devices… inline and first in the menu, then Send Anyway and Delete Message; while they are not known, no inline fix
     /// (Send Anyway accepts a changed identity, so it is never a one-click fix on the line) and Send Anyway and Delete
