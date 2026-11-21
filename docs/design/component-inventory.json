@@ -906,5 +906,13 @@
     ],
     "call": "\\bSearchSuggestionRemoveButton\\s*\\(",
     "bypass": "\\bclass\\s+\\w*SearchSuggestionRemoveButton\\s*[:<{]"
+  },
+  {
+    "name": "MessageReplyInk",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageReplyInk.swift"
+    ],
+    "call": "\\bMessageReplyInk\\.(?:Context|Quote)\\b",
+    "bypass": "\\b(?:struct|class|enum)\\s+\\w*MessageReplyInk\\b"
   }
 ]
