@@ -467,8 +467,8 @@
     "owners": [
       "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
     ],
-    "call": "\\bFormFeedbackLine\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*FormFeedbackLine\\b"
+    "call": "\\b(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\b"
   },
   {
     "name": "MessageTargetPreviewView",

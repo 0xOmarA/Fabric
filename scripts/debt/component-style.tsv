@@ -782,7 +782,6 @@ Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettextInset:CGFloat=32
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettextPadding:CGFloat=2
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettop:CGFloat=14
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letwidth:CGFloat=221
-Sources/FabricUI/Forms/Settings/SettingsPreferences.swift	1	spacing:4
 Sources/FabricUI/Forms/Settings/SettingsPreferences.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/SettingsWindowContent.swift	1	size:13
 Sources/FabricUI/Forms/Settings/SettingsWindowContent.swift	1	size:18
@@ -793,7 +792,6 @@ Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	1	height:28
 Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	1	spacing:10
 Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	2	spacing:8
 Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	1	width:28
-Sources/FabricUI/Forms/Support/FormParts.swift	1	spacing:12
 Sources/FabricUI/Frame/AboutPanel.swift	1	height:200
 Sources/FabricUI/Frame/AboutPanel.swift	1	letwidth:CGFloat=284
 Sources/FabricUI/Frame/AboutPanel.swift	1	spacing=8
