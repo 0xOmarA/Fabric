@@ -44,8 +44,8 @@ private final class EmojiPressSample: NSView {
     /// The gallery constructs this view in code.
     required init?(coder: NSCoder) { nil }
 
-    /// Paints the state around a glyph with the production component.
+    /// Paints the production plate alone so the glyph cannot cover its sampled ink.
     override func draw(_ dirtyRect: NSRect) {
-        ComposerEmojiCell.drawGlyph("😀", font: .systemFont(ofSize: 22), in: bounds, state: state, hoverInk: .red, pressInk: .blue, focusInk: .clear)
+        ComposerEmojiCell.drawPlate(in: bounds, state: state, hoverInk: .red, pressInk: .blue, focusInk: .clear)
     }
 }
