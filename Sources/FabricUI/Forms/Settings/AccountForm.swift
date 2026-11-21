@@ -75,6 +75,8 @@ nonisolated package enum AccountFormCopy {
     package static func textConfirms(_ server: String) -> String {
         "\(server) will confirm this number. Click Continue after you get its text message."
     }
+    /// The existing challenge remains visible while the server resends it.
+    package static let resendingContact = "Resending…"
     /// Resend Code.
     package static let resendCode = "Resend Code"
     /// Resend Email.
@@ -593,6 +595,8 @@ nonisolated package enum ContactSheetState: Sendable, Hashable {
     case verifiedCode(ContactKind, address: String, problem: String?, canRetry: Bool)
     /// The page that waits for the server's confirmation of `address`.
     case confirming(ContactKind, address: String, problem: String?)
+    /// The existing validation message is being sent again through the same challenge.
+    case resending(ContactKind, address: String, via: ContactValidationMethod)
     /// The address is being added.
     case finishing(ContactKind, address: String, via: ContactValidationMethod)
 
@@ -600,9 +604,28 @@ nonisolated package enum ContactSheetState: Sendable, Hashable {
     package var kind: ContactKind {
         switch self {
         case .entering(let kind, _), .sending(let kind), .enterCode(let kind, _, _), .verifying(let kind, _),
-            .verifiedCode(let kind, _, _, _), .confirming(let kind, _, _), .finishing(let kind, _, _): kind
+            .verifiedCode(let kind, _, _, _), .confirming(let kind, _, _), .resending(let kind, _, _), .finishing(let kind, _, _): kind
         }
     }
+
+    /// The current challenge's next resend state. Only the input pages can enter it.
+    package var startResending: Self? {
+        switch self {
+        case .enterCode(let kind, let address, _): .resending(kind, address: address, via: .code)
+        case .confirming(let kind, let address, _): .resending(kind, address: address, via: .link)
+        default: nil
+        }
+    }
+
+    /// A resend refused by the server returns to the same address and verification method.
+    package func resendRefused(_ sentence: String) -> Self {
+        switch self {
+        case .resending(let kind, let address, via: .code): .enterCode(kind, address: address, problem: sentence)
+        case .resending(let kind, let address, via: .link): .confirming(kind, address: address, problem: sentence)
+        default: self
+        }
+    }
+
 }
 
 /// An account's form model: the facts the composition read and the action it carries out.

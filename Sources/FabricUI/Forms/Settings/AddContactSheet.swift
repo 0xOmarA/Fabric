@@ -57,7 +57,7 @@ struct AddContactSheet: View {
     /// The title of `state`'s page.
     private func title(_ state: ContactSheetState) -> String {
         switch state {
-        case .confirming(.email, _, _), .finishing(.email, _, via: .link): AccountFormCopy.checkEmail
+        case .confirming(.email, _, _), .resending(.email, _, via: .link), .finishing(.email, _, via: .link): AccountFormCopy.checkEmail
         default: state.kind == .email ? AccountFormCopy.addEmailTitle : AccountFormCopy.addPhoneTitle
         }
     }
@@ -90,6 +90,13 @@ struct AddContactSheet: View {
             if let problem {
                 PrefsErrorLine(problem)
             }
+        case .resending(let kind, let address, let method):
+            if method == .code {
+                codeContext(address, confirmed: false, editable: false)
+            } else {
+                linkContext(kind)
+            }
+            progress(AccountFormCopy.resendingContact)
         case .finishing(let kind, let address, let method):
             switch method {
             case .code:
@@ -170,6 +177,9 @@ struct AddContactSheet: View {
         case .confirming:
             cancel
             primary(AccountFormCopy.continueTitle, enabled: true) { model.perform(.finishContact) }
+        case .resending(_, _, let method):
+            cancel
+            primary(method == .code ? AccountFormCopy.verify : AccountFormCopy.continueTitle, enabled: false) {}
         case .finishing:
             cancel.disabled(true)
             primary(AccountFormCopy.continueTitle, enabled: false) {}
@@ -194,12 +204,14 @@ struct AddContactSheet: View {
     private func resendButton(_ state: ContactSheetState) -> AnyView? {
         let title: String
         switch state {
-        case .enterCode: title = AccountFormCopy.resendCode
-        case .confirming(.email, _, _): title = AccountFormCopy.resendEmail
-        case .confirming(.phone, _, _): title = AccountFormCopy.resendText
+        case .enterCode, .resending(_, _, via: .code): title = AccountFormCopy.resendCode
+        case .confirming(.email, _, _), .resending(.email, _, via: .link): title = AccountFormCopy.resendEmail
+        case .confirming(.phone, _, _), .resending(.phone, _, via: .link): title = AccountFormCopy.resendText
         case .entering, .sending, .verifying, .verifiedCode, .finishing: return nil
         }
-        return AnyView(Button(title) { model.perform(.resendContact) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(title))
+        return AnyView(
+            Button(title) { model.perform(.resendContact) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(title)
+                .disabled(state.startResending == nil))
     }
 
     /// The default button.

@@ -1,5 +1,13 @@
 [
   {
+    "name": "AcknowledgementList",
+    "owners": [
+      "Sources/FabricComponents/Forms/AcknowledgementList.swift"
+    ],
+    "call": "\\bAcknowledgementList\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AcknowledgementList\\b"
+  },
+  {
     "name": "FormFeedbackLine",
     "owners": [
       "Sources/FabricComponents/Forms/FormFeedbackLine.swift"

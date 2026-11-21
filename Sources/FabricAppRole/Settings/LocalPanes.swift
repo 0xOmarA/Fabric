@@ -786,18 +786,22 @@ package final class SettingsAccountModels {
                 self?.codeEntered(outcome, kind: kind, shown: address, server: server, sheet: number)
             }
         case .resendContact:
-            guard let pending = pendingContact, let sheet = form.contactSheet else {
+            guard let pending = pendingContact, let resending = form.contactSheet?.startResending else {
                 return
             }
-            switch sheet {
-            case .enterCode, .confirming: break
-            default: return
-            }
             let number = contactSheets
+            form.showContactSheet(resending)
             tasks.spawn { [weak self] in
                 let start = await settings.contacts.resend(pending)
-                guard let self, form.contactSheet == sheet else { return }
-                started(start, kind: sheet.kind, shown: Self.shown(pending.address), server: server, sheet: number)
+                guard let self, contactSheets == number, form.contactSheet == resending else { return }
+                switch start {
+                case .refused(let refusal):
+                    form.showContactSheet(resending.resendRefused(Self.sentence(refusal, server: server)))
+                case .notPermittedByServer, .serverFactsUnknown, .needsFullAccount:
+                    form.showContactSheet(resending.resendRefused(AccountFormCopy.addressFailed))
+                case .enterCode, .followTheLink, .openedAccountPage:
+                    started(start, kind: resending.kind, shown: Self.shown(pending.address), server: server, sheet: number)
+                }
             }
         case .finishContact:
             guard let pending = pendingContact, let sheet = form.contactSheet else {
