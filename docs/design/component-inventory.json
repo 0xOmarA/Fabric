@@ -578,5 +578,22 @@
     ],
     "call": "\\bComposerMentionGlyph\\.render\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+(?:ComposerMentionGlyph|PillDrawing)\\b"
+  },
+  {
+    "name": "CompactListRowView",
+    "owners": [
+      "Sources/FabricComponents/Rows/CompactListRow.swift"
+    ],
+    "call": "\\bCompactListRowView(?:\\s*\\(|\\.drawSelection\\s*\\()",
+    "bypass": "\\b(?:class|struct|enum)\\s+CompactListRowView\\b"
+  },
+  {
+    "name": "ComposerCompletionFooter",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerCompletionFooter.swift",
+      "Sources/FabricUI/Composer/Autocomplete/AutocompletePopup.swift"
+    ],
+    "call": "\\b(?:ComposerCompletionFooter\\s*\\(|SuggestionFooter\\.height\\s*\\()",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:ComposerCompletionFooter|SuggestionFooter)\\b"
   }
 ]

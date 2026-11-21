@@ -24,6 +24,14 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
 
     /// The shared picture size across these compact people and suggestion rows.
     package static let pictureSide: CGFloat = 20
+    /// The completion row's leading and trailing gutters.
+    package static let completionInset: CGFloat = 16
+    /// The gap after a picture and after the completion title.
+    package static let completionGap: CGFloat = 8
+    /// The native label cell's space outside the measured title ink.
+    private static let completionLabelClearance: CGFloat = 4
+    /// The emoji glyph can extend beyond the standard picture slot.
+    private static let completionGlyphOverhang = CGSize(width: 4, height: 3)
 
     /// The measured leading slot in this placement.
     package var leadingSide: CGFloat {
@@ -37,7 +45,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .reaction(let scroller): (14, 14 + scroller)
         case .receipt(let scroller): (4, 8 + scroller)
         case .recipient: (24, 24)
-        case .completion: (16, 16)
+        case .completion: (Self.completionInset, Self.completionInset)
         }
     }
 
@@ -66,7 +74,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         let left = bounds.minX + insets.left
         let right = bounds.maxX - insets.right
         let pictureSide = leadingSide
-        let pictureGap: CGFloat = if case .receipt = self { 10 } else { 8 }
+        let pictureGap: CGFloat = if case .receipt = self { 10 } else { Self.completionGap }
         let picture = CGRect(x: left, y: bounds.midY - pictureSide / 2, width: pictureSide, height: pictureSide)
         let leading = hasLeading ? picture.maxX + pictureGap : left
         let available = max(right - leading, 0)
@@ -115,7 +123,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .recipient, .completion:
             titleHeight = 20
             detailHeight = 17
-            gap = self == .recipient ? 6 : 8
+            gap = self == .recipient ? 6 : Self.completionGap
             titleMeasure = min(titleWidth, width)
             detailX = leading + titleMeasure + gap
             detailMeasure = min(detailWidth ?? 0, max(width - titleMeasure - gap, 0))
@@ -131,6 +139,17 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
     /// Mirrors a leading-aligned frame without changing its measured width or text column.
     private static func mirror(_ rect: CGRect, about right: CGFloat) -> CGRect {
         CGRect(x: right - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+    }
+
+    /// Measures the native completion label, whose clearances differ from a recipient row.
+    @MainActor fileprivate func titleWidth(for title: NSTextField) -> CGFloat {
+        self == .completion ? title.attributedStringValue.size().width.rounded(.up) + Self.completionLabelClearance : title.intrinsicContentSize.width
+    }
+
+    /// Allows a native emoji font to extend beyond a 20 pt picture slot.
+    @MainActor fileprivate func leadingFrame(_ slot: CGRect, for leading: NSView) -> CGRect {
+        guard self == .completion, leading is NSTextField else { return slot }
+        return slot.insetBy(dx: -Self.completionGlyphOverhang.width, dy: -Self.completionGlyphOverhang.height)
     }
 }
 
@@ -204,12 +223,23 @@ package final class CompactListRowView: NSView {
     /// Measures the two labels with the current text's font, so the frames follow appearance updates and reuse.
     package override func layout() {
         super.layout()
+        let detailWidth = variant == .completion ? bounds.width : detail.intrinsicContentSize.width
         let sizes = variant.frames(
             in: bounds, role: role, hasLeading: leading != nil,
-            titleWidth: title.intrinsicContentSize.width, detailWidth: detail.isHidden ? nil : detail.intrinsicContentSize.width,
+            titleWidth: variant.titleWidth(for: title), detailWidth: detail.isHidden ? nil : detailWidth,
             rtl: userInterfaceLayoutDirection == .rightToLeft)
-        leading?.frame = sizes.leading
+        if let leading { leading.frame = variant.leadingFrame(sizes.leading, for: leading) }
         title.frame = sizes.title
         detail.frame = sizes.detail
+    }
+
+    /// Creates the native glyph label for a completion that uses emoji instead of an image.
+    package static func emoji(_ value: String, font: NSFont) -> NSTextField {
+        let label = NSTextField(labelWithString: value)
+        label.font = font
+        label.alignment = .center
+        label.isHidden = value.isEmpty
+        label.setAccessibilityElement(false)
+        return label
     }
 }

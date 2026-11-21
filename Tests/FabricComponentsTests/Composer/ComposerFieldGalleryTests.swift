@@ -398,6 +398,39 @@ struct ComposerFieldGalleryTests {
         #expect(glyph.bounds.minY == font.descender - 1)
     }
 
+    /// A wrapped C58 disclosure keeps its entire explanation under the completion's row.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func completionRowAndDisclosureKeepTheirFullContent(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let message = "Custom emoji aren't encrypted, so your server can see them."
+        let font = NSFont.systemFont(ofSize: 11.5)
+        let emoji = CompactListRowView.emoji("👋", font: .systemFont(ofSize: 20))
+        let row = CompactListRowView(variant: .completion, leading: emoji)
+        let footer = ComposerCompletionFooter(image: nil, font: font, ink: .labelColor, divider: { .separatorColor })
+        let narrow: CGFloat = 144
+        let wide: CGFloat = 320
+        let rowHeight = CompactListRowVariant.completion.height
+        let height = ComposerCompletionFooter.height(of: message, width: narrow, font: font)
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: narrow, height: rowHeight + height))
+        row.frame = CGRect(x: 0, y: height, width: narrow, height: rowHeight)
+        footer.frame = CGRect(x: 0, y: 0, width: narrow, height: height)
+        host.addSubview(row)
+        host.addSubview(footer)
+
+        // Act
+        row.title.stringValue = ":wave:"
+        row.detail.isHidden = true
+        footer.show(message)
+        let shown = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
+        footer.show(nil)
+
+        // Assert
+        #expect(shown.pixelsWide == 288 && !emoji.isHidden)
+        #expect(emoji.frame.width == 28 && row.title.frame.minX == 44)
+        #expect(height > ComposerCompletionFooter.height(of: message, width: wide, font: font))
+        #expect(footer.bounds.contains(footer.label.frame) && footer.isHidden)
+    }
+
 }
 
 /// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.

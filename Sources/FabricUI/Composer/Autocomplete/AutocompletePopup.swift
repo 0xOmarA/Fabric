@@ -276,15 +276,13 @@ package final class AutocompleteRowView: NSTableRowView {
 /// `suggestionMatchSelectedText`.
 package final class SuggestionCell: NSView, PointerHoverable {
     /// The row's leading inset.
-    package static let inset: CGFloat = 16
+    package static let inset = CompactListRowVariant.completionInset
     /// The picture's side.
-    package static let picture: CGFloat = 20
+    package static let picture = CompactListRowVariant.pictureSide
     /// The picture to the title.
-    package static let pictureGap: CGFloat = 8
+    package static let pictureGap = CompactListRowVariant.completionGap
     /// The title to the detail.
-    package static let detailGap: CGFloat = 8
-    /// Space the label cell needs in addition to the measured title.
-    private static let labelClearance: CGFloat = 4
+    package static let detailGap = CompactListRowVariant.completionGap
     /// The title's font.
     package static let titleFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
     /// The detail's font.
@@ -295,11 +293,13 @@ package final class SuggestionCell: NSView, PointerHoverable {
     /// The text typed, marked in the title.
     package private(set) var typed: String
     /// The title.
-    package let label = NSTextField(labelWithString: "")
+    package var label: NSTextField { content.title }
     /// The detail.
-    package let detail = NSTextField(labelWithString: "")
+    package var detail: NSTextField { content.detail }
     /// The emoji, for an emoji row.
-    package let emoji = NSTextField(labelWithString: "")
+    package let emoji: NSTextField
+    /// The shared compact list body measures and draws these labels and the leading slot.
+    private let content: CompactListRowView
     /// The avatar, for a person's or a room's row.
     package let avatar: AvatarView?
     /// The pack image, for a custom emoji's row.
@@ -339,17 +339,28 @@ package final class SuggestionCell: NSView, PointerHoverable {
     package init(suggestion: AutocompleteSuggestion, typed: String, avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil) {
         self.suggestion = suggestion
         self.typed = typed
+        let avatar: AvatarView?
         switch suggestion.leading {
         case .person, .room: avatar = AvatarView(side: Self.picture, surface: .card)
         case .none, .emoji, .packImage: avatar = nil
         }
-        if case .packImage = suggestion.leading {
-            packImage = StickerImageView()
-        } else {
-            packImage = nil
+        let glyph: String
+        if case .emoji(let value) = suggestion.leading { glyph = value } else { glyph = "" }
+        let packImage: StickerImageView? = if case .packImage = suggestion.leading { StickerImageView() } else { nil }
+        let emoji = CompactListRowView.emoji(glyph, font: FabricFont.font(size: Self.picture, weight: .regular, design: .standard))
+        let leading: NSView? = switch suggestion.leading {
+        case .person, .room: avatar
+        case .packImage: packImage
+        case .emoji: emoji
+        case .none: nil
         }
+        self.avatar = avatar
+        self.packImage = packImage
+        self.emoji = emoji
+        content = CompactListRowView(variant: .completion, leading: leading)
         super.init(frame: .zero)
         addSubview(plate)
+        addSubview(content)
         plate.autoresizingMask = [.width, .height]
         switch suggestion.leading {
         case .person(let userID):
@@ -357,25 +368,10 @@ package final class SuggestionCell: NSView, PointerHoverable {
                 avatar?.show(person: user, in: room, from: avatars)
             }
         case .room(let roomID, let name): avatar?.show(.roomMonogram(roomID: roomID, name: name))
-        case .emoji(let glyph): emoji.stringValue = glyph
-        case .none, .packImage: break
+        case .none, .emoji, .packImage: break
         }
-        if let packImage {
-            packImage.hideFromVoiceOver()
-            addSubview(packImage)
-        }
-        emoji.font = FabricFont.font(size: 20, weight: .regular, design: .standard)
-        emoji.alignment = .center
-        label.lineBreakMode = .byTruncatingTail
-        detail.lineBreakMode = .byTruncatingTail
+        packImage?.hideFromVoiceOver()
         detail.font = Self.detailFont
-        for view in [emoji, label, detail] as [NSView] {
-            addSubview(view)
-        }
-        if let avatar {
-            addSubview(avatar)
-        }
-        emoji.isHidden = emoji.stringValue.isEmpty
         detail.isHidden = suggestion.detail == nil
         for part in [emoji, label, detail] as [NSView] {
             part.hideFromVoiceOver()
@@ -495,6 +491,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         label.attributedStringValue = attributedTitle()
         detail.stringValue = suggestion.detail ?? ""
         detail.textColor = FabricColor.color(detailInk)
+        content.needsLayout = true
         needsLayout = true
     }
 
@@ -502,16 +499,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
     override package func layout() {
         super.layout()
         plate.frame = bounds
-        let layout = CompactListRowVariant.completion
-        let frames = layout.frames(
-            in: bounds, role: .entry, hasLeading: suggestion.leading != .none,
-            titleWidth: label.attributedStringValue.size().width.rounded(.up) + Self.labelClearance,
-            detailWidth: bounds.width, rtl: userInterfaceLayoutDirection == .rightToLeft)
-        avatar?.frame = frames.leading
-        packImage?.frame = frames.leading
-        emoji.frame = frames.leading.insetBy(dx: -4, dy: -3)
-        label.frame = frames.title
-        detail.frame = frames.detail
+        content.frame = bounds
     }
 }
 
@@ -577,66 +565,23 @@ package final class SuggestionPanel: NSPanel {
     override package var canBecomeMain: Bool { false }
 }
 
-/// The static line that ends the autocomplete panel in an encrypted conversation while it lists pack images (DESIGN.md
-/// C58): a hairline, then `shield.slash` (11 pt) and "Custom emoji aren't encrypted, so your server can see them." in
-/// 11.5 pt secondary, 28 pt tall. It is not a button; VoiceOver reads it after the last row.
-package final class SuggestionFooter: ComposerFlippedView {
-    /// The words' font, 11.5 pt.
-    static let font = FabricFont.font(size: 11.5, weight: .regular, design: .standard)
-    /// The words' leading inset, after the shield.
-    static let textLeading: CGFloat = 30
-    /// The words' trailing inset.
-    static let textTrailing: CGFloat = 12
-    /// The line's height with one line of words, Slack's 28 pt and the hairline.
-    static let singleLine: CGFloat = 29
+/// Supplies the conversation's palette and warning symbol to the shared completion footer.
+package final class SuggestionFooter: ComposerCompletionFooter {
+    /// The text keeps the pane's measured typography.
+    private static let font = FabricFont.font(size: ComposerCompletionFooter.fontSize, weight: .regular, design: .standard)
 
-    /// The height of the line showing `text` in a panel `width` wide: one line's, or taller as the words wrap; a line
-    /// saying something is not encrypted is never cut (DESIGN.md C58).
+    /// Measures the same label that the panel draws.
     package static func height(of text: String, width: CGFloat) -> CGFloat {
-        let available = max(width - textLeading - textTrailing, 1)
-        let bounds = (text as NSString).boundingRect(
-            with: CGSize(width: available, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
-        return max(singleLine, ceil(bounds.height) + 14)
+        ComposerCompletionFooter.height(of: text, width: width, font: font)
     }
 
-    /// The hairline above it.
-    private let rule = ComposerFillView(fill: .hairline, radius: 0)
-    /// The shield.
-    private let shield = NSImageView()
-    /// The words.
-    package let label = NSTextField(labelWithString: "")
-
-    /// An empty line.
+    /// A hidden explanation ready for a list of unencrypted custom emoji.
     init() {
-        super.init(frame: .zero)
-        shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
-        shield.contentTintColor = FabricColor.color(.metaText)
-        shield.hideFromVoiceOver()
-        label.font = Self.font
-        label.textColor = FabricColor.color(.metaText)
-        label.lineBreakMode = .byWordWrapping
-        label.maximumNumberOfLines = 0
-        label.cell?.wraps = true
-        [rule, shield, label].forEach(addSubview)
+        super.init(image: FabricSymbol.image(SymbolUse(.shieldSlash, Self.glyphSize)), font: Self.font, ink: FabricColor.color(.metaText)) {
+            FabricColor.color(.hairline)
+        }
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `text`, or hides the line for nil.
-    func show(_ text: String?) {
-        label.stringValue = text ?? ""
-        isHidden = text == nil
-        needsLayout = true
-    }
-
-    /// The hairline at the top, the shield 12 pt in, the words after it.
-    override package func layout() {
-        super.layout()
-        rule.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 1)
-        shield.frame = CGRect(x: 12, y: 8.5, width: 12, height: 12)
-        label.frame = CGRect(x: Self.textLeading, y: 7, width: max(bounds.width - Self.textLeading - Self.textTrailing, 0), height: max(bounds.height - 14, 15))
-    }
+    /// The suggestion list assembles the footer in code.
+    package required init?(coder: NSCoder) { nil }
 }
