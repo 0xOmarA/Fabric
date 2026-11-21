@@ -56,6 +56,22 @@ nonisolated package enum FormsCopy {
     package static let add = "Add"
     /// Save Changes.
     package static let saveChanges = "Save Changes"
+
+    /// A permission menu choice that opens an integer field.
+    package static let customLevelOption = "Custom…"
+    /// The question title and accessible name of a custom permission field.
+    package static let customLevelTitle = "Custom Level"
+    /// Why the confirmed level cannot be written again as a change.
+    package static let customLevelUnchanged = "Enter a different level to make a change."
+    /// Why a well-formed level cannot change this room or person.
+    package static let customLevelNotAllowed = "Your role does not allow this level."
+    /// The inclusive bounds of the permission field.
+    package static func customLevelBounds(_ range: ClosedRange<Int64>) -> String {
+        "Enter a whole number from \(range.lowerBound) to \(range.upperBound)."
+    }
+
+    /// Shown while the selected room setting is written.
+    package static let savingSettings = "Saving changes…"
     /// Try Again.
     package static let tryAgain = "Try Again"
     /// Edit.

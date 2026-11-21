@@ -374,5 +374,29 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "AppKitRoomPhotoEditorLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitRoomPhotoEditorLayout.swift"
+    ],
+    "call": "\\bAppKitRoomPhotoEditorLayout\\.make\\s*\\(",
+    "bypass": "class\\s+\\w+RoomPhotoEditorLayout\\s*[:{]"
+  },
+  {
+    "name": "AppKitNumberStepper",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitNumberStepper.swift"
+    ],
+    "call": "\\bAppKitNumberStepper\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitNumberStepper\\b"
+  },
+  {
+    "name": "AppKitPromptPicker",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPromptPicker.swift"
+    ],
+    "call": "\\bAppKitPromptPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPromptPicker\\b"
   }
 ]

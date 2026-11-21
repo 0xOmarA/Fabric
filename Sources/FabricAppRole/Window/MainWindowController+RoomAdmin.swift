@@ -194,7 +194,7 @@ extension MainWindowController {
                         return
                     }
                     self.askLevel(
-                        of: line.target, title: line.title, detail: L10n.roomAdminPermissionDetail(), choices: choices, current: line.level, tab: tab, room: room,
+                        of: line.target, title: line.title, detail: L10n.roomAdminPermissionDetail(), choices: choices, current: line.level, permissions: permissions, tab: tab, room: room,
                         session: session)
                 }
             }
@@ -220,7 +220,7 @@ extension MainWindowController {
                     }
                     self.askLevel(
                         of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(name)), detail: L10n.roomAdminRoleDetail(), choices: choices,
-                        current: level, own: permissions.ownPower, tab: tab, room: room, session: session)
+                        current: level, permissions: permissions, tab: tab, room: room, session: session)
                 }
             }
         }
@@ -261,33 +261,85 @@ extension MainWindowController {
         return true
     }
 
-    /// Asks which of `choices` `target` takes, then sets it; a person's role that the account could not undo itself
-    /// (`own`, the account's power: the same level as its own, or its own lowered) is asked about first
-    /// (`confirmLevelChange`).
+    /// Starts at the saved level and accepts only a changed preset or an authorized custom value.
     private func askLevel(
-        of target: PermissionTarget, title: String, detail: String, choices: [RoomAdminChoice], current: Int64, own: EffectivePower? = nil,
+        of target: PermissionTarget, title: String, detail: String, choices: [RoomAdminChoice], current: Int64,
+        permissions: RoomPermissions, minimum: Int64 = -RoomPermissions.roomMaximum,
         tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) {
-        let question = Confirmation(message: title, detail: detail, confirmTitle: FormsCopy.saveChanges)
-        let selected = choices.firstIndex { $0.level == current }
+        var levels: Set<Int64> = []
+        var shown = choices.filter { levels.insert($0.level).inserted }
+        if !shown.contains(where: { $0.level == current }) {
+            shown.insert(RoomAdminChoice(title: L10n.roomAdminCustomLevel(level: Int(clamping: current)), level: current), at: 0)
+        }
+        let options = shown
+        let selected = options.firstIndex { $0.level == current }
+        let question = Confirmation(
+            message: title, detail: detail, confirmTitle: FormsCopy.saveChanges, optionBehavior: .edit(alternate: options.count))
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.chooseOption(question, options: choices.map(\.title), selected: selected, on: detailsQuestionWindow, answer: $0)
+            session.ui.chooseOption(
+                question, options: options.map(\.title) + [FormsCopy.customLevelOption], selected: selected, on: detailsQuestionWindow, answer: $0)
         } answer: { [weak self, weak tab, weak session] answer in
-            guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self, let tab, let session
-            else {
+            guard case .chosen(let index) = answer, index != selected, let self, let tab, let session else {
                 return
             }
-            let choice = choices[index]
-            guard case .user(let user) = target, let own else {
-                self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+            if index == options.count {
+                self.askCustomLevel(
+                    of: target, current: current, permissions: permissions, minimum: minimum, tab: tab, room: room, session: session)
+            } else if options.indices.contains(index) {
+                self.finishLevelChange(of: target, to: options[index], permissions: permissions, tab: tab, room: room, session: session)
+            }
+        }
+    }
+
+    /// Custom… opens a bounded integer field with inline validation. Nothing is written until Save Changes.
+    private func askCustomLevel(
+        of target: PermissionTarget, current: Int64, permissions: RoomPermissions, minimum: Int64,
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) {
+        let lower = max(-RoomPermissions.roomMaximum, minimum)
+        let upper = min(RoomPermissions.roomMaximum, permissions.grantCeiling)
+        guard lower <= upper else {
+            return
+        }
+        let range = lower...upper
+        let question = Confirmation(
+            message: FormsCopy.customLevelTitle, detail: FormsCopy.customLevelBounds(range), confirmTitle: FormsCopy.saveChanges, stepperRange: range)
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.askForText(
+                question, placeholder: FormsCopy.customLevelTitle, initial: String(current), on: detailsQuestionWindow,
+                validating: { text in
+                    guard let value = Int64(text), range.contains(value) else { return FormsCopy.customLevelBounds(range) }
+                    guard value != current else { return FormsCopy.customLevelUnchanged }
+                    return Self.allows(permissions, target, value) ? nil : FormsCopy.customLevelNotAllowed
+                }, answer: $0)
+        } answer: { [weak self, weak tab, weak session] answer in
+            guard case .confirmed(let value) = answer, let level = Int64(value), level != current, range.contains(level),
+                let self, let tab, let session else {
                 return
             }
-            self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.detailsQuestionWindow) { [weak self, weak tab, weak session] in
-                guard let self, let tab, let session else {
-                    return
-                }
-                self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+            let choice = RoomAdminChoice(title: L10n.roomAdminCustomLevel(level: Int(clamping: level)), level: level)
+            self.finishLevelChange(of: target, to: choice, permissions: permissions, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// Commits a level the room allows. A change that cannot be undone by this account keeps its confirmation.
+    private func finishLevelChange(
+        of target: PermissionTarget, to choice: RoomAdminChoice, permissions: RoomPermissions,
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) {
+        guard Self.allows(permissions, target, choice.level) else {
+            return
+        }
+        guard case .user(let user) = target else {
+            setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+            return
+        }
+        confirmLevelChange(of: user, to: choice, own: permissions.ownPower, in: session, on: detailsQuestionWindow) { [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else {
+                return
             }
+            self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
         }
     }
 
@@ -295,20 +347,24 @@ extension MainWindowController {
     private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow, answer: $0)
+            session.ui.askForText(
+                question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow,
+                validating: { (try? UserId($0)) == nil ? L10n.roomAdminNotAPerson() : nil }, answer: $0)
         } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self else {
                 return
             }
             guard let user = try? UserId(text) else {
-                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.detailsQuestionWindow)
                 return
             }
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
+            guard levels.usersDefault < RoomPermissions.roomMaximum else {
+                return
+            }
             self.askLevel(
                 of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(self.memberName(of: user))), detail: L10n.roomAdminRoleDetail(),
-                choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, own: permissions.ownPower, tab: tab, room: room,
-                session: session)
+                choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, permissions: permissions,
+                minimum: levels.usersDefault + 1, tab: tab, room: room, session: session)
         }
     }
 
@@ -378,13 +434,14 @@ extension MainWindowController {
             message: main ? L10n.roomAdminPublishedAddress() : L10n.roomAdminAddAlternativeQuestion(), detail: L10n.roomAdminAddressDetail(),
             confirmTitle: FormsCopy.saveChanges)
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow, answer: $0)
+            session.ui.askForText(
+                question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow,
+                validating: { (try? RoomAlias($0)) == nil ? L10n.roomAdminNotAnAddress() : nil }, answer: $0)
         } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self, text != current else {
                 return
             }
             guard let alias = try? RoomAlias(text) else {
-                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.detailsQuestionWindow)
                 return
             }
             let admin = session.surface.admin.roomSettings

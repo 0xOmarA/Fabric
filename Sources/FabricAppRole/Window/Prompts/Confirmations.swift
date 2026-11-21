@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricComponents
 package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
@@ -78,6 +79,12 @@ package protocol WindowPrompting: AnyObject {
     @discardableResult
     func askForText(
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt
+    /// Asks for one value, using `validation` to explain invalid text before the question can close.
+    @discardableResult
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt
 }
 
@@ -186,6 +193,21 @@ extension WindowPrompting {
         return .gone
     }
 
+    /// Asks through an existing test or headless presenter and handles only a valid answer.
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        askForText(question, placeholder: placeholder, initial: initial, on: window) { result in
+            if case .confirmed(let text) = result, validation(text) != nil {
+                answer(.cancelled)
+            } else {
+                answer(result)
+            }
+        }
+    }
+
     /// Opens no link (askers that draw no field).
     @discardableResult
     package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
@@ -228,6 +250,14 @@ nonisolated package struct ConfirmationOption: Sendable, Equatable {
     }
 }
 
+/// How a question with a menu treats its original option.
+nonisolated package enum OptionPromptBehavior: Sendable, Equatable {
+    /// The initial choice already has meaning and can be confirmed.
+    case choose
+    /// The initial choice is the saved value. One option opens an additional prompt directly.
+    case edit(alternate: Int)
+}
+
 /// A question that confirms or cancels one command.
 nonisolated package struct Confirmation: Sendable, Equatable {
     /// The question.
@@ -243,11 +273,15 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let defaultButton: PromptDefaultButton
     /// The line under the question's field, when it asks with one; empty for none.
     package let fieldLine: String
+    /// Whether the original selection can be confirmed.
+    package let optionBehavior: OptionPromptBehavior
+    /// The bounds of a native stepper beside a numeric field, when the question has one.
+    package let stepperRange: ClosedRange<Int64>?
 
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
-        fieldLine: String = ""
+        fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil
     ) {
         self.message = message
         self.detail = detail
@@ -255,6 +289,8 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         self.destructive = destructive
         self.defaultButton = defaultButton
         self.fieldLine = fieldLine
+        self.optionBehavior = optionBehavior
+        self.stepperRange = stepperRange
     }
 }
 
@@ -498,19 +534,15 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
-        let conversations = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
-        conversations.font = FormKit.bodyFont
-        // Items are added one by one: two conversations may share a name, which `addItems(withTitles:)` would merge.
-        for choice in choices {
-            conversations.menu?.addItem(NSMenuItem(title: choice.name, action: nil, keyEquivalent: ""))
-        }
-        conversations.setVoiceOverLabel(AppCopy.forwardQuestion)
+        let picker = AppKitPromptPicker(
+            ConversationChoice.display(choices), label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
+            caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            chooser: conversations)
+            control: picker)
         _ = sheet.view
         return begin(sheet, on: window) { response in
-            let index = conversations.indexOfSelectedItem
+            let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {
                 answer(.cancelled)
                 return

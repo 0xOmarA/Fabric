@@ -67,10 +67,6 @@ Sources/FabricAppRole/Window/MentionsListViewController.swift	1	size:15
 Sources/FabricAppRole/Window/MentionsListViewController.swift	1	size:18
 Sources/FabricAppRole/Window/MentionsListViewController.swift	3	x:16
 Sources/FabricAppRole/Window/MentionsListViewController.swift	2	y:4
-Sources/FabricAppRole/Window/Prompts/ChoicePrompts.swift	1	height:26
-Sources/FabricAppRole/Window/Prompts/ChoicePrompts.swift	1	width:260
-Sources/FabricAppRole/Window/Prompts/Confirmations.swift	1	height:26
-Sources/FabricAppRole/Window/Prompts/Confirmations.swift	1	width:260
 Sources/FabricAppRole/Window/RoomPaneController.swift	2	height:40
 Sources/FabricAppRole/Window/RoomPaneController.swift	1	letcomposerHeight:CGFloat=44
 Sources/FabricAppRole/Window/RoomPaneController.swift	2	x:24
@@ -743,8 +739,6 @@ Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:10
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:5
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	spacing:8
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	width:560
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	3	width=420
-Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift	1	width=520
 Sources/FabricUI/Forms/Rooms/SpaceBrowserPage.swift	1	cornerRadius=6
 Sources/FabricUI/Forms/Rooms/SpaceBrowserPage.swift	1	letlistHeight:CGFloat=8
 Sources/FabricUI/Forms/Rooms/SpaceBrowserPage.swift	1	letrowHeight:CGFloat=22
