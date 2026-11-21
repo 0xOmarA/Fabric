@@ -58,6 +58,39 @@ struct RoomDepartureLineTests {
         #expect(named == .left(DepartureLine(departure: removal, removerName: UserText("Hosty"))))
     }
 
+    /// A known ban and a public departure become different held-room facts from the same live query.
+    @Test func standingReadsBanAndPublicReentryFromMembership() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let ban = try RoomId("!banned:example.org")
+        let left = try RoomId("!departed:example.org")
+        let rule = #"{"event_id":"$public","type":"m.room.join_rules","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000001,"content":{"join_rule":"public"}}"#
+        try await store.join(ban, name: "Held history")
+        try await store.join(left, name: "Public room", state: [rule])
+        let frames = TestFrames()
+        let capabilities = LiveCapabilities(.member)
+        let banned = RoomStandingModel(
+            room: ban, own: PresentationStore.me, capabilities: capabilities, reader: store.readers, feed: store.feed, scheduler: frames)
+        let departed = RoomStandingModel(
+            room: left, own: PresentationStore.me, capabilities: capabilities, reader: store.readers, feed: store.feed, scheduler: frames)
+        await frames.run { banned.standing == .joined && departed.standing == .joined }
+
+        // Act
+        try await store.applyLeave([try PresentationStore.event(
+            #"{"event_id":"$ban","type":"m.room.member","state_key":"@me:example.org","sender":"@alice:example.org","origin_server_ts":1700000000010,"content":{"membership":"ban"}}"#,
+            in: ban)], in: ban)
+        try await store.applyLeave([try PresentationStore.event(
+            #"{"event_id":"$left","type":"m.room.member","state_key":"@me:example.org","sender":"@me:example.org","origin_server_ts":1700000000010,"content":{"membership":"leave"}}"#,
+            in: left)], in: left)
+        await frames.run { banned.standing != .joined && departed.standing != .joined }
+        let results = (banned.standing, departed.standing)
+        await store.release()
+
+        // Assert
+        #expect(results.0 == .banned)
+        #expect(results.1 == .left(DepartureLine(departure: .left, removerName: nil), reentry: .rejoin))
+    }
+
     /// Counts the next change notification of `model.standing` (an observation fires once).
     private static func observe(_ model: RoomStandingModel, counting notified: NotificationCount) {
         withObservationTracking {

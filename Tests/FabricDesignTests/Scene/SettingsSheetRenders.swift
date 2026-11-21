@@ -54,6 +54,49 @@ struct SettingsSheetRenders {
         #expect(written.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
     }
 
+    /// The report identifies its real target and actual destination at both shipped widths.
+    @Test func reportsShowTheirExactTargetAndReceivingServer() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "report-target")
+        let room = try RoomId("!plans:example.org")
+        let server = try ServerName("reports.example.org")
+        let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Travel plans for Tuesday")
+        let cases: [(String, ReportTarget, String?, MessagePreview?, String, String, Int)] = [
+            ("report-message", .event(room, try EventId("$message:example.org")), nil, preview, "Report Message", "Travel plans for Tuesday", 420),
+            ("report-room", .room(room), "Design Review", nil, "Report “Design Review”", "doesn't remove anything", 460),
+            ("report-person", .user(try UserId("@noor:example.org")), "Noor", nil, "Report Noor", "doesn't block Noor", 460),
+        ]
+        var outputs: [(String?, Int, [String], String, String, Int)] = []
+
+        // Act
+        for (state, target, name, message, title, identifyingWords, width) in cases {
+            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+                let model = ReportModel(target: target, reporter: QuietReporter(), time: ManualTimeSource().timeSource)
+                let subject = ReportSubject(target: target, server: server, name: name, preview: message)
+                let controller = FormHosting.report(model, subject: subject) {}
+                let window = FormsRenderFixtures.sheetWindow(controller)
+                window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
+                let size = controller.view.fittingSize
+                window.setContentSize(size)
+                let key = try RenderKey(surface: "s24-sheets", state: state, appearance: appearance, size: DesignSize(width: Int(size.width), height: Int(size.height.rounded(.up))))
+                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+                outputs.append((controller.title, Int(size.width), words, title, identifyingWords, width))
+                window.close()
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == cases.count * 2)
+        for (controllerTitle, width, words, title, identifyingWords, expectedWidth) in outputs {
+            #expect(controllerTitle == title && width == expectedWidth)
+            #expect(RenderedText.contains(title, in: words))
+            #expect(RenderedText.contains("reports.example.org", in: words))
+            #expect(RenderedText.contains(identifyingWords, in: words))
+            #expect(RenderedText.contains("Reason (Optional)", in: words))
+        }
+    }
+
     /// The security sheets and the report form in Slack's dialog (j06, 3.24.6, ES 1.8.1): Set up recovery with Slack's
     /// radios, Enter recovery key and Export message keys with labelled fields in Slack's input chrome, and Report with
     /// its sentence, Slack's text area and its buttons, light and dark. Each reads its sentence-case title and its
@@ -66,6 +109,7 @@ struct SettingsSheetRenders {
         let account = try AccountKey(String(repeating: "a", count: 32))
         let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let report = ReportModel(target: .room(try RoomId("!plans:example.org")), reporter: QuietReporter(), time: ManualTimeSource().timeSource)
+        let subject = ReportSubject(target: report.target, server: try ServerName("example.org"), name: "Plans")
         let sheets: [(String, () -> NSViewController, [String])] = [
             ("set-up-recovery", { NSHostingController(rootView: SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: PanelFileChooser()) {}) },
              ["Set up recovery", "Make a recovery key for me", "Use a passphrase", "Cancel", "Continue"]),
@@ -73,7 +117,7 @@ struct SettingsSheetRenders {
              ["Enter recovery key", "Recovery key", "Cancel", "Continue"]),
             ("export-keys", { NSHostingController(rootView: SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: PanelFileChooser()) {}) },
              ["Export message keys", "File", "Choose File", "Passphrase", "Repeat passphrase"]),
-            ("report", { FormHosting.report(report) {} }, ["Report", "administrators of your server", "Cancel", "Send Report"]),
+            ("report", { FormHosting.report(report, subject: subject) {} }, ["Report “Plans”", "administrators of example.org", "Cancel", "Report"]),
         ]
         var outputs: [(RenderOutput, [String], String)] = []
 
