@@ -55,14 +55,17 @@ struct CallSurfaceTests {
         let fixture = makeCoordinator(app: .inactive)
         let ringing = CallFacts.test(.incoming, media: .voice, room: "ringing", session: nil)
         fixture.coordinator.apply(ringing)
+        fixture.coordinator.update(CallRoomFacts(peerName: nil, placing: true, answering: true, account: nil), for: ringing.room)
         let before = fixture.coordinator.ringRooms
 
         // Act
         fixture.activity.set(.active)
         let panel = fixture.coordinator.ringPanel(for: ringing.room)
-        let readings = [panel?.row.button(for: .decline), panel?.row.button(for: .answer)].map(ControlReading.init(reading:))
-        panel?.row.button(for: .decline)?.performClick(nil)
-        panel?.row.button(for: .answer)?.performClick(nil)
+        let decline = try #require(panel?.row.button(for: .decline))
+        let answer = try #require(panel?.row.button(for: .answer))
+        let readings = [decline, answer].map(ControlReading.init(reading:))
+        decline.performClick(nil)
+        answer.performClick(nil)
         let requests = await fixture.actions.next(2)
 
         // Assert
@@ -140,6 +143,8 @@ struct CallSurfaceTests {
         // Act
         fixture.coordinator.apply(inCall)
         fixture.coordinator.apply(waiting)
+        let pending = fixture.coordinator.ringPanel(for: waiting.room)?.row.button(for: .answer)
+        fixture.coordinator.update(CallRoomFacts(peerName: nil, placing: true, answering: true, account: nil), for: waiting.room)
         let mirror = fixture.coordinator.ringPanel(for: waiting.room)?.row
         let accept = mirror?.button(for: .answer)
         accept?.performClick(nil)
@@ -151,6 +156,7 @@ struct CallSurfaceTests {
         // Assert
         #expect(windowsWhileInCall == [inCall.room])
         #expect(ringsWhileInCall == [waiting.room])
+        #expect(pending == nil)
         #expect(fixture.coordinator.ringRooms == [waiting.room])
         #expect(mirror?.text == "Voice call from \u{2068}@alice:example.org\u{2069}")
         #expect(requests == [.answer(waiting.room)])

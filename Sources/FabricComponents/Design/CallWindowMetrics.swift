@@ -79,6 +79,11 @@ nonisolated package enum CallWindowMetrics {
     /// The space between the ended window's buttons.
     package static let endedGap: CGFloat = 8
 
+    /// Only the expanded video stage can trade its idle toolbar for more picture.
+    package static func hidesIdleChrome(isExpanded: Bool, displaysVideo: Bool) -> Bool {
+        isExpanded && displaysVideo
+    }
+
     /// The small tiles of a screen share stacked upward from the stage's bottom leading corner, 16 pt in, 8 pt apart.
     package static func stackedTiles(count: Int, in stage: CGRect) -> [CGRect] {
         guard count > 0 else { return [] }

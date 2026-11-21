@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import CoreImage
 internal import FabricPresentation
@@ -740,7 +741,9 @@ package final class CallViewController: NSViewController {
     /// The pointer stayed still for `controlsHide`: the large window's controls hide unless they are held.
     private func stillEnded() {
         waitingToHide = false
-        guard windowSize == .large, content.layout != .ended, controlsShown, chromeFade == nil, !controlsHeld else {
+        guard CallWindowMetrics.hidesIdleChrome(isExpanded: windowSize == .large, displaysVideo: content.layout == .video),
+            controlsShown, chromeFade == nil, !controlsHeld
+        else {
             return
         }
         fadeOut()

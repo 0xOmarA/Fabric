@@ -13,6 +13,8 @@ struct RingInvitationGalleryTests {
         case twoLongNames
         /// The room offers a decline alone.
         case declineOnly
+        /// The first room read is still outstanding.
+        case checkingPermission
         /// Responses remain visible but are disabled while a request is pending.
         case pending
     }
@@ -26,7 +28,12 @@ struct RingInvitationGalleryTests {
         decline.title = "Not Now"
         let join = ActionButtonView()
         join.title = "Join"
-        join.isHidden = example == .declineOnly
+        let permission: Bool? = example == .checkingPermission ? nil : example != .declineOnly
+        if case .allowed = RingAnswerRead(permission) {
+            join.isHidden = false
+        } else {
+            join.isHidden = true
+        }
         join.isEnabled = example != .pending
         decline.isEnabled = example != .pending
         let card = RingInvitationCard(
@@ -51,6 +58,7 @@ struct RingInvitationGalleryTests {
         #expect(card.accessibilityLabel() == "Voice call from " + name)
         #expect(portrait.frame.size == CGSize(width: 20, height: 20))
         #expect(decline.frame.height == 34)
+        #expect(join.isHidden == (example == .declineOnly || example == .checkingPermission))
         if long {
             #expect(card.sentence.stringValue.hasPrefix("A"))
             #expect(card.sentence.stringValue.contains(" · W"))

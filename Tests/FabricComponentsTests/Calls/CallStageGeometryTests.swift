@@ -4,6 +4,20 @@ import Testing
 
 /// Measures the call stage's placement at the two supported window sizes.
 struct CallStageGeometryTests {
+    /// An expanded audio stage retains its controls through the same idle interval as a small audio stage.
+    @Test func onlyExpandedVideoAllowsIdleChromeToHide() {
+        // Arrange
+        let windowStates = [(false, false), (true, false), (false, true), (true, true)]
+
+        // Act
+        let fades = windowStates.map { expanded, video in
+            CallWindowMetrics.hidesIdleChrome(isExpanded: expanded, displaysVideo: video)
+        }
+
+        // Assert
+        #expect(fades == [false, false, false, true])
+    }
+
     /// Camera and local share keep their aspect ratio and both fit in the minimum window's live stage.
     @Test func twoPreviewsFitBetweenTheMinimumWindowsBands() throws {
         // Arrange

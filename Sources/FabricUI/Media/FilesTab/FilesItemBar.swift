@@ -143,7 +143,12 @@ package final class FilesItemBar: NSView {
 
     /// The bar's width for its buttons.
     var width: CGFloat {
-        Self.inset * 2 + CGFloat(buttons.count) * Self.cellSide
+        Self.width(for: buttons.count)
+    }
+
+    /// The bar's width for a given number of actions, including both outer insets.
+    static func width(for count: Int) -> CGFloat {
+        inset * 2 + CGFloat(count) * cellSide
     }
 
     /// Shows `actions`; the buttons are built again only when they change.
