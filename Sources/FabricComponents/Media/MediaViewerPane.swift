@@ -854,6 +854,8 @@ package final class MediaViewerProgressBar: NSView {
     }
     /// The sweep's Core Animation key.
     private static let sweepKey = "run"
+    /// The current sweep, kept through resizes and repeated updates.
+    private var sweep: CABasicAnimation?
     /// What it shows.
     package var progress: Double? {
         didSet { update() }
@@ -904,25 +906,26 @@ package final class MediaViewerProgressBar: NSView {
     /// Keeps an existing sweep across layout and waiting updates, ending it when its state leaves.
     func refreshAnimation() {
         guard isIndeterminate, !reducesMotion, !isHidden, bounds.width > 0 else {
+            sweep = nil
             fill.removeAnimation(forKey: Self.sweepKey)
             return
         }
-        guard fill.animation(forKey: Self.sweepKey) == nil else { return }
+        guard sweep == nil else { return }
         let halfSegment = MediaViewerMetrics.progressSegment / 2
         let run = CABasicAnimation(keyPath: "position.x")
         run.fromValue = -halfSegment
         run.toValue = 1 + halfSegment
-        run.beginTime = fill.convertTime(CACurrentMediaTime(), from: nil)
         run.duration = MediaViewerMetrics.progressDuration
         run.repeatCount = .infinity
+        sweep = run
         fill.add(run, forKey: Self.sweepKey)
     }
 
-    /// The sweep's origin in layer time, exposed for geometry tests.
-    package var sweepStart: CFTimeInterval? { fill.animation(forKey: Self.sweepKey)?.beginTime }
-
     /// Whether the bar runs without a value.
     package var isIndeterminate: Bool { progress == nil }
+
+    /// The running animation's identity, so the gallery can verify that layout keeps it.
+    package var sweepIdentity: ObjectIdentifier? { sweep.map(ObjectIdentifier.init) }
 }
 
 /// A non-interactive veil over the retained preview while the failure text is shown.

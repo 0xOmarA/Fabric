@@ -127,16 +127,16 @@ struct MediaViewerGalleryTests {
         bar.progress = nil
 
         // Act
-        let first = try #require(bar.sweepStart)
+        let first = try #require(bar.sweepIdentity)
         bar.frame.size.width = 480
         bar.layoutSubtreeIfNeeded()
         bar.progress = nil
-        let resized = bar.sweepStart
+        let resized = bar.sweepIdentity
         viewer.reducesMotion = true
 
         // Assert
         #expect(resized == first)
-        #expect(bar.sweepStart == nil)
+        #expect(bar.sweepIdentity == nil)
         #expect(bar.isIndeterminate)
     }
 
