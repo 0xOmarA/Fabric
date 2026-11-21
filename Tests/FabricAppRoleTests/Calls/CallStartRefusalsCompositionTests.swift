@@ -116,4 +116,21 @@ struct CallStartRefusalsCompositionTests {
         #expect(resumed == [L10n.callBelowInviteLevel()])
     }
 
+    /// Picking a screen preserves the exact reason that the conversation now refuses a call.
+    @Test func screenSharingPlacementUsesTheConversationRefusal() async throws {
+        // Arrange
+        let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
+        let room = open.rooms[0]
+        let before = open.scene.prompts.informations.count
+
+        // Act
+        open.window.screenShareEnded(.placement(.belowInviteLevel), in: room, of: open.session)
+        await open.scene.settle { open.scene.prompts.informations.count > before }
+        let observed = Array(open.scene.prompts.informations.dropFirst(before))
+        await open.close()
+
+        // Assert
+        #expect(observed == [L10n.callBelowInviteLevel()])
+    }
+
 }

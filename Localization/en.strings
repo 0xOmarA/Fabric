@@ -835,6 +835,9 @@
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
 
+/* Start a screen-sharing call: the system picker could not open. */
+"callScreenPickerUnavailable" = "Couldn't open the screen picker";
+
 /* The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9). */
 "callCameraFailed" = "Couldn't turn on the camera";
 

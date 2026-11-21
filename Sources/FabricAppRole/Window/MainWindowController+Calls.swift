@@ -228,16 +228,16 @@ extension MainWindowController {
         session.ui.spawn { [weak self, weak session] ui in
             let outcome = await calls.placeBySharing(in: room)
             guard ui.isLive, let self, let session else { return }
-            self.shareEnded(outcome, in: room, of: session)
+            self.screenShareEnded(outcome, in: room, of: session)
         }
     }
 
     /// Share My Screen… ended with `outcome`: the alert it asks for, if any.
-    private func shareEnded(_ outcome: ShareChange, in room: RoomId, of session: AccountSession) {
+    package func screenShareEnded(_ outcome: ScreenSharePlacementResult, in room: RoomId, of session: AccountSession) {
         switch outcome {
-        case .done, .cancelled:
+        case .cancelled:
             return
-        case .refusedAccess:
+        case .placement(.captureFailed(.permissionDenied(.screen))):
             let account = session.surface.key
             guard shows(room, of: account), lockedSlots.state == .active else {
                 informCallResult(L10n.callScreenAccessDetail(), about: room, in: session)
@@ -250,8 +250,12 @@ extension MainWindowController {
             } answer: { answer in
                 if answer == .confirmed { settings.open(.screenRecordingPrivacy) }
             }
-        case .failed:
+        case .pickerUnavailable:
+            informCallResult(L10n.callScreenPickerUnavailable(), about: room, in: session)
+        case .placement(.captureFailed):
             informCallResult(L10n.callShareFailed(), about: room, in: session)
+        case .placement(let placement):
+            callStartEnded(placement, in: room, of: session)
         }
     }
 

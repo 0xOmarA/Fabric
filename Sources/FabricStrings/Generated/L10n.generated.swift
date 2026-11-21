@@ -769,6 +769,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
 
+    /// Start a screen-sharing call: the system picker could not open.
+    case callScreenPickerUnavailable
+
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
     case callCameraFailed
 
@@ -7778,6 +7781,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callShareFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
+            ])
+        case .callScreenPickerUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Couldn't open the screen picker"),
             ])
         case .callCameraFailed:
             return L10nTemplate(segments: [
@@ -19042,6 +19049,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callShareFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// Start a screen-sharing call: the system picker could not open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenPickerUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenPickerUnavailable, arguments: [])
     }
 
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
