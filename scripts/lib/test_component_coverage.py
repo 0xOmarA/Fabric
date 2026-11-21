@@ -134,9 +134,43 @@ class Two: NSView { let ink = FabricColor.body }
         report = self.run_census("--summary")
 
         # Assert
-        self.assertLess(report.index("| Message anatomy"), report.index("| Sheets, forms and Settings"))
+        self.assertLess(report.index("| message "), report.index("| forms "))
         self.assertIn("| **Total** | 0 | 1 | 2 | 3 |", report)
         self.assertNotIn("FabricUI.One", report)
+
+    def test_mixed_presentation_counts_as_remaining_work(self):
+        # Arrange
+        self.write(INVENTORY, json.dumps([{
+            "name": "Picture", "owners": ["Sources/FabricComponents/Picture.swift"],
+            "call": r"\bPictureView\s*\(",
+        }]))
+        self.write("Sources/FabricComponents/Picture.swift", """
+open class PictureView: NSView { let outline = NSBezierPath() }
+""")
+        self.write("Sources/FabricUI/Details/Mixed.swift", """
+class KitOnly: PictureView {}
+class TokenAndPicture: PictureView { let label = NSTextField(labelWithString: "Example")
+    let ink = FabricColor.body
+}
+class RawAndPicture: PictureView { let colour = NSColor.red }
+class Unassigned: NSView {}
+""")
+        self.write("Sources/FabricUI/Frame/Plain.swift", "class Unframed: NSView {}\n")
+        self.write("Sources/FabricUI/Attention/Unassigned.swift", "class AttentionView: NSView {}\n")
+
+        # Act
+        text = self.run_census()
+        output = self.coverage(text)
+
+        # Assert
+        self.assertEqual(output["FabricUI.KitOnly"], ("catalogued component", "Picture"))
+        self.assertEqual(output["FabricUI.TokenAndPicture"][0], "tokens only")
+        self.assertIn("local drawing NSTextField(", output["FabricUI.TokenAndPicture"][1])
+        self.assertEqual(output["FabricUI.RawAndPicture"][0], "by itself")
+        self.assertIn("local style literal", output["FabricUI.RawAndPicture"][1])
+        self.assertIn("unowned\tFabricUI.AttentionView\tby itself", text)
+        self.assertIn("details-and-thread\tFabricUI.Unassigned\tby itself", text)
+        self.assertIn("search-and-frame\tFabricUI.Unframed\tby itself", text)
 
 
 if __name__ == "__main__":

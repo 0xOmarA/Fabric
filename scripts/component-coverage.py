@@ -13,8 +13,9 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 APP_MODULES = ("FabricUI", "FabricAppRole")
 MODULES = (*APP_MODULES, "FabricComponents")
-FAMILIES = ("Rows and lists", "Controls and marks", "Feedback", "Sheets, forms and Settings",
-            "Message anatomy and transcript overlays", "Search and shell")
+FAMILIES = ("rows", "controls", "feedback", "forms", "message", "search-and-frame",
+            "composer", "details-and-thread", "sign-in", "calls-and-viewer")
+UNOWNED = "unowned"
 CATEGORIES = ("catalogued component", "tokens only", "by itself")
 VIEW_BASES = frozenset("""
 View NSViewRepresentable NSViewControllerRepresentable NSView NSViewController NSWindowController
@@ -33,6 +34,18 @@ DECLARATION = re.compile(
 ALIAS = re.compile(r"\btypealias\s+(\w+)(?:<[^<>]*>)?\s*=\s*([\w.]+)")
 GENERIC = re.compile(r"<[^<>]*>")
 TOKEN_APIS = {"FabricColor", "FabricFont", "FabricMetric", "DesignToken", "MetricToken", "PaintRole", "FontRole"}
+LOCAL_DRAWING = re.compile(
+    r"\b(?:NSBezierPath|CGPath|CGMutablePath|CAShapeLayer|CAGradientLayer|NSAttributedString|"
+    r"NSButton|NSTextField|NSImageView|NSProgressIndicator|NSSegmentedControl|"
+    r"Canvas|Text|Label|Image|Rectangle|RoundedRectangle|Circle|Capsule|Ellipse|Path)\s*\("
+    r"|\.\s*(?:setFill|setStroke|fillPath|strokePath|foregroundStyle|foregroundColor|background)\s*\("
+    r"|\.\s*(?:backgroundColor|borderColor|borderWidth|cornerRadius|strokeColor|fillColor|contentsGravity)\s*=(?!=)"
+)
+DIRECT_STYLE = re.compile(
+    r"\b(?:NSColor|CGColor|Color)\s*\(\s*(?:srgbRed|red|white|hue)\s*:"
+    r"|\b(?:NSColor|Color)\s*\.\s*(?:white|black|red|blue|green|gray|orange|yellow)\b"
+    r"|\.\s*(?:cornerRadius|lineWidth|borderWidth)\s*[=(]\s*\d"
+)
 
 
 @dataclass(eq=False)
@@ -115,31 +128,49 @@ def declarations(path, code):
 
 
 def family(path):
-    """Assign the declaration to the family that owns its source file."""
+    """Assign a source file only when a family has an ownership rule for it."""
     relative = path.split("/", 2)[2]
     name = Path(relative).stem
     if relative.startswith(("RoomList/", "Design/Components/Rows/")) or name in {
-        "MentionsListViewController", "DetailsMembersView"
+        "MentionsListViewController", "SessionSidebar"
     }:
-        return FAMILIES[0]
+        return "rows"
     if relative.startswith(("Focus/", "Design/Components/Controls/")) or name in {
         "Buttons", "LinkButton", "Marks", "FieldView", "PreferencesControls", "PreferencesControlRows",
-        "DetailsControls", "KeyStopButton", "CallControlButton",
+        "DetailsControls", "KeyStopButton", "AccessibleTextFields",
     }:
-        return FAMILIES[1]
+        return "controls"
     if (name != "QuitAlert" and relative.startswith(("Forms/Banners/", "Window/Health/", "Design/Components/Feedback/"))
-            or name in {"ContentStates", "Notices", "SlackSpinner", "RefusalTriangle"}):
-        return FAMILIES[2]
-    if relative.startswith(("Search/", "Window/Search", "Window/Navigation/", "Shell/")) or "Search" in name:
-        return FAMILIES[5]
-    if relative.startswith(("Timeline/", "Threads/", "Composer/", "Compose/", "Media/", "Window/Inspector/", "Window/Media/")):
-        return FAMILIES[4]
-    if relative.startswith(("Forms/", "Onboarding/", "Auth/", "Details/", "Settings/", "Window/Forms/",
-                            "Window/Prompts/", "Window/Security/")) or name in {
-        "Sheets", "PreferencesRows", "SettingsFormRows", "DeleteMessageModal", "CardPopover", "MenuCard", "PopoverList"
+            or name in {"ContentStates", "Notices", "SlackSpinner", "RefusalTriangle", "RoomStandingBar"}):
+        return "feedback"
+    if relative.startswith(("Auth/", "Onboarding/")) or name in {"SignInSurface", "FirstRunCoordinator"}:
+        return "sign-in"
+    if relative.startswith(("Composer/", "Compose/")) or name in {"ComposerSuggestions", "ComposingCommands"}:
+        return "composer"
+    if relative.startswith(("Details/", "Threads/", "Window/Inspector/")) or name.startswith((
+        "MainWindowController+Details", "MainWindowController+PersonProfile", "MainWindowController+Threads"
+    )):
+        return "details-and-thread"
+    if relative.startswith("Timeline/") or name in {
+        "WindowInlineImages", "WindowLinkPreviews", "WindowPeoplePhotos", "WindowMediaInterest",
+        "FindStepTarget", "JumpCapsule"
     }:
-        return FAMILIES[3]
-    return FAMILIES[5]
+        return "message"
+    if relative.startswith(("Calls/", "Media/", "Menus/", "Window/Media/")) or name.startswith((
+        "MainWindowController+Calls", "MainWindowController+Media", "MainWindowController+Menus"
+    )):
+        return "calls-and-viewer"
+    if relative.startswith(("Search/", "Window/Search", "Window/Navigation/", "Shell/", "Frame/")) or name in {
+        "MainWindowController", "MainWindowController+Shell", "MainWindowController+Regions",
+        "MainWindowController+PaneCurtain", "RoomPaneController", "InterfaceParts", "FloatingCardView",
+    } or name.startswith("MainWindowController+Search"):
+        return "search-and-frame"
+    if relative.startswith(("Forms/", "Settings/", "Window/Forms/", "Window/Prompts/", "Window/Security/")) or name in {
+        "Sheets", "FormSheet", "PreferencesRows", "SettingsFormRows", "DeleteMessageModal",
+        "CardPopover", "MenuCard", "PopoverList"
+    }:
+        return "forms"
+    return UNOWNED
 
 
 def census(root):
@@ -205,41 +236,62 @@ def census(root):
         if item in cache:
             return cache[item]
         if item in visiting:
-            return False, set(), set()
+            return False, set(), set(), set(), False
         kit = {
             name for name, owners, pattern in patterns
             if any(pattern.search(code) or (path in owners and pattern.search(item.name.split(".")[-1] + "("))
                    for path, code in item.fragments)
         }
         tokens = {match for _, code in item.fragments for match in token_pattern.findall(code)}
+        drawing = {
+            re.sub(r"\s+", "", match.group()) for path, code in item.fragments
+            if path.split("/")[1] in APP_MODULES for match in LOCAL_DRAWING.finditer(code)
+        }
+        direct_style = any(
+            DIRECT_STYLE.search(code) for path, code in item.fragments if path.split("/")[1] in APP_MODULES
+        )
         view = False
         for base in item.bases:
             name, parent = resolve(base, item)
             if parent:
-                inherited, parent_kit, parent_tokens = evidence(parent, visiting | {item})
+                inherited, parent_kit, parent_tokens, parent_drawing, parent_style = evidence(parent, visiting | {item})
                 view |= inherited
                 kit.update(parent_kit)
                 tokens.update(parent_tokens)
+                drawing.update(parent_drawing)
+                direct_style |= parent_style
             else:
                 view |= name.split(".")[-1] in VIEW_BASES
-        cache[item] = view, kit, tokens
+        cache[item] = view, kit, tokens, drawing, direct_style
         return cache[item]
 
     rows = []
     for item in items:
         if item.module not in APP_MODULES or item.kind not in {"class", "struct", "enum"}:
             continue
-        view, kit, tokens = evidence(item, set())
+        view, kit, tokens, drawing, direct_style = evidence(item, set())
         if view:
-            category = CATEGORIES[0] if kit else CATEGORIES[1] if tokens else CATEGORIES[2]
+            if kit and not drawing and not direct_style:
+                category = CATEGORIES[0]
+                details = ", ".join(sorted(kit))
+            else:
+                category = CATEGORIES[1] if tokens and not direct_style else CATEGORIES[2]
+                clues = [", ".join(sorted(tokens))]
+                if drawing:
+                    clues.append("local drawing " + ", ".join(sorted(drawing)))
+                if direct_style:
+                    clues.append("local style literal")
+                if kit:
+                    clues.append("also uses " + ", ".join(sorted(kit)))
+                details = " · ".join(filter(None, clues))
             rows.append((family(item.path), item.module + "." + item.name, category,
-                         ", ".join(sorted(kit or tokens)), f"{item.path}:{item.line}"))
+                         details, f"{item.path}:{item.line}"))
     return sorted(rows)
 
 
 def summary(rows):
     """Print the three counts and rank families by their remaining types."""
-    counts = {name: Counter() for name in FAMILIES}
+    counts = {name: Counter() for name in (*FAMILIES, UNOWNED)}
     for name, _, category, _, _ in rows:
         counts[name][category] += 1
     ranking = sorted(FAMILIES, key=lambda name: (-counts[name][CATEGORIES[1]] - counts[name][CATEGORIES[2]], name))
@@ -251,7 +303,7 @@ def summary(rows):
     def line(name, count):
         return f"| {name} | {count[CATEGORIES[0]]} | {count[CATEGORIES[1]]} | {count[CATEGORIES[2]]} | {count[CATEGORIES[1]] + count[CATEGORIES[2]]} |"
 
-    lines.extend(line(name, counts[name]) for name in ranking)
+    lines.extend(line(name, counts[name]) for name in (*ranking, UNOWNED))
     lines.append(line("**Total**", sum(counts.values(), Counter())))
     return "\n".join(lines)
 
