@@ -32,7 +32,7 @@ nonisolated package struct PinnedMessagesLayout {
     /// The fitted width of the outer cards.
     package let column: CGFloat
     /// The column's position at the viewport's leading edge.
-    private let x: CGFloat
+    package let x: CGFloat
     /// The next card's top edge in the document.
     private var y = Self.top
 
@@ -90,6 +90,8 @@ package final class PinnedMessagesPane: TabContentFocusView {
     package var onLayout: ((CGRect) -> Void)?
     /// The current empty, waiting or failed state, when it covers the list.
     private var state: NSView?
+    /// The notice beside the retained cards after a failed refresh.
+    package private(set) var refreshNotice: InlineNoticeView?
     /// Resolves the header tabs' field in the current appearance.
     private let fill: (NSAppearance) -> NSColor
 
@@ -132,10 +134,26 @@ package final class PinnedMessagesPane: TabContentFocusView {
         needsLayout = true
     }
 
+    /// Places refresh feedback outside the scroller so the retained cards keep their reading position.
+    package func showRefreshNotice(_ notice: InlineNoticeView?) {
+        refreshNotice?.removeFromSuperview()
+        refreshNotice = notice
+        if let notice { addSubview(notice) }
+        needsLayout = true
+    }
+
     /// Places the state and scroll view before the host measures message rows.
     override package func layout() {
         super.layout()
-        scroll.frame = bounds
+        var viewport = bounds
+        if let refreshNotice {
+            let layout = PinnedMessagesLayout(width: bounds.width, rightToLeft: userInterfaceLayoutDirection == .rightToLeft)
+            let gap = PinnedMessagesLayout.gap
+            let height = min(refreshNotice.height(forWidth: layout.column), max(bounds.height - 2 * gap, 0))
+            viewport.size.height = max(bounds.height - height - 2 * gap, 0)
+            refreshNotice.frame = CGRect(x: layout.x, y: viewport.maxY + gap, width: layout.column, height: height)
+        }
+        scroll.frame = viewport
         state?.frame = bounds
         onLayout?(bounds)
     }
