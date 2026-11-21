@@ -131,6 +131,56 @@ struct ComposerRenders {
         #expect(packed.isSuperset(of: renders.map { $0.output.png.lastPathComponent }))
     }
 
+    /// Three or twenty answers leave the question, actions and at least 96 pt of transcript in the minimum window.
+    @Test func compactPollKeepsTheConversationVisible() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer-poll-compact")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            let session = corpus.session
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: session)
+            try await scene.settle("the conversation composer") { window.pane.composer != nil }
+            await scene.operate("scene.compactPoll") {
+                window.pane.composer?.beginPoll()
+                window.pane.composer?.setPollChoice(0, "Tuesday")
+                window.pane.composer?.setPollChoice(1, "Wednesday")
+            }
+            await Self.type("Which day works for the crit?", in: scene, window: window)
+            let three = try await Self.renderBoth("poll-editor-compact-three", size: .small, in: scene, window: window, into: folder)
+            let transcript = window.pane.timeline.view.frame.height
+            await scene.operate("scene.maximumPoll") {
+                for index in 2..<20 {
+                    window.pane.composer?.setPollChoice(index, "Option \(index + 1)")
+                }
+            }
+            let twenty = try await Self.renderBoth("poll-editor-compact-twenty", size: .small, in: scene, window: window, into: folder)
+            let maximumTranscript = window.pane.timeline.view.frame.height
+            return (three + twenty, transcript, maximumTranscript)
+        }
+
+        // Assert
+        #expect(run.value.0.count == 4)
+        #expect(run.value.1 >= 96 && run.value.2 >= 96)
+        for render in run.value.0 {
+            let sidecar = render.output.sidecar
+            let header = try #require(sidecar.views.first { $0.identifier == "fabric.part.poll-editor" && $0.visibility == .shown })
+            let choices = try #require(sidecar.views.first { $0.identifier == "fabric.part.poll-choices" && $0.visibility == .shown })
+            let cancel = try #require(sidecar.views.first { $0.identifier == "fabric.part.poll-cancel" && $0.visibility == .shown })
+            let send = try #require(sidecar.views.first { $0.identifier == "fabric.part.composer-send" && $0.visibility == .shown })
+            let glass = try #require(sidecar.views.first { $0.part == .composer && $0.visibility == .shown })
+            let window = DesignRect(x: 0, y: 0, width: 760, height: 480)
+            #expect(window.contains(glass.frame))
+            #expect(window.contains(header.frame) && window.contains(choices.frame))
+            #expect(window.contains(cancel.frame) && window.contains(send.frame))
+            #expect((32..<108).contains(choices.frame.height))
+            #expect(send.frame.y - header.frame.maxY >= 22)
+            #expect(render.tinted)
+            #expect(RenderedTranscript.drawn(in: sidecar).contains { $0.contains("Which day works for the crit?") })
+        }
+    }
+
     /// Glass-experiments' empty composer, whose placeholder ends "(not encrypted)", and the invite bar of Book Club in
     /// the composer's place, light and dark.
     @Test func composerRendersOtherConversations() async throws {

@@ -256,7 +256,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerGlyph
     /// 2.6.10; used by C55: the formatting bar's glyphs while the field has the keyboard focus
     case composerFormatGlyph
-    /// 2.6.10; used by C55: the formatting bar's glyphs without the focus, Send with nothing to send, disabled tools
+    /// An available format while the editor has no focus.
+    case composerFormatQuietGlyph
+    /// 2.6.10; used by C55: Send with nothing to send and disabled tools
     case composerGlyphIdle
     /// 2.6.10; used by C55: the message box's placeholder (Slack's)
     case composerPlaceholder
@@ -291,6 +293,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case suggestionFill
     /// 2.6.10; used by C58: the keyboard-chosen row of the autocomplete list, full-bleed, Slack's blue
     case suggestionSelection
+    /// A translucent held face above a suggestion, including the keyboard candidate.
+    case suggestionPressed
     /// 2.6.10; used by C58: behind the typed part of a row's name, Slack's pale yellow
     case suggestionMatch
     /// 2.6.10; used by C58: behind the typed part of the chosen row's name, Slack's deeper yellow on its blue
@@ -508,6 +512,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0), .hex(0x1D1C1D, alpha: 0.06), .white(0))
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0x9A9B9E), .hex(0x3F3F3F), .hex(0xC4C5C7))
+        case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x7E7F83), .hex(0x68676A), .hex(0xA6A7AA))
         case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x545558), .hex(0x8A898B), .hex(0x8A8B8E))
         case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x8C8D90), .hex(0x454447), .hex(0xABABAD))
         case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x7D7F83), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
@@ -524,6 +529,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .pickerFooter: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.03), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
         case .suggestionFill: ColourDefinition(.hex(0xF8F8F8), .hex(0x222529), .hex(0xF8F8F8), .hex(0x222529))
         case .suggestionSelection: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .suggestionPressed: ColourDefinition(.black(0.10), .white(0.10), .black(0.16), .white(0.16))
         case .suggestionMatch: ColourDefinition(.hex(0xF4E5BA), .hex(0xF2C744, alpha: 0.25), .hex(0xF0D98F), .hex(0xF2C744, alpha: 0.35))
         case .suggestionMatchSelected: ColourDefinition(.hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D))
         case .suggestionMatchSelectedText: ColourDefinition(.hex(0x1E4D87), .hex(0x1E4D87), .hex(0x0B3A70), .hex(0x0B3A70))

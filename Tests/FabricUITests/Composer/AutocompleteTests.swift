@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPlatform
 import FabricRichText
@@ -99,32 +100,52 @@ struct AutocompleteTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
-    /// A mouse click on a suggestion accepts it, the first click on the popup that never becomes key.
+    /// A selected suggestion shows its held face, cancels a release outside, and accepts a complete click once.
     @Test func clickingASuggestionAcceptsIt() async throws {
         // Arrange
         let alfred = try UserId("@alfred:example.org")
-        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alfred"]))
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
-        let row = try Self.suggestion(1, of: fixture)
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: 1))
-
+        let row = try Self.suggestion(0, of: fixture)
         row.frame = NSRect(x: 0, y: 0, width: 300, height: 32)
         row.layoutSubtreeIfNeeded()
+        let inside = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let below = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.minY - 1), to: nil)
+        let click = try Self.pointer(.leftMouseDown, at: inside)
+        let drag = try Self.pointer(.leftMouseDragged, at: below)
+        let outsideRelease = try Self.pointer(.leftMouseUp, at: below)
+        let insideRelease = try Self.pointer(.leftMouseUp, at: inside)
+
+        let plate = try #require(row.subviews.compactMap { $0 as? ComposerCompletionPlate }.first)
 
         // Act
         let first = row.acceptsFirstMouse(for: click)
         let hit = row.hitTest(NSPoint(x: SuggestionCell.inset + SuggestionCell.picture + SuggestionCell.pictureGap + 4, y: 16))
         try #require(hit === row, "a click on the title lands on \(hit.map { String(describing: type(of: $0)) } ?? "nothing"), not the row")
         row.mouseDown(with: click)
+        let afterDown = (fixture.controller.textView.string, fixture.controller.popupVisibility, plate.alphaValue)
+        row.mouseDragged(with: drag)
+        row.mouseUp(with: outsideRelease)
+        let afterCancel = (fixture.controller.textView.string, fixture.controller.popupVisibility, plate.alphaValue)
+        row.mouseUp(with: insideRelease)
+        let afterUnmatchedUp = fixture.controller.textView.string
+        row.mouseDown(with: click)
+        row.mouseUp(with: insideRelease)
 
         // Assert
         #expect(first)
+        #expect(afterDown.0 == "@al" && afterDown.1 == .visible && afterDown.2 == 1)
+        #expect(afterCancel.0 == "@al" && afterCancel.1 == .visible && afterCancel.2 == 0)
+        #expect(afterUnmatchedUp == "@al")
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
         #expect(fixture.controller.popupVisibility == .hidden)
+    }
+
+    /// Builds a test-only pointer event delivered directly to the suggestion in its offscreen panel.
+    private static func pointer(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 
     /// The suggestion list hides while the app is inactive, as AppKit hides it, in every running app; a test copy whose

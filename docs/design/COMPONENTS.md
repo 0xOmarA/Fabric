@@ -50,6 +50,15 @@ AppKit callers attach the kit view directly and update it with new inputs as cel
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
 
+## Composer poll choices
+
+`ComposerPollChoiceList` keeps the option menu and Cancel above a bounded viewport of native answer fields. It displays
+up to twenty choices at the 32 pt height and 6 pt gap from DESIGN C44. The question and Send stay below the choices,
+using the composer's C55 40 percent growth target when the fixed controls fit.
+
+`ComposerCompletionPlate` draws a held mention candidate across its full 32 pt row while retaining the keyboard
+selection. A pointer release on the same row accepts the candidate. Releasing outside cancels the press.
+
 ## Settings sections and labeled rows
 
 `FormSection` takes a heading, an optional description, and the available rows. A section with no rows takes no

@@ -16,7 +16,7 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The formatting bar, Slack's toolbar band (Aa on).
     case formatting
     /// The poll editor's band with `fields` choice fields (DESIGN C44).
-    case poll(fields: Int)
+    case poll(fields: Int, viewport: CGFloat? = nil)
 
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
@@ -25,9 +25,8 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         case .notice(let lines): ComposerNoticeBand.height(lines: min(lines, 2))
         case .reply: 48
         case .formatting: ComposerLayout.formattingBarHeight
-        case .poll(let fields):
-            ComposerPollEditorRow.headerHeight + CGFloat(fields) * ComposerPollEditorRow.fieldHeight
-                + CGFloat(max(fields - 1, 0)) * ComposerPollEditorRow.fieldGap + 7
+        case .poll(let fields, let viewport):
+            ComposerPollChoiceList.headerHeight + (viewport ?? ComposerPollChoiceList.contentHeight(fields: fields)) + ComposerPollChoiceList.footerHeight
         }
     }
 

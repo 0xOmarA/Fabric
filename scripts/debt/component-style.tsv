@@ -415,13 +415,6 @@ Sources/FabricUI/Composer/Surface/ComposerParts.swift	1	letpadding:CGFloat=14
 Sources/FabricUI/Composer/Surface/ComposerParts.swift	1	size:13
 Sources/FabricUI/Composer/Surface/ComposerParts.swift	1	varpressedRadius:CGFloat=4
 Sources/FabricUI/Composer/Surface/ComposerParts.swift	1	width:20
-Sources/FabricUI/Composer/Surface/ComposerPollEditor.swift	1	cornerRadius=6
-Sources/FabricUI/Composer/Surface/ComposerPollEditor.swift	2	height:24
-Sources/FabricUI/Composer/Surface/ComposerPollEditor.swift	1	letfieldGap:CGFloat=6
-Sources/FabricUI/Composer/Surface/ComposerPollEditor.swift	1	letfieldHeight:CGFloat=32
-Sources/FabricUI/Composer/Surface/ComposerPollEditor.swift	1	letheaderHeight:CGFloat=36
-Sources/FabricUI/Composer/Surface/ComposerPollEditor.swift	1	size:13
-Sources/FabricUI/Composer/Surface/ComposerPollEditor.swift	2	width:24
 Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift	1	height:100
 Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift	1	height:100_000
 Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift	1	height:180

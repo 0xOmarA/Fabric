@@ -253,6 +253,14 @@ package final class SuggestionCell: NSView {
     }
     /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
     package var onPress: () -> Void = {}
+    /// The suggestion uses the shared release contract for a pointer press.
+    private let click = RowClickTarget()
+    /// The pressed face above the selection and below the row's contents.
+    private let plate = ComposerCompletionPlate()
+    /// Whether the held pointer is still inside the candidate.
+    private var pointerPressed = false {
+        didSet { plate.show(InteractionState(isPressed: pointerPressed), ink: FabricColor.color(.suggestionPressed), duration: 0) }
+    }
     /// The element VoiceOver reads and presses for the suggestion (`RowPressTarget`): out of process AppKit serves this
     /// cell as the row's cell, and a press on the cell itself answers failure although it acts.
     package let pressTarget = RowPressTarget()
@@ -271,6 +279,8 @@ package final class SuggestionCell: NSView {
             packImage = nil
         }
         super.init(frame: .zero)
+        addSubview(plate)
+        plate.autoresizingMask = [.width, .height]
         switch suggestion.leading {
         case .person(let userID):
             if let user = try? UserId(userID) {
@@ -317,9 +327,21 @@ package final class SuggestionCell: NSView {
         true
     }
 
-    /// A click accepts the suggestion, as Tab or Return does.
+    /// A pointer press holds the suggestion without choosing it.
     override package func mouseDown(with event: NSEvent) {
-        onPress()
+        click.press(event, in: self)
+        pointerPressed = click.pressed
+    }
+
+    /// The pressed face follows whether the pointer still reaches its candidate.
+    override package func mouseDragged(with event: NSEvent) {
+        pointerPressed = click.pressed && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    /// Release accepts a suggestion only when both events reach its candidate.
+    override package func mouseUp(with event: NSEvent) {
+        pointerPressed = false
+        click.release(event, in: self, perform: onPress)
     }
 
     /// The parts draw the row; a click anywhere on it is the row's.
@@ -383,6 +405,7 @@ package final class SuggestionCell: NSView {
     /// The picture 16 pt in, the title after it and the detail after the title, laid out at whatever width the list gives.
     override package func layout() {
         super.layout()
+        plate.frame = bounds
         let layout = CompactListRowVariant.completion
         let frames = layout.frames(
             in: bounds, role: .entry, hasLeading: suggestion.leading != .none,

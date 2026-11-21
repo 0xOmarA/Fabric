@@ -202,17 +202,17 @@ package final class ComposerFormattingRow: ComposerBandView {
         nil
     }
 
-    /// Shows `active` pressed, and every cell greyed unless the text field is `focused`.
+    /// Shows `active` pressed, and quieter ink while the text field is unfocused.
     package func show(active: Set<ComposerFormat>, focused: Bool) {
         self.active = active
         self.focused = focused
         for (index, cell) in cells.enumerated() {
             let on = active.contains(style.formats[index])
             cell.isOn = on
-            cell.tint = focused ? (on ? .composerText : .composerFormatGlyph) : .composerGlyphIdle
+            cell.tint = focused ? (on ? .composerText : .composerFormatGlyph) : .composerFormatQuietGlyph
             cell.setVoiceOverValue(on ? "on" : "off")
         }
-        more.tint = focused ? .composerFormatGlyph : .composerGlyphIdle
+        more.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
     }
 
     /// The cells shown in the row; the rest wait in the "More Formatting" menu.

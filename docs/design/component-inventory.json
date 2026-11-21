@@ -372,5 +372,29 @@
     ],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "ComposerPollChoiceList",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPollChoiceList.swift"
+    ],
+    "call": "\\bComposerPollChoiceList\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ComposerPollChoiceList\\b"
+  },
+  {
+    "name": "ComposerPollHeader",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPollChoiceList.swift"
+    ],
+    "call": "\\bComposerPollHeader\\.(?:place|options)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerPollHeader\\b"
+  },
+  {
+    "name": "ComposerCompletionPlate",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerCompletionPlate.swift"
+    ],
+    "call": "\\bComposerCompletionPlate\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerCompletionPlate\\b"
   }
 ]
