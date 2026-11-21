@@ -554,8 +554,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if let refusedName, let reason {
             noticeRow.show(refusedName + ": " + reason)
-        } else {
-            noticeRow.show(liveNotice?.text ?? "", actionTitle: liveNotice?.offersDraftRetry == true ? L10n.designTryAgain() : nil)
+        } else if let liveNotice {
+            noticeRow.show(liveNotice.text, actionTitle: liveNotice.offersDraftRetry ? L10n.designTryAgain() : nil)
+        } else if !noticeRow.sentence.stringValue.isEmpty {
+            noticeRow.show("")
         }
     }
 
@@ -629,7 +631,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refreshAttachmentLimitNotice(liveNotice: composer.notice)
         plusButton.showActivity(
             composer.isReadingLocation ? L10n.composerLocationReading() : nil,
-            animates: composer.presentation == .onScreen && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+            animates: composer.isReadingLocation && composer.presentation == .onScreen && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let sends = sendability.sends
         sendButton.isTinted = sends
         if !composer.textView.isHiddenOrHasHiddenAncestor {
