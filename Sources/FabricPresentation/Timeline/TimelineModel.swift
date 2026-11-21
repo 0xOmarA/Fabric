@@ -977,6 +977,15 @@ package final class TimelineModel: Observable {
         query.update(query.parameters.moved(to: .readPosition, rows: .page))
     }
 
+    /// Follows the live end once the viewport has reached it after opening at the read position.
+    package func followLiveEndAfterOpening() {
+        let parameters = query.parameters
+        guard parameters.opening?.applied == .readPosition, case .loaded(let loaded) = content, Self.reachesLiveEnd(loaded.output.liveEdge) else {
+            return
+        }
+        query.update(parameters.moved(to: .liveEnd, rows: parameters.rows))
+    }
+
     /// Shows the newest rows again (Jump to Latest).
     package func jumpToLatest() {
         setFocus(.none)

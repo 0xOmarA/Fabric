@@ -75,6 +75,39 @@ struct OpensAtFirstUnreadTests {
         #expect(updates.allSatisfy { $0.lineAtTop && $0.firstOffset != nil && !$0.newestShown }, "\(updates)")
     }
 
+    /// A page can contain the live end while the viewport is still at the first unread message.
+    @Test func anUnreadOpeningFollowsTheLiveEndOnceTheReaderReachesIt() async throws {
+        // Arrange
+        let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
+        let unread = 50
+        let newest = TimelineRowID.item(.event(try EventId("$u\(unread - 1):fabric.test")))
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read] + Array(Self.unreadMessages.prefix(unread)))
+        await open.waitUntilOwned()
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+
+        // Act
+        open.session.open(Self.room, origin: .keyboard)
+        let timeline = open.window.timeline
+        await open.scene.settle { timeline.displayed.contains { $0.id == newest } }
+        let model = try #require(timeline.model)
+        let reachedByThePage = model.reachesLiveEnd
+        let openingAnchor = model.anchor
+        let firstWasShown = timeline.showsTop(of: Self.first)
+        let newestWasShown = timeline.showsTop(of: newest)
+        let scrolled = timeline.scrollToTop(of: newest)
+        let afterScroll = model.anchor
+        await open.close()
+
+        // Assert
+        #expect(reachedByThePage)
+        #expect(openingAnchor == .readPosition)
+        #expect(firstWasShown && !newestWasShown)
+        #expect(scrolled)
+        #expect(afterScroll == .liveEnd)
+    }
+
     /// After landing at the first of 330 unread messages, a reply sent from the composer shows at the newest end: from
     /// the first update that shows it, it is the one own message of the list, its last message, on screen, in every
     /// update, and no row kept from one update to the next is given a new view.
