@@ -257,7 +257,8 @@ struct LinkPreviewTimelineTests {
         #expect(before.row != nil && before.row == after.row && abs(before.offset - after.offset) < 0.5)
         scene.scroll(toY: timeline.table.rect(ofRow: changed).minY)
         let current = try #require(scene.window.rowViews()[changed])
-        #expect(current.previewCards.allSatisfy(\.isHidden))
+        let allPreviewsHidden = current.previewCards.allSatisfy { $0.isHidden }
+        #expect(allPreviewsHidden)
         #expect(!card.accessibilityPerformPress())
         #expect(card.accessibilityChildren()?.isEmpty == true)
         #expect(scene.window.actions.opened.isEmpty)
