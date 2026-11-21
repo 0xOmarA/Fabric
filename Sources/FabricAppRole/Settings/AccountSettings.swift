@@ -381,6 +381,11 @@ package final class AccountSettings {
         return model
     }
 
+    /// Removes the visible sign-in code when the Devices pane is left.
+    package func dismissLoginCode() {
+        loginTokenModel?.dismiss()
+    }
+
     /// Settings › Notifications: loading until the account's notification facts were first read, then the pane's model,
     /// which follows the store, the health board and the agent's state from then on.
     package private(set) var notifications = NotificationsPane.notStarted {

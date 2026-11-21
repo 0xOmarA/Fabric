@@ -100,6 +100,13 @@ Settings Storage repeats the main window's active C37 storage warning above **On
 placements render the same `HealthCard` and `BannerCardView` and route its action through `BannerActions`.
 Settings uses the silent notice placement and clears it when the main window's storage warning clears.
 
+## Settings list cards
+
+`FormListCard` fits the Settings list, its inset dividers and the available action below it. An empty list fits the
+empty well without a frame. `FormListCardRow` keeps the label and optional removal action within the row measure.
+The Devices tab uses that card with `DeviceRowLayout` for its tile, name, last-seen line and verification seal.
+Device selection, keyboard navigation and server capability checks stay with the live Devices pane.
+
 ## Person picture
 
 | Contract | Implementation |

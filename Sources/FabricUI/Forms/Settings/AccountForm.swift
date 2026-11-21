@@ -1387,9 +1387,9 @@ package enum SettingsPaneViews {
     /// Devices.
     package static func devices(
         _ sessions: SessionsModel, confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
-        open: @escaping (URL) -> Void
+        signInCode: SignInCodePresentation? = nil, open: @escaping (URL) -> Void
     ) -> AnyView {
-        AnyView(SessionsView(model: sessions, open: open, confirm: confirm))
+        AnyView(SessionsView(model: sessions, open: open, confirm: confirm, signInCode: signInCode))
     }
 
     /// Storage.

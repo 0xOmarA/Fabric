@@ -15,6 +15,8 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     case standard
     /// Activity with its bounded table body.
     case wideTable
+    /// A one-time sign-in code, with dialog chrome.
+    case signInCode
 
     /// The sheet's full width, including its insets.
     package var width: CGFloat {
@@ -25,6 +27,7 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
         case .logExport: 480
         case .standard: 520
         case .wideTable: 720
+        case .signInCode: 440
         }
     }
 

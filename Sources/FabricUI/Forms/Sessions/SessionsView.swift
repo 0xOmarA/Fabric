@@ -114,6 +114,14 @@ struct SessionsView: View {
     let open: (URL) -> Void
     /// Presents the C68 question above this pane.
     var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
+    /// The producer appears only when its account's issuer offers it.
+    let signInCode: SignInCodePresentation?
+    /// The person requested a result for this Devices pane.
+    @State private var codeRequested = false
+    /// A first authentication that was cancelled opens no sheet; a cancelled renewal returns to the result.
+    @State private var codeHadResult = false
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
     /// The chosen device.
     @State private var chosen: DeviceId?
     /// The name being typed.
@@ -122,6 +130,13 @@ struct SessionsView: View {
     @State private var renameSent = false
     /// Why the last Save in the rename sheet did not rename the device.
     @State private var renameFailure: String?
+    /// The devices list and the optional code producer for the account shown.
+    init(model: SessionsModel, open: @escaping (URL) -> Void, signInCode: SignInCodePresentation? = nil) {
+        self.model = model
+        self.open = open
+        self.signInCode = signInCode
+    }
+
     /// The tab.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -137,7 +152,22 @@ struct SessionsView: View {
                 name: $newName, busy: renameSent || model.state.activity != .idle, failure: renameFailure,
                 save: { if let device = model.renameSheetDevice.value { sendRename(device) } }, close: { closeRename() })
         }
-        .onDisappear { closeRename() }
+        .sheet(isPresented: codeSheetPresented) {
+            if let signInCode {
+                SignInCodeSheet(signInCode, close: closeCode)
+            }
+        }
+        .onDisappear {
+            closeRename()
+            closeCode()
+        }
+        .onChange(of: codeActivity) { _, activity in
+            if activity.hasCodeResult {
+                codeHadResult = true
+            } else if activity == .idle, !codeHadResult {
+                codeRequested = false
+            }
+        }
         .onChange(of: model.state.activity) { _, activity in
             guard renameSent, activity == .idle else {
                 return
@@ -151,13 +181,51 @@ struct SessionsView: View {
         }
     }
 
+    /// Tracks the current request through authentication, issue, renewal and expiry.
+    private var codeActivity: LoginTokenActivity { signInCode?.model.state.activity ?? .idle }
+
+    /// A result sheet takes its turn after the account's existing authentication presenter.
+    private var codeSheetPresented: Binding<Bool> {
+        Binding(get: {
+            codeRequested && (codeActivity.hasCodeResult || (codeHadResult && codeActivity == .idle))
+        }, set: { shown in
+            if !shown, codeActivity != .authenticating {
+                closeCode()
+            }
+        })
+    }
+
+    /// The Devices action requests a code from the eligible account.
+    private func requestCode() {
+        guard let signInCode, signInCode.model.offered else { return }
+        codeRequested = true
+        codeHadResult = codeActivity.hasCodeResult
+        signInCode.model.generate()
+    }
+
+    /// Clears the token after Done, Escape, leaving Devices or changing accounts.
+    private func closeCode() {
+        guard codeRequested else { return }
+        codeRequested = false
+        codeHadResult = false
+        signInCode?.model.dismiss()
+    }
+
     /// The card, its buttons, or the state that stands in for them.
     @ViewBuilder private var content: some View {
         switch (model.state.activity, model.state.listing) {
         case (_, .loading):
+            PrefsListCard(rows: DeviceRowMetrics.loadingRows, empty: SessionsCopy.loading, dividerInset: DeviceRowMetrics.separatorInset) { _ in
+                DeviceLoadingRow(fill: Color(nsColor: FabricColor.color(.fixed(.skeleton), contrast: contrast)))
+            }
+            .accessibilityHidden(true)
             PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
-            PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
+            let summary = AuthCopy.connection(notice)
+            PrefsListCard(rows: [summary], empty: summary, dividerInset: DeviceRowMetrics.separatorInset) { summary in
+                PrefsStatusLine(summary, button: PrefsButton(SessionsCopy.retry) { model.load() })
+                    .frame(minHeight: DeviceRowMetrics.failedMinimumHeight)
+            }
         case (.confirmingSignOut, .listed(let sessions)):
             card(sessions).disabled(true)
             buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap).disabled(true)
@@ -170,6 +238,10 @@ struct SessionsView: View {
         case (.idle, .listed(let sessions)):
             card(sessions)
             buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap)
+            if signInCode?.model.offered == true {
+                DeviceSignInCodeAction(open: requestCode).disabled(codeActivity == .authenticating)
+                    .padding(.top, PrefsListCard<EmptyView>.addGap)
+            }
         }
     }
 
@@ -178,7 +250,7 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceListCard.separatorInset) { id in
+        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceRowMetrics.separatorInset) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
             }
@@ -200,9 +272,9 @@ struct SessionsView: View {
     /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
-        return DeviceRowLabel(content)
-            .frame(minHeight: DeviceListCard.rowHeight)
-            .prefsCardRow(chosen: isChosen)
+        return DeviceRowLabel(content, selected: isChosen)
+            .frame(minHeight: DeviceRowMetrics.height)
+            .prefsCardRow(chosen: isChosen, variant: .securityDevice)
             .onTapGesture { chosen = session.id }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
@@ -274,6 +346,17 @@ struct SessionsView: View {
     }
 }
 
+/// Which request states belong in the code result shell.
+extension LoginTokenActivity {
+    /// Authentication uses the account's existing stage presenter.
+    fileprivate var hasCodeResult: Bool {
+        switch self {
+        case .showing, .expired, .rateLimited, .failed: true
+        case .idle, .authenticating: false
+        }
+    }
+}
+
 /// Rename Device (3.24.3): a [C67] sheet with the name's field, focused and holding the device's name, the help line that
 /// device names are visible to people you talk to, Cancel and Save. Save sends the name and the sheet stays, busy, until
 /// the server answered: it closes once the name is saved and says why under the field when it was not, keeping what was
@@ -322,14 +405,12 @@ struct RenameDeviceSheet: View {
     }
 }
 
-/// A row of a Settings list card that a click chooses (a device in Devices, an app in Agents; DESIGN 3.24.3, 3.24.13):
-/// the chosen row in `selectedCardTint`, an unchosen row under the pointer in `rowHover` (Slack's hover tint on a card's
-/// rows, #F8F8F8 in `channel-management/023`), and the pointing hand over it, through SwiftUI's hover as the rest of
-/// the Settings window (`PrefsPointer`). The plate stands 6 pt out at the sides and 2 pt in at the top and bottom, so
-/// the hovered and the chosen row fill alike. A disabled card (a sign-out under way) neither lights nor shows the hand.
+/// A Settings card row that takes selection and hover, using its own Settings row plate variant.
 struct PrefsCardRow: ViewModifier {
     /// Whether the row is the chosen one.
     let chosen: Bool
+    /// The measured plate for the list.
+    let variant: SettingsRowPlate.Variant
     /// Whether the pointer is over the enabled row.
     @State private var hovered = false
     /// The display options' contrast.
@@ -340,9 +421,12 @@ struct PrefsCardRow: ViewModifier {
         let state = SettingsRowPlate.State.pick(chosen: chosen, hovered: hovered)
         let palette = SettingsRowPlate.Palette(
             hover: FabricColor.color(.fixed(.rowHover), contrast: contrast),
-            selected: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast))
+            selected: FabricColor.color(.fixed(variant == .securityDevice ? .prefsNavSelected : .selectedCardTint), contrast: contrast))
         return content
-            .background(SettingsRowPlateHost(variant: .listCard, state: state, palette: palette))
+            .background {
+                SettingsRowPlateHost(variant: variant, state: state, palette: palette)
+                    .padding(.horizontal, variant == .securityDevice ? -FormListCardMetrics.rowInset : 0)
+            }
             .contentShape(Rectangle())
             .prefsPointer { hovered = $0 }
     }
@@ -351,8 +435,8 @@ struct PrefsCardRow: ViewModifier {
 /// Settings' list card rows take the pointer through `PrefsCardRow`.
 extension View {
     /// This row on the plate a list card's row shows chosen, hovered or at rest, with the pointing hand (`PrefsCardRow`).
-    func prefsCardRow(chosen: Bool) -> some View {
-        modifier(PrefsCardRow(chosen: chosen))
+    func prefsCardRow(chosen: Bool, variant: SettingsRowPlate.Variant = .listCard) -> some View {
+        modifier(PrefsCardRow(chosen: chosen, variant: variant))
     }
 }
 
