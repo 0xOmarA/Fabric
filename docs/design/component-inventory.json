@@ -2700,5 +2700,23 @@
     ],
     "call": "\\bRowLabel\\s*\\(",
     "bypass": "\\bclass\\s+RowLabel\\b"
+  },
+  {
+    "name": "MessageAccessibilityCell",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageAccessibilityCell.swift",
+      "Sources/FabricUI/Timeline/TimelineRowCell.swift"
+    ],
+    "call": "\\b(?:MessageAccessibilityCell|TimelineMessageElement)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:MessageAccessibilityCell|TimelineMessageElement)\\s*[:{]"
+  },
+  {
+    "name": "MessageCell",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageCellView.swift",
+      "Sources/FabricUI/Timeline/TimelineRowCell.swift"
+    ],
+    "call": "\\b(?:MessageCellView|TimelineRowCell)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:MessageCellView|TimelineRowCell)\\s*[:{]"
   }
 ]

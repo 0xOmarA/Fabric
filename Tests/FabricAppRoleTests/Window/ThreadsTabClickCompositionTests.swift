@@ -75,7 +75,7 @@ struct ThreadsTabClickCompositionTests {
         let row = try Self.rowView(of: older, in: list)
         let window = try #require(open.window.window)
         let time = row.timeLink
-        let linked = time.isAccessibilityElement()
+        let linked = time.onActivate != nil && !time.isHidden
 
         // Act
         try await Self.click(at: { Self.middle(of: time) }, in: window, on: time, open: open)
