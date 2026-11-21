@@ -115,9 +115,10 @@
   {
     "name": "TextFieldEditor",
     "owners": [
-      "Sources/FabricComponents/Controls/TextField.swift"
+      "Sources/FabricComponents/Controls/TextField.swift",
+      "Sources/FabricComponents/Forms/AppKitFormLayout.swift"
     ],
-    "call": "\\b(?:TextFieldEditor|TextFieldChrome)\\s*\\(",
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome|AppKitFormLayout\\.installField)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]"
   },
   {
@@ -226,7 +227,7 @@
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift",
       "Sources/FabricUI/Forms/Rooms/FormKit.swift"
     ],
-    "call": "\\b(?:FormSheetView|AppKitFormLayout\\.installSheet)\\s*\\(",
+    "call": "\\b(?:FormSheetView|AppKitFormLayout\\.(?:installSheet|sheetContainer))\\s*\\(",
     "bypass": "close\\.centerYAnchor\\.constraint\\(equalTo:\\s*title(?:Row)?\\.centerYAnchor\\)",
     "callers": {
       "Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift": 1,
@@ -683,5 +684,13 @@
     ],
     "call": "\\bSidebarRowPlate\\s*\\(",
     "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
+  },
+  {
+    "name": "AppKitFormSurface",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitFormSurface.swift"
+    ],
+    "call": "\\b(?:FormSurfaceView\\s*\\(|AppKitFormSurface\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*AppKitFormSurface\\w*\\s*[:{]"
   }
 ]
