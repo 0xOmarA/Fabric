@@ -157,7 +157,7 @@ struct CallWindowTests {
         let oldTaken = window.performKeyEquivalent(with: oldEvent)
         let newTaken = window.performKeyEquivalent(with: newEvent)
         let label = fixture.controller.button(for: .microphone)?.accessibilityLabel()
-        let requests = newTaken ? await fixture.actions.next(1) : []
+        let requests = newTaken && label == "Mute" ? await fixture.actions.next(1) : []
 
         // Assert
         #expect(assigned == .available && !oldTaken && newTaken)
