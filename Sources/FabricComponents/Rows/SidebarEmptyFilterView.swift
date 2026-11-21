@@ -1,0 +1,84 @@
+package import AppKit
+
+/// C38's short list state, with the optional command for its current scope.
+package final class SidebarEmptyFilterView: ContentStateView {
+    /// An action the host can offer in the chosen scope.
+    package struct Command {
+        /// The visible words in the list's text role.
+        package let title: NSAttributedString
+        /// How the command sits below the empty message.
+        package let kind: Kind
+        /// The command invoked by the native button.
+        package let perform: () -> Void
+
+        /// Supplies a command from the current account's capabilities.
+        package init(title: NSAttributedString, kind: Kind, perform: @escaping () -> Void) {
+            self.title = title
+            self.kind = kind
+            self.perform = perform
+        }
+
+        /// The native control treatments used in the short list state.
+        package enum Kind: Equatable {
+            /// A push button, as for New Message in DMs.
+            case push
+            /// A borderless row opening the space's unjoined conversations.
+            case joinableRooms
+        }
+    }
+
+    /// The optional native command below the message.
+    package let button: NSButton?
+    /// Keeps the button's target alive for the placement.
+    private let target: Target?
+
+    /// Shows a short message and, when available, a way to act on it.
+    package init(heading: NSAttributedString, command: Command?, buttonAppearance: NSAppearance?) {
+        let label = NSTextField(labelWithString: heading.string)
+        label.attributedStringValue = heading
+        label.lineBreakMode = .byTruncatingTail
+        label.toolTip = heading.string
+        if let command {
+            let target = Target(command.perform)
+            let button = NSButton(title: command.title.string, target: target, action: #selector(Target.run(_:)))
+            button.attributedTitle = command.title
+            button.controlSize = .small
+            button.bezelStyle = .push
+            button.isBordered = command.kind == .push
+            button.appearance = buttonAppearance
+            button.toolTip = command.title.string
+            button.sizeToFit()
+            self.target = target
+            self.button = button
+        } else {
+            target = nil
+            button = nil
+        }
+        super.init(placement: .sidebar, spokenText: heading.string, heading: label, actions: [button].compactMap { $0 })
+    }
+
+    /// Empty states are built from scope data.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Keeps a long command inside the sidebar's text measure.
+    package override func layout() {
+        super.layout()
+        guard let button else { return }
+        let measure = max(bounds.width - 2 * Self.sidebarInset, 0)
+        if button.frame.width > measure {
+            button.frame = CGRect(x: Self.sidebarInset, y: button.frame.minY, width: measure, height: button.frame.height)
+        }
+    }
+
+    /// Holds the action of the native button.
+    private final class Target: NSObject {
+        /// The host's command.
+        private let performCommand: () -> Void
+
+        /// Stores the command for the button's lifetime.
+        init(_ perform: @escaping () -> Void) { performCommand = perform }
+
+        /// Dispatches the native activation.
+        @objc func run(_ sender: Any?) { performCommand() }
+    }
+}
