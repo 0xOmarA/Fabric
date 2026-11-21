@@ -59,6 +59,8 @@ package final class FirstRunController: NSViewController {
         case makingKey
         /// Keep Your Messages Safe when the key could not be made.
         case keyFailed
+        /// The saved-key confirmation is being recorded.
+        case confirmingSavedKey
     }
 
     /// The page view.
@@ -87,6 +89,8 @@ package final class FirstRunController: NSViewController {
     /// How the last Save to File… ended, said under the key until the next one: saved (written, flushed to disk and read
     /// back equal) or not.
     private var saveNotice: SetupNotice?
+    /// Why the last recording of the saved-key confirmation did not finish.
+    private var confirmationRefusal: String?
     /// The first security read's local notice, displayed on independent pages while the read has failed.
     private var securityReadNotice: SetupNotice?
     /// One explicit retry is waiting for the overview model's next answer.
@@ -169,8 +173,12 @@ package final class FirstRunController: NSViewController {
         case (.keepSafe, .saveRecoveryKey):
             handler?.save(recoveryKey)
         case (.keepSafe, .keyWasSaved):
-            handler?.recoveryKeySaved(recoveryKey)
-            advance()
+            guard stage == .page, page.footer.trailing?.isEnabled == true, let handler else {
+                return
+            }
+            stage = .confirmingSavedKey
+            confirmationRefusal = nil
+            handler.recoveryKeySaved(recoveryKey)
         case (.notify, .tryAgain):
             guard securityReadNotice != nil, !retriesSecurityRead, let handler else {
                 return
@@ -293,16 +301,35 @@ package final class FirstRunController: NSViewController {
         redraw()
     }
 
+    /// The account recorded the confirmation; only now leave the page and clear its secrets.
+    package func recoveryKeyConfirmationSucceeded() {
+        guard step == .keepSafe, stage == .confirmingSavedKey else {
+            return
+        }
+        advance()
+        redraw()
+    }
+
+    /// Keeps the key and the user's confirmation available for an explicit retry.
+    package func recoveryKeyConfirmationRefused(_ reason: String) {
+        guard step == .keepSafe, stage == .confirmingSavedKey else {
+            return
+        }
+        stage = .page
+        confirmationRefusal = reason
+        redraw()
+    }
+
     /// Whether the controller still holds the recovery key's words (only while Keep Your Messages Safe shows them).
     package var holdsRecoveryKey: Bool {
         !recoveryKey.isEmpty
     }
 
-    /// The pages closed (Done, or the account left): the recovery key and anything typed are dropped, so no secret stays
-    /// with a controller nobody shows.
+    /// Drops the recovery key and cached editor values when their page is left.
     package func forgetSecrets() {
         recoveryKey = ""
         values = [:]
+        pageView.apply([.recoveryKey: "", .lastGroup: ""])
     }
 
     /// Save to File… ended: Keep Your Messages Safe says the key was saved to the file only once it was written, flushed
@@ -357,13 +384,12 @@ package final class FirstRunController: NSViewController {
         }
         step = index < steps.count ? steps[index] : .done
         stage = .page
-        values = [:]
-        // The recovery key's words are shown only on Keep Your Messages Safe; once it is left they are dropped.
-        recoveryKey = ""
+        forgetSecrets()
         refusal = nil
         accepted = nil
         failure = nil
         saveNotice = nil
+        confirmationRefusal = nil
         if step == .keepSafe {
             stage = .offeringKey
         }
@@ -415,6 +441,16 @@ package final class FirstRunController: NSViewController {
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body, parts: [.notice(.status(waitsForKeys ? L10n.firstRunWaitingForKeys() : L10n.firstRunMakingKey()))],
                 footer: SetupFooter(leading: SetupFooterButton(SetupCopy.later, action: .skipStep)), isBusy: true)
+        case (.keepSafe, .confirmingSavedKey):
+            return SetupPage(
+                layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
+                parts: base.parts + [.notice(.status(SetupCopy.recordingSavedKey))],
+                footer: SetupFooter(
+                    leading: base.footer.leading,
+                    trailing: SetupFooterButton(SetupCopy.continueButton, action: .keyWasSaved, isEnabled: false, isRunning: true)),
+                isBusy: true, reservedStatusLine: SetupCopy.recordingSavedKey)
+        case (.keepSafe, .page) where confirmationRefusal != nil:
+            return base.adding(.notice(.weather(confirmationRefusal ?? "", [])))
         case (.keepSafe, .page) where saveNotice != nil && !recoveryKey.isEmpty:
             return base.adding(.notice(saveNotice ?? .done("")))
         case (.keepSafe, .keyFailed):

@@ -100,7 +100,8 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
                 parts: [.recoveryKey(recoveryKey), .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code))],
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.later, action: .skipStep),
-                    trailing: SetupFooterButton(SetupCopy.continueButton, action: .keyWasSaved, isEnabled: !lastGroup.isEmpty && typed == lastGroup)))
+                    trailing: SetupFooterButton(SetupCopy.continueButton, action: .keyWasSaved, isEnabled: !lastGroup.isEmpty && typed == lastGroup)),
+                reservedStatusLine: SetupCopy.recordingSavedKey)
         case .notify:
             return SetupPage(
                 layout: .step, header: .none, kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.notifyBody),
