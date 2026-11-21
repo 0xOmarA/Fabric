@@ -90,6 +90,8 @@ package final class SearchResultsPageController: NSViewController {
     package let note = SearchLinkTextView()
     /// The correction line.
     package let correction = SearchLinkTextView()
+    /// Runs the original query or the optional suggestion, according to the current results.
+    package let correctionAction = ContentLinkButton(title: "", font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), takesFirstClick: false)
     /// The message cards shown, by event.
     package private(set) var cards: [SearchPageCardView] = []
     /// The rows of the other kinds.
@@ -196,7 +198,10 @@ package final class SearchResultsPageController: NSViewController {
         noteGlyph.image = FabricSymbol.image(SymbolUse(.checkmarkShield, 13))
         noteGlyph.contentTintColor = FabricColor.color(.metaText)
         note.followed = { [weak self] link in self?.followNote(link) }
-        correction.followed = { [weak self] link in self?.followCorrection(link) }
+        correction.setVoiceOverElement(true)
+        correction.setAccessibilityRole(.staticText)
+        correctionAction.target = self
+        correctionAction.action = #selector(correctionPressed(_:))
         emptyTitle.textColor = FabricColor.color(.nameText)
         emptyTitle.alignment = .center
         emptyHint.textColor = FabricColor.color(.bodyText)
@@ -207,7 +212,11 @@ package final class SearchResultsPageController: NSViewController {
         emptyGlyph.contentTintColor = FabricColor.color(.metaText)
         candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
-        for view in [rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortedBy, sortButton, spinner, countLine, olderMentionNote, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
+        for view in [
+            rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortedBy, sortButton, spinner, countLine,
+            olderMentionNote, noteGlyph, noteSpinner, note, correction, correctionAction, emptyTitle, emptyHint, emptyButton,
+            emptyGlyph, candidates,
+        ] as [NSView] {
             document.addSubview(view)
         }
         categoryPicker.chosen = { [weak self] index in
@@ -482,39 +491,28 @@ package final class SearchResultsPageController: NSViewController {
     private func refreshCorrection(state: SearchPageState) {
         guard case .shown(let shown) = state, let shownCorrection = shown.correction else {
             correction.isHidden = true
+            correctionAction.isHidden = true
             return
         }
-        correction.isHidden = false
-        let body: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.bodyText)]
-        let bold = FabricFont.font(size: 13.5, weight: .bold, design: .standard)
-        let link: (String) -> [NSAttributedString.Key: Any] = { target in
-            [.font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.link), .link: target]
-        }
-        let text: NSMutableAttributedString
-        var links: [SearchTextLink] = []
+        correctionAction.isHidden = false
         switch shownCorrection {
         case .showingInstead(let corrected, let typed):
+            correction.isHidden = false
             let words = L10n.searchPageShowingInstead(corrected: UserText(corrected), typed: UserText(typed))
-            text = NSMutableAttributedString(string: words, attributes: body)
+            let text = NSMutableAttributedString(
+                string: words, attributes: [.font: correctionAction.titleFont, .foregroundColor: FabricColor.color(.bodyText)])
             let range = (words as NSString).range(of: corrected)
             if range.location != NSNotFound {
-                text.addAttribute(.font, value: bold, range: range)
+                text.addAttribute(.font, value: FabricFont.font(size: 13.5, weight: .bold, design: .standard), range: range)
             }
-            text.append(NSAttributedString(string: "\n", attributes: body))
-            let instead = L10n.searchPageSearchInstead(typed: UserText(typed))
-            links = [SearchTextLink(range: NSRange(location: text.length, length: (instead as NSString).length), link: Self.typedLink + typed)]
-            text.append(NSAttributedString(string: instead, attributes: link(Self.typedLink + typed)))
-        case .didYouMean(let word, let suggested):
-            let words = L10n.searchPageDidYouMean(word: UserText(word))
-            text = NSMutableAttributedString(string: words, attributes: body)
-            let range = (words as NSString).range(of: word)
-            if range.location != NSNotFound {
-                links = [SearchTextLink(range: range, link: Self.suggestedLink + suggested)]
-                text.addAttributes(link(Self.suggestedLink + suggested), range: range)
-                text.addAttribute(.font, value: bold, range: range)
-            }
+            correction.show(text, links: [])
+            correction.setAccessibilityLabel(words)
+            correctionAction.title = L10n.searchPageSearchInstead(typed: UserText(typed))
+        case .didYouMean(let word, _):
+            correction.isHidden = true
+            correctionAction.title = L10n.searchPageDidYouMean(word: UserText(word))
         }
-        correction.show(text, links: links)
+        correctionAction.setVoiceOverLabel(correctionAction.title)
     }
 
     /// The results of `state`: cards, rows, skeletons, an empty state or the error.
@@ -1124,18 +1122,15 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
-    /// The link of "Search for “…” instead": the words as typed, chosen.
-    static let typedLink = "fabric-search:typed:"
-    /// The link of "Did you mean …?": the suggestion.
-    static let suggestedLink = "fabric-search:suggested:"
-
-    /// A link of the correction line: searches the words it carries, as typed by choice or the suggestion.
-    package func followCorrection(_ link: String) {
-        let prefix = link.hasPrefix(Self.typedLink) ? Self.typedLink : Self.suggestedLink
-        guard link.hasPrefix(prefix) else {
+    /// Runs the current correction's action while it still belongs to the page being shown.
+    @objc private func correctionPressed(_ sender: Any?) {
+        guard case .shown(let shown) = model.state, let correction = shown.correction else {
             return
         }
-        model.searchInstead(String(link.dropFirst(prefix.count)), asTyped: link.hasPrefix(Self.typedLink))
+        switch correction {
+        case .showingInstead(_, let typed): model.searchInstead(typed, asTyped: true)
+        case .didYouMean(_, let suggested): model.searchInstead(suggested, asTyped: false)
+        }
     }
 
     /// The symbol of a kind.
@@ -1311,11 +1306,16 @@ package final class SearchPageDocumentView: NSView {
             page.note.frame = CGRect(x: left + inset + 19, y: y, width: noteWidth, height: max(height, 16))
             y = page.note.frame.maxY
         }
-        if !page.correction.isHidden {
+        if !page.correctionAction.isHidden {
             y += SearchPageMetrics.firstResultTop
-            let height = page.correction.height(forWidth: lineWidth)
-            page.correction.frame = CGRect(x: left + inset, y: y, width: lineWidth, height: height)
-            y += height
+            if !page.correction.isHidden {
+                let height = page.correction.height(forWidth: lineWidth)
+                page.correction.frame = CGRect(x: left + inset, y: y, width: lineWidth, height: height)
+                y += height
+            }
+            let size = page.correctionAction.intrinsicContentSize
+            page.correctionAction.frame = CGRect(x: left + inset, y: y, width: min(size.width, lineWidth), height: size.height)
+            y += size.height
         }
         y += SearchPageMetrics.firstResultTop
         let cardX = left

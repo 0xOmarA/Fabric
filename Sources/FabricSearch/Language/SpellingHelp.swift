@@ -75,6 +75,30 @@ package enum SpellingHelp {
         return words
     }
 
+    /// Looks up each eligible typed word once and replaces only its own range, leaving all other characters as typed.
+    package static func correctedText(
+        in query: ParsedSearchQuery, suggestion: (String) async -> String?
+    ) async -> String? {
+        var replacements: [(QueryTextSpan, String)] = []
+        var offered: [String: String] = [:]
+        for (index, word) in correctableWords(in: query) {
+            if offered[word] == nil {
+                offered[word] = await suggestion(word) ?? word
+            }
+            if let suggested = offered[word], suggested != word, let clause = query.clause(at: index) {
+                replacements.append((clause.span, suggested))
+            }
+        }
+        guard !replacements.isEmpty else {
+            return nil
+        }
+        var units = Array(query.text.utf16)
+        for (span, suggested) in replacements.reversed() {
+            units.replaceSubrange(span.start..<span.end, with: suggested.utf16)
+        }
+        return String(decoding: units, as: UTF16.self)
+    }
+
     /// T3 to T5, T9, SP5, SP8: what the page offers when the query as typed found `typedFinds` messages and the
     /// corrected query finds `correctedFinds`. Nothing from three messages on, and nothing for a query the person
     /// chose to search as typed (`asTypedByChoice`, T9's link); "Showing results for" when the query as typed found

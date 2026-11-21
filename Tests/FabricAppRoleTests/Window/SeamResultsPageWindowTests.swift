@@ -20,6 +20,56 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SeamResultsPageWindowTests {
+    /// The live file supplies the window's spelling correction and the link runs the original query once chosen.
+    @Test func aSpellingCorrectionFromTheFileCanBeUndoneInTheWindow() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let event = try EventId("$observing:example.org")
+        let time = ManualTimeSource()
+        let engines = try Self.launchEngines(time: time.timeSource)
+        let open = try await OpenWindow.launch(
+            rooms: 1, extra: [.text(event.rawValue, in: room, body: "the observatory opens tonight", at: 1_700_000_100_000)], time: time,
+            search: engines
+        ) { scene, _ in
+            scene.parts.searchResultsPage = true
+            scene.parts.searchPanel = .ordered
+        }
+        await open.waitUntilOwned()
+        let messages = open.session.surface.messageSearch
+        for _ in 0..<120 {
+            if await messages.answering == .searchFile { break }
+            await time.advance(by: .seconds(1))
+            await open.scene.settled {}
+        }
+        let answering = await messages.answering
+        let search = try #require(open.window.search)
+        let page = try #require(search.page)
+
+        // Act
+        await open.scene.settled { search.search(for: "obsevatory") }
+        await open.scene.settle { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        let cards = page.cards.map(\.result.record.event)
+        let explanation = page.correction.accessibilityLabel()
+        let action = page.correctionAction.accessibilityLabel()
+        let actionRole = page.correctionAction.accessibilityRole()
+        await open.scene.settled { page.correctionAction.performClick(nil) }
+        await open.scene.settle { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        let asTyped = page.model.text.text
+        let empty = page.cards.isEmpty
+        let linkWent = page.correctionAction.isHidden
+        await open.close()
+
+        // Assert
+        #expect(answering == .searchFile)
+        #expect(cards == [event])
+        #expect(explanation?.contains("Showing results for") == true && explanation?.contains("observatory") == true)
+        #expect(action?.contains("obsevatory") == true && actionRole == .link)
+        #expect(asTyped == "obsevatory")
+        #expect(empty && linkWent)
+    }
+
     /// With the suite variable set to the earlier engine, the rows are the newest 30 of the 80 messages the store holds that
     /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
     /// since today's engine neither ranks nor reads back. Only the conversation scope is offered.

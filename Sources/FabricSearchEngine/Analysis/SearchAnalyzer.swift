@@ -216,14 +216,14 @@ package struct SearchAnalyzer: SearchAnalyzing {
         var work = AnalysisWork()
         let typed = AnalysisLimits.prefix(of: wholeTyped, utf8Bytes: AnalysisLimits.textBytes)
         let segments = TextSegments(typed, positionLimit: AnalysisLimits.positions, work: &work)
-        let formsByRange = Self.formsByRange(forms.forms(in: typed))
+        let formsByRange = Dictionary(grouping: forms.queryForms(in: typed), by: \.0)
         var elements: [[TermAlternative]] = []
         for unit in segments.units {
             switch unit {
             case .compound:
                 continue
             case .word(_, let range, _):
-                elements.append(Self.wordAlternatives(typed[range], form: formsByRange[range], beginning: beginning))
+                elements.append(Self.wordAlternatives(typed[range], forms: (formsByRange[range] ?? []).map(\.1), beginning: beginning))
             case .hanOrKana(_, let characters, _):
                 elements.append(contentsOf: Self.hanOrKanaElements(characters))
             }
@@ -250,7 +250,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
     /// either side (the term as written against a message word's form, the term's own form against a message word or
     /// form); the part mark, which grades a match inside a compound as a part; its digits as a number; and, when asked
     /// and the word has three letters or more, its beginning.
-    private static func wordAlternatives(_ word: Substring, form: String?, beginning: Bool) -> [TermAlternative] {
+    private static func wordAlternatives(_ word: Substring, forms: [String], beginning: Bool) -> [TermAlternative] {
         let folded = AnalysisFolding.folded(word)
         guard !folded.isEmpty else {
             return []
@@ -270,7 +270,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 alternatives.append(alternative(folded + accentSeparator, .accented, .folded, beginning: true))
             }
         }
-        if let form {
+        for form in forms {
             let foldedForm = AnalysisFolding.folded(form[...])
             if isLongEnough(foldedForm), foldedForm != folded {
                 alternatives.append(alternative(foldedForm, .word, .form))
