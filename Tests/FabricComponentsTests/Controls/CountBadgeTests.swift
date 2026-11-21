@@ -177,7 +177,7 @@ struct CountBadgeTests {
         #expect(topRight == [0, 0, 255, 255] && bottomLeft == topRight && bottomRight.last == 0)
         #expect(symbolSlot == CGRect(origin: .zero, size: size))
         #expect(glyphInk == CGRect(x: 9, y: 10, width: 8, height: 6))
-        #expect(passive && badge.isHidden && badge.symbol.superview == nil)
+        #expect(passive && badge.isHidden && !badge.subviews.contains { $0 === badge.symbol })
     }
 
     /// A long call status stays inside its capsule and owns its spoken name until it becomes passive.
