@@ -25,7 +25,7 @@ open class SetupSelectBoxView: NSView {
     /// The chevron.
     package let chevron = NSImageView()
     /// The fill, edge and halo.
-    private let layers = SetupEditorChrome()
+    private let layers: SetupEditorChrome
 
     /// Keeps the native menu and its title line inside the same measured field chrome.
     package init(

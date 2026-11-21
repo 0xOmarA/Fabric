@@ -71,7 +71,7 @@ open class SetupFieldBoxView: NSView {
     /// The suffix's label, while there is a suffix.
     package private(set) var editorSuffixLabel: (any SetupEditorSuffix)?
     /// The fill, edge and halo.
-    private let layers = SetupEditorChrome()
+    private let layers: SetupEditorChrome
 
     /// A measured box around an AppKit field without changing its editing or storage policy.
     package init(
