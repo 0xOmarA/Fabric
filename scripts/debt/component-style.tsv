@@ -73,8 +73,6 @@ Sources/FabricUI/Details/DetailsMembersView.swift	1	y:-2
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	2	size:12.5
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	1	size:13
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	1	width:480
-Sources/FabricUI/Forms/Banners/HealthBannerView.swift	1	letinset:CGFloat=8
-Sources/FabricUI/Forms/Banners/HealthBannerView.swift	1	width:640
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	height:10
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	height:24
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	letwidth:CGFloat=480
