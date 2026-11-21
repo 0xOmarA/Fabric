@@ -5,15 +5,10 @@ package import SwiftUI
 package class FormSheetHostingController<Content: View>: NSHostingController<Content>, SwiftUISheetSizing {
     /// Whether the host draws its sheet surface up through the hidden title bar.
     private let drawsTitleBar: Bool
-    /// An observed title for a sheet that learns its subject while it is open.
-    private let observedTitle: (() -> String)?
-    /// Applies the current title during the next AppKit layout pass.
-    private var titleFollower: FormFollower?
 
-    /// Hosts content with an initial title and an optional title that follows its form model.
-    init(rootView: Content, title: String, drawsTitleBar: Bool = false, observedTitle: (() -> String)? = nil) {
+    /// Hosts content titled `title`, with a custom title bar for report and conversation activity.
+    init(rootView: Content, title: String, drawsTitleBar: Bool = false) {
         self.drawsTitleBar = drawsTitleBar
-        self.observedTitle = observedTitle
         super.init(rootView: rootView)
         self.title = title
         sizingOptions.insert(.preferredContentSize)
@@ -29,26 +24,11 @@ package class FormSheetHostingController<Content: View>: NSHostingController<Con
     /// The unconstrained size the SwiftUI shell asks for when attached to an AppKit window.
     var sheetFittingSize: NSSize { sizeThatFits(in: .zero) }
 
-    /// Observes the same name the SwiftUI shell displays.
-    package override func viewDidLoad() {
-        super.viewDidLoad()
-        guard let observedTitle else { return }
-        titleFollower = FormFollower(host: view) { [weak self] in
-            self?.nameSheet(observedTitle())
-        }
-        titleFollower?.update()
-    }
-
-    /// Updates the native title after the form's observed name changes.
-    package override func updateViewConstraints() {
-        titleFollower?.update()
-        super.updateViewConstraints()
-    }
-
-    /// Uses the same name for the controller and its current window.
-    private func nameSheet(_ name: String) {
-        if title != name { title = name }
-        if let window = FormKit.window(of: view), window.title != name {
+    /// Keeps the AppKit window's title and its accessibility name in step with the form.
+    func nameSheet(_ name: String) {
+        title = name
+        if isViewLoaded, let window = view.window ?? FormKit.window(of: view) {
+            window.title = name
             SheetWindow.name(window, name)
         }
     }

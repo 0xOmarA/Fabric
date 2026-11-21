@@ -65,9 +65,11 @@ package enum FormHosting {
         _ model: VerificationSheetModel, cameras: any QRCodeCameras, avatars: (any RoomAvatarImages)? = nil,
         resolve: (@MainActor @Sendable (VerificationPeer) async -> VerificationSubject)? = nil, close: @escaping () -> Void
     ) -> NSViewController {
-        FormSheetHostingController(
+        let controller = FormSheetHostingController(
             rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
-            title: model.title, drawsTitleBar: true, observedTitle: { model.title })
+            title: model.title, drawsTitleBar: true)
+        model.titleChanged = { [weak controller] name in controller?.nameSheet(name) }
+        return controller
     }
 
     /// Settings → Accounts → Sessions.

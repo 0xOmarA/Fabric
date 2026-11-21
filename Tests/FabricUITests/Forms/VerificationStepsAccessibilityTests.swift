@@ -135,13 +135,14 @@ struct VerificationStepsAccessibilityTests {
         model.resolveSubject(VerificationSubject(peer: .ownDevice(phone), name: "Work Phone"))
         let unresolved = model.title
         model.resolveSubject(VerificationSubject(peer: .ownDevice(laptop), name: "Travel Laptop", verifyingThisMac: true))
-        controller.view.layoutSubtreeIfNeeded()
         let nativeTitle = window.title
+        let accessibleTitle = window.accessibilityTitle()
 
         // Assert
         #expect(firstTitle == "Verify “Work Phone”")
         #expect(unresolved == "Verify Your Other Device")
-        #expect(model.title == "Verify This Mac" && nativeTitle == model.title)
+        #expect(model.title == "Verify This Mac")
+        #expect(nativeTitle == model.title && accessibleTitle == model.title)
         #expect(model.state.subject?.identifier == "LAPTOP7")
         #expect(model.state.subject?.displayName == "Travel Laptop")
     }

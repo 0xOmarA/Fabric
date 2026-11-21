@@ -221,12 +221,18 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
 
     /// The accessible window title also follows the currently known identity.
     package var title: String { state.subject?.title ?? VerificationCopy.title }
+    /// The open host follows the title when the form learns who is verifying.
+    var titleChanged: ((String) -> Void)?
 
     /// A late device response replaces the unnamed broadcast target; a profile result can enrich only its current peer.
     package func updateSubject(_ subject: VerificationSubject) {
+        let previousTitle = title
         var next = state
         next.subject = subject
         move(to: next)
+        if title != previousTitle {
+            titleChanged?(title)
+        }
     }
 
     /// Applies a name or photo only if it still describes the peer in the sheet.
