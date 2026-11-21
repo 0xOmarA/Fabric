@@ -723,6 +723,8 @@ struct WindowHeaderTests {
 
         // Act
         let member = content(joined)
+        let reading = content(.joined(JoinedConversationFacts(
+            tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .loading)))
         let held = content(.held)
         let invite = content(.invited)
         let guest = content(joined, AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
@@ -730,6 +732,7 @@ struct WindowHeaderTests {
         // Assert
         #expect(member.star == .off)
         #expect(member.alerts == .alerting)
+        #expect(reading.alerts == .loading)
         #expect(member.members?.count == 120)
         #expect(member.members?.faces == others.map { AvatarContent.defaultAvatar(userID: $0) })
         #expect(member.tabs == .all && member.details == .offered && member.find)

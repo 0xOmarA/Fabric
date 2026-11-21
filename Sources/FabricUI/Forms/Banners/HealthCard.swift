@@ -47,20 +47,29 @@ nonisolated package struct HealthCard: Sendable, Equatable {
     package let title: String
     /// The rest.
     package let body: String
-    /// The server's words and other secondary lines, one per line.
+    /// The server's quoted words.
     package let quotes: [String]
+    /// A plain administrator contact, ready to display in the selectable line.
+    package let administrator: String?
+    /// The number of active notices behind this one, in display wording.
+    package let additionalNotices: String?
     /// The buttons, the main action last.
     package let buttons: [BannerButton]
     /// Whether the card has a close button.
     package let dismissible: Bool
 
     /// A card of its parts.
-    package init(fact: Fact, kind: BannerKind, title: String, body: String, quotes: [String] = [], buttons: [BannerButton], dismissible: Bool) {
+    package init(
+        fact: Fact, kind: BannerKind, title: String, body: String, quotes: [String] = [],
+        administrator: String? = nil, additionalNotices: String? = nil, buttons: [BannerButton], dismissible: Bool
+    ) {
         self.fact = fact
         self.kind = kind
         self.title = title
         self.body = body
         self.quotes = quotes
+        self.administrator = administrator
+        self.additionalNotices = additionalNotices
         self.buttons = buttons
         self.dismissible = dismissible
     }
@@ -79,14 +88,12 @@ nonisolated package struct HealthCard: Sendable, Equatable {
         case .delivery(.resourceLimited(let limit, let retry)):
             let contact = limit.adminContact.map { $0.revealForDisplay() }
             let link = contact.flatMap(Self.safeContact)
-            var quotes = limit.message.map { [said(by: wording.server, $0.revealForDisplay())] } ?? []
-            if let contact, link == nil {
-                quotes.append("Administrator: \(contact)")
-            }
+            let quotes = limit.message.map { [said(by: wording.server, $0.revealForDisplay())] } ?? []
             return HealthCard(
                 fact: .health(banner), kind: .warning, title: "\(wording.server) has reached a usage limit",
                 body: "\(wording.server) may refuse messages and other changes from \(wording.user) until an administrator raises the limit.",
-                quotes: quotes, buttons: link.map { [.contactAdministrator($0)] } ?? [], dismissible: retry == .awaitingUser)
+                quotes: quotes, administrator: administratorLine(contact, link: link),
+                buttons: link.map { [.contactAdministrator($0)] } ?? [], dismissible: retry == .awaitingUser)
         case .delivery(.sessionEnded):
             return HealthCard(
                 fact: .health(banner), kind: .warning, title: "Your session ended.", body: "Sign in again; your messages and keys stay on this Mac.",
@@ -121,18 +128,19 @@ nonisolated package struct HealthCard: Sendable, Equatable {
                 first.body.revealForDisplay()
             }
         let contact = (first.adminContact ?? (usage ? limit?.adminContact.map { $0.revealForDisplay() } : nil))
-        var quotes: [String] = []
-        if let contact, safeContact(contact) == nil {
-            quotes.append("Administrator: \(contact)")
-        }
+        let link = contact.flatMap(safeContact)
         let others = shown.count - 1
-        if others > 0 {
-            quotes.append(others == 1 ? "and 1 more notice" : "and \(others) more notices")
-        }
-        let buttons = (contact.flatMap(safeContact).map { [BannerButton.contactAdministrator($0)] } ?? []) + [.showNotice(room: first.room, event: first.event)]
+        let additionalNotices = others > 0 ? (others == 1 ? "and 1 more notice" : "and \(others) more notices") : nil
+        let buttons = (link.map { [BannerButton.contactAdministrator($0)] } ?? []) + [.showNotice(room: first.room, event: first.event)]
         return HealthCard(
-            fact: .notice(first.event), kind: usage ? .warning : .info, title: "Message from \(wording.server)", body: body, quotes: quotes,
-            buttons: buttons, dismissible: !usage)
+            fact: .notice(first.event), kind: usage ? .warning : .info, title: "Message from \(wording.server)", body: body,
+            administrator: administratorLine(contact, link: link), additionalNotices: additionalNotices, buttons: buttons, dismissible: !usage)
+    }
+
+    /// Wording for a contact that the card can display as text.
+    private static func administratorLine(_ contact: String?, link: URL?) -> String? {
+        guard link == nil, let contact, !contact.isEmpty else { return nil }
+        return "Administrator: \(contact)"
     }
 
     /// The newest of `notices` by `origin_server_ts` (3.20.5), the later in the reading's order on a tie.
@@ -306,11 +314,12 @@ nonisolated package struct HealthLine: Sendable, Equatable {
 
 extension HealthCard {
     /// The locked account's conversation card (3.20.6): C38's full page with the server's reason when the error carries
-    /// one. Contact Server Support… is drawn only for a support document that lists a contact (`offered`), which no read
-    /// reports yet, so the page has no button.
+    /// one. An offered support document supplies the only possible action.
     @MainActor
-    package static func lockedPage(wording: HealthWording, reason: ServerMessage?, appearance: DesignAppearance) -> FullPageStateView {
+    package static func lockedPage(
+        wording: HealthWording, reason: ServerMessage?, contactSupport: (() -> Void)? = nil, appearance: DesignAppearance
+    ) -> FullPageStateView {
         FullPageStateView.lockedAccount(
-            server: wording.server, userID: wording.user, reason: reason?.revealForDisplay(), contactSupport: nil, appearance: appearance)
+            server: wording.server, userID: wording.user, reason: reason?.revealForDisplay(), contactSupport: contactSupport, appearance: appearance)
     }
 }

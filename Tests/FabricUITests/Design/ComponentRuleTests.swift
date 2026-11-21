@@ -244,25 +244,25 @@ struct ComponentRuleTests {
 
     /// Only C70's listed actions make a toast, each with its words and symbol: Copy Link and Copy Link to Conversation
     /// ("Link copied", `link`), a code block's copy button ("Copied", `doc.on.doc`) and Forward… ("Forwarded to" the
-    /// destination, `arrowshape.turn.up.right`). `Toast` has no other case: `ToastAction.of(_:)` lists them without a
-    /// default, so a new case does not build until this check names it.
+    /// destination, `arrowshape.turn.up.right`) and withdrawal of a join request (`checkmark`).
+    /// `ToastAction.of(_:)` lists these without a default.
     @Test func toastsOnlyForTheListedActions() {
         // Arrange
-        let toasts: [Toast] = [.linkCopied, .codeCopied, .forwarded(destination: "design-review")]
+        let toasts: [Toast] = [.linkCopied, .codeCopied, .forwarded(destination: "design-review"), .joinRequestWithdrawn]
 
         // Act
         let shown = toasts.map { (action: ToastAction.of($0), text: $0.text, symbol: $0.symbol) }
 
         // Assert
-        #expect(shown.map(\.action) == [.copyLink, .copyCode, .forward])
-        #expect(shown.map(\.text) == ["Link copied", "Copied", "Forwarded to \u{2068}design-review\u{2069}"])
-        #expect(shown.map(\.symbol) == [.link, .docOnDoc, .arrowshapeTurnUpRight])
+        #expect(shown.map(\.action) == [.copyLink, .copyCode, .forward, .withdrawRequest])
+        #expect(shown.map(\.text) == ["Link copied", "Copied", "Forwarded to \u{2068}design-review\u{2069}", "Join request withdrawn"])
+        #expect(shown.map(\.symbol) == [.link, .docOnDoc, .arrowshapeTurnUpRight, .checkmark])
     }
 
     /// A toast carries no button and takes no focus, on glass and in its opaque form under Reduce Transparency.
     @Test func toastNeverCarriesAButton() {
         // Arrange
-        let toasts: [Toast] = [.linkCopied, .codeCopied, .forwarded(destination: "design-review")]
+        let toasts: [Toast] = [.linkCopied, .codeCopied, .forwarded(destination: "design-review"), .joinRequestWithdrawn]
 
         // Act
         let views = toasts.flatMap { toast in
@@ -285,6 +285,8 @@ enum ToastAction: Equatable {
     case copyCode
     /// Forward… to another conversation.
     case forward
+    /// A join request was successfully withdrawn.
+    case withdrawRequest
 
     /// The action behind `toast`; exhaustive, so a new toast case must be named here.
     static func of(_ toast: Toast) -> ToastAction {
@@ -292,6 +294,7 @@ enum ToastAction: Equatable {
         case .linkCopied: .copyLink
         case .codeCopied: .copyCode
         case .forwarded: .forward
+        case .joinRequestWithdrawn: .withdrawRequest
         }
     }
 }

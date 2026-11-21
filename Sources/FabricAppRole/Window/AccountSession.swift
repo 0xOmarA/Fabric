@@ -262,7 +262,8 @@ package final class AccountSession {
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
-                listSize: ListSize.reading(.standard), avatars: avatars, open: { room, origin in opener(room, origin) }))
+                listSize: ListSize.reading(.standard), avatars: avatars, options: services.timeline.environment.options,
+                open: { room, origin in opener(room, origin) }))
         list.workspaceName = surface.account.userId.server.rawValue
         let filtered = listModel
         rail = SpacesRailViewController(
@@ -286,7 +287,8 @@ package final class AccountSession {
         pollSends = PollSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         let macClock = surface.time.mac
         mediaOpener = MediaOpener(
-            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }), downloads: surface.downloads)
+            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }), downloads: surface.downloads,
+            originalActivity: OriginalMediaActivity())
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
@@ -1638,12 +1640,14 @@ package final class AccountSession {
     }
 
     /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
-    package func keepUnsentReply(_ text: UserText) {
+    package func keepUnsentReply(_ text: UserText, otherwise: @escaping @MainActor () -> Void) {
         guard case .room(_, _, let composer) = shown else {
+            otherwise()
             return
         }
         tasks.spawn {
-            await composer.keepUnsentReply(text)
+            let kept = await composer.keepUnsentReply(text)
+            if !kept { otherwise() }
         }
     }
 

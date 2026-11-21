@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
@@ -110,6 +111,29 @@ struct SearchPageViewTests {
         #expect(failed.map(\.link) == [.tryAgain])
         #expect(offline.map(\.text) == ["Older messages on example.org will be searched when you're back online."])
         #expect(unsupported.map(\.text) == ["example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched."])
+    }
+
+    /// Search carries the account's outage even after hiding the sidebar, while coverage stays truthful to the query.
+    @Test func searchKeepsTheAccountStatusAndTheAvailableCoverage() throws {
+        // Arrange
+        let calendar = Self.calendar
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let english = Locale(identifier: "en_US")
+        let connection = SearchAccountConnection(server: "example.org", summary: "Can't reach example.org · Fabric will keep trying")
+        let preparing = SearchCoverageFacts(indexingPercent: 99, server: .searching(server: "example.org"))
+
+        // Act
+        let complete = SearchPageWords.coverage(.complete, now: now, calendar: calendar, locale: english, connection: connection).map(Self.plain)
+        let offline = SearchPageWords.coverage(preparing, now: now, calendar: calendar, locale: english, connection: connection).map(Self.plain)
+        let online = SearchPageWords.coverage(preparing, now: now, calendar: calendar, locale: english).map(Self.plain)
+
+        // Assert
+        #expect(complete.map(\.text) == [connection.summary])
+        #expect(offline.map(\.text) == [
+            "Older messages on example.org will be searched when you're back online.", "Still preparing search: 99% of messages are searchable so far.",
+        ])
+        #expect(offline.allSatisfy { !$0.spinner && $0.link == nil })
+        #expect(online.last?.spinner == true)
     }
 
     /// Mistake: the ranking bound left unsaid, said in the coverage note, or in other words (O9; the lead's decision of
@@ -249,6 +273,24 @@ struct SearchPageViewTests {
         for part in parts {
             #expect(!part.acceptsFirstMouse(for: nil), "\(type(of: part))")
         }
+    }
+
+    /// The filtered empty result measures the hint it actually shows and places its action 12 pt later.
+    @Test func aFilterEmptyStateFitsTheHintAndClearAction() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size.width = 760
+
+        // Act
+        page.model.search("zyxwvutsrqponmlkjihgfedcba has:link")
+        await Self.shown(page)
+        page.document.needsLayout = true
+        page.document.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(!page.emptyHint.isHidden && !page.emptyButton.isHidden)
+        #expect(page.emptyHint.frame.height > 0 && page.emptyHint.frame.height < 66)
+        #expect(page.emptyButton.frame.minY - page.emptyHint.frame.maxY == 12)
     }
 
     /// The lead's rule of 2026-11-18 20:45. Mistake: a toggle or popover the engine answering cannot answer offered

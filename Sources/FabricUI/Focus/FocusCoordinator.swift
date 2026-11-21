@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 
 /// Keyboard focus in one window (ES 1.8.7, DESKTOP-05): which field owns it, and where it goes back to.
@@ -136,7 +137,7 @@ package final class FocusCoordinator {
         else {
             return false
         }
-        if let list = view as? RoomListTableView {
+        if let list = view as? SidebarListTable {
             return list.takeKeyboardFocus(in: window)
         }
         return window.makeFirstResponder(view)

@@ -18,13 +18,15 @@ struct InlineNoticeGalleryTests {
         case wide
         /// A retry underneath the sentence.
         case narrow
+        /// The Members search has no matches, with a Clear Search action and no warning mark.
+        case search
 
         /// Notice column width.
         var width: CGFloat {
             switch self {
             case .refusal: 360
             case .weather: 180
-            case .passive, .wide: 420
+            case .passive, .wide, .search: 420
             case .narrow: 145
             }
         }
@@ -38,26 +40,32 @@ struct InlineNoticeGalleryTests {
     func nativeNoticesKeepTheMarkAndActionPlacement(_ sample: Sample, _ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let descender: CGFloat = -3
-        let sentence = NSTextField(wrappingLabelWithString: "Check the server and try again.")
+        let sentence = NSTextField(wrappingLabelWithString: sample == .search ? "No matching members." : "Check the server and try again.")
         sentence.font = .systemFont(ofSize: 13)
-        let button = NSButton(title: "Try Again", target: nil, action: nil)
+        let colours = DetailsGalleryPictures.palette(appearance)
+        sentence.textColor = colours.ink
+        let button = DetailsGalleryPictures.button(sample == .search ? "Clear Search" : "Try Again", ink: colours.ink)
         button.setFrameSize(CGSize(width: 95, height: 22))
-        let secondary = NSButton(title: "Change Server", target: nil, action: nil)
+        let secondary = DetailsGalleryPictures.button("Change Server", ink: colours.ink)
         secondary.setFrameSize(button.frame.size)
         let actions: [NSButton] = switch sample {
         case .refusal, .passive: []
         case .weather: [button, secondary]
-        case .wide, .narrow: [button]
+        case .wide, .narrow, .search: [button]
         }
         var retries = 0
         let notice = InlineNoticeView(
             sentence: sentence, tint: .secondaryLabelColor,
             placement: sample.isField ? .field(textInset: 2, fontDescender: descender) : .retry,
-            actions: actions, retryAction: { retries += 1 })
+            actions: actions, showsMarker: sample != .search, retryAction: { retries += 1 })
         let height = notice.height(forWidth: sample.width)
 
         // Act
-        let pixels = try #require(ComponentGallery.bitmap(size: CGSize(width: sample.width, height: height), appearance: appearance) { _ in notice })
+        let size = CGSize(width: sample.width, height: height)
+        let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            DetailsGalleryPictures.card(notice, size: size, appearance: appearance)
+        })
+        try DetailsGalleryPictures.write(pixels, named: "inline-notice-\(sample)", appearance: appearance)
         if let retry = notice.retry, let action = retry.action {
             _ = retry.sendAction(action, to: retry.target)
         }
@@ -68,7 +76,8 @@ struct InlineNoticeGalleryTests {
         #expect(notice.contentHeight == height)
         #expect(notice.glyph.frame.size == CGSize(width: 12, height: 10))
         #expect(abs(notice.glyph.frame.maxY - baseline) <= 0.5)
-        #expect(sentence.frame.minX == (sample.isField ? 15 : 13.5))
+        #expect(sentence.frame.minX == (sample.isField ? 15 : sample == .search ? 0 : 13.5))
+        #expect(notice.glyph.isHidden == (sample == .search))
         #expect(!notice.glyph.isAccessibilityElement())
         #expect(notice.actionControls == actions)
         #expect(actions.allSatisfy { $0.frame.maxX <= sample.width && $0.frame.maxY <= height })
@@ -78,7 +87,7 @@ struct InlineNoticeGalleryTests {
         case .weather:
             #expect(button.frame.minX == sentence.frame.minX && button.frame.minY == sentence.frame.maxY + 8)
             #expect(secondary.frame.minX == button.frame.minX && secondary.frame.minY == button.frame.maxY + 4)
-        case .wide:
+        case .wide, .search:
             #expect(notice.retryBesideSentence && retries == 1)
             #expect(button.frame.minX == sentence.frame.maxX + 8)
         case .narrow:

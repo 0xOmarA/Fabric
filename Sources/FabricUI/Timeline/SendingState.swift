@@ -5,9 +5,9 @@ internal import FabricSync
 internal import FabricWork
 
 /// Where an own message on its way stands (DESIGN 3.12.2, owner 2026-11-08). The row shows only Slack's quiet sending look
-/// (its text greys after 2 s, `PendingLook`) or, once it was blocked or failed, the failure line's words; the waits and
-/// "Sending…" are words of the delivery row in the message's More actions menu (`MessageMenuReceipts`) and of its
-/// VoiceOver label, never a line under it. Waits are never red; only `blocked` and `failed` are. A send parked while the
+/// (its text greys after 2 s, `PendingLook`) or, once it was blocked or failed, the failure line's words. A wait behind
+/// a failed send and a suspended send have their own muted line. The other waits and "Sending…" appear in More actions
+/// and the VoiceOver label. Waits are never red. A send parked while the
 /// account is suspended waits, grey, and goes by itself when the suspension lifts; so does one the server holds back for
 /// its rate limit, whose words say the server asked Fabric to slow down. A send that waited an hour without a connection
 /// is held: it turns red, "Not sent", and goes only if the person chooses Send Now.
@@ -39,6 +39,17 @@ nonisolated package enum SendingState: Equatable {
             self = echo.pendingLook == .shown ? Self.asked(echo) : .quiet
         default:
             self = Self.asked(echo)
+        }
+    }
+
+    /// The neutral wait the transcript draws when a send cannot advance.
+    static func transcriptWait(for echo: OutgoingEchoItem) -> String? {
+        guard case .status(let words) = Self(echo) else { return nil }
+        if let wait = echo.heldAct?.wait, wait != .held { return words }
+        switch echo.queue {
+        case .behindNotSent: return words
+        case .parked(.accountRestricted) where echo.pendingLook == .shown: return words
+        default: return nil
         }
     }
 

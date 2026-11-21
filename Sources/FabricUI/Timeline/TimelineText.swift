@@ -68,17 +68,47 @@ nonisolated package enum TimelineText {
         }
     }
 
-    /// The gap row's line: loading, offline, unavailable, failing, or the offer to load (ES 1.8.5).
-    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
-        switch (activity, freshness, gap.fill) {
-        case (.loading(let loading), _, _) where loading == gap.gap: L10n.timelineGapLoading()
-        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: L10n.timelineGapUnavailable()
-        case (_, _, .unavailable): L10n.timelineGapUnavailable()
-        case (_, .offline, _): L10n.timelineGapOffline()
-        case (.failing(let failing, _), _, _) where failing == gap.gap: L10n.timelineGapFailed()
-        case (_, _, .retrying): L10n.timelineGapFailed()
-        case (_, _, .idle): L10n.timelineGapLoad()
+    /// One display decision for the gap's words, spinner and remedy.
+    nonisolated enum GapState: Sendable, Equatable {
+        /// A history request is running.
+        case loading
+        /// No connection to make the request.
+        case offline
+        /// The requested gap cannot be filled.
+        case unavailable
+        /// An attempt failed but a retry is possible.
+        case failed
+        /// Ready to request missing history.
+        case ready
+
+        /// How the row speaks its current state.
+        var words: String {
+            switch self {
+            case .loading: L10n.timelineGapLoading()
+            case .offline: L10n.timelineGapOffline()
+            case .unavailable: L10n.timelineGapUnavailable()
+            case .failed: L10n.timelineGapFailed()
+            case .ready: L10n.timelineGapLoad()
+            }
         }
+    }
+
+    /// The same history state feeds visible and spoken presentation.
+    static func gapState(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> GapState {
+        switch (activity, freshness, gap.fill) {
+        case (.loading(let loading), _, _) where loading == gap.gap: .loading
+        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: .unavailable
+        case (_, _, .unavailable): .unavailable
+        case (_, .offline, _): .offline
+        case (.failing(let failing, _), _, _) where failing == gap.gap: .failed
+        case (_, _, .retrying): .failed
+        case (_, _, .idle): .ready
+        }
+    }
+
+    /// The gap row's accessible description.
+    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
+        gapState(gap, activity: activity, freshness: freshness).words
     }
 
     /// The line of a media row: its kind, and the file name for files.
@@ -93,8 +123,8 @@ nonisolated package enum TimelineText {
     }
 
     /// The line of a call event.
-    private static func callSummary(_ call: CallItem) -> String {
-        let name = sender(call.header.senderLabel)
+    static func callSummary(_ call: CallItem, fittedName: String? = nil) -> String {
+        let name = fittedName.map { UserText($0) } ?? sender(call.header.senderLabel)
         return switch call.event {
         case .invited(.voice): L10n.timelineCallStarted(sender: name)
         case .invited(.video): L10n.timelineVideoCallStarted(sender: name)

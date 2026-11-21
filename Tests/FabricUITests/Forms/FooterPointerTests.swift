@@ -162,7 +162,7 @@ struct FooterPointerTests {
         let afterWordChange = row.label.stringValue
         let drew = row.barFillWidth
         let track = row.barTrackWidth
-        let retainedProgress = popover.rows[2] === row
+        let retainedProgress = popover.rows.dropFirst(prefix.count).first === row
         let roundedHeight = surface.card.frame.height
         let desiredHeight = popover.rows.map(\.frame.height).reduce(12, +)
         let disclosure = more.button?.title
@@ -220,7 +220,7 @@ struct FooterPointerTests {
         capsule.setFrameOrigin(CGPoint(x: 40, y: 30))
         window.contentView?.addSubview(capsule)
         capsule.layoutSubtreeIfNeeded()
-        let button = capsule.button
+        let button = try #require(capsule.button as? UnreadMentionsCapsuleButton)
 
         // Act
         let mask = try Self.mask(of: button)

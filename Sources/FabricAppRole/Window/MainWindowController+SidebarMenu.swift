@@ -505,18 +505,44 @@ extension MainWindowController {
         try TagOrder(try JSONNumber("\(value)"))
     }
 
-    /// Cancel Request on a knocked row: withdraws the request to join (a leave over the knock).
+    /// Withdraws the request to join and returns to the conversation the person came from.
     func cancelRequest(_ room: RoomId, in session: AccountSession) {
         let actions = session.actions
-        session.ui.spawn { [weak self] ui in
+        let navigation = navigationTicket
+        session.ui.spawn { [weak self, weak session] ui in
             do {
-                if case .refused(let refusal) = try await actions.leave(room) {
+                switch try await actions.leave(room) {
+                case .left:
+                    if let self, let session {
+                        self.completeRequestWithdrawal(room, in: session, navigation: navigation)
+                    }
+                case .refused(let refusal):
                     ui.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
+                case .stoppedWaiting:
+                    break
                 }
             } catch {
                 Log.ui.error("a cancelled request could not be recorded: \(cases: error)")
             }
         }
+    }
+
+    /// Removes the withdrawn request from this account's history without interrupting a newer navigation.
+    private func completeRequestWithdrawal(_ room: RoomId, in session: AccountSession, navigation: Int) {
+        let account = session.surface.key
+        histories[account]?.removeVisits(to: room)
+        guard self.session === session else {
+            return
+        }
+        if session.shownRoom == room, isCurrentNavigation(navigation) {
+            if let previous = histories[account]?.current {
+                showHistoryEntry(previous, direction: .back)
+            } else {
+                stepping = nil
+                session.showNoRoom()
+            }
+        }
+        showToast(.joinRequestWithdrawn)
     }
 
     // MARK: Building
