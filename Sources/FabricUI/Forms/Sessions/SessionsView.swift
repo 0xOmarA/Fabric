@@ -112,6 +112,8 @@ struct SessionsView: View {
     @State private var codeRequested = false
     /// A first authentication that was cancelled opens no sheet; a cancelled renewal returns to the result.
     @State private var codeHadResult = false
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
     /// The chosen device.
     @State private var chosen: DeviceId?
     /// The name being typed.
@@ -205,9 +207,17 @@ struct SessionsView: View {
     @ViewBuilder private var content: some View {
         switch (model.state.activity, model.state.listing) {
         case (_, .loading):
+            PrefsListCard(rows: DeviceRowMetrics.loadingRows, empty: SessionsCopy.loading, dividerInset: DeviceRowMetrics.separatorInset) { _ in
+                DeviceLoadingRow(fill: Color(nsColor: FabricColor.color(.fixed(.skeleton), contrast: contrast)))
+            }
+            .accessibilityHidden(true)
             PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
-            PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
+            let summary = AuthCopy.connection(notice)
+            PrefsListCard(rows: [summary], empty: summary, dividerInset: DeviceRowMetrics.separatorInset) { summary in
+                PrefsStatusLine(summary, button: PrefsButton(SessionsCopy.retry) { model.load() })
+                    .frame(minHeight: DeviceRowMetrics.failedMinimumHeight)
+            }
         case (.confirmingSignOut(let devices), .listed(let sessions)):
             PrefsStatusLine(SessionsCopy.signOutWarning(devices, in: sessions))
             PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut, reach: .others) { model.confirmSignOut() }])
@@ -255,9 +265,9 @@ struct SessionsView: View {
     /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
-        return DeviceRowLabel(content)
+        return DeviceRowLabel(content, selected: isChosen)
             .frame(minHeight: DeviceRowMetrics.height)
-            .prefsCardRow(chosen: isChosen)
+            .prefsCardRow(chosen: isChosen, variant: .securityDevice)
             .onTapGesture { chosen = session.id }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
@@ -380,14 +390,12 @@ struct RenameDeviceSheet: View {
     }
 }
 
-/// A row of a Settings list card that a click chooses (a device in Devices, an app in Agents; DESIGN 3.24.3, 3.24.13):
-/// the chosen row in `selectedCardTint`, an unchosen row under the pointer in `rowHover` (Slack's hover tint on a card's
-/// rows, #F8F8F8 in `channel-management/023`), and the pointing hand over it, through SwiftUI's hover as the rest of
-/// the Settings window (`PrefsPointer`). The plate stands 6 pt out at the sides and 2 pt in at the top and bottom, so
-/// the hovered and the chosen row fill alike. A disabled card (a sign-out under way) neither lights nor shows the hand.
+/// A Settings card row that takes selection and hover, using its own Settings row plate variant.
 struct PrefsCardRow: ViewModifier {
     /// Whether the row is the chosen one.
     let chosen: Bool
+    /// The measured plate for the list.
+    let variant: SettingsRowPlate.Variant
     /// Whether the pointer is over the enabled row.
     @State private var hovered = false
     /// The display options' contrast.
@@ -398,9 +406,12 @@ struct PrefsCardRow: ViewModifier {
         let state = SettingsRowPlate.State.pick(chosen: chosen, hovered: hovered)
         let palette = SettingsRowPlate.Palette(
             hover: FabricColor.color(.fixed(.rowHover), contrast: contrast),
-            selected: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast))
+            selected: FabricColor.color(.fixed(variant == .securityDevice ? .prefsNavSelected : .selectedCardTint), contrast: contrast))
         return content
-            .background(SettingsRowPlateHost(variant: .listCard, state: state, palette: palette))
+            .background {
+                SettingsRowPlateHost(variant: variant, state: state, palette: palette)
+                    .padding(.horizontal, variant == .securityDevice ? -FormListCardMetrics.rowInset : 0)
+            }
             .contentShape(Rectangle())
             .prefsPointer { hovered = $0 }
     }
@@ -409,8 +420,8 @@ struct PrefsCardRow: ViewModifier {
 /// Settings' list card rows take the pointer through `PrefsCardRow`.
 extension View {
     /// This row on the plate a list card's row shows chosen, hovered or at rest, with the pointing hand (`PrefsCardRow`).
-    func prefsCardRow(chosen: Bool) -> some View {
-        modifier(PrefsCardRow(chosen: chosen))
+    func prefsCardRow(chosen: Bool, variant: SettingsRowPlate.Variant = .listCard) -> some View {
+        modifier(PrefsCardRow(chosen: chosen, variant: variant))
     }
 }
 

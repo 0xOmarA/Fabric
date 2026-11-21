@@ -66,30 +66,35 @@ nonisolated package enum DeviceRowCopy {
 struct DeviceRowLabel: View {
     /// The row.
     let row: DeviceRowContent
+    /// Whether it is the persistent current choice.
+    let selected: Bool
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
     /// The label of `row`.
-    init(_ row: DeviceRowContent) {
+    init(_ row: DeviceRowContent, selected: Bool = false) {
         self.row = row
+        self.selected = selected
     }
 
     /// The label and the applicable seal in the shared device row layout.
     var body: some View {
-        DeviceRowLayout(
+        let tile = selected ? colour(.prefsNavSelectedText).opacity(DeviceRowMetrics.selectedTileOpacity) : colour(.glyphTileFill)
+        let detail = selected ? colour(.prefsNavSelectedText).opacity(DeviceRowMetrics.selectedDetailOpacity) : colour(.metaText)
+        return DeviceRowLayout(
             tile: RoundedRectangle(cornerRadius: DeviceRowMetrics.tileRadius, style: .continuous)
-                .fill(colour(.glyphTileFill)).frame(width: DeviceRowMetrics.tileSide, height: DeviceRowMetrics.tileSide).overlay(glyph),
+                .fill(tile).frame(width: DeviceRowMetrics.tileSide, height: DeviceRowMetrics.tileSide).overlay(glyph),
             name: Text(row.name).font(Font(FabricFont.font(size: DeviceRowMetrics.nameSize, weight: .semibold, design: .standard)))
-                .foregroundStyle(colour(.bodyText)).lineLimit(1).truncationMode(.middle),
+                .foregroundStyle(colour(textRole)).lineLimit(1).truncationMode(.middle),
             detail: Text(row.detail).font(Font(FabricFont.font(size: DeviceRowMetrics.detailSize, weight: .regular, design: .standard)))
-                .foregroundStyle(colour(.metaText)).lineLimit(1),
+                .foregroundStyle(detail).lineLimit(1),
             seal: row.isVerified ? verificationSeal : nil
         )
     }
 
     /// The device glyph, drawn in the current body colour.
     private var glyph: some View {
-        let ink = FabricColor.color(.fixed(.bodyText), contrast: contrast)
+        let ink = FabricColor.color(.fixed(textRole), contrast: contrast)
         let use = SymbolUse(Self.symbolName(row.glyph), DeviceRowMetrics.glyphSize, rendering: .hierarchical)
         return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
@@ -97,8 +102,11 @@ struct DeviceRowLabel: View {
     /// The seal is decorative; the row's spoken label already includes verification.
     private var verificationSeal: some View {
         Image(nsImage: FabricSymbol.image(SymbolUse(.checkmarkSealFill, DeviceRowMetrics.sealSize)) ?? NSImage()).renderingMode(.template)
-            .foregroundStyle(colour(.securityMark)).accessibilityHidden(true).help(DeviceRowCopy.verifiedHelp)
+            .foregroundStyle(colour(selected ? .prefsNavSelectedText : .securityMark)).accessibilityHidden(true).help(DeviceRowCopy.verifiedHelp)
     }
+
+    /// Both the selected name and selected glyph use the selected ink.
+    private var textRole: ColourRole { selected ? .prefsNavSelectedText : .bodyText }
 
     /// The symbol of a device kind, shared with the own-device request line.
     static func symbolName(_ kind: DeviceGlyph) -> SymbolName {

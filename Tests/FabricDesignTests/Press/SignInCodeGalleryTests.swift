@@ -54,6 +54,34 @@ struct SignInCodeGalleryTests {
         })
     }
 
+    /// The action appears in the production Devices view only while the current account may issue a code.
+    @Test(arguments: [LoginTokenAvailability.available, .unavailable(.disabled), .unavailable(.signedInThroughOAuth), .unavailable(.guestAccount)])
+    func devicesOfferTheCodeOnlyToTheEligibleAccount(availability: LoginTokenAvailability) async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let clock = ManualTimeSource().timeSource
+        let stages = UIAStageModel(time: clock)
+        let tokens = LoginTokenModel(issuer: GalleryCodeIssuer(), stages: stages, time: clock)
+        tokens.move(to: LoginTokenState(availability: availability, activity: .idle))
+        let sessions = SessionsModel(manager: DeviceListFixture(listing: .listed([])), stages: stages, time: clock)
+        sessions.load()
+        await sessions.settled()
+        let presentation = SignInCodePresentation(account: "@demo:example.org", model: tokens, copy: { _ in }, announce: { _ in })
+
+        // Act
+        let window = AgentAsksPressTests.window(SettingsPaneViews.devices(sessions, signInCode: presentation) { _ in })
+        let button = AgentsPanePressTests.element(labelled: SignInCodeWords.open, in: window)
+        let pressed = AgentsPanePressTests.press(button)
+        let activityAtPress = tokens.state.activity
+        window.close()
+        await tokens.settled()
+
+        // Assert
+        #expect((button != nil) == (availability == .available))
+        #expect(pressed == (availability == .available))
+        #expect(activityAtPress == (availability == .available ? .authenticating : .idle))
+    }
+
     /// Mounts the same sheet as Devices without ordering a window or using a pasteboard.
     private static func host(_ owner: SignInCodePresentation, appearance: DesignAppearance) -> NSWindow {
         let host = NSHostingView(rootView: SignInCodeSheet(owner, close: {}))

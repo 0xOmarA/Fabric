@@ -160,6 +160,39 @@ struct SecuritySettingsRenders {
         #expect(drawn["devices-failed"].map { RenderedText.contains(SessionsCopy.retry, in: $0) } == true)
     }
 
+    /// The production card keeps a 52 pt slot and the persistent blue selection, even when Settings is inactive.
+    @Test func devicesSelectionUsesTheSamePlateInsideSettings() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "devices-selection")
+        let clock = ManualTimeSource(macStart: ServerInstant(milliseconds: 1_700_000_000_000)).timeSource
+        let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: 1_700_000_000))
+        let models = SessionsModel(manager: DeviceListFixture(listing: .listed(sessions)), stages: UIAStageModel(time: clock), time: clock)
+        models.load()
+        await models.settled()
+
+        // Act
+        var readings: [(DesignRect, SRGBColour, SRGBColour, SRGBColour)] = []
+        for appearance in RenderSet.a.appearances {
+            let expected = try #require(SRGBColour(hex: appearance == .light ? "#1263A3" : "#004E76"))
+            let view = SettingsColumn(title: "Account") { SettingsPaneViews.devices(models) { _ in } }
+                .environment(\.controlActiveState, .inactive)
+            let render = try SecurityRender.render(view, surface: "s14-settings", state: "selected-device", appearance: appearance, into: folder)
+            let plate = try #require(render.sidecar.views.first { $0.className.contains("SettingsRowPlateView") })
+            let scale = Double(render.pixels.scale)
+            let y = Int((plate.frame.y + plate.frame.height / 2) * scale)
+            let inside = try #require(render.pixels.colour(x: Int((plate.frame.x + 6) * scale), y: y))
+            let clearance = try #require(render.pixels.colour(x: Int((plate.frame.x + 2) * scale), y: y))
+            readings.append((plate.frame, inside, clearance, expected))
+        }
+
+        // Assert
+        for (plate, inside, clearance, expected) in readings {
+            #expect(plate.height == 52)
+            #expect(inside.deltaE(to: expected) <= 2)
+            #expect(clearance.deltaE(to: expected) > 2)
+        }
+    }
+
     /// `ownDeviceRequestLineKeepsItsVerb` (3.14.8): at the 200 pt minimum list width with a 40-character device name the
     /// line still draws "Wants to verify." whole (its ink spans exactly that sentence's glyphs) and its button Verify…,
     /// light and dark; in every form and width,
@@ -292,7 +325,7 @@ struct SecuritySettingsRenders {
 }
 
 /// A read-only fixture for the real Sessions model and pane.
-private struct DeviceListFixture: DeviceManaging {
+struct DeviceListFixture: DeviceManaging {
     /// The result returned for the device list request.
     let listing: DeviceListing
 
