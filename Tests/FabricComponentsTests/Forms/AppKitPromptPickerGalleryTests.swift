@@ -16,7 +16,7 @@ struct AppKitPromptPickerGalleryTests {
         let caption = NSTextField(wrappingLabelWithString: "")
         caption.translatesAutoresizingMaskIntoConstraints = false
         let picker = AppKitPromptPicker(choices, label: "Forward", font: .systemFont(ofSize: 15), caption: caption)
-        picker.appearance = try #require(NSAppearance(named: appearance.appearance))
+        picker.appearance = NSAppearance(named: appearance.appearance)
 
         // Act
         let first = caption.stringValue
