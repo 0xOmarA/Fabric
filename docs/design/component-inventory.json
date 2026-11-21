@@ -445,5 +445,69 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "SearchSuggestionChip",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
+    ],
+    "call": "\\bSearchSuggestionChip\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionChip\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionChipRow",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
+    ],
+    "call": "\\bSearchSuggestionChipRow\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionChipRow\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionHeader",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionHeader|SearchPanelHeaderView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionHeader\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionLink",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLink.swift"
+    ],
+    "call": "\\bSearchSuggestionLink\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionLink\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionNotice",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionNotice|SearchPanelNoticeView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionNotice\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionFooter",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\bSearchSuggestionFooter\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionFooter\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionRow",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionRow.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionRow|SearchPanelRowView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionRow\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionRemoveButton",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionRemoveButton.swift"
+    ],
+    "call": "\\bSearchSuggestionRemoveButton\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionRemoveButton\\s*[:<{]"
   }
 ]
