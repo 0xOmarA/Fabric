@@ -1779,5 +1779,21 @@
     ],
     "call": "\\b(?:SpaceGroupDisclosure|GroupHeaderView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SpaceGroupDisclosure\\s*[:{]"
+  },
+  {
+    "name": "PinnedMessagesPane",
+    "owners": [
+      "Sources/FabricComponents/Messages/PinnedMessagesPane.swift"
+    ],
+    "call": "\\b(?:PinnedMessagesPane|PinnedMessagesLayout)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:PinsTabView|PinsListView)\\s*:"
+  },
+  {
+    "name": "PinnedMessageCard",
+    "owners": [
+      "Sources/FabricComponents/Messages/PinnedMessagesPane.swift"
+    ],
+    "call": "\\bPinnedMessageCard\\s*\\(",
+    "bypass": "\\bclass\\s+PinRowHolder\\s*:"
   }
 ]
