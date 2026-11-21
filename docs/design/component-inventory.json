@@ -357,7 +357,7 @@
       "Sources/FabricComponents/Controls/KeyboardFocusScope.swift",
       "Sources/FabricUI/Focus/KeyViewLoop.swift"
     ],
-    "call": "\\bKeyboardFocusScopeView\\.includesChildren\\s*\\(",
+    "call": "\\b(?:KeyboardFocusScopeView\\.includesChildren\\s*\\(|class\\s+\\w+\\s*:\\s*KeyViewLeaf\\b)",
     "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
   },
   {
