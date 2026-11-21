@@ -463,7 +463,7 @@ struct GeometryPartsFixture {
             Self.view(11, 0, .card, nil, card, radius: p.cardRadius + o),
             Self.view(12, 11, .conversationHeader, nil, DesignRect(x: card.x, y: 48, width: card.width, height: header)),
             Self.view(13, 12, nil, .headerHairline, DesignRect(x: card.x, y: 48 + header - 1 - o, width: card.width, height: 1)),
-            Self.view(14, 0, nil, .rightCard, DesignRect(x: 900, y: 48, width: p.rightCardWidth.upperBound + o, height: 400)),
+            Self.view(14, 0, nil, .rightCard, DesignRect(x: 900, y: 48, width: p.rightCardMinimum - o, height: 400)),
             Self.view(15, 14, .conversationHeader, nil, DesignRect(x: 900, y: 48, width: 300, height: header)),
             Self.view(16, 15, nil, .headerHairline, DesignRect(x: 900, y: 48 + header - 1, width: 300, height: 1)),
             Self.view(17, 0, nil, .searchResults, DesignRect(x: 900, y: 500, width: p.searchResultsWidth.upperBound + o, height: 300)),

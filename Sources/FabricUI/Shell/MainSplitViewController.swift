@@ -4,6 +4,11 @@ internal import FabricPresentation
 /// The split view of the main window (DESIGN.md 3.3.3, 2.9.6): a clear divider 0 pt thick whose drag area covers the
 /// 8 pt gutter, so the field shows between the list pane and the cards and nothing of the divider is drawn.
 package final class ShellSplitView: NSSplitView {
+    /// Whether AppKit is tracking a mouse gesture in the split view.
+    fileprivate private(set) var isTrackingDivider = false
+    /// Called after AppKit finishes tracking the gesture.
+    fileprivate var dividerTrackingEnded: () -> Void = {}
+
     /// The divider takes no width: the gutters are the cards' insets.
     override package var dividerThickness: CGFloat {
         0
@@ -12,6 +17,13 @@ package final class ShellSplitView: NSSplitView {
     /// Nothing is drawn for a divider.
     override package func drawDivider(in rect: NSRect) {}
 
+    /// Lets AppKit track the divider, then saves the width reached by the drag.
+    override package func mouseDown(with event: NSEvent) {
+        isTrackingDivider = true
+        super.mouseDown(with: event)
+        isTrackingDivider = false
+        dividerTrackingEnded()
+    }
 }
 
 /// Who collapsed the list pane, which decides whether closing the right card brings it back (3.3.3).
@@ -48,8 +60,8 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
 /// the right card collapses the list pane so the conversation card keeps 400 pt; closing the card brings the pane back
 /// only when the shell collapsed it.
 ///
-/// The split keeps no autosaved arrangement: every window opens with 3.3.3's widths and the right card closed, so a
-/// launch, a test and a render never inherit another window's divider positions.
+/// Every window starts with the right card closed. The window remembers the width the person dragged it to separately
+/// from the current arrangement, which can narrow the card or stack it as the available space changes.
 ///
 /// ```swift
 /// let split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
@@ -73,8 +85,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The field the trailing card leaves before the window's trailing edge, which the shell gives the split at each
     /// layout: `cardGutter` while the cards float, 0 edge to edge. The right card's item holds it beside the card (the
     /// card insets itself by it, `CardInsets`), so the item is the card's width and this gutter, and the card itself is
-    /// `rightCardWidth` wide when it opens and 320 to 520 pt (3.3.3; K8 read 396 pt on 2026-11-18 when the item alone
-    /// was 400).
+    /// 320 pt or wider beside the conversation, with a default of 400 pt (3.3.3).
     package var trailingGutter: CGFloat = FabricMetric[.cardGutter] {
         didSet {
             if trailingGutter != oldValue {
@@ -92,6 +103,12 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var listView = ListPaneWidthKind.home
     /// The width each view of the list was last given, by dragging or by default.
     private var listWidths: [ListPaneWidthKind: CGFloat] = [.home: MainSplitViewController.listWidth, .directMessages: MainSplitViewController.directMessagesListWidth]
+    /// The card width last chosen by the person, before any limit imposed by today's window width.
+    package var preferredRightCardWidth = MainSplitViewController.rightCardWidth
+    /// Saves a newly chosen card width in the window's preferences.
+    package var rightCardWidthChanged: (CGFloat) -> Void = { _ in }
+    /// The card's width when AppKit began dragging its divider, excluding the trailing gutter.
+    private var rightCardWidthBeforeDrag: CGFloat?
 
     /// The list pane's default width.
     package static let listWidth = MetricToken.listWidth.numbers[0]
@@ -105,11 +122,11 @@ package final class MainSplitViewController: NSSplitViewController {
     package static let contentMinimum = FabricMetric[.contentMinimum]
     /// The right card's default width.
     package static let rightCardWidth = MetricToken.rightCardWidth.numbers[0]
-    /// The right card's range.
-    package static let rightCardRange = MetricToken.rightCardWidth.numbers[1]...MetricToken.rightCardWidth.numbers[2]
+    /// The right card's minimum width when it sits beside the conversation.
+    package static let rightCardMinimum = MetricToken.rightCardWidth.numbers[1]
     /// The window width below which opening the right card collapses the list pane.
     package static let listCollapseWidth = FabricMetric[.listCollapseWidth]
-    /// The right card's holding priority beside the conversation card: AppKit's default for a plain item.
+    /// The right card yields space before the conversation or the list when the window narrows.
     package static let rightCardHolding = NSLayoutConstraint.Priority(rawValue: 250)
     /// Half the gutter: the drag area reaches this far either side of a divider.
     package static let dragReach = FabricMetric[.cardGutter] / 2
@@ -120,7 +137,15 @@ package final class MainSplitViewController: NSSplitViewController {
         conversationItem = NSSplitViewItem(viewController: conversation)
         rightCardItem = NSSplitViewItem(viewController: right)
         super.init(nibName: nil, bundle: nil)
-        splitView = ShellSplitView()
+        let split = ShellSplitView()
+        split.dividerTrackingEnded = { [weak self] in
+            guard let self, let previousWidth = self.rightCardWidthBeforeDrag else {
+                return
+            }
+            self.rightCardWidthBeforeDrag = nil
+            self.rememberRightCardWidthAfterDrag(from: previousWidth)
+        }
+        splitView = split
         splitView.isVertical = true
         listItem.minimumThickness = Self.listMinimum
         listItem.maximumThickness = Self.listMaximum
@@ -131,8 +156,10 @@ package final class MainSplitViewController: NSSplitViewController {
         listItem.titlebarSeparatorStyle = .none
         conversationItem.automaticallyAdjustsSafeAreaInsets = false
         conversationItem.minimumThickness = Self.contentMinimum
+        conversationItem.holdingPriority = NSLayoutConstraint.Priority(rawValue: 251)
         conversationItem.titlebarSeparatorStyle = .none
         rightCardItem.canCollapse = true
+        rightCardItem.holdingPriority = Self.rightCardHolding
         rightCardItem.titlebarSeparatorStyle = .none
         addSplitViewItem(listItem)
         addSplitViewItem(conversationItem)
@@ -141,16 +168,9 @@ package final class MainSplitViewController: NSSplitViewController {
         applyRightCardLimits()
     }
 
-    /// The right card's item limits: beside the conversation card the card's 320 to 520 pt, in its place the
-    /// conversation card's 400 pt at least; either with the trailing gutter the item holds after the card.
+    /// The right card's minimum is 320 pt beside the conversation and 400 pt in its place, plus the trailing gutter.
     private func applyRightCardLimits() {
-        if rightCardStacked {
-            rightCardItem.minimumThickness = Self.contentMinimum + trailingGutter
-            rightCardItem.maximumThickness = NSSplitViewItem.unspecifiedDimension
-        } else {
-            rightCardItem.minimumThickness = Self.rightCardRange.lowerBound + trailingGutter
-            rightCardItem.maximumThickness = Self.rightCardRange.upperBound + trailingGutter
-        }
+        rightCardItem.minimumThickness = (rightCardStacked ? Self.contentMinimum : Self.rightCardMinimum) + trailingGutter
     }
 
     /// Controllers are built in code only.
@@ -191,13 +211,71 @@ package final class MainSplitViewController: NSSplitViewController {
         layoutChanged()
     }
 
-    /// The list pane's divider stops at the pane's limits (3.3.3); every other position is the one proposed (the items'
-    /// own limits apply after this).
+    /// The list divider stops at the pane's limits. The right divider also leaves the conversation its minimum
+    /// width, even when a drag proposes a position past the conversation's leading edge.
     override package func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
-        guard dividerIndex == 0, !listItem.isCollapsed else {
+        if dividerIndex == 0, !listItem.isCollapsed {
+            return Self.constrainedListWidth(proposedPosition)
+        }
+        guard dividerIndex == splitViewItems.count - 2, isRightCardShown, !rightCardStacked else {
             return proposedPosition
         }
-        return Self.constrainedListWidth(proposedPosition)
+        if (splitView as? ShellSplitView)?.isTrackingDivider == true, rightCardWidthBeforeDrag == nil {
+            rightCardWidthBeforeDrag = rightCardItem.viewController.view.frame.width - trailingGutter
+        }
+        let width = splitView.bounds.width
+        return min(max(proposedPosition, leadingWidth() + Self.contentMinimum), width - Self.rightCardMinimum - trailingGutter)
+    }
+
+    /// Remembers a change made by the right divider. Automatic layout never writes the preference.
+    package func rememberRightCardWidthAfterDrag(from previousWidth: CGFloat) {
+        guard isRightCardShown, !rightCardStacked else {
+            return
+        }
+        let width = rightCardItem.viewController.view.frame.width - trailingGutter
+        guard width >= Self.rightCardMinimum, width != previousWidth else {
+            return
+        }
+        preferredRightCardWidth = width
+        rightCardWidthChanged(width)
+    }
+
+    /// The combined width of the visible panes before the conversation, including search results when present.
+    private func leadingWidth(ignoringList: Bool = false, atMinimum: Bool = false) -> CGFloat {
+        splitViewItems.prefix { $0 !== conversationItem }.reduce(0) { width, item in
+            guard !item.isCollapsed, !ignoringList || item !== listItem else {
+                return width
+            }
+            return width + (atMinimum ? item.minimumThickness : max(item.minimumThickness, item.viewController.view.frame.width))
+        }
+    }
+
+    /// The card width to prepare for before opening. Small windows first hide the list, then show the card in the
+    /// conversation's place if the two cannot fit together.
+    package var rightCardOpeningWidth: CGFloat {
+        let hideList = windowWidth < Self.listCollapseWidth
+        let width = splitView.bounds.width - trailingGutter
+        let openWidth = width - leadingWidth(ignoringList: hideList)
+        let availableAtMinimum = width - leadingWidth(ignoringList: hideList, atMinimum: true)
+        guard availableAtMinimum >= Self.contentMinimum + Self.rightCardMinimum else {
+            return max(Self.contentMinimum, openWidth)
+        }
+        return max(Self.rightCardMinimum, min(openWidth - Self.contentMinimum, preferredRightCardWidth))
+    }
+
+    /// Gives the card its preferred width, or as much of it as fits beside the conversation after a resize.
+    package func fitRightCardWidth() {
+        guard isRightCardShown, !rightCardStacked else {
+            return
+        }
+        splitView.layoutSubtreeIfNeeded()
+        let available = splitView.bounds.width - leadingWidth() - Self.contentMinimum - trailingGutter
+        let width = max(Self.rightCardMinimum, min(preferredRightCardWidth, available))
+        let current = rightCardItem.viewController.view.frame.width - trailingGutter
+        guard abs(current - width) >= 0.5 else {
+            return
+        }
+        splitView.setPosition(splitView.bounds.width - width - trailingGutter, ofDividerAt: splitViewItems.count - 2)
     }
 
     /// The drag area: 8 pt centred on each divider, over the gutter.
@@ -223,10 +301,11 @@ package final class MainSplitViewController: NSSplitViewController {
         guard width > 0 else {
             return
         }
-        let card = Self.rightCardRange.lowerBound + trailingGutter
+        let card = Self.rightCardMinimum + trailingGutter
         let content = Self.contentMinimum
         let list = Self.listMinimum
-        if !rightCardItem.isCollapsed, !rightCardStacked, width < (listItem.isCollapsed ? 0 : list) + content + card {
+        let alongsideWidth = leadingWidth(atMinimum: true) + content + card
+        if !rightCardItem.isCollapsed, !rightCardStacked, width < alongsideWidth {
             stackRightCard(true)
         }
         if !listItem.isCollapsed, width < list + content {
@@ -237,13 +316,12 @@ package final class MainSplitViewController: NSSplitViewController {
             listCollapse = .shown
             listItem.isCollapsed = false
         }
-        if rightCardStacked, width >= (listItem.isCollapsed ? 0 : list) + content + card {
+        if rightCardStacked, width >= leadingWidth(atMinimum: true) + content + card {
             stackRightCard(false)
         }
     }
 
-    /// Puts the right card in the conversation card's place, filling it, or back beside the conversation card within its
-    /// 320 to 520 pt.
+    /// Puts the right card in the conversation card's place, filling it, or back beside the conversation card.
     private func stackRightCard(_ stacked: Bool) {
         guard stacked != rightCardStacked else {
             return
@@ -271,6 +349,9 @@ package final class MainSplitViewController: NSSplitViewController {
     /// new width while the caller still knows which message it opened or closed a thread for (the conversation keeps
     /// that message where it was, the owner's report of 2026-11-17).
     package func showRightCard(_ shown: Bool) {
+        guard shown != isRightCardShown else {
+            return
+        }
         guard shown else {
             stackRightCard(false)
             rightCardItem.isCollapsed = true
@@ -287,12 +368,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         rightCardItem.isCollapsed = false
         fitPanes(width: splitView.bounds.width)
-        guard !rightCardStacked else {
-            return
-        }
-        splitView.layoutSubtreeIfNeeded()
-        let index = splitViewItems.count - 2
-        splitView.setPosition(splitView.bounds.width - Self.rightCardWidth - trailingGutter, ofDividerAt: index)
+        fitRightCardWidth()
     }
 
     /// Shows the list pane at the width of `view` (the Home list's or the DMs view's), keeping the width the view it
