@@ -77,6 +77,9 @@ struct RowSwipeActionsGalleryTests {
         #expect(title.frame.minX < originalTitle.minX && glyph.frame.maxX < title.frame.minX)
         #expect(title.frame.width >= ceil(prefix) + 4)
         #expect(title.frame.maxX + 6 == strip.frame.minX)
-        #expect(strip.buttons.count == 2 && strip.buttons.allSatisfy { $0.frame.width >= 48 && $0.frame.height == 28 })
+        #expect(strip.buttons.count == 2 && strip.buttons.allSatisfy {
+            $0.frame.width >= ceil($0.attributedTitle.size().width) + 8 && $0.frame.height == 28
+        })
+        #expect(strip.buttons.first?.image != nil || rowWidth == 200)
     }
 }
