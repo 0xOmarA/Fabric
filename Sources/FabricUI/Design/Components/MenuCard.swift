@@ -109,6 +109,15 @@ package final class MenuCard {
     /// The window's content view the card shows in.
     private weak var content: NSView?
 
+    /// Uses the window's unobscured content for every menu level, in the overlay host's coordinates.
+    fileprivate var placementBounds: CGRect? {
+        guard let window, let content else { return nil }
+        let band = (window as? ShellWindow)?.toolbarContent
+        let toolbar: CGRect? = band.flatMap { $0.isHidden ? nil : content.convert($0.bounds, from: $0) }
+        return MenuCardViewport.placementBounds(
+            in: content.bounds, contentLayout: content.convert(window.contentLayoutRect, from: nil), toolbar: toolbar, flipped: content.isFlipped)
+    }
+
     /// Takes the card down and tells the listener why.
     package func close(_ reason: CloseReason) {
         guard isShown else {
@@ -145,12 +154,11 @@ package final class MenuCard {
     /// Places the card from `anchor`, kept 8 pt inside the window's content as macOS moves a menu that would leave the
     /// screen.
     private func place(from anchor: NSView, placement: Placement) {
-        guard let content else {
+        guard let content, let bounds = placementBounds else {
             return
         }
-        let size = MenuCardViewport.fittedSize(view.fittingSize, in: content.bounds)
+        let size = MenuCardViewport.fittedSize(view.fittingSize, in: bounds)
         let anchorFrame = content.convert(anchor.bounds, from: anchor)
-        let bounds = content.bounds
         var origin: NSPoint
         switch placement {
         case .besideLeading:
@@ -179,11 +187,11 @@ package final class MenuCard {
 
     /// Follows new rows and subtitles while keeping the highlighted item anchored inside the window.
     package func menuChanged() {
-        guard let content else { return }
+        guard let content, let bounds = placementBounds else { return }
         let old = view.frame
         let oldRowCentre = view.highlightedRowCentre
         view.reload()
-        let size = MenuCardViewport.fittedSize(view.fittingSize, in: content.bounds)
+        let size = MenuCardViewport.fittedSize(view.fittingSize, in: bounds)
         let top = content.isFlipped ? old.minY : old.maxY - size.height
         let preferred = NSPoint(x: old.maxX - size.width, y: top)
         let rowShift: CGFloat
@@ -192,7 +200,7 @@ package final class MenuCard {
         } else {
             rowShift = 0
         }
-        let origin = MenuCardViewport.updatedOrigin(preferred, size: size, in: content.bounds, rowShiftFromTop: rowShift, flipped: content.isFlipped)
+        let origin = MenuCardViewport.updatedOrigin(preferred, size: size, in: bounds, rowShiftFromTop: rowShift, flipped: content.isFlipped)
         view.frame = NSRect(origin: origin, size: size)
         view.keepSelectionVisible()
         view.repositionSubmenu()
@@ -685,15 +693,16 @@ package final class MenuCardView: NSView {
         guard let card = submenuCard, let index = card.parentIndex, let content = host,
             let row = rows.first(where: { $0.kind == .item(index) })
         else { return }
-        let size = MenuCardViewport.fittedSize(card.fittingSize, in: content.bounds)
+        let bounds = rootCard.owner?.placementBounds ?? content.bounds
+        let size = MenuCardViewport.fittedSize(card.fittingSize, in: bounds)
         let rowInContent = content.convert(viewport.drawn(row.frame, offset: scrollOffset), from: self)
         var x = frame.maxX - 2
-        if x + size.width > content.bounds.maxX - MenuCardViewport.margin {
+        if x + size.width > bounds.maxX - MenuCardViewport.margin {
             x = frame.minX - size.width + 2
         }
         let top = content.isFlipped ? rowInContent.minY - MenuCardLayout.padding : rowInContent.maxY + MenuCardLayout.padding - size.height
         let preferred = NSPoint(x: x, y: top)
-        card.frame = NSRect(origin: MenuCardViewport.origin(preferred, size: size, in: content.bounds), size: size)
+        card.frame = NSRect(origin: MenuCardViewport.origin(preferred, size: size, in: bounds), size: size)
         card.repositionSubmenu()
     }
 

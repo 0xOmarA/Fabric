@@ -703,11 +703,17 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
             inset = 8
         }
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: lines > 1 ? CGFloat(lines) * Self.lineHeight + 2 * Self.textTop : height),
             field.leadingAnchor.constraint(equalTo: leading, constant: inset),
             field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            lines > 1 ? field.topAnchor.constraint(equalTo: topAnchor, constant: Self.textTop) : field.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        if lines > 1 {
+            AppKitFormLayout.installMultilineHeight(in: self, field: field, lines: lines)
+        } else {
+            NSLayoutConstraint.activate([
+                heightAnchor.constraint(equalToConstant: height),
+                field.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
     }
 
     /// Boxes are never decoded from archives.
@@ -718,10 +724,6 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// A sheet field's height: Slack's dialog input (`channel-management/005`, `016`: 84 px at the captures' 1.85x, 91 px
     /// in the side-by-sides at 2x).
     package static let sheetHeight: CGFloat = 45.5
-    /// A wrapping field's line pitch for 18 pt text.
-    package static let lineHeight: CGFloat = 24
-    /// A wrapping field's inset above its first line and below its last.
-    package static let textTop: CGFloat = 10
 
     /// The text.
     package var text: String {

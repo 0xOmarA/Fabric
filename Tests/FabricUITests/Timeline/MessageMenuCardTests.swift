@@ -98,6 +98,54 @@ struct MessageMenuCardTests {
         await store.release()
     }
 
+    /// In the minimum window the real cards fit under the toolbar at opening and after receipt growth.
+    @Test func messageMenuAndSeenByStayBelowTheToolbar() throws {
+        // Arrange
+        let window = ShellWindow(size: CGSize(width: 760, height: 480), movementLog: nil)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 760, height: 480))
+        window.contentView = host
+        let toolbar = NSView(frame: CGRect(x: 207, y: 440, width: 420, height: 40))
+        host.addSubview(toolbar)
+        window.toolbarContent = toolbar
+        let anchor = NSView(frame: CGRect(x: 695, y: 120, width: 24, height: 24))
+        host.addSubview(anchor)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let seen = menu.addItem(withTitle: "Seen By", action: nil, keyEquivalent: "")
+        let receipts = NSMenu()
+        receipts.autoenablesItems = false
+        for number in 1...21 {
+            receipts.addItem(withTitle: "Reader \(number) · 09:00", action: nil, keyEquivalent: "")
+        }
+        receipts.addItem(.separator())
+        let all = receipts.addItem(withTitle: "Show All 24", action: nil, keyEquivalent: "")
+        all.identifier = MenuCard.pinnedAction
+        seen.submenu = receipts
+        for number in 1...18 {
+            menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
+        }
+
+        // Act
+        let card = try #require(MenuCard.show(menu, from: anchor, placement: .besideLeading))
+        let opened = card.view.frame
+        _ = card.view.key(try Self.key(125, "\u{f701}", in: window))
+        _ = card.view.key(try Self.key(124, "\u{f703}", in: window))
+        let submenu = try #require(card.view.submenuCard)
+        let nested = submenu.frame
+        menu.addItem(withTitle: "Later action", action: nil, keyEquivalent: "")
+        card.menuChanged()
+
+        // Assert
+        let top = toolbar.frame.minY - 8
+        #expect(opened.maxY <= top && card.view.frame.maxY <= top)
+        #expect(nested.maxY <= top && submenu.frame.maxY <= top)
+        #expect(opened.height <= 424 && nested.height <= 424)
+        #expect(nested.minY >= 8 && submenu.frame.minY >= 8)
+        #expect(submenu.cardMenu.items.last?.identifier == MenuCard.pinnedAction)
+    }
+
     /// The card's keyboard is Slack's: an item's single key chooses it ("e" chooses Edit), ↓ and Return choose the next
     /// enabled item, a disabled one is skipped, and the card closes before the item's action runs; a submenu's row opens
     /// its own card beside it with →.
