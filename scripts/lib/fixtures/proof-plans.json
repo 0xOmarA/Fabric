@@ -1,0 +1,20 @@
+[
+  {
+    "path": "Package.swift",
+    "scope": "everything",
+    "test": "MathTests.Spec/value()",
+    "included": true
+  },
+  {
+    "path": "Sources/Math/Answer.swift",
+    "scope": "affected",
+    "test": "DirectTests.Spec/value()",
+    "included": true
+  },
+  {
+    "path": "Sources/FabricSync/Sync.swift",
+    "scope": "affected",
+    "test": "MathTests.Spec/value()",
+    "included": false
+  }
+]

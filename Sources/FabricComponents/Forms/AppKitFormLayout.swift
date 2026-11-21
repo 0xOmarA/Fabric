@@ -83,6 +83,18 @@ package enum AppKitFormLayout {
         return footer
     }
 
+    /// The footer progress line fits the shared sign and sentence above the actions.
+    package static func submissionProgress(indicator: NSView, sentence: NSView) -> NSStackView {
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        sentence.translatesAutoresizingMaskIntoConstraints = false
+        let line = NSStackView(views: [indicator, sentence])
+        line.orientation = .horizontal
+        line.alignment = .centerY
+        line.spacing = 8
+        line.translatesAutoresizingMaskIntoConstraints = false
+        return line
+    }
+
     /// Publishes a fitting size only when the current body asks for a different one.
     package static func publishSize(of sheet: NSView, to controller: NSViewController) {
         let size = sheet.fittingSize
