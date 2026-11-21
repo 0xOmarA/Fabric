@@ -1042,19 +1042,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard
     }
 
-    /// The link previews of `row` arrived, or one was hidden: the row takes its new height in one anchored update, so the
-    /// row the reader reads keeps its place (a card arriving above the viewport moves nothing in view) and a list pinned
-    /// to the newest message stays pinned.
+    /// The link preview of one row arrived, or one card was hidden.
     func previewsChanged(for row: TimelineRowID) {
-        guard let model, let width = layoutWidth, let index = index(of: row) else {
-            return
-        }
+        guard let index = index(of: row) else { return }
+        previewsChanged(in: IndexSet(integer: index))
+    }
+
+    /// Installs changed preview measurements together, keeping the reader's row or the pinned live end.
+    func previewsChanged(in indices: IndexSet) {
+        guard let model, let width = layoutWidth, !indices.isEmpty else { return }
         keepingReadingPlace(of: model) {
-            rowMeasurements[row] = measure(of: displayed[index], width: width, key: model.key)
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-            reconfigure(rows: IndexSet(integer: index))
+            for index in indices {
+                let item = displayed[index]
+                rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
+            }
+            table.noteHeightOfRows(withIndexesChanged: indices)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: indices)
         }
-        statistics.previewUpdates += 1
+        statistics.previewUpdates += indices.count
         rowHeightsChanged()
     }
 
